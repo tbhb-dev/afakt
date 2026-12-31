@@ -5,4 +5,4 @@
 openapi: 3.2.0
 info: {title: afakt workload, version: v1}
 paths:
-  /v1/starts/{id}/credentials: {$ref: ./paths/credentials.yaml}
+  /v1/workload-instances/{id}/credentials: {$ref: ./paths/credentials.yaml}

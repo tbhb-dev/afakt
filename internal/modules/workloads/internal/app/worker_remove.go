@@ -40,7 +40,7 @@ func (d *Directory) Remove(
 // remove keeps the row of a worker and frees its name, in one transaction. While
 // the server has workloads on it, it fails with a [workloads.HasWorkloadsError],
 // unless force marks each of them as lost, which it returns. It also ends each
-// start that waits for this worker without a claim. No file is deleted.
+// instance that waits for this worker without a claim. No file is deleted.
 func (d *Directory) remove(
 	ctx context.Context, workerID string, revision uint64, force bool,
 ) (workloads.Held, error) {
@@ -87,7 +87,7 @@ func (d *Directory) endOn(ctx context.Context, workerID string) error {
 	for _, id := range ids {
 		record, err := d.registry.LockWorkload(ctx, id)
 		if err == nil {
-			err = d.endStarts(ctx, workerID, record)
+			err = d.endInstances(ctx, workerID, record)
 		}
 
 		if err != nil {
@@ -98,25 +98,25 @@ func (d *Directory) endOn(ctx context.Context, workerID string) error {
 	return nil
 }
 
-// endStarts ends the open start of a locked workload, and marks the workload as
+// endInstances ends the open instance of a locked workload, and marks the workload as
 // lost if the worker has it. One that the worker doesn't have has exited.
-func (d *Directory) endStarts(
+func (d *Directory) endInstances(
 	ctx context.Context, workerID string, record workloads.WorkloadRecord,
 ) error {
-	start, open, err := d.registry.LockOpenStart(ctx, record.ID)
+	instance, open, err := d.registry.LockOpenInstance(ctx, record.ID)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	var seen *domain.StartRecord
+	var seen *domain.InstanceRecord
 	if open {
-		seen = &start
+		seen = &instance
 	}
 
 	goes := domain.HeldOn(record, seen, workerID)
 
 	if open {
-		err = d.endOpen(ctx, workerID, record, start, goes)
+		err = d.endOpen(ctx, workerID, record, instance, goes)
 		if err != nil {
 			return err
 		}
@@ -131,22 +131,22 @@ func (d *Directory) endStarts(
 	return errors.Join(d.registry.SaveWorkload(ctx, record))
 }
 
-// endOpen ends the open start of a locked workload, if the removal does. goes
+// endOpen ends the open instance of a locked workload, if the removal does. goes
 // says that the workload goes with the worker. It's then lost, and its caller
 // writes it.
 func (d *Directory) endOpen(
 	ctx context.Context, workerID string, record workloads.WorkloadRecord,
-	start domain.StartRecord, goes bool,
+	instance domain.InstanceRecord, goes bool,
 ) error {
-	ending, ends := domain.RemovalEnding(start, workerID, goes)
+	ending, ends := domain.RemovalEnding(instance, workerID, goes)
 	if !ends {
 		return nil
 	}
 
-	ended, _ := domain.End(start, ending, time.Now())
+	ended, _ := domain.End(instance, ending, time.Now())
 	if goes {
-		return errors.Join(d.registry.SaveStart(ctx, ended))
+		return errors.Join(d.registry.SaveInstance(ctx, ended))
 	}
 
-	return saveStart(ctx, d.registry, record, ended)
+	return saveInstance(ctx, d.registry, record, ended)
 }

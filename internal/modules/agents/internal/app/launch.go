@@ -32,7 +32,7 @@ type Store interface {
 	// GetLaunch fails with [agents.ErrLaunchNotFound] without such a launch.
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
 	// SetLaunchWorkload records the workload of a launch that hasn't ended.
-	SetLaunchWorkload(ctx context.Context, launchID, workloadID, startID string) error
+	SetLaunchWorkload(ctx context.Context, launchID, workloadID, instanceID string) error
 	// EndLaunch records the result of a launch. The first result stays.
 	EndLaunch(ctx context.Context, result agents.Result) error
 	// UnendedLaunches returns the IDs of the project's launches without a result.
@@ -84,7 +84,7 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 	}
 
 	record := agents.LaunchRecord{
-		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", StartID: "",
+		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",

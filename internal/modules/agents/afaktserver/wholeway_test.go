@@ -29,7 +29,7 @@ import (
 const (
 	project    = "project_01kc000000e008000000000001"
 	workloadID = "workload_01kc000000e008000000000002"
-	startID    = "workload_start_01kc000000e008000000000003"
+	instanceID    = "workload_instance_01kc000000e008000000000003"
 	workerID   = "worker_01kc000000e008000000000004"
 	queue      = "agents-test"
 	prompt     = "say ready"
@@ -38,7 +38,7 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can start with.
+// ready is a profile that a launch can instance with.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
@@ -56,7 +56,7 @@ type fakeWorkloads struct {
 	claimedAgo time.Duration
 
 	mu sync.Mutex
-	// running keeps the start from ending until a stop, or until it's released.
+	// running keeps the instance from ending until a stop, or until it's released.
 	running  bool
 	stopped  time.Time
 	requests []workloads.CreateWorkloadRequest
@@ -79,30 +79,30 @@ func (f *fakeWorkloads) CreateWorkload(
 	f.requests = append(f.requests, request)
 	f.input = slices.Clone(input)
 	f.claimed = time.Now().Add(-f.claimedAgo)
-	record.ID, record.FirstStartID = workloadID, startID
+	record.ID, record.FirstInstanceID = workloadID, instanceID
 
 	return record, nil
 }
 
-func (f *fakeWorkloads) GetStart(context.Context, string, string) (workloads.Start, error) {
+func (f *fakeWorkloads) GetInstance(context.Context, string, string) (workloads.Instance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	var start workloads.Start
+	var instance workloads.Instance
 
-	start.ID, start.WorkloadID, start.WorkerID = startID, workloadID, workerID
-	start.ClaimedAt, start.State = f.claimed, workloads.StartClaimed
+	instance.ID, instance.WorkloadID, instance.WorkerID = instanceID, workloadID, workerID
+	instance.ClaimedAt, instance.State = f.claimed, workloads.InstanceClaimed
 
 	switch {
 	case !f.stopped.IsZero():
-		start.State, start.Outcome = workloads.StartEnded, workloads.OutcomeStopped
-		start.StopRequestedAt = f.stopped
+		instance.State, instance.Outcome = workloads.InstanceEnded, workloads.OutcomeStopped
+		instance.StopRequestedAt = f.stopped
 	case !f.running:
-		start.State, start.Outcome = workloads.StartEnded, workloads.OutcomeSucceeded
-		start.ExitCode = new(0)
+		instance.State, instance.Outcome = workloads.InstanceEnded, workloads.OutcomeSucceeded
+		instance.ExitCode = new(0)
 	}
 
-	return start, nil
+	return instance, nil
 }
 
 func (f *fakeWorkloads) ReadOutput(
@@ -118,7 +118,7 @@ func (f *fakeWorkloads) ReadOutput(
 	}, nil
 }
 
-func (f *fakeWorkloads) StopStart(context.Context, string, string, time.Duration) error {
+func (f *fakeWorkloads) StopInstance(context.Context, string, string, time.Duration) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -327,7 +327,7 @@ func TestOvertimeLaunch(t *testing.T) {
 
 	_, _, stopped := work.seen()
 	if !stopped {
-		t.Error("nothing stopped the start")
+		t.Error("nothing stopped the instance")
 	}
 }
 
@@ -342,7 +342,7 @@ func TestSweptLaunch(t *testing.T) {
 	left.LaunchID, left.TimeLimitSeconds = "agent_launch_01kc000000e008000000000005", 60
 
 	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
-		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", StartID: "",
+		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
 		Result: agents.Result{
 			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",

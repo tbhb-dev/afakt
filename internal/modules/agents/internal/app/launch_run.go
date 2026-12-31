@@ -22,7 +22,7 @@ const (
 	launchMemory = "6GiB"
 )
 
-// lookPause is how long [Runner.Follow] waits between two looks at a start.
+// lookPause is how long [Runner.Follow] waits between two looks at an instance.
 const lookPause = time.Second
 
 var errNoWorkload = errors.New("the launch has no workload yet")
@@ -35,9 +35,9 @@ type Workloads interface {
 	CreateWorkload(
 		ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
 	) (workloads.WorkloadRecord, error)
-	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
+	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
-	StopStart(ctx context.Context, workloadID, startID string, grace time.Duration) error
+	StopInstance(ctx context.Context, workloadID, instanceID string, grace time.Duration) error
 }
 
 // Runner takes a recorded launch to its result. Each of its methods is safe to repeat,
@@ -52,7 +52,7 @@ type Runner struct {
 // Create gives a launch its workload. A refusal of the workload ends the launch.
 func (r Runner) Create(ctx context.Context, launchID string) error {
 	record, open, err := r.unended(ctx, launchID)
-	if !open || record.StartID != "" {
+	if !open || record.InstanceID != "" {
 		return err
 	}
 
@@ -76,7 +76,7 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
 
-	err = r.Store.SetLaunchWorkload(ctx, launchID, created.ID, created.FirstStartID)
+	err = r.Store.SetLaunchWorkload(ctx, launchID, created.ID, created.FirstInstanceID)
 	if err != nil {
 		return fmt.Errorf("record the launch's workload: %w", err)
 	}
@@ -112,7 +112,7 @@ func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Re
 	}
 }
 
-// Follow watches the start of a launch's workload until the launch has its result, and
+// Follow watches the instance of a launch's workload until the launch has its result, and
 // stops the workload when the launch's time is over. It calls beat while it works.
 func (r Runner) Follow(ctx context.Context, launchID string, beat func()) error {
 	var outcomeSeen time.Time
@@ -159,29 +159,29 @@ func (r Runner) look(
 		return err == nil, err
 	}
 
-	if record.StartID == "" {
+	if record.InstanceID == "" {
 		return false, errNoWorkload
 	}
 
-	start, err := r.Workloads.GetStart(ctx, record.WorkloadID, record.StartID)
+	instance, err := r.Workloads.GetInstance(ctx, record.WorkloadID, record.InstanceID)
 	if errors.Is(err, workloads.ErrWorkloadNotFound) {
 		return r.lose(ctx, record)
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("read the launch's start: %w", err)
+		return false, fmt.Errorf("read the launch's instance: %w", err)
 	}
 
 	now := time.Now()
-	if start.Outcome != "" && outcomeSeen.IsZero() {
+	if instance.Outcome != "" && outcomeSeen.IsZero() {
 		*outcomeSeen = now
 	}
 
-	switch domain.Next(record, start, *outcomeSeen, now) {
+	switch domain.Next(record, instance, *outcomeSeen, now) {
 	case domain.Stop:
 		return false, r.stop(ctx, record)
 	case domain.Finish:
-		return r.finish(ctx, record, start, beat)
+		return r.finish(ctx, record, instance, beat)
 	case domain.Wait:
 	}
 
@@ -200,8 +200,8 @@ func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, err
 }
 
 func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
-	err := r.Workloads.StopStart(
-		ctx, record.WorkloadID, record.StartID, workloads.DefaultTerminationGrace,
+	err := r.Workloads.StopInstance(
+		ctx, record.WorkloadID, record.InstanceID, workloads.DefaultTerminationGrace,
 	)
 	if err != nil {
 		return fmt.Errorf("stop the launch's workload: %w", err)
@@ -219,9 +219,9 @@ func (r Runner) end(ctx context.Context, result agents.Result) error {
 	return nil
 }
 
-// finish reads the output of a launch's start, and records the launch's result.
+// finish reads the output of a launch's instance, and records the launch's result.
 func (r Runner) finish(
-	ctx context.Context, record agents.LaunchRecord, start workloads.Start, beat func(),
+	ctx context.Context, record agents.LaunchRecord, instance workloads.Instance, beat func(),
 ) (bool, error) {
 	reader := domain.NewOutputReader(record.Launch.Harness)
 
@@ -236,7 +236,7 @@ func (r Runner) finish(
 		return false, err
 	}
 
-	err = r.end(ctx, domain.Conclude(record, start, reader.Report(), missing))
+	err = r.end(ctx, domain.Conclude(record, instance, reader.Report(), missing))
 
 	return err == nil, err
 }
@@ -248,7 +248,7 @@ func (r Runner) read(
 	into io.Writer, beat func(),
 ) (bool, error) {
 	query := workloads.OutputQuery{
-		ProjectID: r.ProjectID, WorkloadID: record.WorkloadID, StartID: record.StartID,
+		ProjectID: r.ProjectID, WorkloadID: record.WorkloadID, InstanceID: record.InstanceID,
 		Stream: stream, Offset: 0, Size: workloads.MaxOutputReadSize,
 	}
 

@@ -23,27 +23,27 @@ type Action int
 // The actions on a launch.
 const (
 	Wait   Action = iota // Look again later.
-	Stop                 // Stop the workload's start, because its time is over.
+	Stop                 // Stop the workload's instance, because its time is over.
 	Finish               // Record the result.
 )
 
-// Next says what to do at now about a launch and the start of its workload. The server
-// first saw the outcome of the start at outcomeSeen, which counts only with an outcome.
+// Next says what to do at now about a launch and the instance of its workload. The server
+// first saw the outcome of the instance at outcomeSeen, which counts only with an outcome.
 func Next(
-	record agents.LaunchRecord, start workloads.Start, outcomeSeen, now time.Time,
+	record agents.LaunchRecord, instance workloads.Instance, outcomeSeen, now time.Time,
 ) Action {
 	switch {
-	case start.State == workloads.StartEnded:
+	case instance.State == workloads.InstanceEnded:
 		return Finish
-	case start.Outcome != "":
+	case instance.Outcome != "":
 		// The main process ended, and its worker has yet to confirm the removal.
 		return after(now, outcomeSeen.Add(agents.CleanupLimit), Finish)
-	case now.Before(deadline(record, start)):
+	case now.Before(deadline(record, instance)):
 		return Wait
-	case start.StopRequestedAt.IsZero():
+	case instance.StopRequestedAt.IsZero():
 		return Stop
 	default:
-		return after(now, start.StopRequestedAt.Add(agents.CleanupLimit), Finish)
+		return after(now, instance.StopRequestedAt.Add(agents.CleanupLimit), Finish)
 	}
 }
 
@@ -56,37 +56,37 @@ func after(now, limit time.Time, action Action) Action {
 	return action
 }
 
-// deadline is when a start has to be claimed, or, once it is, when its work has to end.
-func deadline(record agents.LaunchRecord, start workloads.Start) time.Time {
-	if start.ClaimedAt.IsZero() {
+// deadline is when an instance has to be claimed, or, once it is, when its work has to end.
+func deadline(record agents.LaunchRecord, instance workloads.Instance) time.Time {
+	if instance.ClaimedAt.IsZero() {
 		return record.CreatedAt.Add(agents.TakeLimit)
 	}
 
-	return start.ClaimedAt.Add(record.Launch.Work())
+	return instance.ClaimedAt.Add(record.Launch.Work())
 }
 
-// Conclude is the result of a launch whose start ended, or that the server waits for no
-// longer. Said is what the start's output says, and missing is that some of its standard
+// Conclude is the result of a launch whose instance ended, or that the server waits for no
+// longer. Said is what the instance's output says, and missing is that some of its standard
 // output never reached the server.
 func Conclude(
-	record agents.LaunchRecord, start workloads.Start, said Report, missing bool,
+	record agents.LaunchRecord, instance workloads.Instance, said Report, missing bool,
 ) agents.Result {
 	result := agents.Result{
 		LaunchID: record.Launch.LaunchID, Worker: "", WorkloadID: record.WorkloadID,
-		Outcome: "", ExitCode: start.ExitCode, Stdout: said.Stdout, Stderr: said.Stderr,
+		Outcome: "", ExitCode: instance.ExitCode, Stdout: said.Stdout, Stderr: said.Stderr,
 		Reason: "",
 	}
 
-	if !start.ClaimedAt.IsZero() {
-		result.Worker = start.WorkerID
+	if !instance.ClaimedAt.IsZero() {
+		result.Worker = instance.WorkerID
 	}
 
-	ended := start.State == workloads.StartEnded
+	ended := instance.State == workloads.InstanceEnded
 
-	if start.ExitCode != nil {
-		result.Outcome, result.Reason = judged(*start.ExitCode, said, ended, missing)
+	if instance.ExitCode != nil {
+		result.Outcome, result.Reason = judged(*instance.ExitCode, said, ended, missing)
 	} else {
-		result.Outcome, result.Reason = withoutStatus(record, start)
+		result.Outcome, result.Reason = withoutStatus(record, instance)
 	}
 
 	if !ended && (result.Outcome == agents.TimedOut || result.Outcome == agents.Lost) {
@@ -115,12 +115,12 @@ func judged(code int, said Report, ended, missing bool) (agents.Outcome, string)
 }
 
 // withoutStatus is for a launch whose harness gave no exit status.
-func withoutStatus(record agents.LaunchRecord, start workloads.Start) (agents.Outcome, string) {
-	claimed := !start.ClaimedAt.IsZero()
-	overtime := !start.StopRequestedAt.IsZero() &&
-		!start.StopRequestedAt.Before(deadline(record, start))
+func withoutStatus(record agents.LaunchRecord, instance workloads.Instance) (agents.Outcome, string) {
+	claimed := !instance.ClaimedAt.IsZero()
+	overtime := !instance.StopRequestedAt.IsZero() &&
+		!instance.StopRequestedAt.Before(deadline(record, instance))
 	// Without an end or an outcome, only the launch's time limit ends the wait.
-	unanswered := start.State != workloads.StartEnded && start.Outcome == ""
+	unanswered := instance.State != workloads.InstanceEnded && instance.Outcome == ""
 
 	switch {
 	case overtime || unanswered:
@@ -129,7 +129,7 @@ func withoutStatus(record agents.LaunchRecord, start workloads.Start) (agents.Ou
 		return agents.Failed, WorkloadNotStarted
 	}
 
-	return claimedWithoutStatus(start.Reason)
+	return claimedWithoutStatus(instance.Reason)
 }
 
 // timedOut is for a launch whose time was over, before or after a claim.
@@ -141,7 +141,7 @@ func timedOut(claimed bool) (agents.Outcome, string) {
 	return agents.TimedOut, NotTaken
 }
 
-// claimedWithoutStatus is for a claimed start that ended for reason.
+// claimedWithoutStatus is for a claimed instance that ended for reason.
 func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 	switch reason {
 	case workloads.NotStartedReason, workloads.BootFailedReason, workloads.ImageReason,

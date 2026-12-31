@@ -12,7 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// OutputParts returns a stream of a start in the project, with the parts that
+// OutputParts returns a stream of an instance in the project, with the parts that
 // have bytes of the query's range, in order. One statement reads them, so they
 // never mix two moments.
 func (s *Store) OutputParts(
@@ -20,9 +20,9 @@ func (s *Store) OutputParts(
 ) (workloads.Output, []workloads.StoredPart, error) {
 	const read = `SELECT o.complete_size, o.expected_size, o.is_missing, o.sealed_at,
 		p.part_offset, p.size, p.digest, c.object_name, c.object_nuid
-		FROM workload_starts s
-		LEFT JOIN workload_outputs o ON o.start_id=s.id AND o.stream=$4
-		LEFT JOIN workload_output_parts p ON p.start_id=s.id AND p.stream=$4
+		FROM workload_instances s
+		LEFT JOIN workload_outputs o ON o.instance_id=s.id AND o.stream=$4
+		LEFT JOIN workload_output_parts p ON p.instance_id=s.id AND p.stream=$4
 			AND p.part_offset<$5 AND p.part_offset+p.size>$6
 		LEFT JOIN workload_content c ON c.id=p.content_id
 		WHERE s.project_id=$1 AND s.workload_id=$2 AND s.id=$3
@@ -32,9 +32,9 @@ func (s *Store) OutputParts(
 
 	project, projectErr := s.db.ID("project", query.ProjectID)
 	parent, parentErr := s.db.ID("workload", query.WorkloadID)
-	start, startErr := s.db.ID("workload_start", query.StartID)
+	instance, instanceErr := s.db.ID("workload_instance", query.InstanceID)
 
-	err := errors.Join(projectErr, parentErr, startErr)
+	err := errors.Join(projectErr, parentErr, instanceErr)
 	if err != nil {
 		return output, nil, err
 	}
@@ -66,7 +66,7 @@ func (s *Store) OutputParts(
 		}
 
 		return nil
-	}, read, project, parent, start, string(query.Stream), query.Offset+query.Size, query.Offset)
+	}, read, project, parent, instance, string(query.Stream), query.Offset+query.Size, query.Offset)
 	if err == nil && !found {
 		err = workloads.ErrWorkloadNotFound
 	}

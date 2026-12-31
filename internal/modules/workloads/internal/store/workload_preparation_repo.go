@@ -26,17 +26,17 @@ type preparedSpec struct {
 	} `json:"containers"`
 }
 
-// ReadPreparation reads at one moment a start, the row of the claim's worker and
-// what the start needs.
+// ReadPreparation reads at one moment an instance, the row of the claim's worker and
+// what the instance needs.
 func (s *Store) ReadPreparation(
 	ctx context.Context, claim workloads.Claim,
 ) (app.PreparationRow, error) {
 	var none app.PreparationRow
 
-	start, startErr := s.db.ID("workload_start", claim.StartID)
+	instance, instanceErr := s.db.ID("workload_instance", claim.InstanceID)
 	holder, holderErr := s.db.ID("worker", claim.WorkerID)
 
-	err := errors.Join(startErr, holderErr)
+	err := errors.Join(instanceErr, holderErr)
 	if err != nil {
 		return none, err
 	}
@@ -48,10 +48,10 @@ func (s *Store) ReadPreparation(
 	)
 
 	// SQLite numbers the values as they appear, so the worker comes first.
-	record, err := s.readStart(ctx, ", w.spec, s.image_digest, "+workerRowColumns,
+	record, err := s.readInstance(ctx, ", w.spec, s.image_digest, "+workerRowColumns,
 		append([]any{&spec, &digest}, worker.targets()...),
 		`JOIN workloads w ON w.id=s.workload_id LEFT JOIN workers k ON k.id=$1 WHERE s.id=$2`,
-		holder, start)
+		holder, instance)
 	if err != nil {
 		return none, err
 	}
@@ -59,7 +59,7 @@ func (s *Store) ReadPreparation(
 	var empty workloads.Preparation
 
 	row := app.PreparationRow{
-		Start:      record,
+		Instance:   record,
 		Worker:     worker.row(claim.WorkerID),
 		Needs:      empty,
 		Unreadable: nil,

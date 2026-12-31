@@ -81,8 +81,8 @@ type LaunchRecord struct {
 	ProjectID string
 	Launch    Launch
 	CreatedAt time.Time
-	// WorkloadID and StartID are empty until the launch has a workload.
-	WorkloadID, StartID string
+	// WorkloadID and InstanceID are empty until the launch has a workload.
+	WorkloadID, InstanceID string
 	// Result has an empty outcome until the launch ends.
 	Result Result
 }

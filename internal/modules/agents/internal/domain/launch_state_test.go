@@ -33,7 +33,7 @@ func record() agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
-		StartID: "workload_start_x",
+		InstanceID: "workload_instance_x",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -41,17 +41,17 @@ func record() agents.LaunchRecord {
 	}
 }
 
-// startAt builds a start of the launch. A zero time is none.
-func startAt(state workloads.StartState, claimed, stopped time.Time) workloads.Start {
-	var start workloads.Start
+// instanceAt builds an instance of the launch. A zero time is none.
+func instanceAt(state workloads.InstanceState, claimed, stopped time.Time) workloads.Instance {
+	var instance workloads.Instance
 
-	start.State, start.ClaimedAt, start.StopRequestedAt = state, claimed, stopped
-	start.WorkerID = testWorker
+	instance.State, instance.ClaimedAt, instance.StopRequestedAt = state, claimed, stopped
+	instance.WorkerID = testWorker
 
-	return start
+	return instance
 }
 
-// Liveness: the server stops a start whose time is over, and records a result after its
+// Liveness: the server stops an instance whose time is over, and records a result after its
 // cleanup's limit at the latest.
 func TestNext(t *testing.T) {
 	t.Parallel()
@@ -62,45 +62,45 @@ func TestNext(t *testing.T) {
 	over := claimed.Add(work)
 	untaken := created().Add(agents.TakeLimit)
 
-	outcome := startAt(workloads.StartClaimed, claimed, never)
+	outcome := instanceAt(workloads.InstanceClaimed, claimed, never)
 	outcome.Outcome = workloads.OutcomeSucceeded
 
 	for _, test := range []struct {
 		name      string
-		start     workloads.Start
+		instance     workloads.Instance
 		seen, now time.Time
 		want      domain.Action
 	}{
-		{"ended", startAt(workloads.StartEnded, never, never), never, created(), domain.Finish},
+		{"ended", instanceAt(workloads.InstanceEnded, never, never), never, created(), domain.Finish},
 		{"outcome just seen", outcome, over, over, domain.Wait},
 		{"outcome without removal", outcome, over, over.Add(agents.CleanupLimit), domain.Finish},
 		{
-			"waiting for a worker", startAt(workloads.StartWaiting, never, never), never,
+			"waiting for a worker", instanceAt(workloads.InstanceWaiting, never, never), never,
 			untaken.Add(-time.Second), domain.Wait,
 		},
 		{
-			"nobody took it", startAt(workloads.StartWaiting, never, never), never, untaken,
+			"nobody took it", instanceAt(workloads.InstanceWaiting, never, never), never, untaken,
 			domain.Stop,
 		},
 		{
-			"at work", startAt(workloads.StartClaimed, claimed, never), never,
+			"at work", instanceAt(workloads.InstanceClaimed, claimed, never), never,
 			over.Add(-time.Second), domain.Wait,
 		},
 		{
-			"claimed late", startAt(workloads.StartClaimed, untaken, never), never, untaken,
+			"claimed late", instanceAt(workloads.InstanceClaimed, untaken, never), never, untaken,
 			domain.Wait,
 		},
 		{
-			"work is over", startAt(workloads.StartClaimed, claimed, never), never, over,
+			"work is over", instanceAt(workloads.InstanceClaimed, claimed, never), never, over,
 			domain.Stop,
 		},
-		{"stopping", startAt(workloads.StartClaimed, claimed, over), never, over, domain.Wait},
+		{"stopping", instanceAt(workloads.InstanceClaimed, claimed, over), never, over, domain.Wait},
 		{
-			"the stop got no answer", startAt(workloads.StartClaimed, claimed, over), never,
+			"the stop got no answer", instanceAt(workloads.InstanceClaimed, claimed, over), never,
 			over.Add(agents.CleanupLimit), domain.Finish,
 		},
 	} {
-		if got := domain.Next(record(), test.start, test.seen, test.now); got != test.want {
+		if got := domain.Next(record(), test.instance, test.seen, test.now); got != test.want {
 			t.Errorf("%s: %d, want %d", test.name, got, test.want)
 		}
 	}
@@ -112,13 +112,13 @@ func TestConcludeUnfinished(t *testing.T) {
 
 	var never time.Time
 
-	start := startAt(workloads.StartEnded, created(), never)
-	start.ExitCode = new(0)
+	instance := instanceAt(workloads.InstanceEnded, created(), never)
+	instance.ExitCode = new(0)
 
 	for unfinished, want := range map[bool]agents.Outcome{
 		false: agents.Succeeded, true: agents.Failed,
 	} {
-		got := domain.Conclude(record(), start, domain.Report{
+		got := domain.Conclude(record(), instance, domain.Report{
 			Stdout: "", Stderr: "", Truncated: false, Unfinished: unfinished,
 		}, false)
 		if got.Outcome != want {
@@ -127,7 +127,7 @@ func TestConcludeUnfinished(t *testing.T) {
 	}
 }
 
-// Safety: a launch succeeds only after exit status 0 of an ended start whose whole answer
+// Safety: a launch succeeds only after exit status 0 of an ended instance whose whole answer
 // arrived, fits, and is a finished one.
 func TestConcludeStatus(t *testing.T) {
 	t.Parallel()
@@ -140,13 +140,13 @@ func TestConcludeStatus(t *testing.T) {
 
 		var never time.Time
 
-		start := startAt(workloads.StartClaimed, created(), never)
+		instance := instanceAt(workloads.InstanceClaimed, created(), never)
 		if ended {
-			start.State = workloads.StartEnded
+			instance.State = workloads.InstanceEnded
 		}
 
-		start.ExitCode = &code
-		got := domain.Conclude(record(), start, domain.Report{
+		instance.ExitCode = &code
+		got := domain.Conclude(record(), instance, domain.Report{
 			Stdout: "out", Stderr: "err", Truncated: truncated, Unfinished: unfinished,
 		}, missing)
 
@@ -175,10 +175,10 @@ func TestConcludeStatus(t *testing.T) {
 	})
 }
 
-// endCase is a start without an exit status, and what its launch then says.
+// endCase is an instance without an exit status, and what its launch then says.
 type endCase struct {
 	name    string
-	start   workloads.Start
+	instance   workloads.Instance
 	because string
 	outcome agents.Outcome
 	reason  string
@@ -188,12 +188,12 @@ func checkWithoutStatus(t *testing.T, worker string, cases []endCase) {
 	t.Helper()
 
 	for _, test := range cases {
-		test.start.Reason = test.because
-		if test.start.State == workloads.StartEnded {
-			test.start.Outcome = workloads.OutcomeFailed
+		test.instance.Reason = test.because
+		if test.instance.State == workloads.InstanceEnded {
+			test.instance.Outcome = workloads.OutcomeFailed
 		}
 
-		got := domain.Conclude(record(), test.start, domain.Report{
+		got := domain.Conclude(record(), test.instance, domain.Report{
 			Stdout: "", Stderr: "", Truncated: false, Unfinished: false,
 		}, false)
 
@@ -203,35 +203,35 @@ func checkWithoutStatus(t *testing.T, worker string, cases []endCase) {
 	}
 }
 
-// What a launch says whose start no worker claimed.
+// What a launch says whose instance no worker claimed.
 func TestConcludeUnclaimed(t *testing.T) {
 	t.Parallel()
 
 	var never time.Time
 
 	untaken := created().Add(agents.TakeLimit)
-	ended := workloads.StartEnded
+	ended := workloads.InstanceEnded
 
 	checkWithoutStatus(t, "", []endCase{
 		{
-			"nobody took it", startAt(ended, never, untaken), "", agents.TimedOut,
+			"nobody took it", instanceAt(ended, never, untaken), "", agents.TimedOut,
 			"activity-not-started",
 		},
 		{
 			"the stop before a claim got no answer",
-			startAt(workloads.StartWaiting, never, never),
+			instanceAt(workloads.InstanceWaiting, never, never),
 			"",
 			agents.TimedOut,
 			"activity-not-started-workload-may-still-run",
 		},
 		{
 			"stopped before a claim by someone",
-			startAt(ended, never, created()),
+			instanceAt(ended, never, created()),
 			"",
 			agents.Failed,
 			notStarted,
 		},
-		{"ended without a claim", startAt(ended, never, never), "", agents.Failed, notStarted},
+		{"ended without a claim", instanceAt(ended, never, never), "", agents.Failed, notStarted},
 	})
 }
 
@@ -243,17 +243,17 @@ func TestConcludeClaimed(t *testing.T) {
 
 	claimed := created().Add(time.Minute)
 	over := claimed.Add(work)
-	ended, open := workloads.StartEnded, workloads.StartClaimed
-	plain := startAt(ended, claimed, never)
+	ended, open := workloads.InstanceEnded, workloads.InstanceClaimed
+	plain := instanceAt(ended, claimed, never)
 
 	checkWithoutStatus(t, testWorker, []endCase{
-		{"the work's time is over", startAt(ended, claimed, over), "", agents.TimedOut, timeLimit},
+		{"the work's time is over", instanceAt(ended, claimed, over), "", agents.TimedOut, timeLimit},
 		{
-			"the stop got no answer", startAt(open, claimed, over), "", agents.TimedOut,
+			"the stop got no answer", instanceAt(open, claimed, over), "", agents.TimedOut,
 			"time-limit-workload-may-still-run",
 		},
 		{
-			"claimed, with no end and no stop", startAt(open, claimed, never), "", agents.TimedOut,
+			"claimed, with no end and no stop", instanceAt(open, claimed, never), "", agents.TimedOut,
 			"time-limit-workload-may-still-run",
 		},
 		{"no boot", plain, workloads.BootFailedReason, agents.Failed, notStarted},
@@ -263,22 +263,22 @@ func TestConcludeClaimed(t *testing.T) {
 		{"a deadline", plain, workloads.DeadlineReason, agents.TimedOut, timeLimit},
 		{"a time to live", plain, workloads.ExpiredReason, agents.TimedOut, timeLimit},
 		{
-			"stopped by someone", startAt(ended, claimed, claimed), "user-request", agents.Lost,
+			"stopped by someone", instanceAt(ended, claimed, claimed), "user-request", agents.Lost,
 			"exit-unknown",
 		},
 	})
 }
 
-// A lost outcome of a start that hasn't ended says that its workload may still run.
+// A lost outcome of an instance that hasn't ended says that its workload may still run.
 func TestConcludeLostStart(t *testing.T) {
 	t.Parallel()
 
 	var never time.Time
 
-	start := startAt(workloads.StartClaimed, created(), never)
-	start.Outcome = workloads.OutcomeLost
+	instance := instanceAt(workloads.InstanceClaimed, created(), never)
+	instance.Outcome = workloads.OutcomeLost
 
-	got := domain.Conclude(record(), start, domain.Report{
+	got := domain.Conclude(record(), instance, domain.Report{
 		Stdout: "", Stderr: "", Truncated: false, Unfinished: false,
 	}, false)
 	if got.Outcome != agents.Lost || got.Reason != "exit-unknown"+domain.MayStillRun {

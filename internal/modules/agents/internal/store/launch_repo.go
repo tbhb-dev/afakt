@@ -19,7 +19,7 @@ const (
 	launchPrefix   = "agent_launch"
 	projectPrefix  = "project"
 	workloadPrefix = "workload"
-	startPrefix    = "workload_start"
+	instancePrefix    = "workload_instance"
 	workerPrefix   = "worker"
 
 	// running is the state of a launch without an outcome.
@@ -67,7 +67,7 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
 	request, state                  string
-	workload, start, worker, reason sql.NullString
+	workload, instance, worker, reason sql.NullString
 	created                         database.Time
 	exitCode                        sql.NullInt64
 	stdout, stderr                  []byte
@@ -95,12 +95,12 @@ func (s Store) GetLaunch(
 		return none, fmt.Errorf("read agent launch: %w", err)
 	}
 
-	const query = `SELECT request, state, created_at, workload_id, workload_start_id,
+	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
 		worker_id, reason, exit_code, stdout, stderr
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
-		&row.created, &row.workload, &row.start, &row.worker, &row.reason, &row.exitCode,
+		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.exitCode,
 		&row.stdout, &row.stderr)
 
 	switch {
@@ -125,10 +125,10 @@ func (s Store) record(
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
 	record.CreatedAt = row.created.Time
 
-	var workloadErr, startErr, workerErr error
+	var workloadErr, instanceErr, workerErr error
 
 	record.WorkloadID, workloadErr = s.publicID(workloadPrefix, row.workload)
-	record.StartID, startErr = s.publicID(startPrefix, row.start)
+	record.InstanceID, instanceErr = s.publicID(instancePrefix, row.instance)
 
 	if row.state != running {
 		result := &record.Result
@@ -142,7 +142,7 @@ func (s Store) record(
 		}
 	}
 
-	err := errors.Join(workloadErr, startErr, workerErr)
+	err := errors.Join(workloadErr, instanceErr, workerErr)
 	if err != nil {
 		return agents.LaunchRecord{}, fmt.Errorf("read agent launch: %w", err)
 	}
@@ -161,20 +161,20 @@ func (s Store) publicID(prefix string, stored sql.NullString) (string, error) {
 
 // SetLaunchWorkload records the workload of a launch that hasn't ended.
 func (s Store) SetLaunchWorkload(
-	ctx context.Context, launchID, workloadID, startID string,
+	ctx context.Context, launchID, workloadID, instanceID string,
 ) error {
 	key, keyErr := s.db.ID(launchPrefix, launchID)
 	workload, workloadErr := s.db.ID(workloadPrefix, workloadID)
-	start, startErr := s.db.ID(startPrefix, startID)
+	instance, instanceErr := s.db.ID(instancePrefix, instanceID)
 
-	err := errors.Join(keyErr, workloadErr, startErr)
+	err := errors.Join(keyErr, workloadErr, instanceErr)
 	if err != nil {
 		return fmt.Errorf("record the workload of an agent launch: %w", err)
 	}
 
 	return s.exec(ctx, "record the workload of an agent launch", `UPDATE agent_launches
-		SET workload_id=$1, workload_start_id=$2 WHERE id=$3 AND state=$4`,
-		workload, start, key, running)
+		SET workload_id=$1, workload_instance_id=$2 WHERE id=$3 AND state=$4`,
+		workload, instance, key, running)
 }
 
 // EndLaunch records the result of a launch that hasn't ended. The first result stays.

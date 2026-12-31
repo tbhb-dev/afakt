@@ -24,7 +24,7 @@ const (
 	first        = "agent_launch_01kc000000e008000000000001"
 	second       = "agent_launch_01kc000000e008000000000002"
 	workloadID   = "workload_01kc000000e008000000000003"
-	startID      = "workload_start_01kc000000e008000000000004"
+	instanceID      = "workload_instance_01kc000000e008000000000004"
 	workerID     = "worker_01kc000000e008000000000005"
 	digestDigits = 64
 	exitCode     = 3
@@ -53,9 +53,9 @@ func Launches(t *testing.T, store, writer app.Store) {
 	unended(t, writer, project, first, second)
 	unended(t, writer, otherProject)
 
-	must(t, store.SetLaunchWorkload(t.Context(), first, workloadID, startID))
+	must(t, store.SetLaunchWorkload(t.Context(), first, workloadID, instanceID))
 
-	older.WorkloadID, older.StartID = workloadID, startID
+	older.WorkloadID, older.InstanceID = workloadID, instanceID
 	check(t, writer, older)
 
 	older.Result = end(t, store, writer, older)
@@ -82,7 +82,7 @@ func record(launchID string) agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: project, Launch: launch,
-		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", StartID: "",
+		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", InstanceID: "",
 		Result: result(""),
 	}
 }
@@ -113,7 +113,7 @@ func end(
 	late.Outcome, late.Reason, late.Stdout = agents.Succeeded, "", "late"
 	must(t, writer.EndLaunch(t.Context(), late))
 	must(t, writer.SetLaunchWorkload(t.Context(), ended.Launch.LaunchID,
-		"workload_01kc000000e008000000000009", "workload_start_01kc000000e008000000000009"))
+		"workload_01kc000000e008000000000009", "workload_instance_01kc000000e008000000000009"))
 
 	return result
 }
