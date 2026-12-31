@@ -17,7 +17,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -48,6 +47,19 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// unixPaths reports whether this computer's absolute paths start with a slash, as on macOS
+// and Linux. On Windows, they start with a drive.
+func unixPaths() bool { return filepath.IsAbs("/bin/sh") }
+
+// needsShell skips a test on a computer whose programs can't be shell scripts.
+func needsShell(t *testing.T) {
+	t.Helper()
+
+	if !unixPaths() {
+		t.Skip("the stand-in is a shell script")
+	}
+}
+
 // script writes a shell script as a program.
 func script(t *testing.T, path, body string) {
 	t.Helper()
@@ -64,18 +76,33 @@ func requireCode(t *testing.T, err error, code secrets.Code) {
 	}
 }
 
+// The folders that InstallFolders names have no program that afakt runs on Windows yet.
+func TestFindInstallFolders(t *testing.T) {
+	t.Parallel()
+
+	spec, person := vendor(t), t.TempDir()
+	spec.Name = "afakt-fixture" // No computer has it in a system's folder.
+	spec.Folders = vendortool.InstallFolders(person)
+
+	bin := filepath.Join(person, ".local", "bin")
+	must(t, os.MkdirAll(bin, fixtureMode))
+	script(t, filepath.Join(bin, spec.Name), "echo '1.2.3 (fixture)'")
+
+	_, err := spec.Find(t.Context(), t.TempDir())
+	if unixPaths() {
+		must(t, err)
+	} else {
+		requireCode(t, err, secrets.ToolUntested)
+	}
+}
+
 func TestFind(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if !process.Groups() {
-		requireCode(t, err, secrets.ToolUntested)
-
-		return
-	}
-
 	requireCode(t, err, secrets.ToolMissing)
 
 	path := filepath.Join(spec.Folders[0], spec.Name)
@@ -118,10 +145,7 @@ func TestFind(t *testing.T) {
 // error doesn't blame the version. The silent child holds the output open until afakt ends it.
 func TestFindWaits(t *testing.T) {
 	t.Parallel()
-
-	if !process.Groups() {
-		t.Skip("process groups unavailable")
-	}
+	needsShell(t)
 
 	const silent = "tool-failed: fixture didn't say its version"
 
@@ -154,10 +178,7 @@ func TestFindWaits(t *testing.T) {
 
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
-
-	if !process.Groups() {
-		t.Skip("process groups unavailable")
-	}
+	needsShell(t)
 
 	spec, home := vendor(t), t.TempDir()
 	path := filepath.Join(spec.Folders[0], spec.Name)
@@ -188,7 +209,7 @@ func TestOutput(t *testing.T) {
 	requireCode(t, err, secrets.ToolFailed)
 	must(t, os.RemoveAll(filepath.Join(home, processFile)))
 	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
-	_, _, err = tool.Output(t.Context(), home, nil, "wait")
+	_, _, err = tool.Output(t.Context(), home, nil, waitMode)
 	requireCode(t, err, secrets.ToolFailed)
 }
 
@@ -200,7 +221,7 @@ func TestOutputEndsChildren(t *testing.T) {
 	for _, test := range []struct {
 		mode    string
 		cancels bool
-	}{{"child", false}, {"child", true}, {"wait", true}} {
+	}{{childName, false}, {childName, true}, {waitMode, true}} {
 		t.Run(fmt.Sprint(test), func(t *testing.T) {
 			t.Parallel()
 			tool, home := fixture(t)
@@ -250,7 +271,7 @@ func childPID(ctx context.Context, t *testing.T, home string) int {
 
 	for ctx.Err() == nil {
 		//nolint:gosec // This file is written by the test fixture.
-		data, err := os.ReadFile(filepath.Join(home, "child"))
+		data, err := os.ReadFile(filepath.Join(home, childName))
 
 		pid, parseErr := strconv.Atoi(strings.TrimSpace(string(data)))
 		if err == nil && parseErr == nil && pid > 1 {
