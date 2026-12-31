@@ -404,8 +404,13 @@ func evidence(t *testing.T, attachOnceMain bool) {
 		seen.Reset()
 		runOn()
 		runOn()
-		t.Errorf("not paused; main ran: %t; threads:%s\nevents until the stop:%s\nevents after it:%s",
-			mainRan, states.String(), atStop, seen.String())
+		t.Errorf(
+			"not paused; main ran: %t; threads:%s\nevents until the stop:%s\nevents after it:%s",
+			mainRan,
+			states.String(),
+			atStop,
+			seen.String(),
+		)
 	}
 
 	if !waitPaused(t, pid, false, runOn) {
