@@ -2,11 +2,12 @@
 // Copyright Tony Burns
 
 // Package files keeps afakt's files: it closes folders to other accounts, clones disk
-// images and finds what a sparse one holds, and locks files.
+// images and finds what a sparse one holds, locks files, and follows links.
 package files
 
 import (
 	"errors"
+	"fmt"
 	"os"
 )
 
@@ -26,6 +27,10 @@ func OwnedDir(folder string) error { return ownedDir(folder) }
 // changes nothing. On Windows, it always returns [errors.ErrUnsupported].
 func CheckOwnedDir(folder string) error { return checkOwnedDir(folder) }
 
+// Resolve returns the path of the file that path leads to, through each link on
+// the way.
+func Resolve(path string) (string, error) { return resolve(path) }
+
 // NextData returns the first offset at or after offset where file holds data, and
 // [io.EOF] when there's none. It can move the file's read and write position.
 func NextData(file *os.File, offset int64) (int64, error) { return nextData(file, offset) }
@@ -41,3 +46,11 @@ func CloneFile(source *os.File, dest string) error { return cloneFile(source, de
 
 // MarkSparse lets file have holes, for a system that stores every byte without it.
 func MarkSparse(file *os.File) error { return markSparse(file) }
+
+func wrap(what string, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+
+	return nil
+}
