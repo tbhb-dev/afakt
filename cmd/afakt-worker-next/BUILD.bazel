@@ -66,6 +66,7 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/testutil",
         "//sdk/go",
     ],
 )

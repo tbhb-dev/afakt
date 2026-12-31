@@ -121,6 +121,7 @@ go_test(
         "//internal/platform/events/nats",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/temporalserver",
+        "//internal/platform/testutil",
         "//internal/platform/typeid",
         "//sdk/go",
         "//sdk/go/agents",

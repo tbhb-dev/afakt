@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
 
@@ -58,10 +59,7 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 func TestProgramAnswersHealth(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(runfile(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN")))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
 	dir := t.TempDir()
 	cmd := runProgram(t, dir, binary, "health.log", os.DevNull)
@@ -216,31 +214,4 @@ func awaitHealthy(
 			t.Fatal("server failed to become ready")
 		}
 	}
-}
-
-// runfile returns where a file that Bazel supplies is. Windows has a manifest of them
-// and no tree. testutil.Runfile does this, and should take this function's place.
-func runfile(t *testing.T, name string) string {
-	t.Helper()
-
-	manifest := os.Getenv("RUNFILES_MANIFEST_FILE")
-	if manifest == "" {
-		return name
-	}
-
-	data, err := os.ReadFile(manifest) // #nosec G304 G703 -- Bazel supplies this path.
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(name) + " "
-	for line := range strings.Lines(string(data)) {
-		if target, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
-			return filepath.FromSlash(target)
-		}
-	}
-
-	t.Fatalf("missing %s in %s", name, manifest)
-
-	return ""
 }
