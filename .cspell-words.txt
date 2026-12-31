@@ -152,6 +152,7 @@ dequeue
 dequeued
 determinator
 dgst
+Dhall
 dind
 direnv
 disableupdate
@@ -340,6 +341,7 @@ itimer
 jitconfig
 journalctl
 jsonlog
+Jsonnet
 jsonproto
 junitxml
 kbcue

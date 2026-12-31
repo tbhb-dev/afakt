@@ -1,0 +1,50 @@
+---
+type: Architecture
+title: Open questions about the workflow engine
+description: Which design choices remain open and how to compare the alternatives.
+x-afakt-id: 01mb743sd9fgcvgg103cedsnfn
+x-afakt-architecture-status: wip
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2026-12-31T22:36:26Z"
+tags: [afakt, workflows, architecture]
+sidebar: {label: Open questions, order: 0.75}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Open questions about the workflow engine
+
+Start with the [design principles](principles.md). Authors write structured definitions. The interpreter runs in Go on Temporal. Agents and people need a way to check a definition before running it. The choices below remain open.
+
+Keep one entry here for each choice that affects more than one part of the design. Put the alternatives and evidence on the linked page. When a decision settles a question, record the answer and its limits there and remove the entry here.
+
+## What do authors write?
+
+- **[Authoring language](concrete-syntax.md).** Which structured language should authors use? Compare a wait with explicit routes and one with shared defaults. Change one deadline without changing another.
+- **[Program structure](abstract-syntax.md).** Which parts of a definition form a graph without cycles? Draw a repeated wait and a parallel join. Can a tool distinguish visits to one step from distinct steps after a round trip through JSON?
+- **[Values and expressions](types-and-bindings.md).** What can a guard read after a branch skips a test? Try a small set of expressions and a restricted evaluator. Check whether each can explain a missing report before execution.
+- **[Interpreter input](intermediate-representation.md).** Can the interpreter use the checked syntax tree directly? Compare it with a separate representation that resolves names and expands shorthand. Trace an invalid route back to its source in both.
+
+## Which rules belong in the language?
+
+- **[Core rules](core-language.md).** Can one machine-readable specification drive examples, derivation trees, and a stepper? Try a choice with two possible next steps. Can a reader see why each step qualifies?
+- **[Operations](extensions.md).** Do agent tasks, shell commands or direct Activity calls need their own rules? Lose a launch reply and try to stop the work without launching a second copy.
+- **[Policy](extensions.md#where-does-policy-come-from).** How much of Cedar should the language understand? Change the policy after a workflow checks it. Which service checks authority when the action starts?
+- **[Events and waits](events-and-waits.md).** Can one instruction cover answers before the wait, after the deadline, and on a retry? Deliver an answer at the deadline and change runs before the workflow reads it.
+
+## What must carry over between runs?
+
+- **[Identity and replay](replay.md).** Which definition, operation contracts, pending commands and receipts must the interpreter keep across restarts and runs? Send two different answers with the same request ID on either side of the handoff.
+- **[Effects](effects.md).** Who resolves an uncertain write? Delay the original request until after a retry succeeds. Can an operator find both receipts and see the risk before authorizing another attempt?
+- **[Concurrency](concurrency.md).** When may a winner reply and when may the next task reuse a workspace? Let the losing task acknowledge cancellation and then write again.
+- **[Recovery](failure-and-cancellation.md).** What must the caller learn when cleanup also fails? Cancel a task after it creates a file and deny the removal twice. Can a replacement worker find the remaining work?
+- **[Child workflows](child-workflows.md).** Who can stop a child after its parent finishes? Try the same stop before and after a worker restart.
+
+## What can a tool establish?
+
+- **[Properties](checking-definitions.md).** Which facts can the checker infer and which invariants must an author supply? Remove publication from a workflow. Does a progress check catch the omission even when every safety check passes?
+- **[Extension contracts](extensions.md#what-can-the-checker-assume).** What evidence does each check need? Remove the retry guarantee from an operation and identify which conclusions the checker must withdraw.
+- **[Conformance](conformance.md).** Which observations let a tester compare a model with a Temporal execution? Try a run that passes replay but accepts an answer for the wrong question.
+- **[Interfaces](rest-api.md).** How should the API and [agent tools](agent-tools.md) distinguish definitions, instances, and system workflows? Start one definition twice and a system workflow once. What can a caller list, inspect, and stop?
