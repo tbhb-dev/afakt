@@ -339,7 +339,8 @@ func TestCrowdWithTheServerAway(t *testing.T) {
 			second = append(second, tries[len(tries)-1])
 		}
 
-		if busiest(second) > 10 {
+		// Unspread sessions put all 100 in one second; 10 tripped by chance about once in 270 runs.
+		if busiest(second) > 20 {
 			t.Errorf("%d of the last tries are in one second", busiest(second))
 		}
 	})
