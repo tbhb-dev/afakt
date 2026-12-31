@@ -32,6 +32,7 @@ const (
 	// part of up to half of each wait comes off.
 	firstRetry = time.Second
 	maxRetry   = time.Minute
+	randomPart = 2
 	// requestLimit ends a request for tokens that has no answer.
 	requestLimit = 10 * time.Second
 )
@@ -41,8 +42,10 @@ var (
 	ErrInstanceEnded = errors.New("the instance has ended")
 
 	errIdentityStopped = errors.New("the supervisor's identity has stopped")
-	errGrant           = errors.New("the token, the trust bundle, or the server's address isn't valid")
-	errWorker          = errors.New("the worker can't give a new token")
+	errGrant           = errors.New(
+		"the token, the trust bundle, or the server's address isn't valid",
+	)
+	errWorker = errors.New("the worker can't give a new token")
 )
 
 // Grant is what a supervisor has from its worker: at its start, and again when it can't renew by itself.
@@ -132,7 +135,7 @@ type waits struct {
 
 func (w *waits) failed(now time.Duration) {
 	next := cmp.Or(w.next, firstRetry)
-	w.until, w.next = now+next-random(next/2), min(2*next, maxRetry)
+	w.until, w.next = now+next-random(next/randomPart), min(dialGrowth*next, maxRetry)
 }
 
 func (w *waits) startOver() { *w = waits{next: 0, until: 0} }
@@ -154,17 +157,37 @@ func NewIdentity(config IdentityConfig) (*Identity, error) {
 		return nil, err
 	}
 
+	// The identity keeps only its own copy of the grant.
+	var none Grant
+
+	start := config.Start
+	config.Start = none
 	config.Clock = cmp.Or[serverlink.Clock](config.Clock, serverlink.SystemClock{})
 	made := &Identity{
-		config: config, calls: make(chan chan issued), newer: make(chan serverlink.Access, 1),
-		ended: make(chan struct{}), stopped: make(chan struct{}),
-		token: spiffe.Secret{}, bundle: config.Start.Bundle, origin: config.Start.Origin,
-		until: 0, renewAt: 0, refused: false, llm: serverlink.Token{Value: spiffe.Secret{}, Left: 0},
-		llmUntil: 0, waits: waits{next: 0, until: 0}, succeeded: true, proxyAt: 0, askAt: 0, waiting: nil,
-		link: newLinking(), flight: nil, question: nil, over: false,
+		config:    config,
+		calls:     make(chan chan issued),
+		newer:     make(chan serverlink.Access, 1),
+		ended:     make(chan struct{}),
+		stopped:   make(chan struct{}),
+		token:     spiffe.Secret{},
+		bundle:    start.Bundle,
+		origin:    start.Origin,
+		until:     0,
+		renewAt:   0,
+		refused:   false,
+		llm:       serverlink.Token{Value: spiffe.Secret{}, Left: 0},
+		llmUntil:  0,
+		waits:     waits{next: 0, until: 0},
+		succeeded: true,
+		proxyAt:   0,
+		askAt:     0,
+		waiting:   nil,
+		link:      newLinking(),
+		flight:    nil,
+		question:  nil,
+		over:      false,
 	}
-	made.keep(config.Clock.Now(), config.Start.Token)
-	made.config.Start = Grant{Token: serverlink.Token{Value: spiffe.Secret{}, Left: 0}, Bundle: spiffe.Bundle{}, Origin: ""}
+	made.keep(config.Clock.Now(), start.Token)
 
 	return made, nil
 }
@@ -198,11 +221,19 @@ func (i *Identity) Access(ctx context.Context) (serverlink.Access, error) {
 
 	select {
 	case <-i.ended: // The end also takes back a set that was on its way.
-		return serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil}, ErrInstanceEnded
+		return serverlink.Access{
+			Origin: "",
+			Bundle: spiffe.Bundle{},
+			LLM:    nil,
+			API:    nil,
+		}, ErrInstanceEnded
 	default:
 		return got.access, got.err
 	}
 }
+
+// Newer receives each set that the identity gets by itself, with a new trust bundle or server's address.
+func (i *Identity) Newer() <-chan serverlink.Access { return i.newer }
 
 // ask hands Run a call, and waits for its answer.
 func (i *Identity) ask(ctx context.Context) issued {
@@ -233,13 +264,8 @@ func (i *Identity) ask(ctx context.Context) issued {
 	return none
 }
 
-// Newer receives each set that the identity gets by itself, with a new trust bundle or server's address.
-func (i *Identity) Newer() <-chan serverlink.Access { return i.newer }
-
-// act starts whatever is due now.
-func (i *Identity) act(ctx context.Context) {
-	now := i.config.Clock.Now()
-
+// expire gives up what has broken or lasted too long.
+func (i *Identity) expire(now time.Duration) {
 	if i.link.broken() {
 		i.link.drop(now)
 	}
@@ -249,7 +275,13 @@ func (i *Identity) act(ctx context.Context) {
 		i.flight, i.link.spoiled = nil, true
 		i.failed(errNoAnswer)
 	}
+}
 
+// act starts whatever is due now.
+func (i *Identity) act(ctx context.Context) {
+	now := i.config.Clock.Now()
+
+	i.expire(now)
 	i.link.dial(ctx, i.config, i.origin, i.bundle, now)
 
 	// One try at a time, so that no answer can overtake a newer one.
@@ -278,11 +310,7 @@ func (i *Identity) await(ctx context.Context) {
 	case <-ctx.Done():
 	case <-i.config.Clock.After(i.pause()):
 	case call := <-i.calls:
-		i.waiting = append(i.waiting, call)
-
-		if !i.config.Models {
-			i.serve() // There's nothing to ask the server for.
-		}
+		i.called(call)
 	case got := <-i.flight.answered():
 		i.answered(got)
 	case got := <-i.question.answered():
@@ -291,11 +319,25 @@ func (i *Identity) await(ctx context.Context) {
 		i.arrived(got)
 	case <-i.link.lost:
 	case <-i.config.Worker.Connected():
-		i.waits.startOver()
+		i.connected()
+	}
+}
 
-		if i.question != nil && i.question.open > 0 {
-			i.question.send() // The new worker gets the open question too.
-		}
+// called takes a call of [Identity.Access].
+func (i *Identity) called(call chan issued) {
+	i.waiting = append(i.waiting, call)
+
+	if !i.config.Models {
+		i.serve() // There's nothing to ask the server for.
+	}
+}
+
+// connected takes a new connection of the worker.
+func (i *Identity) connected() {
+	i.waits.startOver()
+
+	if i.question != nil && i.question.open > 0 {
+		i.question.send() // The new worker gets the open question too.
 	}
 }
 
@@ -375,8 +417,8 @@ func (i *Identity) keep(now time.Duration, token serverlink.Token) {
 	i.renewAt = now + part*renewFrom + random(part*(renewTo-renewFrom))
 }
 
-// trust takes the trust bundle and the server's address, and says whether they differ from the ones before. A connection
-// that was checked against those ends.
+// trust takes the trust bundle and the server's address, and says whether they differ from the ones before. A
+// connection that was checked against those ends.
 func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) bool {
 	if sameAuthorities(i.bundle, bundle) && i.origin == origin {
 		i.bundle = bundle
@@ -404,14 +446,23 @@ func (i *Identity) refuse(now time.Duration) {
 	}
 
 	i.refused = true
-	logLine(i.config.Log, "renew the workload's identity:", errRefused.Error()+", so it asks the worker")
+	logLine(
+		i.config.Log,
+		"renew the workload's identity:",
+		errRefused.Error()+", so it asks the worker",
+	)
 }
 
 // failed notes a try that came to nothing, and tells each caller that waits for it.
 func (i *Identity) failed(why error) {
 	i.waits.failed(i.config.Clock.Now())
 	logLine(i.config.Log, "renew the workload's identity:", why)
-	i.reply(issued{access: serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil}, err: why})
+	i.reply(
+		issued{
+			access: serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil},
+			err:    why,
+		},
+	)
 }
 
 // set is the proxy's set as it is now.

@@ -46,6 +46,7 @@ const (
 var (
 	errWorkerAway = errors.New("the worker is away")
 	errDown       = errors.New("nothing listens")
+	errStandIn    = errors.New("the stand-in is broken")
 )
 
 // How the server and the worker of a test behave.
@@ -78,52 +79,18 @@ type identityServer struct {
 	clock     serverlink.Clock
 	authority *spiffetest.Authority
 
-	how atomic.Int32
+	how atomic.Int32 //exhaustruct:optional
 	// skew moves the times that a token claims, as a host's time that jumped would see them.
-	skew atomic.Int64
+	skew atomic.Int64 //exhaustruct:optional
 	// vouchAge, if set, is how long ago the server takes each vouching to be.
-	vouchAge atomic.Int64
+	vouchAge atomic.Int64 //exhaustruct:optional
 	// epoch is the server's time when the test's clock stood at nothing, so that its 24 hours pass with that clock.
 	epoch   time.Time
 	release chan struct{} // Lets one held request go.
 
-	mu     sync.Mutex
+	mu     sync.Mutex //exhaustruct:optional
 	issued map[string]issuedToken
-	calls  []call
-}
-
-// wall is the server's time.
-func (s *identityServer) wall() time.Time { return s.epoch.Add(s.clock.Now()) }
-
-func (s *identityServer) mint(audience identity.Audience, vouched time.Time) (string, time.Duration) {
-	lifetime, service := identity.TokenLifetime, spiffe.Service(audience)
-	if audience == identity.AudienceWorkloadAPI {
-		lifetime = identity.WorkloadAPITokenLifetime
-	}
-
-	subject, err := spiffe.WorkloadID(s.authority.Domain, identityWorkload)
-	if err != nil {
-		s.tb.Error(err)
-	}
-
-	claims := s.authority.TokenClaims(s.tb, subject, service)
-	issued := time.Now().Add(time.Duration(s.skew.Load()))
-	claims["iat"], claims["exp"] = issued.Unix(), issued.Add(lifetime).Unix()
-
-	if audience == identity.AudienceWorkloadAPI {
-		claims[spiffe.ClaimVouchedAt] = vouched.Unix()
-	}
-
-	value := s.authority.SignToken(s.tb, s.authority.TokenHeader(), claims).Reveal()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.issued[value] = issuedToken{
-		serial: len(s.issued) + 1, audience: audience, end: s.clock.Now() + lifetime, vouched: vouched,
-	}
-
-	return value, lifetime
+	calls  []call //exhaustruct:optional
 }
 
 // Token is as [workloadapi.Proofs] says, with the end of a token by the test's clock.
@@ -139,31 +106,18 @@ func (s *identityServer) Token(
 	known, found := s.issued[value]
 	s.mu.Unlock()
 
-	switch s.how.Load() {
-	case refuses:
-		return none, fmt.Errorf("%w: %s %s", workloadapi.ErrProofRefused, startText, value)
-	case breaks:
-		return none, fmt.Errorf("%s %s", startText, value)
-	case holds:
-		select {
-		case <-s.release:
-		case <-ctx.Done():
-			return none, context.Cause(ctx)
-		}
+	err := s.misbehave(ctx, value)
+	if err != nil {
+		return none, err
 	}
 
 	if !found || known.audience != audience || s.clock.Now() >= known.end {
 		return none, workloadapi.ErrProofRefused
 	}
 
-	if s.skew.Load() == 0 {
-		_, err := spiffe.CheckWorkloadToken(
-			spiffe.NewSecret("Bearer "+value), s.authority.Domain, spiffe.Service(audience),
-			s.authority.TokenKeys(),
-		)
-		if err != nil {
-			return none, fmt.Errorf("%w: %w", workloadapi.ErrProofRefused, err)
-		}
+	err = s.checkForm(value, audience)
+	if err != nil {
+		return none, err
 	}
 
 	vouched := known.vouched
@@ -182,7 +136,11 @@ func (s *identityServer) Current(
 		return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
 	}
 
-	return workloads.CurrentInstance{ID: "instance_1", ProjectID: "project_1", ModelAccount: true}, nil
+	return workloads.CurrentInstance{
+		ID:           "instance_1",
+		ProjectID:    "project_1",
+		ModelAccount: true,
+	}, nil
 }
 
 // WorkloadToken is as [workloadapi.Authority] says.
@@ -208,6 +166,84 @@ func (s *identityServer) WorkloadCertificate(
 // TrustBundle is as [workloadapi.Authority] says.
 func (s *identityServer) TrustBundle(context.Context) ([]byte, error) {
 	return s.authority.Bundle(s.tb).Marshal()
+}
+
+// wall is the server's time.
+func (s *identityServer) wall() time.Time { return s.epoch.Add(s.clock.Now()) }
+
+func (s *identityServer) mint(
+	audience identity.Audience,
+	vouched time.Time,
+) (string, time.Duration) {
+	lifetime, service := identity.TokenLifetime, spiffe.Service(audience)
+	if audience == identity.AudienceWorkloadAPI {
+		lifetime = identity.WorkloadAPITokenLifetime
+	}
+
+	subject, err := spiffe.WorkloadID(s.authority.Domain, identityWorkload)
+	if err != nil {
+		s.tb.Error(err)
+	}
+
+	claims := s.authority.TokenClaims(s.tb, subject, service)
+	issued := time.Now().Add(time.Duration(s.skew.Load()))
+	claims["iat"], claims["exp"] = issued.Unix(), issued.Add(lifetime).Unix()
+
+	if audience == identity.AudienceWorkloadAPI {
+		claims[spiffe.ClaimVouchedAt] = vouched.Unix()
+	}
+
+	value := s.authority.SignToken(s.tb, s.authority.TokenHeader(), claims).Reveal()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.issued[value] = issuedToken{
+		serial: len(
+			s.issued,
+		) + 1,
+		audience: audience,
+		end:      s.clock.Now() + lifetime,
+		vouched:  vouched,
+	}
+
+	return value, lifetime
+}
+
+// misbehave does what the test has told the server to do with a request. Its errors quote the token, which mustn't
+// reach the caller.
+func (s *identityServer) misbehave(ctx context.Context, value string) error {
+	switch s.how.Load() {
+	case refuses:
+		return fmt.Errorf("%w: %s %s", workloadapi.ErrProofRefused, startText, value)
+	case breaks:
+		return fmt.Errorf("%w: %s %s", errStandIn, startText, value)
+	case holds:
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return fmt.Errorf("a held request: %w", context.Cause(ctx))
+		}
+	}
+
+	return nil
+}
+
+// checkForm runs the server's own checks of a token, unless the test moved the times that the token claims.
+func (s *identityServer) checkForm(value string, audience identity.Audience) error {
+	if s.skew.Load() != 0 {
+		return nil
+	}
+
+	_, err := spiffe.CheckWorkloadToken(
+		spiffe.NewSecret("Bearer "+value), s.authority.Domain, spiffe.Service(audience),
+		s.authority.TokenKeys(),
+	)
+	if err != nil {
+		return fmt.Errorf("%w: %w", workloadapi.ErrProofRefused, err)
+	}
+
+	return nil
 }
 
 func (s *identityServer) requests() []call {
@@ -243,11 +279,12 @@ type wire struct {
 	clock   serverlink.Clock
 	address string
 
-	mu    sync.Mutex
-	down  bool
-	hangs bool // Each dial, whatever its context says.
-	open  []net.Conn
-	dials []time.Duration
+	mu   sync.Mutex //exhaustruct:optional
+	down bool       //exhaustruct:optional
+	// hangs is for each dial, whatever its context says.
+	hangs bool            //exhaustruct:optional
+	open  []net.Conn      //exhaustruct:optional
+	dials []time.Duration //exhaustruct:optional
 }
 
 func (w *wire) dial(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -258,6 +295,7 @@ func (w *wire) dial(ctx context.Context, network, _ string) (net.Conn, error) {
 
 	if w.hangs {
 		w.mu.Unlock()
+
 		select {} // It doesn't even watch its context.
 	}
 
@@ -299,13 +337,15 @@ func (w *wire) mend() {
 type testWorker struct {
 	world     *identityWorld
 	connected chan struct{}
-	how       atomic.Int32
-	returned  atomic.Int32 // Calls that hung and have their answer.
-	left      atomic.Int64 // How long its tokens say that they work, if that isn't their lifetime.
+	how       atomic.Int32 //exhaustruct:optional
+	// returned counts the calls that hung and have their answer, and left is how long its tokens say that they work,
+	// if that isn't their lifetime.
+	returned atomic.Int32 //exhaustruct:optional
+	left     atomic.Int64 //exhaustruct:optional
 
-	mu    sync.Mutex
-	asked []string
-	held  []heldCall
+	mu    sync.Mutex //exhaustruct:optional
+	asked []string   //exhaustruct:optional
+	held  []heldCall //exhaustruct:optional
 }
 
 // heldCall is a call to the worker that hangs, with the grant that the worker had when the call came.
@@ -318,50 +358,69 @@ type heldCall struct {
 func (w *testWorker) Reissue(ctx context.Context, question string) (Grant, error) {
 	var none Grant
 
-	answer := make(chan told, 1)
-	how := w.how.Load()
+	answer, how := make(chan told, 1), w.how.Load()
+	w.note(question, answer, how)
 
+	switch how {
+	case refuses:
+		return none, fmt.Errorf(
+			"%w: %s %s",
+			errWorkerAway,
+			startText,
+			strings.Join(w.world.server.every(), " "),
+		)
+	case hasEnded:
+		return none, ErrInstanceEnded
+	case deaf:
+		select {}
+	case holds:
+		return w.wait(ctx, answer)
+	default:
+		return w.give(), nil
+	}
+}
+
+// Connected is as [Worker] says.
+func (w *testWorker) Connected() <-chan struct{} { return w.connected }
+
+// note records a call, and keeps one that hangs, with the grant that the worker has now.
+func (w *testWorker) note(question string, answer chan told, how int32) {
 	var made Grant
 	if how == holds {
 		made = w.world.grant()
 	}
 
 	w.mu.Lock()
+	defer w.mu.Unlock()
+
 	w.asked = append(w.asked, question)
 
 	if how == holds {
 		w.held = append(w.held, heldCall{answer: answer, grant: made})
 	}
-	w.mu.Unlock()
+}
 
-	switch how {
-	case refuses:
-		return none, fmt.Errorf("%w: %s %s", errWorkerAway, startText, strings.Join(w.world.server.every(), " "))
-	case hasEnded:
-		return none, ErrInstanceEnded
-	case deaf:
-		select {}
-	case holds:
-		select {
-		case got := <-answer:
-			defer w.returned.Add(1)
+func (w *testWorker) wait(ctx context.Context, answer <-chan told) (Grant, error) {
+	var none Grant
 
-			return got.grant, got.err
-		case <-ctx.Done():
-			return none, context.Cause(ctx)
-		}
-	default:
-		made := w.world.grant()
-		if left := w.left.Load(); left != 0 {
-			made.Token.Left = time.Duration(left)
-		}
+	select {
+	case got := <-answer:
+		defer w.returned.Add(1)
 
-		return made, nil
+		return got.grant, got.err
+	case <-ctx.Done():
+		return none, fmt.Errorf("a call that hangs: %w", context.Cause(ctx))
 	}
 }
 
-// Connected is as [Worker] says.
-func (w *testWorker) Connected() <-chan struct{} { return w.connected }
+func (w *testWorker) give() Grant {
+	made := w.world.grant()
+	if left := w.left.Load(); left != 0 {
+		made.Token.Left = time.Duration(left)
+	}
+
+	return made
+}
 
 func (w *testWorker) questions() []string {
 	w.mu.Lock()
@@ -412,11 +471,11 @@ func (w *testWorker) hanging() []heldCall {
 
 // glance is what an identity has, as seen between two of its steps.
 type glance struct {
-	now                               time.Duration
-	flight, dialing, connected, needs bool
-	open, waiting                     int
-	until, renewAt, sent              time.Duration
-	token                             spiffe.Secret
+	now                               time.Duration //exhaustruct:optional
+	flight, dialing, connected, needs bool          //exhaustruct:optional
+	open, waiting                     int           //exhaustruct:optional
+	until, renewAt, sent              time.Duration //exhaustruct:optional
+	token                             spiffe.Secret //exhaustruct:optional
 }
 
 // watched is a clock that also looks at the identity each time it waits, which its own goroutine does between two
@@ -449,25 +508,26 @@ func (w *watched) Now() time.Duration {
 func (w *watched) After(wait time.Duration) <-chan time.Time {
 	fires := w.Clock.After(wait)
 
-	if i := w.subject.Load(); i != nil {
-		w.look(i)
+	if subject := w.subject.Load(); subject != nil {
+		w.look(subject)
 	}
 
 	return fires
 }
 
-func (w *watched) look(i *Identity) {
+func (w *watched) look(subject *Identity) {
 	seen := glance{
-		now: w.Now(), flight: i.flight != nil, dialing: i.link.dialing != nil,
-		connected: i.link.conn != nil, needs: i.needsWorker(w.Now()), open: 0, waiting: len(i.waiting),
-		until: i.until, renewAt: i.renewAt, sent: 0, token: i.token,
+		now: w.Now(), flight: subject.flight != nil, dialing: subject.link.dialing != nil,
+		connected: subject.link.conn != nil, needs: subject.needsWorker(w.Now()), open: 0,
+		waiting: len(subject.waiting), until: subject.until, renewAt: subject.renewAt, sent: 0,
+		token: subject.token,
 	}
-	if i.question != nil {
-		seen.open = i.question.open
+	if subject.question != nil {
+		seen.open = subject.question.open
 	}
 
-	if i.flight != nil {
-		seen.sent = i.flight.sent
+	if subject.flight != nil {
+		seen.sent = subject.flight.sent
 	}
 
 	w.mu.Lock()
@@ -487,7 +547,7 @@ func (w *watched) look(i *Identity) {
 }
 
 // tries is when each request and each question left the identity.
-func (w *watched) tries() (sends, asks []time.Duration) {
+func (w *watched) tries() ([]time.Duration, []time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -515,7 +575,7 @@ type identityWorld struct {
 	server    *identityServer
 	wire      *wire
 	worker    *testWorker
-	log       record
+	log       record //exhaustruct:optional
 	origin    string
 	identity  *Identity
 	ran       chan error
@@ -525,9 +585,7 @@ type identityWorld struct {
 
 type identityOptions struct {
 	// noModels is for an instance without a model account.
-	noModels bool
-	// left is how long the first token works, or zero for its whole lifetime.
-	left time.Duration
+	noModels bool //exhaustruct:optional
 }
 
 // grant is what the worker gives now: a new token that says that it vouches now.
@@ -565,7 +623,8 @@ func (w *identityWorld) serveWorkloadAPI(ctx context.Context) (string, <-chan er
 	server := httpserver.New(logger, mux, httpserver.Options{
 		Addresses: []string{loopback},
 		TLS: spiffe.WorkloadAPIConfig(
-			func() (*tls.Certificate, error) { return certificate, nil }),
+			func() (*tls.Certificate, error) { return certificate, nil },
+		),
 		Caller: handler.Caller, StopLimit: time.Millisecond,
 	})
 
@@ -596,8 +655,14 @@ func newIdentityWorld(tb testing.TB, fail failer, options identityOptions) *iden
 	tb.Helper()
 
 	clock := &watched{
-		Clock: serverlinktest.NewClock(), subject: atomic.Pointer[Identity]{}, creeps: atomic.Bool{}, mu: sync.Mutex{},
-		seen: glance{}, changed: make(chan struct{}), sends: nil, asks: nil,
+		Clock:   serverlinktest.NewClock(),
+		subject: atomic.Pointer[Identity]{},
+		creeps:  atomic.Bool{},
+		mu:      sync.Mutex{},
+		seen:    glance{},
+		changed: make(chan struct{}),
+		sends:   nil,
+		asks:    nil,
 	}
 	made := &identityWorld{
 		tb: tb, fail: fail, clock: clock, authority: spiffetest.NewAuthority(tb, serverDomain),
@@ -615,13 +680,8 @@ func newIdentityWorld(tb testing.TB, fail failer, options identityOptions) *iden
 	made.origin = "https://" + address
 	made.wire = &wire{clock: clock, address: address}
 
-	first := made.grant()
-	if options.left != 0 {
-		first.Token.Left = options.left
-	}
-
 	subject, err := NewIdentity(IdentityConfig{
-		Start: first, Models: !options.noModels, Worker: made.worker, Dial: made.wire.dial,
+		Start: made.grant(), Models: !options.noModels, Worker: made.worker, Dial: made.wire.dial,
 		Connect: modelproxy.ConnectServer, Log: &made.log, Clock: clock,
 	})
 	if err != nil {
@@ -640,7 +700,10 @@ func newIdentityWorld(tb testing.TB, fail failer, options identityOptions) *iden
 		stopServing()
 
 		select {
-		case <-served:
+		case err := <-served:
+			if err != nil {
+				tb.Log("the server ended with", err)
+			}
 		case <-time.After(patience):
 			tb.Error("the server didn't stop")
 		}
@@ -677,7 +740,12 @@ func (w *identityWorld) until(what string, done func(glance) bool) {
 			return
 		case <-time.After(time.Millisecond): // What the server has can change without a new look.
 		case <-late:
-			w.fail.Fatalf("it didn't happen: %s; the identity is %+v and logged:\n%s", what, seen, w.log.String())
+			w.fail.Fatalf(
+				"it didn't happen: %s; the identity is %+v and logged:\n%s",
+				what,
+				seen,
+				w.log.String(),
+			)
 
 			return
 		}
@@ -733,8 +801,8 @@ func (w *identityWorld) eventually(what string, step time.Duration, done func() 
 
 // got is what one [Identity.Access] came to.
 type got struct {
-	access serverlink.Access
-	err    error
+	access serverlink.Access //exhaustruct:optional
+	err    error             //exhaustruct:optional
 }
 
 // access asks for the proxy's set, and returns where the answer comes.
@@ -799,7 +867,11 @@ func (w *identityWorld) serialOf(access serverlink.Access) int {
 func (w *identityWorld) noTokenIn(where, text string) {
 	for _, value := range w.server.every() {
 		if strings.Contains(text, value) {
-			w.fail.Errorf("a token is in %s: %s", where, strings.ReplaceAll(text, value, "THE-TOKEN"))
+			w.fail.Errorf(
+				"a token is in %s: %s",
+				where,
+				strings.ReplaceAll(text, value, "THE-TOKEN"),
+			)
 
 			return
 		}

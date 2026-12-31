@@ -239,7 +239,11 @@ type answer struct {
 }
 
 // send asks the server for a new token of one audience, on the connection there is.
-func (i *Identity) send(ctx context.Context, now time.Duration, audience workload.Audience) *flight {
+func (i *Identity) send(
+	ctx context.Context,
+	now time.Duration,
+	audience workload.Audience,
+) *flight {
 	ctx, cancel := context.WithCancel(ctx)
 	made := &flight{sent: now, cancel: cancel, got: make(chan answer, 1)}
 	conn, token, bundle, origin := i.link.conn.client, i.token, i.bundle, i.origin
