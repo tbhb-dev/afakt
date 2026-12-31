@@ -47,6 +47,7 @@ go_test(
         "main_test.go",
         "process_test.go",
         "server_test.go",
+        "signin_test.go",
     ],
     data = [":afakt-next"],
     embed = [":afakt-next_lib"],
@@ -55,7 +56,9 @@ go_test(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/testutil/cli",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/pflag",
+        "//vendor/golang.org/x/term",
     ],
 )
 

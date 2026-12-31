@@ -71,7 +71,7 @@ func TestRecommendedCommands(t *testing.T) {
 	socket := serve(t, "afakt it's ", standIn)
 
 	status, _, stderr := invoke(t, value, socketOption, socket,
-		"secret", "create", "claude-code-oauth-token", "work")
+		"secret", createWord, "claude-code-oauth-token", "work")
 
 	_, use, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "use the secret: ")
 	_, rest, ran := strings.Cut(stderr, "no such secret, run ")
@@ -160,8 +160,8 @@ func TestOtherServerVersion(t *testing.T) {
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
-	profile := []string{"llm", "profile", "create", "claude-code", "primary", "--secret", "work"}
+	create := []string{workloadWord, createWord, "--image", e2eImage}
+	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
@@ -198,7 +198,7 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
 
 	stderr := failsWith(t, otherServer{newVersion, unreadable}, "value",
-		"secret", "create", "github-token", "work")
+		"secret", createWord, "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
