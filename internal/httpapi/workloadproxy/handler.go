@@ -4,7 +4,6 @@
 package workloadproxy
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -21,16 +20,7 @@ const maxOrder = 8 << 20
 var errContainers = errors.New("workload proxy: Deps.Containers is nil")
 
 // Containers is what the orders of the supervisor work on: the containers in the guest of one boot.
-type Containers interface {
-	// Messages gives each message once, and closes once no more come.
-	Messages() <-chan workloads.ProxyMessage
-	Create(ctx context.Context, container workloads.GuestContainer) error
-	Start(ctx context.Context) error
-	Signal(ctx context.Context, signal workloads.GuestSignal) error
-	Health(ctx context.Context) (workloads.GuestHealth, error)
-	// Save shuts the guest down, and says whether it saved the workspace.
-	Save(ctx context.Context) (bool, error)
-}
+type Containers interface{ workloads.GuestContainers }
 
 // Deps is what a Handler needs.
 type Deps struct{ Containers Containers }
