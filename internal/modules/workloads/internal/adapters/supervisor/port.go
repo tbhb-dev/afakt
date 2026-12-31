@@ -62,7 +62,7 @@ func (p *guestPort) accept() (*os.File, error) {
 
 	defer func() { _ = guest.Close() }()
 
-	descriptor, err := proxyproc.GuestFile(guest)
+	descriptor, err := proxyproc.SocketFile(guest)
 	if err != nil {
 		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
 	}

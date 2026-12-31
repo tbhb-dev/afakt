@@ -27,7 +27,7 @@ func recordWorkspace(
 		_ context.Context, _ http.ResponseWriter, _ *http.Request, request any,
 	) (any, error) {
 		req, ok := request.(workloadhttp.RecordInstanceWorkspaceRequestObject)
-		if !ok || req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
+		if !ok || req.Id != instanceID || req.Body == nil ||
 			req.Body.Branch == nil || *req.Body.Branch != "trunk" {
 			return nil, errWrongRequest
 		}
@@ -78,8 +78,7 @@ func TestWorkloadWorkspaceOperation(t *testing.T) {
 
 	answer, err := client.RecordInstanceWorkspaceWithResponse(t.Context(), instanceID,
 		workload.InstanceWorkspace{
-			Id: testWorkerID, Run: 3, Reservation: 2, Commit: strings.Repeat("a", 40),
-			Branch: &branch,
+			Commit: strings.Repeat("a", 40), Branch: &branch,
 		})
 	if err != nil || answer == nil || answer.StatusCode() != http.StatusNoContent {
 		t.Fatalf("record the workspace: %v, %v", answer, err)

@@ -66,11 +66,11 @@ func SocketPair() (net.Conn, *os.File, error) {
 	return conn, child, nil
 }
 
-// GuestFile duplicates the accepted guest socket without reading it.
-func GuestFile(conn net.Conn) (*os.File, error) {
+// SocketFile duplicates a connected socket, of the guest or of the server, without reading it.
+func SocketFile(conn net.Conn) (*os.File, error) {
 	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
 		return socket.File()
 	}
 
-	return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
+	return nil, fmt.Errorf("export the socket: %w", os.ErrInvalid)
 }
