@@ -602,6 +602,10 @@ jobs:
           //internal/driver/... //internal/platform/osdrivers/...
           ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/workloads:workloads_test
+          //internal/modules/workloads/internal/adapters/workerkey/...
+          //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
+          //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
