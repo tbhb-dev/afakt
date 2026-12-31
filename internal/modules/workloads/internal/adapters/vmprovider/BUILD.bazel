@@ -83,6 +83,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/control",
         "//internal/modules/workloads/internal/adapters/imagecache",
+        "//internal/modules/workloads/internal/adapters/imagedisk",
         "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/controlwire",
         "//internal/modules/workloads/internal/domain",

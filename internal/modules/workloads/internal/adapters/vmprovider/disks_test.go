@@ -21,6 +21,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
@@ -490,6 +491,55 @@ func checkClaimPlan(
 	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
 		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
 		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
+	}
+}
+
+// A claim without a command runs the image's own, and one with a command runs
+// that after the image's entrypoint.
+func TestImageCommandOfClaim(t *testing.T) {
+	t.Parallel()
+
+	const entry = "/entry"
+
+	var image imagedisk.Image
+
+	image.Entrypoint, image.Cmd = []string{entry}, []string{"default"}
+
+	for name, test := range map[string]struct{ claimed, want []string }{
+		"none":    {[]string{}, []string{entry, "default"}},
+		"its own": {[]string{"mine"}, []string{entry, "mine"}},
+	} {
+		var ready due
+
+		ready.intent.Memory, ready.claim.Command = "1GiB", test.claimed
+
+		spec, err := ready.spec()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		create, err := containerCreate(image, spec)
+		if err != nil || create.Hold || !slices.Equal(create.Args, test.want) {
+			t.Errorf("%s: %+v, %v", name, create, err)
+		}
+	}
+
+	// An image without a command isn't held open in its place.
+	var (
+		ready due
+		bare  imagedisk.Image
+	)
+
+	ready.intent.Memory = "2GiB"
+
+	spec, err := ready.spec()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = containerCreate(bare, spec)
+	if !errors.Is(err, errNoImageCommand) {
+		t.Errorf("an image without a command: %v", err)
 	}
 }
 

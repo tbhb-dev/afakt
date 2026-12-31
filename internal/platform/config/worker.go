@@ -14,6 +14,15 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+// CheckWorkerName reports whether name matches the worker name format.
+func CheckWorkerName(name string) error {
+	if !validWorkerName(name) {
+		return errWorkerName
+	}
+
+	return nil
+}
+
 // Worker holds the settings of a named worker: what the computer's owner keeps
 // for other things than workloads.
 type Worker struct {

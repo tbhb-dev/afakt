@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The workload proxy ends by itself
-description: The process that reads a workload's guest crashes, reaches its memory limit, or breaks its API with the supervisor while the workload runs.
+description: The process that reads a workload's guest ends or breaks its API with the supervisor while the workload runs.
 x-afakt-id: 01mb3hdv35ev1a5h9r7rveabw1
 x-afakt-fault-status: draft
 generated:
@@ -43,7 +43,7 @@ Every connection of the workload ends at once, and so does the workload. Severit
 
 ## Cause
 
-A bug in the code that reads hostile data, or too much of that data for the memory limit. A bug can also make the proxy send the supervisor a message that isn't in [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), over its size limit, or cut off.
+A bug in the code that reads hostile data, or too much of that data for the memory limit. A bug can also make the proxy send the supervisor a message outside [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), or one that breaks a size limit.
 
 The probability is a guess.
 
@@ -63,7 +63,7 @@ The supervisor ends the virtual machine, and the start ends with an error. It ki
 
 ### What to do
 
-Start the workload again. Work that wasn't saved to the workspace disk is gone.
+Start the workload again. Anything that didn't reach the workspace disk is gone.
 
 ### Not built yet
 
