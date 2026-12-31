@@ -43,9 +43,13 @@ go_test(
     name = "afakt-next_test",
     srcs = [
         "main_test.go",
+        "process_test.go",
         "server_test.go",
     ],
+    data = [":afakt-next"],
     embed = [":afakt-next_lib"],
+    env = {"AFAKT_NEXT_TEST_BIN": "$(rootpath :afakt-next)"},
+    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//internal/platform/testutil/cli",

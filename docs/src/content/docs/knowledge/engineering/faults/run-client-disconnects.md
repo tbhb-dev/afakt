@@ -27,6 +27,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnInterruptWhileStreaming"
     shows: stand-in
+  - test: "cmd/afakt-next/process_test.go#TestClosedOutputStopsWorkload"
+    shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main.go
     names: [attach, abandon, insist, sender]
@@ -37,7 +39,7 @@ x-afakt-code:
   - file: internal/app/workload/wait.go
     names: [wait]
   - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
-    names: [Run, stopWorkload]
+    names: [execute, Run, stopWorkload]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]
@@ -51,7 +53,7 @@ x-afakt-relations:
 
 The terminal closes, something kills the caller, or its output pipe closes during `run`. The supervisor sees the end of the caller's lifetime pipe.
 
-After a terminal hangup or interrupt, [`afakt-next workload run`](../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) sends a stop request to the server.
+After a terminal hangup, an interrupt, or a failed write to a closed pipe, [`afakt-next workload run`](../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) sends a stop request to the server.
 
 ## Effect
 
@@ -63,7 +65,7 @@ The server keeps the `afakt-next` workload record. A signal that ends the client
 
 A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before the start, during it, and after it. They also interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
-At `34d3ee340`, a stand-in test cancels `afakt-next` while it reads output and checks the stop request. A trial with the real client and a stand-in server closed the reader of standard output before another chunk arrived. `SIGPIPE` ended the client before it sent a stop request.
+At `34d3ee340`, a stand-in test cancels `afakt-next` while it reads output and checks the stop request. Another test runs the built client with its output already closed, against a stand-in server, and checks the stop request. A closed pipe shows only at the next write, so a command that writes nothing more keeps running until it ends.
 
 ## Prevention
 
@@ -87,7 +89,7 @@ A workload without `--rm` then loses everything that runs in it. If the guest co
 
 If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
-Once `afakt-next` has the workload ID and initial start ID, it gives a separate stop request up to 10 seconds. `SIGKILL` or `SIGPIPE` can end the client before it sends the request.
+Once `afakt-next` has the workload ID and initial start ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request.
 
 ### What to do
 

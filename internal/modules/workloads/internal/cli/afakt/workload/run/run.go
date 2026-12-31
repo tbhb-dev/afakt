@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -100,7 +102,8 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +
 		"container's own main process, sent as typed with no wrapper. An interrupt, SIGTERM, " +
-		"a closed terminal, or a lost output stream asks the server to stop the workload. " +
+		"a closed terminal, a closed output pipe, or a lost output stream asks the server to " +
+		"stop the workload. A closed pipe shows only at the next write to it. " +
 		"A terminal shows control characters, control sequences and characters that turn the " +
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
 		"pipe gets the bytes as they are.\n\n" +
@@ -128,6 +131,10 @@ func (opts Options) execute(
 	command *cobra.Command, args []string,
 	readSpec func(*cobra.Command, []string) (Spec, error), run Runner,
 ) error {
+	// A write to a closed pipe then fails, so that the run can stop its workload, and
+	// doesn't end the program. That also holds for the error message, written afterward.
+	signal.Ignore(syscall.SIGPIPE)
+
 	spec, err := readSpec(command, args)
 	if err != nil {
 		return tool(cli.FlagErrorFunc(command, err))
@@ -191,6 +198,11 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func Run(ctx context.Context, server Server, request Request) error {
 	created, err := request.Ops.Create(ctx, server, request.Spec)
 	if err != nil {
+		// Without an answer, there's no ID to stop the workload with.
+		if ctx.Err() != nil && errors.Is(err, sdk.ErrUnknownResult) {
+			return &unansweredCreateError{interrupt: interruptError(ctx)}
+		}
+
 		return tool(err)
 	}
 
@@ -229,6 +241,18 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 	return startResult(start, followErr)
 }
+
+// unansweredCreateError is an interrupt while the create request waited for its answer.
+type unansweredCreateError struct{ interrupt error }
+
+func (*unansweredCreateError) Error() string {
+	return "the server may have created the workload; check afakt-next workload list"
+}
+
+func (e *unansweredCreateError) Unwrap() error { return e.interrupt }
+
+// Hint is the command that shows whether the workload exists.
+func (*unansweredCreateError) Hint() string { return "afakt-next workload list" }
 
 func waitEnded(
 	ctx context.Context, server Server, ops Operations,

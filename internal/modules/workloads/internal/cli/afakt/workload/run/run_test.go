@@ -6,6 +6,7 @@ package run_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
@@ -480,6 +482,67 @@ func TestRunStopOnInterruptAfterCreate(t *testing.T) {
 		!strings.Contains(errs.String(), "warning: could not stop workload "+testWorkloadID) {
 		t.Errorf("code %d, stops %d, live %t, logs %d, errs %q",
 			code, fake.stopCalls, fake.stopCtxLive, fake.logCalls, errs.String())
+	}
+}
+
+// Only a create without an answer can have made a workload that nobody can stop.
+func TestRunCreateWithoutAnswer(t *testing.T) {
+	t.Parallel()
+
+	const (
+		unsure = "error: interrupted: the server may have created the workload; " +
+			"check afakt-next workload list\n"
+		refused = "error: no-worker-fits: no worker fits\n"
+	)
+
+	lost := fmt.Errorf("%w: %w", sdk.ErrUnknownResult, context.Canceled)
+
+	for _, test := range []struct {
+		name      string
+		interrupt bool
+		failure   error
+		code      int
+		want      string
+	}{
+		{"interrupted", true, lost, 2, unsure},
+		{"refused during an interrupt", true, errNoWorker, 125, refused},
+		{
+			"lost without an interrupt", false, sdk.ErrUnknownResult, 125,
+			"error: failure: " + sdk.ErrUnknownResult.Error() + "\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			var stdout, stderr, errs strings.Builder
+
+			fake := newFakeServer()
+			request := baseRequest(fake, &stdout, &stderr, &errs)
+			request.Ops.Create = func(
+				context.Context, run.Server, run.Spec,
+			) (*workloads.Workload, error) {
+				if test.interrupt {
+					cancel()
+				}
+
+				return nil, test.failure
+			}
+
+			err := run.Run(ctx, fake, request)
+			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+			if code != test.code || errs.String() != test.want || fake.stopCalls != 0 {
+				t.Errorf("code %d, errs %q, stops %d", code, errs.String(), fake.stopCalls)
+			}
+
+			hinted := cli.Hint(err) == "afakt-next workload list"
+			if hinted != (test.want == unsure) {
+				t.Errorf("hint %q", cli.Hint(err))
+			}
+		})
 	}
 }
 

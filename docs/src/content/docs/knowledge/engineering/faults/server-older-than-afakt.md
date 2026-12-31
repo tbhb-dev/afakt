@@ -33,7 +33,7 @@ x-afakt-code:
     names: [otherVersion]
   - file: internal/adapter/outbound/installation/installation.go
     names: [Clean, remove]
-  - file: internal/platform/cli/otherversion.go
+  - file: internal/platform/cli/serverfailure/otherversion.go
     names: [ExplainVersion]
 ---
 

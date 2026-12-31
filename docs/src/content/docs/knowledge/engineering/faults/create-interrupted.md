@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/imagedisk/image_test.go#TestOpenRemovesOnlyStalePartialFolders"
     shows: stand-in
+  - test: "cmd/afakt-next/process_test.go#TestInterruptedCreate"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -67,7 +69,11 @@ None.
 
 `create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. For `create --repo` killed during the copy, the workload is `running` and `git log` in `/workspace` has no commit. afakt doesn't report partial downloads or leftover temporary folders. This comes from reading the code.
 
-With `afakt-next`, a lost create reply can give the error code `unknown-result`. The server might have created the workload.
+With `afakt-next`, a lost create reply can give the error code `unknown-result`. The server might have created the workload. After Ctrl-C, `SIGTERM` or a closed terminal while `run` waits for that reply, the message is:
+
+```text
+the server may have created the workload; check afakt-next workload list
+```
 
 ## Handling
 

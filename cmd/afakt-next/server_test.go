@@ -159,8 +159,8 @@ func TestOtherServerVersion(t *testing.T) {
 
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
-	view := []string{"workload", "view", e2eWorkloadID}
-	create := []string{"workload", "create", "--image", e2eImage}
+	view := []string{workloadWord, "view", e2eWorkloadID}
+	create := []string{workloadWord, "create", "--image", e2eImage}
 	profile := []string{"llm", "profile", "create", "claude-code", "primary", "--secret", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
@@ -216,7 +216,7 @@ func TestOtherVersionInJSON(t *testing.T) {
 	t.Parallel()
 
 	stderr := failsWith(t, otherServer{oldVersion, unknownRoute}, "",
-		"--json", "workload", "view", e2eWorkloadID)
+		"--json", workloadWord, "view", e2eWorkloadID)
 
 	if !strings.Contains(stderr, `"code":"not-found"`) || !strings.Contains(stderr, olderAdvice) {
 		t.Errorf("JSON: %q", stderr)
@@ -230,7 +230,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
 
 	status, stdout, stderr := invoke(t, "",
-		socketOption, socket, "workload", "run", "--image", e2eImage, "--", "agent")
+		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "agent")
 	want := "error: not-found: no such route. " + olderAdvice + "\n"
 
 	if status != 125 || stdout != "" || stderr != want {
@@ -264,7 +264,7 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 	)
 
 	status, stdout, stderr := invoke(t, "",
-		socketOption, socket, "workload", "run", "--image", e2eImage, "--", "/bin/agent")
+		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "/bin/agent")
 	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}

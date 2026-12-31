@@ -26,6 +26,7 @@ go_test(
         ":run",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
+        "//sdk/go",
         "//sdk/go/workloads",
     ],
 )
