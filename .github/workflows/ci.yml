@@ -578,7 +578,7 @@ jobs:
           //internal/platform/serverlink:serverlink_test
           //internal/modules/models/afaktworkloadproxy:afaktworkloadproxy_test
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
-          ${{ runner.os == 'macOS' && '//internal/modules/models/internal/adapters/llmlink:llmlink_test' || '' }}
+          //internal/modules/models/internal/adapters/llmlink:llmlink_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktworkloadproxy:afaktworkloadproxy_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
@@ -666,6 +666,8 @@ jobs:
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           //internal/platform/testutil/cli:cli_test
+          //internal/modules/models/internal/app:app_test
+          ${{ runner.os == 'macOS' && '//internal/modules/models/afaktserver:afaktserver_test' || '' }}
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # The rest of these packages' tests needs a Unix shell and Unix sockets.
       - name: Test the open requests of instances
