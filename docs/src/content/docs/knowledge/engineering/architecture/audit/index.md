@@ -23,7 +23,7 @@ Everything in this design has to help answer one of these. What helps with none 
 
 | Question | Example |
 | --- | --- |
-| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program created its agent? |
+| Which agent did this, and who had it started? | A commit looks wrong. Which maker launch made the commit, which workload pushed it, and who created the task or conversation? |
 | Which credential did it use? | A key leaked. Which launches had it since May? |
 | Was it allowed, and which rule decided? | A connection failed. Which row of the rules refused it? |
 | What left a workload, and for where? | A site turns out to be hostile. Which workloads connected to it, and how much did they send? |
