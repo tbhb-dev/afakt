@@ -32,11 +32,12 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
@@ -64,7 +65,12 @@ func TestMain(m *testing.M) {
 	case supervisorFixture:
 		run = runFixtureParent
 	default:
-		os.Exit(m.Run())
+		how, broken := strings.CutPrefix(filepath.Base(os.Args[0]), brokenProxy)
+		if !broken {
+			os.Exit(m.Run())
+		}
+
+		run = func() error { return serveBroken(how) }
 	}
 
 	err := run()
@@ -303,8 +309,9 @@ type world struct {
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
-	host       guestclient.Identity
+	host       bootfiles.Identity
 	peer       guestapi.Identity
+	dialed     net.Conn // the guest's end of the connection of the latest instance
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -337,13 +344,15 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 		guest: &testGuest{
 			Operations:  nil,
 			created:     make(chan workloads.GuestContainer, 1),
+			started:     make(chan struct{}, 2),
 			exited:      make(chan struct{}),
 			output:      new(testOutput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
-		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		dialed: nil,
 	}
 }
 
@@ -396,29 +405,20 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	}
 }
 
-func containerCreate() guestclient.ContainerCreate {
-	return guestclient.ContainerCreate{
+func containerCreate() workloads.GuestContainer {
+	return workloads.GuestContainer{
 		Name:   "main",
 		Disk:   "image",
 		Digest: "sha256:" + strings.Repeat("a", 64),
 		User:   "1000",
-		Args: new(
-			[]string{"/bin/sh", "-c", "run the claimed command"},
-		),
-		CaCertificate: nil,
-		Env:           nil,
-		Hold:          false,
-		ImageEnv:      nil,
-		Names:         nil,
-		Security: guestclient.Security{
-			Exec: guestclient.TaskSecurity{
-				Landlock: "none",
-			},
-			Main: &guestclient.TaskSecurity{Landlock: "none"},
+		Args:   []string{"/bin/sh", "-c", "run the claimed command"},
+		Security: workloads.GuestSecurity{
+			Main: "none",
+			Exec: "none",
 		},
-		Stdin:      false,
-		Tty:        false,
-		WorkingDir: new("/workspace"),
+		WorkingDir: "/workspace",
+		Names:      nil, ImageEnv: nil, Env: nil, CACertificate: "",
+		Hold: false, TTY: false, Stdin: false,
 	}
 }
 
@@ -457,6 +457,8 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	}
 
 	fixture.t.Cleanup(func() { _ = peer.Close() })
+
+	fixture.dialed = peer
 
 	handler, err := guestapi.New(guestapi.Deps{Guest: fixture.guest})
 	if err != nil {
@@ -574,6 +576,7 @@ type testGuest struct {
 	guestapi.Operations
 
 	created     chan workloads.GuestContainer
+	started     chan struct{} // has one value for each start
 	exited      chan struct{}
 	output      *testOutput
 	connections chan *testConnection
@@ -608,6 +611,8 @@ func (g *testGuest) CreateContainer(
 }
 
 func (g *testGuest) StartContainer(context.Context, workloads.GuestStart) (bool, error) {
+	g.started <- struct{}{}
+
 	return true, nil
 }
 
@@ -839,7 +844,7 @@ func githubProxy() error {
 	}
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Ready: os.Stdout, Log: slog.Default(),
+		Handover: os.Stdin, Log: slog.Default(),
 		Guest: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
 	})
 	if err != nil {
@@ -856,6 +861,15 @@ func githubProxy() error {
 	}
 
 	proxy.RegisterModels(model)
+
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: proxy.Containers()})
+	if err != nil {
+		return err
+	}
+
+	mux := http.NewServeMux()
+	orders.RegisterHTTP(mux)
+	proxy.RegisterSupervisor(mux)
 
 	return proxy.Run(context.Background())
 }

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# What the supervisor of a workload asks its workload proxy. The proxy serves it on the socket pair that only these
+# two processes have an end of.
+openapi: 3.2.0
+info: {title: afakt workload proxy, version: v1}
+paths:
+  /v1/messages: {$ref: ./paths/messages.yaml}
+  /v1/container: {$ref: ./paths/container.yaml}
+  /v1/container/start: {$ref: ./paths/start.yaml}
+  /v1/container/signal: {$ref: ./paths/signal.yaml}
+  /v1/health: {$ref: ./paths/health.yaml}
+  /v1/save: {$ref: ./paths/save.yaml}

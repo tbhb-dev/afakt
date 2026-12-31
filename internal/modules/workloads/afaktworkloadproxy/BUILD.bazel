@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "afaktworkloadproxy",
     srcs = [
+        "containers.go",
         "control.go",
         "module.go",
         "programs.go",
@@ -38,10 +39,12 @@ go_test(
     deps = [
         "//internal/guestclient",
         "//internal/httpapi/guest",
+        "//internal/httpapi/workloadproxy",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
+        "//sdk/go/workloadproxy",
     ],
 )

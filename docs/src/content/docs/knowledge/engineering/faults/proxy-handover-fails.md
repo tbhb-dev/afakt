@@ -10,14 +10,15 @@ generated:
 x-afakt-fault-step: boot
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: assumed
+x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/supervisor/guest.go
+  - file: internal/modules/workloads/internal/adapters/supervisor/supervisor.go
+    names: [connect, acceptFile, signedIn]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -26,7 +27,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Read in code | No |
 
 The workload proxy reads the guest's connection, and gets it from the supervisor in [a handover](../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on).
 
@@ -46,18 +47,18 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet.
+The start fails. The error has `pass the guest's socket to the workload proxy` if the system refused the socket, and `the workload proxy did not report the guest's sign-in` if the proxy ended or the guest didn't sign in.
 
 ## Handling
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+The supervisor ends the proxy and the virtual machine, and the start fails with the step's error. It never reads the guest's connection itself.
 
 ### What to do
 
-Nothing yet, because nobody can reach this path.
+Read the supervisor's log, which has the proxy's own lines, and start the workload again.
 
 ### Not built yet
 
-The plan has the supervisor destroy the virtual machine and end the start with an error that says which step failed. It never reads the connection itself.
+Nothing.

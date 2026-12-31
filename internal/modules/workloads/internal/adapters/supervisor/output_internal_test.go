@@ -206,3 +206,28 @@ func TestLostOutputIsLogged(t *testing.T) {
 		}
 	}
 }
+
+// Safety: output that breaks off with the proxy leaves a line in the log, and what came before it stays.
+func TestOutputThatBreaksOffIsLogged(t *testing.T) {
+	t.Parallel()
+
+	ctx, run := runOutput(t, &testOutput{
+		stdout: 1, stderr: 0, missed: 0, pause: 0, hangs: true,
+	}, testLimit)
+
+	for size(run.dir, stdoutFile) != chunk && ctx.Err() == nil {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	err := run.session.proxy.process.Kill()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	receive(ctx, t, run.session.Ended())
+
+	if log := run.log(t); strings.Count(log, "it broke off before its end") != 1 ||
+		size(run.dir, stdoutFile) != chunk {
+		t.Errorf("log: %q", log)
+	}
+}
