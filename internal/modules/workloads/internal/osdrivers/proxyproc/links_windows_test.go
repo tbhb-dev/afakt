@@ -321,12 +321,12 @@ func pass(t *testing.T, guests *proxyproc.Guests, accepted net.Conn) {
 	check(t, socket.Close())
 }
 
-// passServer passes a connected socket over the channel for the server's connections, as the supervisor does, and has
-// the proxy answer on it.
-func passServer(t *testing.T, servers net.Conn, network string) {
+// passServer passes a socket that dialed a server over the channel for the server's connections, as the supervisor
+// does, and has the proxy answer on it.
+func passServer(t *testing.T, servers net.Conn) {
 	t.Helper()
 
-	connected, server := loopback(t, network)
+	server, connected := loopback(t, "tcp")
 
 	socket, err := proxyproc.SocketFile(connected)
 	check(t, err)
@@ -380,7 +380,7 @@ func TestHandover(t *testing.T) {
 			pass(t, guests, stray)
 			pass(t, guests, accepted)
 			expect(t, output, "ready\n")
-			passServer(t, servers, network)
+			passServer(t, servers)
 			check(t, guests.Close())
 			check(t, links.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
