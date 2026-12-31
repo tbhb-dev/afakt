@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -21,6 +21,8 @@ go_library(
         "doc.go",
         "gen.go",
         "handler.go",
+        "join.go",
+        "proof.go",
         "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",
@@ -28,11 +30,31 @@ go_library(
     deps = [
         "//api",
         "//internal/httpapi/apiwire",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/platform/bytesize",
         "//internal/platform/problemdetails",
         "//internal/platform/typeid",
         "//sdk/go/worker",
+        "//sdk/go/workers",
         "//vendor/github.com/oapi-codegen/runtime",
+    ],
+)
+
+go_test(
+    name = "worker_test",
+    srcs = [
+        "fixture_test.go",
+        "join_test.go",
+        "proof_test.go",
+    ],
+    deps = [
+        ":worker",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
+        "//internal/modules/workloads",
+        "//internal/platform/httpserver",
+        "//sdk/go/worker",
     ],
 )
