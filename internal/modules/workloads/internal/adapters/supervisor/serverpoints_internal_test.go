@@ -648,9 +648,9 @@ func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
 	untilItWorks(t, world)
 	talk()
 
-	// The 10 seconds of the requirement, and one for a busy computer.
+	// The 10 seconds of the requirement.
 	took := time.Since(start)
-	if took > 11*time.Second {
+	if took > 10*time.Second {
 		t.Errorf("requests worked again %s after the break", took)
 	}
 
