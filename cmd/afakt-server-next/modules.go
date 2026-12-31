@@ -69,6 +69,9 @@ type moduleDeps struct {
 	home          string
 	version       string
 	server        serverSettings
+	// models changes what the gateway for model requests gets, which only a test
+	// does. It's nil otherwise.
+	models func(*modelsserver.Deps) //exhaustruct:optional
 	// now is the clock of the authority, of joins and of the worker API's proofs.
 	now func() time.Time
 	// vouchClock is the clock of the 24 hours for which a supervisor renews without
@@ -147,14 +150,9 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	modelsMod, err := modelsserver.New(modelsserver.Deps{
-		DB:        deps.db.For("models"),
-		Secrets:   secretsMod.ForGateway(),
-		ProjectID: projects.DefaultID,
-		Log:       deps.log.With("module", "models"),
-	})
+	modelsMod, err := buildModelsModule(deps, secretsMod)
 	if err != nil {
-		return nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, moduleHooks{}, err
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
@@ -178,7 +176,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	workloadsMod, err := registerWorkers(deps, secretsMod, auditMod, &hooks)
+	workloadsMod, err := registerWorkers(deps, secretsMod, modelsMod, auditMod, &hooks)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -212,6 +210,7 @@ func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) 
 func registerWorkers(
 	deps moduleDeps,
 	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
 	auditMod *auditserver.Module,
 	hooks *moduleHooks,
 ) (*workloadsserver.Module, error) {
@@ -225,7 +224,9 @@ func registerWorkers(
 		return nil, err
 	}
 
-	err = registerWorkerAPI(deps, secretsMod.ForIdentity(), module, auditMod, records, hooks)
+	err = registerWorkerAPI(
+		deps, secretsMod.ForIdentity(), module, modelsMod, auditMod, records, hooks,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +252,27 @@ func buildSecretsModule(
 	}
 
 	return secretsMod, nil
+}
+
+func buildModelsModule(
+	deps moduleDeps, secretsMod *secretsserver.Module,
+) (*modelsserver.Module, error) {
+	gateway := modelsserver.Deps{
+		DB:        deps.db.For("models"),
+		Secrets:   secretsMod.ForGateway(),
+		ProjectID: projects.DefaultID,
+		Log:       deps.log.With("module", "models"),
+	}
+	if deps.models != nil {
+		deps.models(&gateway)
+	}
+
+	modelsMod, err := modelsserver.New(gateway)
+	if err != nil {
+		return nil, fmt.Errorf("build models module: %w", err)
+	}
+
+	return modelsMod, nil
 }
 
 func registerGitHub(hooks *moduleHooks, deps moduleDeps) error {

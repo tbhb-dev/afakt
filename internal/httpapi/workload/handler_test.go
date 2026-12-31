@@ -67,6 +67,13 @@ func get(t *testing.T, base, instance string, without bool) (int, http.Header, s
 	return response.StatusCode, response.Header, string(raw)
 }
 
+// routes is [serve] with the server's address alone.
+func routes(t *testing.T, stand *standIn, log *lines) string {
+	t.Helper()
+
+	return strings.TrimSuffix(serve(t, stand, log), "/v1/token")
+}
+
 func working() *standIn {
 	stand := new(standIn)
 	stand.now = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -99,7 +106,7 @@ func TestCredentials(t *testing.T) {
 			stand.credentials = row.credentials
 			log := new(lines)
 
-			status, header, body := get(t, serve(t, stand, log), instanceID, false)
+			status, header, body := get(t, routes(t, stand, log), instanceID, false)
 
 			if status != http.StatusOK || header.Get("Cache-Control") != noStore ||
 				strings.TrimSpace(body) != row.body {
@@ -120,7 +127,7 @@ func TestCredentialsOfTheOwnInstanceAlone(t *testing.T) {
 	t.Parallel()
 
 	stand := working()
-	base := serve(t, stand, new(lines))
+	base := routes(t, stand, new(lines))
 
 	for _, other := range []string{
 		"workload_instance_01kc000000e008000000000003",
@@ -170,7 +177,7 @@ func TestCredentialRefusals(t *testing.T) {
 			stand.refusal = row.err
 			log := new(lines)
 
-			status, _, body := get(t, serve(t, stand, log), instanceID, false)
+			status, _, body := get(t, routes(t, stand, log), instanceID, false)
 
 			if status != row.status || !strings.Contains(body, `"code":"`+code+`"`) {
 				t.Errorf("got %d %s, want %d %s", status, body, row.status, code)
@@ -255,7 +262,7 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 			stand := working()
 			stand.refusal = row.err
 
-			status := record(t, serve(t, stand, new(lines)), instanceID, row.body)
+			status := record(t, routes(t, stand, new(lines)), instanceID, row.body)
 
 			if status != row.status || !slices.Equal(stand.recorded, row.recorded) {
 				t.Errorf("status %d, recorded %v", status, stand.recorded)

@@ -64,10 +64,19 @@ func (s *standIn) Token(
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
 	return workloads.CurrentInstance{
-		ID: instanceID, ProjectID: "project_x", ModelAccount: true, Stopped: false,
-		Credentials: nil,
+		ID: instanceID, ProjectID: "project_x", LLMProfile: "claude-code:x",
+		Stopped: false, Credentials: nil,
 	}, s.current
 }
+
+func (*standIn) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
+	return ctx, func() {}
+}
+
+// The stand-in has no models, because these tests ask for none.
+func (*standIn) ServeModelRequest(http.ResponseWriter, *http.Request, string, string) {}
+
+func (*standIn) RefuseModelRequest(http.ResponseWriter, int, string, string) {}
 
 func (s *standIn) WorkloadToken(
 	context.Context, identity.WorkloadToken,
@@ -108,16 +117,23 @@ func (l *lines) String() string {
 }
 
 // serve runs the server of the programs with the routes of the workload API, over
-// plain HTTP, and returns its address.
+// plain HTTP, and returns the address of the route for tokens.
 func serve(t *testing.T, stand *standIn, log *lines) string {
 	t.Helper()
 
+	return listen(t, &workload.API{
+		Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
+		VouchClock: func() time.Time { return stand.now },
+	}, log) + "/v1/token"
+}
+
+// listen is [serve] with the parts of the workload API, and returns the server's
+// address.
+func listen(t *testing.T, api *workload.API, log *lines) string {
+	t.Helper()
+
 	handler, err := workload.New(workload.Deps{
-		Log: slog.New(slog.NewTextHandler(log, nil)),
-		API: &workload.API{
-			Proofs: stand, Instances: stand, Authority: stand,
-			VouchClock: func() time.Time { return stand.now },
-		},
+		Log: slog.New(slog.NewTextHandler(log, nil)), API: api,
 	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
@@ -265,7 +281,7 @@ func TestTokenFailures(t *testing.T) {
 		test.change(stand)
 
 		log := new(lines)
-		status, body := post(t, serve(t, stand, log)+"/v1/token")
+		status, body := post(t, serve(t, stand, log))
 
 		if status != test.status || !strings.Contains(body, test.code) {
 			t.Errorf("%s: got %d %s, want %d %s", name, status, body, test.status, test.code)
@@ -320,12 +336,15 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 
 	for name, without := range map[string]func(*workload.API){
 		"proofs":    func(api *workload.API) { api.Proofs = nil },
+		"requests":  func(api *workload.API) { api.Requests = nil },
+		"models":    func(api *workload.API) { api.Models = nil },
 		"instances": func(api *workload.API) { api.Instances = nil },
 		"authority": func(api *workload.API) { api.Authority = nil },
 		"clock":     func(api *workload.API) { api.VouchClock = nil },
 	} {
 		api := &workload.API{
-			Proofs: stand, Instances: stand, Authority: stand, VouchClock: clock,
+			Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
+			VouchClock: clock,
 		}
 		without(api)
 

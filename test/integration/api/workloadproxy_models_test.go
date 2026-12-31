@@ -30,6 +30,8 @@ import (
 	modelsproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsproxy "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
@@ -171,11 +173,14 @@ func TestTheModelProxyAnswersTheHostOfACredential(t *testing.T) {
 	t.Parallel()
 
 	proxy := workloadWithAToken(t)
-	workload, profile, server := proxy.Workload()
+	// No model request goes out here, so the link never gets a server.
+	link := serverlink.New(serverlink.Config{
+		Clock: serverlink.SystemClock{}, Log: slog.New(slog.DiscardHandler),
+	})
 
 	model, err := modelsproxy.New(modelsproxy.Deps{
-		Log: slog.New(slog.DiscardHandler), WorkloadID: workload, Profile: profile,
-		Server: server, Hosts: proxy.Hosts(),
+		Log: slog.New(slog.DiscardHandler), Profile: proxy.LLMProfile(),
+		Server: link.Client(spiffe.ServiceLLM), Hosts: proxy.Hosts(),
 	})
 	if err != nil || model == nil {
 		t.Fatal(err)

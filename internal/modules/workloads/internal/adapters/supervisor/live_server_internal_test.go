@@ -86,7 +86,8 @@ func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 	api, err := workloadapi.New(workloadapi.Deps{
 		Log: slog.New(slog.NewTextHandler(made.serverLog, nil)),
 		API: &workloadapi.API{
-			Proofs: made, Instances: made, Authority: made, VouchClock: made.wall,
+			Proofs: made, Instances: made, Requests: noGateway{}, Models: made,
+			Authority: made, VouchClock: made.wall,
 		},
 	})
 	if err != nil || api == nil {
@@ -97,20 +98,27 @@ func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 
 	mux := http.NewServeMux()
 	api.RegisterHTTP(mux)
-	mux.HandleFunc("POST "+fixtureLLMPath, made.checkLLM)
 	made.handler = mux
-	made.caller = func(r *http.Request) (httpserver.Caller, error) {
-		if r.URL.Path == fixtureLLMPath {
-			return httpserver.Caller{ID: "llm"}, nil
-		}
-
-		return api.Caller(r)
-	}
+	made.caller = api.Caller
 
 	made.start()
 	t.Cleanup(made.stop)
 
 	return made
+}
+
+// noGateway stands in for the open requests and the gateway of a server, which these
+// tests of tokens don't use.
+type noGateway struct{}
+
+func (noGateway) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
+	return ctx, func() {}
+}
+
+func (noGateway) ServeModelRequest(http.ResponseWriter, *http.Request, string, string) {}
+
+func (noGateway) RefuseModelRequest(writer http.ResponseWriter, status int, _, _ string) {
+	writer.WriteHeader(status)
 }
 
 func (s *liveServer) Token(
@@ -159,7 +167,7 @@ func (s *liveServer) Current(
 
 	return workloads.CurrentInstance{
 		ID: entry.instanceID, ProjectID: "project_1",
-		Stopped: false, ModelAccount: true, Credentials: nil,
+		Stopped: false, LLMProfile: "claude-code:x", Credentials: nil,
 	}, nil
 }
 
@@ -344,31 +352,20 @@ func (s *liveServer) mint(
 	return value, lifetime
 }
 
-func (s *liveServer) checkLLM(writer http.ResponseWriter, request *http.Request) {
-	auth := request.Header.Get("Authorization")
-	value := strings.TrimPrefix(auth, "Bearer ")
-
-	s.mu.Lock()
-	known, found := s.issued[value]
-	s.mu.Unlock()
-
-	if !found || known.audience != identity.AudienceModels || s.clock.Now() >= known.end {
-		writer.WriteHeader(http.StatusUnauthorized)
-
-		return
-	}
-
-	claims, err := spiffe.CheckWorkloadToken(
-		spiffe.NewSecret(auth), s.authority.Domain, spiffe.ServiceLLM, s.authority.TokenKeys(),
-	)
-	if err != nil {
-		writer.WriteHeader(http.StatusUnauthorized)
-
-		return
-	}
-
-	writer.Header().Set("X-Workload-Id", claims.Subject.Part())
+// ServeModelRequest answers a request with a token for the models, and names the
+// workload that the server took it for.
+func (s *liveServer) ServeModelRequest(
+	writer http.ResponseWriter, _ *http.Request, workloadID, _ string,
+) {
+	writer.Header().Set("X-Workload-Id", workloadID)
 	writer.WriteHeader(http.StatusOK)
+}
+
+// RefuseModelRequest answers a request that gets no model.
+func (s *liveServer) RefuseModelRequest(
+	writer http.ResponseWriter, status int, _, _ string,
+) {
+	writer.WriteHeader(status)
 }
 
 func (s *liveServer) endWorkload(workloadID string) {

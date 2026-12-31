@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -69,6 +70,8 @@ type server struct {
 	raw    net.Conn
 	client *http.ClientConn
 	held   *held
+	// silent is set once the connection ends because the server didn't answer a ping.
+	silent *atomic.Bool
 }
 
 // close closes the socket first, so that a network that's gone doesn't hold the goodbye back.
@@ -232,7 +235,9 @@ func (l *Link) adopt(ctx context.Context, conn net.Conn) error {
 		return nil
 	}
 
-	client, err := l.connect(ctx, conn, set)
+	silent := new(atomic.Bool)
+
+	client, err := l.connect(ctx, conn, set, silent)
 	if err != nil {
 		_ = conn.Close()
 
@@ -241,7 +246,7 @@ func (l *Link) adopt(ctx context.Context, conn net.Conn) error {
 		return err
 	}
 
-	made := &server{raw: conn, client: client, held: set}
+	made := &server{raw: conn, client: client, held: set, silent: silent}
 	if !l.arrived(made) {
 		made.close() // The authority or the address changed during the handshake.
 
@@ -299,7 +304,9 @@ func (l *Link) arrived(made *server) bool {
 	return taken
 }
 
-func (l *Link) connect(ctx context.Context, conn net.Conn, set *held) (*http.ClientConn, error) {
+func (l *Link) connect(
+	ctx context.Context, conn net.Conn, set *held, silent *atomic.Bool,
+) (*http.ClientConn, error) {
 	ctx, cancel := context.WithTimeout(ctx, handshakeLimit)
 	defer cancel()
 
@@ -314,7 +321,7 @@ func (l *Link) connect(ctx context.Context, conn net.Conn, set *held) (*http.Cli
 		return nil, fmt.Errorf("check the server: %w", err)
 	}
 
-	return StartHTTP2(ctx, secured)
+	return startHTTP2(ctx, secured, silent)
 }
 
 // lose drops the connection once it can't be used anymore, and asks for the next socket.
@@ -358,6 +365,7 @@ func (l *Link) refuse(set *held, service spiffe.Service) {
 // use is what one request goes out with.
 type use struct {
 	client *http.ClientConn
+	silent *atomic.Bool
 	set    *held
 	token  spiffe.Secret
 }
@@ -438,5 +446,7 @@ func (l *Link) usable(service spiffe.Service) (use, bool) {
 		return none, false
 	}
 
-	return use{client: l.server.client, set: l.access, token: token.value}, true
+	return use{
+		client: l.server.client, silent: l.server.silent, set: l.access, token: token.value,
+	}, true
 }

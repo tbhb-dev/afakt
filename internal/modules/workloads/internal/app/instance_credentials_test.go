@@ -36,7 +36,7 @@ func (r credentialRecords) ReadCurrentInstance(
 		}
 
 		return workloads.CurrentInstance{
-			ID: instance.ID, ProjectID: instance.ProjectID, ModelAccount: false,
+			ID: instance.ID, ProjectID: instance.ProjectID, LLMProfile: "",
 			Stopped: !instance.StopRequestedAt.IsZero(), Credentials: spec.Credentials,
 		}, nil
 	}

@@ -494,6 +494,8 @@ func (fixture *world) workloadAPI(status int, bundle *[]byte) http.Handler {
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
 			fixture.takeRecord(writer, request)
+		case fixtureLLMPath:
+			answerModel(writer, request)
 		default:
 			writer.WriteHeader(http.StatusNotFound)
 		}
@@ -541,7 +543,7 @@ func answerFixtureToken(
 	_, _ = writer.Write(encoded)
 }
 
-// serveLink serves link.sock, which has the route for models.
+// serveLink serves link.sock, which takes nothing from the supervisor or its proxy.
 func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
@@ -550,15 +552,8 @@ func (fixture *world) serveLink(server net.Listener) {
 
 	link := new(http.Server)
 	link.Protocols = &protocols
+	link.Handler = http.NotFoundHandler()
 
-	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case fixtureLLMPath:
-			answerModel(writer, request)
-		default:
-			writer.WriteHeader(http.StatusNotFound)
-		}
-	})
 	go func() { _ = link.Serve(server) }()
 
 	fixture.t.Cleanup(func() { _ = link.Close() })
@@ -597,14 +592,16 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
+// answerModel answers only a request of the model route that shows a token of the supervisor's and names no workload.
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
 	harness, err := http.ReadRequest(bufio.NewReader(request.Body))
-	if err != nil || request.Method != http.MethodPost || head.Get("Afakt-Workload-Id") != "wl_1" ||
-		head.Get(
-			"Afakt-Profile",
-		) != "claude-code:main" || head.Get("X-Forwarded-Host") != egress.ModelName {
+	if err != nil || request.Method != http.MethodPost || request.URL.Path != "/v1/llm/requests" ||
+		numberOf(
+			head.Get("Authorization"),
+		) < 1 || head.Get("Afakt-Workload-Id")+head.Get("Afakt-Profile") != "" ||
+		head.Get("X-Forwarded-Host") != egress.ModelName {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return

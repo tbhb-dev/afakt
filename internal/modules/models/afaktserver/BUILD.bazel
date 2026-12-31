@@ -31,12 +31,11 @@ go_library(
 go_test(
     name = "afaktserver_test",
     srcs = [
-        "export_test.go",
         "module_test.go",
         "wholeway_test.go",
     ],
-    embed = [":afaktserver"],
     deps = [
+        ":afaktserver",
         "//internal/modules/models",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/models/internal/adapters/llmupstream",

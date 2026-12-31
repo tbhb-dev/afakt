@@ -138,7 +138,7 @@ func (s *identityServer) Current(
 	return workloads.CurrentInstance{
 		ID:           "instance_1",
 		ProjectID:    "project_1",
-		ModelAccount: true,
+		LLMProfile: "claude-code:x",
 	}, nil
 }
 
@@ -622,7 +622,8 @@ func (w *identityWorld) serveWorkloadAPI(ctx context.Context) (string, <-chan er
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: logger,
 		API: &workloadapi.API{
-			Proofs: w.server, Instances: w.server, Authority: w.server, VouchClock: w.server.wall,
+			Proofs: w.server, Instances: w.server, Requests: noGateway{},
+			Models: noGateway{}, Authority: w.server, VouchClock: w.server.wall,
 		},
 	})
 	if err != nil {

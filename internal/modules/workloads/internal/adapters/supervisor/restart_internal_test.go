@@ -285,7 +285,8 @@ func (world *restart) serveWorkloadAPI(ctx context.Context) {
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: slog.New(slog.DiscardHandler),
 		API: &workloadapi.API{
-			Proofs: stand, Instances: world.claims, Authority: stand, VouchClock: time.Now,
+			Proofs: stand, Instances: world.claims, Requests: noGateway{},
+			Models: noGateway{}, Authority: stand, VouchClock: time.Now,
 		},
 	})
 	if err != nil || handler == nil {

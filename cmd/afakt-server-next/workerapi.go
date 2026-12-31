@@ -54,8 +54,9 @@ type remoteAPI struct {
 	addresses []string
 	portFlag  string
 	limits    map[string]int64 // The most bytes of the body of each route.
-	// streams are the routes that wait for news, so they have no time limit and
-	// don't delay the end.
+	// streams are the routes that read and answer without a time limit.
+	// uncounted are the streams that wait for news, so they don't delay the end.
+	uncounted []string //exhaustruct:optional
 	streams []string //exhaustruct:optional
 }
 
@@ -69,7 +70,7 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		MaxUnproven: remoteAPIUnproven,
 		BodyLimits:  r.limits,
 		Streams:     r.streams,
-		Uncounted:   r.streams,
+		Uncounted:   r.uncounted,
 	})
 }
 
@@ -81,6 +82,7 @@ func registerWorkerAPI(
 	deps moduleDeps,
 	keys secrets.ServerKeys,
 	records *workloadsserver.Module,
+	gateway workloadapi.Models,
 	auditLog *auditserver.Module,
 	workers audit.Logger,
 	hooks *moduleHooks,
@@ -127,7 +129,7 @@ func registerWorkerAPI(
 		return err
 	}
 
-	hooks.workloadAPI, err = newWorkloadAPI(deps, records, trust)
+	hooks.workloadAPI, err = newWorkloadAPI(deps, records, gateway, trust)
 
 	return err
 }
@@ -224,19 +226,23 @@ func newWorkerAPI(
 		portFlag:  workerAPIPortFlag,
 		limits:    workerapi.Limits(),
 		streams:   []string{workerapi.ReportRoute},
+		uncounted: []string{workerapi.ReportRoute},
 	}, nil
 }
 
 // newWorkloadAPI builds the routes of the workload API, with their one check of a
 // caller. It never requests a certificate.
 func newWorkloadAPI(
-	deps moduleDeps, records *workloadsserver.Module, trust authority,
+	deps moduleDeps, records *workloadsserver.Module, gateway workloadapi.Models,
+	trust authority,
 ) (*remoteAPI, error) {
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: deps.log.With("api", "workload"),
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),
+			Requests:   records,
+			Models:     gateway,
 			Authority:  trust,
 			VouchClock: deps.vouchClock,
 		},
@@ -248,10 +254,14 @@ func newWorkloadAPI(
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
+	// The route for models has the gateway's own limits, and every other route the
+	// ones of the RFC.
 	limits := make(map[string]int64)
 	for pattern := range workloadapi.Routes() {
 		limits[pattern] = remoteAPIBody
 	}
+
+	limits[workloadapi.ModelRoute] = httpserver.NoLimit
 
 	return &remoteAPI{
 		mux:       mux,
@@ -261,5 +271,6 @@ func newWorkloadAPI(
 		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
 		portFlag:  workloadAPIPortFlag,
 		limits:    limits,
+		streams:   []string{workloadapi.ModelRoute},
 	}, nil
 }
