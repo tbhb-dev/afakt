@@ -53,7 +53,7 @@ L1 (models) and L2 (data) have no part of this design. A model matters only beca
 
 | ID | Actor | Here |
 | --- | --- | --- |
-| [TA1](../../engineering/security/actors/hostile-guest-code.md) | Hostile code in a guest | Has a placeholder. After a compromise of the proxy, it has the workload's certificate and two tokens |
+| [TA1](../../engineering/security/actors/hostile-guest-code.md) | Hostile code in a guest | Has a placeholder. After a compromise of the proxy, it has the workload's certificate and the proxy's tokens |
 | [TA3](../../engineering/security/actors/runaway-program.md) | Runaway program | Calls the API without a pause |
 | [TA4](../../engineering/security/actors/network-reader.md) | Somebody on the private network | Can connect to the server's services, and try a string that they found |
 | [TA6](../../engineering/security/actors/internet-stranger.md) | Stranger on the internet | Only if somebody [opens the worker API](security.md#on-the-open-internet) to it |
@@ -107,7 +107,7 @@ The operator, their computers, and their accounts aren't actors ([A1](../../engi
 These old threats change, and keep their names:
 
 - **[R21](../0019-workload-trust-boundary/threat-model.md#new-threats), a brokered credential misused,** covers the `afaktAPI` entry too. A misled agent can do with afakt's API whatever the entry and the policies allow. Medium, `Likely`, and **High**, as before.
-- **[R1](../0019-workload-trust-boundary/threat-model.md#a-compromised-proxy), a compromised proxy,** also gives a guest the workload's certificate and its tokens for the API and the models. Its rating stays.
+- **[R1](../0019-workload-trust-boundary/threat-model.md#a-compromised-proxy), a compromised proxy,** also gives a guest the workload's certificate and its proxy's tokens. Its rating stays.
 
 **Across layers,** the playbook's sixth pattern (a confused deputy) is R21 and R28 together: a misled agent asks, and a wrong check lets it. The fifth (one failure of trust that spreads) is R22. The fourth (a changed log hides an attack) is R32's other side, and the [records](security.md#records) answer it.
 
@@ -128,7 +128,7 @@ These old threats change, and keep their names:
 | R25 | A cloned disk starts a second worker with the same identity | The run numbers show it. The server gives neither of the two new work, and raises an alarm | [Fixed](joining.md#a-copied-key) |
 | R25 | A thief uses the key without starting a worker | Each use of a lasting key has a record with the address | First build |
 | R25 | Somebody sends a signed statement again | It works only with its own certificate request | [Fixed](joining.md#the-signed-statement) |
-| R26 | A hostile worker tries to get the input or the credentials of another worker's workload | The ID comes from the certificate. A start of another worker gets 404, like one that doesn't exist | [Fixed](tokens-and-routes.md#rights-of-a-hostile-worker) |
+| R26 | A hostile worker tries to get the input or the credentials of another worker's workload | The ID comes from the certificate. An instance of another worker gets 404, like one that doesn't exist | [Fixed](tokens-and-routes.md#rights-of-a-hostile-worker) |
 | R26 | It says that it has much free room, and gets more work | A label that a person set decides where sensitive work goes | Accepted |
 | R26 | It keeps the credentials that its workloads had | The operator revokes them at each site | Accepted |
 | R27 | Somebody sends a token from another computer | It ends after 5 or 15 minutes, or with the instance | [Accepted](security.md#a-plain-token-or-one-with-a-key) |
@@ -158,7 +158,7 @@ These old threats change, and keep their names:
 | A program in the guest connects to the host before the guest agent | The host trusts neither of them. In the worst case, that start fails |
 | The guest answers wrongly, or ignores a wrong certificate | It could only fool itself |
 | The guest's clock is wrong | [The guest's check](authority.md#the-guests-check) doesn't use a clock |
-| A guest with the old authority resumes | Its check fails, and the instance starts again from its disks |
+| A guest with the old authority resumes | Its check fails, and the workload gets a new instance from its disks |
 
 ## Each pair
 
@@ -186,6 +186,8 @@ A check that takes one proof for another is the likeliest mistake here. Each cel
 | Ordinary certificate for a host name | Refused, by its authority. **Works** only for the proxy on the REST API, if the server says so | Refused, by its authority |
 | Worker's certificate | Refused, by its ID | Refused, by its ID |
 | Workload's certificate | Refused, by its ID | **Works,** if it's the guest's own workload |
+
+**The token for signatures isn't in these tables.** It comes with [`gitSigning`](../0009-credential-brokering/signing.md#gitsigning), and its audience keeps it off every other route. Its own route then gets the same test.
 
 **The format doesn't separate them.** A signed JSON Web Token (JWT) may only have the type `JWT` or `JOSE` in SPIFFE, and afakt's certificates allow both ends of a connection. What's left is the audience, the subject, and the exact ID. RFC 8725 calls these [rules that exclude each other](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.12).
 
@@ -224,7 +226,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 | `proof-of-another-kind` | If a route gets a proof that's for another route | Server | give it no right | Each cell of the [table](#each-pair), a join without one of its two parts, and a renewal with two proofs |
 | `certificate-at-each-request` | While a worker's connection is open | Server | check the certificate's end and the worker's record at each request | The certificate ends, and somebody removes the worker. Each time, the next request fails |
 | `certificate-not-issued` | If a certificate is valid and isn't on the server's list | Server | refuse it, and raise an alarm | A certificate that a copy of the authority's key signed, also with a serial number from the list |
-| `worker-own-starts` | If a worker sends the ID of another worker's start | Server | answer as if it didn't exist | Each route below `/v1/starts/{id}/` |
+| `worker-own-instances` | If a worker sends the ID of another worker's instance | Server | answer as if it didn't exist | Each route below `/v1/workload-instances/{id}/` |
 | `two-workers-one-key` | If two running workers have the same identity | Server | give neither of them new work, and raise an alarm | A copied folder starts on a second computer |
 | `identity-after-sleep` | When a computer wakes up after its certificates have ended | Worker | get a new one without a person | The clock moves on by three hours, and by 30 days |
 | `workload-cannot-add-workers` | If a workload calls a route for worker tokens or workers | Server | refuse it, whatever a policy allows | A policy that allows everything |

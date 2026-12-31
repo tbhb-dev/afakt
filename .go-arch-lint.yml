@@ -16,6 +16,7 @@ exclude:
   - internal/httpapi
   - internal/httpapi/guest
   - test/integration/api
+  - test/integration/identity
   - test/integration/signin
   - test/perf/webhooks
   - cmd/af-next

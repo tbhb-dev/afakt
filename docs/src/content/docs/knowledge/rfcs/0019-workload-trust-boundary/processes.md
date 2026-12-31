@@ -21,7 +21,7 @@ sidebar: {label: Processes, order: 1}
 | | Supervisor, `afakt-workload` | Workload proxy, `afakt-workload-proxy` |
 | --- | --- | --- |
 | Does | Starts, pauses, and destroys the virtual machine. Keeps the lease and the time limits. Starts and ends the proxy. Serves the control socket. Writes the workload's files. Gets the credentials from the server | Reads everything from the guest. Starts and watches the containers. Checks each name, address, and rule, and connects. Adds the credentials |
-| Holds | The machine, the folder, the control key, the quarantine flag, and the keys of this boot | The keys of this boot that it uses, and the values of the instance's entries. They're only in memory |
+| Holds | The machine, the folder, the control key, the quarantine flag, the keys of this boot, and later its token for the server | The keys of this boot that it uses, later its own tokens, and the values of the instance's entries. They're only in memory |
 | Doesn't | Read a byte from the guest, or keep a credential | Open a file, start a program, or reach the control socket |
 | Number | One for each instance | One for each instance |
 
@@ -35,15 +35,15 @@ sidebar: {label: Processes, order: 1}
 | --- | --- | --- | --- |
 | 1, 2 | Worker-server | HTTP/2 over Transport Layer Security (TLS) 1.3 | Both ends show a certificate |
 | 3, 4 | Control socket, opened by the worker | A Unix socket, unencrypted | The worker shows the control key |
-| 5, 6 | Supervisor-server | HTTP/2 over TLS 1.3 | Both ends show a certificate |
+| 5, 6 | Supervisor-server | HTTP/2 over TLS 1.3 | The server shows a certificate, and the supervisor a token |
 | 7, 8 | None. Files in the workload's folder | Unencrypted | The rights of the folder |
 | 9, 10 | Supervisor-proxy pipe. The supervisor makes it before it starts the proxy | A pair of Unix sockets, or a pipe on Windows. Unencrypted | Nothing. No other process has an end of it |
-| 11, 12 | Proxy-server. Signatures and name lookups go here too | HTTP/2 over TLS 1.3 | Both ends show a certificate |
-| 13, 14 | Guest-proxy | HTTP/2 over TLS 1.3, on a virtual socket | Both ends show a certificate of this boot |
+| 11, 12 | Proxy-server. Signatures and name lookups go here too | HTTP/2 over TLS 1.3 | The server shows a certificate, and the proxy a token for the service |
+| 13, 14 | Guest-proxy | HTTP/2 over TLS 1.3, on a virtual socket | Both ends show a certificate of this boot. [Later](../0023-spiffe-identities/changes-and-plan.md#steps), only the host shows one |
 | 15, 16 | From the proxy to a site | TCP, with whatever the program speaks. TLS at a destination with a credential | The site shows its certificate, and the proxy adds the credential |
 | 17, 18 | Inside the server | [Its own design](../../engineering/architecture/secrets/stores.md) | |
 
-**In the first version,** the connections to the server are Unix sockets on the same host. They have neither TLS nor certificates. The picture leaves the hypervisor process out, because that one only passes blocks and bytes on. [Attack surface](attack-surface.md) has its entry points.
+**In the first version,** the connections to the server are Unix sockets on the same host. They have neither TLS, certificates, nor tokens. The picture leaves the hypervisor process out, because that one only passes blocks and bytes on. [Attack surface](attack-surface.md) has its entry points.
 
 ## Sockets that the supervisor passes on
 
@@ -75,7 +75,7 @@ Go code reads files and calls the system in places that are easy to miss. In the
 | The host's own addresses and networks, for the [deny list](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list) | The supervisor sends them at the start, and again when they change. It looks once a second (proposed). Without a list, the proxy refuses every connection |
 | The addresses of the host's name servers | In the same message. The proxy only needs them [without a resolver in the server](#name-lookups) |
 | The authorities that sign certificates of websites | Mozilla's list, [built into the program](https://pkg.go.dev/golang.org/x/crypto/x509roots/fallback). An authority that a person added to the host comes later |
-| The keys of this boot, for the guest-proxy connection, the workload's certificate authority, and the proxy-server connection | The supervisor makes them all and sends them at the start |
+| The keys for the guest-proxy connection and the workload's certificate authority, and later the tokens for the server | The supervisor makes the keys or gets the tokens, and sends them at the start |
 | The values of the entries, and later the network rules and [the limits](denial-of-service.md#limits-of-a-workload) | The supervisor passes them on [as the server sends them](credentials.md#from-the-server-to-the-proxy) |
 
 The proxy sends back a small fixed set of messages. Some report that the sandbox is on, that the guest has signed in, or that a main container has ended. Others have contents for a log or a record, and one requests a new proxy-server connection. The supervisor never takes a path or a command from them.
@@ -106,14 +106,16 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 
 **The second connection has an ordinary reason.** A guest can fill the proxy-server connection with its own requests. The order to take a credential back then still gets through on the other one.
 
-1. The supervisor makes two keys in memory, one for each connection, and sends one request for both certificates. It goes to the worker and on to the server.
-2. In its records, the server finds the instance and signs both. A name in the request doesn't count.
-3. The proxy gets its key and certificate through the supervisor-proxy pipe.
+**In the first version, both processes use the server's Unix socket** as the same user, and the supervisor shows the worker's claim. Later, each has a [token for one service](../0023-spiffe-identities/tokens-and-routes.md#audiences), and a worker has a certificate. Those tokens replace a certificate for each of the two connections, and the key for each boot of an older RFC-0009:
 
-- **A certificate has the workload's ID, the number of its instance, and which of the two processes it's for.** It replaces the workload's ID in a header, which the server believes today, and the [key for each boot](../0009-credential-brokering/security.md#connections-to-the-server) of RFC-0009. The server gives values only on the supervisor-server connection.
-- **It lasts for about an hour.** The supervisor renews both over its own connection. After a long sleep, it goes through the worker again.
-- **The server refuses an ended instance** at once, whatever its certificate says.
-- **Each connection has the rights of one workload only.** A guest that turns the proxy against the server must not affect another workload.
+1. With its claim, the worker gets the supervisor a token for the workload API.
+2. The supervisor requests the proxy's tokens, and passes them through the supervisor-proxy pipe. The proxy can't renew anything.
+3. At each request, the server finds the instance in its own records. A name in the request doesn't count.
+
+- **A token has the workload's ID and the number of its instance.** It replaces the workload's ID in a header, which the server believes today. The server gives values only for the supervisor's token.
+- **It lasts for minutes,** and the supervisor renews it. After a long sleep, it goes through the worker again.
+- **The server refuses an ended instance** at once, whatever its token says.
+- **Each token has the rights of one workload only.** A guest that turns the proxy against the server must not affect another workload.
 - **When a connection breaks,** the supervisor dials again, after 100 milliseconds at first and then up to every 5 seconds (proposed). It passes the proxy's new socket on.
 
 **Workloads always have a server.** Each one starts through a server and a worker, also when both are on the same host.
@@ -131,6 +133,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 | The server is away | The proxy goes on using answers that it has, for up to 5 minutes after they expire. A new name waits for the connection for up to 4 seconds, and then gets `SERVFAIL`. The usual C library gives up on a server [after 5 seconds](https://man7.org/linux/man-pages/man5/resolv.conf.5.html), so this answer comes first |
 | The server doesn't have a resolver yet | The proxy sends the query to the host's name servers itself, and checks the answer with the same code |
 
+- **An old answer also serves a connection with a credential.** The proxy checks the site's certificate for the entry's host name before it sends the credential, so an old address can't get it. The check against private addresses stays for each connection.
 - **A workload never falls back to the host's name servers,** once the server has a resolver. Otherwise, one name could have two answers, depending on the time.
 - **Names from the host's `hosts` file and from `.local` don't work.** They almost always lead to private addresses, which afakt refuses anyway.
 
@@ -168,7 +171,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 
 ### Suspended instances
 
-**A suspended instance has no processes.** For its [saved memory](../../engineering/architecture/workloads/kept-files.md#saved-memory), the supervisor writes the keys of the boot into the encrypted file, as in today's design. A value is never in there. After the resume, the new supervisor requests each one again.
+**A suspended instance has no processes.** For its [saved memory](../../engineering/architecture/workloads/kept-files.md#saved-memory), the supervisor writes the keys of the boot into the encrypted file, as in today's design. [Later](../0023-spiffe-identities/changes-and-plan.md#steps), that's only the key of the workload's certificate authority, and none for the guest's connection. Neither a value nor a token ever goes into the file. After the resume, the new supervisor requests each value again.
 
 ## Isolating a workload
 
@@ -178,7 +181,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 | --- | --- | --- |
 | Destroy | Supervisor | Kills the hypervisor process and the proxy, and then answers. It asks neither one |
 | Quarantine | Supervisor | Writes the flag and pauses the machine. Then it kills the proxy, which ends the traffic and the session in one step. It saves memory and disks, and at last destroys the machine |
-| | Server | Revokes the launch, both certificates, and the tokens that it requested for the instance |
+| | Server | Refuses the instance's own tokens, and revokes the launch and the tokens that it requested for the instance |
 | Block the network | Proxy, on an order through the supervisor | Resets each connection, and refuses new ones and name lookups. Commands go on. Without an answer in 1 second, the supervisor kills it |
 | End of the time limit | Supervisor | As a destroy. The proxy has no say |
 
@@ -190,7 +193,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 That API has a design of its own: the guest opens one connection and then serves HTTP on it, with the proxy as the client. For this RFC, it has to allow the following:
 
 1. One host process accepts the connection and gives it to another, before either reads a byte.
-2. Both ends show their certificates of this boot.
+2. Only the host shows a certificate, once the guest [checks a workload's certificate](../0023-spiffe-identities/changes-and-plan.md#steps). Until then, both ends show one of this boot.
 3. A connection of a program arrives as an event, with an ID, the protocol, the name or the address, and the port. The proxy then opens the streams for that ID, or answers with a refusal.
 4. The program's bytes stay in the guest until the proxy has opened them. A proxy that waits then slows the guest down, and the host doesn't have to store anything.
 5. For a name lookup, the whole DNS message goes in each direction.
