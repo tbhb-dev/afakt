@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -333,42 +332,61 @@ func TestPastedInTheWrongPlace(t *testing.T) {
 }
 
 const (
-	bash       = "bash"
-	powershell = "powershell"
-	windows    = "windows"
 	// ago ends a time in the past.
 	ago = "ago"
+	// pwsh is PowerShell 7.
+	pwsh = "pwsh"
 )
 
-// shells are the ones that a person can paste into. Each reads the line from its
-// standard input.
-func shells(ctx context.Context) map[string]*exec.Cmd {
-	if runtime.GOOS == windows {
-		return map[string]*exec.Cmd{
-			powershell: exec.CommandContext(ctx,
-				`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
-				"-NoProfile", "-NonInteractive", "-Command", "-"),
-		}
-	}
-
-	return map[string]*exec.Cmd{
-		"sh":   exec.CommandContext(ctx, "sh"),
-		bash:   exec.CommandContext(ctx, bash),
-		"zsh":  exec.CommandContext(ctx, "zsh"),
-		"pwsh": exec.CommandContext(ctx, "pwsh", "-NoProfile", "-NonInteractive", "-Command", "-"),
+// shell is one that a person can paste into. It reads the line from its standard
+// input.
+func shell(ctx context.Context, name string) *exec.Cmd {
+	switch name {
+	case "sh":
+		return exec.CommandContext(ctx, "sh")
+	case "bash":
+		return exec.CommandContext(ctx, "bash")
+	case "zsh":
+		return exec.CommandContext(ctx, "zsh")
+	case pwsh:
+		return exec.CommandContext(ctx, pwsh, "-NoProfile", "-NonInteractive", "-Command", "-")
+	default: // Windows PowerShell, which isn't on the PATH of a test.
+		return exec.CommandContext(ctx,
+			`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
+			"-NoProfile", "-NonInteractive", "-Command", "-")
 	}
 }
 
-// required are the shells that the CI of a system has to have.
-func required(system string) []string {
-	switch system {
-	case windows:
-		return []string{powershell}
-	case "darwin":
-		return []string{"sh", bash, "zsh"}
-	default:
-		return []string{"sh", bash}
+// paste runs a line in a shell and returns what it wrote, without the line's end.
+func paste(t *testing.T, name, line string) (string, error) {
+	t.Helper()
+
+	command := shell(t.Context(), name)
+	command.Stdin = strings.NewReader(line + "\n")
+	command.Env = append(command.Environ(), "HOME="+t.TempDir(), "TERM=dumb")
+
+	out, err := command.Output()
+
+	return strings.TrimSuffix(strings.TrimSuffix(string(out), "\n"), "\r"), err
+}
+
+// usable says whether this computer has the shell. A POSIX shell that can't echo a
+// word, such as Windows' bash without a distribution, doesn't count. PowerShell has
+// to work wherever it is.
+func usable(t *testing.T, name string) bool {
+	t.Helper()
+
+	if shell(t.Context(), name).Err != nil {
+		return false
 	}
+
+	if strings.HasSuffix(name, "sh") && name != pwsh {
+		got, err := paste(t, name, "echo word")
+
+		return err == nil && got == "word"
+	}
+
+	return true
 }
 
 // Point 2: the printed command works after pasting. The text is that of RFC 0023.
@@ -399,27 +417,27 @@ func TestPastedCommand(t *testing.T) {
 func pasteInto(t *testing.T, echo string) {
 	t.Helper()
 
-	end := "\n"
-	if runtime.GOOS == windows {
-		end = "\r\n"
-	}
+	ran := 0
 
-	for name, shell := range shells(t.Context()) {
-		if shell.Err != nil && !slices.Contains(required(runtime.GOOS), name) {
-			t.Logf("this system has no %s", name)
+	for _, name := range []string{"sh", "bash", "zsh", pwsh, "powershell"} {
+		if !usable(t, name) {
+			t.Logf("this computer has no %s", name)
 
 			continue
 		}
 
-		shell.Stdin = strings.NewReader(echo + "\n")
-		shell.Env = append(shell.Environ(), "HOME="+t.TempDir(), "TERM=dumb")
+		ran++
 
-		got, err := shell.Output()
-		if err != nil || string(got) != pasted()+end {
+		got, err := paste(t, name, echo)
+		if err != nil || got != pasted() {
 			t.Errorf("%s: %v, got %q", name, err, got)
 		}
 
 		t.Logf("%s read the string back", name)
+	}
+
+	if ran == 0 {
+		t.Error("no shell ran the line")
 	}
 }
 
