@@ -129,6 +129,13 @@ func ask(t *testing.T, through *sdk.Client, method, address, body string) (int, 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
+	return askIn(ctx, through, method, address, body)
+}
+
+// askIn does one request within ctx.
+func askIn(
+	ctx context.Context, through *sdk.Client, method, address, body string,
+) (int, error) {
 	var content io.Reader = http.NoBody
 	if body != "" {
 		content = strings.NewReader(body)
@@ -415,7 +422,12 @@ func TestTLSSendsNoRefusedRequestAgain(t *testing.T) {
 		for _, body := range []string{"", "once"} {
 			address, config, count := refusing(t, refuse)
 
-			_, err := ask(t, client(address, config), http.MethodPost, address, body)
+			// A client that sends again waits longer each time.
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			_, err := askIn(ctx, client(address, config), http.MethodPost, address, body)
+
+			cancel()
+
 			if !errors.Is(err, sdk.ErrUnknownResult) || count.Load() != 1 {
 				t.Errorf("%s with %q: %v, %d requests", name, body, err, count.Load())
 			}

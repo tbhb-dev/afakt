@@ -184,7 +184,14 @@ func TestTokenOnlyForTheServerOfTheString(t *testing.T) {
 			server.tokens.JoinToken(t, tokenName),
 		)
 
-		_, err := join(t, server, newHome(t), pasted, "studio")
+		// A join that took the server for the right one would go on for minutes.
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		joiner := app.NewJoiner(newHome(t).member(server))
+
+		_, err := joiner.Join(ctx, pasted, who("studio"))
+
+		cancel()
+
 		if !errors.Is(err, app.ErrWrongServer) {
 			t.Errorf("%s at a join: %v", name, err)
 		}
