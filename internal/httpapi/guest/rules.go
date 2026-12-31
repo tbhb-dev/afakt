@@ -205,6 +205,27 @@ func checkDiff(params guestclient.Diff) error {
 	return nil
 }
 
+// checkHydrate keeps a mistake of the host from a disk: a repository that Git
+// could take for an option, or an owner that no disk has.
+func checkHydrate(params guestclient.Hydrate) error {
+	for _, id := range []int{params.Uid, params.Gid} {
+		if id < 0 || id > math.MaxInt32 {
+			return invalid(errRange)
+		}
+	}
+
+	if params.Git == nil {
+		return nil
+	}
+
+	err := workloads.CheckWorkspace(&workloads.JobWorkspace{Git: gitOf(params.Git)})
+	if err != nil {
+		return invalid(err)
+	}
+
+	return nil
+}
+
 func noNUL(lists ...[]string) error {
 	nul := func(value string) bool { return strings.ContainsRune(value, 0) }
 	if slices.ContainsFunc(slices.Concat(lists...), nul) {

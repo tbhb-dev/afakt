@@ -9,11 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -22,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -40,42 +39,6 @@ const (
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
-
-// machine clones the workload's disks and describes the VM to boot.
-func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
-	var none workloads.Machine
-
-	resources := plan.Spec.Resources
-
-	disks, diskArgs, err := plan.storage(ctx, resources.Disks.Scratch, resources.Disks.Workspace)
-	if err != nil {
-		return none, err
-	}
-
-	// The guest loads no pack of kernel modules.
-	args, err := plan.firstBoot("panic=1"+diskArgs+" afakt.packs=none", workDisk)
-	if err != nil {
-		return none, err
-	}
-
-	if resources.VCPUs == 0 {
-		resources.VCPUs = 4
-	}
-
-	if resources.MemoryBytes == 0 {
-		resources.MemoryBytes = defaultMemory
-	}
-
-	return workloads.Machine{
-		Kernel:      filepath.Join(plan.Assets, "kernel"),
-		Initrd:      filepath.Join(plan.Assets, "initrd"),
-		CommandLine: args,
-		VCPUs:       resources.VCPUs,
-		MemoryBytes: resources.MemoryBytes,
-		Disks:       disks,
-		GuestPort:   controlPort,
-	}, nil
-}
 
 // Serve runs in a private workload directory for one worker. If that worker
 // leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
@@ -113,6 +76,8 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	if err != nil {
 		return errors.Join(err)
 	}
+
+	plan.files = vmfiles.Host()
 
 	if len(plan.Key) != control.KeySize {
 		return os.ErrInvalid
@@ -255,16 +220,11 @@ func (plan boot) run(
 		return err
 	}
 
-	spec, err := plan.machine(context.WithoutCancel(ctx))
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	defer discardSigned()
 
-	identity, err := sign(&spec)
+	spec, identity, err := plan.signedMachine(context.WithoutCancel(ctx))
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	machine, err := driver(bootDir).Start(ctx, spec)
@@ -327,6 +287,8 @@ func (plan boot) runGuest(
 
 	guest, err := superviseFn(ctx, bootCfg)
 	if err != nil {
+		err = errors.Join(err, plan.records.refused(err))
+
 		ended, _ := awaitEnd(ctx, machine.Exited(), powerLimit)
 		if ended.Reason != workloads.VMFailed {
 			// A guest powers itself off after its session, so that's no reason.
@@ -338,36 +300,6 @@ func (plan boot) runGuest(
 	defer guest.Close()
 
 	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
-}
-
-// sign gives the machine an initramfs with new certificates for this boot, and
-// returns the host's identity for them.
-func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
-	identity, credentials, err := bootfiles.New()
-	if err != nil {
-		return bootfiles.Identity{}, errors.Join(err)
-	}
-
-	// An offline workload has no folder yet.
-	target := filepath.Join(bootDir, signedInitrd)
-
-	err = os.MkdirAll(bootDir, privateDir)
-	if err == nil {
-		err = errors.Join(credentials.WriteInitrd(spec.Initrd, target))
-	}
-
-	spec.Initrd = target
-
-	return identity, errors.Join(err)
-}
-
-// discardSigned empties and deletes the initramfs that has the guest's key.
-func discardSigned() {
-	err := bootfiles.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
-	// ast-grep-ignore: fault-handling-002 -- The key works for one sign-in only, and later cleanup tries again.
-	if err != nil {
-		slog.Error("the guest's key wasn't deleted", "reason", err)
-	}
 }
 
 // supervise ends the VM when someone asks, when the VM has ended by itself, or

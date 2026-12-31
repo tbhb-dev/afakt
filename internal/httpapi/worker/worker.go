@@ -106,6 +106,7 @@ func (h *Handler) ClaimInstance(
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
 		StdinContent: nil,
+		Workspace:    workspaceOf(receipt.Workspace),
 	}
 
 	if ref := receipt.StdinContent; ref != nil {
@@ -463,4 +464,18 @@ func optional(text string) *string {
 	}
 
 	return &text
+}
+
+// workspaceOf is where a workspace's files come from, as the worker reads it.
+func workspaceOf(workspace *workloads.JobWorkspace) *api.WorkloadWorkspace {
+	if workspace == nil || workspace.Git == nil {
+		return nil
+	}
+
+	git := workspace.Git
+
+	return &api.WorkloadWorkspace{Git: api.WorkloadWorkspaceGit{
+		Repository: git.Repository, Ref: optional(git.Ref), Branch: optional(git.Branch),
+		CreateBranch: &git.CreateBranch,
+	}}
 }

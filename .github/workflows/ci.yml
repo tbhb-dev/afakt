@@ -631,6 +631,7 @@ jobs:
           //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
           //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
+          //internal/modules/workloads/internal/handover:handover_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
@@ -639,6 +640,7 @@ jobs:
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktserver:afaktserver_test' || '' }}
+          //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           //internal/platform/testutil/cli:cli_test
@@ -699,12 +701,12 @@ jobs:
         run: >-
           bazel test --config=ci --nocache_test_results --test_output=all
           '--test_arg=-test.v' //internal/platform/osdrivers/service:service_test
-      # This one test alone: nobody has run the package's other tests on Windows.
-      - name: Check which VM image Windows asks for
+      # These tests alone: nobody has run the package's other tests on Windows.
+      - name: Check the VM image and the files that Windows gets
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci --test_filter=TestFetchVMPinnedImage
+          bazel test --config=ci --test_filter=TestInstanceFiles
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
