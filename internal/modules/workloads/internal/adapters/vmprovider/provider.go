@@ -218,7 +218,8 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	process.Detach(cmd)
 
 	if handle.unit != "" {
-		stays := osdrivers.LeaveService(ctx, cmd, handle.unit)
+		// A worker that's stopping still starts the supervisor outside its service.
+		stays := osdrivers.LeaveService(context.WithoutCancel(ctx), cmd, handle.unit)
 		if stays != nil {
 			slog.WarnContext(ctx, "the supervisor stays in this program's service, "+
 				"so a stop of the service will end its workload", "reason", stays)
