@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
 )
 
 // entry is one file of a cpio archive.

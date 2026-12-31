@@ -140,13 +140,9 @@ func decodeMessage(line []byte) (workloads.ProxyMessage, error) {
 		got.Problem = *said.Problem
 	}
 
-	if len(got.Certificate) > workloads.MaxProxyCertificate ||
-		len(got.Problem) > workloads.MaxProxyProblem {
-		return none, errOversized
-	}
-
-	if got.Code != nil && (*got.Code < 0 || *got.Code > 255) {
-		return none, errUnknown
+	err = within(got)
+	if err != nil {
+		return none, err
 	}
 
 	if said.Type == api.MessageTypeOutput {
@@ -154,6 +150,21 @@ func decodeMessage(line []byte) (workloads.ProxyMessage, error) {
 	}
 
 	return got, nil
+}
+
+// within checks the limits on the fields that are as they were sent.
+func within(got workloads.ProxyMessage) error {
+	const maxCode = 255
+
+	switch {
+	case len(got.Certificate) > workloads.MaxProxyCertificate,
+		len(got.Problem) > workloads.MaxProxyProblem:
+		return errOversized
+	case got.Code != nil && (*got.Code < 0 || *got.Code > maxCode):
+		return errUnknown
+	default:
+		return nil
+	}
 }
 
 func decodeOutput(

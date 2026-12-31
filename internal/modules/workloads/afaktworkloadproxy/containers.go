@@ -51,50 +51,6 @@ func newContainers() *Containers {
 // Messages gives each message once, and closes once no more come.
 func (c *Containers) Messages() <-chan workloads.ProxyMessage { return c.messages }
 
-// open takes the guest's session, and says that the guest has signed in.
-func (c *Containers) open(guest *guestclient.Session, certificate string) {
-	c.guest = guest
-	close(c.ready)
-
-	c.watch(func() {
-		c.send(message(workloads.ProxySignedIn, func(m *workloads.ProxyMessage) {
-			m.Certificate = certificate
-		}))
-	})
-}
-
-// end waits for what still has to be said, for at most lastLimit, and then closes the messages.
-func (c *Containers) end() {
-	c.mu.Lock()
-	c.ended = true
-	c.mu.Unlock()
-
-	close(c.over)
-
-	timer := time.AfterFunc(lastLimit, c.abandon)
-	defer timer.Stop()
-
-	c.watching.Wait()
-	close(c.messages)
-}
-
-// watch runs send, which sends messages, unless the proxy is ending.
-func (c *Containers) watch(send func()) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if !c.ended {
-		c.watching.Go(send)
-	}
-}
-
-func (c *Containers) send(said workloads.ProxyMessage) {
-	select {
-	case c.messages <- said:
-	case <-c.abandoned:
-	}
-}
-
 func message(
 	kind workloads.ProxyMessageKind, set func(*workloads.ProxyMessage),
 ) workloads.ProxyMessage {
@@ -106,25 +62,6 @@ func message(
 	}
 
 	return said
-}
-
-// session waits for the guest's sign-in.
-func (c *Containers) session(ctx context.Context) (*guestclient.Session, error) {
-	select {
-	case <-c.ready:
-		return c.guest, nil
-	case <-c.over:
-		return nil, refused(guestclient.ErrSessionEnded)
-	case <-ctx.Done():
-		return nil, refused(context.Cause(ctx))
-	}
-}
-
-func (c *Containers) container() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.name
 }
 
 // Create sets the guest's clock, and creates the main container.
@@ -216,9 +153,130 @@ func (c *Containers) Start(ctx context.Context) error {
 	return nil
 }
 
+// cut shortens text, which can have the guest's words, to limit bytes of valid UTF-8.
+func cut(text string, limit int) string {
+	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
+}
+
+// Signal sends the main container a signal.
+func (c *Containers) Signal(ctx context.Context, signal workloads.GuestSignal) error {
+	guest, err := c.session(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = guest.SignalContainerWithResponse(
+		ctx, c.container(), guestclient.Signal{Signal: guestclient.SignalName(signal)},
+	)
+
+	return refused(err)
+}
+
+// Health asks the guest for its health.
+func (c *Containers) Health(ctx context.Context) (workloads.GuestHealth, error) {
+	var none workloads.GuestHealth
+
+	guest, err := c.session(ctx)
+	if err != nil {
+		return none, err
+	}
+
+	answer, err := guest.HealthWithResponse(ctx)
+	if err != nil {
+		return none, refused(err)
+	}
+
+	ready := answer.JSON200.ContainerdReady
+
+	return workloads.GuestHealth{
+		Uptime:          time.Duration(answer.JSON200.UptimeMs) * time.Millisecond,
+		ContainerdReady: ready != nil && *ready,
+	}, nil
+}
+
+// Save shuts the guest down, and says whether it saved the workspace.
+func (c *Containers) Save(ctx context.Context) (bool, error) {
+	guest, err := c.session(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	answer, err := guest.ShutdownWithResponse(ctx, guestclient.Shutdown{GraceMs: nil})
+	if err != nil {
+		return false, refused(err)
+	}
+
+	return answer.JSON200 != nil &&
+		slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace), nil
+}
+
+// open takes the guest's session, and says that the guest has signed in.
+func (c *Containers) open(guest *guestclient.Session, certificate string) {
+	c.guest = guest
+	close(c.ready)
+
+	c.watch(func() {
+		c.send(message(workloads.ProxySignedIn, func(m *workloads.ProxyMessage) {
+			m.Certificate = certificate
+		}))
+	})
+}
+
+// end waits for what still has to be said, for at most lastLimit, and then closes the messages.
+func (c *Containers) end() {
+	c.mu.Lock()
+	c.ended = true
+	c.mu.Unlock()
+
+	close(c.over)
+
+	timer := time.AfterFunc(lastLimit, c.abandon)
+	defer timer.Stop()
+
+	c.watching.Wait()
+	close(c.messages)
+}
+
+// watch runs send, which sends messages, unless the proxy is ending.
+func (c *Containers) watch(send func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if !c.ended {
+		c.watching.Go(send)
+	}
+}
+
+func (c *Containers) send(said workloads.ProxyMessage) {
+	select {
+	case c.messages <- said:
+	case <-c.abandoned:
+	}
+}
+
+// session waits for the guest's sign-in.
+func (c *Containers) session(ctx context.Context) (*guestclient.Session, error) {
+	select {
+	case <-c.ready:
+		return c.guest, nil
+	case <-c.over:
+		return nil, refused(guestclient.ErrSessionEnded)
+	case <-ctx.Done():
+		return nil, refused(context.Cause(ctx))
+	}
+}
+
+func (c *Containers) container() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.name
+}
+
 // output sends the main process's output until its end.
 func (c *Containers) output(ctx context.Context, guest *guestclient.Session) {
 	problem := ""
+
 	defer func() {
 		c.send(message(workloads.ProxyOutputEnd, func(m *workloads.ProxyMessage) {
 			m.Problem = cut(problem, workloads.MaxProxyProblem)
@@ -288,62 +346,10 @@ func (c *Containers) exit(ctx context.Context, guest *guestclient.Session, name 
 	}))
 }
 
-// cut shortens text, which can have the guest's words, to limit bytes of valid UTF-8.
-func cut(text string, limit int) string {
-	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
-}
+// words is the text of a refused order.
+type words string
 
-// Signal sends the main container a signal.
-func (c *Containers) Signal(ctx context.Context, signal workloads.GuestSignal) error {
-	guest, err := c.session(ctx)
-	if err != nil {
-		return err
-	}
-
-	_, err = guest.SignalContainerWithResponse(
-		ctx, c.container(), guestclient.Signal{Signal: guestclient.SignalName(signal)},
-	)
-
-	return refused(err)
-}
-
-// Health asks the guest for its health.
-func (c *Containers) Health(ctx context.Context) (workloads.GuestHealth, error) {
-	var none workloads.GuestHealth
-
-	guest, err := c.session(ctx)
-	if err != nil {
-		return none, err
-	}
-
-	answer, err := guest.HealthWithResponse(ctx)
-	if err != nil {
-		return none, refused(err)
-	}
-
-	ready := answer.JSON200.ContainerdReady
-
-	return workloads.GuestHealth{
-		Uptime:          time.Duration(answer.JSON200.UptimeMs) * time.Millisecond,
-		ContainerdReady: ready != nil && *ready,
-	}, nil
-}
-
-// Save shuts the guest down, and says whether it saved the workspace.
-func (c *Containers) Save(ctx context.Context) (bool, error) {
-	guest, err := c.session(ctx)
-	if err != nil {
-		return false, err
-	}
-
-	answer, err := guest.ShutdownWithResponse(ctx, guestclient.Shutdown{GraceMs: nil})
-	if err != nil {
-		return false, refused(err)
-	}
-
-	return answer.JSON200 != nil &&
-		slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace), nil
-}
+func (w words) Error() string { return string(w) }
 
 // refused is why an order didn't get done, as the control socket says it. Apart from the guest's own refusal, the
 // text is fixed.
@@ -353,7 +359,7 @@ func refused(err error) error {
 	}
 
 	failure := func(kind workloads.GuestErrorKind, reason, message string) error {
-		return &workloads.GuestError{Kind: kind, Reason: reason, Err: errors.New(message)}
+		return &workloads.GuestError{Kind: kind, Reason: reason, Err: words(message)}
 	}
 
 	guest, answered := errors.AsType[*guestclient.GuestError](err)

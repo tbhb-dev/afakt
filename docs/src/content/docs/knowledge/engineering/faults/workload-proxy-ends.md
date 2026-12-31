@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The workload proxy ends by itself
-description: The process that reads a workload's guest crashes or reaches its memory limit while the workload runs.
+description: The process that reads a workload's guest crashes, reaches its memory limit, or breaks its API with the supervisor while the workload runs.
 x-afakt-id: 01mb3hdv35ev1a5h9r7rveabw1
 x-afakt-fault-status: draft
 generated:
@@ -10,14 +10,21 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: none
+x-afakt-fault-response: stop
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
-x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-fault-evidence: read-in-code
+x-afakt-tests:
+  - test: "internal/modules/workloads/internal/adapters/supervisor/lifetime_internal_test.go#TestKilledProxyEndsSession"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/fakeproxy_internal_test.go#TestABadMessageEndsTheInstance"
+    shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/supervisor/guest.go
+  - file: internal/modules/workloads/internal/adapters/supervisor/session.go
+    names: [follow, run, lost]
+  - file: internal/modules/workloads/internal/adapters/supervisor/messages.go
+    names: [nextMessage, decodeMessage]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -26,7 +33,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | None | 4 | 2 | 8, critical | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Stop | 4 | 2 | 8, critical | Read in code | Stand in |
 
 The [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has the guest's one connection and each connection to a site.
 
@@ -36,7 +43,7 @@ Every connection of the workload ends at once, and so does the workload. Severit
 
 ## Cause
 
-A bug in the code that reads hostile data, or too much of that data for the memory limit.
+A bug in the code that reads hostile data, or too much of that data for the memory limit. A bug can also make the proxy send the supervisor a message that isn't in [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), over its size limit, or cut off.
 
 The probability is a guess.
 
@@ -46,18 +53,18 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet.
+The supervisor's log says why it ends the virtual machine. It has `read the container's exit` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set.
 
 ## Handling
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+The supervisor ends the virtual machine, and the start ends with an error. It kills a proxy that broke its API. An exit code that the proxy had sent before still counts.
 
 ### What to do
 
-Nothing yet, because nobody can reach this path.
+Start the workload again. Work that wasn't saved to the workspace disk is gone.
 
 ### Not built yet
 
-The first version destroys the virtual machine and reports the instance as `Lost`. After that, a step in the plan gives the workload [30 seconds for a new connection](../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection), with a new proxy.
+The plan gives the workload [30 seconds for a new connection](../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection), with a new proxy, in a later step.

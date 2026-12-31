@@ -209,12 +209,6 @@ type fakeGuest struct {
 
 func (fakeGuest) Hello(context.Context) error { return nil }
 
-func (g fakeGuest) note(order string) {
-	if g.orders != nil {
-		g.orders <- order
-	}
-}
-
 func (g fakeGuest) SetClock(context.Context, time.Time) error {
 	g.note("clock")
 
@@ -230,7 +224,7 @@ func (g fakeGuest) CreateContainer(
 }
 
 func (g fakeGuest) StartContainer(_ context.Context, start workloads.GuestStart) (bool, error) {
-	g.note("start " + start.Container + " " + start.TaskID)
+	g.note("start " + start.Container + " as " + start.TaskID)
 
 	return true, nil
 }
@@ -269,6 +263,12 @@ func (fakeGuest) ContainerExit(context.Context, string) (workloads.GuestExitWait
 
 func (fakeGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	return workloads.GuestTask{Process: ended{GuestProcess: nil}, Output: new(printed)}, nil
+}
+
+func (g fakeGuest) note(order string) {
+	if g.orders != nil {
+		g.orders <- order
+	}
 }
 
 type ended struct{ workloads.GuestProcess }
@@ -767,7 +767,12 @@ func (w *world) supervise() {
 type oneConnection struct{ conn *http.ClientConn }
 
 func (o oneConnection) Do(request *http.Request) (*http.Response, error) {
-	return o.conn.RoundTrip(request)
+	response, err := o.conn.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("give an order: %w", err)
+	}
+
+	return response, nil
 }
 
 // message reads the proxy's next message.

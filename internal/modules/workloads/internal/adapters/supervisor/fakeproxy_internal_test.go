@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -31,25 +32,108 @@ const brokenProxy = "broken-proxy-"
 const afterStart = "after-start-"
 
 // brokenLines are lines that no proxy may send.
-var brokenLines = map[string]string{
-	"unknown":   `{"type":"run","command":"sh"}` + "\n",
-	"oversized": `{"type":"outputGap"` + strings.Repeat(" ", 1<<17) + "}\n",
-	"cut":       `{"type":"exited","code":0`,
+func brokenLines() map[string]string {
+	return map[string]string{
+		"unknown":   `{"type":"run","command":"sh"}` + "\n",
+		"oversized": `{"type":"outputGap"` + strings.Repeat(" ", 1<<17) + "}\n",
+		"cut":       `{"type":"exited","code":0`,
+	}
+}
+
+type brokenAnswer struct {
+	status int
+	body   string
 }
 
 // brokenAnswers are answers to a health order that no proxy may give.
-var brokenAnswers = map[string]struct {
-	status int
-	body   string
-}{
-	"health-unknown":   {http.StatusOK, `{"uptimeMs":1,"containerdReady":true,"path":"/etc"}`},
-	"health-oversized": {http.StatusOK, strings.Repeat(" ", maxAnswer+1)},
-	"health-status":    {http.StatusTeapot, `{}`},
-	"health-refusal":   {http.StatusBadGateway, `{"kind":"run","reason":"","message":""}`},
+func brokenAnswers() map[string]brokenAnswer {
+	return map[string]brokenAnswer{
+		"health-unknown":   {http.StatusOK, `{"uptimeMs":1,"containerdReady":true,"path":"/etc"}`},
+		"health-oversized": {http.StatusOK, strings.Repeat(" ", maxAnswer+1)},
+		"health-status":    {http.StatusTeapot, `{}`},
+		"health-refusal":   {http.StatusBadGateway, `{"kind":"run","reason":"","message":""}`},
+	}
 }
 
-// serveBroken is the broken proxy: it reports a sign-in and takes the create and start orders, and then breaks its
-// API in the way that its name says.
+// broken is the API of a proxy that reports a sign-in and takes the create and start orders, and then breaks its API in
+// the way that how says.
+type broken struct {
+	how      string
+	signedIn []byte
+	started  chan struct{}
+}
+
+func (b broken) messages(writer http.ResponseWriter, request *http.Request) {
+	line, early := brokenLines()[b.how]
+	if early {
+		_, _ = io.WriteString(writer, line)
+
+		return
+	}
+
+	_, _ = writer.Write(append(b.signedIn, '\n'))
+	_ = http.NewResponseController(writer).Flush()
+
+	<-b.started
+
+	line, late := brokenLines()[strings.TrimPrefix(b.how, afterStart)]
+	if late {
+		_, _ = io.WriteString(writer, line)
+
+		return
+	}
+
+	<-request.Context().Done()
+}
+
+func (b broken) create(writer http.ResponseWriter, _ *http.Request) {
+	if b.how == "refuses" {
+		writer.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(writer,
+			`{"kind":"invalid","reason":"bad\nreason","message":"\u001b[31mwords"}`)
+
+		return
+	}
+
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (b broken) start(writer http.ResponseWriter, _ *http.Request) {
+	writer.WriteHeader(http.StatusNoContent)
+	close(b.started)
+}
+
+func (b broken) health(writer http.ResponseWriter, _ *http.Request) {
+	answer := brokenAnswers()[b.how]
+	writer.WriteHeader(answer.status)
+	_, _ = io.WriteString(writer, answer.body)
+}
+
+// signedInLine is the sign-in of a broken proxy, with the authority that the test left beside it.
+func signedInLine() ([]byte, error) {
+	dir, err := os.OpenRoot(filepath.Dir(os.Args[0]))
+	if err != nil {
+		return nil, fmt.Errorf("open the proxy fixture directory: %w", err)
+	}
+
+	defer func() { _ = dir.Close() }()
+
+	authority, err := dir.ReadFile("authority.pem")
+	if err != nil {
+		return nil, err
+	}
+
+	line, err := json.Marshal(
+		map[string]string{"type": "signedIn", "certificate": string(authority)},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("encode the sign-in: %w", err)
+	}
+
+	return line, nil
+}
+
+// serveBroken is the broken proxy.
 func serveBroken(how string) error {
 	_, err := handover.Decode(os.Stdin)
 	if err != nil {
@@ -61,65 +145,34 @@ func serveBroken(how string) error {
 		return err
 	}
 
-	certificate, err := os.ReadFile(filepath.Join(filepath.Dir(os.Args[0]), "authority.pem"))
+	signedIn, err := signedInLine()
 	if err != nil {
 		return err
 	}
 
-	signedIn, err := json.Marshal(map[string]string{"type": "signedIn", "certificate": string(certificate)})
-	if err != nil {
-		return err
-	}
+	api := broken{how: how, signedIn: signedIn, started: make(chan struct{})}
 
-	started, gone := make(chan struct{}), make(chan struct{})
+	routes := http.NewServeMux()
+	routes.HandleFunc("/v1/messages", api.messages)
+	routes.HandleFunc("/v1/container", api.create)
+	routes.HandleFunc("/v1/container/start", api.start)
+	routes.HandleFunc("/v1/health", api.health)
 
-	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case "/v1/messages":
-			if line, early := brokenLines[how]; early {
-				_, _ = io.WriteString(writer, line)
+	serveOneUntilGone(conn, routes)
 
-				return
-			}
+	return nil
+}
 
-			_, _ = writer.Write(append(signedIn, '\n'))
-			_ = http.NewResponseController(writer).Flush()
-
-			<-started
-
-			if line, late := brokenLines[strings.TrimPrefix(how, afterStart)]; late {
-				_, _ = io.WriteString(writer, line)
-
-				return
-			}
-
-			<-request.Context().Done()
-		case "/v1/container":
-			if how == "refuses" {
-				writer.WriteHeader(http.StatusBadGateway)
-				_, _ = io.WriteString(writer,
-					`{"kind":"invalid","reason":"bad\nreason","message":"\u001b[31mwords"}`)
-
-				return
-			}
-
-			writer.WriteHeader(http.StatusNoContent)
-		case "/v1/container/start":
-			writer.WriteHeader(http.StatusNoContent)
-			close(started)
-		case "/v1/health":
-			broken := brokenAnswers[how]
-			writer.WriteHeader(broken.status)
-			_, _ = io.WriteString(writer, broken.body)
-		}
-	})
-
+// serveOneUntilGone serves routes on conn until the supervisor closes it, or kills the proxy.
+func serveOneUntilGone(conn net.Conn, routes http.Handler) {
 	var protocols http.Protocols
 
 	protocols.SetUnencryptedHTTP2(true)
 
+	gone := make(chan struct{})
+
 	server := new(http.Server)
-	server.Handler, server.Protocols = handler, &protocols
+	server.Handler, server.Protocols = routes, &protocols
 	server.ConnState = func(_ net.Conn, state http.ConnState) {
 		if state == http.StateClosed {
 			close(gone)
@@ -131,9 +184,7 @@ func serveBroken(how string) error {
 
 	go func() { _ = server.Serve(&listener{one: one, gone: gone}) }()
 
-	<-gone // The supervisor kills the proxy before that, and it must.
-
-	return nil
+	<-gone
 }
 
 type listener struct {
@@ -165,7 +216,7 @@ func newBrokenWorld(t *testing.T, how string) (context.Context, *world) {
 		}
 
 		authority := pem.EncodeToMemory(&pem.Block{
-			Type:  "CERTIFICATE",
+			Type: "CERTIFICATE", Headers: nil,
 			Bytes: certificate(t, "authority.test", 0).Certificate[0],
 		})
 
@@ -232,7 +283,7 @@ func TestABadMessageEndsTheInstance(t *testing.T) {
 func TestABadAnswerEndsTheInstance(t *testing.T) {
 	t.Parallel()
 
-	for how := range brokenAnswers {
+	for how := range brokenAnswers() {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
 
@@ -312,7 +363,13 @@ func TestAStopBetweenCreateAndStartWins(t *testing.T) {
 
 		if stopped != errors.Is(err, errStopped) || !slices.Equal(called, want) ||
 			len(fixture.guest.started) != starts {
-			t.Errorf("stopped %t: %v, %q, and %d starts", stopped, err, called, len(fixture.guest.started))
+			t.Errorf(
+				"stopped %t: %v, %q, and %d starts",
+				stopped,
+				err,
+				called,
+				len(fixture.guest.started),
+			)
 		}
 	}
 }

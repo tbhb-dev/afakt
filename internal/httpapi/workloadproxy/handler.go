@@ -126,9 +126,22 @@ func container(order api.Container) workloads.GuestContainer {
 	}
 
 	return workloads.GuestContainer{
-		Name: order.Name, Disk: order.Disk, Digest: order.Digest,
-		Names: list(order.Names), Hold: false, Args: list(order.Args), WorkingDir: text(order.WorkingDir),
-		ImageEnv: list(order.ImageEnv), Env: list(order.Env), User: order.User, TTY: false, Stdin: false,
+		Name:   order.Name,
+		Disk:   order.Disk,
+		Digest: order.Digest,
+		Names: list(
+			order.Names,
+		),
+		Hold:       false,
+		Args:       list(order.Args),
+		WorkingDir: text(order.WorkingDir),
+		ImageEnv: list(
+			order.ImageEnv,
+		),
+		Env:   list(order.Env),
+		User:  order.User,
+		TTY:   false,
+		Stdin: false,
 		Security: workloads.GuestSecurity{
 			Main: main, Exec: workloads.GuestLandlock(order.ExecLandlock),
 		},
@@ -261,7 +274,9 @@ func cut(text string, limit int) string {
 	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
 }
 
-func answer(writer http.ResponseWriter, status int, body any) {
+func answer[T api.Health | api.Saved | api.Refusal](
+	writer http.ResponseWriter, status int, body T,
+) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 

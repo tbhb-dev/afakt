@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
-
 	models "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"

@@ -40,7 +40,9 @@ func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
 	accepted := make(chan net.Conn, 1)
 	accepted <- conn
 
-	dialer := new(http.Transport) //nolint:forbidigo // Faults can't start HTTP/2 on an inherited socket.
+	dialer := new(
+		http.Transport,
+	) //nolint:forbidigo // Faults can't start HTTP/2 on an inherited socket.
 	dialer.Protocols, dialer.DisableCompression = &protocols, true
 	dialer.DialContext = func(context.Context, string, string) (net.Conn, error) {
 		select {
@@ -144,6 +146,11 @@ func (o *orders) answer(
 	return fmt.Errorf("%w: %w", control.ErrSessionEnded, broken)
 }
 
+// words is the text of a refused order.
+type words string
+
+func (w words) Error() string { return string(w) }
+
 // refusal is the error of an order that the proxy says didn't get done, as the control socket says it.
 func refusal(body []byte) (error, bool) {
 	var said api.Refusal
@@ -155,7 +162,7 @@ func refusal(body []byte) (error, bool) {
 	}
 
 	return controlError(&workloads.GuestError{
-		Kind: refusalKind(said.Kind), Reason: said.Reason, Err: errors.New(said.Message),
+		Kind: refusalKind(said.Kind), Reason: said.Reason, Err: words(said.Message),
 	}), true
 }
 

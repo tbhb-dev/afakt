@@ -9,14 +9,16 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // read takes each message of wire, and returns them with why no more came.
@@ -26,12 +28,12 @@ func read(wire string) ([]workloads.ProxyMessage, error) {
 	var got []workloads.ProxyMessage
 
 	for {
-		said, err := nextMessage(lines)
+		next, err := nextMessage(lines)
 		if err != nil {
 			return got, err
 		}
 
-		got = append(got, said)
+		got = append(got, next)
 	}
 }
 
@@ -134,7 +136,7 @@ type followed struct {
 }
 
 // run gives a follower each message, and then ends the messages for why.
-func run(t *rapid.T, sent []workloads.ProxyMessage, why error) followed {
+func run(sent []workloads.ProxyMessage, why error) followed {
 	var (
 		got followed
 		log bytes.Buffer
@@ -158,8 +160,8 @@ func run(t *rapid.T, sent []workloads.ProxyMessage, why error) followed {
 		},
 	}
 	received := &inbox{messages: make(chan workloads.ProxyMessage, len(sent)), err: why}
-	for _, said := range sent {
-		received.messages <- said
+	for _, message := range sent {
+		received.messages <- message
 	}
 
 	close(received.messages)
@@ -172,83 +174,99 @@ func run(t *rapid.T, sent []workloads.ProxyMessage, why error) followed {
 	return got
 }
 
+const guestWords = "\x1b[31mforged\nline"
+
+// said is a message of a kind with a code or a problem.
+func said(kind workloads.ProxyMessageKind, code *int, problem string) workloads.ProxyMessage {
+	return workloads.ProxyMessage{
+		Kind: kind, Certificate: "", Stream: 0, Data: nil, Code: code, Problem: problem,
+	}
+}
+
 // Safety: in any sequence of messages, the exit is reported at most once, only after the output has closed, and with
 // the first code. A second end, or a second sign-in, fails the session. Liveness: a known code is always reported.
 // The guest's words never get into an error or a log as they are.
 func TestTheExitIsReportedOnceAfterTheOutput(t *testing.T) {
 	t.Parallel()
 
-	const words = "\x1b[31mforged\nline"
-
-	rapid.Check(t, func(t *rapid.T) {
+	rapid.Check(t, func(check *rapid.T) {
 		sent := rapid.SliceOfN(rapid.SampledFrom([]workloads.ProxyMessage{
-			{Kind: workloads.ProxyOutputEnd, Problem: ""},
-			{Kind: workloads.ProxyOutputEnd, Problem: words},
-			{Kind: workloads.ProxyExited, Code: new(3)},
-			{Kind: workloads.ProxyExited, Code: new(4)},
-			{Kind: workloads.ProxyExited, Problem: words},
-			{Kind: workloads.ProxyExited},
-			{Kind: workloads.ProxySignedIn, Certificate: "pem"},
-		}), 0, 6).Draw(t, "sent")
+			said(workloads.ProxyOutputEnd, nil, ""),
+			said(workloads.ProxyOutputEnd, nil, guestWords),
+			said(workloads.ProxyExited, new(3), ""),
+			said(workloads.ProxyExited, new(4), ""),
+			said(workloads.ProxyExited, nil, guestWords),
+			said(workloads.ProxyExited, nil, ""),
+			said(workloads.ProxySignedIn, nil, ""),
+		}), 0, 6).Draw(check, "sent")
 
-		got := run(t, sent, io.EOF)
-
-		first := slices.IndexFunc(sent, func(said workloads.ProxyMessage) bool {
-			return said.Kind == workloads.ProxyExited || said.Kind == workloads.ProxySignedIn
-		})
-
-		var want []int
-		if first >= 0 && sent[first].Code != nil {
-			want = []int{*sent[first].Code}
-		}
-
-		if !slices.Equal(got.exits, want) || got.reportedTooEarly {
-			t.Fatalf("reported %v, want %v, before the output's end: %t",
-				got.exits, want, got.reportedTooEarly)
-		}
-
-		ends := 0
-
-		for _, said := range sent {
-			if said.Kind == workloads.ProxyExited {
-				ends++
-			}
-
-			if said.Kind == workloads.ProxySignedIn && got.failed == nil {
-				t.Fatal("a second sign-in was taken")
-			}
-		}
-
-		if (ends > 1 || len(want) == 0) && got.failed == nil {
-			t.Fatalf("the session didn't fail after %d ends and the code %v", ends, want)
-		}
-
-		said := got.log
-		if got.failed != nil {
-			said += got.failed.Error()
-		}
-
-		if strings.Contains(said, "\x1b") || strings.Contains(said, "forged\nline") {
-			t.Fatalf("the guest's words are as they are in %q", said)
+		wrong := judge(sent, run(sent, io.EOF))
+		if wrong != "" {
+			check.Fatal(wrong)
 		}
 	})
+}
+
+// judge says which property what a follower did with sent breaks, or nothing.
+func judge(sent []workloads.ProxyMessage, got followed) string {
+	ends, signIns := 0, 0
+	first := -1
+
+	var want []int
+
+	for at, message := range sent {
+		switch message.Kind {
+		case workloads.ProxyExited:
+			ends++
+		case workloads.ProxySignedIn:
+			signIns++
+		default:
+			continue
+		}
+
+		if first < 0 {
+			first = at
+
+			if message.Code != nil {
+				want = []int{*message.Code}
+			}
+		}
+	}
+
+	printed := got.log
+	if got.failed != nil {
+		printed += got.failed.Error()
+	}
+
+	switch {
+	case !slices.Equal(got.exits, want):
+		return fmt.Sprintf("reported %v, want %v", got.exits, want)
+	case got.reportedTooEarly:
+		return "reported the exit before the output's end"
+	case (signIns > 0 || ends > 1 || len(want) == 0) && got.failed == nil:
+		return "the session didn't fail"
+	case strings.Contains(printed, "\x1b") || strings.Contains(printed, "forged\nline"):
+		return "the guest's words are as they are: " + printed
+	default:
+		return ""
+	}
 }
 
 // Safety: messages that stop for a broken rule fail the session, also after the exit, which stays reported.
 func TestABrokenRuleFailsTheSession(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(t *rapid.T) {
-		why := rapid.SampledFrom([]error{errCut, errOversized, errUnknown}).Draw(t, "why")
+	rapid.Check(t, func(check *rapid.T) {
+		why := rapid.SampledFrom([]error{errCut, errOversized, errUnknown}).Draw(check, "why")
 
 		var sent []workloads.ProxyMessage
-		if rapid.Bool().Draw(t, "exited") {
-			sent = append(sent, workloads.ProxyMessage{Kind: workloads.ProxyExited, Code: new(3)})
+		if rapid.Bool().Draw(check, "exited") {
+			sent = append(sent, said(workloads.ProxyExited, new(3), ""))
 		}
 
-		got := run(t, sent, why)
+		got := run(sent, why)
 		if !errors.Is(got.failed, why) || len(got.exits) != len(sent) {
-			t.Fatalf("got %v and the exits %v", got.failed, got.exits)
+			check.Fatalf("got %v and the exits %v", got.failed, got.exits)
 		}
 	})
 }

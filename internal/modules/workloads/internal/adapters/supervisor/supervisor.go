@@ -161,7 +161,11 @@ func signedIn(ctx context.Context, proxy *orders) (*inbox, string, error) {
 
 	switch {
 	case !open:
-		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errors.Join(context.Cause(ctx), received.err))
+		return nil, "", fmt.Errorf(
+			"%w: %w",
+			errSignedIn,
+			errors.Join(context.Cause(ctx), received.err),
+		)
 	case said.Kind != workloads.ProxySignedIn ||
 		!x509.NewCertPool().AppendCertsFromPEM([]byte(said.Certificate)):
 		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errUnknown)

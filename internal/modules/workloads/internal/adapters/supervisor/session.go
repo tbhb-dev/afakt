@@ -303,7 +303,12 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 			return err
 		case <-f.drain:
 			f.closeOutput()
-			logLine(f.log, "main output is incomplete: it didn't end within", f.limit, "of the exit")
+			logLine(
+				f.log,
+				"main output is incomplete: it didn't end within",
+				f.limit,
+				"of the exit",
+			)
 			f.report()
 		case <-ctx.Done():
 			return f.lost(ctx, nil)

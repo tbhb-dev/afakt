@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -340,28 +341,11 @@ func TestWithoutACredential(t *testing.T) {
 	}
 }
 
-// done fails the test unless the order's answer is 204.
-func done(t *testing.T, response *http.Response, err error) {
+// sent gives the proxy one order, and returns the status and the body of the answer.
+func sent(t *testing.T, order func() (*http.Response, error)) string {
 	t.Helper()
 
-	if err != nil || response == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	defer func() { _ = response.Body.Close() }()
-
-	if response.StatusCode != http.StatusNoContent {
-		body, _ := io.ReadAll(response.Body)
-		t.Fatalf("got %d and %s", response.StatusCode, body)
-	}
-}
-
-// answered200 is the body of an order's answer with 200.
-func answered200(t *testing.T, response *http.Response, err error) string {
-	t.Helper()
-
+	response, err := order()
 	if err != nil || response == nil {
 		t.Fatal(err)
 
@@ -375,8 +359,10 @@ func answered200(t *testing.T, response *http.Response, err error) string {
 		t.Fatal(err)
 	}
 
-	return fmt.Sprintf("%d %s", response.StatusCode, body)
+	return strconv.Itoa(response.StatusCode) + " " + string(body)
 }
+
+const done = "204 "
 
 // theEnd reads the messages until the output and the main process have ended.
 func (w *world) theEnd() []string {
@@ -414,18 +400,7 @@ func TestTheSupervisorsOrders(t *testing.T) {
 		t.Errorf("the first message has %q", around.certificate)
 	}
 
-	ctx := t.Context()
-
-	response, err := around.supervisor.CreateContainer(ctx, api.Container{
-		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-		Args: new([]string{"true"}), ExecLandlock: api.ContainerExecLandlockNone,
-		MainLandlock: new(api.ContainerMainLandlockLaunch), Names: nil, Env: new([]string{"A=b"}),
-		ImageEnv: nil, WorkingDir: new("/workspace"), CaCertificate: &around.certificate,
-	})
-	done(t, response, err)
-
-	response, err = around.supervisor.StartContainer(ctx)
-	done(t, response, err)
+	around.createAndStart(t)
 
 	want := []string{
 		`{"code":7,"type":"exited"}`,
@@ -437,26 +412,60 @@ func TestTheSupervisorsOrders(t *testing.T) {
 		t.Errorf("the proxy said %q", got)
 	}
 
-	response, err = around.supervisor.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalTERM})
-	done(t, response, err)
-
-	response, err = around.supervisor.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalKILL})
-	if got := answered200(t, response, err); got != `502 {"kind":"notFound","message":"`+
-		errNoSite.Error()+`","reason":"no_container"}` {
-		t.Errorf("a refused signal got %s", got)
-	}
-
-	response, err = around.supervisor.GetHealth(ctx)
-	if got := answered200(t, response, err); got != `200 {"containerdReady":true,"uptimeMs":3000}` {
-		t.Errorf("health got %s", got)
-	}
-
-	response, err = around.supervisor.SaveWorkspace(ctx)
-	if got := answered200(t, response, err); got != `200 {"workspace":true}` {
-		t.Errorf("the save got %s", got)
-	}
-
+	around.signalsHealthAndSave(t)
 	around.askedInOrder(t)
+}
+
+func (w *world) createAndStart(t *testing.T) {
+	t.Helper()
+
+	created := sent(t, func() (*http.Response, error) {
+		return w.supervisor.CreateContainer(t.Context(), api.Container{
+			Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
+			Args: new([]string{"true"}), ExecLandlock: api.ContainerExecLandlockNone,
+			MainLandlock: new(api.ContainerMainLandlockLaunch), Names: nil,
+			Env: new([]string{"A=b"}), ImageEnv: nil, WorkingDir: new("/workspace"),
+			CaCertificate: &w.certificate,
+		})
+	})
+	started := sent(
+		t,
+		func() (*http.Response, error) { return w.supervisor.StartContainer(t.Context()) },
+	)
+
+	if created != done || started != done {
+		t.Fatalf("the create got %q, and the start %q", created, started)
+	}
+}
+
+func (w *world) signalsHealthAndSave(t *testing.T) {
+	t.Helper()
+
+	signal := func(name api.SignalSignal) string {
+		return sent(t, func() (*http.Response, error) {
+			return w.supervisor.SignalContainer(t.Context(), api.Signal{Signal: name})
+		})
+	}
+	health := sent(t, func() (*http.Response, error) { return w.supervisor.GetHealth(t.Context()) })
+
+	for got, want := range map[string]string{
+		signal(api.SignalSignalTERM): done,
+		signal(api.SignalSignalKILL): `502 {"kind":"notFound","message":"` + errNoSite.Error() +
+			`","reason":"no_container"}`,
+		health: `200 {"containerdReady":true,"uptimeMs":3000}`,
+	} {
+		if got != want {
+			t.Errorf("an order got %s, want %s", got, want)
+		}
+	}
+
+	save := sent(
+		t,
+		func() (*http.Response, error) { return w.supervisor.SaveWorkspace(t.Context()) },
+	)
+	if save != `200 {"workspace":true}` {
+		t.Errorf("the save got %s", save)
+	}
 }
 
 // askedInOrder checks what the guest was asked: the clock comes before the container, which has what was ordered.
@@ -469,7 +478,7 @@ func (w *world) askedInOrder(t *testing.T) {
 	}
 
 	if len(asked) != 5 || asked[0] != "clock" || !strings.HasPrefix(asked[1], "create ") ||
-		asked[2] != "start main main" || asked[3] != "signal main TERM" || asked[4] != "shutdown" {
+		asked[2] != "start main as main" || asked[3] != "signal main TERM" || asked[4] != "shutdown" {
 		t.Fatalf("the guest was asked %q", asked)
 	}
 
@@ -489,7 +498,15 @@ func (w *world) askedInOrder(t *testing.T) {
 func TestRefusedOrders(t *testing.T) {
 	t.Parallel()
 
-	const failed = "the call to the guest failed"
+	const (
+		failed      = "the call to the guest failed"
+		sessionGone = "session_ended"
+		notPassed   = "relay_failed"
+	)
+
+	answered := func(status int, reason, message string) error {
+		return &guestclient.GuestError{Status: status, Reason: reason, Message: message}
+	}
 
 	for _, one := range []struct {
 		cause   error
@@ -499,23 +516,21 @@ func TestRefusedOrders(t *testing.T) {
 	}{
 		{guestclient.ErrBusy, workloads.GuestResourceExhausted, "too_many_requests", guestclient.ErrBusy.Error()},
 		{guestclient.ErrSlow, workloads.GuestDeadlineExceeded, "guest_slow", guestclient.ErrSlow.Error()},
-		{guestclient.ErrSessionEnded, workloads.GuestUnavailable, "session_ended", "guest session ended"},
-		{guestclient.ErrViolation, workloads.GuestUnavailable, "session_ended", "guest session ended"},
-		{guestclient.ErrConnection, workloads.GuestUnavailable, "relay_failed", failed},
-		{io.ErrUnexpectedEOF, workloads.GuestUnavailable, "relay_failed", failed},
-		{&guestclient.GuestError{Status: http.StatusOK, Reason: "r", Message: "m"}, workloads.GuestUnavailable,
-			"relay_failed", failed},
-		{&guestclient.GuestError{Status: http.StatusBadRequest, Reason: "r", Message: "m\xff"},
-			workloads.GuestInvalid, "r", "m"},
-		{&guestclient.GuestError{Status: http.StatusNotFound}, workloads.GuestNotFound, "", ""},
-		{&guestclient.GuestError{Status: http.StatusConflict}, workloads.GuestAlreadyExists, "", ""},
-		{&guestclient.GuestError{Status: http.StatusPreconditionFailed}, workloads.GuestFailedPrecondition, "", ""},
-		{&guestclient.GuestError{Status: http.StatusTooManyRequests}, workloads.GuestResourceExhausted, "", ""},
-		{&guestclient.GuestError{Status: http.StatusGatewayTimeout}, workloads.GuestDeadlineExceeded, "", ""},
-		{&guestclient.GuestError{Status: http.StatusBadGateway}, workloads.GuestUnavailable, "", ""},
-		{&guestclient.GuestError{Status: http.StatusServiceUnavailable}, workloads.GuestUnavailable, "", ""},
-		{&guestclient.GuestError{Status: 499}, workloads.GuestCanceled, "", ""},
-		{&guestclient.GuestError{Status: http.StatusInternalServerError}, workloads.GuestInternal, "", ""},
+		{guestclient.ErrSessionEnded, workloads.GuestUnavailable, sessionGone, "guest session ended"},
+		{guestclient.ErrViolation, workloads.GuestUnavailable, sessionGone, "guest session ended"},
+		{guestclient.ErrConnection, workloads.GuestUnavailable, notPassed, failed},
+		{io.ErrUnexpectedEOF, workloads.GuestUnavailable, notPassed, failed},
+		{answered(http.StatusOK, "r", "m"), workloads.GuestUnavailable, notPassed, failed},
+		{answered(http.StatusBadRequest, "r", "m\xff"), workloads.GuestInvalid, "r", "m"},
+		{answered(http.StatusNotFound, "", ""), workloads.GuestNotFound, "", ""},
+		{answered(http.StatusConflict, "", ""), workloads.GuestAlreadyExists, "", ""},
+		{answered(http.StatusPreconditionFailed, "", ""), workloads.GuestFailedPrecondition, "", ""},
+		{answered(http.StatusTooManyRequests, "", ""), workloads.GuestResourceExhausted, "", ""},
+		{answered(http.StatusGatewayTimeout, "", ""), workloads.GuestDeadlineExceeded, "", ""},
+		{answered(http.StatusBadGateway, "", ""), workloads.GuestUnavailable, "", ""},
+		{answered(http.StatusServiceUnavailable, "", ""), workloads.GuestUnavailable, "", ""},
+		{answered(499, "", ""), workloads.GuestCanceled, "", ""},
+		{answered(http.StatusInternalServerError, "", ""), workloads.GuestInternal, "", ""},
 	} {
 		got, ok := errors.AsType[*workloads.GuestError](refused(fmt.Errorf("ask: %w", one.cause)))
 		if !ok || got.Kind != one.kind || got.Reason != one.reason || got.Error() != one.message {
@@ -533,7 +548,7 @@ func TestNeedsASupervisor(t *testing.T) {
 	t.Parallel()
 
 	module := buildWithPrivateTargets(t, nil)
-	module.RegisterModels(noModels{})
+	module.RegisterModels(noModels{Models: nil})
 
 	err := module.Run(t.Context())
 	if !errors.Is(err, errSupervisor) {
@@ -573,8 +588,10 @@ func TestOrdersEndWithoutAGuest(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
+	var none workloads.GuestContainer
+
 	for _, err := range []error{
-		newContainers().Create(canceled, workloads.GuestContainer{}), //nolint:exhaustruct // Never sent.
+		newContainers().Create(canceled, none),
 		newContainers().Start(canceled),
 		newContainers().Signal(canceled, "TERM"),
 	} {
