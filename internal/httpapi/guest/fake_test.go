@@ -9,13 +9,14 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -23,54 +24,80 @@ import (
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
-// boot makes the certificates of one boot, as each end gets them.
-func boot(t *testing.T) (guestclient.Identity, guest.Identity) {
+func key(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
 
-	sign := func(usage x509.ExtKeyUsage, names ...string) tls.Certificate {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
+	made, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil || made == nil {
+		t.Fatal(err)
 
-		var template x509.Certificate
-
-		template.SerialNumber, template.DNSNames = big.NewInt(1), names
-		template.ExtKeyUsage = []x509.ExtKeyUsage{usage}
-		template.NotBefore, template.NotAfter = time.Unix(
-			0,
-			0,
-		), time.Date(
-			9999,
-			1,
-			1,
-			0,
-			0,
-			0,
-			0,
-			time.UTC,
-		)
-		template.KeyUsage, template.BasicConstraintsValid = x509.KeyUsageDigitalSignature, true
-
-		der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var certificate tls.Certificate
-
-		certificate.Certificate, certificate.PrivateKey = [][]byte{der}, key
-
-		return certificate
+		return new(ecdsa.PrivateKey)
 	}
 
-	host := sign(x509.ExtKeyUsageServerAuth, "host.test")
-	client := sign(x509.ExtKeyUsageClientAuth)
+	return made
+}
 
-	return guestclient.Identity{Certificate: host, Guest: client.Certificate[0]},
-		guest.Identity{Certificate: client, Host: host.Certificate[0]}
+// boot makes the certificates of one boot, as each end gets them: an authority of its own, which signs the host's
+// certificate with the workload's ID.
+func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
+	t.Helper()
+
+	const workload = "spiffe://boot.test/workload/workload_01made0up"
+
+	var (
+		identity guestclient.Identity
+		trusted  guestcheck.Host
+	)
+
+	uri, err := url.Parse(workload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rootKey, hostKey := key(t), key(t)
+
+	var root, host x509.Certificate
+
+	root.SerialNumber, host.SerialNumber = big.NewInt(1), big.NewInt(2)
+	root.NotBefore, root.NotAfter = time.Now(), time.Now().Add(time.Hour)
+	host.NotBefore, host.NotAfter = root.NotBefore, root.NotAfter
+	root.IsCA, root.BasicConstraintsValid, root.KeyUsage = true, true, x509.KeyUsageCertSign
+	host.URIs, host.KeyUsage = []*url.URL{uri}, x509.KeyUsageDigitalSignature
+
+	rootDER, errRoot := x509.CreateCertificate(
+		rand.Reader,
+		&root,
+		&root,
+		&rootKey.PublicKey,
+		rootKey,
+	)
+
+	hostDER, errHost := x509.CreateCertificate(
+		rand.Reader,
+		&host,
+		&root,
+		&hostKey.PublicKey,
+		rootKey,
+	)
+
+	err = errors.Join(errRoot, errHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	authorities := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: rootDER})
+
+	trusted, err = guestcheck.Parse(authorities, []byte(workload+"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	identity.Certificate.Certificate, identity.Certificate.PrivateKey = [][]byte{hostDER}, hostKey
+
+	return identity, trusted
 }
 
 // link is a session between the two ends, over a pipe.
@@ -83,12 +110,12 @@ type link struct {
 func join(t *testing.T, handler *guest.Handler, mux http.Handler) (link, error) {
 	t.Helper()
 
-	hostIdentity, guestIdentity := boot(t)
+	hostIdentity, trusted := boot(t)
 	hostEnd, guestEnd := net.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, guestIdentity, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, trusted, mux) }()
 
 	session, err := guestclient.Connect(context.Background(), hostEnd, hostIdentity)
 

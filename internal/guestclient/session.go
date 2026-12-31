@@ -4,10 +4,8 @@
 package guestclient
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -16,14 +14,13 @@ import (
 )
 
 var (
-	errPeer  = errors.New("not the guest of this boot")
+	errPeer  = errors.New("not the guest's connection")
 	errAgain = errors.New("the host never dials a guest again")
 )
 
 // Identity is what the host holds for the link of one boot of one workload.
 type Identity struct {
 	Certificate tls.Certificate // The host's certificate and key, which never go into the guest.
-	Guest       []byte          // DER. The one certificate that the host accepts.
 }
 
 // ContainerCalls are the calls on containers.
@@ -110,11 +107,12 @@ type Session struct {
 }
 
 // Connect opens the session on a connection that the caller accepted from the guest: the TLS handshake, with the host
-// as its server, then HTTP/2 with the host as its client, and then hello. It closes conn if any of them fails.
+// as its server, then HTTP/2 with the host as its client, and then hello. It closes conn if any of them fails. Only a
+// failed handshake is an [ErrHandshake].
 func Connect(ctx context.Context, conn net.Conn, identity Identity) (*Session, error) {
 	secured, err := identity.accept(ctx, conn)
 	if err != nil {
-		return nil, fmt.Errorf("sign the guest in: %w", err)
+		return nil, fmt.Errorf("sign the guest in: %w: %w", ErrHandshake, err)
 	}
 
 	session := new(Session)
@@ -276,38 +274,20 @@ func (s *Session) abandon(ctx context.Context, gaveUp bool, known route, request
 	}()
 }
 
-// accept does the TLS handshake as the server. No byte of HTTP moves until each end has the other's certificate.
+// accept does the TLS handshake as the server. The guest checks the host's certificate and shows none, so the host
+// knows the guest only by the connection, and each boot signs in once.
 func (i Identity) accept(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
-	guest, err := x509.ParseCertificate(i.Guest)
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, fmt.Errorf("the guest's certificate: %w", err)
-	}
-
-	clients := x509.NewCertPool()
-	clients.AddCert(guest)
-
 	var config tls.Config
 
 	config.MinVersion, config.SessionTicketsDisabled = tls.VersionTLS13, true
 	config.Certificates, config.NextProtos = []tls.Certificate{i.Certificate}, []string{"h2"}
-	config.ClientAuth, config.ClientCAs = tls.RequireAndVerifyClientCert, clients
-	config.VerifyConnection = func(state tls.ConnectionState) error {
-		if len(state.PeerCertificates) == 0 ||
-			!bytes.Equal(state.PeerCertificates[0].Raw, i.Guest) {
-			return errPeer
-		}
-
-		return nil
-	}
 
 	secured := tls.Server(conn, &config)
 
 	ctx, cancel := context.WithTimeout(ctx, handshakeLimit)
 	defer cancel()
 
-	err = secured.HandshakeContext(ctx)
+	err := secured.HandshakeContext(ctx)
 
 	// Go's defaults offer the hybrid key exchange but also accept classical ones.
 	if state := secured.ConnectionState(); err == nil &&

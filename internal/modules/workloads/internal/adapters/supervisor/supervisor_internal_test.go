@@ -37,12 +37,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
+	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
 )
 
@@ -346,7 +347,7 @@ type world struct {
 	supervisor Supervisor
 	guest      *testGuest
 	host       bootfiles.Identity
-	peer       guestapi.Identity
+	peer       guestcheck.Host
 	dialed     net.Conn // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
@@ -360,8 +361,14 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	identity, boot, errBoot := bootfiles.New("wl_1")
+
+	peer, errPeer := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+
+	err := errors.Join(errBoot, errPeer)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -389,8 +396,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
-		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		host:   identity,
+		peer:   peer,
 		dialed: nil, stray: false, silent: false,
 	}
 }

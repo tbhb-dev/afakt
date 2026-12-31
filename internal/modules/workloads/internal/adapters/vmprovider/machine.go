@@ -26,7 +26,7 @@ func (plan boot) signedMachine(
 		return spec, none, err
 	}
 
-	identity, err := sign(&spec)
+	identity, err := sign(&spec, plan.Spec.Labels[idLabel])
 	if err != nil {
 		return spec, none, err
 	}
@@ -74,10 +74,10 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	}, nil
 }
 
-// sign gives the machine an initramfs with new certificates for this boot, and
-// returns the host's identity for them.
-func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
-	identity, credentials, err := bootfiles.New()
+// sign gives the machine an initramfs with new certificates for this boot of the
+// workload with this ID, and returns the host's identity for them.
+func sign(spec *workloads.Machine, workloadID string) (bootfiles.Identity, error) {
+	identity, files, err := bootfiles.New(workloadID)
 	if err != nil {
 		return bootfiles.Identity{}, errors.Join(err)
 	}
@@ -87,7 +87,7 @@ func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
 
 	err = os.MkdirAll(bootDir, privateDir)
 	if err == nil {
-		err = errors.Join(credentials.WriteInitrd(spec.Initrd, target))
+		err = errors.Join(files.WriteInitrd(spec.Initrd, target))
 	}
 
 	spec.Initrd = target
@@ -95,11 +95,11 @@ func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
 	return identity, errors.Join(err)
 }
 
-// discardSigned empties and deletes the initramfs that has the guest's key.
+// discardSigned empties and deletes the initramfs with this boot's files, which nothing needs after the sign-in.
 func discardSigned() {
 	err := bootfiles.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
-	// ast-grep-ignore: fault-handling-002 -- The key works for one sign-in only, and later cleanup tries again.
+	// ast-grep-ignore: fault-handling-002 -- The file has no secret, and later cleanup tries again.
 	if err != nil {
-		slog.Error("the guest's key wasn't deleted", "reason", err)
+		slog.Warn("the boot's initramfs wasn't deleted", "reason", err)
 	}
 }

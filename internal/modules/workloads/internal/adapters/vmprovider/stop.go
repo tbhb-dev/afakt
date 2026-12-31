@@ -90,8 +90,8 @@ func removeBoot(dir string) {
 	}
 }
 
-// discardBoot empties the file with the guest's key, and deletes the boot files,
-// with the copies of the VM among them. Call it once the VM is gone.
+// discardBoot empties the initramfs of the boot, and deletes the boot files, with
+// the copies of the VM among them. Call it once the VM is gone.
 func discardBoot(dir string, shape vmfiles.Shape) error {
 	bootPath := filepath.Join(dir, bootDir)
 

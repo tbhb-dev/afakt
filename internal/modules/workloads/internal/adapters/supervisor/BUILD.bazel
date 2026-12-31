@@ -76,6 +76,7 @@ go_test(
         "//internal/platform/database/sqlite",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
+        "//internal/platform/spiffe/guestcheck",
         "//internal/platform/testutil/sqlitetest",
         "//internal/platform/testutil/vmimagetest",
         "//sdk/go/workloadproxy",

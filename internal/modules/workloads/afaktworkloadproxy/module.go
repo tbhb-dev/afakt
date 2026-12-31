@@ -104,7 +104,7 @@ func New(deps Deps) (*Module, error) {
 		control:  deps.Control,
 		outside:  deps.Outside,
 		document: document,
-		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
+		identity: guestclient.Identity{Certificate: certificate},
 		brokered: map[string]http.Handler{},
 		models:   nil,
 		programs: nil,
