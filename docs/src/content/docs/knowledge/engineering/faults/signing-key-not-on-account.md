@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: GitHub doesn't have the new signing key yet
-description: After a rotation of a signing key, new commits show as unverified until a person adds the public key to GitHub.
+description: After a rotation of a signing key, commits that the new key signs show as unverified until a person adds the public key to GitHub.
 x-afakt-id: 01mb28e1d4fxkay9m27ymkkxka
 x-afakt-fault-status: draft
 generated:
@@ -28,11 +28,11 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-A person creates or rotates an `ssh-key`, and [the new key signs right away](../../rfcs/0010-secret-types/create.md). GitHub doesn't have its public half yet.
+A person creates or rotates an `ssh-key`, and [the new key signs for each instance that starts afterward](../../rfcs/0010-secret-types/create.md#rotation). Instances that already run and can sign go on with the old key until they end (proposed). GitHub doesn't have the new public half yet.
 
 ## Effect
 
-GitHub shows new commits as unverified, and a repository that requires signatures refuses their push. Severity is 2, because work stops until a person adds the key, without loss.
+GitHub shows commits that the new key signs as unverified, and a repository that requires signatures refuses their push. Severity is 2, because work stops until a person adds the key, without loss.
 
 ## Cause
 

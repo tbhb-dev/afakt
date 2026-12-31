@@ -19,16 +19,16 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/proxy.go
 x-afakt-relations:
-  handled-by: [../../../../../systems/server.yaml]
+  handled-by: [../../../../../systems/supervisor.yaml]
 ---
 
 # A request with a credential breaks off
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-The server [forwards each request with a credential](../../rfcs/0009-credential-brokering/requests.md), so a clone or a push goes through it. The connection can end partway.
+The workload proxy [calls the site itself](../../rfcs/0009-credential-brokering/proxy.md#who-adds-the-credential) for each request with a credential, so a clone or a push goes from the proxy to the site. The connection can end partway.
 
 ## Effect
 
@@ -36,7 +36,7 @@ Git fails the clone, the fetch, or the push. Severity is 2, because work stops o
 
 ## Cause
 
-The server or its connection to the workload goes down, or the site's connection breaks. A limit of the request can end it too.
+The site's connection breaks, or a limit of the request ends it. A restart of the server alone need not interrupt a transfer, because the request doesn't go through the server.
 
 The probability is a guess.
 
@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet. A later request gets `503` while the server is down.
+None, because nothing can report it yet.
 
 ## Handling
 
@@ -60,4 +60,6 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The plan lets the program try again. Requests without a matching entry go on.
+The plan lets the program try again. Reading with Git comes in [a later step](../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), and a push waits for snapshots.
+
+The first version has no limit on how long the server may be away. Renewal and withdrawal come in a later step, with [a limit of 5 minutes](../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) (proposed). At that point, the supervisor tells the proxy to forget the values. Running requests end, and new matching ones get `503`. Requests without a matching entry go on.

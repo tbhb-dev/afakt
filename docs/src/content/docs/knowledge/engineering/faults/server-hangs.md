@@ -212,3 +212,10 @@ These steps are for a server on a Mac or Linux outside the Docker deployment. Fo
 ### Not built yet
 
 The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services. Nobody has decided whether the log should say that a reply had the wrong form, or whether a slow service manager should keep the count of misses.
+
+Once the workload proxy adds [brokered credentials](../../terms/brokered-credential.md), a hung server affects a running workload in these ways:
+
+- **Model requests fail,** and so do signatures, which come in a later step. The server does both.
+- **A request that matches an entry of `credentials` still works** if the proxy has its value, because the proxy calls the site itself.
+- **In the first version, that has no time limit.** The step for renewal and withdrawal adds [one of 5 minutes](../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) (proposed). The 5 minutes start when the supervisor-server connection breaks or stops answering HTTP/2's `PING`. Then the supervisor tells the proxy to forget the values. That ends the running requests, and new matching ones get `503`.
+- **A new workload doesn't start.**

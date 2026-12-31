@@ -19,20 +19,20 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/proxy.go
 x-afakt-relations:
-  handled-by: [../../../../../systems/server.yaml]
+  handled-by: [../../../../../systems/supervisor.yaml]
 ---
 
 # A secret goes away while a workload uses it
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
 A person [deletes a secret or takes a right away](../../rfcs/0009-credential-brokering/requests.md#changes-to-a-running-instance), and a running workload uses it.
 
 ## Effect
 
-The requests that run break off, and later ones don't get the credential. A clone of a private repository then fails. Severity is 2, because work stops until a person gives a secret again. The end of the access is what the person wanted.
+In the planned design, the requests that run break off, and later ones don't get the credential. A clone of a private repository then fails. Severity is 2, because work stops until a person gives a secret again. The end of the access is what the person wanted.
 
 ## Cause
 
@@ -60,4 +60,8 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The plan has the server end the running requests. Nobody has decided what the workload shows then.
+The first version can't take a value back. A running workload keeps it, also while the server is away. Only the end of the workload helps, and a person's order for that needs the server.
+
+A later step brings [withdrawal](../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back). The server sends the entry's name without a value, and the supervisor passes that on to the workload proxy. Within 1 second, the proxy forgets the value and closes each connection that used it. Later requests go on without the credential. Nobody has decided what the workload shows then.
+
+A broken supervisor-server connection delays the change. [After 5 minutes](../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) without it (proposed), the proxy forgets the values anyway, and new matching requests get `503`.

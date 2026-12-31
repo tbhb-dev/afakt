@@ -19,16 +19,16 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/proxy.go
 x-afakt-relations:
-  handled-by: [../../../../../systems/server.yaml]
+  handled-by: [../../../../../systems/supervisor.yaml]
 ---
 
 # A site refuses a credential that afakt added
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-A program in a workload sends a request to an address that an entry of [`credentials`](../../rfcs/0009-credential-brokering/rules.md) covers. afakt adds the secret, and the site refuses it.
+A program in a workload sends a request to an address that an entry of [`credentials`](../../rfcs/0009-credential-brokering/rules.md) covers. The [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) adds the secret, and the site refuses it.
 
 ## Effect
 
@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet. The design has the server record `SecretRefused` on the secret until a request with it succeeds.
+None, because nothing can report it yet. Only the workload proxy sees the site's answer, so the design has it report the refusal. The secret then has `SecretRefused` until a request with it succeeds.
 
 ## Handling
 
@@ -60,4 +60,4 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The plan has the [`401` go to the program](../../rfcs/0009-credential-brokering/requests.md), and the server record it on the secret.
+The plan has the workload proxy [return the `401` to the program](../../rfcs/0009-credential-brokering/requests.md#answers), and report the refusal for the secret's state.

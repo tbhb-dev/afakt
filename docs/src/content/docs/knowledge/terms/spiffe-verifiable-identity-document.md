@@ -14,4 +14,6 @@ generated:
 updated: "2026-12-23"
 ---
 
-afakt plans to issue these documents as X.509 certificates from its own certificate authority. They identify servers, workers, and workload supervisors.
+afakt plans for its server to [issue these documents](../rfcs/0023-spiffe-identities/index.md#parties-and-identities) as their authority, in both forms of the standard. An X.509-SVID is a certificate with a private key. The server and workers show one, and so does the workload proxy toward its guest.
+
+A JWT-SVID is a signed JSON Web Token (JWT). Supervisors and workload proxies show one with each request to the server, and a token only works at the one service that it names. A worker also joins with a JWT-SVID.
