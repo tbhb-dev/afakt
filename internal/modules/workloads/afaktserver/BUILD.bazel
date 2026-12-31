@@ -45,6 +45,7 @@ go_test(
         "//internal/modules/secrets",
         "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/adapters/workerapi",
         "//internal/modules/workloads/internal/app",

@@ -33,6 +33,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -291,6 +292,14 @@ func (i instanceImage) Open(ctx context.Context, digest string) (io.ReadCloser, 
 func (f *images) prepare(t *testing.T, cache string, pulled func()) error {
 	t.Helper()
 
+	return f.prepareFrom(t, cache, instanceImage{client: f.client, claim: f.claim, pulled: pulled})
+}
+
+// prepareFrom is prepare with the image from server. Nil reads the cache alone, as the boot
+// does.
+func (f *images) prepareFrom(t *testing.T, cache string, server workloads.InstanceImage) error {
+	t.Helper()
+
 	needs, err := f.client.Preparation(t.Context(), f.claim)
 	check(t, err)
 
@@ -302,8 +311,7 @@ func (f *images) prepare(t *testing.T, cache string, pulled func()) error {
 	provider.Assets, provider.State, provider.Cache = t.TempDir(), t.TempDir(), cache
 	provider.VMImage, provider.Managed = archive, true
 
-	return provider.Prepare(t.Context(), needs,
-		instanceImage{client: f.client, claim: f.claim, pulled: pulled}, func(int64) {})
+	return provider.Prepare(t.Context(), needs, server, func(int64) {})
 }
 
 // cached are the digests of the files in a cache, each of which has to match its name.
@@ -375,6 +383,12 @@ func TestImageReachesWorker(t *testing.T) {
 	asked := fixture.files.reset("")
 	if len(asked) != len(want) {
 		t.Errorf("asked for %v", asked)
+	}
+
+	// The boot reads the cache alone, and finds the whole image there.
+	err = fixture.prepareFrom(t, cache, nil)
+	if errors.Is(err, vmimage.ErrNotCached) || len(fixture.files.reset("")) != 0 {
+		t.Errorf("the boot's read of the cache: %v", err)
 	}
 
 	err = fixture.prepare(t, cache, nil)
