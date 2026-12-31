@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -28,6 +27,76 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/serverlink/serverlinktest"
 )
 
+func startGitHubFixture(t *testing.T) (*httptest.Server, *x509.CertPool, *atomic.Int64) {
+	t.Helper()
+
+	var hits atomic.Int64
+
+	github := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			if request.Header.Get("Authorization") != "Bearer "+testToken {
+				writer.WriteHeader(http.StatusForbidden)
+
+				return
+			}
+
+			hits.Add(1)
+
+			_, _ = io.WriteString(writer, "ok\n")
+		}),
+	)
+
+	tlsConfig := new(tls.Config)
+	tlsConfig.MinVersion = tls.VersionTLS12
+	tlsConfig.Certificates = []tls.Certificate{
+		certificate(t, fixtureGitHubHost, x509.ExtKeyUsageServerAuth),
+	}
+	github.TLS = tlsConfig
+	github.StartTLS()
+	t.Cleanup(github.Close)
+
+	roots := x509.NewCertPool()
+	roots.AddCert(github.Certificate())
+
+	return github, roots, &hits
+}
+
+func assertEndedWithoutGrace(
+	t *testing.T,
+	inst *liveInstance,
+	provider vmprovider.Provider,
+	workloadID string,
+	wantErr error,
+	wantReason string,
+) workloads.Folder {
+	t.Helper()
+
+	if !inst.vmDestroyed.Load() || inst.vmSaved.Load() {
+		t.Fatalf(
+			"vmDestroyed=%v vmSaved=%v, want true/false",
+			inst.vmDestroyed.Load(),
+			inst.vmSaved.Load(),
+		)
+	}
+
+	if !errors.Is(inst.session.Err(), wantErr) {
+		t.Fatalf("session err = %v, want %v", inst.session.Err(), wantErr)
+	}
+
+	select {
+	case <-inst.session.proxy.done:
+	default:
+		t.Fatalf("proxy still running after %s", wantReason)
+	}
+
+	folder := findFolder(t, provider, workloadID)
+	if folder.Cause == nil || folder.Cause.Reason != wantReason || folder.Cause.Grace != 0 {
+		t.Fatalf("cause = %+v, want %s with zero grace", folder.Cause, wantReason)
+	}
+
+	return folder
+}
+
 // Point 2: once the server ends an instance, the next renewal kills the proxy so no
 // request with a credential leaves it, destroys the VM without grace, and records why.
 func TestEndedInstanceStopsCredentialsAndVM(t *testing.T) {
@@ -35,45 +104,28 @@ func TestEndedInstanceStopsCredentialsAndVM(t *testing.T) {
 
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
-	provider := vmprovider.Provider{State: t.TempDir(), Managed: true}
-
-	var hits atomic.Int64
-
-	github := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+testToken {
-			w.WriteHeader(http.StatusForbidden)
-
-			return
-		}
-
-		hits.Add(1)
-		_, _ = io.WriteString(w, "ok\n")
-	}))
-	github.TLS = &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{certificate(t, "api.github.com", x509.ExtKeyUsageServerAuth)},
-	}
-	github.StartTLS()
-	t.Cleanup(github.Close)
-
-	roots := x509.NewCertPool()
-	roots.AddCert(github.Certificate())
+	provider := newLiveProvider(t, t.TempDir())
+	github, roots, hits := startGitHubFixture(t)
 
 	creds := []workloads.Credential{{
 		Name: "githubPersonalAccessToken", Kind: workloads.GitHubTokenKind,
-		Token:       workloads.NewCredentialToken(testToken),
-		Placeholder: &workloads.IssuedPlaceholder{EnvNames: []string{"GH_TOKEN"}, Value: "placeholder"},
+		Token: workloads.NewCredentialToken(testToken),
+		Placeholder: &workloads.IssuedPlaceholder{
+			EnvNames: []string{"GH_TOKEN"}, Value: "placeholder",
+		},
 	}}
 
 	const workloadID = "01kd2y8m3zf5s9q7v4x6n0t1c2"
 
 	inst := startLiveWith(t, server, provider, workloadID, liveOptions{
-		outside: fixtureDialer{address: github.Listener.Addr().String()}, roots: roots, creds: creds,
+		outside: fixtureDialer{address: github.Listener.Addr().String()},
+		roots:   roots, creds: creds,
 	})
 	inst.checkLLMWhile(clock, workloadID)
 
 	created := <-inst.fixture.guest.created
-	status, body := inst.fixture.request(t.Context(), created.CACertificate, "api.github.com")
+	status, body := inst.fixture.request(t.Context(), created.CACertificate, fixtureGitHubHost)
+
 	if status != http.StatusOK || body != "ok\n" || hits.Load() != 1 {
 		t.Fatalf("before end: status=%d body=%q hits=%d", status, body, hits.Load())
 	}
@@ -81,24 +133,9 @@ func TestEndedInstanceStopsCredentialsAndVM(t *testing.T) {
 	server.endWorkload(workloadID)
 	waitStopped(t, inst.stopped, clock, 2*time.Second)
 
-	if !inst.vmDestroyed.Load() || inst.vmSaved.Load() {
-		t.Fatalf("vmDestroyed=%v vmSaved=%v, want true/false", inst.vmDestroyed.Load(), inst.vmSaved.Load())
-	}
-
-	if !errors.Is(inst.session.Err(), ErrInstanceEnded) {
-		t.Fatalf("session err = %v, want ErrInstanceEnded", inst.session.Err())
-	}
-
-	select {
-	case <-inst.session.proxy.done:
-	default:
-		t.Fatal("proxy still running after ended instance")
-	}
-
-	folder := findFolder(t, provider, workloadID)
-	if folder.Cause == nil || folder.Cause.Reason != workloads.InstanceEndedReason || folder.Cause.Grace != 0 {
-		t.Fatalf("cause = %+v, want %s with zero grace", folder.Cause, workloads.InstanceEndedReason)
-	}
+	assertEndedWithoutGrace(
+		t, inst, provider, workloadID, ErrInstanceEnded, workloads.InstanceEndedReason,
+	)
 
 	// No credentialed request can leave the proxy after the end.
 	tryEndedGuestRequest(t, inst, created.CACertificate)
@@ -115,7 +152,7 @@ func TestExpiredTokenEndsProxyAndMachineOnce(t *testing.T) {
 
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
-	provider := vmprovider.Provider{State: t.TempDir(), Managed: true}
+	provider := newLiveProvider(t, t.TempDir())
 
 	const workloadID = "01kd2y8m3zf5s9q7v4x6n0t1c4"
 
@@ -125,27 +162,12 @@ func TestExpiredTokenEndsProxyAndMachineOnce(t *testing.T) {
 	server.stop()
 	waitStopped(t, inst.stopped, clock, time.Minute)
 
-	if !inst.vmDestroyed.Load() || inst.vmSaved.Load() {
-		t.Fatalf("vmDestroyed=%v vmSaved=%v, want true/false", inst.vmDestroyed.Load(), inst.vmSaved.Load())
-	}
-
-	select {
-	case <-inst.session.proxy.done:
-	default:
-		t.Fatal("proxy still running after token expiry")
-	}
-
-	if !errors.Is(inst.session.Err(), errTokenExpired) {
-		t.Fatalf("session err = %v, want errTokenExpired", inst.session.Err())
-	}
+	folder := assertEndedWithoutGrace(
+		t, inst, provider, workloadID, errTokenExpired, workloads.TokenExpiredReason,
+	)
 
 	if got := strings.Count(inst.supLog.String(), errTokenExpired.Error()); got != 1 {
 		t.Fatalf("expiry logged %d times, want 1: %q", got, inst.supLog.String())
-	}
-
-	folder := findFolder(t, provider, workloadID)
-	if folder.Cause == nil || folder.Cause.Reason != workloads.TokenExpiredReason || folder.Cause.Grace != 0 {
-		t.Fatalf("cause = %+v, want %s with zero grace", folder.Cause, workloads.TokenExpiredReason)
 	}
 
 	if result, ok := folder.Result(); !ok || result.Reason != workloads.TokenExpiredReason {
@@ -160,18 +182,20 @@ func TestStopNeverWaitsForOpenRenewal(t *testing.T) {
 
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
-	provider := vmprovider.Provider{State: t.TempDir(), Managed: true}
+	provider := newLiveProvider(t, t.TempDir())
 	t.Cleanup(func() { close(server.release) })
 
 	base := startLiveInstance(t, server, provider, "01kd2y8m3zf5s9q7v4x6n0t1c5")
 	base.checkLLMWhile(clock, "01kd2y8m3zf5s9q7v4x6n0t1c5")
 
-	t0 := time.Now()
-	if err := base.stopByControl(); err != nil {
+	baseStart := time.Now()
+
+	err := base.stopByControl()
+	if err != nil {
 		t.Fatalf("baseline stop: %v", err)
 	}
 
-	baseline := time.Since(t0)
+	baseline := time.Since(baseStart)
 
 	open := startLiveInstance(t, server, provider, "01kd2y8m3zf5s9q7v4x6n0t1c6")
 	open.checkLLMWhile(clock, "01kd2y8m3zf5s9q7v4x6n0t1c6")
@@ -186,12 +210,14 @@ func TestStopNeverWaitsForOpenRenewal(t *testing.T) {
 		}
 	}, clock)
 
-	t1 := time.Now()
-	if err := open.stopByControl(); err != nil {
+	openStart := time.Now()
+
+	err = open.stopByControl()
+	if err != nil {
 		t.Fatalf("stop during open renewal: %v", err)
 	}
 
-	during := time.Since(t1)
+	during := time.Since(openStart)
 	if during > baseline+2*time.Second || during > 3*time.Second {
 		t.Fatalf("stop during open renewal took %s (baseline %s)", during, baseline)
 	}
@@ -205,15 +231,19 @@ func TestNoTokenInLogsErrorsRecordsOrFiles(t *testing.T) {
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
 	stateDir := t.TempDir()
-	provider := vmprovider.Provider{State: stateDir, Managed: true}
+	provider := newLiveProvider(t, stateDir)
 
 	creds := []workloads.Credential{{
 		Name: "githubPersonalAccessToken", Kind: workloads.GitHubTokenKind,
-		Token:       workloads.NewCredentialToken(testToken),
-		Placeholder: &workloads.IssuedPlaceholder{EnvNames: []string{"GH_TOKEN"}, Value: "placeholder"},
+		Token: workloads.NewCredentialToken(testToken),
+		Placeholder: &workloads.IssuedPlaceholder{
+			EnvNames: []string{"GH_TOKEN"}, Value: "placeholder",
+		},
 	}}
 
-	ended := startLiveWith(t, server, provider, "01kd2y8m3zf5s9q7v4x6n0t1d1", liveOptions{creds: creds})
+	ended := startLiveWith(t, server, provider, "01kd2y8m3zf5s9q7v4x6n0t1d1", liveOptions{
+		outside: nil, roots: nil, creds: creds,
+	})
 	ended.checkLLMWhile(clock, "01kd2y8m3zf5s9q7v4x6n0t1d1")
 	clock.Advance(4 * time.Minute)
 	ended.checkLLMWhile(clock, "01kd2y8m3zf5s9q7v4x6n0t1d1")
@@ -231,28 +261,43 @@ func TestNoTokenInLogsErrorsRecordsOrFiles(t *testing.T) {
 		t.Fatalf("expected issued tokens to search for, got %d", len(secrets))
 	}
 
+	assertNoSecretInSources(t, server, ended, expired, secrets)
+	assertNoSecretInStateDir(t, stateDir, secrets)
+}
+
+func assertNoSecretInSources(
+	t *testing.T, server *liveServer, ended, expired *liveInstance, secrets []string,
+) {
+	t.Helper()
+
 	sources := map[string]string{
-		"server log":     server.serverLog.String(),
-		"ended sup log":  ended.supLog.String(),
-		"ended proxy":    ended.proxyLog.String(),
-		"ended err":      fmt.Sprint(ended.session.Err()),
-		"expired sup":    expired.supLog.String(),
-		"expired proxy":  expired.proxyLog.String(),
-		"expired err":    fmt.Sprint(expired.session.Err()),
+		"server log":    server.serverLog.String(),
+		"ended sup log": ended.supLog.String(),
+		"ended proxy":   ended.proxyLog.String(),
+		"ended err":     fmt.Sprint(ended.session.Err()),
+		"expired sup":   expired.supLog.String(),
+		"expired proxy": expired.proxyLog.String(),
+		"expired err":   fmt.Sprint(expired.session.Err()),
 	}
 
 	for name, text := range sources {
 		assertNoSecret(t, name, text, secrets)
 	}
+}
 
-	err := filepath.WalkDir(stateDir, func(path string, entry fs.DirEntry, walkErr error) error {
+func assertNoSecretInStateDir(t *testing.T, stateDir string, secrets []string) {
+	t.Helper()
+
+	root := os.DirFS(stateDir)
+
+	err := fs.WalkDir(root, ".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil || entry.IsDir() {
 			return walkErr
 		}
 
-		data, readErr := os.ReadFile(path)
+		data, readErr := fs.ReadFile(root, path)
 		if readErr != nil {
-			return readErr
+			return fmt.Errorf("read %s: %w", path, readErr)
 		}
 
 		assertNoSecret(t, path, string(data), secrets)
@@ -264,7 +309,9 @@ func TestNoTokenInLogsErrorsRecordsOrFiles(t *testing.T) {
 	}
 }
 
-func waitStopped(t *testing.T, stopped <-chan struct{}, clock *serverlinktest.Clock, step time.Duration) {
+func waitStopped(
+	t *testing.T, stopped <-chan struct{}, clock *serverlinktest.Clock, step time.Duration,
+) {
 	t.Helper()
 
 	for late := time.Now().Add(patience); time.Now().Before(late); time.Sleep(5 * time.Millisecond) {
@@ -290,7 +337,7 @@ func tryEndedGuestRequest(t *testing.T, inst *liveInstance, authority string) {
 	defer func() { _ = peer.Close() }()
 
 	select {
-	case inst.fixture.guest.connections <- &testConnection{host: "api.github.com", guest: peer}:
+	case inst.fixture.guest.connections <- &testConnection{host: fixtureGitHubHost, guest: peer}:
 	case <-ctx.Done():
 		return
 	}
@@ -298,10 +345,15 @@ func tryEndedGuestRequest(t *testing.T, inst *liveInstance, authority string) {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM([]byte(authority))
 
-	conn := tls.Client(program, &tls.Config{
-		RootCAs: roots, ServerName: "api.github.com", MinVersion: tls.VersionTLS13,
-	})
-	if err := conn.HandshakeContext(ctx); err == nil {
+	tlsConfig := new(tls.Config)
+	tlsConfig.RootCAs = roots
+	tlsConfig.ServerName = fixtureGitHubHost
+	tlsConfig.MinVersion = tls.VersionTLS13
+
+	conn := tls.Client(program, tlsConfig)
+
+	err := conn.HandshakeContext(ctx)
+	if err == nil {
 		t.Error("guest TLS handshake succeeded after proxy was killed")
 	}
 }

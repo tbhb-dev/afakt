@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/serverlink/serverlinktest"
 )
 
@@ -21,14 +20,15 @@ func TestRenewalRunsADayAcrossRestarts(t *testing.T) {
 
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
-	provider := vmprovider.Provider{State: t.TempDir(), Managed: true}
+	provider := newLiveProvider(t, t.TempDir())
 
 	const workloadID = "01kd2y8m3zf5s9q7v4x6n0t1aa"
 
 	inst := startLiveInstance(t, server, provider, workloadID)
 	inst.checkLLMWhile(clock, workloadID)
 
-	if err := inst.health(); err != nil {
+	err := inst.health()
+	if err != nil {
 		t.Fatalf("control socket health at start: %v", err)
 	}
 
@@ -62,7 +62,8 @@ func TestRenewalRunsADayAcrossRestarts(t *testing.T) {
 		t.Fatalf("restarts = %d, want %d", restarts, totalRestarts)
 	}
 
-	if err := inst.health(); err != nil {
+	err = inst.health()
+	if err != nil {
 		t.Fatalf("control socket health after 24h: %v", err)
 	}
 
@@ -79,7 +80,7 @@ func TestTwoWorkloadsKeepOwnTokens(t *testing.T) {
 
 	clock := serverlinktest.NewClock()
 	server := newLiveServer(t, clock)
-	provider := vmprovider.Provider{State: t.TempDir(), Managed: true}
+	provider := newLiveProvider(t, t.TempDir())
 
 	const (
 		firstID  = "01kd2y8m3zf5s9q7v4x6n0t1b1"
@@ -104,7 +105,8 @@ func TestTwoWorkloadsKeepOwnTokens(t *testing.T) {
 	}
 
 	for _, inst := range []*liveInstance{first, second} {
-		if err := inst.health(); err != nil {
+		err := inst.health()
+		if err != nil {
 			t.Fatalf("control socket health for %s: %v", inst.workloadID, err)
 		}
 	}
