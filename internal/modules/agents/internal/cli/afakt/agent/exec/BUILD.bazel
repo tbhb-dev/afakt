@@ -8,7 +8,12 @@ repo_files()
 
 go_library(
     name = "exec",
-    srcs = ["exec.go"],
+    srcs = [
+        "exec.go",
+        "exec_options.go",
+        "exec_submit.go",
+        "exec_wait.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/exec",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
