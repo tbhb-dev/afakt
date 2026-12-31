@@ -21,6 +21,7 @@ func shareLife(command *exec.Cmd, life *os.File) {
 	command.ExtraFiles = append(command.ExtraFiles, life)
 }
 
+//coverage:ignore Only a program that ShareLife started has the pipe, and TestShareLife runs it in one.
 func life() *os.File { return os.NewFile(lifeDescriptor, "life") }
 
 // A start in another session needs no one's leave.

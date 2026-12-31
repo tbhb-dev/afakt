@@ -19,6 +19,8 @@ func CheckWorkloads() error { return checkWorkloads() }
 func ShareLife(command *exec.Cmd, life *os.File) { shareLife(command, life) }
 
 // Life returns the pipe that [ShareLife] passed to this program.
+//
+//coverage:ignore Only a program that ShareLife started has the pipe, and TestShareLife runs it in one.
 func Life() *os.File { return life() }
 
 // StartError says what a refused start of a detached program means, where the

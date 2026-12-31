@@ -60,7 +60,10 @@ go_library(
 
 go_test(
     name = "proxyinherit_test",
-    srcs = ["socket_internal_windows_test.go"],
+    srcs = [
+        "inherit_internal_unix_test.go",
+        "socket_internal_windows_test.go",
+    ],
     embed = [":proxyinherit"],
     deps = select({
         "@rules_go//go/platform:windows": [

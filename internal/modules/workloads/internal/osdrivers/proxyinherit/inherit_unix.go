@@ -22,12 +22,17 @@ const (
 // Inherit opens the guest's connection and the supervisor's socket, which the proxy got on its first two
 // descriptors after standard error. The handover says nothing about them here.
 func Inherit([]byte) (net.Conn, net.Conn, error) {
-	guest, err := sockets.Inherited(guestDescriptor, "guest")
+	return open(guestDescriptor, controlDescriptor)
+}
+
+// open takes over the sockets at the two descriptors. If it can't take both, it keeps neither.
+func open(guestAt, controlAt uintptr) (net.Conn, net.Conn, error) {
+	guest, err := sockets.Inherited(guestAt, "guest")
 	if err != nil {
 		return nil, nil, fmt.Errorf("the guest's connection: %w", err)
 	}
 
-	control, err := sockets.Inherited(controlDescriptor, "supervisor")
+	control, err := sockets.Inherited(controlAt, "supervisor")
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("the supervisor's socket: %w", err), guest.Close())
 	}

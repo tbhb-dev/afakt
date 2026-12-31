@@ -63,6 +63,7 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 	p.process = cmd.Process
 
 	limit, err := proxyproc.LimitMemory(cmd.Process)
+	//coverage:ignore Only Windows limits the memory, so LimitMemory never fails on Linux.
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()

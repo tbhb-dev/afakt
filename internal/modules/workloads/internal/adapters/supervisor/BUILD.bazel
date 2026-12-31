@@ -35,6 +35,7 @@ go_library(
 go_test(
     name = "supervisor_test",
     srcs = [
+        "boot_internal_test.go",
         "control_internal_test.go",
         "credentials_internal_test.go",
         "input_internal_test.go",
