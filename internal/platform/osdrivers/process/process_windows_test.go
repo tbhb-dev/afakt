@@ -18,7 +18,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
@@ -299,7 +298,7 @@ var (
 // stopInDebugger attaches to the process, and returns when it has stopped at the
 // breakpoint that this makes. The function that it returns lets the process run on, and
 // each further call answers one more event, which stops the process too.
-func stopInDebugger(t *testing.T, pid int, seen *strings.Builder) func() {
+func stopInDebugger(t *testing.T, pid int) func() {
 	t.Helper()
 
 	const (
@@ -315,11 +314,6 @@ func stopInDebugger(t *testing.T, pid int, seen *strings.Builder) func() {
 
 	wait := func(milliseconds uintptr) bool {
 		done, _, _ := waitForDebugEvent.Call(uintptr(unsafe.Pointer(&event)), milliseconds)
-
-		if done != 0 {
-			fmt.Fprintf(seen, " [kind %d thread %d code %#x]",
-				uint32(event[0]), uint32(event[1]), uint32(event[2]))
-		}
 
 		return done != 0
 	}
@@ -355,8 +349,9 @@ func stopInDebugger(t *testing.T, pid int, seen *strings.Builder) func() {
 	}
 }
 
-func evidence(t *testing.T, attachOnceMain bool) {
-	t.Helper()
+func TestPausedInDebugger(t *testing.T) {
+	t.Parallel()
+	// Only the thread that attached may wait for the debugger's events.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -365,70 +360,23 @@ func evidence(t *testing.T, attachOnceMain bool) {
 	check(t, err)
 	check(t, child.Start())
 
-	said := make(chan struct{})
-
-	go func() {
-		_, err := bufio.NewReader(output).ReadString('\n')
-		if err == nil {
-			close(said)
-		}
-	}()
-
-	if attachOnceMain {
-		<-said
-	}
-
-	var seen strings.Builder
+	// A debugger that attaches while the process still starts can find two threads with
+	// something to tell it: the one that it makes, and the first one. Both then wait for
+	// its answer, and none is suspended. So attach once the child's main runs.
+	_, err = bufio.NewReader(output).ReadString('\n')
+	check(t, err)
 
 	pid := child.Process.Pid
-	runOn := stopInDebugger(t, pid, &seen)
+	runOn := stopInDebugger(t, pid)
 
 	defer func() { _, _, _ = debugDetach.Call(uintptr(pid)) }()
 
 	if !waitPaused(t, pid, true, func() {}) {
-		var states strings.Builder
-
-		for _, each := range host.Threads(pid) {
-			fmt.Fprintf(&states, " (state %d reason %d)", each.State, each.WaitReason)
-		}
-
-		mainRan := false
-
-		select {
-		case <-said:
-			mainRan = true
-		default:
-		}
-
-		atStop := seen.String()
-		seen.Reset()
-		runOn()
-		runOn()
-		t.Errorf(
-			"not paused; main ran: %t; threads:%s\nevents until the stop:%s\nevents after it:%s",
-			mainRan,
-			states.String(),
-			atStop,
-			seen.String(),
-		)
+		t.Error("a process that a debugger stopped doesn't count as paused:\n" +
+			threadStates(t, pid))
 	}
 
 	if !waitPaused(t, pid, false, runOn) {
 		t.Error("a process that runs under a debugger counts as paused:\n" + threadStates(t, pid))
 	}
-}
-
-func TestPausedInDebugger(t *testing.T) {
-	t.Parallel()
-	evidence(t, false)
-}
-
-func TestPausedInDebuggerOnceMain(t *testing.T) {
-	t.Parallel()
-	evidence(t, true)
-}
-
-// Bazel shows the log of a failed test alone, so this one fails.
-func TestShowLog(t *testing.T) {
-	t.Error("here to show the log")
 }
