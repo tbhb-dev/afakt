@@ -27,7 +27,7 @@ func TestInstanceRequestCutThroughModule(t *testing.T) {
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: image, Command: []string{"true"}, StdinContent: nil,
 			}},
-			LLMProfile: "", Credentials: nil,
+			LLMProfile: "", Credentials: nil, DeleteWhenEnded: false,
 		},
 	})
 	if err != nil {
