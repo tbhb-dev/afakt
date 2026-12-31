@@ -22,18 +22,18 @@ const afterRenewal = 45 * time.Minute
 
 // working returns a stand, and the session of a worker that has joined it and
 // sent one report.
-func working(t testing.TB, s *stand) (*home, *app.Session) {
+func working(t *testing.T, server *stand) (*home, *app.Session) {
 	t.Helper()
 
-	h := joined(t, s)
-	session := newSession(h.member(s))
+	computer := joined(t, server)
+	session := newSession(computer.member(server))
 
 	mustReport(t, session)
 
-	return h, session
+	return computer, session
 }
 
-func mustReport(t testing.TB, session *app.Session) {
+func mustReport(t *testing.T, session *app.Session) {
 	t.Helper()
 
 	status, err := report(t.Context(), session)
@@ -60,11 +60,11 @@ func (s *stand) last(path string) seen {
 func TestSessionStartsWithAStatement(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, _ = working(t, s)
+	server := start(t)
+	_, _ = working(t, server)
 
-	renewal, sent := s.last(renewPath), s.last(reportPath)
-	if s.count(renewPath) != 1 || renewal.proof == "" || renewal.certificate != "" ||
+	renewal, sent := server.last(renewPath), server.last(reportPath)
+	if server.count(renewPath) != 1 || renewal.proof == "" || renewal.certificate != "" ||
 		sent.certificate == "" {
 		t.Fatalf("renewal %+v, report %+v", renewal, sent)
 	}
@@ -84,18 +84,23 @@ func TestAfterASleep(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			s := start(t)
-			_, session := working(t, s)
-			before := s.last(reportPath)
+			server := start(t)
+			_, session := working(t, server)
+			before := server.last(reportPath)
 
-			s.sleep(asleep)
+			server.sleep(asleep)
 			mustReport(t, session)
 			mustReport(t, session)
 
-			renewal, sent := s.last(renewPath), s.last(reportPath)
-			if s.count(renewPath) != 2 || renewal.proof == "" || renewal.certificate != "" ||
+			renewal, sent := server.last(renewPath), server.last(reportPath)
+			if server.count(renewPath) != 2 || renewal.proof == "" || renewal.certificate != "" ||
 				sent.certificate == before.certificate {
-				t.Fatalf("%d renewals, the last %+v, report %+v", s.count(renewPath), renewal, sent)
+				t.Fatalf(
+					"%d renewals, the last %+v, report %+v",
+					server.count(renewPath),
+					renewal,
+					sent,
+				)
 			}
 		})
 	}
@@ -105,14 +110,14 @@ func TestAfterASleep(t *testing.T) {
 func TestRenewalShowsTheCertificate(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
-	first := s.last(reportPath)
+	server := start(t)
+	_, session := working(t, server)
+	first := server.last(reportPath)
 
-	s.sleep(afterRenewal)
+	server.sleep(afterRenewal)
 	mustReport(t, session)
 
-	renewal, sent := s.last(renewPath), s.last(reportPath)
+	renewal, sent := server.last(renewPath), server.last(reportPath)
 	if renewal.proof != "" || renewal.certificate != first.certificate ||
 		sent.certificate == first.certificate || sent.connection == first.connection {
 		t.Fatalf("first %+v, renewal %+v, report %+v", first, renewal, sent)
@@ -132,12 +137,12 @@ func held(arrived chan<- struct{}, release <-chan struct{}) fault {
 func TestOpenRequestFinishesOnTheOldConnection(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
+	server := start(t)
+	_, session := working(t, server)
 	arrived, release := make(chan struct{}), make(chan struct{})
 	open := make(chan error, 1)
 
-	s.fail(reportPath, held(arrived, release))
+	server.fail(reportPath, held(arrived, release))
 
 	go func() {
 		_, err := report(t.Context(), session)
@@ -146,14 +151,14 @@ func TestOpenRequestFinishesOnTheOldConnection(t *testing.T) {
 
 	<-arrived
 
-	old := s.last(reportPath)
+	old := server.last(reportPath)
 
-	s.sleep(afterRenewal)
+	server.sleep(afterRenewal)
 
 	for range 3 {
 		mustReport(t, session)
 
-		sent := s.last(reportPath)
+		sent := server.last(reportPath)
 		if sent.certificate == old.certificate || sent.connection == old.connection {
 			t.Fatalf("a new request has the old certificate: %+v", sent)
 		}
@@ -171,16 +176,16 @@ func TestOpenRequestFinishesOnTheOldConnection(t *testing.T) {
 func TestRefusedRenewal(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
+	server := start(t)
+	_, session := working(t, server)
 
-	s.fail(renewPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
-	s.sleep(afterRenewal)
+	server.fail(renewPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
+	server.sleep(afterRenewal)
 	mustReport(t, session)
 
-	renewal := s.last(renewPath)
-	if s.count(renewPath) != 3 || renewal.proof == "" || renewal.certificate != "" {
-		t.Fatalf("%d renewals, the last %+v", s.count(renewPath), renewal)
+	renewal := server.last(renewPath)
+	if server.count(renewPath) != 3 || renewal.proof == "" || renewal.certificate != "" {
+		t.Fatalf("%d renewals, the last %+v", server.count(renewPath), renewal)
 	}
 }
 
@@ -189,26 +194,27 @@ func TestRefusedRenewal(t *testing.T) {
 func TestRefusedHandshake(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
+	server := start(t)
+	_, session := working(t, server)
 
-	s.cut()
-	s.rejects.Store(true)
-	s.sleep(afterRenewal)
+	server.cut()
+	server.rejects.Store(true)
+	server.sleep(afterRenewal)
 
 	// The server also refuses the new certificate, so the requests fail.
 	for range 2 {
 		_, _ = report(t.Context(), session)
-		s.sleep(time.Minute)
+
+		server.sleep(time.Minute)
 	}
 
-	renewal := s.last(renewPath)
-	if s.count(renewPath) < 2 || renewal.proof == "" || renewal.certificate != "" {
-		t.Fatalf("%d renewals, the last %+v", s.count(renewPath), renewal)
+	renewal := server.last(renewPath)
+	if server.count(renewPath) < 2 || renewal.proof == "" || renewal.certificate != "" {
+		t.Fatalf("%d renewals, the last %+v", server.count(renewPath), renewal)
 	}
 
-	s.rejects.Store(false)
-	s.sleep(time.Minute)
+	server.rejects.Store(false)
+	server.sleep(time.Minute)
 	mustReport(t, session)
 }
 
@@ -217,10 +223,10 @@ func TestRefusedHandshake(t *testing.T) {
 func TestRefusedRequest(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
+	server := start(t)
+	_, session := working(t, server)
 
-	s.fail(reportPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
+	server.fail(reportPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
 
 	_, err := report(t.Context(), session)
 	if !errors.Is(err, app.ErrCertificateRefused) {
@@ -229,13 +235,13 @@ func TestRefusedRequest(t *testing.T) {
 
 	mustReport(t, session)
 
-	if s.count(renewPath) != 2 || s.last(renewPath).proof == "" {
-		t.Fatalf("%d renewals, the last %+v", s.count(renewPath), s.last(renewPath))
+	if server.count(renewPath) != 2 || server.last(renewPath).proof == "" {
+		t.Fatalf("%d renewals, the last %+v", server.count(renewPath), server.last(renewPath))
 	}
 }
 
 // ran waits for [app.Session.Run] to return.
-func ran(t testing.TB, ended <-chan error) error {
+func ran(t *testing.T, ended <-chan error) error {
 	t.Helper()
 
 	select {
@@ -257,97 +263,105 @@ func running(ctx context.Context, session *app.Session) <-chan error {
 	return ended
 }
 
-// Nothing goes out after the server has said that the worker is removed, whether
-// a request of the worker or a renewal hears it.
-func TestRemovedWorker(t *testing.T) {
+// sendsNothingMore checks a session whose worker is removed: Run has said so,
+// no request arrives, and the worker's file stays.
+func sendsNothingMore(t *testing.T, server *stand, computer *home, session *app.Session) {
+	t.Helper()
+
+	sent := len(server.all())
+
+	for range 3 {
+		server.sleep(time.Hour)
+
+		_, err := report(t.Context(), session)
+		if !errors.Is(err, workloads.ErrRemoved) {
+			t.Error(err)
+		}
+	}
+
+	if len(server.all()) != sent {
+		t.Errorf("%d requests after the removal", len(server.all())-sent)
+	}
+
+	// The session ends nothing of the worker's.
+	_, err := computer.folder().Read()
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// Nothing goes out after the server has said that the worker is removed, when a
+// request of the worker hears it.
+func TestRemovedWorkerAtARequest(t *testing.T) {
 	t.Parallel()
 
-	for name, hear := range map[string]func(s *stand, session *app.Session){
-		"at a request": func(s *stand, session *app.Session) {
-			_, err := report(s.t.Context(), session)
-			if !errors.Is(err, workloads.ErrRemoved) {
-				s.t.Error(err)
-			}
-		},
-		"at a renewal": func(s *stand, _ *app.Session) { s.sleep(afterRenewal) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	server := start(t)
+	computer, session := working(t, server)
 
-			s := start(t)
-			h, session := working(t, s)
+	server.remove()
 
-			s.remove()
+	ended := running(t.Context(), session)
 
-			// A session that hears it at a renewal looks at the clock at its start.
-			if name == "at a renewal" {
-				hear(s, session)
-			}
-
-			ended := running(t.Context(), session)
-
-			if name == "at a request" {
-				hear(s, session)
-			}
-
-			err := ran(t, ended)
-			if !errors.Is(err, workloads.ErrRemoved) {
-				t.Fatal("Run returned", err)
-			}
-
-			sent := len(s.all())
-
-			for range 3 {
-				s.sleep(time.Hour)
-
-				_, err = report(t.Context(), session)
-				if !errors.Is(err, workloads.ErrRemoved) {
-					t.Error(err)
-				}
-			}
-
-			if len(s.all()) != sent {
-				t.Errorf("%d requests after the removal", len(s.all())-sent)
-			}
-
-			// The session ends nothing of the worker's: its file stays.
-			_, err = h.folder().Read()
-			if err != nil {
-				t.Error(err)
-			}
-		})
+	_, err := report(t.Context(), session)
+	if !errors.Is(err, workloads.ErrRemoved) {
+		t.Error(err)
 	}
+
+	err = ran(t, ended)
+	if !errors.Is(err, workloads.ErrRemoved) {
+		t.Fatal("Run returned", err)
+	}
+
+	sendsNothingMore(t, server, computer, session)
+}
+
+// The same when a renewal hears it, which Run makes at its start.
+func TestRemovedWorkerAtARenewal(t *testing.T) {
+	t.Parallel()
+
+	server := start(t)
+	computer, session := working(t, server)
+
+	server.remove()
+	server.sleep(afterRenewal)
+
+	err := ran(t, running(t.Context(), session))
+	if !errors.Is(err, workloads.ErrRemoved) || server.count(renewPath) != 2 {
+		t.Fatalf("Run returned %v, after %d renewals", err, server.count(renewPath))
+	}
+
+	sendsNothingMore(t, server, computer, session)
 }
 
 // A session that's left running after a leave makes no new lasting key.
 func TestSessionAfterLeave(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h, session := working(t, s)
+	server := start(t)
+	computer, session := working(t, server)
 
-	err := app.NewJoiner(h.member(s)).Leave(t.Context(), true)
+	err := app.NewJoiner(computer.member(server)).Leave(t.Context(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	read := 0
-	h.before = func(step string) error {
-		if step == "read the key" || step == "sign" {
+	computer.before = func(step string) error {
+		if step == stepReadKey || step == stepSign {
 			read++
 		}
 
 		return nil
 	}
 
-	s.sleep(3 * time.Hour)
+	server.sleep(3 * time.Hour)
 
 	_, err = report(t.Context(), session)
 	if !errors.Is(err, app.ErrNoServer) || read != 0 {
 		t.Fatalf("%v, after %d uses of the key", err, read)
 	}
 
-	_, err = app.NewSession(h.member(s), silent())
+	_, err = app.NewSession(computer.member(server), silent())
 	if !errors.Is(err, app.ErrNoServer) {
 		t.Fatal(err)
 	}
@@ -357,18 +371,18 @@ func TestSessionAfterLeave(t *testing.T) {
 func TestTrustBundle(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h, session := working(t, s)
+	server := start(t)
+	computer, session := working(t, server)
 
 	for _, step := range []struct {
 		answered uint64
 		kept     uint64
 	}{{5, 5}, {3, 5}, {6, 6}} {
-		s.sequence = step.answered
-		s.sleep(3 * time.Hour)
+		server.sequence = step.answered
+		server.sleep(3 * time.Hour)
 		mustReport(t, session)
 
-		server, err := h.folder().Read()
+		server, err := computer.folder().Read()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -383,8 +397,8 @@ func TestTrustBundle(t *testing.T) {
 func TestSessionClient(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	_, session := working(t, s)
+	server := start(t)
+	_, session := working(t, server)
 
 	client, err := workerapi.SessionClient(session)
 	if err != nil {
@@ -392,24 +406,27 @@ func TestSessionClient(t *testing.T) {
 	}
 
 	got, err := client.GetWhoamiWithResponse(t.Context())
-	if err != nil || got == nil || got.JSON200 == nil || got.JSON200.Id != "worker1" {
+	if err != nil || got == nil || got.JSON200 == nil || got.JSON200.Id != firstWorker {
 		t.Fatal(got, err)
 	}
 }
 
-func sequence(t testing.TB, bundle jsontext.Value) uint64 {
+func sequence(t *testing.T, bundle jsontext.Value) uint64 {
 	t.Helper()
 
-	var read struct {
-		Sequence uint64 `json:"spiffe_sequence"`
-	}
+	var read map[string]any
 
 	unmarshal(t, bundle, &read)
 
-	return read.Sequence
+	number, ok := read["spiffe_sequence"].(float64)
+	if !ok {
+		t.Fatal("no sequence")
+	}
+
+	return uint64(number)
 }
 
-func unmarshal(t testing.TB, text []byte, into any) {
+func unmarshal(t *testing.T, text []byte, into any) {
 	t.Helper()
 
 	err := json.Unmarshal(text, into)

@@ -9,10 +9,12 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,11 +32,12 @@ type secure struct {
 
 	mu       sync.Mutex
 	conns    []net.Conn
-	requests []*http.Request
+	requests []string // Where each came from.
 }
 
 type keeping struct {
 	net.Listener
+
 	s *secure
 }
 
@@ -49,38 +52,49 @@ func (k keeping) Accept() (net.Conn, error) {
 	return conn, err
 }
 
-func overTLS(t *testing.T, handler func(s *secure, w http.ResponseWriter, r *http.Request)) *secure {
+func overTLS(
+	t *testing.T,
+	handler func(made *secure, w http.ResponseWriter, r *http.Request),
+) *secure {
 	t.Helper()
 
-	s := &secure{address: "", trust: nil, certs: nil, mu: sync.Mutex{}, conns: nil, requests: nil}
+	made := &secure{
+		address:  "",
+		trust:    nil,
+		certs:    nil,
+		mu:       sync.Mutex{},
+		conns:    nil,
+		requests: nil,
+	}
 	server := httptest.NewUnstartedServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			s.mu.Lock()
-			s.requests = append(s.requests, request.Clone(context.Background()))
-			s.mu.Unlock()
+			made.mu.Lock()
+			made.requests = append(made.requests, request.RemoteAddr)
+			made.mu.Unlock()
 
-			handler(s, writer, request)
+			handler(made, writer, request)
 		}),
 	)
 	server.EnableHTTP2 = true
-	server.Listener = keeping{server.Listener, s}
+	server.Listener = keeping{server.Listener, made}
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
 
-	s.address, s.certs = server.URL, server.TLS.Certificates
-	s.trust = &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots}
+	made.address, made.certs = server.URL, server.TLS.Certificates
+	made.trust = new(tls.Config)
+	made.trust.MinVersion, made.trust.RootCAs = tls.VersionTLS13, roots
 
-	return s
+	return made
 }
 
-func (s *secure) seen() []*http.Request {
+func (s *secure) seen() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return append([]*http.Request(nil), s.requests...)
+	return slices.Clone(s.requests)
 }
 
 // cut closes each connection without a word of TLS or HTTP/2.
@@ -136,26 +150,26 @@ func ask(t *testing.T, through *sdk.Client, method, address, body string) (int, 
 func TestTLSKeepsOneHTTP2Connection(t *testing.T) {
 	t.Parallel()
 
-	s := overTLS(t, ok)
-	through := client(s.address, s.trust)
+	server := overTLS(t, ok)
+	through := client(server.address, server.trust)
 
 	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
-		protocol, err := ask(t, through, method, s.address, "")
+		protocol, err := ask(t, through, method, server.address, "")
 		if err != nil || protocol != 2 {
 			t.Fatal(method, protocol, err)
 		}
 	}
 
-	requests := s.seen()
-	if len(requests) != 3 || requests[0].RemoteAddr != requests[2].RemoteAddr {
+	requests := server.seen()
+	if len(requests) != 3 || requests[0] != requests[2] {
 		t.Errorf("%d requests, from %s and %s", len(requests),
-			requests[0].RemoteAddr, requests[len(requests)-1].RemoteAddr)
+			requests[0], requests[len(requests)-1])
 	}
 
 	through.CloseIdleConnections()
 
-	_, err := ask(t, through, http.MethodGet, s.address, "")
-	if err != nil || s.seen()[3].RemoteAddr == requests[0].RemoteAddr {
+	_, err := ask(t, through, http.MethodGet, server.address, "")
+	if err != nil || server.seen()[3] == requests[0] {
 		t.Error("the idle connection stayed", err)
 	}
 }
@@ -163,16 +177,22 @@ func TestTLSKeepsOneHTTP2Connection(t *testing.T) {
 func TestTLSFollowsNoRedirect(t *testing.T) {
 	t.Parallel()
 
-	s := overTLS(t, func(_ *secure, writer http.ResponseWriter, request *http.Request) {
+	server := overTLS(t, func(_ *secure, writer http.ResponseWriter, request *http.Request) {
 		http.Redirect(writer, request, "/elsewhere", http.StatusTemporaryRedirect)
 	})
 
-	_, err := ask(t, client(s.address, s.trust), http.MethodPost, s.address, "secret")
+	_, err := ask(
+		t,
+		client(server.address, server.trust),
+		http.MethodPost,
+		server.address,
+		"secret",
+	)
 
 	var refused *sdk.Error
 	if !errors.As(err, &refused) || refused.Status != http.StatusTemporaryRedirect ||
-		len(s.seen()) != 1 {
-		t.Errorf("%v, after %d requests", err, len(s.seen()))
+		len(server.seen()) != 1 {
+		t.Errorf("%v, after %d requests", err, len(server.seen()))
 	}
 }
 
@@ -181,31 +201,31 @@ func TestTLSFollowsNoRedirect(t *testing.T) {
 func TestTLSServerThatIsNotTrusted(t *testing.T) {
 	t.Parallel()
 
-	s := overTLS(t, ok)
-	stranger := s.trust.Clone()
+	server := overTLS(t, ok)
+	stranger := server.trust.Clone()
 	stranger.RootCAs = x509.NewCertPool()
 	old := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("a request without HTTP/2 arrived")
 	}))
 	t.Cleanup(old.Close)
 
-	for name, to := range map[string]*sdk.Client{
-		"a certificate of nobody": client(s.address, stranger),
-		"HTTP/1.1 only":           client(old.URL, s.trust),
+	for name, peer := range map[string]*sdk.Client{
+		"a certificate of nobody": client(server.address, stranger),
+		"HTTP/1.1 only":           client(old.URL, server.trust),
 	} {
-		address := s.address
+		address := server.address
 		if name == "HTTP/1.1 only" {
 			address = old.URL
 		}
 
-		_, err := ask(t, to, http.MethodPost, address, "secret")
+		_, err := ask(t, peer, http.MethodPost, address, "secret")
 		if err == nil || name == "a certificate of nobody" &&
 			(!errors.Is(err, sdk.ErrUnreachable) || errors.Is(err, sdk.ErrUnknownResult)) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 
-	if len(s.seen()) != 0 {
+	if len(server.seen()) != 0 {
 		t.Error("a request arrived")
 	}
 }
@@ -274,8 +294,13 @@ const (
 
 // frame makes one frame with a payload of fewer than 256 bytes.
 func frame(kind, flags byte, stream uint32, payload ...byte) []byte {
-	header := []byte{0, 0, byte(len(payload)), kind, flags, 0, 0, 0, 0}
+	header := make([]byte, 9, 9+len(payload))
+	header[3], header[4] = kind, flags
 	binary.BigEndian.PutUint32(header[5:], stream)
+
+	for range payload {
+		header[2]++
+	}
 
 	return append(header, payload...)
 }
@@ -298,9 +323,9 @@ func refusing(t *testing.T, refuse say) (string, *tls.Config, *atomic.Int32) {
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	config := &tls.Config{
-		MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"}, Certificates: lends.certs,
-	}
+	config := new(tls.Config)
+	config.MinVersion, config.NextProtos = tls.VersionTLS13, []string{"h2"}
+	config.Certificates = lends.certs
 	count := new(atomic.Int32)
 
 	go func() {
@@ -336,14 +361,14 @@ func next(conn *tls.Conn, count *atomic.Int32, refuse say) error {
 
 	_, err := io.ReadFull(conn, header)
 	if err != nil {
-		return err
+		return fmt.Errorf("read a frame: %w", err)
 	}
 
 	length := int(header[0])<<16 | int(header[1])<<8 | int(header[2])
 
 	_, err = io.CopyN(io.Discard, conn, int64(length))
 	if err != nil {
-		return err
+		return fmt.Errorf("read a frame's payload: %w", err)
 	}
 
 	kind, flagged := header[3], header[4]&endOrAck != 0
@@ -353,10 +378,15 @@ func next(conn *tls.Conn, count *atomic.Int32, refuse say) error {
 		_, err = conn.Write(frame(settingsFrame, endOrAck, 0))
 	case (kind == headersFrame || kind == dataFrame) && flagged:
 		count.Add(1)
+
 		_, err = conn.Write(refuse(binary.BigEndian.Uint32(header[5:])))
 	}
 
-	return err
+	if err != nil {
+		return fmt.Errorf("answer a frame: %w", err)
+	}
+
+	return nil
 }
 
 // HTTP/2 lets a client send a refused request again. This client doesn't.
@@ -400,17 +430,17 @@ func (s *silent) forget() {
 	}
 }
 
-func pass(to, from net.Conn, stop *atomic.Bool) {
+func pass(onward, from net.Conn, stop *atomic.Bool) {
 	buffer := make([]byte, 4096)
 
 	for {
-		n, err := from.Read(buffer)
+		read, err := from.Read(buffer)
 		if err != nil {
 			return
 		}
 
 		if !stop.Load() {
-			_, err = to.Write(buffer[:n])
+			_, err = onward.Write(buffer[:read])
 		}
 
 		if err != nil {
@@ -429,7 +459,7 @@ func between(t *testing.T, server string) *silent {
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	s := &silent{address: "https://" + listener.Addr().String(), mu: sync.Mutex{}, stops: nil}
+	network := &silent{address: "https://" + listener.Addr().String(), mu: sync.Mutex{}, stops: nil}
 
 	go func() {
 		for {
@@ -446,16 +476,16 @@ func between(t *testing.T, server string) *silent {
 
 			stop := new(atomic.Bool)
 
-			s.mu.Lock()
-			s.stops = append(s.stops, stop)
-			s.mu.Unlock()
+			network.mu.Lock()
+			network.stops = append(network.stops, stop)
+			network.mu.Unlock()
 
 			go pass(far, near, stop)
 			go pass(near, far, stop)
 		}
 	}()
 
-	return s
+	return network
 }
 
 // A connection that died without a word is found within 15 seconds.

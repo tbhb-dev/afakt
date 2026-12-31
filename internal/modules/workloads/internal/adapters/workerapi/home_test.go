@@ -42,15 +42,25 @@ func (s store) Write(ctx context.Context, name string, value []byte) error {
 	return err
 }
 
-func (s store) Read(ctx context.Context, name string) ([]byte, error) { return s.fake.Get(ctx, name) }
+func (s store) Read(
+	ctx context.Context,
+	name string,
+) ([]byte, error) {
+	return s.fake.Get(ctx, name)
+}
 
 func (s store) Delete(ctx context.Context, name string) error { return s.fake.Delete(ctx, name) }
+
+const (
+	firstWorker           = "worker1"
+	stepReadKey, stepSign = "read the key", "sign"
+)
 
 // stopped is what a test panics with to stop the worker's program.
 type stopped struct{ at string }
 
 // texts are the forms that a private key can take in a text.
-func texts(t testing.TB, key *ecdsa.PrivateKey) []string {
+func texts(t *testing.T, key *ecdsa.PrivateKey) []string {
 	t.Helper()
 
 	scalar, err := key.Bytes()
@@ -66,13 +76,13 @@ func texts(t testing.TB, key *ecdsa.PrivateKey) []string {
 	return []string{
 		string(scalar), hex.EncodeToString(scalar), base64.RawStdEncoding.EncodeToString(scalar),
 		base64.RawURLEncoding.EncodeToString(scalar), new(big.Int).SetBytes(scalar).String(),
-		strings.Trim(fmt.Sprint(scalar), "[]"), base64.RawStdEncoding.EncodeToString(der),
+		strings.Trim(fmt.Sprintf("%d", scalar), "[]"), base64.RawStdEncoding.EncodeToString(der),
 	}
 }
 
 // home is what stays of a worker when its program ends.
 type home struct {
-	t     testing.TB
+	t     *testing.T
 	path  string
 	store store
 	// before runs before each step, and its error is that step's.
@@ -84,7 +94,7 @@ type home struct {
 	made []string // Each private key and certificate request, as texts.
 }
 
-func newHome(t testing.TB) *home {
+func newHome(t *testing.T) *home {
 	t.Helper()
 
 	path, err := scratch()
@@ -192,7 +202,7 @@ type keys struct {
 }
 
 func (k keys) Key(ctx context.Context) (crypto.Signer, error) {
-	err := k.h.before("read the key")
+	err := k.h.before(stepReadKey)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +213,7 @@ func (k keys) Key(ctx context.Context) (crypto.Signer, error) {
 func (k keys) Statement(
 	ctx context.Context, subject spiffe.ID, request spiffe.Secret, now time.Time,
 ) (spiffe.Secret, error) {
-	err := k.h.before("sign")
+	err := k.h.before(stepSign)
 	if err != nil {
 		return spiffe.Secret{}, err
 	}
@@ -224,7 +234,9 @@ func (w wire) Join(ctx context.Context, message app.JoinMessage) (app.Issued, er
 	}
 
 	issued, err := w.Link.Join(ctx, message)
-	if failed := w.h.before("after the answer"); failed != nil {
+
+	failed := w.h.before("after the answer")
+	if failed != nil {
 		return app.Issued{}, failed
 	}
 

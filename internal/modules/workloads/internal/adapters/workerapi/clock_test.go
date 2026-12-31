@@ -14,6 +14,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net/http"
@@ -40,10 +41,10 @@ type try struct {
 
 // fake is a worker's file, key, and server, all in memory.
 type fake struct {
-	t      testing.TB
-	ca     *issuer
-	worker spiffe.ID
-	ahead  atomic.Int64 // How far the wall clock is past the timers'.
+	t         *testing.T
+	authority *issuer
+	worker    spiffe.ID
+	ahead     atomic.Int64 // How far the wall clock is past the timers'.
 
 	mu     sync.Mutex
 	server *app.ServerRecord
@@ -53,7 +54,7 @@ type fake struct {
 	signs  []time.Time
 }
 
-func newFake(t testing.TB) *fake {
+func newFake(t *testing.T) *fake {
 	t.Helper()
 
 	domain, err := spiffe.ParseTrustDomain(domainName)
@@ -61,107 +62,111 @@ func newFake(t testing.TB) *fake {
 		t.Fatal(err)
 	}
 
-	worker, err := spiffe.WorkerID(domain, "worker1")
+	worker, err := spiffe.WorkerID(domain, firstWorker)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ca := newIssuer(t)
+	authority := newIssuer(t)
 
 	return &fake{
-		t: t, ca: ca, worker: worker, ahead: atomic.Int64{}, mu: sync.Mutex{},
+		t: t, authority: authority, worker: worker, ahead: atomic.Int64{}, mu: sync.Mutex{},
 		server: &app.ServerRecord{
 			Address: "https://worker-api.example.com", TrustDomain: domainName,
-			TrustBundle: jsontext.Value(ca.bundle(t, 1)), WorkerID: "worker1",
+			TrustBundle: jsontext.Value(authority.bundle(t, 1)), WorkerID: firstWorker,
 		},
 		away: nil, locked: nil, tries: nil, signs: nil,
 	}
 }
 
-func (f *fake) now() time.Time { return time.Now().Add(time.Duration(f.ahead.Load())) }
+func (world *fake) Read() (app.ServerRecord, error) {
+	world.mu.Lock()
+	defer world.mu.Unlock()
 
-func (f *fake) member() app.Membership {
-	return app.Membership{
-		Records: f, Key: f, NewRequest: workerkey.NewRequest, Now: f.now, Random: rand.Float64,
-		Connect: func(_ string, config *tls.Config) (app.Link, error) {
-			return fakeLink{f: f, proof: config.GetClientCertificate != nil}, nil
-		},
-	}
-}
-
-func (f *fake) Read() (app.ServerRecord, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if f.server == nil {
+	if world.server == nil {
 		return app.ServerRecord{}, app.ErrNoServer
 	}
 
-	return *f.server, nil
+	return *world.server, nil
 }
 
-func (f *fake) Write(server app.ServerRecord) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (world *fake) Write(server app.ServerRecord) error {
+	world.mu.Lock()
+	defer world.mu.Unlock()
 
-	f.server = &server
+	world.server = &server
 
 	return nil
 }
 
-func (f *fake) SetTrustBundle(jsontext.Value) error { return nil }
+func (world *fake) SetTrustBundle(jsontext.Value) error { return nil }
 
-func (f *fake) Remove() error { return nil }
+func (world *fake) Remove() error { return nil }
 
-func (f *fake) Delete(context.Context) error { return nil }
+func (world *fake) Delete(context.Context) error { return nil }
 
-func (f *fake) Key(context.Context) (crypto.Signer, error) { return newKeyPair(f.t), nil }
+func (world *fake) Key(context.Context) (crypto.Signer, error) { return newKeyPair(world.t), nil }
 
-func (f *fake) Statement(context.Context, spiffe.ID, spiffe.Secret, time.Time) (
+func (world *fake) Statement(context.Context, spiffe.ID, spiffe.Secret, time.Time) (
 	spiffe.Secret, error,
 ) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	world.mu.Lock()
+	defer world.mu.Unlock()
 
-	f.signs = append(f.signs, time.Now())
+	world.signs = append(world.signs, time.Now())
 
-	return spiffe.NewSecret("made-up-statement"), f.locked
+	return spiffe.NewSecret("made-up-statement"), world.locked
 }
 
-func (f *fake) set(away, locked error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (world *fake) now() time.Time { return time.Now().Add(time.Duration(world.ahead.Load())) }
 
-	f.away, f.locked = away, locked
+func (world *fake) member() app.Membership {
+	return app.Membership{
+		Records:    world,
+		Key:        world,
+		NewRequest: workerkey.NewRequest,
+		Now:        world.now,
+		Random:     rand.Float64,
+		Connect: func(_ string, config *tls.Config) (app.Link, error) {
+			return fakeLink{world: world, proof: config.GetClientCertificate != nil}, nil
+		},
+	}
 }
 
-func (f *fake) tried() []try {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (world *fake) set(away, locked error) {
+	world.mu.Lock()
+	defer world.mu.Unlock()
 
-	return slices.Clone(f.tries)
+	world.away, world.locked = away, locked
 }
 
-func (f *fake) arrive(statement bool) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (world *fake) tried() []try {
+	world.mu.Lock()
+	defer world.mu.Unlock()
 
-	f.tries = append(f.tries, try{at: time.Now(), statement: statement})
+	return slices.Clone(world.tries)
+}
 
-	return f.away
+func (world *fake) arrive(statement bool) error {
+	world.mu.Lock()
+	defer world.mu.Unlock()
+
+	world.tries = append(world.tries, try{at: time.Now(), statement: statement})
+
+	return world.away
 }
 
 type fakeLink struct {
-	f     *fake
+	world *fake
 	proof bool // The link shows a certificate.
 }
 
 func (l fakeLink) Join(context.Context, app.JoinMessage) (app.Issued, error) {
-	return app.Issued{}, l.f.arrive(true)
+	return app.Issued{}, l.world.arrive(true)
 }
 
 func (l fakeLink) Renew(_ context.Context, request, _ spiffe.Secret) (app.Issued, error) {
-	err := l.f.arrive(!l.proof)
+	err := l.world.arrive(!l.proof)
 	if err != nil {
 		return app.Issued{}, err
 	}
@@ -170,21 +175,21 @@ func (l fakeLink) Renew(_ context.Context, request, _ spiffe.Secret) (app.Issued
 
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil {
-		return app.Issued{}, err
+		return app.Issued{}, fmt.Errorf("read the request: %w", err)
 	}
 
-	leaf := l.f.ca.issue(l.f.t, l.f.worker.String(), csr.PublicKey,
-		l.f.now().Add(-10*time.Minute), l.f.now().Add(time.Hour))
+	leaf := l.world.authority.issue(l.world.t, l.world.worker.String(), csr.PublicKey,
+		l.world.now().Add(-10*time.Minute), l.world.now().Add(time.Hour))
 	certificate := new(pem.Block)
 	certificate.Type, certificate.Bytes = "CERTIFICATE", leaf.Raw
 
 	return app.Issued{
 		WorkerID: "", Certificate: string(pem.EncodeToMemory(certificate)),
-		TrustBundle: jsontext.Value(l.f.ca.bundle(l.f.t, 1)),
+		TrustBundle: jsontext.Value(l.world.authority.bundle(l.world.t, 1)),
 	}, nil
 }
 
-func (l fakeLink) Whoami(context.Context) (string, error) { return "worker1", nil }
+func (l fakeLink) Whoami(context.Context) (string, error) { return firstWorker, nil }
 
 func (l fakeLink) Do(*http.Request) (*http.Response, error) {
 	response := new(http.Response)
@@ -202,23 +207,24 @@ func TestRunLooksAtTheClock(t *testing.T) {
 
 	for _, asleep := range []time.Duration{3 * time.Hour, 30 * 24 * time.Hour} {
 		synctest.Test(t, func(t *testing.T) {
-			f := newFake(t)
+			world := newFake(t)
 			ctx, cancel := context.WithCancel(t.Context())
-			ended := running(ctx, newSession(f.member()))
+			ended := running(ctx, newSession(world.member()))
 
 			synctest.Wait()
-			f.ahead.Add(int64(asleep))
+			world.ahead.Add(int64(asleep))
 			time.Sleep(time.Minute + time.Second)
 			synctest.Wait()
 
-			tries := f.tried()
+			tries := world.tried()
 			if len(tries) != 2 || !tries[1].statement {
 				t.Errorf("after %v of sleep: %+v", asleep, tries)
 			}
 
 			cancel()
 
-			if err := <-ended; err != nil {
+			err := <-ended
+			if err != nil {
 				t.Error(err)
 			}
 		})
@@ -251,8 +257,8 @@ func crowd(t *testing.T, away error, lasts time.Duration) [][]time.Duration {
 
 	all := make([][]time.Duration, sessions)
 
-	for i, f := range fakes {
-		for _, one := range f.tried() {
+	for i, world := range fakes {
+		for _, one := range world.tried() {
 			all[i] = append(all[i], one.at.Sub(began))
 		}
 	}
@@ -262,10 +268,10 @@ func crowd(t *testing.T, away error, lasts time.Duration) [][]time.Duration {
 
 // busiest returns the most moments that fall into one second.
 func busiest(moments []time.Duration) int {
-	seconds, most := map[time.Duration]int{}, 0
+	seconds, most := map[int64]int{}, 0
 
 	for _, moment := range moments {
-		second := moment / time.Second
+		second := int64(moment / time.Second)
 		seconds[second]++
 		most = max(most, seconds[second])
 	}
@@ -279,9 +285,10 @@ func TestCrowdRenewsApart(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		var renewals []time.Duration
+		all := crowd(t, nil, 33*time.Minute)
+		renewals := make([]time.Duration, 0, len(all))
 
-		for _, tries := range crowd(t, nil, 33*time.Minute) {
+		for _, tries := range all {
 			if len(tries) != 2 {
 				t.Fatalf("a session tried at %v", tries)
 			}
@@ -299,7 +306,7 @@ func TestCrowdRenewsApart(t *testing.T) {
 
 // permitted checks the waits between the tries of one session: a second, then
 // twice as long each time up to a minute, each less at most a quarter.
-func permitted(t testing.TB, tries []time.Duration) {
+func permitted(t *testing.T, tries []time.Duration) {
 	t.Helper()
 
 	wait := time.Second
@@ -318,9 +325,10 @@ func TestCrowdWithTheServerAway(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		var second []time.Duration
+		all := crowd(t, app.ErrServerAway, 10*time.Minute)
+		second := make([]time.Duration, 0, len(all))
 
-		for _, tries := range crowd(t, app.ErrServerAway, 10*time.Minute) {
+		for _, tries := range all {
 			// Six waits reach the minute, and then there's about one a minute.
 			if len(tries) < 15 || len(tries) > 20 {
 				t.Fatalf("%d tries in ten minutes", len(tries))
@@ -341,9 +349,9 @@ func TestRequestsAddNoTries(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		f := newFake(t)
-		f.set(app.ErrServerAway, nil)
-		session := newSession(f.member())
+		world := newFake(t)
+		world.set(app.ErrServerAway, nil)
+		session := newSession(world.member())
 		asked := new(sync.WaitGroup)
 
 		for range 1200 {
@@ -360,10 +368,11 @@ func TestRequestsAddNoTries(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 
-		var moments []time.Duration
+		tries := world.tried()
+		moments := make([]time.Duration, 0, len(tries))
 
-		for _, one := range f.tried() {
-			moments = append(moments, one.at.Sub(f.tried()[0].at))
+		for _, one := range tries {
+			moments = append(moments, one.at.Sub(tries[0].at))
 		}
 
 		if len(moments) > 9 {
@@ -371,7 +380,7 @@ func TestRequestsAddNoTries(t *testing.T) {
 		}
 
 		permitted(t, moments)
-		f.set(nil, nil)
+		world.set(nil, nil)
 		time.Sleep(time.Minute)
 		mustReport(t, session)
 	})
@@ -382,51 +391,55 @@ func TestLockedKeychain(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		f := newFake(t)
-		f.set(nil, secrets.ErrSecretStoreLocked)
+		world := newFake(t)
+		world.set(nil, secrets.ErrSecretStoreLocked)
+
 		ctx, cancel := context.WithCancel(t.Context())
-		session := newSession(f.member())
+		session := newSession(world.member())
 		ended := running(ctx, session)
 
 		time.Sleep(5*time.Minute + time.Second)
 
 		_, err := report(t.Context(), session)
 		if !errors.Is(err, app.ErrKeyUnavailable) ||
-			!errors.Is(err, secrets.ErrSecretStoreLocked) || len(f.tried()) != 0 {
+			!errors.Is(err, secrets.ErrSecretStoreLocked) || len(world.tried()) != 0 {
 			t.Error(err)
 		}
 
-		f.mu.Lock()
-		signs := slices.Clone(f.signs)
-		f.mu.Unlock()
+		world.mu.Lock()
+		signs := slices.Clone(world.signs)
+		world.mu.Unlock()
 
 		if len(signs) != 6 || signs[5].Sub(signs[0]) != 5*time.Minute {
 			t.Errorf("signed at %v", signs)
 		}
 
-		f.set(nil, nil)
+		world.set(nil, nil)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 
-		if len(f.tried()) != 1 {
-			t.Errorf("after the unlock: %+v", f.tried())
+		if len(world.tried()) != 1 {
+			t.Errorf("after the unlock: %+v", world.tried())
 		}
 
 		cancel()
 
-		<-ended
+		err = <-ended
+		if err != nil {
+			t.Error(err)
+		}
 	})
 }
 
 // joinAt joins the fake's server, which answers as away says.
-func joinAt(ctx context.Context, t testing.TB, f *fake) error {
+func joinAt(ctx context.Context, t *testing.T, world *fake) error {
 	t.Helper()
 
-	f.server = nil
-	pasted := invitationTo(t, "https://worker-api.example.com", f.ca.bundle(t, 1),
+	world.server = nil
+	pasted := invitationTo(t, "https://worker-api.example.com", world.authority.bundle(t, 1),
 		spiffetest.NewAuthority(t, domainName).JoinToken(t, tokenName))
 
-	_, err := app.NewJoiner(f.member()).Join(ctx, pasted, who("studio"))
+	_, err := app.NewJoiner(world.member()).Join(ctx, pasted, who("studio"))
 
 	return err
 }
@@ -436,19 +449,21 @@ func TestJoinUntilTheTokenEnds(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		f := newFake(t)
-		f.set(app.ErrAnswerLost, nil)
+		world := newFake(t)
+		world.set(app.ErrAnswerLost, nil)
+
 		began := time.Now()
 
-		err := joinAt(t.Context(), t, f)
+		err := joinAt(t.Context(), t, world)
 		if took := time.Since(began); !errors.Is(err, app.ErrTokenEnded) ||
 			took < 5*time.Minute || took > 6*time.Minute {
 			t.Errorf("after %v: %v", took, err)
 		}
 
-		var moments []time.Duration
+		tries := world.tried()
+		moments := make([]time.Duration, 0, len(tries))
 
-		for _, one := range f.tried() {
+		for _, one := range tries {
 			moments = append(moments, one.at.Sub(began))
 		}
 
@@ -461,12 +476,13 @@ func TestJoinThatIsGivenUp(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		f := newFake(t)
-		f.set(app.ErrAskAgain, nil)
+		world := newFake(t)
+		world.set(app.ErrAskAgain, nil)
+
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 
-		err := joinAt(ctx, t, f)
+		err := joinAt(ctx, t, world)
 		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, app.ErrAskAgain) {
 			t.Error(err)
 		}

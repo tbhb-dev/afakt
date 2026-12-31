@@ -48,7 +48,9 @@ const (
 
 var (
 	// ErrConfig means that a [Config] can't make a client.
-	ErrConfig = errors.New("set Address, or an absolute Socket with CheckPeer, and TLS only for https")
+	ErrConfig = errors.New(
+		"set Address, or an absolute Socket with CheckPeer, and TLS only for https",
+	)
 	// ErrUnreachable means that the request never left, because no connection opened.
 	ErrUnreachable = errors.New("no afakt server takes the connection")
 	// ErrUnknownResult means that a request that isn't a read left, and its answer
@@ -95,7 +97,7 @@ type Client struct {
 	timeout time.Duration
 	size    int64
 	through http.RoundTripper
-	kept    bool // The connection stays for the next request.
+	kept    bool //exhaustruct:optional // The connection stays for the next request.
 }
 
 // New returns a client for one server.
@@ -117,18 +119,28 @@ func New(config Config) (*Client, error) {
 	}
 
 	switch {
-	case config.Socket == "" && config.Address != "" &&
-		(config.TLS == nil || strings.HasPrefix(config.Address, "https://")):
-	case config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil &&
-		config.TLS == nil:
-		client.url = "http://afakt"
-	default:
+	case !usable(config):
 		return nil, fmt.Errorf("new client: %w", ErrConfig)
+	case config.Socket != "":
+		client.url = "http://afakt"
 	}
 
 	client.through = transport(config.Socket, config.CheckPeer, config.TLS)
 
 	return client, nil
+}
+
+// usable says whether a config names one server, in a way that a client can
+// reach it.
+func usable(config Config) bool {
+	switch {
+	case config.TLS != nil && !strings.HasPrefix(config.Address, "https://"):
+		return false
+	case config.Socket == "":
+		return config.Address != ""
+	default:
+		return config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil
+	}
 }
 
 // CloseIdleConnections closes the kept connections that have no request on them.

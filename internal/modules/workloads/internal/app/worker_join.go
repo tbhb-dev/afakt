@@ -38,7 +38,9 @@ var (
 	ErrClock = errors.New("the server and this computer don't agree on the time")
 	// ErrNotKept means that the server has the worker, and the worker's file
 	// couldn't be written. The same string works again.
-	ErrNotKept    = errors.New("the worker couldn't write down its server: join again with the same string")
+	ErrNotKept = errors.New(
+		"the worker couldn't write down its server: join again with the same string",
+	)
 	ErrWorkerName = errors.New("a worker's name starts with a small letter and has at most " +
 		"63 small letters, digits and hyphens")
 	// ErrNoServer means that the worker has no server.
@@ -370,39 +372,71 @@ func (j *Joiner) send(
 
 	ends, arrived := j.member.now().Add(joinWindow), false
 
+	// Not retry.Retry, which tries again only after a fault that has a page, and
+	// a lost answer to a join has none. The token's end limits the tries.
 	for try := 1; ; try++ {
-		message.Statement, err = j.member.Key.Statement(
-			ctx, invited.tokenID, message.CertificateRequest, j.member.now())
+		issued, err := j.try(ctx, link, invited, message)
+		arrived = arrived || errors.Is(err, ErrAnswerLost) || errors.Is(err, ErrAskAgain)
+
+		if err == nil || ctx.Err() != nil || !again(err, arrived) {
+			return issued, j.explain(ctx, invited, err)
+		}
+
+		err = j.pause(ctx, try, ends, err)
 		if err != nil {
-			return none, fmt.Errorf("%w: %w", ErrKeyUnavailable, err)
+			return none, err
 		}
+	}
+}
 
-		issued, err := link.Join(ctx, message)
+// try signs a statement and sends the join once.
+func (j *Joiner) try(
+	ctx context.Context, link Link, invited invitation, message JoinMessage,
+) (Issued, error) {
+	var err error
 
-		switch {
-		case err == nil:
-			return issued, nil
-		case ctx.Err() != nil:
-			return none, fmt.Errorf("%w: %w", ctx.Err(), err)
-		case errors.Is(err, ErrAnswerLost) || errors.Is(err, ErrAskAgain):
-			arrived = true
-		case errors.Is(err, ErrServerAway) && arrived:
-		case errors.Is(err, ErrTokenUsed):
-			return none, &TokenUsedError{TokenID: invited.tokenID.Part()}
-		default:
-			return none, timed(err, j.member.now())
-		}
+	message.Statement, err = j.member.Key.Statement(
+		ctx, invited.tokenID, message.CertificateRequest, j.member.now(),
+	)
+	if err != nil {
+		return Issued{}, fmt.Errorf("%w: %w", ErrKeyUnavailable, err)
+	}
 
-		wait := j.member.backoff(try)
-		if !j.member.now().Add(wait).Before(ends) {
-			return none, fmt.Errorf("%w: %w", ErrTokenEnded, err)
-		}
+	return link.Join(ctx, message)
+}
 
-		select {
-		case <-ctx.Done():
-			return none, fmt.Errorf("%w: %w", ctx.Err(), err)
-		case <-time.After(wait):
-		}
+// again says whether another try of a join can end differently.
+func again(err error, arrived bool) bool {
+	return errors.Is(err, ErrAnswerLost) || errors.Is(err, ErrAskAgain) ||
+		errors.Is(err, ErrServerAway) && arrived
+}
+
+// explain adds to a join's last error what a person needs to act on it.
+func (j *Joiner) explain(ctx context.Context, invited invitation, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return fmt.Errorf("%w: %w", ctx.Err(), err)
+	case errors.Is(err, ErrTokenUsed):
+		return &TokenUsedError{TokenID: invited.tokenID.Part()}
+	default:
+		return timed(err, j.member.now())
+	}
+}
+
+// pause waits for the next try of a join, unless the token has ended by then.
+func (j *Joiner) pause(ctx context.Context, failures int, ends time.Time, last error) error {
+	wait := j.member.backoff(failures)
+	if !j.member.now().Add(wait).Before(ends) {
+		return fmt.Errorf("%w: %w", ErrTokenEnded, last)
+	}
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("%w: %w", ctx.Err(), last)
+	case <-time.After(wait):
+		return nil
 	}
 }
 
@@ -437,7 +471,10 @@ func (j *Joiner) keep(
 	}
 
 	joined := Joined{
-		WorkerID: worker.Part(), Address: invited.address, TrustDomain: invited.domain, Missing: nil,
+		WorkerID:    worker.Part(),
+		Address:     invited.address,
+		TrustDomain: invited.domain,
+		Missing:     nil,
 	}
 	joined.Missing = j.confirm(ctx, invited.address, bundle, certificate, worker)
 
@@ -450,7 +487,8 @@ func (j *Joiner) confirm(
 	certificate *tls.Certificate, worker spiffe.ID,
 ) error {
 	link, err := j.member.Connect(address, spiffe.ClientConfig(
-		func() spiffe.Bundle { return bundle }, shows(certificate)))
+		func() spiffe.Bundle { return bundle }, shows(certificate),
+	))
 	if err != nil {
 		return err
 	}
@@ -463,7 +501,7 @@ func (j *Joiner) confirm(
 	case err != nil:
 		return fmt.Errorf("the server didn't confirm the worker: %w", timed(err, j.member.now()))
 	case id != worker.Part():
-		return fmt.Errorf("the server confirmed another worker than %s", worker.Part())
+		return fmt.Errorf("%w than %s", errOtherWorker, worker.Part())
 	default:
 		return nil
 	}
@@ -505,8 +543,10 @@ func workerCertificate(chain string, worker spiffe.ID, key spiffe.Key) (*tls.Cer
 		return nil, fmt.Errorf("%w: %w", errNotOurs, err)
 	}
 
-	public, comparable := private.Public().(interface{ Equal(other crypto.PublicKey) bool })
-	if !comparable || !public.Equal(leaf.PublicKey) ||
+	public, equals := private.Public().(interface {
+		Equal(other crypto.PublicKey) bool
+	})
+	if !equals || !public.Equal(leaf.PublicKey) ||
 		len(leaf.URIs) != 1 || leaf.URIs[0].String() != worker.String() {
 		return nil, errNotOurs
 	}
@@ -516,4 +556,7 @@ func workerCertificate(chain string, worker spiffe.ID, key spiffe.Key) (*tls.Cer
 	return certificate, nil
 }
 
-var errNotOurs = errors.New("the certificate in the server's answer isn't this worker's")
+var (
+	errNotOurs     = errors.New("the certificate in the server's answer isn't this worker's")
+	errOtherWorker = errors.New("the server confirmed another worker")
+)

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -28,47 +27,54 @@ var errFull = errors.New("the disk is full")
 
 // join joins the worker of a home, as one start of its program.
 func join(
-	t testing.TB, s *stand, h *home, pasted workloads.CredentialToken, name string,
+	t *testing.T, server *stand, computer *home, pasted workloads.CredentialToken, name string,
 ) (app.Joined, error) {
 	t.Helper()
 
-	return app.NewJoiner(h.member(s)).Join(t.Context(), pasted, who(name))
+	return app.NewJoiner(computer.member(server)).Join(t.Context(), pasted, who(name))
 }
 
 // joined returns a home whose worker has joined.
-func joined(t testing.TB, s *stand) *home {
+func joined(t *testing.T, server *stand) *home {
 	t.Helper()
 
-	h := newHome(t)
+	computer := newHome(t)
 
-	got, err := join(t, s, h, s.invitation(tokenName), "studio")
+	got, err := join(t, server, computer, server.invitation(tokenName), "studio")
 	if err != nil || got.Missing != nil {
 		t.Fatal(err, got.Missing)
 	}
 
-	return h
+	return computer
 }
 
 func TestJoin(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h := newHome(t)
-	got, err := join(t, s, h, s.invitation(tokenName), "studio")
+	server := start(t)
+	computer := newHome(t)
+	got, err := join(t, server, computer, server.invitation(tokenName), "studio")
 
 	want := app.Joined{
-		WorkerID: "worker1", Address: s.address, TrustDomain: domainName, Missing: nil,
+		WorkerID: firstWorker, Address: server.address, TrustDomain: domainName, Missing: nil,
 	}
 	if err != nil || got != want {
 		t.Fatalf("joined %+v, %v", got, err)
 	}
 
-	server, err := h.folder().Read()
-	if err != nil || server.WorkerID != "worker1" || server.Address != s.address {
-		t.Errorf("the file has %+v, %v", server, err)
+	record, err := computer.folder().Read()
+	if err != nil || record.WorkerID != firstWorker || record.Address != server.address {
+		t.Errorf("the file has %+v, %v", record, err)
 	}
 
-	requests := s.all()
+	joinedOverTwo(t, server.all())
+}
+
+// joinedOverTwo checks that a join went out without a certificate, and the
+// question who the worker is with one, on a connection of its own.
+func joinedOverTwo(t *testing.T, requests []seen) {
+	t.Helper()
+
 	if len(requests) != 2 || requests[0].path != joinPath || requests[0].certificate != "" ||
 		requests[1].path != whoamiPath || requests[1].certificate == "" ||
 		requests[0].connection == requests[1].connection {
@@ -80,26 +86,28 @@ func TestJoin(t *testing.T) {
 // the handshake.
 type listener struct {
 	address       string
-	conns, bytes  atomic.Int32
+	conns, bytes  atomic.Int64
 	certificate   *tls.Certificate
-	handshakeDone atomic.Int32
+	handshakeDone atomic.Int64
 }
 
 func showing(t *testing.T, certificate *tls.Certificate) *listener {
 	t.Helper()
 
 	shown := &listener{
-		address: "", conns: atomic.Int32{}, bytes: atomic.Int32{}, certificate: certificate,
-		handshakeDone: atomic.Int32{},
+		address: "", conns: atomic.Int64{}, bytes: atomic.Int64{}, certificate: certificate,
+		handshakeDone: atomic.Int64{},
 	}
-	config := &tls.Config{
-		MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"},
-		Certificates: []tls.Certificate{*certificate}, ClientAuth: tls.RequestClientCert,
-	}
+	config := new(tls.Config)
+	config.MinVersion, config.NextProtos = tls.VersionTLS13, []string{"h2"}
+	config.Certificates = []tls.Certificate{*certificate}
+	config.ClientAuth = tls.RequestClientCert
 	accepting := listen(t)
 	shown.address = "https://" + accepting.Addr().String()
 
 	t.Cleanup(func() { _ = accepting.Close() })
+
+	ctx := t.Context()
 
 	go func() {
 		for {
@@ -109,30 +117,30 @@ func showing(t *testing.T, certificate *tls.Certificate) *listener {
 			}
 
 			shown.conns.Add(1)
-			go shown.read(tls.Server(conn, config))
+			go shown.read(ctx, tls.Server(conn, config))
 		}
 	}()
 
 	return shown
 }
 
-func (l *listener) read(conn *tls.Conn) {
+func (l *listener) read(ctx context.Context, conn *tls.Conn) {
 	defer func() { _ = conn.Close() }()
 
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 
-	if conn.Handshake() != nil {
+	if conn.HandshakeContext(ctx) != nil {
 		return
 	}
 
 	l.handshakeDone.Add(1)
 
 	got, _ := io.ReadFull(conn, make([]byte, 1))
-	l.bytes.Add(int32(got))
+	l.bytes.Add(int64(got))
 }
 
 // wrongServers are what may answer at a server's address.
-func wrongServers(t *testing.T, s *stand) map[string]*tls.Certificate {
+func wrongServers(t *testing.T, server *stand) map[string]*tls.Certificate {
 	t.Helper()
 
 	other := newIssuer(t)
@@ -144,10 +152,16 @@ func wrongServers(t *testing.T, s *stand) map[string]*tls.Certificate {
 	}
 
 	return map[string]*tls.Certificate{
-		"a worker's certificate":           issue(s.ca, "spiffe://"+domainName+"/worker/other"),
-		"a workload's certificate":         issue(s.ca, "spiffe://"+domainName+"/workload/other"),
-		"a certificate for the host name":  issue(s.ca, ""),
-		"the server of another domain":     issue(s.ca, "spiffe://other.example.com/server"),
+		"a worker's certificate": issue(
+			server.ca,
+			"spiffe://"+domainName+"/worker/other",
+		),
+		"a workload's certificate": issue(
+			server.ca,
+			"spiffe://"+domainName+"/workload/other",
+		),
+		"a certificate for the host name":  issue(server.ca, ""),
+		"the server of another domain":     issue(server.ca, "spiffe://other.example.com/server"),
 		"the server of another authority":  issue(other, "spiffe://"+domainName+"/server"),
 		"another authority's ordinary one": spiffetest.NewAuthority(t, domainName).Server(t),
 	}
@@ -158,19 +172,24 @@ func wrongServers(t *testing.T, s *stand) map[string]*tls.Certificate {
 func TestTokenOnlyForTheServerOfTheString(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h := joined(t, s)
+	server := start(t)
+	computer := joined(t, server)
 
-	for name, certificate := range wrongServers(t, s) {
+	for name, certificate := range wrongServers(t, server) {
 		wrong := showing(t, certificate)
-		pasted := invitationTo(t, wrong.address, s.ca.bundle(t, 1), s.tokens.JoinToken(t, tokenName))
+		pasted := invitationTo(
+			t,
+			wrong.address,
+			server.ca.bundle(t, 1),
+			server.tokens.JoinToken(t, tokenName),
+		)
 
-		_, err := join(t, s, newHome(t), pasted, "studio")
+		_, err := join(t, server, newHome(t), pasted, "studio")
 		if !errors.Is(err, app.ErrWrongServer) {
 			t.Errorf("%s at a join: %v", name, err)
 		}
 
-		renewing := renewalAt(t, s, h, wrong.address)
+		renewing := renewalAt(t, server, computer, wrong.address)
 		if !errors.Is(renewing, app.ErrWrongServer) {
 			t.Errorf("%s at a renewal: %v", name, renewing)
 		}
@@ -184,17 +203,17 @@ func TestTokenOnlyForTheServerOfTheString(t *testing.T) {
 }
 
 // renewalAt returns what a session says whose server is at another address.
-func renewalAt(t *testing.T, s *stand, h *home, address string) error {
+func renewalAt(t *testing.T, server *stand, computer *home, address string) error {
 	t.Helper()
 
-	member := h.member(s)
+	member := computer.member(server)
 
-	server, err := member.Records.Read()
+	record, err := member.Records.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	moved := server
+	moved := record
 	moved.Address = address
 
 	err = member.Records.Write(moved)
@@ -202,7 +221,7 @@ func renewalAt(t *testing.T, s *stand, h *home, address string) error {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = member.Records.Write(server) }()
+	defer func() { _ = member.Records.Write(record) }()
 
 	_, err = report(t.Context(), newSession(member))
 
@@ -237,68 +256,71 @@ func report(ctx context.Context, session *app.Session) (int, error) {
 
 // theSameWorker joins again as a new start of the program, and checks that the
 // server has one worker with one lasting key, which the worker's file names.
-func theSameWorker(t *testing.T, s *stand, h *home, pasted workloads.CredentialToken) {
+func theSameWorker(t *testing.T, server *stand, computer *home, pasted workloads.CredentialToken) {
 	t.Helper()
 
-	h.before, h.write = func(string) error { return nil }, nil
+	computer.before, computer.write = func(string) error { return nil }, nil
 
-	got, err := join(t, s, h, pasted, "studio")
+	got, err := join(t, server, computer, pasted, "studio")
 	if err != nil && !errors.Is(err, app.ErrHasServer) {
 		t.Fatalf("the next try: %v", err)
 	}
 
-	server, err := h.folder().Read()
-	workers := s.registered()
+	record, err := computer.folder().Read()
+	workers := server.registered()
 
-	if err != nil || got.Missing != nil || len(workers) != 1 || server.WorkerID != "worker1" {
+	if err != nil || got.Missing != nil || len(workers) != 1 || record.WorkerID != firstWorker {
 		t.Fatalf("the file has %+v (%v, %v), and the server %d workers",
-			server, err, got.Missing, len(workers))
+			record, err, got.Missing, len(workers))
 	}
 }
 
 // run runs a join, and says whether the program stopped in it.
-func run(join func()) (halted bool) {
-	defer func() {
-		if value := recover(); value != nil {
-			if _, ours := value.(stopped); !ours {
+func run(join func()) bool {
+	halted := false
+
+	func() {
+		defer func() {
+			value := recover()
+			if _, ours := value.(stopped); value != nil && !ours {
 				panic(value)
 			}
 
-			halted = true
-		}
+			halted = value != nil
+		}()
+
+		join()
 	}()
 
-	join()
-
-	return false
+	return halted
 }
 
 func TestStopAtEachStep(t *testing.T) {
 	t.Parallel()
 
-	for _, at := range []string{
-		"read the file", "read the key", "new request", "connect", "sign", "send the join",
+	for _, halt := range []string{
+		"read the file", stepReadKey, "new request", "connect", stepSign, "send the join",
 		"after the answer", "write the file", "after the file is written", "ask who",
 	} {
-		t.Run(at, func(t *testing.T) {
+		t.Run(halt, func(t *testing.T) {
 			t.Parallel()
 
-			s := start(t)
-			h := newHome(t)
-			pasted := s.invitation(tokenName)
-			h.before = func(step string) error {
-				if step == at {
+			server := start(t)
+			computer := newHome(t)
+			pasted := server.invitation(tokenName)
+			computer.before = func(step string) error {
+				if step == halt {
 					panic(stopped{step})
 				}
 
 				return nil
 			}
 
-			if !run(func() { _, _ = join(t, s, h, pasted, "studio") }) {
+			if !run(func() { _, _ = join(t, server, computer, pasted, "studio") }) {
 				t.Fatal("the program didn't stop")
 			}
 
-			theSameWorker(t, s, h, pasted)
+			theSameWorker(t, server, computer, pasted)
 		})
 	}
 }
@@ -307,17 +329,17 @@ func TestStopAtEachStep(t *testing.T) {
 func TestStopAtEachWrite(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	server := start(t)
 
 	for nth, halted := 1, true; halted; nth++ {
 		if nth > 1 {
-			s = start(t)
+			server = start(t)
 		}
 
-		h := newHome(t)
-		pasted := s.invitation(tokenName)
+		computer := newHome(t)
+		pasted := server.invitation(tokenName)
 		left := nth
-		h.write = func(step atomicfile.Step, _ string) error {
+		computer.write = func(step atomicfile.Step, _ string) error {
 			left--
 			if left == 0 {
 				panic(stopped{string(step)})
@@ -326,8 +348,9 @@ func TestStopAtEachWrite(t *testing.T) {
 			return nil
 		}
 
-		halted = run(func() { _, _ = join(t, s, h, pasted, "studio") })
-		theSameWorker(t, s, h, pasted)
+		halted = run(func() { _, _ = join(t, server, computer, pasted, "studio") })
+
+		theSameWorker(t, server, computer, pasted)
 	}
 }
 
@@ -342,16 +365,16 @@ func TestFileThatCannotBeWritten(t *testing.T) {
 		t.Run(string(step), func(t *testing.T) {
 			t.Parallel()
 
-			s := start(t)
-			h := newHome(t)
-			pasted := s.invitation(tokenName)
+			server := start(t)
+			computer := newHome(t)
+			pasted := server.invitation(tokenName)
 			answered := false
-			h.before = func(at string) error {
+			computer.before = func(at string) error {
 				answered = answered || at == "after the answer"
 
 				return nil
 			}
-			h.write = func(at atomicfile.Step, _ string) error {
+			computer.write = func(at atomicfile.Step, _ string) error {
 				if answered && at == step {
 					answered = false
 
@@ -361,16 +384,21 @@ func TestFileThatCannotBeWritten(t *testing.T) {
 				return nil
 			}
 
-			_, err := join(t, s, h, pasted, "studio")
+			_, err := join(t, server, computer, pasted, "studio")
 			if !errors.Is(err, app.ErrNotKept) || !errors.Is(err, errFull) {
 				t.Fatalf("the join: %v", err)
 			}
 
-			h.write = nil
+			computer.write = nil
 
-			got, err := join(t, s, h, pasted, "studio")
-			if err != nil || got.WorkerID != "worker1" || len(s.registered()) != 1 {
-				t.Fatalf("the next try: %+v, %v, with %d workers", got, err, len(s.registered()))
+			got, err := join(t, server, computer, pasted, "studio")
+			if err != nil || got.WorkerID != firstWorker || len(server.registered()) != 1 {
+				t.Fatalf(
+					"the next try: %+v, %v, with %d workers",
+					got,
+					err,
+					len(server.registered()),
+				)
 			}
 		})
 	}
@@ -388,13 +416,13 @@ func TestJoinAsksAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			s := start(t)
-			s.fail(joinPath, once, once)
+			server := start(t)
+			server.fail(joinPath, once, once)
 
-			got, err := join(t, s, newHome(t), s.invitation(tokenName), "studio")
-			if err != nil || got.WorkerID != "worker1" || len(s.registered()) != 1 ||
-				s.count(joinPath) != 3 {
-				t.Fatalf("%+v, %v, after %d joins", got, err, s.count(joinPath))
+			got, err := join(t, server, newHome(t), server.invitation(tokenName), "studio")
+			if err != nil || got.WorkerID != firstWorker || len(server.registered()) != 1 ||
+				server.count(joinPath) != 3 {
+				t.Fatalf("%+v, %v, after %d joins", got, err, server.count(joinPath))
 			}
 		})
 	}
@@ -404,61 +432,63 @@ func TestJoinAsksAgain(t *testing.T) {
 func TestKeyBeforeAnything(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h := newHome(t)
-	pasted := s.invitation(tokenName)
-	h.before = func(step string) error {
-		if step == "read the key" {
+	server := start(t)
+	computer := newHome(t)
+	pasted := server.invitation(tokenName)
+	computer.before = func(step string) error {
+		if step == stepReadKey {
 			return secrets.ErrSecretStoreLocked
 		}
 
 		return nil
 	}
 
-	_, err := join(t, s, h, pasted, "studio")
+	_, err := join(t, server, computer, pasted, "studio")
 	if !errors.Is(err, app.ErrKeyUnavailable) || !errors.Is(err, secrets.ErrSecretStoreLocked) ||
-		len(s.all()) != 0 {
-		t.Fatalf("%v, after %d requests", err, len(s.all()))
+		len(server.all()) != 0 {
+		t.Fatalf("%v, after %d requests", err, len(server.all()))
 	}
 
-	theSameWorker(t, s, h, pasted)
+	theSameWorker(t, server, computer, pasted)
 }
 
 func TestJoinWithoutAnswerToWho(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	s.fail(whoamiPath, lose, lose)
+	server := start(t)
+	server.fail(whoamiPath, lose, lose)
 
-	got, err := join(t, s, newHome(t), s.invitation(tokenName), "studio")
-	if err != nil || got.Missing == nil || got.WorkerID != "worker1" {
+	got, err := join(t, server, newHome(t), server.invitation(tokenName), "studio")
+	if err != nil || got.Missing == nil || got.WorkerID != firstWorker {
 		t.Fatalf("%+v, %v", got, err)
 	}
 }
 
-// refusals is a server with a worker named studio, which used the token.
-func refusals(t *testing.T) (*stand, *home) {
-	t.Helper()
+func TestJoinWithAServer(t *testing.T) {
+	t.Parallel()
 
-	s := start(t)
+	server := start(t)
+	computer := joined(t, server)
 
-	return s, joined(t, s)
+	_, err := join(t, server, computer, server.invitation("second"), "studio")
+
+	var has *app.HasServerError
+	if !errors.As(err, &has) || !errors.Is(err, app.ErrHasServer) ||
+		has.Address != server.address ||
+		has.TrustDomain != domainName ||
+		!strings.Contains(err.Error(), server.address) {
+		t.Errorf("a worker with a server: %v", err)
+	}
 }
 
+// A second computer, with a token or a name that the first one has.
 func TestJoinRefusals(t *testing.T) {
 	t.Parallel()
 
-	s, h := refusals(t)
+	server := start(t)
+	joined(t, server)
 
-	_, err := join(t, s, h, s.invitation("second"), "studio")
-
-	var has *app.HasServerError
-	if !errors.As(err, &has) || !errors.Is(err, app.ErrHasServer) || has.Address != s.address ||
-		has.TrustDomain != domainName || !strings.Contains(err.Error(), s.address) {
-		t.Errorf("a worker with a server: %v", err)
-	}
-
-	_, err = join(t, s, newHome(t), s.invitation(tokenName), "laptop")
+	_, err := join(t, server, newHome(t), server.invitation(tokenName), "laptop")
 
 	var used *app.TokenUsedError
 	if !errors.As(err, &used) || !errors.Is(err, app.ErrTokenUsed) || used.TokenID != tokenName ||
@@ -467,14 +497,14 @@ func TestJoinRefusals(t *testing.T) {
 	}
 
 	other := newHome(t)
-	third := s.invitation("third")
+	third := server.invitation("third")
 
-	_, err = join(t, s, other, third, "studio")
+	_, err = join(t, server, other, third, "studio")
 	if !errors.Is(err, workloads.ErrNameInUse) {
 		t.Errorf("a taken name: %v", err)
 	}
 
-	got, err := join(t, s, other, third, "laptop")
+	got, err := join(t, server, other, third, "laptop")
 	if err != nil || got.WorkerID != "worker2" {
 		t.Errorf("another name with the same token: %+v, %v", got, err)
 	}
@@ -483,7 +513,7 @@ func TestJoinRefusals(t *testing.T) {
 func TestJoinFailures(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	server := start(t)
 	away := listen(t)
 	_ = away.Close()
 
@@ -494,26 +524,26 @@ func TestJoinFailures(t *testing.T) {
 	}{
 		"no string": {workloads.NewCredentialToken("nonsense"), "a", workloads.ErrInvalidJoinString},
 		"a token that isn't one": {
-			invitationTo(t, s.address, s.ca.bundle(t, 1), spiffe.NewSecret("nonsense")), "a",
+			invitationTo(t, server.address, server.ca.bundle(t, 1), spiffe.NewSecret("nonsense")), "a",
 			workloads.ErrInvalidJoinString,
 		},
 		"a bundle that isn't one": {
-			invitationTo(t, s.address, []byte(`{"keys":[]}`), s.tokens.JoinToken(t, "a")), "a",
+			invitationTo(t, server.address, []byte(`{"keys":[]}`), server.tokens.JoinToken(t, "a")), "a",
 			workloads.ErrInvalidJoinString,
 		},
-		"a wrong name": {s.invitation("name"), "Not A Name", app.ErrWorkerName},
+		"a wrong name": {server.invitation("name"), "Not A Name", app.ErrWorkerName},
 		"an ended token": {
-			invitationTo(t, s.address, s.ca.bundle(t, 1),
+			invitationTo(t, server.address, server.ca.bundle(t, 1),
 				spiffetest.NewAuthority(t, domainName).JoinToken(t, "other")),
 			"a", app.ErrTokenEnded,
 		},
 		"a server that's away": {
-			invitationTo(t, "https://"+away.Addr().String(), s.ca.bundle(t, 1),
-				s.tokens.JoinToken(t, "away")),
+			invitationTo(t, "https://"+away.Addr().String(), server.ca.bundle(t, 1),
+				server.tokens.JoinToken(t, "away")),
 			"a", app.ErrServerAway,
 		},
 	} {
-		_, err := join(t, s, newHome(t), test.pasted, test.worker)
+		_, err := join(t, server, newHome(t), test.pasted, test.worker)
 		if !errors.Is(err, test.want) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
 		}
@@ -524,15 +554,15 @@ func TestJoinFailures(t *testing.T) {
 func TestJoinNamesTheTime(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	server := start(t)
 	key := newKeyPair(t)
-	later := s.ca.issue(t, spiffe.ServerID(s.domain).String(), key.Public(),
+	later := server.ca.issue(t, spiffe.ServerID(server.domain).String(), key.Public(),
 		time.Now().Add(time.Hour), time.Now().Add(2*time.Hour))
 	early := showing(t, tlsCertificate(later, key))
 	mine := time.Now().UTC().Format("2006-01-02T15")
 
-	_, err := join(t, s, newHome(t), invitationTo(t, early.address, s.ca.bundle(t, 1),
-		s.tokens.JoinToken(t, tokenName)), "studio")
+	_, err := join(t, server, newHome(t), invitationTo(t, early.address, server.ca.bundle(t, 1),
+		server.tokens.JoinToken(t, tokenName)), "studio")
 
 	var clock *app.ClockError
 	if !errors.As(err, &clock) || !errors.Is(err, app.ErrClock) ||
@@ -541,9 +571,9 @@ func TestJoinNamesTheTime(t *testing.T) {
 	}
 
 	for _, code := range []string{"StatementExpired", "InvalidStatement"} {
-		s.fail(joinPath, answers(http.StatusUnauthorized, code))
+		server.fail(joinPath, answers(http.StatusUnauthorized, code))
 
-		_, err = join(t, s, newHome(t), s.invitation(code), "a"+strings.ToLower(code))
+		_, err = join(t, server, newHome(t), server.invitation(code), "a"+strings.ToLower(code))
 		if err == nil || !strings.Contains(err.Error(), mine) ||
 			errors.Is(err, app.ErrClock) != (code == "StatementExpired") {
 			t.Errorf("%s: %v", code, err)
@@ -554,35 +584,33 @@ func TestJoinNamesTheTime(t *testing.T) {
 func TestLeave(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	h := joined(t, s)
+	server := start(t)
+	computer := joined(t, server)
 
-	for i, forget := range []bool{false, true} {
-		asked := len(s.all())
+	for round, forget := range []bool{false, true} {
+		asked := len(server.all())
 
-		err := app.NewJoiner(h.member(s)).Leave(t.Context(), forget)
-		if err != nil || len(s.all()) != asked {
-			t.Fatalf("leave: %v, with %d requests", err, len(s.all())-asked)
+		err := app.NewJoiner(computer.member(server)).Leave(t.Context(), forget)
+		if err != nil || len(server.all()) != asked {
+			t.Fatalf("leave: %v, with %d requests", err, len(server.all())-asked)
 		}
 
-		_, err = h.folder().Read()
+		_, err = computer.folder().Read()
 		if err == nil {
 			t.Fatal("the worker still has its server")
 		}
 
 		// A worker with a new key is another worker, which needs a name of its own.
-		name := []string{"studio", "laptop"}[i]
+		name := []string{"studio", "laptop"}[round]
 
-		_, err = join(t, s, h, s.invitation(fmt.Sprint("again", i)), name)
+		_, err = join(t, server, computer, server.invitation(fmt.Sprint("again", round)), name)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		// With its key the worker comes back as itself, and without it as another.
-		if got, want := len(s.registered()), i+1; got != want {
+		if got, want := len(server.registered()), round+1; got != want {
 			t.Errorf("forget %v: the server has %d lasting keys, want %d", forget, got, want)
 		}
 	}
 }
-
-var _ net.Listener = kept{Listener: nil, s: nil}

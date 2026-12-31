@@ -4,6 +4,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json/jsontext"
@@ -42,8 +43,8 @@ type Session struct {
 	ended chan struct{} // Closed once final is set.
 
 	mu      sync.Mutex
-	present *certified    // Nil before the first certificate.
-	refused bool          // The server takes the present one no longer.
+	present *connection // The present certificate's, nil before the first.
+	refused bool        // The server takes the present one no longer.
 	// doubted has the next renewal use a statement, after one with the present
 	// certificate got no answer.
 	doubted bool
@@ -56,8 +57,9 @@ type Session struct {
 	failedAt, retry time.Time
 }
 
-// certified is one certificate, with the link that shows it.
-type certified struct {
+// connection is a link, with the times of the certificate that it shows. A link
+// without one has no times.
+type connection struct {
 	link          Link
 	renewAt, ends time.Time
 }
@@ -110,7 +112,7 @@ func (s *Session) URL() string { return s.address }
 func (s *Session) Run(ctx context.Context) error {
 	for {
 		// A failure is in the log, and the session tries again.
-		_, _ = s.link(ctx)
+		_, _ = s.current(ctx)
 
 		wait, final := s.pause()
 		if final != nil {
@@ -129,7 +131,7 @@ func (s *Session) Run(ctx context.Context) error {
 // Do sends a request of the worker API with a current certificate, which it
 // renews first if that's due.
 func (s *Session) Do(request *http.Request) (*http.Response, error) {
-	link, err := s.link(request.Context())
+	used, err := s.current(request.Context())
 	if err != nil {
 		if request.Body != nil {
 			_ = request.Body.Close()
@@ -138,23 +140,23 @@ func (s *Session) Do(request *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	response, err := link.Do(request)
+	response, err := used.link.Do(request)
 	if err != nil {
-		s.heed(request.Context(), link, err)
+		s.heed(request.Context(), used, err)
 	}
 
 	return response, err
 }
 
 // heed takes in what the answer to a request says about the session.
-func (s *Session) heed(ctx context.Context, link Link, err error) {
+func (s *Session) heed(ctx context.Context, used *connection, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	switch {
 	case errors.Is(err, workloads.ErrRemoved):
 		s.end(ctx, workloads.ErrRemoved)
-	case errors.Is(err, ErrCertificateRefused) && s.present != nil && s.present.link == link:
+	case errors.Is(err, ErrCertificateRefused) && s.present == used:
 		s.refused = true
 	}
 }
@@ -187,58 +189,61 @@ func (s *Session) mayTry(now time.Time) bool {
 	return s.failure == nil || !now.Before(s.retry) || now.Before(s.failedAt)
 }
 
-// link returns the link of a certificate that works, after a renewal if one is
-// due. It looks at the wall clock each time. While one request renews, or after
-// a failure, the others use the present certificate until it ends.
-func (s *Session) link(ctx context.Context) (Link, error) {
+// current returns the connection of a certificate that works, after a renewal
+// if one is due.
+func (s *Session) current(ctx context.Context) (*connection, error) {
 	for {
-		s.mu.Lock()
-
-		now := s.member.now()
-		valid := s.valid(now)
-		due := !valid || !now.Before(s.present.renewAt)
+		use, under, err := s.choose()
 
 		switch {
-		case s.final != nil:
-			defer s.mu.Unlock()
-
-			return nil, s.final
-		case valid && (!due || !s.mayTry(now) || s.renewal != nil):
-			defer s.mu.Unlock()
-
-			return s.present.link, nil
-		case !s.mayTry(now):
-			defer s.mu.Unlock()
-
-			return nil, s.failure
-		}
-
-		under := s.renewal
-		if under == nil {
-			s.renewal = make(chan struct{})
-		}
-
-		s.mu.Unlock()
-
-		if under != nil {
+		case use != nil || err != nil:
+			return use, err
+		case under != nil:
 			select {
 			case <-under:
-				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
-		}
+		default:
+			use, err = s.renew(ctx)
 
-		link, err := s.renew(ctx)
-
-		switch {
-		case err == nil:
-			return link, nil
-		case ctx.Err() != nil:
-			return nil, fmt.Errorf("%w: %w", ctx.Err(), err)
+			switch {
+			case err == nil:
+				return use, nil
+			case ctx.Err() != nil:
+				return nil, fmt.Errorf("%w: %w", ctx.Err(), err)
+			}
+			// The next round has the present certificate, or the failure.
 		}
-		// The next round has the present certificate, or the failure.
 	}
+}
+
+// choose looks at the wall clock and says what a request does now: it uses a
+// connection, it fails, it waits for the renewal under way, or, with none of
+// these, it renews. While one renews, or after a failure, the others use the
+// present certificate until it ends.
+func (s *Session) choose() (*connection, <-chan struct{}, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.member.now()
+	valid, may := s.valid(now), s.mayTry(now)
+	due := !valid || !now.Before(s.present.renewAt)
+
+	switch {
+	case s.final != nil:
+		return nil, nil, s.final
+	case valid && (!due || !may || s.renewal != nil):
+		return s.present, nil, nil
+	case !may:
+		return nil, nil, s.failure
+	case s.renewal != nil:
+		return nil, s.renewal, nil
+	}
+
+	s.renewal = make(chan struct{})
+
+	return nil, nil, nil
 }
 
 // pause is how long [Session.Run] waits before it looks at the clock again.
@@ -262,7 +267,7 @@ func (s *Session) pause() (time.Duration, error) {
 }
 
 // renew gets a certificate for a new key, and makes it the present one.
-func (s *Session) renew(ctx context.Context) (Link, error) {
+func (s *Session) renew(ctx context.Context) (*connection, error) {
 	next, err := s.certify(ctx)
 
 	s.mu.Lock()
@@ -272,14 +277,12 @@ func (s *Session) renew(ctx context.Context) (Link, error) {
 	s.renewal = nil
 
 	switch {
-	case s.final != nil:
-		if err == nil {
+	case s.final != nil || errors.Is(err, workloads.ErrRemoved) || errors.Is(err, ErrNoServer):
+		if next != nil {
 			next.link.Close()
 		}
 
-		return nil, s.final
-	case errors.Is(err, workloads.ErrRemoved) || errors.Is(err, ErrNoServer):
-		s.end(ctx, err)
+		s.end(ctx, err) // It keeps the first reason.
 
 		return nil, s.final
 	case err != nil:
@@ -293,10 +296,10 @@ func (s *Session) renew(ctx context.Context) (Link, error) {
 		s.present.link.Close()
 	}
 
-	s.present, s.refused, s.doubted, s.failure, s.failures = &next, false, false, nil, 0
+	s.present, s.refused, s.doubted, s.failure, s.failures = next, false, false, nil, 0
 	s.log.DebugContext(ctx, "the worker has a new certificate", "ends", next.ends)
 
-	return next.link, nil
+	return next, nil
 }
 
 // failed sets the time of the next try, and logs a failure that's new. A caller
@@ -321,69 +324,48 @@ func (s *Session) failed(ctx context.Context, err error) {
 	s.retry = s.failedAt.Add(wait)
 }
 
-// certify asks for a certificate, with the present one as the proof, and after
-// its end with a statement of the lasting key.
-func (s *Session) certify(ctx context.Context) (certified, error) {
-	var none certified
-
+// certify gets a certificate for a new key, and the connection that shows it.
+func (s *Session) certify(ctx context.Context) (*connection, error) {
 	server, err := s.member.Records.Read()
 
 	// A worker that has left must not make itself a new lasting key.
 	switch {
 	case err != nil:
-		return none, err
+		return nil, err
 	case server.WorkerID != s.worker.Part() || server.Address != s.address:
-		return none, ErrNoServer
+		return nil, ErrNoServer
 	}
 
 	key, request, err := s.member.NewRequest()
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 
 	issued, err := s.ask(ctx, request)
 	if err != nil {
-		return none, timed(err, s.member.now())
+		return nil, timed(err, s.member.now())
 	}
 
-	s.trustNewer(ctx, issued.TrustBundle)
-
 	certificate, err := workerCertificate(issued.Certificate, s.worker, key)
+	if err == nil {
+		err = s.trustNewer(issued.TrustBundle)
+	}
+
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 
 	return s.certified(certificate)
 }
 
+// ask asks for a certificate, with the present one as the proof, and after its
+// end with a statement of the lasting key.
 func (s *Session) ask(ctx context.Context, request spiffe.Secret) (Issued, error) {
 	var none Issued
 
-	s.mu.Lock()
-
-	var shown Link
-	if s.valid(s.member.now()) && !s.doubted {
-		shown = s.present.link
-	}
-
-	s.mu.Unlock()
-
-	if shown != nil {
-		issued, err := shown.Renew(ctx, request, spiffe.Secret{})
-
-		s.mu.Lock()
-		// A server that refuses a certificate at the handshake can also look
-		// like a lost answer. The requests keep the certificate, and the next
-		// try has a statement.
-		s.doubted = errors.Is(err, ErrAnswerLost) && ctx.Err() == nil
-		refused := errors.Is(err, ErrCertificateRefused)
-		s.refused = s.refused || refused
-		s.mu.Unlock()
-
-		// The server's clock may be ahead, or it may not know the certificate.
-		if !refused {
-			return issued, err
-		}
+	issued, done, err := s.askWithCertificate(ctx, request)
+	if done {
+		return issued, err
 	}
 
 	statement, err := s.member.Key.Statement(ctx, s.worker, request, s.member.now())
@@ -391,65 +373,121 @@ func (s *Session) ask(ctx context.Context, request spiffe.Secret) (Issued, error
 		return none, fmt.Errorf("%w: %w", ErrKeyUnavailable, err)
 	}
 
-	link, err := s.connect(nil)
+	without, err := s.connect(nil)
 	if err != nil {
 		return none, err
 	}
 
-	defer link.Close()
+	defer without.link.Close()
 
-	return link.Renew(ctx, request, statement)
+	return without.link.Renew(ctx, request, statement)
 }
 
-// connect makes a link that shows this certificate, or none.
-func (s *Session) connect(certificate *tls.Certificate) (Link, error) {
+// askWithCertificate asks with the present certificate, if there's one that can
+// still be a proof. It's not done if a statement has to prove the worker now.
+func (s *Session) askWithCertificate(ctx context.Context, request spiffe.Secret) (
+	Issued, bool, error,
+) {
+	s.mu.Lock()
+
+	var shown *connection
+	if s.valid(s.member.now()) && !s.doubted {
+		shown = s.present
+	}
+
+	s.mu.Unlock()
+
+	var none Issued
+
+	if shown == nil {
+		return none, false, nil
+	}
+
+	issued, err := shown.link.Renew(ctx, request, spiffe.Secret{})
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// A server that refuses a certificate at the handshake can also look like a
+	// lost answer. The requests keep the certificate, and the next try has a
+	// statement.
+	s.doubted = errors.Is(err, ErrAnswerLost) && ctx.Err() == nil
+
+	// The server's clock may be ahead, or it may not know the certificate.
+	if errors.Is(err, ErrCertificateRefused) {
+		s.refused = true
+
+		return none, false, nil
+	}
+
+	return issued, true, err
+}
+
+// connect makes a connection that shows this certificate, or none.
+func (s *Session) connect(certificate *tls.Certificate) (*connection, error) {
 	var source spiffe.CertificateSource
 	if certificate != nil {
 		source = shows(certificate)
 	}
 
-	return s.member.Connect(s.address,
+	link, err := s.member.Connect(s.address,
 		spiffe.ClientConfig(func() spiffe.Bundle { return *s.trust.Load() }, source))
+	if err != nil {
+		return nil, err
+	}
+
+	return &connection{link: link, renewAt: time.Time{}, ends: time.Time{}}, nil
 }
 
-func (s *Session) certified(certificate *tls.Certificate) (certified, error) {
-	link, err := s.connect(certificate)
+// certified is the connection of a certificate, with the moment of its renewal.
+func (s *Session) certified(certificate *tls.Certificate) (*connection, error) {
+	made, err := s.connect(certificate)
 	if err != nil {
-		return certified{}, err
+		return nil, err
 	}
 
-	begins, ends := certificate.Leaf.NotBefore, certificate.Leaf.NotAfter
+	begins := certificate.Leaf.NotBefore
+	made.ends = certificate.Leaf.NotAfter
 	part := renewFrom + renewSpread*s.member.Random()
-	renewAt := begins.Add(time.Duration(part * float64(ends.Sub(begins))))
+	made.renewAt = begins.Add(time.Duration(part * float64(made.ends.Sub(begins))))
 
 	// A clock that's ahead would otherwise renew over and over.
-	if soonest := s.member.now().Add(youngest); renewAt.Before(soonest) {
-		renewAt = soonest
+	if soonest := s.member.now().Add(youngest); made.renewAt.Before(soonest) {
+		made.renewAt = soonest
 	}
 
-	return certified{link: link, renewAt: renewAt, ends: ends}, nil
+	return made, nil
 }
 
 // trustNewer keeps the trust bundle of an answer, unless it's older than the one
-// that the worker has.
-func (s *Session) trustNewer(ctx context.Context, answered jsontext.Value) {
+// that the worker has. Handshakes use it once it's written down.
+func (s *Session) trustNewer(answered jsontext.Value) error {
+	var was, now []byte
+
 	present := s.trust.Load()
 
 	next, err := spiffe.ParseBundle(present.TrustDomain(), answered)
+	if err == nil {
+		now, err = next.Marshal()
+	}
+
+	if err == nil {
+		was, err = present.Marshal()
+	}
 
 	switch {
 	case err != nil:
-		s.log.WarnContext(ctx, "the server's trust bundle can't be read", "error", err)
+		return fmt.Errorf("read the server's trust bundle: %w", err)
+	case next.Sequence() < present.Sequence() || bytes.Equal(was, now):
+		return nil
+	}
 
-		return
-	case next.Sequence() < present.Sequence():
-		return
+	err = s.member.Records.SetTrustBundle(answered)
+	if err != nil {
+		return fmt.Errorf("write the server's trust bundle down: %w", err)
 	}
 
 	s.trust.Store(&next)
 
-	err = s.member.Records.SetTrustBundle(answered)
-	if err != nil {
-		s.log.WarnContext(ctx, "the server's trust bundle isn't written down", "error", err)
-	}
+	return nil
 }

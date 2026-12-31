@@ -31,39 +31,45 @@ type said struct {
 	text bytes.Buffer
 }
 
-func (s *said) Write(line []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (all *said) Write(line []byte) (int, error) {
+	all.mu.Lock()
+	defer all.mu.Unlock()
 
-	return s.text.Write(line)
+	n, err := all.text.Write(line)
+	if err != nil {
+		return n, fmt.Errorf("keep a line: %w", err)
+	}
+
+	return n, nil
 }
 
-func (s *said) log() *slog.Logger {
+func (all *said) log() *slog.Logger {
 	debug := &slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}
 
 	return slog.New(slog.NewMultiHandler(
-		slog.NewTextHandler(s, debug), slog.NewJSONHandler(s, debug)))
+		slog.NewTextHandler(all, debug), slog.NewJSONHandler(all, debug),
+	))
 }
 
 // also adds a value in each form that a program could print it in.
-func (s *said) also(values ...any) {
+func (all *said) also(values ...any) {
 	for _, value := range values {
-		_, _ = fmt.Fprintf(s, "%v %+v %#v %s\n", value, value, value, value)
+		_, _ = fmt.Fprintf(all, "%v %+v %#v %s\n", value, value, value, value)
 	}
 }
 
 // lastingKey returns the key that the worker of a home has stored.
-func lastingKey(t testing.TB, h *home) []string {
+func lastingKey(t *testing.T, computer *home) []string {
 	t.Helper()
 
-	der, err := os.ReadFile(filepath.Join(h.path, "lasting.key"))
+	der, err := os.ReadFile(filepath.Join(computer.path, "lasting.key"))
 	if errors.Is(err, fs.ErrNotExist) {
-		names, listed := h.store.fake.List(t.Context(), "")
+		names, listed := computer.store.fake.List(t.Context(), "")
 		if listed != nil || len(names) != 1 {
-			t.Fatal(names, listed)
+			panic(fmt.Sprint(names, listed)) // nilaway doesn't see that t.Fatal ends the test
 		}
 
-		der, err = h.store.fake.Get(t.Context(), names[0])
+		der, err = computer.store.fake.Get(t.Context(), names[0])
 	}
 
 	if err != nil {
@@ -81,28 +87,28 @@ func lastingKey(t testing.TB, h *home) []string {
 }
 
 // failures runs a join into each way that it can fail, and keeps what it says.
-func failures(t *testing.T, s *stand, all *said) []workloads.CredentialToken {
+func failures(t *testing.T, server *stand, all *said) []workloads.CredentialToken {
 	t.Helper()
 
-	var invited []workloads.CredentialToken
+	invited := make([]workloads.CredentialToken, 0, 6)
 
-	for name, arrange := range map[string]func(h *home){
+	for name, arrange := range map[string]func(computer *home){
 		"a refusal": func(*home) {
-			s.fail(joinPath, answers(http.StatusForbidden, "WorkerRemoved"))
+			server.fail(joinPath, answers(http.StatusForbidden, "WorkerRemoved"))
 		},
-		"an unknown code": func(*home) { s.fail(joinPath, answers(http.StatusTeapot, "Made-Up")) },
-		"a lost answer":   func(*home) { s.fail(joinPath, lose) },
-		"a failed signature": func(h *home) {
-			h.before = func(step string) error {
-				if step == "sign" {
+		"an unknown code": func(*home) { server.fail(joinPath, answers(http.StatusTeapot, "Made-Up")) },
+		"a lost answer":   func(*home) { server.fail(joinPath, lose) },
+		"a failed signature": func(computer *home) {
+			computer.before = func(step string) error {
+				if step == stepSign {
 					return secrets.ErrSecretStoreDenied
 				}
 
 				return nil
 			}
 		},
-		"a file that stays": func(h *home) {
-			h.before = func(step string) error {
+		"a file that stays": func(computer *home) {
+			computer.before = func(step string) error {
 				if step == "write the file" {
 					return errFull
 				}
@@ -111,17 +117,17 @@ func failures(t *testing.T, s *stand, all *said) []workloads.CredentialToken {
 			}
 		},
 		"no word of who": func(*home) {
-			s.fail(whoamiPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
+			server.fail(whoamiPath, answers(http.StatusUnauthorized, "InvalidCertificate"))
 		},
 	} {
-		h := newHome(t)
-		arrange(h)
+		computer := newHome(t)
+		arrange(computer)
 
 		number := len(invited)
-		pasted := s.invitation(fmt.Sprint("token-", number))
+		pasted := server.invitation(fmt.Sprint("token-", number))
 		invited = append(invited, pasted)
 
-		joiner := app.NewJoiner(h.member(s))
+		joiner := app.NewJoiner(computer.member(server))
 		got, err := joiner.Join(t.Context(), pasted, who(fmt.Sprint("worker-", number)))
 		all.also(name, got, err, pasted)
 
@@ -134,10 +140,10 @@ func failures(t *testing.T, s *stand, all *said) []workloads.CredentialToken {
 }
 
 // renewals runs a session into each way that a renewal can fail.
-func renewals(ctx context.Context, t *testing.T, s *stand, h *home, all *said) {
+func renewals(ctx context.Context, t *testing.T, server *stand, computer *home, all *said) {
 	t.Helper()
 
-	member := h.member(s)
+	member := computer.member(server)
 
 	session, err := app.NewSession(member, all.log())
 	if err != nil {
@@ -155,11 +161,11 @@ func renewals(ctx context.Context, t *testing.T, s *stand, h *home, all *said) {
 		answers(http.StatusForbidden, "WorkerRemoved"),
 	} {
 		if with != nil {
-			s.fail(renewPath, with)
+			server.fail(renewPath, with)
 		}
 
 		// Past the certificate's end, and past the wait after the last failure.
-		s.sleep(2 * time.Hour)
+		server.sleep(2 * time.Hour)
 
 		_, err := report(ctx, session)
 		all.also(err)
@@ -175,17 +181,17 @@ func renewals(ctx context.Context, t *testing.T, s *stand, h *home, all *said) {
 func TestNoSecretInText(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	server := start(t)
 	all := &said{mu: sync.Mutex{}, text: bytes.Buffer{}}
-	h := newHome(t)
-	pasted := s.invitation(tokenName)
-	got, err := app.NewJoiner(h.member(s)).Join(t.Context(), pasted, who("studio"))
+	computer := newHome(t)
+	pasted := server.invitation(tokenName)
+	got, err := app.NewJoiner(computer.member(server)).Join(t.Context(), pasted, who("studio"))
 	all.also(got, err)
 
-	renewals(t.Context(), t, s, h, all)
+	renewals(t.Context(), t, server, computer, all)
 
-	invited := append(failures(t, s, all), pasted)
-	secret := append(lastingKey(t, h), h.made...)
+	invited := append(failures(t, server, all), pasted)
+	secret := append(lastingKey(t, computer), computer.made...)
 
 	for _, pasted := range invited {
 		text, err := workloads.ParseJoinString(pasted.Reveal())
@@ -196,12 +202,12 @@ func TestNoSecretInText(t *testing.T) {
 		secret = append(secret, pasted.Reveal(), text.JoinToken.Reveal())
 	}
 
-	s.mu.Lock()
-	secret = append(secret, s.secrets...)
-	s.mu.Unlock()
+	server.mu.Lock()
+	secret = append(secret, server.secrets...)
+	server.mu.Unlock()
 
 	for i, value := range secret {
-		for _, line := range strings.Split(value, "\n") {
+		for line := range strings.SplitSeq(value, "\n") {
 			// The first and last line of a request in PEM say only what it is.
 			if len(line) >= 16 && !strings.HasPrefix(line, "-----") &&
 				strings.Contains(all.text.String(), line) {

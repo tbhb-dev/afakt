@@ -28,7 +28,10 @@ import (
 // with, over the network.
 func Membership(folder workerrecord.Folder, key *workerkey.Keeper) app.Membership {
 	return app.Membership{
-		Records: records{folder}, Key: key, NewRequest: workerkey.NewRequest, Connect: connect,
+		Records: records{folder}, Key: key, NewRequest: workerkey.NewRequest,
+		Connect: func(address string, config *tls.Config) (app.Link, error) {
+			return connect(address, config)
+		},
 		Now: time.Now, Random: rand.Float64,
 	}
 }
@@ -46,7 +49,7 @@ func SessionClient(session *app.Session) (*worker.ClientWithResponses, error) {
 
 // errortype can't tell how these types are used otherwise.
 var (
-	_ error = x509.CertificateInvalidError{}
+	_ error = x509.CertificateInvalidError{Cert: nil, Reason: 0, Detail: ""}
 	_ error = (*net.OpError)(nil)
 )
 
@@ -56,7 +59,7 @@ type link struct {
 	wire      *worker.ClientWithResponses
 }
 
-func connect(address string, config *tls.Config) (app.Link, error) {
+func connect(address string, config *tls.Config) (*link, error) {
 	transport, err := sdk.New(sdk.Config{
 		Address: address, Socket: "", CheckPeer: nil, TLS: config, Timeout: 0, MaxAnswer: 0,
 	})
@@ -69,7 +72,7 @@ func connect(address string, config *tls.Config) (app.Link, error) {
 		return nil, fmt.Errorf("connect to the worker API: %w", err)
 	}
 
-	return link{transport: transport, wire: wire}, nil
+	return &link{transport: transport, wire: wire}, nil
 }
 
 // Join sends a join, with the token in its header.
@@ -198,29 +201,35 @@ func failed(err error) error {
 	}
 }
 
+// answeredRefusal returns what the server's answer says, or nil for a code and
+// a status that mean nothing to a worker.
+func answeredRefusal(refused *sdk.Error) error {
+	for code, known := range map[string]struct {
+		status int
+		err    error
+	}{
+		"WorkerRemoved":      {http.StatusForbidden, workloads.ErrRemoved},
+		"InvalidCertificate": {http.StatusUnauthorized, app.ErrCertificateRefused},
+		"InvalidStatement":   {http.StatusUnauthorized, app.ErrStatementRefused},
+		"StatementExpired":   {http.StatusUnauthorized, app.ErrStatementExpired},
+		"InvalidToken":       {http.StatusUnauthorized, app.ErrTokenEnded},
+		"WorkerTokenUsed":    {http.StatusUnauthorized, app.ErrTokenUsed},
+		"NameInUse":          {http.StatusConflict, workloads.ErrNameInUse},
+	} {
+		if refused.Problem.Code == code && refused.Status == known.status {
+			return known.err
+		}
+	}
+
+	return nil
+}
+
 // refusalOf returns why a request was refused, or nil: by an answer of the
 // server, by a check of the server's certificate, or by the server's end of the
 // connection.
 func refusalOf(err error) error {
 	if refused, ok := errors.AsType[*sdk.Error](err); ok {
-		for code, known := range map[string]struct {
-			status int
-			err    error
-		}{
-			"WorkerRemoved":      {http.StatusForbidden, workloads.ErrRemoved},
-			"InvalidCertificate": {http.StatusUnauthorized, app.ErrCertificateRefused},
-			"InvalidStatement":   {http.StatusUnauthorized, app.ErrStatementRefused},
-			"StatementExpired":   {http.StatusUnauthorized, app.ErrStatementExpired},
-			"InvalidToken":       {http.StatusUnauthorized, app.ErrTokenEnded},
-			"WorkerTokenUsed":    {http.StatusUnauthorized, app.ErrTokenUsed},
-			"NameInUse":          {http.StatusConflict, workloads.ErrNameInUse},
-		} {
-			if refused.Problem.Code == code && refused.Status == known.status {
-				return known.err
-			}
-		}
-
-		return nil
+		return answeredRefusal(refused)
 	}
 
 	// Go has one reason for a certificate that isn't valid yet or not anymore.

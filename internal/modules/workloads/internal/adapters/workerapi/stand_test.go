@@ -14,11 +14,12 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -51,7 +52,7 @@ type issuer struct {
 	serial      atomic.Int64
 }
 
-func newKeyPair(t testing.TB) *ecdsa.PrivateKey {
+func newKeyPair(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -62,7 +63,7 @@ func newKeyPair(t testing.TB) *ecdsa.PrivateKey {
 	return key
 }
 
-func newIssuer(t testing.TB) *issuer {
+func newIssuer(t *testing.T) *issuer {
 	t.Helper()
 
 	made := &issuer{certificate: nil, key: newKeyPair(t), serial: atomic.Int64{}}
@@ -72,25 +73,31 @@ func newIssuer(t testing.TB) *issuer {
 	template.NotAfter = time.Now().Add(20 * 365 * 24 * time.Hour)
 	template.IsCA, template.BasicConstraintsValid = true, true
 	template.KeyUsage = x509.KeyUsageCertSign
-	template.URIs = []*url.URL{{Scheme: "spiffe", Host: domainName}}
+
+	uri, err := url.Parse("spiffe://" + domainName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	template.URIs = []*url.URL{uri}
 	made.certificate = parsed(t, template, template, made.key.Public(), made.key)
 
 	return made
 }
 
 func parsed(
-	t testing.TB, template, parent *x509.Certificate, public crypto.PublicKey, key crypto.Signer,
+	t *testing.T, template, parent *x509.Certificate, public crypto.PublicKey, key crypto.Signer,
 ) *x509.Certificate {
 	t.Helper()
 
 	der, err := x509.CreateCertificate(rand.Reader, template, parent, public, key)
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	certificate, err := x509.ParseCertificate(der)
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	return certificate
@@ -98,7 +105,7 @@ func parsed(
 
 // issue signs a certificate with this ID, or with none and the name localhost.
 func (i *issuer) issue(
-	t testing.TB, id string, public crypto.PublicKey, from, until time.Time,
+	t *testing.T, holder string, public crypto.PublicKey, from, until time.Time,
 ) *x509.Certificate {
 	t.Helper()
 
@@ -107,12 +114,19 @@ func (i *issuer) issue(
 	template.NotBefore, template.NotAfter = from, until
 	template.BasicConstraintsValid = true
 	template.KeyUsage = x509.KeyUsageDigitalSignature
-	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+	template.ExtKeyUsage = []x509.ExtKeyUsage{
+		x509.ExtKeyUsageServerAuth,
+		x509.ExtKeyUsageClientAuth,
+	}
 
-	if id == "" {
-		template.DNSNames, template.IPAddresses = []string{"localhost"}, []net.IP{net.IPv4(127, 0, 0, 1)}
+	if holder == "" {
+		template.DNSNames, template.IPAddresses = []string{
+			"localhost",
+		}, []net.IP{
+			net.IPv4(127, 0, 0, 1),
+		}
 	} else {
-		uri, err := url.Parse(id)
+		uri, err := url.Parse(holder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +137,7 @@ func (i *issuer) issue(
 	return parsed(t, template, i.certificate, public, i.key)
 }
 
-func (i *issuer) bundle(t testing.TB, sequence uint64) []byte {
+func (i *issuer) bundle(t *testing.T, sequence uint64) []byte {
 	t.Helper()
 
 	domain, err := spiffe.ParseTrustDomain(domainName)
@@ -152,7 +166,7 @@ type seen struct {
 
 // stand is the server.
 type stand struct {
-	t       testing.TB
+	t       *testing.T
 	ca      *issuer
 	tokens  *spiffetest.Authority
 	domain  spiffe.TrustDomain
@@ -175,6 +189,13 @@ type stand struct {
 	sequence uint64
 	secrets  []string // What the server has received that no text may have.
 	conns    []net.Conn
+}
+
+// must panics at an error of writing an answer, which ends that request.
+func must(err error) {
+	if err != nil {
+		panic(http.ErrAbortHandler)
+	}
 }
 
 // fault answers in the server's place.
@@ -200,10 +221,10 @@ func refuse(writer http.ResponseWriter, request *http.Request, status int, code 
 
 	writer.Header().Set("Content-Type", "application/problem+json")
 	writer.WriteHeader(status)
-	_ = json.NewEncoder(writer).Encode(problem)
+	must(json.MarshalWrite(writer, problem))
 }
 
-func newStand(t testing.TB) *stand {
+func newStand(t *testing.T) *stand {
 	t.Helper()
 
 	domain, err := spiffe.ParseTrustDomain(domainName)
@@ -212,12 +233,24 @@ func newStand(t testing.TB) *stand {
 	}
 
 	return &stand{
-		t: t, ca: newIssuer(t), tokens: spiffetest.NewAuthority(t, domainName), domain: domain,
-		address: "https://127.0.0.1:1", ahead: atomic.Int64{}, rejects: atomic.Bool{},
-		mu: sync.Mutex{},
-		workers: map[string]string{}, keys: map[string]crypto.PublicKey{}, names: map[string]string{},
-		used: map[string]string{}, removed: map[string]bool{}, requests: nil,
-		faults: map[string][]fault{}, sequence: 1, secrets: nil, conns: nil,
+		t:        t,
+		ca:       newIssuer(t),
+		tokens:   spiffetest.NewAuthority(t, domainName),
+		domain:   domain,
+		address:  "https://127.0.0.1:1",
+		ahead:    atomic.Int64{},
+		rejects:  atomic.Bool{},
+		mu:       sync.Mutex{},
+		workers:  map[string]string{},
+		keys:     map[string]crypto.PublicKey{},
+		names:    map[string]string{},
+		used:     map[string]string{},
+		removed:  map[string]bool{},
+		requests: nil,
+		faults:   map[string][]fault{},
+		sequence: 1,
+		secrets:  nil,
+		conns:    nil,
 	}
 }
 
@@ -229,6 +262,7 @@ func (s *stand) sleep(by time.Duration) { s.ahead.Add(int64(by)) }
 
 type kept struct {
 	net.Listener
+
 	s *stand
 }
 
@@ -253,12 +287,12 @@ func (s *stand) cut() {
 	}
 }
 
-func listen(t testing.TB) net.Listener {
+func listen(t *testing.T) net.Listener {
 	t.Helper()
 
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	return listener
@@ -296,32 +330,32 @@ func (s *stand) trust() spiffe.Bundle {
 func start(t *testing.T) *stand {
 	t.Helper()
 
-	s := newStand(t)
+	made := newStand(t)
 	listener := listen(t)
-	s.address = "https://" + listener.Addr().String()
+	made.address = "https://" + listener.Addr().String()
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
 
 	server := new(http.Server)
-	server.Handler, server.Protocols = http.HandlerFunc(s.serve), protocols
-	server.TLSConfig = spiffe.WorkerAPIConfig(s.trust, s.serverLeaf)
+	server.Handler, server.Protocols = http.HandlerFunc(made.serve), protocols
+	server.TLSConfig = spiffe.WorkerAPIConfig(made.trust, made.serverLeaf)
 	check := server.TLSConfig.VerifyConnection
 	server.TLSConfig.VerifyConnection = func(state tls.ConnectionState) error {
-		if s.rejects.Load() && len(state.PeerCertificates) > 0 {
+		if made.rejects.Load() && len(state.PeerCertificates) > 0 {
 			return io.ErrUnexpectedEOF
 		}
 
 		return check(state)
 	}
-	server.ErrorLog = log.New(io.Discard, "", 0)
+	server.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
 	server.ReadHeaderTimeout = time.Minute
 
-	go func() { _ = server.ServeTLS(kept{listener, s}, "", "") }()
+	go func() { _ = server.ServeTLS(kept{listener, made}, "", "") }()
 
 	t.Cleanup(func() { _ = server.Close() })
 
-	return s
+	return made
 }
 
 // invitation returns a string that joins a worker with a new token of this name.
@@ -333,7 +367,7 @@ func (s *stand) invitation(name string) workloads.CredentialToken {
 }
 
 func invitationTo(
-	t testing.TB, address string, bundle []byte, token spiffe.Secret,
+	t *testing.T, address string, bundle []byte, token spiffe.Secret,
 ) workloads.CredentialToken {
 	t.Helper()
 
@@ -353,15 +387,15 @@ func (s *stand) count(path string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	n := 0
+	total := 0
 
 	for _, request := range s.requests {
 		if request.path == path {
-			n++
+			total++
 		}
 	}
 
-	return n
+	return total
 }
 
 func (s *stand) all() []seen {
@@ -397,8 +431,8 @@ func (s *stand) remove() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, id := range s.workers {
-		s.removed[id] = true
+	for _, holder := range s.workers {
+		s.removed[holder] = true
 	}
 }
 
@@ -407,12 +441,7 @@ func (s *stand) registered() map[string]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	all := make(map[string]string, len(s.workers))
-	for key, id := range s.workers {
-		all[key] = id
-	}
-
-	return all
+	return maps.Clone(s.workers)
 }
 
 func (s *stand) serve(writer http.ResponseWriter, request *http.Request) {
@@ -452,7 +481,7 @@ func (s *stand) answer(writer http.ResponseWriter, request *http.Request, status
 
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
-	_ = json.NewEncoder(writer).Encode(body)
+	must(json.MarshalWrite(writer, body))
 }
 
 func publicKeyOf(text string) (crypto.PublicKey, error) {
@@ -470,7 +499,7 @@ func publicKeyOf(text string) (crypto.PublicKey, error) {
 }
 
 // certify signs a certificate for the worker and the request, in PEM.
-func (s *stand) certify(id, request string) (string, error) {
+func (s *stand) certify(holder, request string) (string, error) {
 	block, _ := pem.Decode([]byte(request))
 	if block == nil {
 		return "", fmt.Errorf("no block: %w", io.ErrUnexpectedEOF)
@@ -485,7 +514,7 @@ func (s *stand) certify(id, request string) (string, error) {
 		return "", fmt.Errorf("a wrong request: %w", err)
 	}
 
-	worker, err := spiffe.WorkerID(s.domain, id)
+	worker, err := spiffe.WorkerID(s.domain, holder)
 	if err != nil {
 		return "", err
 	}
@@ -502,10 +531,11 @@ func (s *stand) certify(id, request string) (string, error) {
 func (s *stand) join(writer http.ResponseWriter, request *http.Request) {
 	var body worker.JoinRequest
 
-	err := json.NewDecoder(request.Body).Decode(&body)
+	err := json.UnmarshalRead(request.Body, &body)
 
 	token, tokenErr := spiffe.CheckJoinToken(
-		spiffe.NewSecret(request.Header.Get("Authorization")), s.domain, s.tokens.TokenKeys())
+		spiffe.NewSecret(request.Header.Get("Authorization")), s.domain, s.tokens.TokenKeys(),
+	)
 
 	lasting, keyErr := publicKeyOf(body.LastingKey)
 
@@ -523,7 +553,7 @@ func (s *stand) join(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	id, code := s.take(token.Subject.Part(), body, lasting)
+	holder, code := s.take(token.Subject.Part(), body, lasting)
 	if code != "" {
 		status := http.StatusUnauthorized
 		if code == "NameInUse" {
@@ -535,7 +565,7 @@ func (s *stand) join(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	certificate, err := s.certify(id, body.CertificateRequest)
+	certificate, err := s.certify(holder, body.CertificateRequest)
 	if err != nil {
 		refuse(writer, request, http.StatusBadRequest, "InvalidRequest")
 
@@ -545,7 +575,7 @@ func (s *stand) join(writer http.ResponseWriter, request *http.Request) {
 	var answer worker.JoinAnswer
 
 	answer.Certificate, answer.TrustBundle = certificate, s.ca.bundle(s.t, s.sequence)
-	answer.Worker.Id, answer.Worker.Name = id, body.Name
+	answer.Worker.Id, answer.Worker.Name = holder, body.Name
 
 	s.answer(writer, request, http.StatusCreated, answer)
 }
@@ -563,24 +593,24 @@ func (s *stand) take(token string, body worker.JoinRequest, lasting crypto.Publi
 		return "", "WorkerTokenUsed"
 	}
 
-	id, known := s.workers[body.LastingKey]
-	if other, taken := s.names[body.Name]; taken && other != id {
+	holder, known := s.workers[body.LastingKey]
+	if other, taken := s.names[body.Name]; taken && other != holder {
 		return "", "NameInUse"
 	}
 
-	if !known || s.removed[id] {
-		id = fmt.Sprintf("worker%d", len(s.keys)+1)
-		s.workers[body.LastingKey], s.keys[id] = id, lasting
+	if !known || s.removed[holder] {
+		holder = fmt.Sprintf("worker%d", len(s.keys)+1)
+		s.workers[body.LastingKey], s.keys[holder] = holder, lasting
 	}
 
-	s.names[body.Name], s.used[token] = id, body.LastingKey
+	s.names[body.Name], s.used[token] = holder, body.LastingKey
 
-	return id, ""
+	return holder, ""
 }
 
 // workerOfCertificate is the server's check at each request.
 func (s *stand) workerOfCertificate(request *http.Request) (string, int, string) {
-	id, err := spiffe.WorkerAtRequest(request.TLS, s.domain, s.now())
+	holder, err := spiffe.WorkerAtRequest(request.TLS, s.domain, s.now())
 	if err != nil {
 		return "", http.StatusUnauthorized, "InvalidCertificate"
 	}
@@ -588,22 +618,23 @@ func (s *stand) workerOfCertificate(request *http.Request) (string, int, string)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.removed[id.Part()] {
+	if s.removed[holder.Part()] {
 		return "", http.StatusForbidden, "WorkerRemoved"
 	}
 
-	return id.Part(), 0, ""
+	return holder.Part(), 0, ""
 }
 
 func (s *stand) workerOfStatement(request *http.Request, csr string) (string, int, string) {
-	id, err := spiffe.CheckRenewalStatement(
+	holder, err := spiffe.CheckRenewalStatement(
 		spiffe.NewSecret(request.Header.Get("Authorization")), s.domain,
-		func(id spiffe.ID) (crypto.PublicKey, error) {
+		func(holder spiffe.ID) (crypto.PublicKey, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 
-			return s.keys[id.Part()], nil
-		}, spiffe.NewSecret(csr), s.now())
+			return s.keys[holder.Part()], nil
+		}, spiffe.NewSecret(csr), s.now(),
+	)
 	if err != nil {
 		return "", http.StatusUnauthorized, "InvalidStatement"
 	}
@@ -611,17 +642,17 @@ func (s *stand) workerOfStatement(request *http.Request, csr string) (string, in
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.removed[id.Part()] {
+	if s.removed[holder.Part()] {
 		return "", http.StatusForbidden, "WorkerRemoved"
 	}
 
-	return id.Part(), 0, ""
+	return holder.Part(), 0, ""
 }
 
 func (s *stand) renew(writer http.ResponseWriter, request *http.Request) {
 	var body worker.RenewalRequest
 
-	err := json.NewDecoder(request.Body).Decode(&body)
+	err := json.UnmarshalRead(request.Body, &body)
 	if err != nil {
 		refuse(writer, request, http.StatusBadRequest, "InvalidRequest")
 
@@ -629,17 +660,17 @@ func (s *stand) renew(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	var (
-		id, code string
-		status   int
+		holder, code string
+		status       int
 	)
 
 	switch {
 	case len(request.TLS.PeerCertificates) == 0:
-		id, status, code = s.workerOfStatement(request, body.CertificateRequest)
+		holder, status, code = s.workerOfStatement(request, body.CertificateRequest)
 	case request.Header.Get("Authorization") != "":
 		status, code = http.StatusUnauthorized, "TooManyProofs"
 	default:
-		id, status, code = s.workerOfCertificate(request)
+		holder, status, code = s.workerOfCertificate(request)
 	}
 
 	if code != "" {
@@ -648,7 +679,7 @@ func (s *stand) renew(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	certificate, err := s.certify(id, body.CertificateRequest)
+	certificate, err := s.certify(holder, body.CertificateRequest)
 	if err != nil {
 		refuse(writer, request, http.StatusBadRequest, "InvalidRequest")
 
@@ -667,7 +698,7 @@ func (s *stand) renew(writer http.ResponseWriter, request *http.Request) {
 
 // proven answers every route that needs a worker's certificate.
 func (s *stand) proven(writer http.ResponseWriter, request *http.Request) {
-	id, status, code := s.workerOfCertificate(request)
+	holder, status, code := s.workerOfCertificate(request)
 	if code != "" {
 		refuse(writer, request, status, code)
 
@@ -676,7 +707,7 @@ func (s *stand) proven(writer http.ResponseWriter, request *http.Request) {
 
 	var who worker.Worker
 
-	who.Id = id
+	who.Id = holder
 
 	s.answer(writer, request, http.StatusOK, who)
 }
