@@ -35,7 +35,8 @@ func Identity(_ context.Context, pid int) (string, error) {
 }
 
 // Paused reports whether a signal or a debugger has stopped the process. On Windows,
-// none counts as stopped.
+// that's when every thread of it is suspended, apart from one that waits to tell a
+// debugger of the stop.
 func Paused(ctx context.Context, pid int) bool { return paused(ctx, pid) }
 
 // Terminate asks a process to end. On macOS and Linux, it sends SIGTERM, which the
@@ -59,10 +60,13 @@ func Interrupt(_ context.Context, target *os.Process) error { return interrupt(t
 // without a console gets one.
 func Interruptible(command *exec.Cmd) { interruptible(command) }
 
-// KillGroup sends SIGKILL to the process group that pid leads on macOS and Linux. It
-// treats a group that's already gone as success, rejects an ID that can't lead one
-// with [os.ErrInvalid], and returns [errors.ErrUnsupported] on Windows. It works after
-// its context has ended.
+// KillGroup ends the command that pid names, and all that it started. It treats a
+// command that's already gone as success, rejects an ID that can't lead a group with
+// [os.ErrInvalid], and works after its context has ended.
+//
+// On macOS and Linux, it sends SIGKILL to the process group that pid leads. On Windows,
+// it ends the job that [Start] made for the command. For a process without a job here, it
+// ends only that process.
 func KillGroup(_ context.Context, pid int) error {
 	// Zero and minus one address special signal targets.
 	if pid <= 1 || int64(pid) > math.MaxInt32 {
@@ -72,14 +76,24 @@ func KillGroup(_ context.Context, pid int) error {
 	return killGroup(pid)
 }
 
-// Group makes a cancelled command take its children along. Call it before the start of
-// a command that has a context. It does nothing on Windows.
+// Group makes a cancelled command take along all that it started. Call it before the
+// start of a command that has a context, and start the command with [Start].
+//
+// On Windows, what the command started also ends when this process ends. A prepared
+// command starts suspended, so one that [Start] didn't start never runs. It stays in
+// this process's jobs, even with [Detach].
 func Group(command *exec.Cmd) { group(command) }
+
+// Start starts command. Use it for each command that [Group] prepared. On Windows, it
+// puts such a command in a job before the command can run, and fails if it can't. The job
+// stays open until [KillGroup] or until this process ends.
+func Start(command *exec.Cmd) error { return start(command) }
 
 // Detach makes command outlive this process and its terminal or console. Call it
 // before the start.
 //
-// On Windows, it also takes the child out of this process's job object, which may end
+// On Windows, unless [Group] prepared the command too, it takes the child out of this
+// process's job object, which may end
 // its processes when it closes. A job that forbids that makes the start fail with an
 // error that wraps [os.ErrPermission], so no child runs that the caller wrongly takes
 // for detached. The command can't start again: to run the child attached, build another

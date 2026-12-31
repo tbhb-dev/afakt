@@ -7,13 +7,46 @@ package process_test
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
+
+// The group's leader has ended, and nobody has collected it yet. In the second case, a child of it
+// still runs.
+func TestKillGroupEnded(t *testing.T) {
+	t.Parallel()
+
+	for _, script := range []string{"echo 0", "sleep 60 >&- & echo $!"} {
+		leader := exec.CommandContext(t.Context(), "/bin/sh")
+		leader.Stdin = strings.NewReader(script)
+		process.Group(leader)
+
+		output, err := leader.StdoutPipe()
+		check(t, err)
+		check(t, leader.Start())
+
+		answer, err := io.ReadAll(output)
+		check(t, err)
+
+		child, err := strconv.Atoi(strings.TrimSpace(string(answer)))
+		check(t, err)
+		waitGone(t, leader.Process.Pid)
+		check(t, process.KillGroup(t.Context(), leader.Process.Pid))
+
+		if child != 0 {
+			waitGone(t, child)
+		}
+
+		_ = leader.Wait()
+	}
+}
 
 func TestPaused(t *testing.T) {
 	t.Parallel()

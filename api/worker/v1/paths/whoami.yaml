@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getWhoami
+  summary: Show the worker of the certificate.
+  description: >-
+    The proof is the worker's certificate. The server ignores an Authorization header.
+  responses:
+    '200':
+      description: The worker.
+      content:
+        application/json:
+          schema: {$ref: ../../../workers/v1/schemas/Worker.yaml}
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection has no certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.
