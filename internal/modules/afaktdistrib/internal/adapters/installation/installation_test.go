@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -24,6 +25,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	"go.tbhb.dev/afakt/internal/platform/program"
 )
+
+// Tells the errortype analyzer how LinkError is used.
+var _ error = (*os.LinkError)(nil)
 
 const (
 	folderMode = 0o700
@@ -59,23 +63,16 @@ func install(t *testing.T, versions ...string) installation.Installation {
 
 	for _, version := range versions {
 		folder := inst.Folder(version)
-		write(t, filepath.Join(folder, "afakt"), version)
+		write(t, filepath.Join(folder, exe(mainProgram)), version)
 		check(t, atomicfile.Create(filepath.Join(folder, program.InUse)))
 	}
 
 	return inst
 }
 
-// use skips the test on a system whose driver makes no links yet.
 func use(t *testing.T, inst installation.Installation, link release.Program, version string) {
 	t.Helper()
-
-	err := inst.Use(t.Context(), link, version)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip(err)
-	}
-
-	check(t, err)
+	check(t, inst.Use(t.Context(), link, version))
 }
 
 func write(t *testing.T, path, content string) {
@@ -133,7 +130,7 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 		// The only error is about the version without its lock file.
 		err := inst.Clean(t.Context(), next)
 		if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), "\n") ||
-			!strings.Contains(err.Error(), inst.Folder(damaged)) ||
+			!strings.Contains(err.Error(), strconv.Quote(inst.Folder(damaged))) ||
 			!strings.Contains(err.Error(), "afaktup install") {
 			t.Errorf("a version without its lock file: %v", err)
 		}
@@ -151,6 +148,47 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 	write(t, filepath.Join(staging, program.Removed+running, "afakt"), "old")
 	check(t, held.Unlock())
 	clean(updater, current, next, damaged)
+}
+
+// Linux and macOS move nothing out of a folder that's closed to writes. Windows
+// renames no folder with an open file below it, as when a program takes its lock
+// while afaktup tries again. Either way, the version stays for the next cleanup.
+func TestCleanReportsWhatItCannotMove(t *testing.T) {
+	t.Parallel()
+
+	inst := install(t, "v1")
+	folder := inst.Folder("v1")
+
+	root, err := os.OpenRoot(folder)
+	check(t, err)
+
+	defer func() { _ = root.Close() }()
+
+	open, err := root.Open(exe(mainProgram))
+	check(t, err)
+
+	defer func() { _ = open.Close() }()
+
+	// Search rights stay, so the lock can still be found.
+	closed := os.FileMode(0o500)
+	check(t, os.Chmod(filepath.Dir(folder), closed))
+	t.Cleanup(func() { check(t, files.MakePrivate(filepath.Dir(folder))) })
+
+	err = inst.Clean(t.Context(), "")
+	if err == nil && !has(t, inst, "v1") {
+		t.Skip("the test user can move a folder without permission")
+	}
+
+	// Linux and macOS refuse for want of rights. Windows has its own error for a
+	// file that somebody else has open, so this only asks for the failed move.
+	if _, moving := errors.AsType[*os.LinkError](err); !moving || !has(t, inst, "v1") {
+		t.Errorf("a version that can't move: %v", err)
+	}
+
+	lock, err := files.TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
+	if err != nil || lock.Unlock() != nil {
+		t.Errorf("the cleanup kept its lock: %v", err)
+	}
 }
 
 func TestCleanWithoutLinks(t *testing.T) {
@@ -256,7 +294,8 @@ func TestLinkCommands(t *testing.T) {
 		check(t, errors.Join(err, updaterErr))
 
 		got, want := list(t, inst.Commands), []string{
-			"L afakt " + filepath.Join(inst.Root, "current", "afakt") + " " + version,
+			"L " + exe(mainProgram) + " " +
+				filepath.Join(inst.Root, "current", exe(mainProgram)) + " " + version,
 			"- afakt.next  theirs",
 		}
 		if !slices.Equal(got, want) || inst.Foreign(t.Context()) != nil ||
@@ -268,8 +307,8 @@ func TestLinkCommands(t *testing.T) {
 	use(t, inst, release.Updater, "v2")
 	check(t, inst.Link(t.Context(), release.Updater))
 
-	target, err := os.Readlink(filepath.Join(inst.Commands, updater))
-	if err != nil || target != filepath.Join(inst.Root, string(release.Updater), updater) {
+	target, err := os.Readlink(filepath.Join(inst.Commands, exe(updater)))
+	if err != nil || target != filepath.Join(inst.Root, string(release.Updater), exe(updater)) {
 		t.Errorf("afaktup leads to %q: %v", target, err)
 	}
 }
@@ -286,7 +325,7 @@ func TestLinkCommandsKeepsForeignEntries(t *testing.T) {
 			inst := install(t, "v1")
 			use(t, inst, release.Current, "v1")
 
-			path := filepath.Join(inst.Commands, command)
+			path := filepath.Join(inst.Commands, exe(command))
 			write(t, path+".next", "theirs")
 			check(t, put(path))
 
@@ -300,6 +339,104 @@ func TestLinkCommandsKeepsForeignEntries(t *testing.T) {
 				t.Errorf("%s: %q became %q, foreign %v: %v", name, before, after, foreign, err)
 			}
 		}
+	}
+}
+
+var errExplained = errors.New("explained")
+
+// explaining marks the errors that the driver gets to explain.
+type explaining struct{ programs.Driver }
+
+func (explaining) Explain(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("%w: %w", errExplained, err)
+}
+
+// inPlace returns an installation with version v1, whose commands are in the link
+// to the current version, as on Windows.
+func inPlace(t *testing.T) installation.Installation {
+	t.Helper()
+
+	root := filepath.Join(t.TempDir(), "root")
+	inst := installation.New(programs.Folders{
+		Root: root, Commands: filepath.Join(root, string(release.Current)),
+	}, explaining{programs.New()})
+
+	return inst
+}
+
+// There's no command to link there, so Link starts afakt as a person does.
+func TestCommandsInPlace(t *testing.T) {
+	t.Parallel()
+
+	inst, player := inPlace(t), newPlayer(t)
+	player.put(t, inst.Folder("v1"), mainProgram, says("v1"))
+	player.put(t, inst.Folder("v2"), mainProgram, ends(3, "no memory"))
+
+	if found := inst.Foreign(t.Context()); found != nil {
+		t.Errorf("before the first version: %v", found)
+	}
+
+	use(t, inst, release.Current, "v1")
+	before := list(t, inst.Folder("v1"))
+	check(t, inst.Link(t.Context(), release.Current))
+	check(t, inst.Link(t.Context(), release.Updater))
+
+	after, foreign := list(t, inst.Commands), inst.Foreign(t.Context())
+	if !slices.Equal(before, after) || foreign != nil {
+		t.Errorf("the commands went from %q to %q", before, after)
+	}
+
+	use(t, inst, release.Current, "v2")
+
+	// The updater's command is no start of afakt.
+	check(t, inst.Link(t.Context(), release.Updater))
+
+	err := inst.Link(t.Context(), release.Current)
+	if err == nil || !errors.Is(err, errExplained) ||
+		!strings.Contains(err.Error(), "start afakt through its link") ||
+		!strings.Contains(err.Error(), filepath.Join(inst.Commands, exe(mainProgram))) {
+		t.Errorf("a start that fails: %v", err)
+	}
+}
+
+func TestCommandsInPlaceKeepsForeignEntries(t *testing.T) {
+	t.Parallel()
+
+	for name, put := range map[string]func(path string) error{
+		"their file": func(path string) error {
+			return os.WriteFile(path, []byte("theirs"), fileMode)
+		},
+		"their folder": func(path string) error { return os.Mkdir(path, folderMode) },
+	} {
+		inst := inPlace(t)
+		check(t, errors.Join(os.MkdirAll(inst.Root, folderMode), put(inst.Commands)))
+
+		err := inst.Link(t.Context(), release.Current)
+		if !errors.Is(err, installation.ErrForeign) ||
+			!slices.Equal(inst.Foreign(t.Context()), []string{inst.Commands}) {
+			t.Errorf("%s: %v, foreign %v", name, err, inst.Foreign(t.Context()))
+		}
+	}
+}
+
+// The system can refuse to follow the link, too, when afaktup looks where it leads.
+func TestLinkedHereExplains(t *testing.T) {
+	t.Parallel()
+
+	inst := inPlace(t)
+	folder := inst.Folder("v1")
+	check(t, os.MkdirAll(filepath.Dir(folder), folderMode))
+	// The version is a link to itself, which no system follows.
+	check(t, programs.New().Point(folder, folder))
+	use(t, inst, release.Current, "v1")
+
+	_, err := inst.LinkedHere(t.Context(), release.Current)
+	if !errors.Is(err, errExplained) {
+		t.Errorf("a link that can't be followed: %v", err)
 	}
 }
 

@@ -50,6 +50,8 @@ type Deps struct {
 
 // Handler answers the operations of the group workers.
 type Handler struct {
+	StrictServerInterface // The operations on worker tokens, which are TokenHandler's.
+
 	deps     Deps
 	problems problemdetails.Errors
 	server   ServerInterface
@@ -61,7 +63,10 @@ func New(deps Deps) (*Handler, error) {
 		return nil, errDeps
 	}
 
-	handler := &Handler{deps: deps, problems: problemdetails.Errors{Log: deps.Log}, server: nil}
+	handler := &Handler{
+		StrictServerInterface: nil, deps: deps,
+		problems: problemdetails.Errors{Log: deps.Log}, server: nil,
+	}
 	handler.server = NewStrictHandlerWithOptions(handler, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  handler.problems.Request,
 		ResponseErrorHandlerFunc: handler.fail,
@@ -98,7 +103,18 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	HandlerWithOptions(h.server, StdHTTPServerOptions{
 		BaseURL:          "",
 		Middlewares:      nil,
-		BaseRouter:       apiroute.Mux{ServeMux: mux, Problems: h.problems, Routes: routes},
+		BaseRouter:       listed{apiroute.Mux{ServeMux: mux, Problems: h.problems, Routes: routes}},
 		ErrorHandlerFunc: h.problems.Request,
 	})
+}
+
+// listed takes only the routes that it lists. The generated code adds every route of the
+// group, and those for worker tokens are TokenHandler's.
+type listed struct{ apiroute.Mux }
+
+// HandleFunc adds the route with the pattern, if the list has it.
+func (l listed) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {
+	if _, found := l.Routes[pattern]; found {
+		l.Mux.HandleFunc(pattern, next)
+	}
 }
