@@ -104,10 +104,10 @@ func newSigning(t *testing.T) signing {
 }
 
 // connect puts a new connection into the port, and returns the other end.
-func (s signing) connect(ctx context.Context) net.Conn {
+func (s signing) connect() net.Conn {
 	s.t.Helper()
 
-	host, far := socketPair(ctx, s.t)
+	host, far := socketPair(s.t.Context(), s.t)
 	if host == nil || far == nil {
 		panic("no connection") // nilaway doesn't know that socketPair never returns nil.
 	}
@@ -119,8 +119,7 @@ func (s signing) connect(ctx context.Context) net.Conn {
 	return far
 }
 
-// guest connects as the boot's guest, which serves routes, or its whole API without them. It dials again while the port
-// is open, as the real one does.
+// guest connects as the boot's guest, which serves routes, or its whole API without them.
 func (s signing) guest(routes *http.ServeMux) {
 	s.t.Helper()
 
@@ -134,21 +133,14 @@ func (s signing) guest(routes *http.ServeMux) {
 		handler.RegisterHTTP(routes)
 	}
 
+	far := s.connect()
 	ctx, cancel := context.WithCancel(context.Background())
-	far := s.connect(ctx)
 	served := make(chan struct{})
 
 	go func() {
 		defer close(served)
 
-		for {
-			_ = handler.Serve(ctx, far, s.peer, routes)
-			if s.port.isClosed() || ctx.Err() != nil {
-				return
-			}
-
-			far = s.connect(ctx)
-		}
+		_ = handler.Serve(ctx, far, s.peer, routes)
 	}()
 
 	s.t.Cleanup(func() {
@@ -185,15 +177,15 @@ func closedSoon(far net.Conn) bool {
 	}
 }
 
-// Liveness: a stray connection, and one that says nothing, don't cost the boot. Safety: the first handshake that
-// completes ends the port.
+// Liveness: a stray connection, and one that says nothing, don't cost the boot. Safety: the first try that works is
+// the only session, and it ends the port and the other tries.
 func TestAStrayConnectionDoesNotCostTheBoot(t *testing.T) {
 	t.Parallel()
 
 	around := newSigning(t)
-	_ = around.connect(t.Context()).Close()
+	_ = around.connect().Close()
 
-	silent := around.connect(t.Context())
+	silent := around.connect()
 
 	around.guest(nil)
 
@@ -207,7 +199,24 @@ func TestAStrayConnectionDoesNotCostTheBoot(t *testing.T) {
 	defer func() { _ = session.Close() }()
 
 	if !around.port.isClosed() || !closedSoon(silent) {
-		t.Error("the port or a stray connection stayed open after the sign-in")
+		t.Error("the port or another try stayed open after the sign-in")
+	}
+}
+
+// Safety: a guest that finishes the handshake and breaks the protocol gets no other try.
+func TestAViolationEndsTheSignIn(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	routes := http.NewServeMux()
+	routes.HandleFunc("POST /v1/hello", func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(strings.Repeat("x", 8<<20)))
+	})
+	around.guest(routes)
+
+	session, err := around.signIn(t.Context())
+	if session != nil || !errors.Is(err, guestclient.ErrViolation) || !around.port.isClosed() {
+		t.Fatalf("got %v, and a closed port: %t", err, around.port.isClosed())
 	}
 }
 
@@ -272,8 +281,8 @@ func TestASecondConnectionGetsNothing(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	first := around.connect(ctx)
-	second := &countedConn{Conn: around.connect(ctx), read: atomic.Int64{}}
+	first := around.connect()
+	second := &countedConn{Conn: around.connect(), read: atomic.Int64{}}
 
 	signedIn := make(chan error, 1)
 
@@ -314,20 +323,81 @@ func TestASecondConnectionGetsNothing(t *testing.T) {
 	}
 }
 
-// Safety: a guest that completes the handshake and then breaks the protocol gets no other try.
-func TestAViolationEndsTheSignIn(t *testing.T) {
+// Liveness: a handshake that fails after the host has answered it gives up its turn.
+func TestAFailedHandshakeGivesUpItsTurn(t *testing.T) {
 	t.Parallel()
 
 	around := newSigning(t)
-	routes := http.NewServeMux()
-	routes.HandleFunc("POST /v1/hello", func(writer http.ResponseWriter, _ *http.Request) {
-		_, _ = writer.Write([]byte(strings.Repeat("x", 8<<20)))
-	})
-	around.guest(routes)
 
-	session, err := around.signIn(t.Context())
-	if session != nil || !errors.Is(err, guestclient.ErrViolation) || !around.port.isClosed() {
-		t.Fatalf("got %v, and a closed port: %t", err, around.port.isClosed())
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	stray := around.connect()
+	signedIn := make(chan error, 1)
+
+	go func() {
+		session, err := around.signIn(ctx)
+		if session != nil {
+			_ = session.Close()
+		}
+
+		signedIn <- err
+	}()
+
+	// It takes the host's answer, and refuses the certificate.
+	config := around.peer.ClientConfig()
+	config.VerifyConnection = func(tls.ConnectionState) error { return errNoGuest }
+
+	refused := tls.Client(stray, config).HandshakeContext(ctx)
+	if !errors.Is(refused, errNoGuest) {
+		t.Fatalf("the stray handshake: %v", refused)
+	}
+
+	around.guest(nil)
+
+	err := <-signedIn
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// Safety: at most maxSignIns connections try at once.
+func TestFewTriesRunAtOnce(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	silent := make([]net.Conn, 0, maxSignIns+1)
+
+	for range maxSignIns + 1 {
+		silent = append(silent, around.connect())
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := around.signIn(ctx)
+		done <- err
+	}()
+
+	// A try that ran over the limit would take the last connection at once.
+	time.Sleep(200 * time.Millisecond)
+
+	if got := around.port.taken.Load(); got != maxSignIns {
+		t.Errorf("%d tries run at once, want %d", got, maxSignIns)
+	}
+
+	cancel()
+
+	err := <-done
+	if err == nil {
+		t.Error("signed in without a guest")
+	}
+
+	for _, far := range silent[:maxSignIns] {
+		if !closedSoon(far) {
+			t.Error("a try outlived the sign-in")
+		}
 	}
 }
 

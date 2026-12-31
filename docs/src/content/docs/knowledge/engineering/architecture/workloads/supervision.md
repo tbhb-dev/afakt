@@ -285,7 +285,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | The guest agent started three times in 10 minutes | The instance is `Lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and the host takes one connection for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and a guest signs in once for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.

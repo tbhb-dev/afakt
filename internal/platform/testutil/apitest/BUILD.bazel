@@ -15,6 +15,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//sdk/go",
     ],
 )

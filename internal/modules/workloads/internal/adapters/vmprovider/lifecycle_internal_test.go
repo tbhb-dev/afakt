@@ -326,7 +326,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	provider := managedProvider(t)
-	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), shortDir(t)
+	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), t.TempDir()
 	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
 	provider.Assets = t.TempDir()
 

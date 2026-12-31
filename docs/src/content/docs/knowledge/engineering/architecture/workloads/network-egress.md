@@ -320,7 +320,7 @@ Requests for the server share the supervisor-server connection, which the superv
 | The site doesn't answer | A reset, after the supervisor's attempt has timed out | Nothing more |
 | The host's resolver is down | Names that worked before still resolve for up to 5 minutes. Others get `SERVFAIL` | Tries again with the next query |
 | The guest-proxy connection breaks | All open connections reset. New ones fail until the guest agent is back | Waits up to 30 seconds. See [Supervision](supervision.md) |
-| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, the workload then ends, because the host takes one connection for each boot |
+| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, the workload then ends, because a guest signs in once for each boot |
 | The supervisor-server connection breaks | Internal names fail. Other connections go on | Connects again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
 | Someone blocks the workload's egress | New connections fail with a reset, and open ones reset | See [Containment](containment.md#egress-block) |
 | The proxy or the supervisor crashes | The workload ends | See [Supervision](supervision.md) |

@@ -275,7 +275,7 @@ func (s *Session) abandon(ctx context.Context, gaveUp bool, known route, request
 }
 
 // accept does the TLS handshake as the server. The guest checks the host's certificate and shows none, so the host
-// knows the guest only by the connection, which it takes once for each boot.
+// knows the guest only by the connection, and each boot signs in once.
 func (i Identity) accept(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
 	var config tls.Config
 
