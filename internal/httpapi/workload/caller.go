@@ -104,7 +104,7 @@ type API struct {
 }
 
 func (a *API) complete() bool {
-	return a.Proofs != nil && a.Instances != nil && a.Requests != nil &&
+	return a.Proofs != nil && a.Instances != nil && a.Requests != nil && a.Models != nil &&
 		a.Authority != nil && a.VouchClock != nil
 }
 
