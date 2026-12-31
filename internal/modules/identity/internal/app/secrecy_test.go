@@ -108,20 +108,31 @@ func written(t *testing.T, value any) string {
 	return out.String()
 }
 
-// failureErrors breaks the authority in each way and returns what it says. The keys of
-// these servers are in made too.
-func failureErrors(t *testing.T, made recorder) []error {
+// failureErrors breaks the authority in each way and returns what it says, and each key
+// that a test put into a store in place of the authority's. The keys that these servers
+// make are in made too.
+func failureErrors(t *testing.T, made recorder) ([]error, []secrets.Bytes) {
 	t.Helper()
 
 	ctx := t.Context()
 
-	var errs []error
+	var (
+		errs   []error
+		placed []secrets.Bytes
+	)
 
 	for _, failure := range failures() {
 		broken := newServer(t)
 		broken.pki = made
 		broken.start(t)
 		failure.destroy(t, broken)
+
+		// A store that the test made fail gives nothing. A value without PEM is no key.
+		value, err := broken.keys.Get(ctx, keyItem)
+		if block, _ := pem.Decode(value); err == nil && block != nil {
+			placed = append(placed, secrets.NewBytes(value))
+		}
+
 		errs = append(errs, broken.issuer().Start(ctx))
 	}
 
@@ -135,7 +146,7 @@ func failureErrors(t *testing.T, made recorder) []error {
 
 	halfway.domain = trustDomain
 
-	return append(errs, halfway.issuer().Start(ctx))
+	return append(errs, halfway.issuer().Start(ctx)), placed
 }
 
 // callErrors are the failures of the calls of a running authority.
@@ -246,13 +257,15 @@ func TestSecretsStayOutOfText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	errs := slices.Concat(failureErrors(t, server.pki),
-		callErrors(t, server, issuer, asked, serving.Leaf))
+	errs, placed := failureErrors(t, server.pki)
+	errs = append(errs, callErrors(t, server, issuer, asked, serving.Leaf)...)
 	text := inText(t, errs,
 		join, &join, token, asked, issuer, *serving, serving, serving.PrivateKey,
 		struct{ Key any }{serving.PrivateKey},
 		*server.pki.made, struct{ Token identity.Token }{token})
-	secretValues := server.secrets(t, join.Value, token.Value, asked)
+	secretValues := server.secrets(t, slices.Concat(
+		placed, []secrets.Bytes{join.Value, token.Value, asked},
+	)...)
 
 	search(t, "the text", text, secretValues)
 

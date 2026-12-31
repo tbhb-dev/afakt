@@ -214,8 +214,8 @@ func TestTokenOfAnotherStart(t *testing.T) {
 
 	again := server.start(t)
 
-	_, _, err = verified(t, again, before)
-	if err == nil {
+	// Not only its key ID is gone: no key of this start fits its signature.
+	if signedByOneOf(t, tokenKeys(t, again), before) {
 		t.Error("a token from before the restart passes")
 	}
 
@@ -247,8 +247,7 @@ func TestTokenOfAnotherStart(t *testing.T) {
 
 	server.advance(time.Second)
 
-	_, _, err = verified(t, again, old)
-	if err == nil {
+	if signedByOneOf(t, tokenKeys(t, again), old) {
 		t.Error("yesterday's key works after its hour")
 	}
 
@@ -262,6 +261,25 @@ func TestTokenOfAnotherStart(t *testing.T) {
 	if keys := tokenKeys(t, again); len(keys) != 1 {
 		t.Errorf("%d keys after three quiet days", len(keys))
 	}
+}
+
+// signedByOneOf tries each key, whatever key ID the token names.
+func signedByOneOf(t *testing.T, keys map[string]crypto.PublicKey, token identity.Token) bool {
+	t.Helper()
+
+	parsed, err := jose.ParseSignedCompact(
+		string(token.Value.Reveal()), []jose.SignatureAlgorithm{jose.ES256},
+	)
+	parsed = must(t, parsed, err)
+
+	for _, key := range keys {
+		_, err = parsed.Verify(key)
+		if err == nil {
+			return true
+		}
+	}
+
+	return false
 }
 
 func tokenKeys(t *testing.T, issuer *app.Issuer) map[string]crypto.PublicKey {
