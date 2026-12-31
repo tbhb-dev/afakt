@@ -41,7 +41,7 @@ go_library(
         "worker_audit.go",
         "worker_change.go",
         "worker_join.go",
-        "worker_joins.go",
+        "worker_joiner.go",
         "worker_relay.go",
         "worker_remove.go",
         "worker_report.go",
