@@ -13,7 +13,7 @@ import (
 )
 
 // A network that breaks without a word gets noticed after serverPingAfter without data, when no answer to a ping comes
-// in serverPingLimit. Together that leaves a second of 10 for the next socket.
+// in serverPingLimit. The limit is under 5 s, so that both together leave a second of 10 for the next socket.
 const (
 	serverPingAfter = 5 * time.Second
 	serverPingLimit = 4 * time.Second

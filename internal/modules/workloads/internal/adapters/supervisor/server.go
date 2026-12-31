@@ -55,8 +55,9 @@ const (
 	// steady is how long a connection has to last for the next one to start with the first wait again. A server that
 	// fails the proxy's check doesn't get that far.
 	steady = 10 * time.Second
-	// dialLimit and orderLimit end a try to connect, and an order that the proxy doesn't answer.
-	dialLimit  = 5 * time.Second
+	// dialLimit and orderLimit end a try to connect, and an order that the proxy doesn't answer. With the wait before
+	// it, a try to connect ends within 7 s of a network that's back.
+	dialLimit  = 2 * time.Second
 	orderLimit = 5 * time.Second
 	noSet      = "no tokens for the workload proxy:"
 )
