@@ -261,3 +261,81 @@ func checkRegistry(t *testing.T, env world) {
 	}))
 	env.left(t, 1, record)
 }
+
+// joined is the record of a worker's join, with all that one has.
+func joined() audit.Record {
+	var record audit.Record
+
+	record.Action = audit.Action{Name: "workers.join", Kind: audit.Change}
+	record.WorkerID, record.WorkerTokenID = newID("worker"), newID("worker_token")
+	record.Name, record.Address = "studio-2", "2001:db8::1"
+	record.KeySHA256 = strings.Repeat("0a", 32)
+
+	return record
+}
+
+// The record of an identity has no secret, and a refusal is written on its own, also
+// of an action whose record needs a transaction.
+func checkIdentities(t *testing.T, env world) {
+	t.Helper()
+
+	join := joined()
+	must(t, inTx(t, env.caller, func(ctx context.Context) error {
+		return env.log.Write(ctx, join)
+	}))
+
+	var issued, refused audit.Record
+
+	issued.Action = audit.Action{Name: "certificates.issue", Kind: audit.HandOver}
+	issued.WorkerID, issued.Serial, issued.Address = join.WorkerID, strings.Repeat("f", 40), "127.0.0.1"
+
+	refused.Action, refused.Address = join.Action, "192.0.2.7"
+	refused.Rule, refused.Count = "certificate-request-hash", 3
+
+	must(t, env.log.Write(t.Context(), issued))
+	must(t, env.log.Write(t.Context(), refused))
+	env.left(t, 0, join, issued, refused)
+
+	// The record of a change itself still needs its transaction.
+	if env.log.Write(t.Context(), joined()) == nil {
+		t.Error("a change without a transaction has a record")
+	}
+}
+
+func checkIdentityValues(t *testing.T, env world) {
+	t.Helper()
+
+	for name, field := range map[string]func(*audit.Record) *string{
+		"worker":  func(r *audit.Record) *string { return &r.WorkerID },
+		"token":   func(r *audit.Record) *string { return &r.WorkerTokenID },
+		"name":    func(r *audit.Record) *string { return &r.Name },
+		"address": func(r *audit.Record) *string { return &r.Address },
+		"key":     func(r *audit.Record) *string { return &r.KeySHA256 },
+		"serial":  func(r *audit.Record) *string { return &r.Serial },
+		"rule":    func(r *audit.Record) *string { return &r.Rule },
+	} {
+		// A name can't hold anything with an uppercase letter, a dot, or an underscore,
+		// as a token, a key, a pasted string and a certificate request have.
+		for _, value := range []string{"eyJh.eyJz.c2ln", "afakt_wt_eyJh", "a\x00eyJh.eyJz"} {
+			record := joined()
+			record.Rule = "form"
+			pointer := field(&record)
+			*pointer = value
+
+			if env.log.Write(t.Context(), record) == nil {
+				t.Errorf("%s took %q", name, value)
+			}
+		}
+	}
+
+	nameless := created(audit.Act)
+	nameless.SecretID, nameless.Version = "", 0
+	wantText(t, env.log.Write(t.Context(), nameless), "audit_events_secret_check")
+
+	counted := joined()
+	counted.Count = 2
+	wantText(t, inTx(t, env.caller, func(ctx context.Context) error {
+		return env.log.Write(ctx, counted)
+	}), "audit_events_refusal_check")
+	env.left(t, 0)
+}

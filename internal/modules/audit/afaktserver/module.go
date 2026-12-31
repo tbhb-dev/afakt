@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package afaktserver is what afakt-server gets from the module of the audit log:
-// the tables of audit records, and a logger for secret audit events.
+// the tables of audit records, and the loggers of the modules' actions.
 package afaktserver
 
 import (
@@ -54,6 +54,17 @@ func New(handle *database.Handle, actions SecretActions) (*Module, error) {
 		secrets:  logger,
 		created:  actions.Created,
 	}, nil
+}
+
+// Logger claims the actions of another module, and returns what logs them. It refuses
+// an action that's claimed already.
+func (m *Module) Logger(actions ...audit.Action) (audit.Logger, error) {
+	logger, err := m.registry.Logger(actions...)
+	if err != nil {
+		return nil, fmt.Errorf("claim audit actions: %w", err)
+	}
+
+	return logger, nil
 }
 
 // Migrations returns the files that make the module's tables.
