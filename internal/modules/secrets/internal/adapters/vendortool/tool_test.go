@@ -302,8 +302,7 @@ func TestOutput(t *testing.T) {
 func checkReport(t *testing.T, home, person string) {
 	t.Helper()
 
-	//nolint:gosec // The stand-in wrote it.
-	data, err := os.ReadFile(filepath.Join(home, reportName))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(home, reportName)))
 	must(t, err)
 
 	var got report

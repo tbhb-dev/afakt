@@ -124,7 +124,8 @@ func TestHomesRemoveOpenFile(t *testing.T) {
 	homes := vendortool.Homes{Root: filepath.Join(t.TempDir(), "homes")}
 	home := makeHome(t, homes, "")
 
-	file, err := os.Create(filepath.Join(home, "auth.json")) //nolint:gosec // In the new home.
+	// Not through an os.Root, which lets others delete the file that it opens.
+	file, err := os.Create(filepath.Clean(filepath.Join(home, "auth.json")))
 	must(t, err)
 
 	closed := make(chan error, 1)
