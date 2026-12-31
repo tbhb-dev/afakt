@@ -118,7 +118,7 @@ func (p Pull) Signed(secrets Secrets, log *slog.Logger, project, cache string) *
 //
 // An image without a good signature leaves the list, if reference is its digest. A refused tag
 // removes nothing, because a failed pull returns no digest. An image also stays if the refusal
-// comes while an older pull of its digest still cleans up. A start is refused in both cases
+// comes while an older pull of its digest still cleans up. An instance is refused in both cases
 // anyway, because each one pulls again.
 func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, error) {
 	token, err := s.secrets.GrantImagePull(ctx, s.project)

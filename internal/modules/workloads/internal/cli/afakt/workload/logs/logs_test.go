@@ -110,7 +110,7 @@ func (f *fakeServer) GetWorkloadWithResponse(
 ) (*workloads.GetWorkloadResponse, error) {
 	found := new(workloads.Workload)
 	found.Id = testWorkloadID
-	found.FirstStartID = "workload_start_1"
+	found.FirstInstanceID = "workload_instance_1"
 
 	resp := new(workloads.GetWorkloadResponse)
 	resp.JSON200 = found
@@ -119,7 +119,7 @@ func (f *fakeServer) GetWorkloadWithResponse(
 }
 
 func (f *fakeServer) ReadWorkloadOutput(
-	ctx context.Context, _ workloads.WorkloadID, _ workloads.StartID,
+	ctx context.Context, _ workloads.WorkloadID, _ workloads.InstanceID,
 	stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 	_ ...workloads.RequestEditorFn,
 ) (*http.Response, error) {

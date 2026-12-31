@@ -20,9 +20,9 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetStartCredentials Get the credentials for a claimed start's workload.
-	// (GET /v1/starts/{id}/credentials)
-	GetStartCredentials(w http.ResponseWriter, r *http.Request, id StartID, params GetStartCredentialsParams)
+	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
+	// (GET /v1/workload-instances/{id}/credentials)
+	GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -34,14 +34,14 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
-// GetStartCredentials operation middleware
-func (siw *ServerInterfaceWrapper) GetStartCredentials(w http.ResponseWriter, r *http.Request) {
+// GetInstanceCredentials operation middleware
+func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -50,7 +50,7 @@ func (siw *ServerInterfaceWrapper) GetStartCredentials(w http.ResponseWriter, r 
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params GetStartCredentialsParams
+	var params GetInstanceCredentialsParams
 
 	// ------------- Required query parameter "id" -------------
 
@@ -92,7 +92,7 @@ func (siw *ServerInterfaceWrapper) GetStartCredentials(w http.ResponseWriter, r 
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetStartCredentials(w, r, id, params)
+		siw.Handler.GetInstanceCredentials(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -217,32 +217,32 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/starts/{id}/credentials", wrapper.GetStartCredentials)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/credentials", wrapper.GetInstanceCredentials)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Error
 
-type GetStartCredentialsRequestObject struct {
-	Id     StartID `json:"id"`
-	Params GetStartCredentialsParams
+type GetInstanceCredentialsRequestObject struct {
+	Id     InstanceID `json:"id"`
+	Params GetInstanceCredentialsParams
 }
 
-type GetStartCredentialsResponseObject interface {
-	VisitGetStartCredentialsResponse(w http.ResponseWriter) error
+type GetInstanceCredentialsResponseObject interface {
+	VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error
 }
 
-type GetStartCredentials200ResponseHeaders struct {
+type GetInstanceCredentials200ResponseHeaders struct {
 	CacheControl string
 }
 
-type GetStartCredentials200JSONResponse struct {
+type GetInstanceCredentials200JSONResponse struct {
 	Body    Credentials
-	Headers GetStartCredentials200ResponseHeaders
+	Headers GetInstanceCredentials200ResponseHeaders
 }
 
-func (response GetStartCredentials200JSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials200JSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -261,11 +261,11 @@ func (response GetStartCredentials200JSONResponse) VisitGetStartCredentialsRespo
 	return err
 }
 
-type GetStartCredentials400ApplicationProblemPlusJSONResponse struct {
+type GetInstanceCredentials400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetStartCredentials400ApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials400ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
@@ -277,9 +277,9 @@ func (response GetStartCredentials400ApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
-type GetStartCredentials403ApplicationProblemPlusJSONResponse Error
+type GetInstanceCredentials403ApplicationProblemPlusJSONResponse Error
 
-func (response GetStartCredentials403ApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials403ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -291,9 +291,9 @@ func (response GetStartCredentials403ApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
-type GetStartCredentials404ApplicationProblemPlusJSONResponse Error
+type GetInstanceCredentials404ApplicationProblemPlusJSONResponse Error
 
-func (response GetStartCredentials404ApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials404ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -305,9 +305,9 @@ func (response GetStartCredentials404ApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
-type GetStartCredentials409ApplicationProblemPlusJSONResponse Error
+type GetInstanceCredentials409ApplicationProblemPlusJSONResponse Error
 
-func (response GetStartCredentials409ApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials409ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -319,9 +319,9 @@ func (response GetStartCredentials409ApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
-type GetStartCredentials503ApplicationProblemPlusJSONResponse Error
+type GetInstanceCredentials503ApplicationProblemPlusJSONResponse Error
 
-func (response GetStartCredentials503ApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials503ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -333,9 +333,9 @@ func (response GetStartCredentials503ApplicationProblemPlusJSONResponse) VisitGe
 	return err
 }
 
-type GetStartCredentials503TextResponse ServerStopping
+type GetInstanceCredentials503TextResponse ServerStopping
 
-func (response GetStartCredentials503TextResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials503TextResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", "text/plain")
 	w.WriteHeader(503)
@@ -344,12 +344,12 @@ func (response GetStartCredentials503TextResponse) VisitGetStartCredentialsRespo
 	return err
 }
 
-type GetStartCredentialsdefaultApplicationProblemPlusJSONResponse struct {
+type GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Error
 	StatusCode int
 }
 
-func (response GetStartCredentialsdefaultApplicationProblemPlusJSONResponse) VisitGetStartCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -363,9 +363,9 @@ func (response GetStartCredentialsdefaultApplicationProblemPlusJSONResponse) Vis
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetStartCredentials Get the credentials for a claimed start's workload.
-	// (GET /v1/starts/{id}/credentials)
-	GetStartCredentials(ctx context.Context, request GetStartCredentialsRequestObject) (GetStartCredentialsResponseObject, error)
+	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
+	// (GET /v1/workload-instances/{id}/credentials)
+	GetInstanceCredentials(ctx context.Context, request GetInstanceCredentialsRequestObject) (GetInstanceCredentialsResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -410,26 +410,26 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
-// GetStartCredentials operation middleware
-func (sh *strictHandler) GetStartCredentials(w http.ResponseWriter, r *http.Request, id StartID, params GetStartCredentialsParams) {
-	var request GetStartCredentialsRequestObject
+// GetInstanceCredentials operation middleware
+func (sh *strictHandler) GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams) {
+	var request GetInstanceCredentialsRequestObject
 
 	request.Id = id
 	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.GetStartCredentials(ctx, request.(GetStartCredentialsRequestObject))
+		return sh.ssi.GetInstanceCredentials(ctx, request.(GetInstanceCredentialsRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetStartCredentials")
+		handler = middleware(handler, "GetInstanceCredentials")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetStartCredentialsResponseObject); ok {
-		if err := validResponse.VisitGetStartCredentialsResponse(w); err != nil {
+	} else if validResponse, ok := response.(GetInstanceCredentialsResponseObject); ok {
+		if err := validResponse.VisitGetInstanceCredentialsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
