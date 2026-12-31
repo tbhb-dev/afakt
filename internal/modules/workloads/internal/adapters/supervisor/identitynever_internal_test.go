@@ -83,6 +83,11 @@ func TestIdentityGivesNothingAfterTheEnd(t *testing.T) {
 			world.server.how.Store(hasEnded)
 			world.clock.Advance(9 * time.Minute)
 		},
+		"the server says it to a request for the proxy": func(world *identityWorld) {
+			world.server.how.Store(hasEnded)
+			world.clock.Advance(2 * time.Second)
+			world.access(context.Background())
+		},
 		"the worker says it": func(world *identityWorld) {
 			world.worker.how.Store(hasEnded)
 			world.server.how.Store(refuses)
@@ -93,6 +98,10 @@ func TestIdentityGivesNothingAfterTheEnd(t *testing.T) {
 			t.Parallel()
 
 			world := startIdentity(t, identityOptions{})
+			// The proxy has a set whose token still works.
+			if got := world.fresh(); got.err != nil {
+				t.Fatal(got.err)
+			}
 
 			end(world)
 			reportsTheEnd(t, world)
@@ -131,8 +140,26 @@ func staysEnded(t *testing.T, world *identityWorld) {
 		world.wire.dials,
 	)
 
+	for range 100 {
+		if got := world.await(
+			world.access(context.Background()),
+		); !errors.Is(
+			got.err,
+			ErrInstanceEnded,
+		) ||
+			got.access.LLM != nil {
+			t.Fatalf("after the end, Access returned %+v, %v", got.access, got.err)
+		}
+	}
+
 	world.clock.Advance(day)
 	time.Sleep(20 * time.Millisecond)
+
+	select {
+	case set := <-world.identity.Newer():
+		t.Errorf("after the end, the identity pushed %+v", set)
+	default:
+	}
 
 	if len(world.server.requests()) != requests || len(world.worker.questions()) != asked ||
 		len(world.wire.dials) != dials {
@@ -170,6 +197,41 @@ func TestIdentityReadsEachWayToSayThatTheInstanceEnded(t *testing.T) {
 		ErrInstanceEnded,
 	) {
 		t.Error("a 500 ended the instance")
+	}
+}
+
+// Never a token for longer than the server wants.
+func TestIdentityGoesToItsWorkerAfterADay(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{})
+	world.worker.how.Store(refuses)
+	world.server.vouchAge.Store(int64(day + time.Minute))
+	world.clock.Advance(9 * time.Minute)
+
+	world.eventually("a question to the worker", time.Second, func() bool {
+		return len(world.worker.questions()) > 0
+	})
+	world.elapse(5*time.Minute, time.Second)
+
+	if calls := world.server.requests(); len(calls) != 1 {
+		t.Fatalf(
+			"it asked the server %d times after its worker vouched more than a day ago",
+			len(calls),
+		)
+	}
+
+	world.server.vouchAge.Store(0)
+	world.worker.how.Store(answers)
+
+	world.worker.connected <- struct{}{}
+
+	if got := world.fresh(); got.err != nil || world.serialOf(got.access) == 0 {
+		t.Fatal(got.err)
+	}
+
+	if questions := world.worker.questions(); questions[0] != questions[len(questions)-1] {
+		t.Error("the question got a new name")
 	}
 }
 
@@ -253,7 +315,7 @@ func TestIdentityCountsNoAnswerThatWaitedThroughASleep(t *testing.T) {
 	grant := world.grant()
 
 	made, err := NewIdentity(IdentityConfig{
-		Start: grant, Worker: world.worker, Dial: world.wire.dial, Connect: nil,
+		Start: grant, Models: false, Worker: world.worker, Dial: world.wire.dial, Connect: nil,
 		Log: &world.log, Clock: world.clock.Clock,
 	})
 	if err != nil || made == nil {
@@ -316,6 +378,7 @@ func TestIdentityCountsOnTheClockThatSleepsWithTheComputer(t *testing.T) {
 
 	made, err := NewIdentity(IdentityConfig{
 		Start:   world.grant(),
+		Models:  false,
 		Worker:  world.worker,
 		Dial:    world.wire.dial,
 		Connect: nil,
@@ -332,6 +395,38 @@ func TestIdentityCountsOnTheClockThatSleepsWithTheComputer(t *testing.T) {
 			"the clock is a %T, and only the system's counts the computer's sleep",
 			made.config.Clock,
 		)
+	}
+}
+
+// The host sleeps for 3 hours, and the first call after it doesn't use a token that has run out.
+func TestIdentityDoesNotUseATokenThatRanOutInASleep(t *testing.T) {
+	t.Parallel()
+
+	for range 10 {
+		world := startIdentity(t, identityOptions{})
+		before := world.fresh()
+		asked := len(world.server.requests())
+		old, _ := world.clock.latest()
+
+		world.clock.Advance(3 * time.Hour)
+		got := world.fresh()
+
+		if got.err != nil || got.access.LLM.Left <= 0 ||
+			world.serialOf(got.access) <= world.serialOf(before.access) {
+			t.Fatalf("got %+v, %v", got.access, got.err)
+		}
+
+		for _, made := range world.server.requests()[asked:] {
+			if made.token == old.token.Reveal() {
+				t.Fatal("it showed the token that ran out in the sleep")
+			}
+		}
+
+		if len(world.worker.questions()) != 1 {
+			t.Fatalf("it asked its worker %d times", len(world.worker.questions()))
+		}
+
+		world.close()
 	}
 }
 
@@ -363,9 +458,12 @@ func TestIdentityKeepsEachTokenOutOfSight(t *testing.T) {
 	noFileIn(t, folder)
 }
 
-// eachWayToFail takes the identity through a refusal, a broken server, a worker that can't and whose error quotes
-// every token, and the end. It returns the error that came out.
+// eachWayToFail takes the identity through a set, a refusal, a broken server, a worker that can't and whose error
+// quotes every token, and the end. It returns each set and error that came out.
 func eachWayToFail(world *identityWorld) []any {
+	first := world.fresh()
+	seen := []any{first.access, first.access.LLM}
+
 	for _, step := range []struct{ server, worker int32 }{
 		{refuses, refuses},
 		{breaks, refuses},
@@ -375,10 +473,17 @@ func eachWayToFail(world *identityWorld) []any {
 	} {
 		world.server.how.Store(step.server)
 		world.worker.how.Store(step.worker)
-		world.pass(apiLife)
+		world.clock.Advance(apiLife)
+
+		got := world.fresh()
+		if got.err != nil {
+			seen = append(seen, got.err)
+		}
+
+		seen = append(seen, got.access)
 	}
 
-	return []any{<-world.ran}
+	return seen
 }
 
 // printedAs is what fmt and slog show of each value.
@@ -458,6 +563,7 @@ func TestIdentityStopsAtOnce(t *testing.T) {
 func stopsAtOnce(t *testing.T, world *identityWorld) {
 	t.Helper()
 
+	waiting := world.access(context.Background())
 	start := time.Now()
 
 	world.stop()
@@ -469,6 +575,14 @@ func stopsAtOnce(t *testing.T, world *identityWorld) {
 		}
 	case <-time.After(patience):
 		t.Fatal("Run didn't return")
+	}
+
+	if got := world.await(waiting); got.err == nil {
+		t.Error("a call that waited got a set")
+	}
+
+	if got := world.await(world.access(context.Background())); got.err == nil {
+		t.Error("a call after the stop got a set")
 	}
 
 	if took := time.Since(start); took > 2*time.Second {
@@ -586,6 +700,7 @@ func TestIdentityRefusesAGrantThatIsNotOne(t *testing.T) {
 
 		_, err := NewIdentity(IdentityConfig{
 			Start:   grant,
+			Models:  true,
 			Worker:  world.worker,
 			Dial:    func(context.Context, string, string) (net.Conn, error) { return nil, errDown },
 			Connect: nil,

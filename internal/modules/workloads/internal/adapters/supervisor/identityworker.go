@@ -86,7 +86,11 @@ func (i *Identity) told(got told) {
 
 		now := i.config.Clock.Now()
 		i.refused = false
-		i.trust(got.grant.Bundle, got.grant.Origin, now)
+		changed := i.trust(got.grant.Bundle, got.grant.Origin, now)
 		i.keep(now, got.grant.Token)
+
+		if changed {
+			i.push(now)
+		}
 	}
 }

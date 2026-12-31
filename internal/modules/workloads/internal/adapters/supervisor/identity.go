@@ -43,7 +43,8 @@ var (
 	// ErrInstanceEnded means that the instance has ended, or that a newer one has its place.
 	ErrInstanceEnded = errors.New("the instance has ended")
 
-	errGrant = errors.New(
+	errIdentityStopped = errors.New("the supervisor's identity has stopped")
+	errGrant           = errors.New(
 		"the token, the trust bundle, or the server's address isn't valid",
 	)
 	errWorker = errors.New("the worker can't give a new token")
@@ -79,7 +80,9 @@ type Worker interface {
 
 // IdentityConfig is what an [Identity] needs.
 type IdentityConfig struct {
-	Start  Grant
+	Start Grant
+	// Models says that the instance's spec has a model account.
+	Models bool
 	Worker Worker
 	// Dial connects to the server, and Connect starts HTTP/2 on the connection, with its pings.
 	Dial    func(ctx context.Context, network, address string) (net.Conn, error)
@@ -90,11 +93,13 @@ type IdentityConfig struct {
 	Clock serverlink.Clock
 }
 
-// Identity is a supervisor's identity for one instance.
+// Identity is a supervisor's identity for one instance. It's the [Renewal] of its proxy's link.
 type Identity struct {
 	config IdentityConfig
-	// stopped closes when [Identity.Run] returns.
-	stopped chan struct{}
+	calls  chan chan issued // One for each [Identity.Access] that waits.
+	newer  chan serverlink.Access
+	// ended closes when the instance has ended, and stopped when [Identity.Run] returns.
+	ended, stopped chan struct{}
 
 	// Only Run touches what follows.
 	token          spiffe.Secret // For the workload API.
@@ -102,16 +107,26 @@ type Identity struct {
 	origin         string
 	until, renewAt time.Duration // The token's end, and its renewal.
 	refused        bool          // The server answered 401 to the token.
+	llm            serverlink.Token
+	llmUntil       time.Duration
 
 	waits waits
 	// succeeded says that the server has answered with tokens since it last refused one. Only such a refusal starts the
 	// waits over.
 	succeeded bool
+	proxyAt   time.Duration // The earliest time of the next request for the proxy's tokens.
 	askAt     time.Duration // The earliest time of the next question to the worker that the identity starts.
+	waiting   []chan issued
 	link      linking
 	flight    *flight
 	question  *question
 	over      bool
+}
+
+// issued is the answer to one [Identity.Access].
+type issued struct {
+	access serverlink.Access
+	err    error
 }
 
 // waits is the time between tries, which each try for the server or the worker keeps to.
@@ -152,6 +167,9 @@ func NewIdentity(config IdentityConfig) (*Identity, error) {
 	config.Clock = cmp.Or[serverlink.Clock](config.Clock, serverlink.SystemClock{})
 	made := &Identity{
 		config:    config,
+		calls:     make(chan chan issued),
+		newer:     make(chan serverlink.Access, 1),
+		ended:     make(chan struct{}),
 		stopped:   make(chan struct{}),
 		token:     spiffe.Secret{},
 		bundle:    start.Bundle,
@@ -159,9 +177,13 @@ func NewIdentity(config IdentityConfig) (*Identity, error) {
 		until:     0,
 		renewAt:   0,
 		refused:   false,
+		llm:       serverlink.Token{Value: spiffe.Secret{}, Left: 0},
+		llmUntil:  0,
 		waits:     waits{next: 0, until: 0},
 		succeeded: true,
+		proxyAt:   0,
 		askAt:     0,
+		waiting:   nil,
 		link:      newLinking(),
 		flight:    nil,
 		question:  nil,
@@ -192,6 +214,56 @@ func (i *Identity) Run(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// Access gets a set with new tokens for the proxy. Calls at the same time share one request, and two requests are a
+// second apart at least. It waits while the supervisor has no token of its own, and returns why a try failed.
+func (i *Identity) Access(ctx context.Context) (serverlink.Access, error) {
+	got := i.ask(ctx)
+
+	select {
+	case <-i.ended: // The end also takes back a set that was on its way.
+		return serverlink.Access{
+			Origin: "",
+			Bundle: spiffe.Bundle{},
+			LLM:    nil,
+			API:    nil,
+		}, ErrInstanceEnded
+	default:
+		return got.access, got.err
+	}
+}
+
+// Newer receives each set that the identity gets by itself, with a new trust bundle or server's address.
+func (i *Identity) Newer() <-chan serverlink.Access { return i.newer }
+
+// ask hands Run a call, and waits for its answer.
+func (i *Identity) ask(ctx context.Context) issued {
+	none := issued{
+		access: serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil},
+		err:    errIdentityStopped,
+	}
+	answer := make(chan issued, 1)
+
+	select {
+	case i.calls <- answer:
+	case <-i.stopped:
+		return none
+	case <-ctx.Done():
+		none.err = context.Cause(ctx)
+
+		return none
+	}
+
+	select {
+	case got := <-answer:
+		return got
+	case <-i.stopped:
+	case <-ctx.Done():
+		none.err = context.Cause(ctx)
+	}
+
+	return none
 }
 
 // expire gives up what has broken or lasted too long.
@@ -225,6 +297,9 @@ func (i *Identity) act(ctx context.Context) {
 	case i.link.conn == nil:
 	case now >= i.renewAt:
 		i.flight = i.send(ctx, now, workload.Audience(spiffe.ServiceWorkloadAPI))
+	case len(i.waiting) > 0 && now >= i.proxyAt:
+		i.proxyAt = now + askEvery
+		i.flight = i.send(ctx, now, workload.Audience(spiffe.ServiceLLM))
 	}
 }
 
@@ -236,6 +311,8 @@ func (i *Identity) await(ctx context.Context) {
 	select {
 	case <-ctx.Done():
 	case <-i.config.Clock.After(i.pause()):
+	case call := <-i.calls:
+		i.called(call)
 	case got := <-i.flight.answered():
 		i.answered(got)
 	case got := <-i.question.answered():
@@ -245,6 +322,15 @@ func (i *Identity) await(ctx context.Context) {
 	case <-i.link.lost:
 	case <-i.config.Worker.Connected():
 		i.connected()
+	}
+}
+
+// called takes a call of [Identity.Access].
+func (i *Identity) called(call chan issued) {
+	i.waiting = append(i.waiting, call)
+
+	if !i.config.Models {
+		i.serve() // There's nothing to ask the server for.
 	}
 }
 
@@ -310,9 +396,20 @@ func (i *Identity) answered(got answer) {
 func (i *Identity) succeed(now time.Duration, got answer) {
 	i.waits.startOver()
 	i.succeeded = true
-	i.trust(got.bundle, i.origin, now)
+	changed := i.trust(got.bundle, i.origin, now)
 
-	i.keep(now, got.token)
+	if got.audience == workload.Audience(spiffe.ServiceWorkloadAPI) {
+		i.keep(now, got.token)
+
+		if changed {
+			i.push(now)
+		}
+
+		return
+	}
+
+	i.llm, i.llmUntil = got.token, now+got.token.Left
+	i.serve()
 }
 
 // keep takes a new token for the workload API, whose time counts from now.
@@ -322,16 +419,19 @@ func (i *Identity) keep(now time.Duration, token serverlink.Token) {
 	i.renewAt = now + part*renewFrom + random(part*(renewTo-renewFrom))
 }
 
-// trust takes the trust bundle and the server's address. A connection that was checked against those of before ends.
-func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) {
+// trust takes the trust bundle and the server's address, and says whether they differ from the ones before. A
+// connection that was checked against those ends.
+func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) bool {
 	if sameAuthorities(i.bundle, bundle) && i.origin == origin {
 		i.bundle = bundle
 
-		return
+		return false
 	}
 
 	i.bundle, i.origin = bundle, origin
 	i.link.drop(now)
+
+	return true
 }
 
 func sameAuthorities(a, b spiffe.Bundle) bool {
@@ -355,14 +455,67 @@ func (i *Identity) refuse(now time.Duration) {
 	)
 }
 
-// failed notes a try that came to nothing.
+// failed notes a try that came to nothing, and tells each caller that waits for it.
 func (i *Identity) failed(why error) {
 	i.waits.failed(i.config.Clock.Now())
 	logLine(i.config.Log, "renew the workload's identity:", why)
+	i.reply(
+		issued{
+			access: serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil},
+			err:    why,
+		},
+	)
+}
+
+// set is the proxy's set as it is now.
+func (i *Identity) set(now time.Duration) serverlink.Access {
+	made := serverlink.Access{Origin: i.origin, Bundle: i.bundle, LLM: nil, API: nil}
+	if i.config.Models {
+		made.LLM = &serverlink.Token{Value: i.llm.Value, Left: i.llmUntil - now}
+	}
+
+	return made
+}
+
+// serve gives each caller that waits the proxy's set.
+func (i *Identity) serve() {
+	i.unpush() // It's older than this set.
+	i.reply(issued{access: i.set(i.config.Clock.Now()), err: nil})
+}
+
+func (i *Identity) reply(with issued) {
+	for _, call := range i.waiting {
+		call <- with // Each has room for one.
+	}
+
+	i.waiting = nil
+}
+
+// push leaves the proxy's set for [Identity.Newer], if it has a token that still works. Without one, the proxy asks.
+func (i *Identity) push(now time.Duration) {
+	i.unpush()
+
+	if !i.config.Models || now < i.llmUntil {
+		i.newer <- i.set(now)
+	}
+}
+
+// unpush takes back a set that nobody has taken.
+func (i *Identity) unpush() {
+	select {
+	case <-i.newer:
+	default:
+	}
 }
 
 // end reports, once, that the instance has ended.
 func (i *Identity) end() error {
+	close(i.ended)
+	i.unpush()
+	i.reply(issued{
+		access: serverlink.Access{Origin: "", Bundle: spiffe.Bundle{}, LLM: nil, API: nil},
+		err:    ErrInstanceEnded,
+	})
 	logLine(i.config.Log, "renew the workload's identity:", ErrInstanceEnded)
 
 	return ErrInstanceEnded

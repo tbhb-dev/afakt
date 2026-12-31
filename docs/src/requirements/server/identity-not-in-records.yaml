@@ -25,6 +25,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "The same search covers a launch and a failed one. Later changes give workloads their identities, and the worker and the supervisor need the same test."
+  renewing-supervisor:
+    method: test
+    level: part
+    shows: "`TestIdentityKeepsEachTokenOutOfSight` and `TestIdentityNeverQuotesAnAnswer` of the supervisor renew, fail in each way, and end. The tests search the log, the errors, and the printed types for a token, and then the environment with the arguments. They don't find one."
   core-dumps:
     method: test
     level: part
