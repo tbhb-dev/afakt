@@ -14,7 +14,7 @@ import (
 
 	// The authorities that the proxy trusts, built in: its sandbox keeps it from the system's verifier. BUILD.bazel
 	// forces them.
-	_ "golang.org/x/crypto/x509roots/fallback"
+	_ "golang.org/x/crypto/x509roots/fallback" //nolint:depguard // A certificate list isn't a cryptographic building block.
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
