@@ -48,7 +48,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. `main` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
@@ -356,7 +356,7 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 On `main`, the first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
-- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. On Linux and macOS, the proxy comes with the first version of RFC-0019.
+- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. A proxy is in `afakt-workload-proxy-next`, which belongs to the [new tree of RFC-0018](../../../rfcs/0018-module-layout/index.md). That tree isn't the one in use yet.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
 - **The guest signs in to its supervisor once,** over the [connection of the design](vm-control-api.md#in-the-first-iteration). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
 - **A stop during the boot** cancels it. Once the guest has signed in, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
