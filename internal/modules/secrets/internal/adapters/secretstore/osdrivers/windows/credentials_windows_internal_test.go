@@ -45,10 +45,11 @@ func TestListHasOnlyAfaktsItems(t *testing.T) {
 	t.Parallel()
 
 	own := "test_" + strings.ToLower(rand.Text())
-	ours, theirs, outside := keys+own+"/ours", keys+own+"/theirs", own+"/outside"
+	ours, theirs, outside := "afakt/"+own+"/ours", "afakt/"+own+"/theirs", own+"/outside"
+	serverKey := "afakt-server/" + own + "/ours"
 
 	t.Cleanup(func() {
-		for _, target := range []string{ours, theirs, outside} {
+		for _, target := range []string{ours, serverKey, theirs, outside} {
 			err := remove(target)
 			if err != nil && !errors.Is(err, secret.ErrNotFound) {
 				t.Errorf("remove %s: %v", target, err)
@@ -60,6 +61,7 @@ func TestListHasOnlyAfaktsItems(t *testing.T) {
 
 	err := errors.Join(
 		manager.Put(t.Context(), ours, []byte("made-up")),
+		manager.Put(t.Context(), serverKey, []byte("made-up")),
 		write(item{target: theirs, user: "somebody", head: nil, blob: []byte("made-up")}),
 		write(item{target: outside, user: owner, head: nil, blob: []byte("made-up")}),
 	)
@@ -72,8 +74,9 @@ func TestListHasOnlyAfaktsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !slices.Contains(listed, ours) || slices.Contains(listed, theirs) ||
-		slices.Contains(listed, outside) {
-		t.Fatalf("List = %q, want %q without %q and %q", listed, ours, theirs, outside)
+	if !slices.Contains(listed, ours) || !slices.Contains(listed, serverKey) ||
+		slices.Contains(listed, theirs) || slices.Contains(listed, outside) {
+		t.Fatalf("List = %q, want %q and %q without %q and %q",
+			listed, ours, serverKey, theirs, outside)
 	}
 }

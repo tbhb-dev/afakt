@@ -22,8 +22,9 @@ const (
 	maxHead = 256
 	// owner is the user name of afakt's credentials, which tells them from others.
 	owner = "afakt"
-	// keys is what the target name of each of afakt's keys starts with.
-	keys = "afakt/"
+	// keys is what the target name of each of afakt's keys starts with: those of
+	// secrets with "afakt/", and the server's own with "afakt-server/".
+	keys = "afakt"
 )
 
 // item is what the driver reads and writes of one generic credential.
@@ -130,7 +131,7 @@ func (*CredentialManager) Status(ctx context.Context) (secret.Capabilities, erro
 	}
 
 	// No key is this name, so a store that works finds nothing.
-	_, err = read(keys + "status")
+	_, err = read(keys + "/status")
 	if errors.Is(err, secret.ErrNotFound) {
 		err = nil
 	}
