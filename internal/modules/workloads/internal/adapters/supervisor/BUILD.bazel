@@ -53,6 +53,7 @@ go_test(
         "fakeproxy_internal_test.go",
         "identity_internal_test.go",
         "identitynever_internal_test.go",
+        "identityproperty_internal_test.go",
         "identityworld_internal_test.go",
         "input_internal_test.go",
         "lifetime_internal_test.go",

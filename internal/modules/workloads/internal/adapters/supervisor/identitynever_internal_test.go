@@ -18,12 +18,107 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
+
+// Never a storm.
+func TestIdentityNeverAsksMoreThanTheWaitsAllow(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		server, worker int32
+		check          func(*testing.T, []time.Duration, []time.Duration)
+	}{
+		"401 to everything, a worker that never answers":  {refuses, holds, oneTryOfEach},
+		"401 to everything, a worker that always answers": {refuses, answers, keptToTheWaits},
+		"401 to everything, a worker that's away":         {refuses, refuses, keptToTheWaits},
+		"500 to everything":                               {breaks, answers, keptToTheWaits},
+		"a server that answers":                           {answers, answers, oneRequestASecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			world := startIdentity(t, identityOptions{})
+			world.server.how.Store(test.server)
+			world.worker.how.Store(test.worker)
+			hammer(t, world)
+
+			sends, asks := world.clock.tries()
+			test.check(t, sends, asks)
+		})
+	}
+}
+
+const stormSpan = 3 * time.Minute
+
+// hammer has 100 callers ask for a set again and again, while the storm's time passes.
+func hammer(t *testing.T, world *identityWorld) {
+	t.Helper()
+
+	const callers = 100
+
+	ctx, stop := context.WithCancel(context.Background())
+
+	var group sync.WaitGroup
+
+	for range callers {
+		group.Go(func() {
+			for ctx.Err() == nil {
+				_, _ = world.identity.Access(ctx)
+			}
+		})
+	}
+
+	world.until("the first try", func(glance) bool { return len(world.server.requests()) > 0 })
+
+	for range int(stormSpan / time.Second) {
+		world.pass(time.Second)
+		time.Sleep(time.Millisecond) // So that the callers get to run.
+	}
+
+	stop()
+
+	select {
+	case <-allDone(&group):
+	case <-time.After(patience):
+		t.Fatal("a caller didn't return")
+	}
+}
+
+func oneTryOfEach(t *testing.T, sends, asks []time.Duration) {
+	t.Helper()
+
+	if len(sends) != 1 || len(asks) != 1 {
+		t.Errorf("%d requests and %d questions", len(sends), len(asks))
+	}
+}
+
+func oneRequestASecond(t *testing.T, sends, _ []time.Duration) {
+	t.Helper()
+
+	for index := 1; index < len(sends); index++ {
+		if sends[index]-sends[index-1] < askEvery {
+			t.Fatalf("two requests in a second: %v", sends)
+		}
+	}
+}
+
+func keptToTheWaits(t *testing.T, sends, asks []time.Duration) {
+	t.Helper()
+
+	spaced(t, "requests", sends[min(1, len(sends)):])
+	spaced(t, "questions", asks[min(1, len(asks)):])
+
+	// The waits for the first try and the next ones leave room for this many at most.
+	if most := int(stormSpan/(maxRetry/2)) + 8; len(sends) > most || len(asks) > most {
+		t.Errorf("%d requests and %d questions in %s", len(sends), len(asks), stormSpan)
+	}
+}
 
 // A worker whose tokens have run out as they arrive is asked once a second at most.
 func TestIdentityNeverAsksItsWorkerTwiceInASecond(t *testing.T) {
