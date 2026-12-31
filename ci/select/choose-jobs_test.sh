@@ -70,7 +70,12 @@ bazel() {
   *) return 1 ;;
   esac
 }
-export -f bazel
+# Git stays real, but a case can make it fail to read a file.
+git() {
+  [[ -z ${FAIL_SHOW:-} || $1 != show ]] || return 1
+  command git "$@"
+}
+export -f bazel git
 
 checks=(binary mac amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
@@ -329,12 +334,7 @@ add '//internal/workflow:workflow_test' "${checks[@]}"
 add '//internal/pushed:pushed_test' "${others[@]}"
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
   chosen binary mac hostile boot agents
-(
-  # shellcheck disable=SC2329 # The script calls it.
-  git() { [[ $1 != show ]] && command git "$@"; }
-  export -f git
-  chosen "${checks[@]}"
-)
+FAIL_SHOW=1 chosen "${checks[@]}"
 
 # A pull request leaves these jobs to its merge group, unless it changes files of their
 # own. That needs no query.
