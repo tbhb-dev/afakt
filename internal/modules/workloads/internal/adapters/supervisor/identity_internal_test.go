@@ -22,9 +22,12 @@ const (
 func TestIdentityGivesTheProxyOneTokenForModels(t *testing.T) {
 	t.Parallel()
 
-	world := newIdentityWorld(t)
+	world := startIdentity(t, identityOptions{})
 	grant := world.grant()
-	config := IdentityConfig{Dial: new(net.Dialer).DialContext, Connect: serverlink.StartHTTP2}
+
+	var config IdentityConfig
+
+	config.Dial, config.Connect = new(net.Dialer).DialContext, serverlink.StartHTTP2
 
 	conn, err := config.open(t.Context(), grant.Origin, grant.Bundle, make(chan struct{}, 1))
 	if err != nil || conn == nil {

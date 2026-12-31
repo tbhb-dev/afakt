@@ -6,10 +6,15 @@ package supervisor
 // What must never happen to the supervisor's identity.
 
 import (
+	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -70,6 +75,95 @@ func TestIdentityNeverQuotesAnAnswer(t *testing.T) {
 				got.token.Value.Reveal() != "" {
 				t.Errorf("%d %s: %+v", status, body, got.err)
 			}
+		}
+	}
+}
+
+// Never a stop that waits.
+func TestIdentityStopsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, set := range stuckInEachWay() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			world := startIdentity(t, identityOptions{})
+			set(world)
+			stopsAtOnce(t, world)
+		})
+	}
+}
+
+func stopsAtOnce(t *testing.T, world *identityWorld) {
+	t.Helper()
+
+	start := time.Now()
+
+	world.stop()
+
+	select {
+	case err := <-world.ran:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(patience):
+		t.Fatal("Run didn't return")
+	}
+
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the stop took %s", took)
+	}
+}
+
+// stuckInEachWay brings an identity to each thing that it can wait for.
+func stuckInEachWay() map[string]func(*identityWorld) {
+	stuck := func(context.Context, *tls.Conn) (*http.ClientConn, error) { select {} }
+	gone := func(seen glance) bool { return !seen.connected }
+	dialing := func(seen glance) bool { return seen.dialing }
+
+	return map[string]func(*identityWorld){
+		"a dial that doesn't watch its context": func(world *identityWorld) {
+			world.wire.mu.Lock()
+			world.wire.hangs = true
+			world.wire.mu.Unlock()
+			world.wire.cut()
+			world.until("the connection is gone", gone)
+			world.clock.Advance(time.Second)
+			world.until("a dial", dialing)
+		},
+		"a connection that never starts": func(world *identityWorld) {
+			world.identity.config.Connect = stuck
+			world.wire.cut()
+			world.until("the connection is gone", gone)
+			world.wire.mend()
+			world.clock.Advance(time.Second)
+			world.until("a dial", dialing)
+		},
+	}
+}
+
+func TestIdentityRefusesAGrantThatIsNotOne(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+
+	for name, spoil := range map[string]func(*Grant){
+		"no token":   func(g *Grant) { g.Token.Value = spiffe.Secret{} },
+		"no time":    func(g *Grant) { g.Token.Left = 0 },
+		"no bundle":  func(g *Grant) { g.Bundle = spiffe.Bundle{} },
+		"no address": func(g *Grant) { g.Origin = "" },
+	} {
+		grant := world.grant()
+		spoil(&grant)
+
+		_, err := NewIdentity(IdentityConfig{
+			Start:   grant,
+			Dial:    func(context.Context, string, string) (net.Conn, error) { return nil, errDown },
+			Connect: nil,
+			Log:     nil,
+		})
+		if !errors.Is(err, errGrant) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

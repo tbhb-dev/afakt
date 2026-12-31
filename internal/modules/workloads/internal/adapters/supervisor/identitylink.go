@@ -3,7 +3,8 @@
 
 package supervisor
 
-// The identity's requests for tokens to the workload API, and what the answers say.
+// The identity's own way to the workload API: one connection, which it opens again whenever it breaks, and the requests
+// for tokens on it.
 
 import (
 	"context"
@@ -36,17 +37,130 @@ var (
 	errStatus   = errors.New("the server refused the request for tokens")
 )
 
+// linking is the connection to the server, as [Identity.Run] keeps it.
+type linking struct {
+	conn    *serverConn // Nil without a connection.
+	dialing chan dialed // Nil while no dial runs.
+	// lost receives when a connection may have broken.
+	lost chan struct{}
+	// at is the earliest time of the next dial, and wait the time to the one after that.
+	at, wait time.Duration
+	// lasted is how long the connection before lasted, and spoiled that its last request came to nothing. The server
+	// ends a connection on which it has only refused.
+	lasted  time.Duration
+	spoiled bool
+	failed  bool // A dial since the last connection, so the server was away.
+}
+
+func newLinking() linking {
+	return linking{
+		conn: nil, dialing: nil, lost: make(chan struct{}, 1), at: 0, wait: firstDial,
+		lasted: steady, spoiled: false, failed: false,
+	}
+}
+
 // serverConn is a connection to a server that has proven who it is, against the bundle and for the address here.
 type serverConn struct {
 	raw    net.Conn
 	client *http.ClientConn
 	origin string
 	bundle spiffe.Bundle
+	made   time.Duration
 }
 
 func (c *serverConn) close() {
 	_ = c.raw.Close() // First, so that a network that's gone doesn't hold the goodbye back.
 	_ = c.client.Close()
+}
+
+type dialed struct {
+	conn *serverConn
+	err  error
+}
+
+func (l *linking) broken() bool { return l.conn != nil && l.conn.client.Err() != nil }
+
+func (l *linking) close() {
+	if l.conn != nil {
+		l.conn.close()
+		l.conn = nil
+	}
+}
+
+// drop ends the connection, if there is one, and sets the time of the next dial.
+func (l *linking) drop(now time.Duration) {
+	if l.conn == nil {
+		return
+	}
+
+	l.lasted = now - l.conn.made
+	if l.lasted >= steady {
+		l.wait = firstDial
+	}
+
+	l.close()
+	l.later(now)
+}
+
+func (l *linking) later(now time.Duration) {
+	l.at, l.wait = now+l.wait, min(dialGrowth*l.wait, maxDial)
+}
+
+// dial starts to connect, if there's no connection, none on its way, and it's time.
+func (l *linking) dial(
+	ctx context.Context, config IdentityConfig, origin string, bundle spiffe.Bundle,
+	now time.Duration,
+) {
+	if l.conn != nil || l.dialing != nil || now < l.at {
+		return
+	}
+
+	into := make(chan dialed)
+	l.dialing = into
+
+	go func() {
+		conn, err := config.open(ctx, origin, bundle, l.lost)
+		select {
+		case into <- dialed{conn: conn, err: err}:
+		case <-ctx.Done():
+			if conn != nil {
+				conn.close()
+			}
+		}
+	}()
+}
+
+// arrived takes what a dial came to. It says whether the connection starts the waits over: one does if the server was
+// away, or if the one before it lasted and the server answered on it. A server that refuses each request and ends its
+// connection starts nothing over. It returns why a dial failed, once for each outage.
+func (l *linking) arrived(
+	got dialed, origin string, bundle spiffe.Bundle, now time.Duration,
+) (bool, error) {
+	l.dialing = nil
+
+	if got.err != nil {
+		l.later(now)
+
+		if l.failed {
+			return false, nil
+		}
+
+		l.failed = true
+
+		return false, got.err
+	}
+
+	// The authority or the address changed during the handshake.
+	if got.conn.origin != origin || !sameAuthorities(got.conn.bundle, bundle) {
+		got.conn.close()
+
+		return false, nil
+	}
+
+	over := l.failed || l.lasted >= steady && !l.spoiled
+	got.conn.made, l.conn, l.failed, l.spoiled = now, got.conn, false, false
+
+	return over, nil
 }
 
 // open connects to the server, and checks who's at the other end before it sends anything.
@@ -98,7 +212,7 @@ func (c IdentityConfig) open(
 		}
 	})
 
-	return &serverConn{raw: raw, client: client, origin: origin, bundle: bundle}, nil
+	return &serverConn{raw: raw, client: client, origin: origin, bundle: bundle, made: 0}, nil
 }
 
 // answer is what a request for a token came to.
