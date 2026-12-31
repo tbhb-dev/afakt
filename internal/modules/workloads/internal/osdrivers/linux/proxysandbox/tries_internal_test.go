@@ -263,7 +263,8 @@ func tries() map[string]func(string) error {
 // runnable is the command of a file of this test, which ends by itself.
 func runnable(path string, args ...string) *exec.Cmd {
 	command := new(exec.Cmd)
-	command.Path, command.Args = path, append([]string{path}, args...)
+	command.Path = path
+	command.Args = append([]string{path}, args...)
 
 	return command
 }
