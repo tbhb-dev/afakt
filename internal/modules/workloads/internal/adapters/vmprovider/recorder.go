@@ -94,7 +94,7 @@ func readAttempt(dir string, instance ManagedInstance) (marked, error) {
 	return attempt, err
 }
 
-// claim reads the worker's authority and the receipt from the same start record.
+// claim reads the worker's authority and the receipt from the records of one instance.
 func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	var (
 		claim   workloads.Claim

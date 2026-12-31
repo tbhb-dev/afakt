@@ -372,7 +372,7 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 }
 
 // resultOf reads a result with an exit code or a reason, and an end of the main
-// process only with its instance.
+// process only with its start.
 func resultOf(message api.InstanceResult) (workloads.Result, error) {
 	var startedErr, finishedErr error
 

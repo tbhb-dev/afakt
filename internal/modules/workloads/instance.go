@@ -108,7 +108,7 @@ type Cause struct {
 type Folders struct {
 	Instances []Folder
 	// Unread says which folders and records are no evidence, with their paths.
-	// With one of them, Starts may lack an instance.
+	// With one of them, Instances may lack an instance.
 	Unread []error
 }
 

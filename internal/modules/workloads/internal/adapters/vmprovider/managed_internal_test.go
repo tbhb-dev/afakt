@@ -204,8 +204,8 @@ func TestContradictingRecords(t *testing.T) {
 		"an exit of nothing":     {finishedRecord, instance + `"boot":"a",` + moment, 1},
 		"a lost exit":            {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
 		"a lost exit status":     {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
-		"an instance of no time": {startedRecord, instance + `"boot":"a"}`, 1},
-		"an instance of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
+		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
+		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
 		"no boot record":         {bootRecord, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
