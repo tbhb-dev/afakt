@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
 var errGuestRefusal = errors.New("the guest refused the call")
@@ -84,30 +84,27 @@ func requireControlError(
 func TestControlGuestRefusals(t *testing.T) {
 	t.Parallel()
 
-	for _, refusal := range []struct {
-		kind workloads.GuestErrorKind
-		code guestv1.ErrorCode
-	}{
-		{workloads.GuestInvalid, guestv1.ErrorCodeInvalidParams},
-		{workloads.GuestNotFound, guestv1.ErrorCodeNotFound},
-		{workloads.GuestAlreadyExists, guestv1.ErrorCodeAlreadyExists},
-		{workloads.GuestFailedPrecondition, guestv1.ErrorCodeFailedPrecondition},
-		{workloads.GuestResourceExhausted, guestv1.ErrorCodeResourceExhausted},
-		{workloads.GuestDeadlineExceeded, guestv1.ErrorCodeDeadlineExceeded},
-		{workloads.GuestUnavailable, guestv1.ErrorCodeUnavailable},
-		{workloads.GuestCanceled, guestv1.ErrorCodeCancelled},
-		{workloads.GuestInternal, guestv1.ErrorCodeInternal},
+	for kind, code := range map[api.RefusalKind]guestv1.ErrorCode{
+		api.RefusalKindInvalid:            guestv1.ErrorCodeInvalidParams,
+		api.RefusalKindNotFound:           guestv1.ErrorCodeNotFound,
+		api.RefusalKindAlreadyExists:      guestv1.ErrorCodeAlreadyExists,
+		api.RefusalKindFailedPrecondition: guestv1.ErrorCodeFailedPrecondition,
+		api.RefusalKindResourceExhausted:  guestv1.ErrorCodeResourceExhausted,
+		api.RefusalKindDeadlineExceeded:   guestv1.ErrorCodeDeadlineExceeded,
+		api.RefusalKindUnavailable:        guestv1.ErrorCodeUnavailable,
+		api.RefusalKindCanceled:           guestv1.ErrorCodeCancelled,
+		api.RefusalKindInternal:           guestv1.ErrorCodeInternal,
 	} {
-		t.Run(fmt.Sprint(refusal.kind), func(t *testing.T) {
+		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
 
 			const reason = "test_refusal"
 
 			message := errGuestRefusal.Error()
 
-			requireControlError(t, controlError(&workloads.GuestError{
-				Kind: refusal.kind, Reason: reason, Err: errGuestRefusal,
-			}), refusal.code, reason, message)
+			requireControlError(t, refusal(api.Refusal{
+				Kind: kind, Reason: reason, Message: message,
+			}), code, reason, message)
 		})
 	}
 }
