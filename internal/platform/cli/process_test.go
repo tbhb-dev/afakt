@@ -51,6 +51,20 @@ func TestGetenvUnset(t *testing.T) {
 	}
 }
 
+// The program of a pasted command has the call operator only where PowerShell needs it.
+func TestShellProgramWithSpace(t *testing.T) {
+	t.Parallel()
+
+	want := "'/a folder/afakt-next'"
+	if runtime.GOOS == "windows" {
+		want = "& " + want
+	}
+
+	if got := cli.ShellProgram("/a folder/afakt-next"); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 // A shell reads each word back as it was.
 func TestShellWord(t *testing.T) {
 	t.Parallel()

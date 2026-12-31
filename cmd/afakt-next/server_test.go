@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
+
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -66,6 +68,34 @@ func pasted(t *testing.T, line string) []string {
 	}
 
 	return words[1:]
+}
+
+// The start of each recommended command runs this program against the same server when a
+// person pastes it. Nothing connects, so this runs on Windows too.
+func TestInvocation(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+	process.Program = e2eProgram
+
+	// A shell has to get the socket as one word.
+	socket := filepath.Join(t.TempDir(), "afakt it's $HOME", "server.sock")
+	flags := pflag.NewFlagSet(e2eProgram, pflag.ContinueOnError)
+	addFlags(flags)
+
+	err := flags.Set(socketFlag, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	line := invocation(process, flags)()
+
+	words := pasted(t, line)
+	if !slices.Equal(words, []string{socketOption, socket}) {
+		t.Errorf("%s: a shell reads %q", line, words)
+	}
 }
 
 // The answer of a finished secret create gets lost. Each command that the message

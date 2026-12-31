@@ -55,6 +55,20 @@ var (
 // on Windows.
 func ShellWord(word string) string { return shellWord(runtime.GOOS, word) }
 
+// ShellProgram writes the name or path of a program as the first word of such a command.
+// PowerShell reads a quoted word there as a string, so the call operator goes before it.
+func ShellProgram(program string) string { return shellProgram(runtime.GOOS, program) }
+
+// shellProgram is ShellProgram for the system with this name.
+func shellProgram(system, program string) string {
+	word := shellWord(system, program)
+	if system == "windows" && word != program {
+		return "& " + word
+	}
+
+	return word
+}
+
 // shellWord is ShellWord for the system with this name.
 func shellWord(system, word string) string {
 	if system == "windows" {

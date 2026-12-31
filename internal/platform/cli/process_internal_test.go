@@ -22,3 +22,22 @@ func TestShellWordOnWindows(t *testing.T) {
 		}
 	}
 }
+
+// PowerShell runs a quoted program only after the call operator. A POSIX shell takes the
+// quoted word as it is.
+func TestShellProgram(t *testing.T) {
+	t.Parallel()
+
+	const path = `C:\Program Files\afakt\afakt-next.exe`
+
+	for _, test := range []struct{ system, program, want string }{
+		{"windows", path, "& '" + path + "'"},
+		{"windows", `C:\afakt\afakt-next.exe`, `C:\afakt\afakt-next.exe`},
+		{"linux", "/opt/a folder/afakt-next", "'/opt/a folder/afakt-next'"},
+		{"linux", "afakt-next", "afakt-next"},
+	} {
+		if got := shellProgram(test.system, test.program); got != test.want {
+			t.Errorf("%s on %s: got %s, want %s", test.program, test.system, got, test.want)
+		}
+	}
+}

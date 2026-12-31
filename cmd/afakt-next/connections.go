@@ -46,7 +46,7 @@ func sameUser(conn *net.UnixConn) error {
 // server, as a shell reads it, for a message that a person pastes.
 func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
 	return func() string {
-		line := cli.ShellWord(process.Program)
+		line := cli.ShellProgram(process.Program)
 
 		cfg, err := load(process, flags)
 		if err == nil {
