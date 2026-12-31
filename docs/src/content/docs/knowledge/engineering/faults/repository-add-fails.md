@@ -47,7 +47,7 @@ The caller gets an error, and the database doesn't keep the repository or a new 
 
 ## Cause
 
-- **The database is busy or away.** Another program holds the SQLite database for more than 5 seconds, or PostgreSQL doesn't accept the connection. On PostgreSQL, an add also waits for a save or another add that uses the same installation, until the caller gives up.
+- **The database is busy or away.** Another program holds the SQLite database for more than 5 seconds, or PostgreSQL doesn't accept the connection. On PostgreSQL, an add also waits for a save or another add that uses the same connection, until the caller gives up.
 - **The database refuses a history row or an event,** such as on a full disk.
 - **Nobody knows whether the commit went through,** because the connection to the database ended while it ran.
 - **The projects can't say whether the project exists.** The add asks before its transaction, so it doesn't write anything.

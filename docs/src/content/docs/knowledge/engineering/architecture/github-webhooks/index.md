@@ -32,7 +32,7 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 **The App is for the calls.** The operator also creates a private GitHub App for their afakt and installs it for the repositories where afakt works. Its webhook stays off.
 
-**The App has to be private,** because any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private). GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and each is a [forge connection](../project-management/integrations.md#parts-of-an-integration) with a webhook secret of its own. afakt starts with one. Later, the receiver accepts the secret of each.
+**The App has to be private,** because any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private). GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and each is a [forge provider](../project-management/integrations.md#parts-of-an-integration) with a webhook secret of its own. afakt starts with one. Later, the receiver accepts the secret of each.
 
 | Way | Advantage | Disadvantage |
 | --- | --- | --- |
