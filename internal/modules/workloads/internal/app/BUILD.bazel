@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "claim_adopt.go",
         "claim_ends.go",
         "claim_input.go",
         "claim_output.go",
@@ -78,6 +79,7 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "claim_adopt_internal_test.go",
         "claim_ends_internal_test.go",
         "claim_input_internal_test.go",
         "claim_loop_fixture_internal_test.go",

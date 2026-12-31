@@ -104,7 +104,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, instance.Dir, processRecord)
 
-	err = provider.Stop(ctx, instance, time.Second)
+	err = provider.Stop(ctx, instance, aWorker(1), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +229,11 @@ func serveFixture(
 			return nil, err
 		}
 
+		// As the real supervisor, ask before the main process starts.
+		if instance.OnAttach == nil || !instance.OnAttach() {
+			return nil, errRefused
+		}
+
 		instance.Ran()
 
 		started <- instance
@@ -267,56 +272,6 @@ func checkRestoredSocket(ctx context.Context, t *testing.T, client *guest) {
 	err = client.ready(ctx, 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestSupervisorHoldsWorkerSlot(t *testing.T) {
-	t.Parallel()
-
-	requireUnixFixture(t)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-
-	provider := managedProvider(t)
-
-	lock, err := lockPastReaders(filepath.Join(provider.State, ownerLock))
-	if err != nil || lock == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	defer func() { _ = lock.Unlock() }()
-
-	life, exitLife, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = life.Close(); _ = exitLife.Close() }()
-
-	provider.client, provider.life = &Client{Worker: "worker", Remove: false}, life
-
-	cmd := exec.CommandContext(ctx, "/bin/cat")
-	cmd.Stdin = life
-
-	err = provider.startSupervisor(cmd, lock, profileOwner)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	held, heldErr := provider.HeldSlots()
-	_ = exitLife.Close()
-
-	err = cmd.Wait()
-	if err != nil || heldErr != nil || !slices.Equal(held, []string{profileOwner}) {
-		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
-	}
-
-	held, err = provider.HeldSlots()
-	if err != nil || len(held) != 0 {
-		t.Fatalf("held slots after exit = %v, %v", held, err)
 	}
 }
 
@@ -524,9 +479,9 @@ func silentControlSocket(t *testing.T, path string, reply []byte, closeDone func
 			_, _ = io.ReadFull(conn, header)
 
 			if header[control.KeySize] == graceOp {
-				var grace [1]byte
+				var sender caller
 
-				_, _ = io.ReadFull(conn, grace[:])
+				_ = json.NewDecoder(conn).Decode(&sender)
 			}
 
 			if len(reply) > 0 {
@@ -568,12 +523,20 @@ func TestStopStaleProcessRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	silentControlSocket(t, plan.Socket, nil, nil)
+	// Nothing accepts, so the stop gets no answer, not a refusal.
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), unixNet, plan.Socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
 
 	cmd, stdin, out := spawnCat(t)
 	write(t, instance.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
 
-	err = provider.Stop(t.Context(), instance, time.Second)
+	err = provider.Stop(t.Context(), instance, aWorker(1), time.Second)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -723,7 +686,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 
 	provider, instance := claimedInstance(t, time.Time{})
 
-	err := provider.Stop(t.Context(), instance, 0)
+	err := provider.Stop(t.Context(), instance, aWorker(1), 0)
 	if err != nil {
 		t.Fatalf("Stop without held lock = %v", err)
 	}
@@ -731,7 +694,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 	hold(t, instance.Dir)
 	remove(t, instance.Dir, "spec")
 
-	err = provider.Stop(t.Context(), instance, 0)
+	err = provider.Stop(t.Context(), instance, aWorker(1), 0)
 	if err != nil {
 		t.Fatalf("Stop without boot record = %v", err)
 	}

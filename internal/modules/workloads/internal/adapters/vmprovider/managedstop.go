@@ -11,7 +11,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -79,11 +78,14 @@ func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 }
 
 // Stop ends the virtual machine of the instance, with grace between TERM and KILL
-// for its main process. A supervisor that doesn't acknowledge the stop within a
-// second, or isn't done a moment after the grace period, is ended with its
-// machine. Without a supervisor, there's nothing to do: a launch looks for the
-// stored reason before it starts one.
-func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace time.Duration) error {
+// for its main process, in the name of the worker with its run. A supervisor that
+// doesn't acknowledge the stop within a second, or isn't done a moment after the
+// grace period, is ended with its machine. One that refuses the stop, because a
+// later run of the worker has taken it over, is left alone. Without a supervisor,
+// there's nothing to do: a launch looks for the stored reason before it starts one.
+func (p Provider) Stop(
+	ctx context.Context, instance workloads.Folder, worker workloads.Claim, grace time.Duration,
+) error {
 	_, err := instanceOf(instance)
 	if err != nil {
 		return err
@@ -94,20 +96,13 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 		return err
 	}
 
-	record, err := readBoot(instance.Dir)
+	handle, err := p.reach(instance)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil // No boot record, so no supervisor yet.
 	}
 
 	if err != nil {
 		return err
-	}
-
-	handle := new(guest)
-	handle.dir, handle.key, handle.done = instance.Dir, record.Key, make(chan struct{})
-
-	if record.Socket != "" {
-		handle.socket = p.controlSocket(instance.Dir)
 	}
 
 	watching, unwatch := context.WithCancel(context.WithoutCancel(ctx))
@@ -115,7 +110,12 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 
 	go watchRelease(watching, instance.Dir, handle.done)
 
-	if handle.askGraceful(ctx, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
+	err = handle.askGraceful(ctx, worker, grace)
+
+	switch {
+	case errors.Is(err, errRefused):
+		return fmt.Errorf("stop the instance: %w", err)
+	case err == nil && handle.exited(grace+cmp.Or(p.slack, stopSlack)):
 		return nil
 	}
 
@@ -132,33 +132,23 @@ func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
 	}
 }
 
-// askGraceful asks the supervisor for a stop with grace, and reports whether it
-// acknowledged that within a second.
-func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
+// askGraceful asks the supervisor for a stop with grace, and returns nil once it
+// has acknowledged that. It has a second for it.
+func (handle *guest) askGraceful(
+	ctx context.Context, worker workloads.Claim, grace time.Duration,
+) error {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
-	conn, err := g.connect(ctx, graceOp)
-	for errors.Is(err, errUnheard) && ctx.Err() == nil && !g.exited(retryDelay) {
-		conn, err = g.connect(ctx, graceOp)
+	sender := caller{
+		Worker: worker.WorkerID, Run: worker.Run,
+		Grace: int64(min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second),
 	}
 
-	if err != nil || conn == nil {
-		return false
+	err := handle.call(ctx, graceOp, sender)
+	for errors.Is(err, errUnheard) && ctx.Err() == nil && !handle.exited(retryDelay) {
+		err = handle.call(ctx, graceOp, sender)
 	}
 
-	defer func() { _ = conn.Close() }()
-
-	_ = conn.SetDeadline(time.Now().Add(answerLimit))
-
-	seconds := min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second
-	_, err = conn.Write([]byte{byte(seconds)})
-
-	var ack [1]byte
-
-	if err == nil {
-		_, err = io.ReadFull(conn, ack[:])
-	}
-
-	return err == nil && ack[0] == graceOp
+	return err
 }

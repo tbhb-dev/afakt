@@ -24,16 +24,17 @@ type recorder struct {
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
 	worker string
-	run    int64 // Of the worker's program that began this boot.
 	now    func() time.Time
 
-	ran chan struct{} // Closes once startedAt is set.
-	// orphaned closes when the worker of the workload has gone. The exit status of
-	// an end after that is none of the command's own, and isn't recorded.
-	orphaned  <-chan struct{}
+	owner sync.Mutex // Guards run, and the write of its record.
+	// run is the highest one of the worker's program that the workload has heard
+	// of: at first that of the boot.
+	run int64
+
+	ran       chan struct{} // Closes once startedAt is set.
 	once      sync.Once
 	startedAt time.Time
-	endedAt   atomic.Pointer[ending]
+	endedAt   atomic.Pointer[time.Time]
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
@@ -97,8 +98,8 @@ func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
 	return attempt, err
 }
 
-// claim returns what names the sender to the server, with the run that boots, and
-// the receipt from the claim's record.
+// claim returns what names the sender to the server, with the worker's newest
+// run, and the receipt from the claim's record.
 func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	var (
 		claim   workloads.Claim
@@ -122,7 +123,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	claim = workloads.Claim{
 		InstanceID:  r.boot.Instance,
 		WorkerID:    r.worker,
-		Run:         r.run,
+		Run:         r.newestRun(),
 		Reservation: r.boot.Reservation,
 	}
 	receipt = workloads.Receipt{
@@ -164,19 +165,6 @@ func (r *recorder) input(ref *workloads.ContentRef) ([]byte, error) {
 	return data, nil
 }
 
-// ending is when the main process ended, and whether its worker had gone by then.
-type ending struct {
-	at       time.Time
-	orphaned bool
-}
-
-// orphanedBy has the recorder keep no exit status that comes after gone has closed.
-func (r *recorder) orphanedBy(gone <-chan struct{}) {
-	if r != nil {
-		r.orphaned = gone
-	}
-}
-
 // watch has the session tell the recorder what happens to the main process.
 func (r *recorder) watch(config *Boot) {
 	if r == nil {
@@ -209,15 +197,7 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
-	end := ending{at: r.now().UTC().Round(0), orphaned: false}
-
-	select {
-	case <-r.orphaned:
-		end.orphaned = true // The instance is lost with its worker.
-	default:
-	}
-
-	r.endedAt.CompareAndSwap(nil, &end)
+	r.endedAt.CompareAndSwap(nil, new(r.now().UTC().Round(0)))
 }
 
 // saveStart writes the start time, if there's one that isn't on the disk yet.
@@ -257,10 +237,7 @@ func (r *recorder) recordExit(status int) error {
 
 	var record exitRecord
 
-	record.marked, record.At, record.Lost = r.boot, ended.at, ended.orphaned
-	if !ended.orphaned {
-		record.Code = &status
-	}
+	record.marked, record.At, record.Code = r.boot, *ended, &status
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }

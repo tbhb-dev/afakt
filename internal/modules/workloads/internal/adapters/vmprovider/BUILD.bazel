@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "vmprovider",
     srcs = [
+        "adopt.go",
         "constants.go",
         "discover.go",
         "disks.go",
@@ -18,6 +19,7 @@ go_library(
         "images.go",
         "intent.go",
         "launch.go",
+        "limit.go",
         "main.go",
         "managed.go",
         "managedboot.go",
@@ -30,7 +32,6 @@ go_library(
         "records.go",
         "seam.go",
         "serve.go",
-        "slot.go",
         "socket.go",
         "stop.go",
         "supervisorlog.go",
@@ -72,6 +73,7 @@ go_test(
         "input_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",
+        "restart_internal_test.go",
         "supervise_test.go",
     ],
     args = [

@@ -90,6 +90,12 @@ type Reporter struct {
 
 	//exhaustruct:optional
 	taken *taken
+	// self names this worker and its run, also while the server doesn't know them.
+	//exhaustruct:optional
+	self *atomic.Pointer[workloads.Claim]
+	// adopted has the folders whose supervisor listens to this run.
+	//exhaustruct:optional
+	adopted *marks
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -105,6 +111,10 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 
 	// The work on the folders waits for the first report.
 	r.taken = new(taken)
+	r.self, r.adopted = new(atomic.Pointer[workloads.Claim]), new(marks)
+	r.identify(identity)
+	// Supervisors that still run hear of this run right away.
+	r.adoptAll(ctx, log)
 
 	var (
 		reported = make(chan struct{})
@@ -211,6 +221,7 @@ func (r Reporter) send(
 				return
 			}
 
+			r.identify(identity)
 			report = r.describe(identity)
 		}
 

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
@@ -72,10 +74,6 @@ type Provider struct {
 	Link string // The server's link.sock, for a workload with a profile.
 
 	//exhaustruct:optional
-	client *Client // Set for a worker that waits for the main process.
-	//exhaustruct:optional
-	life *os.File // That worker's pipe, which the supervisor reads.
-	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
@@ -99,8 +97,9 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	managed   bool        // It's from the server, so its folder always stays.
-	// life is the pipe of such a supervisor, which ends with this program.
-	life *os.File
+	// unit names the unit of its own that the supervisor gets, if the system has
+	// such a thing. Without a name, it stays where this program is.
+	unit string
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
@@ -176,10 +175,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	if handle.life != nil {
-		_ = handle.life.Close()
-	}
-
 	_ = lock.Unlock()
 
 	close(handle.done)
@@ -222,7 +217,18 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	process.Detach(cmd)
 
-	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
+	if handle.unit != "" {
+		stays := osdrivers.LeaveService(ctx, cmd, handle.unit)
+		if stays != nil {
+			slog.WarnContext(ctx, "the supervisor stays in this program's service, "+
+				"so a stop of the service will end its workload", "reason", stays)
+		}
+	}
+
+	// The supervisor inherits the lock of its folder, and holds it while it runs.
+	lock.ShareWith(cmd)
+
+	err = cmd.Start()
 	if err != nil {
 		_ = output.Close()
 

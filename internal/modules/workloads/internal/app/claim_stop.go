@@ -92,8 +92,10 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 		return
 	}
 
+	worker := d.worker()
+
 	d.work.start(ctx, "stop "+instance.Dir,
-		func() error { return d.Folders.Stop(ctx, instance) },
+		func() error { return d.Folders.Stop(ctx, instance, worker) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",
 				"instance", instance.InstanceID, "error", err)
@@ -109,8 +111,17 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 		return
 	}
 
+	run, worker := sender.Run, d.worker()
+
 	d.work.start(ctx, "boot "+instance.Dir,
-		func() error { return d.Folders.Boot(ctx, instance, sender.Run, d.free) },
+		func() error {
+			err := d.Folders.Boot(ctx, instance, run, d.free)
+			if err == nil {
+				d.adopted.add(listens(instance, worker)) // It knows the run already.
+			}
+
+			return err
+		},
 		func(err error) {
 			d.log.WarnContext(
 				ctx,

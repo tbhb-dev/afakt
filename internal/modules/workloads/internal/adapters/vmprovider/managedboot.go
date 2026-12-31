@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -77,6 +78,28 @@ func (p Provider) bootOnce(
 	}
 
 	return errors.Join(err, p.bootFailed(instance, err))
+}
+
+// lockPastReaders takes the lock at path alone, and gives a reader that has it for an
+// instant the time to let go.
+func lockPastReaders(path string) (*files.Lock, error) {
+	err := atomicfile.Create(path)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	lock, err := files.TryLock(path, files.Exclusive)
+	for range lockAttempts {
+		if !errors.Is(err, files.ErrLocked) {
+			break
+		}
+
+		time.Sleep(retryDelay)
+
+		lock, err = files.TryLock(path, files.Exclusive)
+	}
+
+	return lock, errors.Join(err)
 }
 
 // takeFolder locks the folder dir for a boot, and says whether it did. One that
@@ -235,8 +258,8 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 }
 
 // launchInstance starts the supervisor of an instance that's due, and returns once it
-// has taken over. The pipe to it stays open for as long as this program runs, so
-// that the workload ends with its worker.
+// has taken over. Nothing ties the supervisor to this program: the workload goes on
+// while the worker is stopped, and a later run takes it over.
 func (p Provider) launchInstance(
 	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
@@ -253,25 +276,16 @@ func (p Provider) launchInstance(
 		}
 	}
 
-	life, lifeEnd, err := os.Pipe()
-	if err != nil {
-		return errors.Join(err, lock.Unlock())
-	}
-	// Only the supervisor may hold this end.
-	defer func() { _ = life.Close() }()
-
-	client := Client{Remove: false}
-	p.client, p.life = &client, life
 	p.lastLook = func() error { return p.lastCheck(instance, ready.claim) }
 
 	handle := new(guest)
 	handle.dir, handle.done = instance.Dir, make(chan struct{})
 	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
-	handle.managed, handle.life = true, lifeEnd
+	handle.managed, handle.unit = true, "afakt-instance-"+ready.intent.Instance
 
 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
 	if err != nil {
-		return errors.Join(err, lifeEnd.Close())
+		return err
 	}
 
 	return handle.ready(ctx, cmp.Or(p.launch, launchLimit))
@@ -296,7 +310,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
 	}
-	plan.Client, plan.Managed = p.client, p.Managed
+	plan.Managed = p.Managed
 
 	if profile != "" {
 		plan.Model = &Model{Profile: profile, Socket: p.Link, Log: p.modelLog(dir)}

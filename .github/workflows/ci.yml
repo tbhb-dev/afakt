@@ -628,13 +628,15 @@ jobs:
         run: >-
           bazel test --config=ci --test_output=all --test_arg=-test.v
           --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
-      # This one test alone: nobody has run the package's other tests on Windows.
-      - name: Check which VM image Windows asks for
+      # These tests alone: nobody has run the packages' other tests on Windows.
+      - name: Check the VM image that Windows asks for, and a worker's restart
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci --test_filter=TestFetchVMPinnedImage
+          bazel test --config=ci
+          '--test_filter=TestFetchVMPinnedImage|TestNewWorker|TestEarlierRun|TestStoppedWorker|TestSupervisorEnds|TestMainGate'
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
+          //internal/modules/workloads/internal/app:app_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

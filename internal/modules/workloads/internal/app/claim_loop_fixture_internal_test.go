@@ -269,7 +269,9 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
+func (d *workerDisk) Stop(
+	_ context.Context, instance workloads.Folder, _ workloads.Claim,
+) error {
 	d.stops++
 
 	record, err := readWorkerRecords(instance.Dir)

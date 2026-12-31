@@ -25,8 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-// graceOp stops a workload from the server. A byte with the grace period in
-// seconds follows it, and the supervisor acknowledges it before anything ends.
+// graceOp stops a workload from the server. A [caller] with the grace period
+// follows it, and the supervisor acknowledges it before anything ends.
 const graceOp byte = 'T'
 
 // otherKind says whether opcode ends a workload of the other kind. One from the server
@@ -35,7 +35,7 @@ func otherKind(opcode byte, managed bool) bool {
 	switch opcode {
 	case 'K', 'S':
 		return managed
-	case graceOp:
+	case graceOp, adoptOp:
 		return !managed
 	default:
 		return false
@@ -277,7 +277,8 @@ func (handle *guest) health(ctx context.Context) error {
 }
 
 // ready waits for the first answer of the supervisor. An instance can end before
-// that, and the supervisor with it. Then the launch has worked, too.
+// that, and the supervisor with it. Then the launch has worked, too. The end of ctx,
+// such as a stop of the worker, leaves the supervisor running.
 func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
@@ -295,8 +296,6 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 
 			return handle.failed(workloads.ErrStopped)
 		case <-ctx.Done():
-			_ = handle.Kill(context.WithoutCancel(ctx))
-
 			return errors.Join(ctx.Err())
 		case <-timeout.C:
 			_ = handle.Kill(context.WithoutCancel(ctx))

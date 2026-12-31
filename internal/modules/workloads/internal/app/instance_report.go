@@ -40,8 +40,12 @@ type Folders interface {
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
-	// Stop ends a supervisor with the grace of the stored cause.
-	Stop(ctx context.Context, instance workloads.Folder) error
+	// Adopt has the instance's supervisor listen to the worker with its run, which
+	// refuses every lower run from then on. It fails without a supervisor that listens.
+	Adopt(ctx context.Context, instance workloads.Folder, worker workloads.Claim) error
+	// Stop ends a supervisor with the grace of the stored cause, in the name of the
+	// worker with its run.
+	Stop(ctx context.Context, instance workloads.Folder, worker workloads.Claim) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
 	OpenOutput(
@@ -77,7 +81,7 @@ type Taking interface {
 	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
-	// The supervisor's lifetime is bound to ctx. run is the current one of the
+	// The supervisor outlives ctx and this program. run is the current one of the
 	// worker's program, which the boot names to the server.
 	Boot(
 		ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
@@ -213,6 +217,10 @@ type marks struct {
 }
 
 func (m *marks) add(key string) {
+	if m == nil {
+		return
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -224,6 +232,10 @@ func (m *marks) add(key string) {
 }
 
 func (m *marks) has(key string) bool {
+	if m == nil {
+		return false
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

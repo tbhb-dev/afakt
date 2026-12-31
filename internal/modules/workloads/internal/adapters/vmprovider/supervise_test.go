@@ -421,29 +421,6 @@ func TestExitShutdownWait(t *testing.T) {
 	})
 }
 
-func TestTakeGraceful(t *testing.T) {
-	t.Parallel()
-
-	ours, theirs := net.Pipe()
-	stopping := newHalt()
-	attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
-
-	go takeGraceful(theirs, attached, stopping)
-
-	var ack [1]byte
-
-	_, err := ours.Write([]byte{0})
-	if err == nil {
-		_, err = io.ReadFull(ours, ack[:])
-	}
-
-	<-stopping.stopped.Done()
-
-	if err != nil || ack[0] != graceOp || stopping.forced.Err() != nil {
-		t.Errorf("stop: %q, %v", ack, err)
-	}
-}
-
 func TestStorageSizes(t *testing.T) {
 	sizes := rapid.Int64Range(diskSize, 64<<30)
 	targets := rapid.SampledFrom([]int64{0, diskSize, 32 << 30, 64 << 30, 128 << 30})

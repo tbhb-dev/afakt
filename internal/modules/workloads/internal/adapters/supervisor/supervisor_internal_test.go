@@ -282,8 +282,9 @@ func TestReceiptDeadlineWithoutServer(t *testing.T) {
 
 		<-ctx.Done()
 
-		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(receipt.Deadline) {
-			t.Fatal("the workload did not end on the receipt's deadline")
+		end := receipt.Deadline.Add(limitBackstop)
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(end) {
+			t.Fatal("the session did not end a backstop after the receipt's deadline")
 		}
 	})
 }
