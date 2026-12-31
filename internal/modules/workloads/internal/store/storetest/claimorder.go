@@ -14,10 +14,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// booking is one start under test, and what its claims have answered.
+// booking is one instance under test, and what its claims have answered.
 type booking struct {
-	start  string
-	number int
+	instance string
+	number   int
 	// receipts has the receipt of each claimed reservation, without its stop, and
 	// holders the worker that may boot it.
 	receipts map[int64]workloads.Receipt
@@ -29,44 +29,44 @@ type booking struct {
 type claimModel struct {
 	reservations
 
-	members []*testWorker
-	removed map[*testWorker]bool
-	starts  []*booking
-	sent    []workloads.Claim
+	members   []*testWorker
+	removed   map[*testWorker]bool
+	instances []*booking
+	sent      []workloads.Claim
 }
 
 func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
 	t.Helper()
 
-	one := rapid.SampledFrom(m.starts).Draw(run, "start")
+	one := rapid.SampledFrom(m.instances).Draw(run, "instance")
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 
-	got := m.read(run.Context(), t, one.start)
-	free := got.State == workloads.StartWaiting || got.State == workloads.StartWithdrawn
+	got := m.read(run.Context(), t, one.instance)
+	free := got.State == workloads.InstanceWaiting || got.State == workloads.InstanceWithdrawn
 
 	if !free || m.removed[member] {
 		return
 	}
 
-	for _, other := range m.starts {
-		start := m.read(run.Context(), t, other.start)
-		if start.State == workloads.StartReserved && start.WorkerID == member.id {
+	for _, other := range m.instances {
+		instance := m.read(run.Context(), t, other.instance)
+		if instance.State == workloads.InstanceReserved && instance.WorkerID == member.id {
 			return
 		}
 	}
 
 	one.number++
-	m.reserve(run.Context(), t, one.start, member, one.number)
+	m.reserve(run.Context(), t, one.instance, member, one.number)
 }
 
 // claimOne sends a claim that can be stale in each of its parts.
 func (m *claimModel) claimOne(t *testing.T, run *rapid.T) {
 	t.Helper()
 
-	one := rapid.SampledFrom(m.starts).Draw(run, "start")
+	one := rapid.SampledFrom(m.instances).Draw(run, "instance")
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 	claim := workloads.Claim{
-		StartID: one.start, WorkerID: member.id,
+		InstanceID: one.instance, WorkerID: member.id,
 		Run:         max(member.report.Run-rapid.Int64Range(0, 1).Draw(run, "old run"), 1),
 		Reservation: max(int64(one.number)-rapid.Int64Range(0, 1).Draw(run, "old number"), 1),
 	}
@@ -82,8 +82,8 @@ func (m *claimModel) repeat(t *testing.T, run *rapid.T) {
 
 	claim := rapid.SampledFrom(m.sent).Draw(run, "claim")
 
-	for _, one := range m.starts {
-		if one.start == claim.StartID {
+	for _, one := range m.instances {
+		if one.instance == claim.InstanceID {
 			m.send(run.Context(), t, run, one, claim)
 		}
 	}
@@ -124,16 +124,20 @@ func (m *claimModel) send(
 		run.Fatalf("%d receipts for %d workers", len(one.receipts), len(one.holders))
 	}
 
-	if got := m.read(ctx, t, one.start); got.WorkerID != claim.WorkerID {
-		run.Fatalf("%s has a receipt for another worker's start", claim.WorkerID)
+	if got := m.read(ctx, t, one.instance); got.WorkerID != claim.WorkerID {
+		run.Fatalf("%s has a receipt for another worker's instance", claim.WorkerID)
 	}
 }
 
 func (m *claimModel) withdrawOne(t *testing.T, run *rapid.T) {
 	t.Helper()
 
-	one := rapid.SampledFrom(m.starts).Draw(run, "start")
-	_, err := m.database.ExecContext(run.Context(), withdraw, m.key("workload_start", one.start))
+	one := rapid.SampledFrom(m.instances).Draw(run, "instance")
+	_, err := m.database.ExecContext(
+		run.Context(),
+		withdraw,
+		m.key("workload_instance", one.instance),
+	)
 	must(t, err)
 }
 
@@ -170,20 +174,20 @@ func (m *claimModel) removeOne(t *testing.T, run *rapid.T) {
 }
 
 // Safety: over any order, each reservation has at most one claim, at most one
-// worker may boot a start, and no receipt ever changes.
+// worker may boot an instance, and no receipt ever changes.
 func checkAnyClaimOrder(t *testing.T, fixture reservations) {
 	t.Helper()
 
 	rapid.Check(t, func(run *rapid.T) {
 		model := &claimModel{
 			reservations: fixture, removed: map[*testWorker]bool{},
-			members: []*testWorker{fixture.worker(t), fixture.worker(t)},
-			starts:  nil, sent: nil,
+			members:   []*testWorker{fixture.worker(t), fixture.worker(t)},
+			instances: nil, sent: nil,
 		}
 
 		for range 2 {
-			model.starts = append(model.starts, &booking{
-				start: fixture.start(run.Context(), t), number: 0,
+			model.instances = append(model.instances, &booking{
+				instance: fixture.instance(run.Context(), t), number: 0,
 				receipts: map[int64]workloads.Receipt{}, holders: map[string]bool{},
 			})
 		}

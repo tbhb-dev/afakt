@@ -21,7 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// fakeAttached ends its start and its main process after a time, unless ctx ends first.
+// fakeAttached ends its instance and its main process after a time, unless ctx ends first.
 type fakeAttached struct {
 	Process
 

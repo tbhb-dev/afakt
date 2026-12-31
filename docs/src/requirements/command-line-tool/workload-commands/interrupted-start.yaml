@@ -25,4 +25,4 @@ x-afakt-verification:
   started-after-all:
     method: test
     level: part
-    shows: A command that starts right after the signal gets a `KILL`.
+    shows: A command that starts right after the server has heard of the signal gets a `KILL` from the server, also if `afakt` has ended by then.

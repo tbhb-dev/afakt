@@ -4,7 +4,7 @@
 direction: right
 
 host: The user's account on the host {
-  supervisor: "Supervisor\nkeys, network, time limits"
+  supervisor: "Supervisor\nkeys, time limits"
 
   hypersandbox: Sandbox {
     hypervisor: Hypervisor process {
@@ -18,9 +18,15 @@ host: The user's account on the host {
     proxy: "Workload proxy\nreads what the guest sends"
   }
 
-  hypersandbox.hypervisor.vm.guest -> supervisor: bytes, not read
-  supervisor <-> proxysandbox.proxy: "bytes, and a few\nfixed messages"
+  hypersandbox.hypervisor.vm.guest -> supervisor: "connection,\nnot read"
+  hypersandbox.hypervisor.vm.guest -> proxysandbox.proxy: "requests,\nHTTP/2"
+  supervisor -> proxysandbox.proxy: "sockets, fixed\nmessages"
+  proxysandbox.proxy -> supervisor: fixed messages
 }
 
-network: "Network and server"
-host.supervisor -> network: checked connections
+internet: Internet
+server: afakt server
+
+host.proxysandbox.proxy -> internet: "requests,\nTCP and UDP"
+host.proxysandbox.proxy -> server: "model requests,\nHTTP/2"
+host.supervisor -> server: "credentials, records,\nHTTP/2"

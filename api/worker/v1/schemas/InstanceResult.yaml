@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode,
+  reason or both, and finishedAt only with startedAt.
+type: object
+additionalProperties: false
+required: [stdout, stderr]
+properties:
+  exitCode:
+    description: The exit status of the main process.
+    type: integer
+    minimum: 0
+    maximum: 255
+  reason:
+    description: >-
+      Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit
+      status.
+    type: string
+    maxLength: 63
+    pattern: '^[A-Z][A-Za-z]*$'
+  startedAt:
+    description: >-
+      When the main process started, in RFC 3339. Without it, the worker saw no instance. That doesn't prove that the
+      command never ran.
+    type: string
+    maxLength: 35
+  finishedAt:
+    description: When the main process ended, in RFC 3339.
+    type: string
+    maxLength: 35
+  stdout: {$ref: ./InstanceStreamResult.yaml}
+  stderr: {$ref: ./InstanceStreamResult.yaml}

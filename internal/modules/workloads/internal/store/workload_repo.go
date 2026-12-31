@@ -17,13 +17,14 @@ import (
 
 const selectWorkloads = `SELECT id, project_id, name, spec, created_at, first_claimed_at, ttl,
 	last_reservation, worker_id, state, reason, termination_requested_at, terminated_at, ended_at,
-	revision FROM workloads`
+	revision, (SELECT s.id FROM workload_instances s WHERE s.workload_id=workloads.id
+		ORDER BY s.created_at, s.id LIMIT 1) AS first_instance FROM workloads`
 
 // workloadRow is one row of selectWorkloads.
 type workloadRow struct {
 	key, project                                   string
 	record                                         workloads.WorkloadRecord
-	name, worker, reason                           sql.NullString
+	name, worker, reason, firstInstance            sql.NullString
 	created, claimed, requested, terminated, ended database.Time
 }
 
@@ -31,14 +32,14 @@ func (r *workloadRow) targets() []any {
 	return []any{
 		&r.key, &r.project, &r.name, &r.record.Spec, &r.created, &r.claimed, &r.record.TTL,
 		&r.record.LastReservation, &r.worker, &r.record.State, &r.reason, &r.requested,
-		&r.terminated, &r.ended, &r.record.Revision,
+		&r.terminated, &r.ended, &r.record.Revision, &r.firstInstance,
 	}
 }
 
 func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, error) {
 	record := row.record
 
-	var keyErr, projectErr, workerErr error
+	var keyErr, projectErr, workerErr, instanceErr error
 
 	record.ID, keyErr = s.db.PublicID("workload", row.key)
 	record.ProjectID, projectErr = s.db.PublicID("project", row.project)
@@ -47,12 +48,19 @@ func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, erro
 		record.WorkerID, workerErr = s.db.PublicID("worker", row.worker.String)
 	}
 
+	if row.firstInstance.Valid {
+		record.FirstInstanceID, instanceErr = s.db.PublicID(
+			"workload_instance",
+			row.firstInstance.String,
+		)
+	}
+
 	record.Name, record.Reason = row.name.String, row.reason.String
 	record.CreatedAt, record.FirstClaimedAt = row.created.Time, row.claimed.Time
 	record.TerminationRequestedAt = row.requested.Time
 	record.TerminatedAt, record.EndedAt = row.terminated.Time, row.ended.Time
 
-	return record, errors.Join(keyErr, projectErr, workerErr)
+	return record, errors.Join(keyErr, projectErr, workerErr, instanceErr)
 }
 
 // GetWorkloadsByIDs returns the project's workloads with these IDs, also ones

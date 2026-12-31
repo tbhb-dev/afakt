@@ -26,13 +26,14 @@ const (
 	e2eStorePath    = "/api/v1/secrets"
 	e2eProfilesPath = "/api/v1/models/llm-profiles"
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
-	e2eStartID      = "workload_start_01j00000000000000000000001"
+	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eVersion      = "v1.2.3"
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
+	workloadWord    = "workload"
 	versionFlag     = "--" + versionWord
 	socketOption    = "--" + socketFlag
 	broken          = "broken"
@@ -115,7 +116,7 @@ func TestVariables(t *testing.T) {
 		args   string
 		status int
 		stdout string
-		stderr string // The start of it.
+		stderr string // The instance of it.
 	}{
 		{map[string]string{output: broken}, versionFlag, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, versionWord, 0, e2eVersionLine, ""},
@@ -238,7 +239,7 @@ type standInServer struct {
 	secrets     []map[string]any
 	profiles    []map[string]any
 	workload    map[string]any
-	start       map[string]any
+	instance    map[string]any
 	stdoutReads int
 	stderrReads int
 	loseAnswer  bool // It saves the next secret, and drops the connection without an answer.
@@ -372,15 +373,15 @@ func (s *standInServer) handleWorkloadRecord(
 	writer http.ResponseWriter, method, path string, body []byte,
 ) bool {
 	workloadPath := "/api/v1/workloads/" + e2eWorkloadID
-	startPath := workloadPath + "/starts/" + e2eStartID
+	instancePath := workloadPath + "/instances/" + e2eInstanceID
 
 	switch {
 	case method == http.MethodPost && path == "/api/v1/workloads":
 		s.createWorkload(writer, body)
 	case method == http.MethodGet && path == workloadPath:
 		writeJSONResp(writer, http.StatusOK, s.workload)
-	case method == http.MethodGet && path == startPath:
-		writeJSONResp(writer, http.StatusOK, s.start)
+	case method == http.MethodGet && path == instancePath:
+		writeJSONResp(writer, http.StatusOK, s.instance)
 	default:
 		return false
 	}
@@ -395,9 +396,9 @@ func (s *standInServer) handleWorkloadAction(writer http.ResponseWriter, req *ht
 	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stderr"):
 		s.serveStderr(writer, req.URL.Query().Get("offset"))
 	case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/stop"):
-		s.start[e2eStateKey] = "Ended"
+		s.instance[e2eStateKey] = "Ended"
 		s.workload[e2eStateKey] = "Terminated"
-		writeJSONResp(writer, http.StatusOK, s.start)
+		writeJSONResp(writer, http.StatusOK, s.instance)
 	default:
 		return false
 	}
@@ -410,10 +411,10 @@ func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) 
 
 	_ = json.Unmarshal(body, &spec)
 	s.workload = map[string]any{
-		"id": e2eWorkloadID, "firstStartID": e2eStartID, "spec": spec, e2eStateKey: "Running",
+		"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID, "spec": spec, e2eStateKey: "Running",
 	}
-	s.start = map[string]any{
-		"id": e2eStartID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
+	s.instance = map[string]any{
+		"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
 		"command": []string{"/bin/agent", "--hello"}, "exclusive": false,
 		e2eStateKey: "Claimed", "stdout": "Open", "stderr": "Open", "outputMissing": false,
 	}
@@ -606,21 +607,21 @@ func TestEndToEnd(t *testing.T) {
 	runner.mustRun("Profile claude-code:primary is ready.\n", "", "",
 		"llm", "profile", "create", "claude-code", "primary", "--secret", "primary-claude")
 	runner.mustRun(e2eWorkloadID+"\n", "", "",
-		"workload", "create",
+		workloadWord, "create",
 		"--image", e2eImage,
 		"--llm-profile", "claude-code:primary",
 		"--github-token", "work",
 		"--", "/bin/agent", "--hello")
 
-	code, viewOut, viewErr := runner.run("", "workload", "view", "--json", e2eWorkloadID)
+	code, viewOut, viewErr := runner.run("", workloadWord, "view", "--json", e2eWorkloadID)
 	if code != 0 ||
 		!strings.Contains(viewOut, `"schema_version":"v1"`) ||
 		!strings.Contains(viewOut, `"llmProfile":"claude-code:primary"`) {
 		t.Fatalf("workload view: exit %d, out %q, err %q", code, viewOut, viewErr)
 	}
 
-	runner.mustRun("hello world\n", "note\n", "", "workload", "logs", e2eWorkloadID)
-	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", "workload", "stop", e2eWorkloadID)
+	runner.mustRun("hello world\n", "note\n", "", workloadWord, "logs", e2eWorkloadID)
+	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", workloadWord, "stop", e2eWorkloadID)
 
 	assertNoLeak(t, standIn, runner, firstVal, secondVal)
 }

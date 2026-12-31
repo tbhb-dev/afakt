@@ -32,9 +32,9 @@ It has two uses. People see in a log which program did something. And a rule can
 
 **The information comes from inside the guest, and the guest can lie.** For that reason, it never gives a right to anyone. [What it's good for](#use-of-the-information) has the details.
 
-[Workload model](model.md) defines the terms. This whole page is a proposal. It comes after networking and after s6.
+[Workload model](model.md) defines the terms. This whole page is a proposal. It comes after networking and after s6, and it needs the [network rules in the proxy](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), which come in a later step.
 
-![A program calls connect. In the guest's kernel, Landlock checks the port first. Then a hook stores the program's identity and changes the address, so that the connection goes to afakt-guest-agent. The guest agent finds the program and computes its hash. It sends the request with this information to afakt-workload-proxy, which passes the name, the port, and the process to afakt-workload. The supervisor checks the rules, and the guest agent learns whether it's connected or refused. The guest agent stores a refusal in the kernel.](./process-identity.d2)
+![A program calls connect. In the guest's kernel, Landlock checks the port first. Then a hook stores the program's identity and changes the address, so that the connection goes to afakt-guest-agent. The guest agent finds the program and computes its hash. It sends the request with this information to afakt-workload-proxy, which checks the rules, and has afakt-workload store the audit record. The guest agent learns whether it's connected or refused. The guest agent stores a refusal in the kernel.](./process-identity.d2)
 
 ## Capture in the kernel
 
@@ -96,7 +96,7 @@ Landlock checks a connection before the hook changes it. It sees the port that t
 
 **A process ID isn't enough.** Between the hook and the guest agent's look at `/proc`, the process could end, or start another program. To notice that, afakt compares the device and the `inode` of `/proc/PID/exe` with those in the entry, and sets `verified` to false if they differ. In that case, the other fields are empty. An `inode` alone wouldn't do, because it's only unique within its file system.
 
-**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size, and then the content against a [JSON Schema](vm-control-api.md#schemas) that refuses unknown fields. After that, it passes the header to the supervisor.
+**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size, and then the content against a [JSON Schema](vm-control-api.md#schemas) that refuses unknown fields. After that, it uses the report in the rules, and only to take access away. A claimed program, user, or container never grants an entry of `credentials`.
 
 ### Name lookups
 
@@ -106,14 +106,14 @@ A lookup has a program too, so that a rule can refuse a name to it. A UDP socket
 
 The program `/usr/local/bin/gh` opens `api.github.com`, port 443. A rule says that only this build of `gh` may do that.
 
-1. **Lookup.** `gh` asks for the name. After checking it for this program, the supervisor returns a [virtual IP address](network-egress.md#name-lookups), and a list of the programs that may use the name. The guest agent updates the tables of the hooks first, and answers `gh` after that.
+1. **Lookup.** `gh` asks for the name. After checking it for this program, the proxy returns a [virtual IP address](network-egress.md#name-lookups), and a list of the programs that may use the name. The guest agent updates the tables of the hooks first, and answers `gh` after that.
 2. **Connection.** Landlock allows port 443. Then the hook looks into a table of refusals. It has no refusal for `gh`, so it stores the entry and changes the destination.
 3. **Process information.** With the entry, the guest agent compares the file and gets the hash. It also finds the container and the ancestors, such as `claude` and `bash`.
 4. **Request.** `CONNECT api.github.com:443` goes to the proxy, with the header.
-5. **Decision.** First, a rule has to permit the site for any program. Then comes the rule about `gh`, where the hash counts and not the path. The supervisor writes the audit record before it connects.
-6. **Result.** The supervisor connects to the address that it checked in step 1. `gh` gets its connection. As with any site, afakt doesn't see into the encrypted session.
+5. **Decision.** First, a rule has to permit the site for any program. Then comes the rule about `gh`, where the hash counts and not the path. The proxy sends the content of the audit record to the supervisor, and connects only once that has stored it.
+6. **Result.** The proxy connects to the address that it checked in step 1. `gh` gets its connection. As with any site, afakt doesn't see into the encrypted session.
 
-If `curl` tries the same, the supervisor answers `403`. The guest agent resets the connection. It also adds a refusal to the table, for this program with this address and port. The next try fails at once, with `EPERM`. The first refusal is a reset and not an error from `connect`, because a hook can't wait for an answer from the host. The list from step 1 avoids that in most cases, because the hook then knows the answer before the first connection. It remains for a connection without a lookup, such as one to a plain address, or to a name that another program has looked up.
+If `curl` tries the same, the proxy answers `403`. The guest agent resets the connection. It also adds a refusal to the table, for this program with this address and port. The next try fails at once, with `EPERM`. The first refusal is a reset and not an error from `connect`, because a hook can't wait for an answer from the host. The list from step 1 avoids that in most cases, because the hook then knows the answer before the first connection. It remains for a connection without a lookup, such as one to a plain address, or to a name that another program has looked up.
 
 **From the list to a file.** The list has paths and hashes. The guest agent opens the path as the asking program sees it, through `/proc/PID/root/PATH`, because each container has its own files. If the hash fits, it stores the device and the `inode` of the file in the hook's table.
 
@@ -183,7 +183,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 
 ## Open questions
 
-- **How does the list of programs for a name get to the guest agent?** Recommendation: in a header of the answer to the lookup, which has the paths and the hashes of the programs. The limit is 4 KiB. The proxy leaves out a longer list, and then the first refusal is a reset. The list only makes errors clearer, because the supervisor decides each connection anyway.
+- **How does the list of programs for a name get to the guest agent?** Recommendation: in a header of the answer to the lookup, which has the paths and the hashes of the programs. The limit is 4 KiB. The proxy leaves out a longer list, and then the first refusal is a reset. The list only makes errors clearer, because the proxy decides each connection anyway.
 - **How does the guest agent learn about a new container network in time?** Recommendation: it prepares the listener when containerd or Docker reports the container, before the first program starts. For Docker, test whether its events come before that.
 - **Which addresses does the capture use for IPv6?** Recommendation: 250 addresses from a private `/64` on the loopback interface. Test it with the number of connections from the IPv4 test.
 - **Can the hooks find the program for all UDP traffic?** Recommendation: repeat the test with HTTP/3 and with programs that never call `connect`. Until that works, UDP stays with `nftables`.

@@ -25,4 +25,4 @@ x-afakt-verification:
   other-request:
     method: test
     level: part
-    shows: Another prompt with a key from an earlier request gets a refusal with status 422.
+    shows: A task with another prompt, or a conversation with other content, under the key of an earlier request gets a refusal with status 422.

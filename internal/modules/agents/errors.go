@@ -19,20 +19,11 @@ const (
 	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
 	ErrLaunchPending Error = "the launch is still running"
-	// ErrLaunchNotFound means that nothing knows such a launch.
+	// ErrLaunchNotFound means that no launch has such an ID.
 	ErrLaunchNotFound Error = "no such agent launch"
-	// ErrLaunchUnavailable means that a read of a launch got no answer.
-	ErrLaunchUnavailable Error = "the agent launch can't be read now"
-	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.
-	ErrLaunchNotTaken Error = "no worker took the launch"
-	// ErrLaunchOverran means that a launch reached its time limit.
-	ErrLaunchOverran Error = "the launch took too long"
-	// ErrLaunchSilent means that the worker of a launch stopped reporting.
-	ErrLaunchSilent Error = "the launch's worker went silent"
-	// ErrLaunchFailed means that a launch ended without a result for another reason.
-	ErrLaunchFailed Error = "the launch failed"
-	// ErrLaunchUnreadable means that a launch ended with something other than a result.
-	ErrLaunchUnreadable Error = "the launch's result isn't one"
+	// ErrWorkloadInputUnsupported means that workloads can't yet give a workload the
+	// standard input that holds a launch's prompt.
+	ErrWorkloadInputUnsupported Error = "workloads can't give a workload an input yet"
 )
 
 // FieldError is an [ErrInvalidLaunch] about one field.

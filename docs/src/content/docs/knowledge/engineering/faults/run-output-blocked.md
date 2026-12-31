@@ -3,7 +3,7 @@ type: Fault
 title: The reader of a command's output stalls
 description: The program or file that receives the output of run or exec stops reading, and afakt never returns.
 x-afakt-id: 01mahxtjgxefxrdkh37p61dhmm
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:45:00Z"
@@ -30,6 +30,8 @@ x-afakt-code:
     names: [execute, interrupt]
   - file: internal/cmdutil/exit.go
     names: [Exit]
+  - file: internal/modules/workloads/internal/cli/afakt/workload/logs/logs.go
+    names: [readOnce]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 ---
@@ -71,6 +73,8 @@ It waits without a time limit for the output write. An interrupt goes to the com
 
 Both print a message at the end. If standard error has stalled too, such as with `2>&1`, afakt hangs there. More interrupts then have no effect.
 
+For `afakt-next workload run` at `34d3ee340`, a stalled write also holds up the command. Reading the code shows that the interrupt cancels requests to the server, while the client must wait for the local write to return before it can ask the server to stop.
+
 ### What to do
 
 Let the output destination accept bytes again. If it won't, you lose the rest of the output:
@@ -86,6 +90,8 @@ How to save the files before you leave `run` depends on what `afakt workload lis
 - **`exited`, with `--rm`:** [copy the disk](main-process-ends-first.md#what-to-do) now, because leaving `run` deletes it. The virtual machine still runs then, so the newest files can be missing or incomplete.
 
 If `afakt` still doesn't end after the interrupts, use `kill -9`. Before you repeat the command, check whether it still runs and what it did.
+
+If `afakt-next` can't finish writing, use a second terminal to find the ID with `afakt-next workload list`. To end the workload, run `afakt-next workload stop ID` with the same socket.
 
 ### Not built yet
 

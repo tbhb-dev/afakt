@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Signals
-description: How exec, shell and run take Ctrl-C and SIGTERM, from one subscription for each call.
+description: What Ctrl-C, SIGTERM, a closed terminal, and the leave keys do in each command, and which program keeps the time before it forces the end.
 x-afakt-id: 01mawqpayvetn9rd300cw854yn
 generated:
   by: claude-code/claude-opus-5-5
@@ -11,6 +11,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-5
       at: "2026-12-27T21:49:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T02:35:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 2}
@@ -21,60 +25,60 @@ sidebar: {order: 2}
 
 # Signals
 
-## One subscription for each call
+## Events
 
-The `Service` of `app/workload` subscribes before anything waits: before `Enter` for `exec` and `shell`, and before the launch for `run`. Each call has two phases.
+| What happens | `exec` without a terminal | `shell` and `exec -t` | `run` without `-t` | `run -t` |
+| --- | --- | --- | --- | --- |
+| Ctrl-C | `INT`, and `KILL` 3 s later | A key. The terminal in the workload sends `INT` | Stop with `INT`, and `KILL` 10 s later | A key |
+| A second Ctrl-C | `KILL` at once | A key | `KILL` at once, and the wait ends | A key |
+| `SIGTERM` to afakt | `TERM`, and `KILL` 3 s later | Leaves. The command goes on (question 1) | Stop with `TERM`, and `KILL` 10 s later | As without `-t` |
+| Closed terminal, or `SIGHUP` | The command goes on | The command goes on | After 30 s, stop with `TERM` | After 30 s, stop with `HUP` |
+| Ctrl-P, then Ctrl-Q | Input | Leaves. The command goes on | Input | Leaves. The workload goes on (question 7) |
+| `SIGKILL` to afakt | The command goes on | The command goes on | After 30 s, stop with `TERM` | After 30 s, stop with `HUP` |
 
-- **Until `Enter` returns, the context counts.** A Ctrl-C ends it through `signal.NotifyContext` in `cmd/afakt`. `enter` reads `ctx.Err()` once, after `Enter` returns.
-- **After that, afakt reads only the channel.** `exec` and `shell` start the command under a context that signals don't end, and a signal goes to the guest instead of dropping the stream. `begin`, `follow`, `interrupt` and the shell's loop read the channel alone.
-- **`run` does the same around its launch.** It launches under the hangup context, reads the cause once, and then hands the channel to `Attend`.
+`attach` follows the column of its command for the writer. For a reader, Ctrl-C ends only the view. Before a command has started, a first signal does what [`B7`](behaviors.md) says, and for `run` what `B2` says.
 
-A signal that ended the context also waits in the channel, because the subscription came first. Once `enter` returns `ErrInterrupted`, nothing reads that channel again, so afakt never counts that signal twice.
+A `SIGHUP` isn't a signal to pass on. The command line ends, and the server notices that it's gone.
 
-No code makes up a signal from a canceled context, and no bridge copies one channel into another.
+## One subscription for each command
 
-## Giving up on `Enter`
+Each command takes signals from `Interrupts` of `internal/platform/osdrivers/signals`, which has room for a first and a second one. It subscribes before its first request to the server. From that request on, it reads only that channel, and a signal doesn't cancel the requests.
 
-`enter` calls `Enter` with the caller's context in a goroutine. When the context ends, `enter` returns `ErrInterrupted` without waiting for a call that hangs. `Enter` can block on a configured file that's a pipe before it looks at the context. `TestInterruptedBeforeStart` covers a workload that answered, one that failed, and one that hangs.
+`cmd/afakt-next` also cancels the context at the first signal, with `signal.NotifyContext`. That's enough for `list`. For these commands it isn't, because it drops every later signal, so a second Ctrl-C can't arrive.
 
-## The relay in the driver
+**On Windows,** a Ctrl-C arrives as an interrupt, and a closing console as `SIGTERM`. Passing that on would end the command of an `exec` whose window somebody closed. The command line there counts a `SIGTERM` as a terminal that's gone (question 2).
 
-`driver/signals` turns each host signal into a `workload.Signal`. Everything above it sees only those.
+## The timer for `KILL`
 
-```go
-func (Driver) Interrupts() (<-chan workload.Signal, func()) {
-	const firstAndSecond = 2
+The command line says how long, and a program beside the workload keeps the time. A laptop can sleep or lose its network right after the first Ctrl-C.
 
-	caught := make(chan os.Signal, firstAndSecond)
-	named, relayed := make(chan workload.Signal, firstAndSecond), make(chan struct{})
+| Command | Who keeps the time | How long |
+| --- | --- | --- |
+| `run` | The supervisor, as part of the stop | `terminationGrace`, 10 s without one |
+| `exec` without a terminal | The guest, as part of the signal | `killAfter`, `3s` |
+| A disconnect of `run` | The supervisor, after the server's 30 s | `terminationGrace` |
 
-	signal.Notify(caught, os.Interrupt, syscall.SIGTERM)
+`run` has to end within 15 seconds of the first Ctrl-C, as [the approved requirement](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml) says. The grace period takes 10 of them.
 
-	go func() {
-		defer close(relayed)
+## Changes to the API
 
-		for sig := range caught {
-			select {
-			case named <- name(sig):
-			default:
-			}
-		}
-	}()
+Main doesn't have these fields yet. All names follow [`naming-004`](../../../../../rules/engineering/naming.yaml#naming-004).
 
-	return named, func() {
-		signal.Stop(caught) // It also waits until nothing more can arrive.
-		close(caught)
-		<-relayed
-	}
-}
-```
+| Where | Field | Meaning |
+| --- | --- | --- |
+| The body of a stop, `WorkloadStopRequest` | `signal`: `INT`, `TERM`, or `HUP` | The signal that the stop begins with. Without it, `TERM`, as today |
+| The same body | `terminationGrace`, which exists | A later stop with a shorter time now shortens it |
+| The server's route for a signal to a command | `signal`, and `killAfter`, from `0s` to `60s` | Send the signal, and `KILL` after that time. Without `killAfter`, no `KILL` follows |
+| The guest's `POST /v1/tasks/{id}/signal` | `kill_after_ms` | The same, on the way to the guest |
 
-- **The public channel never closes.** A closed channel would look like an endless supply of signals.
-- **The stop function ends delivery and closes the private channel once.** Then it waits for the goroutine.
-- **The end of the input doesn't wait for the relay.** Go's `os/signal` already hands each signal on through a goroutine of its own. The 100 ms before afakt closes the command's input covers that gap with or without the relay.
+A stop with a `signal` is the smallest change for `run`. Today, a stop already has a time, and the supervisor already sends `TERM` and then `KILL`. Along that path, the new field goes from the stop through the answer to the worker's report to the supervisor, which signals the guest. An `INT` needs nothing new in the guest, which gives it to the whole process group of a container's main process.
 
-`TestSignals` delivers `SIGINT` and `SIGTERM` before anyone reads. `TestInterruptsStop` (step 2) stops with nothing caught, and again with a full channel. Equal signals that wait together can arrive as one. The test spaces them for that reason: `SIGINT`, `SIGTERM`, `SIGINT`.
+Another way is a signal call for the main process and a stop 10 seconds later. It makes two calls, and needs somebody to keep the time between them.
 
-## A signal before the subscription
+## A stop can arrive too late
 
-A signal that comes before the subscription counts through the context alone. `signal.NotifyContext` cancels the context in a goroutine of its own. If `Enter` returned before that goroutine ran, afakt would lose the first Ctrl-C, and the next one would reach `begin` or `follow`. `Enter` does file and socket I/O, which should take longer than that goroutine. No test covers this order.
+The worker learns of a stop in the answer to its report. The server waits up to 10 seconds before it answers a report, and answers at once when something changes. But the worker starts its next report [at the soonest 10 seconds after the last one began](https://github.com/tbhb-dev/afakt/blob/55ce7551a6983fbd735dd4f334fce9ec929e6c70/internal/modules/workloads/internal/app/worker_reporter.go). After a quick answer, such as one with a new reservation, the worker waits out the rest of that time. A Ctrl-C then waits, and `run` can take up to 20 seconds. This comes from reading the code. No trial ran it, because no worker program exists yet.
+
+Step 4 lets a worker send its next report at once after an answer with something new.
+
+A worker that has lost its connection to the server doesn't get the stop at all. `run` then waits, and a second Ctrl-C ends the wait.

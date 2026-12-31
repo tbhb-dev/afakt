@@ -60,11 +60,6 @@ var workerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 // validWorkerName says whether name can be a worker's, as errWorkerName puts it.
 func validWorkerName(name string) bool { return workerName.MatchString(name) }
 
-const (
-	webPort     = 8082 // The web UI's default, beside 8080 and 8081.
-	webhookPort = 8084 // 8083 is for artifacts.localhost.
-)
-
 func defaults(defaultPort uint16) Config {
 	var paths folders.Folders
 
@@ -85,11 +80,6 @@ func defaults(defaultPort uint16) Config {
 			Socket:               "",
 			API:                  "127.0.0.1",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
-			WebOrigin:            "",
-			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
-			WebPort:              webPort,
-			WebhookAddress:       "",
-			WebhookPort:          webhookPort,
 		},
 	}
 }

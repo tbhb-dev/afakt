@@ -9,7 +9,6 @@ repo_files()
 
 exports_files(
     [
-        "bundle.py",
         "latest-build.sh",
         "push-built.sh",
         "push-tag.sh",
@@ -123,6 +122,8 @@ sh_test(
         "vm-images.sh",
         "//internal/adapter/outbound/vmimage:hyperv/images.txt",
         "//internal/adapter/outbound/vmimage:images.txt",
+        "//internal/modules/workloads/internal/adapters/vmimage:hyperv/images.txt",
+        "//internal/modules/workloads/internal/adapters/vmimage:images.txt",
     ] + select({
         "@platforms//cpu:arm64": ["@cosign_linux_arm64//file"],
         "//conditions:default": ["@cosign_linux_amd64//file"],
@@ -168,6 +169,23 @@ pytest_test(
     ],
     args = ["ci/release/test_release_prune.py"],
     coverage = ["prune"],
+)
+
+# The test of the release's archives reads the lists of programs in these.
+exports_files(
+    ["bundle.py"],
+    visibility = [
+        "//ci/workflows:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
+)
+
+exports_files(
+    [
+        "build.sh",
+        "macos-sign.sh",
+    ],
+    visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
 python_tool(

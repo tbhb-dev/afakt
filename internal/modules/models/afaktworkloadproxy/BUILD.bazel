@@ -26,6 +26,7 @@ go_test(
     srcs = ["module_test.go"],
     deps = [
         ":afaktworkloadproxy",
+        "//internal/modules/models/internal/adapters/llmproxy",
         "//internal/platform/egress",
     ],
 )
