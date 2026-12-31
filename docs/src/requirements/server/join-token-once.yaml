@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvz8rfzqbc1e52m0fzwe3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a join token comes back with another lasting key
+  system: server
+  shall: refuse it
+x-afakt-reason: A token that works twice would let whoever copied the pasted command add a second worker.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  at-once:
+    method: test
+    level: part
+    shows: "`TestWorkerAPIOneTokenManyJoins` of `cmd/afakt-server-next` sends 100 joins at once with one token. One gets a worker, and 99 get `WorkerTokenUsed`."

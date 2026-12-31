@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -43,9 +44,15 @@ func depending(records app.Store) app.Deps {
 	var deps app.Deps
 
 	deps.Store = records
+	deps.Audit = unrecorded{}
 
 	return deps
 }
+
+// unrecorded takes every audit record, for contracts that don't look at them.
+type unrecorded struct{}
+
+func (unrecorded) Log(context.Context, audit.Record) error { return nil }
 
 // Close closes the server's database.
 func (s *Server) Close() error { return errors.Join(s.database.Close()) }
