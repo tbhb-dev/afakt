@@ -24,7 +24,6 @@ import (
 
 var (
 	errStopped       = errors.New("the claimed start has a stop")
-	errNoCommand     = errors.New("the claimed start has no command")
 	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
 	errGuestKey      = errors.New("encode the boot's private key")
 )
@@ -155,10 +154,6 @@ func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, []s
 	err := ctx.Err()
 	if err != nil {
 		return none, nil, fmt.Errorf("the claimed start has ended: %w", err)
-	}
-
-	if len(start.Receipt.Command) == 0 {
-		return none, nil, errNoCommand
 	}
 
 	err = proxyproc.DisableCoreDumps()
