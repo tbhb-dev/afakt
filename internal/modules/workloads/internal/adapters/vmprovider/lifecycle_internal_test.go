@@ -556,7 +556,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	requireUnixFixture(t)
 
 	provider, start := claimedStart(t, time.Time{})
-	provider.Sockets = t.TempDir()
+	provider.Sockets = socketDir(t)
 
 	hold(t, start.Dir)
 
@@ -640,7 +640,7 @@ func checkRefusedKill(t *testing.T) {
 	t.Parallel()
 
 	cmd, stdin, out := spawnCat(t)
-	dir := t.TempDir()
+	dir := socketDir(t)
 
 	var plan boot
 
@@ -669,7 +669,7 @@ func checkRefusedKill(t *testing.T) {
 func checkUnconfirmedShutdown(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := socketDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -688,7 +688,7 @@ func checkUnconfirmedShutdown(t *testing.T) {
 func checkAcknowledgedKill(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := socketDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -784,4 +784,22 @@ func assertGoneState(t *testing.T, dir string, want bool, label string) {
 	if err != nil || isGone != want {
 		t.Fatalf("%s: gone = %t, err = %v (want %t)", label, isGone, err, want)
 	}
+}
+
+// shortFolder returns a folder in which a Unix socket's path fits. A Mac's own temporary
+// folder is too deep for one, and Bazel sets TMPDIR to it.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "vm") }
+
+// socketDir is t.TempDir for a folder that holds a socket.
+func socketDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := shortFolder()
+	if err != nil {
+		return t.TempDir()
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
 }
