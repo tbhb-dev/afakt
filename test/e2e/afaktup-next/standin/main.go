@@ -32,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktdistribtest"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktup"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/program"
 )
 
@@ -101,7 +102,10 @@ func killParent(number int) {
 		return
 	}
 
-	for os.Getppid() == number {
+	// Windows waits for any process. Linux and macOS wait only for a child, and
+	// give an orphan another parent.
+	_, err = process.Wait()
+	for err != nil && os.Getppid() == number {
 		time.Sleep(poll)
 	}
 }
@@ -124,14 +128,25 @@ func count(folder string) (string, error) {
 		return "", errors.Join(errMany, err)
 	}
 
-	beside, err := program.Find("version")
+	// The version is no program, so it has no suffix on Windows either.
+	own, err := os.Executable()
+	if err == nil {
+		own, err = files.Resolve(own)
+	}
+
 	if err != nil {
 		return "", fmt.Errorf("find the version: %w", err)
 	}
 
+	beside := filepath.Join(filepath.Dir(own), "version")
+
 	version, err := os.ReadFile(beside) //nolint:gosec // The file beside this program.
-	if err != nil || len(version) == 0 {
-		return "", errors.Join(errAlone, err)
+	if err != nil {
+		return "", fmt.Errorf("find the version: %w", err)
+	}
+
+	if len(version) == 0 {
+		return "", errAlone
 	}
 
 	return string(version), nil

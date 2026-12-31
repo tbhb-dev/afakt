@@ -30,6 +30,12 @@ func Read(fd int, wait time.Duration, buf []byte) (int, error) { return read(fd,
 // Raw input doesn't change the output on Windows, so it does nothing there.
 func KeepLines(fd int) error { return keepLines(fd) }
 
+// ObeyEscapes makes the terminal at fd act on escape codes, and returns a function that
+// puts back what it changed. The function is never nil. A Windows console can show the
+// codes as text until a program asks. Terminals on Linux and macOS always act on them,
+// so it changes nothing there.
+func ObeyEscapes(fd int) (func() error, error) { return obeyEscapes(fd) }
+
 // ChildSignal returns the signal for a child that stops or exits, or nil on Windows.
 func ChildSignal() os.Signal { return childSignal() }
 

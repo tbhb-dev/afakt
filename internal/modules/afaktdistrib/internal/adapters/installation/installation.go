@@ -160,7 +160,8 @@ func (i Installation) clean(next string) error {
 
 // remove deletes version unless a program runs from it. The folder first moves to
 // the name that [program.Hold] refuses. The lock lasts until the files are gone, so
-// no program can start from them.
+// no program can start from them. Where the lock keeps the folder from moving, it
+// ends just before, and the move fails if a program starts meanwhile.
 func (i Installation) remove(version string) error {
 	folder := i.Folder(version)
 
@@ -179,15 +180,26 @@ func (i Installation) remove(version string) error {
 
 	// A cleanup that stopped may have left the same version there.
 	err = errors.Join(files.MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
+	locked := true
+
 	if err == nil {
 		err = os.Rename(folder, away)
+		// Windows renames no folder with an open file below it, and the lock is
+		// one. A program that takes its lock in between keeps the folder.
+		if errors.Is(err, os.ErrPermission) {
+			_, locked = lock.Unlock(), false
+			err = os.Rename(folder, away)
+		}
 	}
 
 	if err == nil {
 		err = os.RemoveAll(away)
 	}
 
-	err = errors.Join(err, lock.Unlock())
+	if locked {
+		err = errors.Join(err, lock.Unlock())
+	}
+
 	if err != nil {
 		return fmt.Errorf("remove %q: %w", folder, err)
 	}
