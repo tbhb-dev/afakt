@@ -42,13 +42,20 @@ func TestMain(m *testing.M) {
 	}
 
 	_, _ = os.Stdout.WriteString("still here\n")
-	_, _ = io.Copy(io.Discard, line) // Until the test closes the input, or the job ends this process.
+	_, _ = io.Copy(
+		io.Discard,
+		line,
+	) // Until the test closes the input, or the job ends this process.
 
 	os.Exit(0)
 }
 
 // helper starts this program again in a job with limits, and lets it go on.
-func helper(t *testing.T, mode string, job *jobobject.Limited) (*exec.Cmd, io.WriteCloser, *bufio.Reader) {
+func helper(
+	t *testing.T,
+	mode string,
+	job *jobobject.Limited,
+) (*exec.Cmd, io.WriteCloser, *bufio.Reader) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)

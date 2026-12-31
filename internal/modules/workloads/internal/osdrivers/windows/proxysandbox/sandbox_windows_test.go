@@ -42,9 +42,9 @@ type tries struct {
 // found is what the helper could do, and where it ran.
 type found struct {
 	Home, Instance, Shared, Program bool
-	Why                     string
-	Variables               []string
-	Folder                  string
+	Why                             string
+	Variables                       []string
+	Folder                          string
 }
 
 func TestMain(m *testing.M) {
@@ -67,7 +67,15 @@ func try() error {
 		return err
 	}
 
-	said := found{Home: false, Instance: false, Shared: false, Program: false, Why: "", Variables: nil, Folder: ""}
+	said := found{
+		Home:      false,
+		Instance:  false,
+		Shared:    false,
+		Program:   false,
+		Why:       "",
+		Variables: nil,
+		Folder:    "",
+	}
 	_, err = os.ReadFile(asked.Home)
 	said.Home = err == nil
 	_, err = os.ReadFile(asked.Instance)
@@ -149,7 +157,10 @@ func files(t *testing.T) tries {
 	check(t, err)
 
 	return tries{
-		Home: secret.Name(), Instance: instance, Shared: shared(t), Program: filepath.Join(system, "cmd.exe"),
+		Home:     secret.Name(),
+		Instance: instance,
+		Shared:   shared(t),
+		Program:  filepath.Join(system, "cmd.exe"),
 	}
 }
 
@@ -163,7 +174,11 @@ func shared(t *testing.T) string {
 	everyPackage, err := windows.StringToSid("S-1-15-2-1") // ALL APPLICATION PACKAGES
 	check(t, err)
 
-	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	descriptor, err := windows.GetNamedSecurityInfo(
+		path,
+		windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION,
+	)
 	check(t, err)
 
 	before, _, err := descriptor.DACL()
@@ -180,8 +195,18 @@ func shared(t *testing.T) string {
 		},
 	}}, before)
 	check(t, err)
-	check(t, windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
-		nil, nil, after, nil))
+	check(
+		t,
+		windows.SetNamedSecurityInfo(
+			path,
+			windows.SE_FILE_OBJECT,
+			windows.DACL_SECURITY_INFORMATION,
+			nil,
+			nil,
+			after,
+			nil,
+		),
+	)
 
 	return path
 }
@@ -294,7 +319,10 @@ func TestSandboxRefusesFilesAndPrograms(t *testing.T) {
 	}
 
 	for _, variable := range got.Variables {
-		if !slices.Contains([]string{"LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP"}, strings.ToUpper(variable)) {
+		if !slices.Contains(
+			[]string{"LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP"},
+			strings.ToUpper(variable),
+		) {
 			t.Errorf("the helper got the variable %s", variable)
 		}
 	}

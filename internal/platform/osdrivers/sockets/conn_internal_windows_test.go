@@ -84,13 +84,24 @@ func copied(t *testing.T, conn net.Conn) *socket {
 	)
 
 	err = control.Control(func(fd uintptr) {
-		failed = windows.WSADuplicateSocket(windows.Handle(fd), windows.GetCurrentProcessId(), &info)
+		failed = windows.WSADuplicateSocket(
+			windows.Handle(fd),
+			windows.GetCurrentProcessId(),
+			&info,
+		)
 	})
 	if err = errors.Join(err, failed); err != nil {
 		t.Fatal(err)
 	}
 
-	handle, err := windows.WSASocket(fromInfo, fromInfo, fromInfo, &info, 0, windows.WSA_FLAG_OVERLAPPED)
+	handle, err := windows.WSASocket(
+		fromInfo,
+		fromInfo,
+		fromInfo,
+		&info,
+		0,
+		windows.WSA_FLAG_OVERLAPPED,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

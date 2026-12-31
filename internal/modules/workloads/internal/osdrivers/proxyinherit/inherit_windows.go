@@ -61,7 +61,8 @@ func Inherit(described []byte) (net.Listener, net.Conn, error) {
 
 	var said Handed
 
-	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 || said.Control == 0 {
+	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
+		said.Control == 0 {
 		return nil, nil, fmt.Errorf("the supervisor's pipes: %w", errNoLinks)
 	}
 
@@ -70,7 +71,11 @@ func Inherit(described []byte) (net.Listener, net.Conn, error) {
 
 	guests, err := sockets.Passed(from)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connections: %w", err), from.Close(), control.Close())
+		return nil, nil, errors.Join(
+			fmt.Errorf("the guest's connections: %w", err),
+			from.Close(),
+			control.Close(),
+		)
 	}
 
 	return guests, control, nil

@@ -21,7 +21,8 @@ var (
 	createProfile = userenv.NewProc("CreateAppContainerProfile")
 	deleteProfile = userenv.NewProc("DeleteAppContainerProfile")
 	deriveProfile = userenv.NewProc("DeriveAppContainerSidFromAppContainerName")
-	deriveNamed   = windows.NewLazySystemDLL("kernelbase.dll").NewProc("DeriveCapabilitySidsFromName")
+	deriveNamed   = windows.NewLazySystemDLL("kernelbase.dll").
+			NewProc("DeriveCapabilitySidsFromName")
 )
 
 const (
@@ -166,8 +167,15 @@ func (s *Sandbox) Start(input, log *os.File) (*os.Process, error) {
 func inheritable(file *os.File) (windows.Handle, error) {
 	var copied windows.Handle
 
-	err := windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(file.Fd()), windows.CurrentProcess(),
-		&copied, 0, true, windows.DUPLICATE_SAME_ACCESS)
+	err := windows.DuplicateHandle(
+		windows.CurrentProcess(),
+		windows.Handle(file.Fd()),
+		windows.CurrentProcess(),
+		&copied,
+		0,
+		true,
+		windows.DUPLICATE_SAME_ACCESS,
+	)
 	if err != nil {
 		return 0, fmt.Errorf("copy a handle for the program: %w", err)
 	}
@@ -176,7 +184,10 @@ func inheritable(file *os.File) (windows.Handle, error) {
 }
 
 // confinement is the list of attributes that shut a new process in. It passes on handles alone.
-func confinement(sid *windows.SID, handles *[2]windows.Handle) (*windows.ProcThreadAttributeListContainer, error) {
+func confinement(
+	sid *windows.SID,
+	handles *[2]windows.Handle,
+) (*windows.ProcThreadAttributeListContainer, error) {
 	capabilities, err := capabilities()
 	if err != nil {
 		return nil, err
@@ -188,7 +199,13 @@ func confinement(sid *windows.SID, handles *[2]windows.Handle) (*windows.ProcThr
 		capabilities    *windows.SIDAndAttributes
 		count, reserved uint32
 	}{sid, &capabilities[0], uint32(len(capabilities)), 0}
-	optOut, child, mitigation := uint32(allPackagesOptOut), uint32(childRestricted), uint64(noWin32k)
+	optOut, child, mitigation := uint32(
+		allPackagesOptOut,
+	), uint32(
+		childRestricted,
+	), uint64(
+		noWin32k,
+	)
 
 	list, err := windows.NewProcThreadAttributeList(attributes + 1)
 	if err != nil {
@@ -236,7 +253,10 @@ func capabilities() ([]windows.SIDAndAttributes, error) {
 
 	enabled := make([]windows.SIDAndAttributes, 0, len(sids)+1)
 	for _, sid := range append(sids, sid) {
-		enabled = append(enabled, windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_ENABLED})
+		enabled = append(
+			enabled,
+			windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_ENABLED},
+		)
 	}
 
 	return enabled, nil
@@ -341,9 +361,18 @@ func create(
 	startup.ProcThreadAttributeList = list
 
 	// Detached: the program needs no console, whose host would be a second process.
-	err = windows.CreateProcess(application, line, nil, nil, true,
+	err = windows.CreateProcess(
+		application,
+		line,
+		nil,
+		nil,
+		true,
 		windows.EXTENDED_STARTUPINFO_PRESENT|windows.DETACHED_PROCESS|windows.CREATE_UNICODE_ENVIRONMENT,
-		&env[0], folder, &startup.StartupInfo, &made)
+		&env[0],
+		folder,
+		&startup.StartupInfo,
+		&made,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("create the process: %w", err)
 	}
@@ -356,7 +385,10 @@ func create(
 
 	process, err := os.FindProcess(int(made.ProcessId))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("open the process: %w", err), windows.TerminateProcess(made.Process, 1))
+		return nil, errors.Join(
+			fmt.Errorf("open the process: %w", err),
+			windows.TerminateProcess(made.Process, 1),
+		)
 	}
 
 	return process, nil

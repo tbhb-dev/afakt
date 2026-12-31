@@ -158,7 +158,8 @@ func TestStartError(t *testing.T) {
 	check(t, err)
 
 	got := line(t, output)
-	if !strings.Contains(got, "start afakt from outside it") || !strings.Contains(got, "Access is denied") {
+	if !strings.Contains(got, "start afakt from outside it") ||
+		!strings.Contains(got, "Access is denied") {
 		t.Error("the refusal reads:", got)
 	}
 

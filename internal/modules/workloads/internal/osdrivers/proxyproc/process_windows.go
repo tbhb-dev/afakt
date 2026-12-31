@@ -50,7 +50,11 @@ func Start(ctx context.Context, command Command) (*Proxy, error) {
 
 	sandbox, err := proxysandbox.New(command.Instance, command.Path)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("set up the workload proxy's sandbox: %w", err), read.Close(), write.Close())
+		return nil, errors.Join(
+			fmt.Errorf("set up the workload proxy's sandbox: %w", err),
+			read.Close(),
+			write.Close(),
+		)
 	}
 
 	remove := func() {
@@ -67,7 +71,10 @@ func Start(ctx context.Context, command Command) (*Proxy, error) {
 	if err != nil {
 		remove()
 
-		return nil, errors.Join(fmt.Errorf("start the workload proxy in its sandbox: %w", err), read.Close())
+		return nil, errors.Join(
+			fmt.Errorf("start the workload proxy in its sandbox: %w", err),
+			read.Close(),
+		)
 	}
 
 	copied := make(chan struct{})
@@ -78,7 +85,10 @@ func Start(ctx context.Context, command Command) (*Proxy, error) {
 		_, _ = io.Copy(log, read)
 	}()
 
-	stop := context.AfterFunc(ctx, func() { _ = process.Kill() }) // It fails only if the proxy has ended.
+	stop := context.AfterFunc(
+		ctx,
+		func() { _ = process.Kill() },
+	) // It fails only if the proxy has ended.
 
 	return &Proxy{Process: process, wait: func() {
 		_, _ = process.Wait()

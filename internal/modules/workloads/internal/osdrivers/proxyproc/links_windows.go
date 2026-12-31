@@ -50,7 +50,11 @@ func NewLinks() (*Links, net.Conn, net.Conn, error) {
 			windows.CloseHandle(passing), windows.CloseHandle(guests))
 	}
 
-	links := &Links{guests: guests, control: control, passing: sockets.NewChannel(passing, "proxy guests")}
+	links := &Links{
+		guests:  guests,
+		control: control,
+		passing: sockets.NewChannel(passing, "proxy guests"),
+	}
 
 	return links, links.passing, sockets.NewChannel(server, "proxy"), nil
 }
@@ -95,8 +99,15 @@ func move(handle *windows.Handle, proxy *os.Process) (windows.Handle, error) {
 		var target windows.Handle
 
 		// A handle of os.FindProcess lacks the right to take handles, so this asks for it.
-		failed = windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(known), windows.CurrentProcess(),
-			&target, windows.PROCESS_DUP_HANDLE, false, 0)
+		failed = windows.DuplicateHandle(
+			windows.CurrentProcess(),
+			windows.Handle(known),
+			windows.CurrentProcess(),
+			&target,
+			windows.PROCESS_DUP_HANDLE,
+			false,
+			0,
+		)
 		if failed != nil {
 			return
 		}
@@ -136,8 +147,15 @@ func GuestFile(conn net.Conn) (*os.File, error) {
 
 	var copied windows.Handle
 
-	err = windows.DuplicateHandle(windows.CurrentProcess(), socket, windows.CurrentProcess(), &copied,
-		0, false, windows.DUPLICATE_SAME_ACCESS)
+	err = windows.DuplicateHandle(
+		windows.CurrentProcess(),
+		socket,
+		windows.CurrentProcess(),
+		&copied,
+		0,
+		false,
+		windows.DUPLICATE_SAME_ACCESS,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("export the guest's socket: %w", err)
 	}
@@ -193,8 +211,19 @@ func unnamedPipe() (windows.Handle, windows.Handle, error) {
 		return 0, 0, errors.Join(err)
 	}
 
-	err = windows.NtCreateFile(&root, windows.SYNCHRONIZE|windows.GENERIC_READ, attributes(0, device), &status,
-		nil, 0, share, windows.FILE_OPEN, windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	err = windows.NtCreateFile(
+		&root,
+		windows.SYNCHRONIZE|windows.GENERIC_READ,
+		attributes(0, device),
+		&status,
+		nil,
+		0,
+		share,
+		windows.FILE_OPEN,
+		windows.FILE_SYNCHRONOUS_IO_NONALERT,
+		0,
+		0,
+	)
 	if err != nil {
 		return 0, 0, fmt.Errorf("open the pipe device: %w", err)
 	}
@@ -205,9 +234,22 @@ func unnamedPipe() (windows.Handle, windows.Handle, error) {
 
 	wait := int64(-1) // In units of 100 ns. No client ever waits for this pipe.
 
-	err = windows.NtCreateNamedPipeFile(&server, access, attributes(root, &unnamed), &status, share,
-		windows.FILE_CREATE, 0, windows.FILE_PIPE_BYTE_STREAM_TYPE, windows.FILE_PIPE_BYTE_STREAM_MODE,
-		windows.FILE_PIPE_QUEUE_OPERATION, 1, pipeBuffer, pipeBuffer, &wait)
+	err = windows.NtCreateNamedPipeFile(
+		&server,
+		access,
+		attributes(root, &unnamed),
+		&status,
+		share,
+		windows.FILE_CREATE,
+		0,
+		windows.FILE_PIPE_BYTE_STREAM_TYPE,
+		windows.FILE_PIPE_BYTE_STREAM_MODE,
+		windows.FILE_PIPE_QUEUE_OPERATION,
+		1,
+		pipeBuffer,
+		pipeBuffer,
+		&wait,
+	)
 	if err != nil {
 		return 0, 0, fmt.Errorf("make the pipe: %w", err)
 	}
@@ -215,7 +257,10 @@ func unnamedPipe() (windows.Handle, windows.Handle, error) {
 	err = windows.NtCreateFile(&client, access, attributes(server, &unnamed), &status,
 		nil, 0, share, windows.FILE_OPEN, 0, 0, 0)
 	if err != nil {
-		return 0, 0, errors.Join(fmt.Errorf("open the pipe's other end: %w", err), windows.CloseHandle(server))
+		return 0, 0, errors.Join(
+			fmt.Errorf("open the pipe's other end: %w", err),
+			windows.CloseHandle(server),
+		)
 	}
 
 	return server, client, nil
