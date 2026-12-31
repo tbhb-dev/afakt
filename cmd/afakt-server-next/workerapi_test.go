@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -153,7 +154,7 @@ func checkJoinRecords(t *testing.T, studio *joiner) {
 
 	created := studio.server.recordsOf("worker-tokens.create")
 	if len(created) != 1 || created[0].token != studio.token.id ||
-		!strings.HasPrefix(created[0].actor, "uid:") {
+		created[0].actor != ownActor(t) {
 		t.Errorf("records of the new token: %+v", created)
 	}
 }
@@ -188,10 +189,22 @@ func checkTokensAndRemoval(t *testing.T, studio *joiner) {
 		records := server.recordsOf(action)
 		if len(records) != 1 || records[0].token != want.token ||
 			records[0].worker != want.worker ||
-			!strings.HasPrefix(records[0].actor, "uid:") {
+			records[0].actor != ownActor(t) {
 			t.Errorf("records of %s: %+v", action, records)
 		}
 	}
+}
+
+// ownActor is the actor that a record names for a request of the test's own user.
+func ownActor(t *testing.T) string {
+	t.Helper()
+
+	name, err := sockets.Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return name
 }
 
 // about is a record with these IDs.
