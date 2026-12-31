@@ -50,7 +50,7 @@ The instance doesn't start, and it waits for another try. Workloads with a publi
 - The transfer to the worker breaks off, or a file arrives with other content than the manifest names.
 - The server restarts between the pull and a transfer, so that it no longer has the list of the image's files.
 
-Probability is 3, a guess. Reproduced with the committed tests, which use a stand-in for the registry, and with a real server and worker on Linux without a token, at `c8991f8ec`. Nobody has tried a pull with a real token, a full disk, or a server restart during a transfer.
+Probability is 3, a guess. Reproduced with the committed tests, which use a stand-in for the registry, and with a real server and worker on Linux without a token, at `bb5b71805`. Nobody has tried a pull with a real token, a full disk, or a server restart during a transfer.
 
 ## Prevention
 
