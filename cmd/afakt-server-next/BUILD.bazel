@@ -52,6 +52,37 @@ sh_test(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
+# The programs of TestVM in one folder, because each looks for the others beside itself.
+genrule(
+    name = "vm_programs",
+    testonly = True,
+    srcs = [
+        "//cmd/afakt-worker-next",
+        "//cmd/afakt-workload-next",
+        "//cmd/afakt-workload-proxy-next",
+        "@cloud_hypervisor//file",
+    ],
+    outs = [
+        "vm/afakt-worker-next",
+        "vm/afakt-workload-next",
+        "vm/afakt-workload-proxy-next",
+        "vm/cloud-hypervisor",
+    ],
+    cmd = "&&".join([
+        "cp $(execpath %s) $(execpath vm/%s)" % (label, name)
+        for label, name in [
+            ("//cmd/afakt-worker-next", "afakt-worker-next"),
+            ("//cmd/afakt-workload-next", "afakt-workload-next"),
+            ("//cmd/afakt-workload-proxy-next", "afakt-workload-proxy-next"),
+            ("@cloud_hypervisor//file", "cloud-hypervisor"),
+        ]
+    ]) + " && chmod +x $(RULEDIR)/vm/*",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
 go_library(
     name = "afakt-server-next_lib",
     srcs = [
@@ -142,6 +173,7 @@ go_test(
         "refusals_test.go",
         "routes_test.go",
         "temporal_test.go",
+        "vm_test.go",
         "web_test.go",
         "workerapi_harness_test.go",
         "workerapi_join_test.go",
@@ -166,7 +198,11 @@ go_test(
     data = [
         ":afakt-server-next_pure",
         "//cmd/afakt-next",
-    ],
+    ] + select({
+        # For TestVM, which runs on request alone.
+        "@rules_go//go/platform:linux_amd64": [":vm_programs"],
+        "//conditions:default": [],
+    }),
     embed = [":afakt-server-next_lib"],
     env = {
         "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",

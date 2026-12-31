@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -126,6 +127,8 @@ type testServer struct {
 	args    []string // Beside the data folder and the health address.
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
+	// version is the server's version of afakt, in place of the test's.
+	version string
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
@@ -247,7 +250,7 @@ func (s *testServer) launch(args ...string) {
 		"--data-dir=" + s.dir, testHealthFlag, "--log-level=debug",
 	}, args...)
 
-	proc := newTestProcess(all, io.Discard, s.log, testVersion)
+	proc := newTestProcess(all, io.Discard, s.log, cmp.Or(s.version, testVersion))
 	mods := s.modules()
 
 	go func() { s.done <- run(ctx, proc, mods) }()

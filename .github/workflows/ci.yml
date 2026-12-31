@@ -224,6 +224,11 @@ jobs:
             workload=//test/e2e/workload:workload_test
             bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
+            # A workload of the new programs, with tokens alone.
+            server=//cmd/afakt-server-next:afakt-server-next_test
+            bazel build "$GO_ACTION_ENV" "$server"
+            timeout -k 10s 16m "${test[@]}" --test_env=AFAKT_TEST_VM=1 --test_filter=TestVM \
+              --test_timeout=900 "$server"
           fi
 
       # The tests above wrote go.cover files into their outputs.
