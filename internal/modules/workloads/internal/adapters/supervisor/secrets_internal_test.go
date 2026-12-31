@@ -13,7 +13,7 @@ import (
 	"strconv"
 )
 
-// The checks that no program and no file of a workload has the token.
+// The checks that no program and no file of a workload has the token or the host's key.
 
 func (fixture *world) noSecretInProcess(pid int) {
 	fixture.t.Helper()
@@ -32,9 +32,9 @@ func (fixture *world) noSecretInProcess(pid int) {
 	for _, process := range []int{pid, os.Getpid()} {
 		for _, name := range []string{"cmdline", "environ"} {
 			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
-			if err != nil || leaks(data) {
+			if err != nil || leaks(data) || fixture.hasKey(data) {
 				fixture.t.Fatalf(
-					"could not verify token absence from %s of a running process",
+					"could not verify the secrets' absence from %s of a running process",
 					name,
 				)
 			}
@@ -58,7 +58,7 @@ func (fixture *world) noSecretInFiles() {
 		}
 
 		data, err := files.ReadFile(path)
-		if leaks(data) {
+		if leaks(data) || fixture.hasKey(data) {
 			return errFixtureSecret
 		}
 
@@ -67,6 +67,14 @@ func (fixture *world) noSecretInFiles() {
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
+}
+
+// hasKey says whether data has the host's private key, as bytes, as text, or in PEM.
+func (fixture *world) hasKey(data []byte) bool {
+	key := fixture.host.Key.Reveal()
+
+	return bytes.Contains(data, key) || bytes.Contains(data, []byte("PRIVATE KEY")) ||
+		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString(key)[:64]))
 }
 
 func leaks(data []byte) bool {

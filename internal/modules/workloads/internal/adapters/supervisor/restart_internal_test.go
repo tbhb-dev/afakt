@@ -11,6 +11,7 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/v2"
@@ -63,8 +64,14 @@ const (
 	restartFixture = "restart-test-supervisor"
 	// restartProxy is the file beside the fixture that names the proxy's program,
 	// and restartSeen the one where its guest writes what each boot got.
-	restartProxy   = "proxy"
-	restartSeen    = "seen"
+	restartProxy = "proxy"
+	restartSeen  = "seen"
+
+	// restartStarted is what the stand-in writes when a machine starts, restartKey the
+	// key that its supervisor got, and restartKept says that the supervisor kept it.
+	restartStarted = "started"
+	restartKey     = "host-key"
+	restartKept    = "host-key-kept"
 	restartPrompt  = "a prompt"
 	restartProject = "project_01kc000000e008000000000001"
 	restartWorker  = "worker_01kc000000e008000000000004"
@@ -191,7 +198,15 @@ type restart struct {
 	worker  vmprovider.Provider
 	// api is what a supervisor gets for the server's workload API.
 	api handover.Access
+	// wrong changes what the server signs for a supervisor, or is nil.
+	wrong wrongAnswer
 }
+
+// wrongAnswer gives the authority, the IDs and the key of a certificate that the server
+// signs, in place of the right ones.
+type wrongAnswer func(
+	*spiffetest.Authority, []string, crypto.PublicKey,
+) (*spiffetest.Authority, []string, crypto.PublicKey)
 
 func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	t.Helper()
@@ -392,9 +407,14 @@ func (a restartAuthority) WorkloadCertificate(
 		return nil, errNotSigned
 	}
 
-	named := "spiffe://" + workloadapitest.Domain + "/workload/" + workloadID
+	signer, public := a.authority, parsed.PublicKey
+	names := []string{"spiffe://" + workloadapitest.Domain + "/workload/" + workloadID}
 
-	return a.authority.Certify(a.world.t, parsed.PublicKey, []string{named}), nil
+	if a.world.wrong != nil {
+		signer, names, public = a.world.wrong(signer, names, public)
+	}
+
+	return signer.Certify(a.world.t, public, names), nil
 }
 
 func (a restartAuthority) TrustBundle(context.Context) ([]byte, error) {
@@ -833,6 +853,10 @@ func runRestartSupervisor() error {
 	machine := &restartMachine{listener: listener, exited: make(chan workloads.VMExit, 1)}
 	supervise := func(ctx context.Context, boot vmprovider.Boot) (vmprovider.Session, error) {
 		err := standInGuest(ctx, folder, machine)
+		if err == nil {
+			err = noteBootFiles(folder, boot)
+		}
+
 		if err != nil {
 			return nil, err
 		}
@@ -840,6 +864,8 @@ func runRestartSupervisor() error {
 		session, err := Supervisor{
 			Proxy: string(proxy), Stderr: os.Stderr, OutputDir: "", DrainLimit: 0,
 		}.Supervise(ctx, boot)
+
+		err = errors.Join(err, noteKeptKey(folder, boot))
 		if err != nil {
 			machine.turnOff()
 		}
@@ -847,7 +873,12 @@ func runRestartSupervisor() error {
 		return session, err
 	}
 
+	// The provider asks for the driver only to start a machine.
 	return vmprovider.Serve(supervise, func(string) hypervisor.Driver {
+		if folder.WriteFile(restartStarted, nil, 0o600) != nil {
+			return hypervisor.None{}
+		}
+
 		return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 	})
 }
