@@ -20,7 +20,7 @@ An editor saves a definition and another tool reads it back. Which differences i
 
 ## Use a structured language
 
-Authors write structured workflow definitions. Use JSON with comments (`jsonc`) for design discussions while comparing authoring languages. Keep each example valid JSON once a reader removes the comments. A comment can explain a choice. Put every choice that changes the program in the data.
+Use JSON with comments (`jsonc`) as the [workflow authoring format](../../../terms/workflow-authoring-format.md). Keep each example valid JSON once a reader removes the comments. A comment can explain a choice. Put every choice that changes the program in the data.
 
 For example, here is one possible way to write a wait. The field names and the rules for matching an answer remain open.
 
@@ -81,7 +81,7 @@ steps: {
 
 With CUE 0.18.0, [the export command](https://cuelang.org/docs/concept/using-the-cue-export-command/) produces 30 minutes for `review` and 5 for `retry`. Change 5 to 0 and the error points to the value and the constraint. Change `escalate` to a misspelled destination and the value still satisfies the string constraint. A workflow checker needs the rest of the definition to find the missing step.
 
-The authoring tool can resolve a default when it reads the file. Only a running instance can know which answer arrived. How should an author refer to that future value so the tool preserves the expression for the interpreter?
+A default can resolve at authoring time. What about a guard such as `"review.score >= 3"`? In either format the author writes a string. The workflow checker can check the types before execution. The interpreter compares the score with 3 when the review arrives.
 
 ## Which alternatives deserve a trial?
 
