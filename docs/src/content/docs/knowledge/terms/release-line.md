@@ -4,6 +4,7 @@ title: release line
 x-afakt-id: 01mayqgbxff2hbxnraf20rby09
 description: A series of versions of one product that gets fixes of its own.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment]
 x-afakt-synonyms:
   - label: line

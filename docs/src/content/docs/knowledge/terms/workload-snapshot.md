@@ -4,6 +4,7 @@ title: workload snapshot
 x-afakt-id: 01mb24efzyf95ap6vdket11znm
 description: A copy of the lasting disks of a workload at one moment, without its output.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [workloads]
 x-afakt-synonyms:
   - label: snapshot

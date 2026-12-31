@@ -4,6 +4,7 @@ title: secret
 x-afakt-id: 01mak23wg0fhb9wdye6ttbpvx6
 description: A project credential afakt uses to call a service.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [credentials]
 x-afakt-relations:
   distinct-from: [provider-secret.md, usage-credential.md]
