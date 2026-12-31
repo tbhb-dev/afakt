@@ -34,6 +34,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/serverlink/serverlinktest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -138,6 +141,10 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	t.Helper()
 
 	ctx, fixture := newWorld(t, proxy)
+	if host == egress.ModelName {
+		fixture.serveModels()
+	}
+
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
@@ -478,7 +485,8 @@ func (fixture *world) workloadAPI(status int) http.Handler {
 	})
 }
 
-// serveLink serves link.sock, which has the route for models.
+// serveLink serves link.sock, which gets no request: model requests go over the
+// proxy's own link.
 func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
@@ -489,12 +497,8 @@ func (fixture *world) serveLink(server net.Listener) {
 	link.Protocols = &protocols
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case "/v1/llm/requests":
-			answerModel(writer, request)
-		default:
-			writer.WriteHeader(http.StatusNotFound)
-		}
+		fixture.t.Errorf("a request over link.sock: %s", request.URL.Path)
+		writer.WriteHeader(http.StatusNotFound)
 	})
 	go func() { _ = link.Serve(server) }()
 
@@ -534,14 +538,35 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
+// serveModels gives the supervisor a server for its proxy's link, which answers model requests.
+func (fixture *world) serveModels() {
+	t := fixture.t
+	t.Helper()
+
+	authority := spiffetest.NewAuthority(t, serverDomain)
+	server := serverlinktest.NewServer(t, authority.Server(t))
+	server.Answer(answerModel)
+
+	bundle, origin := authority.Bundle(t), "https://"+server.Address
+	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
+		token := &serverlink.Token{Value: spiffe.NewSecret(tokenOf(number)), Left: 5 * time.Minute}
+
+		return serverlink.Access{Origin: origin, Bundle: bundle, LLM: token, API: nil}
+	})
+
+	fixture.supervisor.Server = &Server{Renewal: renewal, Dial: new(net.Dialer).DialContext}
+}
+
+// answerModel answers only a request of the model route that shows a token of the supervisor's and names no workload.
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
 	harness, err := http.ReadRequest(bufio.NewReader(request.Body))
-	if err != nil || request.Method != http.MethodPost || head.Get("Afakt-Workload-Id") != "wl_1" ||
-		head.Get(
-			"Afakt-Profile",
-		) != "claude-code:main" || head.Get("X-Forwarded-Host") != egress.ModelName {
+	if err != nil || request.Method != http.MethodPost || request.URL.Path != "/v1/llm/requests" ||
+		numberOf(
+			head.Get("Authorization"),
+		) < 1 || head.Get("Afakt-Workload-Id")+head.Get("Afakt-Profile") != "" ||
+		head.Get("X-Forwarded-Host") != egress.ModelName {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return

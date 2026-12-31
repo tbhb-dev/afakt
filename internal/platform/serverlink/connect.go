@@ -24,12 +24,12 @@ const (
 	lostPing = "conn_close_lost_ping"
 )
 
-// NewTransport returns the transport of a proxy's link to the server, over which answers stream for a long time. A ping
+// newTransport returns the transport of a proxy's link to the server, over which answers stream for a long time. A ping
 // goes out after pingAfter without data and has pingLimit for its answer, and a write that makes no progress ends after
 // writeLimit. It takes no proxy from the environment. Whoever takes it says how it dials.
 //
 //nolint:forbidigo // Pings check the server connection. The write limit also covers the preface.
-func NewTransport(
+func newTransport(
 	protocols *http.Protocols, pingAfter, pingLimit, writeLimit time.Duration,
 ) *http.Transport {
 	//nolint:exhaustruct_v5 // Go's defaults, and no proxy from the environment.
@@ -54,7 +54,7 @@ func startHTTP2(
 
 	protocols.SetHTTP2(true)
 
-	transport := NewTransport(&protocols, serverPingAfter, serverPingLimit, serverWriteLimit)
+	transport := newTransport(&protocols, serverPingAfter, serverPingLimit, serverWriteLimit)
 	// Go says it before it ends the connection's requests, so each of them sees it.
 	transport.HTTP2.CountError = func(kind string) {
 		if kind == lostPing {
