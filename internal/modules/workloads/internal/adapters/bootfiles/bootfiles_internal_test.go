@@ -193,6 +193,7 @@ func TestBootFiles(t *testing.T) {
 	}
 }
 
+// Requirement 01mb5g7rrjfxnay8mda9m4xajn, not-in-boot-files.
 // Safety: nothing that the guest boots from has a private key of this connection.
 func TestNoPrivateKey(t *testing.T) {
 	t.Parallel()

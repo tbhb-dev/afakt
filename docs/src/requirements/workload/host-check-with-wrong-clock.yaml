@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5g7p7gfrqvchs6japjwd5y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "its clock is wrong"
+  system: workload
+  shall: "still accept the host that shows the workload's own ID"
+x-afakt-reason: "The host sets the guest's clock over this connection, so the clock can't be right before the check."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/authority.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  clock-off:
+    method: test
+    level: part
+    shows: "The host's certificate passes with a clock that's behind it, far behind it, or past its end."

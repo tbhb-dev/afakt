@@ -67,16 +67,15 @@ Until the proxy exists, the connection ends at the supervisor, as the [guest-sup
 | Step | What happens | Time limit |
 | --- | --- | --- |
 | 1 | The guest agent dials every 100 ms until the host answers | 30 s from the boot, see [Supervision](supervision.md) |
-| 2 | TLS, with a certificate on each end. The host refuses a guest that doesn't show the guest certificate of its workload. [Workload identity](identity.md) has the details | 4 s |
-| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from when the host has accepted the guest's certificate to the end of the body |
+| 2 | TLS, with a certificate on the host's end only. The guest refuses a host that isn't the one of its workload. [Workload identity](identity.md) has the details | 4 s |
+| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from the end of the handshake to the end of the body |
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s default. At startup the call sets `timeout_ms` to 5,000 and the host waits 6 s, within the 20 s boot budget |
 
 - **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **Each end trusts one certificate,** the one for the other end of its workload. The host's has the fixed name `guestconn.afakt.internal`. The host knows the virtual machine from its socket, and the guest agent from its certificate.
-- **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
-- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
+- **Only the host shows a certificate,** with the SPIFFE ID of the workload. The host knows the virtual machine from its socket, and takes one connection from it.
+- **Without the right certificate, the guest's HTTP/2 server never starts.** A handshake that stalls or breaks off closes this socket and has no effect on others.
 - **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
@@ -1101,7 +1100,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ## When something fails
 
-![The guest agent dials and does TLS with a certificate on each end. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
+![The guest agent dials and does TLS, in which the host shows its certificate. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
 **Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over before the control stream has opened, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the instance counts as `Lost`.
 

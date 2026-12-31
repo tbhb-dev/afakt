@@ -410,6 +410,7 @@ func noKey(t *testing.T, folder string) {
 	}
 }
 
+// Requirement 01mb5g7rrjfxnay8mda9m4xajn, not-in-guest-folder.
 // The whole of an ordinary use of the guest, over a local socket: the host drives it through guestclient.
 func TestTheHostDrivesTheGuest(t *testing.T) {
 	t.Parallel()

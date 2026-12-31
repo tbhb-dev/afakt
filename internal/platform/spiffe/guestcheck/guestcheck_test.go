@@ -185,6 +185,7 @@ func handshake(t *testing.T, host guestcheck.Host, shown *issuer) error {
 	return err
 }
 
+// Requirement 01mb5g7km2fm9s1apprgt9hsjj, other-certificate.
 // Safety: a guest talks to no host but its own.
 func TestOnlyTheHostOfTheWorkload(t *testing.T) {
 	t.Parallel()
@@ -234,6 +235,7 @@ func certificateAuthority(t *testing.T, by *issuer, start time.Time, id string) 
 	return issue(t, &template, by, id)
 }
 
+// Requirement 01mb5g7p7gfrqvchs6japjwd5y, clock-off.
 // Safety: a wrong clock in the guest stops no boot. The test can't set this computer's clock, so each certificate is
 // as far from it as the guest's clock would be from the certificate.
 func TestAWrongClock(t *testing.T) {

@@ -10,7 +10,7 @@ worker: Worker
 server: afakt server
 
 worker -> supervisor: control key, workload configuration
-supervisor -> proxy: host key, both certificates
+supervisor -> proxy: host certificate and key
 supervisor -> supervisor: make a key
 supervisor -> worker: certificate request
 worker -> server: certificate request
@@ -18,7 +18,5 @@ server -> supervisor: certificate, through the worker
 supervisor -> server: supervisor-server connection, with the certificate
 One TLS handshake: {
   proxy -> guest: host certificate
-  guest -> guest: accept only this one
-  guest -> proxy: guest certificate
-  proxy -> proxy: accept only this one
+  guest -> guest: accept only the workload's ID
 }

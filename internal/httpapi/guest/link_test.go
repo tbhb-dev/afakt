@@ -992,6 +992,7 @@ func TestRefusedRequests(t *testing.T) {
 	})
 }
 
+// Requirement 01mb5g7km2fm9s1apprgt9hsjj, other-boot.
 // Safety: the guest takes only the host of this boot, and no byte of HTTP moves to any other.
 func TestOnlyTheHostOfThisBoot(t *testing.T) {
 	t.Parallel()
