@@ -21,6 +21,8 @@ const (
 
 	storeDown = "SecretStoreUnavailable"
 	noSecret  = "no such secret"
+	// keyFile is what gives afakt-server-next its key file.
+	keyFile = "AFAKT_NEXT_SECRETS_KEY_FILE (--secrets-key-file)"
 )
 
 // ofRecords is how the API answers what's wrong with a secret or a request for one.
@@ -30,6 +32,9 @@ func ofRecords() []apiroute.Known {
 		apiroute.On(typeid.ErrID, http.StatusNotFound, "SecretNotFound", noSecret),
 		apiroute.On(secrets.ErrNameTaken, http.StatusConflict, "SecretExists",
 			"another secret has this name"),
+		apiroute.On(secrets.ErrSignInTooLarge, tooLarge, "SecretTooLarge",
+			"this computer's store of secrets can't hold a sign-in of this type. Set "+
+				keyFile+" to a key file, and restart the server"),
 		apiroute.On(secrets.ErrSecretTooLarge, tooLarge, "SecretTooLarge",
 			"the data is over the size limit"),
 		apiroute.On(secrets.ErrInvalidName, unprocessable, "InvalidName",
@@ -55,18 +60,18 @@ func ofStore() []apiroute.Known {
 			"the keychain didn't answer in time, so the server didn't create the secret. If "+
 				"the Mac shows a window about afakt, choose Always Allow there, and try again"),
 		apiroute.On(secrets.ErrSecretStoreDenied, unavailable, "SecretStoreDenied",
-			"macOS refused access to the keychain, so the server didn't create the secret. "+
-				"Try again, and choose Always Allow if the Mac asks"),
+			"the system refused access to its store of secrets, so the server didn't create "+
+				"the secret. Try again. On a Mac, choose Always Allow if it asks"),
 		apiroute.On(context.Canceled, unavailable, apiroute.Cancelled,
 			"the request was cancelled"),
 		apiroute.On(context.DeadlineExceeded, http.StatusGatewayTimeout, "Timeout",
 			"this took too long"),
 		apiroute.On(secrets.ErrNoSecretStore, unavailable, storeDown,
 			"this server can't create secrets, because it has no store for them. Set "+
-				"AFAKT_SECRET_KEY_FILE to a key file, and restart the server"),
+				keyFile+" to a key file, and restart the server"),
 		apiroute.On(secrets.ErrPostgres, unavailable, storeDown,
 			"this server can't create secrets, because it uses PostgreSQL and has no key to "+
-				"encrypt them. Set AFAKT_SECRET_KEY_FILE to a key file, and restart the server"),
+				"encrypt them. Set "+keyFile+" to a key file, and restart the server"),
 		apiroute.On(secrets.ErrSecretStoreUnavailable, unavailable, storeDown,
 			"the store failed, see the server's log"),
 	}

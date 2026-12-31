@@ -18,36 +18,47 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:aix": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:android": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:darwin": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:dragonfly": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:freebsd": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:illumos": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:netbsd": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:openbsd": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:solaris": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
@@ -56,13 +67,54 @@ go_library(
 
 go_test(
     name = "proxyproc_test",
-    srcs = ["process_linux_test.go"],
+    srcs = [
+        "process_linux_test.go",
+        "sockets_unix_test.go",
+    ],
     deps = select({
+        "@rules_go//go/platform:aix": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
         "@rules_go//go/platform:android": [
             ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
             ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            ":proxyproc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }),

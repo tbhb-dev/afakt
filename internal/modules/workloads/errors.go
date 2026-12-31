@@ -20,8 +20,6 @@ const (
 	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
-	// ErrNotStarted marks a failure after which the main process certainly didn't run.
-	ErrNotStarted Error = "the main process didn't start"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
@@ -202,7 +200,8 @@ var (
 	// ErrRunSuperseded means that a newer run of this worker has reported.
 	ErrRunSuperseded = errors.New("a newer run of the worker has reported")
 	// ErrInstanceEnded means that an instance that this worker had claimed has
-	// ended, so the worker has to end its machine.
+	// ended, so the worker has to end its machine. It's also the cause of a
+	// request's context that ended with its instance.
 	ErrInstanceEnded = errors.New("the instance has ended")
 	// ErrInstanceNotCurrent means that a workload and a number name no instance
 	// whose tokens still count.
