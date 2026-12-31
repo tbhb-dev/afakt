@@ -170,7 +170,7 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [Windows doesn't close the workload proxy's job](../../faults/windows-proxy-job-not-closed.md)
 - [A main process doesn't get its whole stored input](../../faults/stored-input-cut.md)
 - [The workload proxy can't reach a name server on its own computer](../../faults/local-name-server-refused.md)
-- [The workload proxy's connection needs a server on another computer](../../faults/proxy-server-on-same-computer.md)
+- [The workload proxy can't dial a server on its own computer](../../faults/proxy-server-on-same-computer.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
 - [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)
 - [The workload proxy ends by itself](../../faults/workload-proxy-ends.md)
