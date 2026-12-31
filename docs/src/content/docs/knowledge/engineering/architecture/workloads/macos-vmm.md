@@ -38,11 +38,11 @@ x-afakt-relations:
 
 On a Mac, afakt runs each workload in a virtual machine of Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). It's part of macOS, and an ordinary account can use it.
 
-Apple runs each virtual machine in a process of its own and confines that process, so afakt only has to confine its own two. A hostile guest attacks the proxy first, because that reads everything the guest sends. One mechanism of macOS confines it well enough: a sandbox profile that denies by default.
+Apple runs each virtual machine in a process of its own and confines that process, so afakt only has to confine its own two. A hostile guest attacks the proxy first, because that reads everything the guest sends. To keep it from files and programs, macOS has one mechanism that works: a sandbox profile that denies by default.
 
 This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
+![The worker talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own, and passes sockets and messages through a pipe to afakt-workload-proxy, which has a stricter profile and connects to the Internet and to the server. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects over a socket of afakt-workload, which passes it on to the proxy. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
 
 ## Comparison
 
@@ -78,7 +78,7 @@ The virtual machine gets a short list of devices, so there's little to attack. [
 
 ### Proxy
 
-The proxy applies this profile to itself with `sandbox_init`. It does so once it has its pipes, and before it reads the first byte from the guest.
+The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the two processes. The proxy applies this profile to itself with `sandbox_init`. It does so once it has its pipe and sockets, and before it reads the first byte from the guest.
 
 ```scheme
 (version 1)
@@ -87,15 +87,17 @@ The proxy applies this profile to itself with `sandbox_init`. It does so once it
 (allow process-info* (target self))
 (deny sysctl-read)
 (allow signal (target self))
+(allow network-outbound (remote ip))
 ```
 
+- **The last line lets the proxy connect** over TCP and UDP. Files, programs, Unix sockets, and listeners stay refused. Nobody has tried this profile with a connection yet, and a [trial](../../../rfcs/0019-workload-trust-boundary/steps.md#trials) has to.
 - **`(deny default)` isn't enough.** It still lets a process list the others and look up their paths. The lines on `process-info*` close that.
 - **`sysctl-read` has to be off.** It returns the arguments and the environment of every process of the same user. Go needs it only while it starts, before the profile applies.
 - **Secrets never go into arguments or the environment.** Other programs of the user can read those, whatever this profile says.
 
 The supervisor starts the proxy with a **memory limit** of 256 MiB, through `taskpolicy -m`. macOS then ends the proxy if it uses more. Nobody has checked yet whether Apple documents the interface behind that tool. Threads have no limit, because `ulimit -u` counts all processes of the account. That's an accepted gap. In a test with 1,000 threads, timers in other programs were 1 ms late at most.
 
-**The proxy tests its sandbox** (proposed). Before it reports that it's ready, it tries to open a file and to read the process list. Then it tries to start a program and to connect to the loopback address. If any of that works, it exits, and no virtual machine starts.
+**The proxy tests its sandbox.** Before it reports that it's ready, it tries to open a file and to read the process list. Then it tries to start a program. If any of that works, it exits, and no virtual machine starts.
 
 ### Supervisor
 
@@ -137,7 +139,7 @@ This profile has parameters:
 - **`file-issue-extension`** lets the framework pass the files on to the hypervisor process.
 - **`(target children)`** lets the supervisor end the proxy. Without it, the proxy ran on in 6 of 6 tries.
 - **The last three rules are untested as written.** The tests had the control socket in `@WL@`, and no server.
-- **A profile has no rule for public addresses alone.** The supervisor may connect anywhere, and checks the network rules itself.
+- **The supervisor only needs the server** by its socket or its address. The line with `remote ip` still allows every address, and nobody has written a narrower one yet. The proxy makes all other connections, and checks the network rules and addresses itself.
 
 ### The interface behind it
 
@@ -184,7 +186,7 @@ The driver configures the framework with these parts:
 
 The guest always connects to the host. The supervisor listens on vsock port 29173 of the virtual machine's [socket device](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice), and gets each connection from the framework as an object. Other processes of the host can't reach that port.
 
-- **The supervisor keeps the object** and copies the bytes to the proxy. The object owns the socket, and closes it when it goes away.
+- **The supervisor sends the proxy a copy of the connection's file descriptor,** and reads nothing from it. The object owns the socket. Until the instance ends, the supervisor keeps the object.
 - **At most 4 connections wait to authenticate at a time** (proposed). The supervisor accepts every connection at once and closes any above that limit. This way, the library never keeps a connection that nobody takes. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
 - **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering. In a test, 6 of 240 rounds hung that way, and none of 240 with version 4.
 
@@ -211,7 +213,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Power off in the guest | The framework reports the new state | Not measured |
 | The supervisor crashes | macOS ends the hypervisor process | 8 ms |
 
-**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them.
+**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay, use the CPU and the network, and keep the workload's credentials. The worker looks for such processes and kills them.
 
 ## Host requirements
 
@@ -254,6 +256,7 @@ The list is a proposal. If one check fails, this Mac can't run virtual machines.
 - **A flaw in Apple's process or its sandbox.** afakt has no layer of its own around it.
 - **A change in macOS that nobody notices.** The tests reduce this risk and don't remove it.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
+- **A compromised proxy's connections.** It has a network and the workload's credentials.
 
 The isolation level is `full`, because the system confines each virtual machine by itself.
 
@@ -272,7 +275,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 - a supervisor with a virtual machine, when `launchd` stops the worker
 - the profiles with a Developer ID signature and the hardened runtime
 - the proxy's own test
-- the guest's connection through pipes. The tests for the sandbox passed on the socket itself
+- connections from inside the proxy's profile. The earlier tests were for a proxy without a network
 - a disk that joins while the supervisor is in its sandbox
 - an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
 - a proxy that ignores its closed pipe and keeps running after its supervisor stops
