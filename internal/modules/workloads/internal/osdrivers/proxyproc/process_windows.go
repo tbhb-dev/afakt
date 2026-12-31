@@ -44,6 +44,13 @@ func Start(ctx context.Context, cmd *exec.Cmd, instance string) (*Proxy, error) 
 		return nil, fmt.Errorf("start the workload proxy: its input: %w", os.ErrInvalid)
 	}
 
+	// The supervisor names the program without its extension. [exec.Cmd.Start] would add it, and the sandbox's
+	// start doesn't.
+	program, err := exec.LookPath(cmd.Path)
+	if err != nil {
+		return nil, fmt.Errorf("start the workload proxy: %w", err)
+	}
+
 	read, write, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("open the workload proxy's log: %w", err)
@@ -54,7 +61,7 @@ func Start(ctx context.Context, cmd *exec.Cmd, instance string) (*Proxy, error) 
 		log = io.Discard
 	}
 
-	sandbox, err := proxysandbox.New(instance, cmd.Path)
+	sandbox, err := proxysandbox.New(instance, program)
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("set up the workload proxy's sandbox: %w", err),

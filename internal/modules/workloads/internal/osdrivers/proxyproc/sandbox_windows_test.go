@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +42,8 @@ func started(t *testing.T, links *proxyproc.Links) (*os.Process, io.Writer, *buf
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), limited)
 	t.Cleanup(cancel)
 
-	cmd := exec.CommandContext(ctx, program)
+	// The supervisor names its proxy without the extension.
+	cmd := exec.CommandContext(ctx, strings.TrimSuffix(program, ".exe"))
 	cmd.Stdin, cmd.Stderr = input, log
 
 	proxy, err := proxyproc.Start(ctx, cmd, "test_handover_"+strconv.Itoa(os.Getpid()))
