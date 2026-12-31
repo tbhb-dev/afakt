@@ -49,7 +49,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 | Token for the workload API | The supervisor | `POST /v1/token`, workload API | About halfway |
 | Tokens of the proxy | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
-**Nobody renews a workload's certificate:** the supervisor requests a new one only before it starts a proxy, also each further one of the same instance, since no service of the server accepts it, and its one checker, the guest, [takes the certificate's own start as the time](authority.md#the-guests-check), which lets an ended one pass.
+**Nobody renews a workload's certificate,** which the supervisor requests before it starts a proxy and again before each further proxy of the same instance, because no service of the server accepts it, and the guest as its one checker [takes the certificate's own start as the time](authority.md#the-guests-check), so even an ended one passes.
 
 - **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
 - **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. From then on, the way is the same as after a sleep, through the worker. A stolen token can't go on for as long as the instance runs.

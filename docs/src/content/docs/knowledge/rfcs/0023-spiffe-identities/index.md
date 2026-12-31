@@ -58,7 +58,7 @@ The operator decided these points on 2026-12-30:
 - In the first version, [one key](authority.md#one-key-and-no-intermediate) in the server signs every certificate. The offline root and the intermediate of an earlier decision go.
 - `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
-**The operator also approved the rest of the design.** [Some of it is on `main`](threat-model.md#code-on-main-phase-8). No running program checks or issues an identity yet. [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
+**The operator also approved the rest of the design.** Parts of it are [on `main`](threat-model.md#code-on-main-phase-8). [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
 
 ## The join
 
