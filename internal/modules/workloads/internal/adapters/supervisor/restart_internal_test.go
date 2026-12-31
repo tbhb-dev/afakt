@@ -83,7 +83,7 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
-	needsPeerCheck(t)
+	needsUnixFixtures(t)
 
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},

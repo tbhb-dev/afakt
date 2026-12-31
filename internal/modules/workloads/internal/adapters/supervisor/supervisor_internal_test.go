@@ -315,7 +315,7 @@ type world struct {
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
-	needsPeerCheck(t)
+	needsUnixFixtures(t)
 
 	// Real Unix sockets and a subprocess require an external I/O deadline.
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)

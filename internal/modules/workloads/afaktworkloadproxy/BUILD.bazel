@@ -44,6 +44,5 @@ go_test(
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
-        "//internal/platform/osdrivers/sockets",
     ],
 )

@@ -69,7 +69,6 @@ go_test(
         "//internal/modules/workloads/internal/store/storetest",
         "//internal/platform/database/sqlite",
         "//internal/platform/egress",
-        "//internal/platform/osdrivers/sockets",
         "//internal/platform/testutil",
         "//internal/platform/testutil/sqlitetest",
         "//internal/platform/testutil/vmimagetest",
