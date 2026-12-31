@@ -4,7 +4,7 @@ title: Parts for workflow graphs
 description: Which parts the design system takes from a workflow editor and run viewer, and how a node and a route show their state.
 x-afakt-id: 01mb5g6h7qef8v1pe776xzkky1
 x-afakt-label: RFC-0024
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-31T12:00:00Z"
@@ -149,12 +149,12 @@ React Flow doesn't give these. The design system builds them itself:
 - **Undo.** Its example is under a paid license.
 - **Connecting and reconnecting by keyboard.** Its handles answer a pointer or a tap.
 - **A pinch that starts on a step.** Pinch zoom that starts over a step needs handling of its own.
-- **A color for its credit link that has enough contrast.** The recommendation is to keep React Flow's credit link and style it with a token that meets contrast in light and dark.
+- **A color for its credit link that has enough contrast.** The canvas keeps React Flow's credit link and styles it with a token that meets contrast in light and dark.
 - **Reduced motion for animated edges.** A taken route doesn't animate.
 
 The canvas takes its color mode from the design system's theme. By itself, React Flow doesn't read the theme that a reader chose on these pages.
 
-At ordinary sizes, steps outside the view stay in the page, because taking them out removes them from the keyboard and screen reader. A larger graph needs the ordered list or a search.
+At ordinary sizes, steps outside the view stay in the page, because taking them out removes them from the keyboard and screen reader. A larger graph uses the ordered list, and gets search later.
 
 Before anyone builds the second set, a trial of editing has to show these:
 
@@ -167,14 +167,14 @@ Before anyone builds the second set, a trial of editing has to show these:
 
 Before a build, each part has to work from the keyboard with a visible focus. It also needs a name for a screen reader, and enough contrast in light and dark. Its stories run in Storybook with the accessibility check, and its component page has an Accessibility tab.
 
-## Decisions to make
+## Decisions
 
-| Choice | Recommendation and reason |
+| Choice | Decision and reason |
 | --- | --- |
-| Two-set order and parts in each set | Build the read-only run view first and editing second, because viewing a run delivers value first and leaves time for the keyboard editing trial |
-| React Flow's credit link on the canvas | Keep the credit link and style it with a contrast-checked token, because React Flow has the MIT license and its makers [ask those who remove the link to subscribe](https://reactflow.dev/learn/troubleshooting/remove-attribution) |
-| Selecting a step or route on a phone | Make each step and route row a selectable button that opens its inspector or route editor above the list, because a phone has no room beside the list and placing the panel first keeps the details in view and first in keyboard order |
-| Graphs that outgrow the canvas | Use the ordered list now and add search later, because keeping every step in the page preserves keyboard and screen reader access at ordinary sizes without adding search to the first set |
+| Two-set order and parts in each set | The read-only run view gets built first and editing second, with the parts listed under each set, because viewing a run delivers value first and leaves time for the keyboard editing trial |
+| React Flow's credit link on the canvas | The canvas keeps the credit link and styles it with a contrast-checked token, because React Flow has the MIT license and its makers [ask those who remove the link to subscribe](https://reactflow.dev/learn/troubleshooting/remove-attribution) |
+| Selecting a step or route on a phone | Each step and route row is a selectable button that opens its inspector or route editor above the list, because a phone has no room beside the list and placing the panel first keeps the details in view and first in keyboard order |
+| Graphs that outgrow the canvas | The ordered list serves them now, and search comes later, because keeping every step in the page preserves keyboard and screen reader access at ordinary sizes without adding search to the first set |
 
 ## Parts that the design system lacks
 
