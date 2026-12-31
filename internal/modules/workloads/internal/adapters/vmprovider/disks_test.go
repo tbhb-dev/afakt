@@ -520,8 +520,7 @@ func TestImageCommandOfClaim(t *testing.T) {
 		}
 
 		create, err := containerCreate(image, spec)
-		if err != nil || create.Hold || create.Args == nil ||
-			!slices.Equal(*create.Args, test.want) {
+		if err != nil || create.Hold || !slices.Equal(create.Args, test.want) {
 			t.Errorf("%s: %+v, %v", name, create, err)
 		}
 	}

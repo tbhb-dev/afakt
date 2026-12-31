@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -12,12 +13,42 @@ go_binary(
     name = "afakt-server-next",
     embed = [":afakt-server-next_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
-    pure = "on",
+    # The macOS keychain needs cgo.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     visibility = [
         "//:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The tests that start the server run this one, on every system. Without cgo it has no
+# driver for the Mac's keychain, so no test reaches the person's.
+go_binary(
+    name = "afakt-server-next_pure",
+    testonly = True,
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    pure = "on",
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# Neither program runs here, so nothing reaches a keychain.
+sh_test(
+    name = "keychain_test",
+    srcs = ["keychain_test.sh"],
+    args = [
+        "$(rootpath :afakt-server-next)",
+        "$(rootpath :afakt-server-next_pure)",
+    ],
+    data = [
+        ":afakt-server-next",
+        ":afakt-server-next_pure",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 go_library(
@@ -125,13 +156,13 @@ go_test(
         "workloads_test.go",
     ],
     data = [
-        ":afakt-server-next",
+        ":afakt-server-next_pure",
         "//cmd/afakt-next",
     ],
     embed = [":afakt-server-next_lib"],
     env = {
         "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
-        "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next)",
+        "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
     },
     rundir = ".",
     deps = [

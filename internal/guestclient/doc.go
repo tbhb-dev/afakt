@@ -3,8 +3,8 @@
 
 // Package guestclient is the host's end of the link to a workload's guest. The guest dials and the host never does.
 // The host is the TLS client's peer and the HTTP client: it asks, and the guest answers. Only the workload proxy holds
-// the guest's connection. It passes the supervisor's calls on with [Session.Relay], and the supervisor makes them with
-// the same client, from [ConnectPlain].
+// the guest's connection and links this package. The supervisor gives the proxy orders, and reads nothing from the
+// guest.
 //
 // Treat each answer of the guest as a claim. The transport under the generated client holds the limits on what the
 // guest sends, so no caller can leave them out, and a guest that breaks one of them loses its session.
