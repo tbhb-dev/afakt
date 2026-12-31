@@ -21,8 +21,6 @@ const (
 	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
-	// ErrNotStarted marks a failure after which the main process certainly didn't run.
-	ErrNotStarted Error = "the main process didn't start"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"

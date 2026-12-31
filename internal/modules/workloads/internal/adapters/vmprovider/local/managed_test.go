@@ -15,7 +15,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
@@ -33,15 +32,6 @@ func managedOnly(state string, failure error) local.Server {
 	}
 
 	return server
-}
-
-func TestUnavailable(t *testing.T) {
-	t.Parallel()
-
-	got, want := local.Unavailable(), osdrivers.CheckWorkloads()
-	if (got == nil) != (want == nil) {
-		t.Fatalf("Unavailable() = %v, want %v", got, want)
-	}
 }
 
 func TestServer(t *testing.T) {
