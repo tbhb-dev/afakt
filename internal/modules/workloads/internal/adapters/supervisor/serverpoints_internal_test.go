@@ -126,7 +126,7 @@ func serveTokenFixture(
 			}
 
 			answerFixtureToken(writer, request, bundle, tokenOf(count), 60)
-		case fixtureCredsPath:
+		case fixtureValuesPath:
 			refuseOrSendCredentials(writer, request, http.StatusOK)
 		default:
 			writer.WriteHeader(http.StatusNotFound)

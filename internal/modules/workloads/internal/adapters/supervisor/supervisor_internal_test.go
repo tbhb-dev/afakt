@@ -44,7 +44,7 @@ const (
 	testLimit          = 10 * time.Second
 	testProfile        = "claude-code:main"
 	fixtureRenewalPath = "/v1/token"
-	fixtureCredsPath   = "/v1/workload-instances/instance-1/credentials"
+	fixtureValuesPath  = "/v1/workload-instances/instance-1/credentials"
 	fixtureLLMPath     = "/v1/llm/requests"
 	fixtureGitHubHost  = "api.github.com"
 	fixtureShellPath   = "/bin/sh"
@@ -490,7 +490,7 @@ func (fixture *world) workloadAPI(status int, bundle *[]byte) http.Handler {
 		switch request.URL.Path {
 		case fixtureRenewalPath:
 			answerFixtureToken(writer, request, *bundle, tokenOf(1), 300)
-		case fixtureCredsPath:
+		case fixtureValuesPath:
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
 			fixture.takeRecord(writer, request)

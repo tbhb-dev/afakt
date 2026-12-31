@@ -110,7 +110,10 @@ func (s Supervisor) dialer() func(ctx context.Context, network, address string) 
 		return s.Dial
 	}
 
-	return new(net.Dialer).DialContext
+	//nolint:forbidigo // The renewal has its own limits and retries, as in serverlink/connect.go.
+	dialer := new(net.Dialer)
+
+	return dialer.DialContext
 }
 
 // boot starts the proxy, gives it the server, and starts the main container. If the
