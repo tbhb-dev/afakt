@@ -564,6 +564,7 @@ jobs:
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
+          //internal/platform/spiffe:spiffe_test
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/modules/workloads/internal/cli/afakt/workload/delete:delete_test
           //internal/modules/workloads/internal/cli/afakt/workload/run:run_test

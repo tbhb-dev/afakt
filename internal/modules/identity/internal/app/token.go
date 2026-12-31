@@ -11,6 +11,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -18,8 +19,20 @@ import (
 func (i *Issuer) JoinToken(
 	ctx context.Context, workerTokenID string,
 ) (identity.Token, error) {
-	return i.sign(ctx, func(trustDomain, tokenID string, now time.Time) (domain.Claims, error) {
-		return domain.JoinClaims(trustDomain, workerTokenID, tokenID, now)
+	return i.sign(ctx, func(
+		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
+	) (domain.Claims, error) {
+		subject, err := partyName(spiffe.WorkerTokenID, trustDomain, workerTokenID)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		audience, err := audienceName(trustDomain, spiffe.ServiceWorkerAPI)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		return domain.JoinClaims(subject.String(), audience.String(), tokenID, now), nil
 	})
 }
 
@@ -27,14 +40,28 @@ func (i *Issuer) JoinToken(
 func (i *Issuer) WorkloadToken(
 	ctx context.Context, wanted identity.WorkloadToken,
 ) (identity.Token, error) {
-	return i.sign(ctx, func(trustDomain, tokenID string, now time.Time) (domain.Claims, error) {
-		return domain.WorkloadClaims(trustDomain, wanted, tokenID, now)
+	return i.sign(ctx, func(
+		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
+	) (domain.Claims, error) {
+		subject, err := partyName(spiffe.WorkloadID, trustDomain, wanted.WorkloadID)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		audience, err := audienceName(trustDomain, spiffe.Service(wanted.Audience))
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		return domain.WorkloadClaims(
+			subject.String(), audience.String(), wanted, tokenID, now,
+		)
 	})
 }
 
 func (i *Issuer) sign(
 	ctx context.Context,
-	claim func(trustDomain, tokenID string, now time.Time) (domain.Claims, error),
+	claim func(spiffe.TrustDomain, string, time.Time) (domain.Claims, error),
 ) (identity.Token, error) {
 	i.mutex.Lock()
 	defer i.mutex.Unlock()
