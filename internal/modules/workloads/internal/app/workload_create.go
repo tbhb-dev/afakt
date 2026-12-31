@@ -141,7 +141,7 @@ func (s *ReportService) checkPlaceholderProviders(
 		if errors.Is(err, workloads.ErrInvalidWorkload) {
 			return &workloads.CredentialFieldError{
 				Field:  "credentials[" + strconv.Itoa(index) + "].placeholder.generate",
-				Reason: "the named secret cannot supply a generated placeholder",
+				Reason: "needs a stored github-token secret with the given name in this project",
 			}
 		}
 
