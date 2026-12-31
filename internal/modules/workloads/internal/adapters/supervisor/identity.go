@@ -24,14 +24,19 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
+	// The supervisor renews its token at a random moment from renewFrom to renewTo hundredths of its lifetime.
+	renewFrom, renewTo, hundredths = 40, 60, 100
 	// After a failure, the next try comes after firstRetry, and then twice as long each time, up to maxRetry. A random
 	// part of up to half of each wait comes off.
 	firstRetry = time.Second
 	maxRetry   = time.Minute
 	randomPart = 2
+	// requestLimit ends a request for tokens that has no answer.
+	requestLimit = 10 * time.Second
 )
 
 var (
@@ -80,10 +85,15 @@ type Identity struct {
 	stopped chan struct{}
 
 	// Only Run touches what follows.
-	bundle spiffe.Bundle
-	origin string
+	token          spiffe.Secret // For the workload API.
+	bundle         spiffe.Bundle
+	origin         string
+	until, renewAt time.Duration // The token's end, and its renewal.
 
-	link linking
+	waits  waits
+	link   linking
+	flight *flight
+	over   bool
 }
 
 // waits is the time between tries, which each try for the server or the worker keeps to.
@@ -125,15 +135,23 @@ func NewIdentity(config IdentityConfig) (*Identity, error) {
 	made := &Identity{
 		config:  config,
 		stopped: make(chan struct{}),
+		token:   spiffe.Secret{},
 		bundle:  start.Bundle,
 		origin:  start.Origin,
+		until:   0,
+		renewAt: 0,
+		waits:   waits{next: 0, until: 0},
 		link:    newLinking(),
+		flight:  nil,
+		over:    false,
 	}
+	made.keep(config.Clock.Now(), start.Token)
 
 	return made, nil
 }
 
-// Run keeps the identity's connection to the server until ctx ends, and then returns nil.
+// Run renews the identity until ctx ends, and then returns nil at once. It returns [ErrInstanceEnded] once the instance
+// has ended, and from then on nothing gives out a token or sends a request.
 func (i *Identity) Run(ctx context.Context) error {
 	defer close(i.stopped)
 
@@ -145,6 +163,10 @@ func (i *Identity) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
 		i.act(ctx)
 		i.await(ctx)
+
+		if i.over {
+			return i.end()
+		}
 	}
 
 	return nil
@@ -155,6 +177,12 @@ func (i *Identity) expire(now time.Duration) {
 	if i.link.broken() {
 		i.link.drop(now)
 	}
+
+	if i.flight != nil && now-i.flight.sent >= requestLimit {
+		i.flight.cancel()
+		i.flight, i.link.spoiled = nil, true
+		i.failed(errNoAnswer)
+	}
 }
 
 // act starts whatever is due now.
@@ -163,13 +191,30 @@ func (i *Identity) act(ctx context.Context) {
 
 	i.expire(now)
 	i.link.dial(ctx, i.config, i.origin, i.bundle, now)
+
+	// One try at a time, so that no answer can overtake a newer one.
+	if i.flight != nil || now < i.waits.until {
+		return
+	}
+
+	switch {
+	case i.needsWorker(now):
+	case i.link.conn == nil:
+	case now >= i.renewAt:
+		i.flight = i.send(ctx, now, workload.Audience(spiffe.ServiceWorkloadAPI))
+	}
 }
+
+// needsWorker says that only the worker can help: the token has run out.
+func (i *Identity) needsWorker(now time.Duration) bool { return now >= i.until }
 
 // await takes the next thing that happens.
 func (i *Identity) await(ctx context.Context) {
 	select {
 	case <-ctx.Done():
 	case <-i.config.Clock.After(i.pause()):
+	case got := <-i.flight.answered():
+		i.answered(got)
 	case got := <-i.link.dialing:
 		i.arrived(got)
 	case <-i.link.lost:
@@ -181,7 +226,7 @@ func (i *Identity) await(ctx context.Context) {
 func (i *Identity) pause() time.Duration {
 	now, pause := i.config.Clock.Now(), askEvery
 
-	for _, at := range []time.Duration{i.link.at} {
+	for _, at := range []time.Duration{i.waits.until, i.link.at} {
 		if at > now {
 			pause = min(pause, at-now)
 		}
@@ -191,12 +236,81 @@ func (i *Identity) pause() time.Duration {
 }
 
 func (i *Identity) arrived(got dialed) {
-	_, err := i.link.arrived(got, i.origin, i.bundle, i.config.Clock.Now())
+	over, err := i.link.arrived(got, i.origin, i.bundle, i.config.Clock.Now())
 	if err != nil {
 		logLine(i.config.Log, "connect to the server:", err)
 	}
+
+	if over {
+		i.waits.startOver()
+	}
+}
+
+func (i *Identity) answered(got answer) {
+	sent := i.flight.sent
+	i.flight.cancel()
+	i.flight = nil
+
+	// An answer that's late by the clock that counts the computer's sleep has a lifetime that nobody knows.
+	now := i.config.Clock.Now()
+	if now-sent >= requestLimit {
+		got.err = errNoAnswer
+	}
+
+	i.link.spoiled = got.err != nil
+
+	switch {
+	case errors.Is(got.err, ErrInstanceEnded):
+		i.over = true
+	case got.err != nil:
+		i.failed(got.err)
+	default:
+		i.succeed(now, got)
+	}
+}
+
+func (i *Identity) succeed(now time.Duration, got answer) {
+	i.waits.startOver()
+	i.trust(got.bundle, i.origin, now)
+
+	i.keep(now, got.token)
+}
+
+// keep takes a new token for the workload API, whose time counts from now.
+func (i *Identity) keep(now time.Duration, token serverlink.Token) {
+	part := token.Left / hundredths
+	i.token, i.until = token.Value, now+token.Left
+	i.renewAt = now + part*renewFrom + random(part*(renewTo-renewFrom))
+}
+
+// trust takes the trust bundle and the server's address, and says whether they differ from the ones before. A
+// connection that was checked against those ends.
+func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) bool {
+	if sameAuthorities(i.bundle, bundle) && i.origin == origin {
+		i.bundle = bundle
+
+		return false
+	}
+
+	i.bundle, i.origin = bundle, origin
+	i.link.drop(now)
+
+	return true
 }
 
 func sameAuthorities(a, b spiffe.Bundle) bool {
 	return slices.EqualFunc(a.Authorities(), b.Authorities(), (*x509.Certificate).Equal)
+}
+
+// failed notes a try that came to nothing.
+func (i *Identity) failed(why error) {
+	i.waits.failed(i.config.Clock.Now())
+	logLine(i.config.Log, "renew the workload's identity:", why)
+}
+
+// end reports, once, that the instance has ended.
+func (i *Identity) end() error {
+	logLine(i.config.Log, "renew the workload's identity:", ErrInstanceEnded)
+
+	return ErrInstanceEnded
 }
