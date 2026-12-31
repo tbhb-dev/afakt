@@ -99,7 +99,7 @@ func TestWebhookSecretShort(t *testing.T) {
 
 		secret, err := security.ReadSecret(path)
 		if secret != nil || err == nil || err.Error() !=
-			"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: the secret has fewer than 32 bytes" {
+			"AFAKT_NEXT_WEBHOOKS_GITHUB_SECRET_FILE: the secret has fewer than 32 bytes" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestWebhookSecretMissing(t *testing.T) {
 	}
 
 	_, err = security.ReadSecret(t.TempDir()) // A folder can't be read as a file.
-	if err == nil || !strings.Contains(err.Error(), "AFAKT_WEBHOOKS_GITHUB_SECRET_FILE") {
+	if err == nil || !strings.Contains(err.Error(), "AFAKT_NEXT_WEBHOOKS_GITHUB_SECRET_FILE") {
 		t.Fatalf("unreadable path gives %v, want an error that names the setting", err)
 	}
 }

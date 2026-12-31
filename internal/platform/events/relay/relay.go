@@ -77,8 +77,9 @@ func New(outbox Outbox, bus nats.Bus, log *slog.Logger) Relay {
 	return Relay{outbox: outbox, bus: bus, log: log, page: page}
 }
 
-// Prepare tries to set up the stream before the worker starts. The relay can
-// try again once it runs, so a setup failure leaves the server available.
+// Prepare tries to set up the stream before the worker starts. A setup failure
+// leaves the server available, and the relay tries again once it runs. That
+// can't help if the embedded NATS didn't turn on JetStream.
 func (r Relay) Prepare(ctx context.Context) {
 	limited, cancel := context.WithTimeout(ctx, setUpLimit)
 	defer cancel()

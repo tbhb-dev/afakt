@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -67,6 +68,33 @@ webhook_port = 0
 	if message.Subject != "afakt.external.github.1296269.pull" ||
 		!strings.Contains(string(message.Data), `"id":"github:72d3162e"`) {
 		t.Errorf("unexpected external event on %s: %s", message.Subject, message.Data)
+	}
+}
+
+// The error about a key file names the variable that this program reads.
+func TestServerNamesItsWebhookKeyVariable(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+	config := writeEventFixture(t, dir, "config.toml", `
+[github]
+webhook_address = "127.0.0.1"
+`)
+
+	var stderr bytes.Buffer
+
+	args := []string{"--data-dir=" + dir, testHealthFlag}
+	proc := newTestProcess(args, io.Discard, &stderr, "test")
+	proc.LookupEnv = envLookup(map[string]string{
+		"AFAKT_NEXT_CONFIG":  config,
+		webhookSecretFileEnv: writeEventFixture(t, dir, "webhook-key", "short"),
+	})
+
+	status := run(t.Context(), proc, defaultModules())
+
+	want := webhookSecretFileEnv + ": the secret has fewer than 32 bytes"
+	if status == 0 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("status = %d, want %q in stderr %q", status, want, stderr.String())
 	}
 }
 
