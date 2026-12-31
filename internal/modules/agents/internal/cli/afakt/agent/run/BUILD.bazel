@@ -17,12 +17,14 @@ go_library(
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/modules/agents",
+        "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//internal/platform/typeid",
         "//sdk/go",
         "//sdk/go/agents",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
     ],
 )
 
