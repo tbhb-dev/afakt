@@ -71,7 +71,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 
 The server creates a workload from a `WorkloadTemplate`, which is `metadata` and a `spec` of type `WorkloadSpec`. Tasks and conversations have one at `spec.workload.template`, and later so do jobs.
 
-**Each of those types exposes the whole template,** so a caller can set any field of a workload. For every other field there's a default. Some defaults depend on the type and its settings, so a task with the harness `codex` gets the image for Codex. If a value contradicts the type, such as any `llmProfile` for a task, the server refuses it.
+**Each of those types exposes the whole template,** so a caller can set any field of a workload, also [`credentials`](../../../rfcs/0009-credential-brokering/rules.md). Whoever writes an entry needs the right to use its secret, so an agent can't write one. For every other field there's a default. Some defaults depend on the type and its settings, so a task with the harness `codex` gets the image for Codex. If a value contradicts the type, such as any `llmProfile` for a task, the server refuses it.
 
 | Field left out | One-off workload | Task or conversation |
 | --- | --- | --- |
@@ -80,6 +80,7 @@ The server creates a workload from a `WorkloadTemplate`, which is `metadata` and
 | `security` | `Standard` | The profile's `default`, and `Strict` without one |
 | `restartPolicy` | `Never` | `Never` |
 | `llmProfile` | None, so no access to models | Always left out. [The server picks one](../agents/tasks-and-conversations.md#llm-profiles) for each instance |
+| `credentials` | None, so afakt doesn't add a credential | The same |
 
 afakt doesn't store templates under a name. A person who wants to use the same settings again keeps them in a file.
 
@@ -254,8 +255,8 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `output.required`, `output.resultsSchema` | In place, from the next turn |
 | `retention` | In place |
 | `files` | New instance, because afakt writes them before the main process starts |
-| `credentials`: a new entry, or more rights for one | New instance (proposed). A program that already runs never gains access |
-| `credentials`: one entry less, or fewer rights for one | In place, from the next request |
+| `credentials`: a new or wider entry, including a change of its secret | New instance. A program that already runs never gains access |
+| `credentials`: one entry less, or fewer rights for one | In place. Requests that run with it end |
 | A new entry in `initContainers` or `containers` | New instance |
 | A removed container | New root, which drops that container's root filesystem and keeps volumes |
 | A renamed container | Refused. The name identifies its root filesystem |
@@ -266,7 +267,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 
 A change of more than one field gets the strictest of their results. From the strictest, the order is a refusal, a new root, a new instance, and a change in place.
 
-**A change that takes rights away acts at once.** Examples are a stricter `security`, a removed add-on, a removed credential, or a removed LLM profile. Where the host enforces the right, such as the model gateway or the network, it changes under the running instance. Where only the guest applies it, the server ends the instance, and a running turn becomes `Interrupted`. A change that both adds and takes away also acts at once.
+**A change that takes rights away acts at once.** Examples are a stricter `security`, a removed add-on, a removed credential, or a removed LLM profile. Where the host enforces the right, such as the model gateway, the workload proxy, or the network, it changes under the running instance. For an entry of `credentials`, that comes with the [step for withdrawal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Until then, a running workload keeps the value. Where only the guest applies it, the server ends the instance, and a running turn becomes `Interrupted`. A change that both adds and takes away also takes away at once.
 
 **A suspended instance** takes a change in place when it runs again. For a change that needs a new instance, the worker deletes the saved memory and stores the disks. The next message then starts that instance.
 

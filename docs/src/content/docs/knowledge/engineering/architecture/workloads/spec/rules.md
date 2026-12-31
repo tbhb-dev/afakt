@@ -37,6 +37,16 @@ These rules come with the [design of the lasting workload](../instances.md), and
 - **Only the server sets `status`, `id`, `generation`, `owner`, and `parent`.**
 - **After the creation, a spec changes only as [Effect of a change](../instances.md#effect-of-a-change) allows.**
 
+The entries of `credentials` have rules of their own, from [the design of brokering](../../../../rfcs/0009-credential-brokering/rules.md), and `main` doesn't check most of them yet:
+
+- **Each entry has a `name`, one kind, and perhaps a `placeholder`.** The name is unique in the list. It has lowercase letters, digits, and hyphens, starts with a letter, and is up to 63 characters long.
+- **The secrets belong to the same project,** and whoever creates the workload needs the right to use each one. The server checks that again each time it gives a value out. An agent never gets that right.
+- **The instance keeps the ID of each secret.** After somebody deletes a secret, a new one with the same name doesn't count for it.
+- **Each kind accepts only its [types of secret](../../../../rfcs/0009-credential-brokering/rules.md#secret-types),** and the secret fixes which host names may get its value. An entry can narrow that, and never widen it.
+- **Entries may [overlap](../../../../rfcs/0009-credential-brokering/rules.md#overlaps) only with the same secret,** and then the first one in the list counts. With different secrets, afakt doesn't create the workload, and the error shows both entries.
+- **A [placeholder](../../../../rfcs/0009-credential-brokering/rules.md#placeholders) has `generate` or `value`,** and not both. `generate` needs a secret type that can make one. A name in `envNames` can't be one that the spec sets or that another entry has. afakt's own names, such as `SSL_CERT_FILE`, are out too. A `gitSigning` or `gitPush` entry has no placeholder.
+- **A workload has at most one `gitSigning` entry.**
+
 [Tasks and conversations](../../agents/tasks-and-conversations.md#names-below-the-types) has the rules for the objects of agents.
 
 ## Limits
@@ -44,7 +54,7 @@ These rules come with the [design of the lasting workload](../instances.md), and
 | What | Limit |
 | --- | --- |
 | The document | 256 KiB, 16 levels of nesting, and 4,096 values |
-| Entries in a list | 128. For add-ons, 16 |
+| Entries in a list | 128. For add-ons, 16, and for `credentials`, 32 |
 | Virtual CPUs | 1 to 1,024 |
 | Memory | Up to 1 TiB |
 | A duration | More than zero, and up to 365 days, unless a field has a lower limit |

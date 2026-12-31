@@ -32,6 +32,8 @@ The first table has the fields of the workload, and the second one those of each
 | `output` | A folder for [output](../input-output.md#output) | No output |
 | `llmProfile` | The model account that its requests go through, as `PROVIDER:NAME`. Refused for a task or conversation. See [Network credentials](../network-credentials.md) | No access to models |
 | `credentials` | [Credentials](../../../../rfcs/0009-credential-brokering/index.md) that afakt adds to matching requests | None |
+| `proxy` | `limits` of the [workload proxy](../supervision.md), such as `memory` and `egress`. See [Limits of a workload](../../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload). Comes in a [later step](../../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) | The server's configuration, `workloads.limits.proxy` |
+| `logs` | `limits` of the stored output of a container and of the console. The same page has them, and they come in the same step | The server's configuration, `workloads.limits.logs` |
 | `security` | The confinement of every container. See [Security presets](../security-presets.md) | `Standard`, or what [the template](../instances.md#the-template) says for a task or conversation |
 | `addons` | Names of [add-ons](../add-ons.md), up to 16 | None |
 | `restartPolicy` | `Never`, `OnFailure`, or `Always` | `Never` |

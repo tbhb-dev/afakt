@@ -4,16 +4,14 @@
 shape: sequence_diagram
 
 server: afakt server
-proxy: afakt-workload-proxy
 supervisor: afakt-workload
+proxy: afakt-workload-proxy
 site: Internet
 
-server -> server: check and sign the rules
-server -> proxy: signed revision
-proxy -> supervisor: signed revision
-supervisor -> supervisor: check the signature,\nthen swap
-proxy -> supervisor: name, port, protocol
-supervisor -> supervisor: 1. built-in deny list
-supervisor -> supervisor: 2. rules
-supervisor -> site: 3. connect
-supervisor -> proxy: connected, or refused
+server -> server: check the rules
+server -> supervisor: revision
+supervisor -> proxy: the same revision
+proxy -> proxy: check, then swap
+proxy -> proxy: 1. built-in deny list
+proxy -> proxy: 2. rules
+proxy -> site: 3. connect

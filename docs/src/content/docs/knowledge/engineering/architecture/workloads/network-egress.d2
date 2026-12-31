@@ -1,30 +1,43 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+# Data flow diagram, level 2: the path of a workload's traffic.
+
 direction: down
+classes: {
+  ...@../../data-flow.classes
+}
 
 guest: Guest {
+  class: trust-boundary
   label.near: top-right
-  program: Program in a container
-  stub: DNS stub
-  capture: Capture rules\nin the kernel
-  agent: afakt-guest-agent
-  program -> stub: name
-  program -> capture: connection
-  capture -> agent
-  stub -> agent
+  program: Program in a container {class: process}
+  stub: DNS stub {class: process}
+  capture: Capture rules\nin the kernel {class: process}
+  agent: afakt-guest-agent {class: process}
+  program -> stub: "names, DNS"
+  program -> capture: "connections, TCP and UDP"
+  capture -> agent: "connections, TPROXY"
+  stub -> agent: "queries, DNS"
 }
 
 host: Host {
+  class: trust-boundary
   label.near: bottom-right
-  proxy: afakt-workload-proxy\nreads the request
-  supervisor: afakt-workload\nchecks, resolves, connects
-  proxy -> supervisor: name, port, protocol
+  supervisor: afakt-workload {class: process}
+  proxy: "afakt-workload-proxy\nchecks, resolves, connects" {class: process}
+  supervisor -> proxy: "sockets, values,\nrules, pipe"
+  proxy -> supervisor: "record contents, pipe"
 }
 
-internet: Internet
-server: afakt server
+internet: Internet {class: external-entity}
+server: afakt server {class: process}
 
-guest.agent -> host.proxy: guest-proxy connection
-host.supervisor -> internet: all other names
-host.supervisor -> server: internal names
+host.proxy -> guest.agent: "requests, HTTP/2"
+guest.agent -> host.proxy: "answers and events,\nHTTP/2"
+host.proxy -> internet: "requests, TCP and UDP"
+internet -> host.proxy: "answers, TCP and UDP"
+host.proxy -> server: "model requests and\nlookups, HTTP/2"
+server -> host.proxy: "answers, HTTP/2"
+server -> host.supervisor: "values and rules, HTTP/2"
+host.supervisor -> server: "audit records, HTTP/2"

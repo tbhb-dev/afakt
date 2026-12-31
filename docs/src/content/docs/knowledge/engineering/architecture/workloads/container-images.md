@@ -210,7 +210,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 3. Results go to the server's registry, or to another one.
 4. Refer to the image in the spec or with `--image`.
 
-**An image that starts from one with agents has the agents in it too.** It belongs in a private registry, like its base. The build also needs the sign-in for that base. The token never enters the workload that builds: the host adds it to the requests to the registry, [as it does for other services](network-credentials.md#other-services) (proposed).
+**An image that starts from one with agents has the agents in it too.** It belongs in a private registry, like its base. The build also needs the sign-in for that base. The server's own pull of a private image doesn't help there, because it happens outside any workload. A registry such as `ghcr.io` also trades a password for a short-lived token at another address, which an [entry of `credentials`](network-credentials.md#other-services) can't do yet. Such a handler [comes later](../../../rfcs/0009-credential-brokering/changes.md#work-left-out).
 
 **An image that starts from something else works too** (proposed). afakt adds the run user, the certificates, and its own programs from outside. It only can't run an agent, unless the project installs one. If the tools of the image are in a folder such as `/nix`, an agent can't read them yet. [Container hardening](container-hardening.md) has that question.
 
@@ -271,9 +271,9 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 
 ## Certificates
 
-To add a credential to a request, the host [ends the encryption itself](network-credentials.md). Programs in the container then see a certificate from the workload's own certificate authority. Without that authority in the program's trust list, connections fail.
+To add a credential to a request, the [workload proxy](supervision.md) [ends the encryption itself](network-credentials.md#certificates-for-the-proxy). Programs in the container then see a certificate from the workload's own certificate authority. Without that authority in a program's trust list, connections fail. In its [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), RFC-0019 puts the certificate into the image's list and sets the variables of the next table. For what `main` does, see [In the first iteration](#in-the-first-iteration).
 
-**Each boot of a workload creates a fresh authority.** The supervisor generates it and keeps the key in memory only. [Workload identity](identity.md) describes it. The host sends the public certificate in [`container.create`](vm-control-api.md#containers), and not in the boot files. Images never embed it, because each boot uses a different authority.
+**Each boot of a workload creates a fresh authority.** The supervisor generates it and gives its key to the proxy, which signs the certificates. Both keep that key in memory, apart from a [suspension](network-credentials.md#certificates-for-the-proxy). [Workload identity](identity.md) describes it. The public certificate belongs in the boot files of the guest. On `main`, the host sends it in [`container.create`](vm-control-api.md#containers) instead. Images never embed it, because each boot uses a different authority.
 
 Different programs check different certificate paths. Before a container starts, the guest agent prepares each location:
 
@@ -306,8 +306,8 @@ The guest agent sets these variables for each task:
 - **A variable in the spec comes later** and replaces afakt's. Whoever sets `SSL_CERT_FILE` has to include the certificate.
 - **No program gets an option that turns the check off.** Such a setting would accept any certificate.
 - **A test checks both directions.** For each new base image, every tool in the table connects to a server with a certificate of the authority. That has to work, and the test compares the answer. It then connects to one with an unknown certificate, which has to fail.
-- **The guest agent doesn't use this list for its own connection to the host.** It accepts the one certificate from its boot files. See [Workload identity](identity.md#from-the-guest-to-the-host).
-- **Programs with a fixed certificate** can't work through such a connection. For their destinations, the host passes the encrypted connection on without looking into it.
+- **The guest agent doesn't use this list for its own connection to the host.** It checks the host with its boot files. See [Workload identity](identity.md#from-the-guest-to-the-host).
+- **Programs with a fixed certificate** fail at a destination with an entry of `credentials`, because the proxy ends the encrypted session there. At other destinations, the connection passes unread, and they work. One workload can't yet have both an entry for a site and a program that pins its certificate.
 
 ## When something fails
 
@@ -332,7 +332,7 @@ The guest agent sets these variables for each task:
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
 | Layers, toolchain snapshots | None |
-| Certificates | Only the ones of the image. The guest can write `/.afakt/ca/afakt.pem`, but the host doesn't send a certificate or end encryption yet |
+| Certificates | The image's list doesn't change. For a workload with an LLM profile, the host sends the certificate of its authority, and ends encryption for the model endpoint, and with `agy` for its token requests. The guest writes the certificate to `/.afakt/ca/afakt.pem`, and a variable points the harness there: `NODE_EXTRA_CA_CERTS` for Claude Code, `CODEX_CA_CERTIFICATE` for Codex, and `AGY_CA_CERT` for `agy` |
 
 [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the path of the image today.
 
