@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the guest says about itself.
+type: object
+additionalProperties: false
+required: [uptimeMs, containerdReady]
+properties:
+  uptimeMs:
+    description: How long the guest has run, in milliseconds.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991
+  containerdReady: {description: Whether containerd answers., type: boolean}

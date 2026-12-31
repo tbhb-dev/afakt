@@ -60,6 +60,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [Something ends the creation of a secret partway](../../faults/secret-create-interrupted.md)
 - [A pasted secret has the wrong form](../../faults/secret-value-malformed.md)
 - [The database and the keychain don't match](../../faults/secrets-database-mismatch.md)
+- [The Windows logon has no credentials](../../faults/windows-logon-without-credentials.md)
 - [A command refuses the server's socket](../../faults/server-not-trusted.md)
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
 - [The service manager refuses the updater job](../../faults/service-definition-refused.md)
@@ -125,6 +126,8 @@ When the scheduler begins to place instances, decide again which of these needs 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 [Adding a repository fails](../../faults/repository-add-fails.md): no route or command calls the add yet. Once one does, whoever asks for the repository gets the error.
+
+No program starts a virtual machine on Windows yet. Once one does, whoever starts a workload gets the error of [a full disk](../../faults/windows-disk-full.md) or of [a compressed or encrypted folder](../../faults/windows-disk-folder-compressed.md).
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 

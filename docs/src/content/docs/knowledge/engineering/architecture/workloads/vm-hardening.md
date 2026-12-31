@@ -158,7 +158,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 ## Supervisor
 
-The supervisor starts the virtual machine and gets the credentials from the server. It has the keys as well. It doesn't make connections for the guest. For its protection, it reads nothing from the guest's connection, once the proxy has its sandbox. The supervisor does get the output of the main containers, in the proxy's messages, because only it can write the files.
+The supervisor starts the virtual machine and gets the credentials from the server. It has the keys as well. It doesn't make connections for the guest. For its protection, it reads nothing from the guest's connection. The supervisor does get the output of the main containers, in the proxy's messages, because only it can write the files.
 
 - **From the proxy, it takes a small, fixed set of messages,** each with a size limit. Some have text that a guest wrote, such as a line for a log or a record. The supervisor never takes a path or a command from them. A message that isn't in the set ends the instance.
 - **It closes any file descriptor that arrives from the proxy,** because the proxy never has a reason to send one.
@@ -221,7 +221,7 @@ This table compares macOS, Linux, and Windows. The page of each system has the d
 | The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
 | Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
 | The guest finds a disk by | Serial number | Serial number | Number on the controller |
-| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
+| Copy of a disk | Clone | Clone, or a copy without holes | A whole copy |
 | Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
 | Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
 | Destroy | 11 ms at most | 76 ms at most | 31 ms at most |

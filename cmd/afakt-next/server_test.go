@@ -6,12 +6,17 @@ package main
 import (
 	"io"
 	"net/http"
-	"os/exec"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
+
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell/shelltest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
 )
 
 const e2eProgram = "afakt-next"
@@ -42,10 +47,7 @@ func invoke(t *testing.T, stdin string, args ...string) (int, string, string) {
 func pasted(t *testing.T, line string) []string {
 	t.Helper()
 
-	shell := exec.CommandContext(t.Context(), "/bin/sh")
-	shell.Stdin = strings.NewReader(`printf '%s\0' ` + line)
-
-	out, err := shell.Output()
+	out, err := shelltest.Read(t.Context(), e2eProgram, line).Output()
 	if err != nil {
 		t.Fatalf("a shell can't read %q: %v", line, err)
 	}
@@ -58,10 +60,39 @@ func pasted(t *testing.T, line string) []string {
 	return words[1:]
 }
 
+// The start of each recommended command runs this program against the same server when a
+// person pastes it. Nothing connects, so this runs on Windows too.
+func TestInvocation(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+	process.Program = e2eProgram
+
+	// A shell has to get the socket as one word.
+	socket := filepath.Join(t.TempDir(), "afakt it's $HOME", "server.sock")
+	flags := pflag.NewFlagSet(e2eProgram, pflag.ContinueOnError)
+	addFlags(flags)
+
+	err := flags.Set(socketFlag, socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	line := invocation(process, flags)()
+
+	words := pasted(t, line)
+	if !slices.Equal(words, []string{socketOption, socket}) {
+		t.Errorf("%s: a shell reads %q", line, words)
+	}
+}
+
 // The answer of a finished secret create gets lost. Each command that the message
 // recommends reaches the same server when a person pastes it.
 func TestRecommendedCommands(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	const value = "made-up-value-for-this-test"
 
@@ -156,12 +187,14 @@ func failsWith(t *testing.T, server otherServer, stdin string, args ...string) s
 // A failed command says both versions and what to do, if the versions differ.
 func TestOtherServerVersion(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
-	profile := []string{"llm", "profile", "create", "claude-code", "primary", "--secret", "work"}
+	create := []string{workloadWord, createWord, "--image", e2eImage}
+	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
+	secret := []string{"secret", createWord, "github-token", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
@@ -174,6 +207,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{old, view, unknown},
 		{old, create, unknown},
 		{old, profile, unknown},
+		{old, secret, unknown},
 		{
 			otherServer{oldVersion, http.NotFound},
 			view,
@@ -183,6 +217,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{updated, view, notRead},
 		{updated, create, notRead},
 		{updated, profile, notRead},
+		{updated, secret, notRead},
 		{otherServer{e2eVersion, unknownRoute}, view, "error: not-found: no such route"},
 		{otherServer{e2eVersion, unreadable}, view, "error: server-answer: " + cannotRead},
 	} {
@@ -193,16 +228,35 @@ func TestOtherServerVersion(t *testing.T) {
 	}
 }
 
+// accepted answers a dry run, and leaves every other request to then.
+func accepted(then http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Has("dryRun") {
+			writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+			return
+		}
+
+		then(writer, req)
+	}
+}
+
 // The command that goes on from an unread answer stays at the end.
 func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
-	stderr := failsWith(t, otherServer{newVersion, unreadable}, "value",
+	stderr := failsWith(t, otherServer{newVersion, accepted(unreadable)}, "value",
 		"secret", "create", "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
-	start := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
+
+	// A shell may need the path of the socket's folder quoted.
+	folder := filepath.Join(shortfolder.Parent(os.TempDir(), shortName), shortName)
+	stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
+
+	start := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
 	end := " workload create --image IMAGE --github-token work\n"
 
 	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
@@ -214,6 +268,7 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 // JSON output stays JSON.
 func TestOtherVersionInJSON(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	stderr := failsWith(t, otherServer{oldVersion, unknownRoute}, "",
 		"--json", workloadWord, "view", e2eWorkloadID)
@@ -226,6 +281,7 @@ func TestOtherVersionInJSON(t *testing.T) {
 // A version mismatch on workload run preserves afakt's exit status 125.
 func TestOtherVersionWorkloadRun(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
 
@@ -241,6 +297,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 // TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
 func TestWorkloadRunEndToEnd(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	standIn := new(standInServer)
 	socket := serve(

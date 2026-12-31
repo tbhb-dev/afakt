@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -17,6 +18,21 @@ import (
 // RegisterModels gives the proxy the model proxy of the module models, which also ends the encryption for the hosts of
 // [Module.Hosts]. Call it before Run.
 func (m *Module) RegisterModels(models connections.Models) { m.models = models }
+
+// RegisterSupervisor gives the proxy what serves the supervisor's orders: the handler that serve makes for the
+// containers in the guest. Call it before Run.
+func (m *Module) RegisterSupervisor(
+	serve func(workloads.GuestContainers) (http.Handler, error),
+) error {
+	handler, err := serve(m.containers)
+	if err != nil {
+		return err
+	}
+
+	m.supervisor = handler
+
+	return nil
+}
 
 // Hosts returns the hosts that get a credential, each with what answers its requests. The model proxy of the module
 // models serves them.
