@@ -46,6 +46,9 @@ type Driver interface {
 	// something other than a link is in the way, it stays, and Point returns
 	// [ErrNotLink].
 	Point(link, target string) error
+	// Explain adds the way out to err if the system refused to follow a link that
+	// Point made. Other errors, and nil, come back as they are.
+	Explain(err error) error
 	// Sync puts the names in folder on the disk.
 	Sync(folder string) error
 }
