@@ -475,7 +475,7 @@ func TestStorageSizes(t *testing.T) {
 
 		t.Chdir(t.TempDir())
 
-		_, args, err := plan.storage(t.Context(), wantScratch, wantWork)
+		_, args, _, err := plan.storage(t.Context(), wantScratch, wantWork)
 		if err != nil {
 			draw.Fatal(err)
 		}
@@ -536,14 +536,20 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, replaced := plan.clone(t.Context(), dest)
+		again, secondErr := plan.clone(t.Context(), dest)
 		blank, blankErr := blankDisk(source)
 		data, readErr := os.ReadFile(filepath.Clean(disk))
 
-		if !errors.Is(replaced, os.ErrExist) || !blank || string(data) != "changed" ||
-			errors.Join(blankErr, readErr) != nil {
-			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %q, %v",
-				template, replaced, blank, blankErr, data, readErr)
+		// The next instance keeps the workspace, and gets a new scratch disk.
+		want := "changed"
+		if dest == scratchDisk {
+			want = string(make([]byte, size))
+		}
+
+		if again != disk || !blank || string(data) != want ||
+			errors.Join(secondErr, blankErr, readErr) != nil {
+			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %d bytes, %v",
+				template, secondErr, blank, blankErr, len(data), readErr)
 		}
 	}
 }

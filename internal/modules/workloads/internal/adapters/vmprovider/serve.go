@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -40,22 +41,46 @@ const (
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
 
-// machine clones the workload's disks and describes the VM to boot.
+// signedMachine is the machine to boot, with the certificates of this boot, in
+// the files that the hypervisor takes. The caller ends with [discardSigned].
+func (plan boot) signedMachine(
+	ctx context.Context,
+) (workloads.Machine, guestclient.Identity, error) {
+	var none guestclient.Identity
+
+	spec, err := plan.machine(ctx)
+	if err != nil {
+		return spec, none, err
+	}
+
+	identity, err := sign(&spec)
+	if err != nil {
+		return spec, none, err
+	}
+
+	spec, err = plan.files.Give(spec, filepath.Join(bootDir, vmDir))
+	if err != nil {
+		return spec, none, errors.Join(err)
+	}
+
+	return spec, identity, nil
+}
+
+// machine makes the workload's disks and describes the VM to boot.
 func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	var none workloads.Machine
 
 	resources := plan.Spec.Resources
 
-	disks, diskArgs, err := plan.storage(ctx, resources.Disks.Scratch, resources.Disks.Workspace)
+	disks, diskArgs, first, err := plan.storage(
+		ctx, resources.Disks.Scratch, resources.Disks.Workspace,
+	)
 	if err != nil {
 		return none, err
 	}
 
-	// The guest loads no pack of kernel modules.
-	args, err := plan.firstBoot("panic=1"+diskArgs+" afakt.packs=none", workDisk)
-	if err != nil {
-		return none, err
-	}
+	// The guest loads no pack of kernel modules. The script comes last.
+	args := "panic=1" + diskArgs + " afakt.packs=none" + first
 
 	if resources.VCPUs == 0 {
 		resources.VCPUs = 4
@@ -112,6 +137,8 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	if err != nil {
 		return errors.Join(err)
 	}
+
+	plan.files = vmfiles.Host()
 
 	if len(plan.Key) != control.KeySize {
 		return os.ErrInvalid
@@ -254,16 +281,11 @@ func (plan boot) run(
 		return err
 	}
 
-	spec, err := plan.machine(context.WithoutCancel(ctx))
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	defer discardSigned()
 
-	identity, err := sign(&spec)
+	spec, identity, err := plan.signedMachine(context.WithoutCancel(ctx))
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	machine, err := driver(bootDir).Start(ctx, spec)

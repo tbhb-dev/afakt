@@ -659,12 +659,12 @@ jobs:
         run: >-
           bazel test --config=ci --nocache_test_results --test_output=all
           '--test_arg=-test.v' //internal/platform/osdrivers/service:service_test
-      # This one test alone: nobody has run the package's other tests on Windows.
-      - name: Check which VM image Windows asks for
+      # These tests alone: nobody has run the package's other tests on Windows.
+      - name: Check the VM image and the files that Windows gets
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci --test_filter=TestFetchVMPinnedImage
+          bazel test --config=ci --test_filter=TestInstanceFiles
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
