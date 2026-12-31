@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getHealth
+  summary: Ask the guest for its health.
+  description: Asks the guest, and returns what it says.
+  responses:
+    '200':
+      description: What the guest says about itself.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Health.yaml}
+    default:
+      description: The guest didn't answer.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: A read that changes nothing.

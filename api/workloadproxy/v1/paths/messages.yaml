@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getMessages
+  summary: Get what the proxy has to say about its workload, as it happens.
+  description: >-
+    One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is
+    signedIn. After the start of the main container come its output, the end of its output, and its end. The guest
+    writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+  responses:
+    '200':
+      description: The messages, one to a line.
+      content:
+        application/jsonl:
+          itemSchema: {$ref: ../schemas/Message.yaml}
+  x-afakt-audit:
+    records: []
+    why: The messages stay between the two processes of one instance.

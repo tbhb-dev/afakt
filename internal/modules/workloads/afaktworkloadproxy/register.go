@@ -19,6 +19,12 @@ import (
 // [Module.Hosts]. Call it before Run.
 func (m *Module) RegisterModels(models connections.Models) { m.models = models }
 
+// Containers returns what the supervisor's orders work on.
+func (m *Module) Containers() *Containers { return m.containers }
+
+// RegisterSupervisor gives the proxy what serves the supervisor's orders from [Module.Containers]. Call it before Run.
+func (m *Module) RegisterSupervisor(handler http.Handler) { m.supervisor = handler }
+
 // Hosts returns the hosts that get a credential, each with what answers its requests. The model proxy of the module
 // models serves them.
 func (m *Module) Hosts() map[string]http.Handler { return maps.Clone(m.brokered) }

@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -33,10 +34,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
 const (
@@ -197,13 +200,75 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
 
-// fakeGuest is a guest with one task that has printed "hello" and ended.
-type fakeGuest struct{ guest.Operations }
+// fakeGuest is a guest with one task that has printed "hello", after it dropped some output, and ended with 7.
+type fakeGuest struct {
+	guest.Operations
+
+	orders chan string // what the host asked of the guest
+}
 
 func (fakeGuest) Hello(context.Context) error { return nil }
 
+func (g fakeGuest) SetClock(context.Context, time.Time) error {
+	g.note("clock")
+
+	return nil
+}
+
+func (g fakeGuest) CreateContainer(
+	_ context.Context, create workloads.GuestContainer,
+) (workloads.GuestSecurity, error) {
+	g.note(fmt.Sprintf("create %+v", create))
+
+	return create.Security, nil
+}
+
+func (g fakeGuest) StartContainer(_ context.Context, start workloads.GuestStart) (bool, error) {
+	g.note("start " + start.Container + " as " + start.TaskID)
+
+	return true, nil
+}
+
+func (g fakeGuest) SignalContainer(
+	_ context.Context, name string, signal workloads.GuestSignal,
+) error {
+	if signal == "KILL" {
+		return &workloads.GuestError{
+			Kind: workloads.GuestNotFound, Reason: "no_container", Err: errNoSite,
+		}
+	}
+
+	g.note("signal " + name + " " + string(signal))
+
+	return nil
+}
+
+func (fakeGuest) Health(context.Context) (workloads.GuestHealth, error) {
+	return workloads.GuestHealth{Uptime: 3 * time.Second, ContainerdReady: true}, nil
+}
+
+func (g fakeGuest) Shutdown(context.Context, time.Duration) ([]string, error) {
+	g.note("shutdown")
+
+	return []string{"workspace"}, nil
+}
+
+func (fakeGuest) ContainerExit(context.Context, string) (workloads.GuestExitWaiter, error) {
+	return func(context.Context) (workloads.GuestContainerExit, error) {
+		return workloads.GuestContainerExit{
+			Reason: "exited", Code: new(7), Started: time.Now(), Finished: time.Now(),
+		}, nil
+	}, nil
+}
+
 func (fakeGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	return workloads.GuestTask{Process: ended{GuestProcess: nil}, Output: new(printed)}, nil
+}
+
+func (g fakeGuest) note(order string) {
+	if g.orders != nil {
+		g.orders <- order
+	}
 }
 
 type ended struct{ workloads.GuestProcess }
@@ -212,7 +277,7 @@ func (ended) ExitCode(context.Context) (*int, error) { return new(7), nil }
 
 type printed struct{ done bool }
 
-func (*printed) Missed() uint64 { return 0 }
+func (*printed) Missed() uint64 { return 4 }
 
 func (p *printed) Read(_ context.Context, data []byte) (workloads.GuestStream, int, error) {
 	if p.done {
@@ -538,10 +603,13 @@ type world struct {
 
 	github, server *asked
 
-	control  net.Conn // the supervisor's end of the socket
-	ready    handover.Ready
-	guestEnd net.Conn
-	done     chan error // what Run returned
+	control     net.Conn       // the supervisor's end of the socket
+	supervisor  *api.Client    // what the supervisor gives its orders with
+	messages    *bufio.Scanner // what the proxy says
+	certificate string         // the workload's authority
+	orders      chan string    // what the guest was asked
+	guestEnd    net.Conn
+	done        chan error // what Run returned
 }
 
 // start runs a proxy with the world around it. Change may change the handover before the proxy reads it.
@@ -557,6 +625,7 @@ func start(t *testing.T, change func(*handover.Document)) *world {
 		synced,
 	)
 	around.github, around.server, around.done = new(asked), new(asked), make(chan error, 1)
+	around.orders = make(chan string, 8)
 
 	roots := newAuthority(t)
 	around.outside = new(outside)
@@ -582,7 +651,7 @@ func start(t *testing.T, change func(*handover.Document)) *world {
 	return around
 }
 
-// run starts the guest and the proxy, and waits for the proxy's ready line.
+// run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
 func (w *world) run(document handover.Document, guestIdentity guest.Identity, roots *authority) {
 	t := w.t
 	t.Helper()
@@ -598,10 +667,8 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
-	ready, readyWriter := io.Pipe()
-
 	module, err := New(Deps{
-		Handover: &sent, Ready: readyWriter, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
+		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
 		Guest: hostEnd, Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
 	})
 	if err != nil || module == nil {
@@ -631,17 +698,99 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	w.serve(module, guestEnd, guestIdentity, readyWriter)
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: module.Containers()})
+	if err != nil || orders == nil {
+		t.Fatal(err)
 
-	line, err := bufio.NewReader(ready).ReadBytes('\n')
+		return
+	}
+
+	routes := http.NewServeMux()
+	orders.RegisterHTTP(routes)
+	module.RegisterSupervisor(routes)
+
+	w.serve(module, guestEnd, guestIdentity)
+	w.supervise()
+}
+
+// supervise connects as the supervisor, and reads the first message.
+func (w *world) supervise() {
+	t := w.t
+	t.Helper()
+
+	var protocols http.Protocols
+
+	protocols.SetUnencryptedHTTP2(true)
+
+	transport := new(http.Transport)
+	transport.Protocols = &protocols
+	transport.DialContext = func(context.Context, string, string) (net.Conn, error) {
+		return w.control, nil
+	}
+
+	conn, err := transport.NewClientConn(t.Context(), "http", "proxy:80")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	w.ready, err = handover.DecodeReady(line)
-	if err != nil {
+	client, err := api.NewClient("http://proxy", api.WithHTTPClient(oneConnection{conn}))
+	if err != nil || client == nil {
 		t.Fatal(err)
+
+		return
 	}
+
+	w.supervisor = client
+
+	response, err := client.GetMessages(t.Context())
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _ = response.Body.Close() })
+
+	w.messages = bufio.NewScanner(response.Body)
+	w.messages.Buffer(nil, workloads.MaxProxyLine)
+
+	first := w.message()
+	if first.Type != api.MessageTypeSignedIn || first.Certificate == nil {
+		t.Fatalf("the first message is %+v", first)
+
+		return
+	}
+
+	w.certificate = *first.Certificate
+}
+
+type oneConnection struct{ conn *http.ClientConn }
+
+func (o oneConnection) Do(request *http.Request) (*http.Response, error) {
+	response, err := o.conn.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("give an order: %w", err)
+	}
+
+	return response, nil
+}
+
+// message reads the proxy's next message.
+func (w *world) message() api.Message {
+	w.t.Helper()
+
+	var said api.Message
+
+	if !w.messages.Scan() {
+		w.t.Fatal("no more messages:", w.messages.Err())
+	}
+
+	err := json.Unmarshal(w.messages.Bytes(), &said, json.RejectUnknownMembers(true))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	return said
 }
 
 // serve runs the guest's end and the proxy until the test ends.
@@ -649,12 +798,11 @@ func (w *world) serve(
 	module *Module,
 	guestEnd net.Conn,
 	identity guest.Identity,
-	ready *io.PipeWriter,
 ) {
 	t := w.t
 	t.Helper()
 
-	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil}})
+	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil, orders: w.orders}})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -669,12 +817,7 @@ func (w *world) serve(
 
 	go func() { served <- handler.Serve(ctx, guestEnd, identity, mux) }()
 
-	go func() {
-		failed := module.Run(ctx)
-		_ = ready.CloseWithError(failed)
-
-		w.done <- failed
-	}()
+	go func() { w.done <- module.Run(ctx) }()
 
 	t.Cleanup(func() {
 		cancel()
@@ -697,7 +840,7 @@ func (w *world) client() *http.Client {
 
 	// The workload's authority, and the test's for the sites that the proxy doesn't read.
 	trusted.RootCAs, trusted.MinVersion = w.ca.pool(), tls.VersionTLS13
-	trusted.RootCAs.AppendCertsFromPEM([]byte(w.ready.Certificate))
+	trusted.RootCAs.AppendCertsFromPEM([]byte(w.certificate))
 
 	transport := new(http.Transport)
 	transport.TLSClientConfig = &trusted

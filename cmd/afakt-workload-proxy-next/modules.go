@@ -5,7 +5,9 @@ package main
 
 import (
 	"log/slog"
+	"net/http"
 
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	models "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -14,7 +16,7 @@ import (
 // build puts the proxy together from its modules.
 func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: p.Stdin, Ready: p.Stdout, Log: log,
+		Handover: p.Stdin, Log: log,
 		Guest: nil, Control: nil, Outside: nil, Roots: nil,
 	})
 	if err != nil {
@@ -31,6 +33,15 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 	}
 
 	proxy.RegisterModels(model)
+
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: proxy.Containers()})
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	orders.RegisterHTTP(mux)
+	proxy.RegisterSupervisor(mux)
 
 	return proxy, nil
 }

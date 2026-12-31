@@ -73,7 +73,7 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 **Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted connections, a request also needs the instance's certificate.
 
-**The supervisor still reads answers from the guest.** It starts the containers through the proxy, which passes its calls and their answers on. While neither process has a sandbox, that doesn't make a compromise worse. Before the proxy gets one, it has to [start the containers itself](processes.md).
+**The supervisor reads nothing from the guest.** The proxy [starts and watches the containers](processes.md#who-does-what) on the supervisor's orders, and sends it a fixed set of messages, each with a size limit.
 
 ## The steps
 
@@ -85,7 +85,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 | **The [placeholder check](../0009-credential-brokering/rules.md#placeholders)** of a request, with `required`, and the field `value` | The first version | A request without the placeholder gets `403` with `PlaceholderMissing`. `gh` works with a generated placeholder, and with one from `value` |
 | **[Limits that people can set](denial-of-service.md#limits-of-a-workload),** in the spec and in the server's configuration | The first version | A value in the spec replaces the default for that one workload |
 | **[Redaction](../0009-credential-brokering/requests.md#answers)** in the headers of answers | The first version | Attack 12 fails for a hostile guest |
-| **The sandbox** for Linux and macOS, with the hostile program in CI. The proxy starts and watches the containers, and the supervisor reads nothing from the guest anymore. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
+| **The sandbox** for Linux and macOS, with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **Protection against denial of service,** with a hostile guest in CI and the [frame counter](denial-of-service.md#the-frame-counter) | The limits. The counter also waits for the [guest's HTTP API](processes.md#needs-of-the-guests-http-api) | [The test](denial-of-service.md#test) passes on macOS and Linux |
 | **Refused addresses,** checked in the proxy, with [attacks](confused-deputy.md#the-attacks) 1 to 3 in the test | The first version | No private listener sees a connection |
 | **A second session** after [a broken guest-proxy connection](processes.md#a-broken-guest-proxy-connection), also with a new proxy | The first version | The connection breaks during a build, once by itself and once with the end of the proxy. Within 30 seconds, the workload goes on |
