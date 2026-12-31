@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 const (
@@ -29,8 +30,7 @@ type Dial func(ctx context.Context) (net.Conn, error)
 
 // Client sends the model requests of one workload and its LLM profile.
 type Client struct {
-	//nolint:forbidigo // A socket on this computer, with long streams. New says what limits them.
-	transport  *http.Transport
+	transport  http.RoundTripper
 	workloadID string
 	profile    string
 	hung       func(context.Context)
@@ -38,32 +38,24 @@ type Client struct {
 
 // New returns a client that names the workload and profile in each request.
 // Requests share a connection. Hung is called once per request that sees it time out.
-// A model can stream an answer as long as the connection responds.
-//
-//nolint:forbidigo // Pings check the server connection. The write limit also covers the preface.
+// A model can stream an answer as long as the connection responds. Pings check the
+// connection to the server, and the limit on a write also covers the preface.
 func New(dial Dial, workloadID, profile string, hung func(context.Context)) *Client {
 	var protocols http.Protocols
 
 	protocols.SetUnencryptedHTTP2(true)
 
-	//nolint:exhaustruct_v5 // Go's defaults, and no proxy from the environment.
-	return &Client{workloadID: workloadID, profile: profile, hung: hung, transport: &http.Transport{
-		Protocols:          &protocols,
-		DisableCompression: true,
-		HTTP2: &http.HTTP2Config{
-			SendPingTimeout:  pingAfter,
-			PingTimeout:      linkTimeout,
-			WriteByteTimeout: linkTimeout,
-		},
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			conn, err := dial(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("%w: %w", models.ErrModelServerUnreachable, err)
-			}
+	transport := serverlink.NewTransport(&protocols, pingAfter, linkTimeout, linkTimeout)
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		conn, err := dial(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", models.ErrModelServerUnreachable, err)
+		}
 
-			return &socket{Conn: conn}, nil
-		},
-	}}
+		return &socket{Conn: conn}, nil
+	}
+
+	return &Client{workloadID: workloadID, profile: profile, hung: hung, transport: transport}
 }
 
 // Send posts message to the server.

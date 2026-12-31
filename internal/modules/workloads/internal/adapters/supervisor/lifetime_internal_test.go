@@ -276,12 +276,12 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = guest.Close() }()
 
-	links, control, err := proxyproc.NewLinks()
+	links, control, servers, err := proxyproc.NewLinks()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = links.Close() }()
-	defer func() { _ = control.Close() }()
+	defer func() { _, _ = control.Close(), servers.Close() }()
 
 	path := os.Getenv(proxyPathVariable)
 	cmd := new(exec.Cmd)
@@ -399,4 +399,39 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	}
 
 	fixture.noSecretInFiles()
+}
+
+// fixtureSockets are the proxy's ends of its three sockets, in the order of package handover, and the fixture's ends of
+// the first two. The proxy gets no socket of the server.
+type fixtureSockets struct {
+	control, guests net.Conn
+	proxys          []*os.File
+}
+
+func openFixtureSockets() (fixtureSockets, error) {
+	var made fixtureSockets
+
+	ends := make([]net.Conn, 0, 3)
+
+	for range 3 {
+		end, proxys, err := proxyproc.SocketPair()
+		if err != nil {
+			return made, err
+		}
+
+		ends, made.proxys = append(ends, end), append(made.proxys, proxys)
+	}
+
+	made.guests, made.control = ends[0], ends[1]
+
+	return made, ends[2].Close()
+}
+
+func (s fixtureSockets) close() {
+	_ = s.control.Close()
+	_ = s.guests.Close()
+
+	for _, file := range s.proxys {
+		_ = file.Close()
+	}
 }

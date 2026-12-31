@@ -110,6 +110,7 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads/internal/osdrivers/proxyinherit",
+            "//internal/platform/osdrivers/sockets",
             "//vendor/github.com/Microsoft/go-winio",
             "//vendor/golang.org/x/sys/windows",
         ],

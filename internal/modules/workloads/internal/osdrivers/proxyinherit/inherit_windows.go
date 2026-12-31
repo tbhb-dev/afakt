@@ -31,12 +31,14 @@ var _ error = syscall.Errno(0)
 
 var werSetFlags = windows.NewLazySystemDLL("kernel32.dll").NewProc("WerSetFlags")
 
-// Handed is what the handover says about the proxy's two pipes, as handles in the proxy's process.
+// Handed is what the handover says about the proxy's three pipes, as handles in the proxy's process.
 type Handed struct {
 	// Guests is the end of the pipe that the guest's connections come over.
 	Guests uint64 `json:"guests"`
 	// Control is the end of the pipe to the supervisor.
 	Control uint64 `json:"control"`
+	// Servers is the end of the pipe that the sockets connected to the server come over.
+	Servers uint64 `json:"servers"`
 }
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. It does nothing
@@ -51,27 +53,43 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens what gives the guest's connections and the supervisor's pipe in the proxy, from what the handover
-// says.
-func Inherit(described []byte) (net.Listener, net.Conn, error) {
+// Inherit opens what gives the guest's connections, what gives those to the server, and the supervisor's pipe in the
+// proxy, from what the handover says.
+func Inherit(described []byte) (net.Listener, net.Listener, net.Conn, error) {
 	var said Handed
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
-		said.Control == 0 {
-		return nil, nil, fmt.Errorf("the supervisor's pipes: %w", errNoLinks)
+		said.Control == 0 || said.Servers == 0 {
+		return nil, nil, nil, fmt.Errorf("the supervisor's pipes: %w", errNoLinks)
 	}
 
 	control := sockets.NewChannel(windows.Handle(said.Control), "supervisor")
-	from := sockets.NewChannel(windows.Handle(said.Guests), "guests")
 
-	guests, err := sockets.Passed(from)
+	guests, err := passed(said.Guests, "guests")
 	if err != nil {
-		return nil, nil, errors.Join(
-			fmt.Errorf("the guest's connections: %w", err),
-			from.Close(),
-			control.Close(),
+		return nil, nil, nil, errors.Join(
+			fmt.Errorf("the guest's connections: %w", err), control.Close(),
 		)
 	}
 
-	return guests, control, nil
+	servers, err := passed(said.Servers, "servers")
+	if err != nil {
+		return nil, nil, nil, errors.Join(
+			fmt.Errorf("the server's connections: %w", err), guests.Close(), control.Close(),
+		)
+	}
+
+	return guests, servers, control, nil
+}
+
+// passed returns the connections that the supervisor passes on over the pipe at handle.
+func passed(handle uint64, name string) (net.Listener, error) {
+	from := sockets.NewChannel(windows.Handle(handle), name)
+
+	connections, err := sockets.Passed(from)
+	if err != nil {
+		return nil, errors.Join(err, from.Close())
+	}
+
+	return connections, nil
 }

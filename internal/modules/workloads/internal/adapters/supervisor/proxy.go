@@ -108,13 +108,13 @@ func (p *proxyProcess) run(
 }
 
 // startProxy starts the proxy of instance, and hands it the document. It returns where the guest's connections go to
-// it.
+// it, and where those to the server go.
 func startProxy(
 	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
-) (*proxyProcess, *proxyproc.Guests, error) {
-	links, control, err := proxyproc.NewLinks()
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	links, control, servers, err := proxyproc.NewLinks()
 	if err != nil {
-		return nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
 	}
 
 	defer func() { _ = links.Close() }()
@@ -132,11 +132,12 @@ func startProxy(
 	proxy, guests, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		_ = control.Close()
+		_ = servers.Close()
 
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return proxy, guests, nil
+	return proxy, guests, servers, nil
 }
 
 func launchProxy(

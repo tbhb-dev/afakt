@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5z833bfmts8yg77xhv2fxn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
+x-afakt-reason: Whoever reads a log or a report could otherwise act as somebody else.
+x-afakt-relations:
+  derived-from:
+    - ../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md
+    - ../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  proxy-tokens:
+    method: test
+    level: part
+    shows: "`TestNoTokenCanBeFoundInALogAnErrorOrAMessage` and `TestTheProgramsKeepNoToken` in `internal/modules/workloads/internal/adapters/supervisor` search both processes of a workload for its proxy's tokens: their logs, errors, printed values, and the proxy's messages, and for the built proxy its arguments, variables, and the workload's files. The other three secrets, and each trace, crash report, and Temporal, still need their tests."

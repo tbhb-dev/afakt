@@ -29,27 +29,35 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Links are the supervisor's two connections to the proxy, before the proxy runs.
+// Links are the supervisor's connections to the proxy, before the proxy runs.
 type Links struct {
 	guests net.Conn
 	files  []*os.File // The proxy's ends.
 }
 
-// NewLinks makes the socket that the guest's connections go over, and the control connection. It returns the
-// supervisor's end of the latter.
-func NewLinks() (*Links, net.Conn, error) {
-	guests, guestsChild, err := SocketPair()
-	if err != nil {
-		return nil, nil, err
+// NewLinks makes the socket that the guest's connections go over, the control connection, and the socket that those to
+// the server go over. It returns the supervisor's ends of the last two, which the caller closes.
+func NewLinks() (*Links, net.Conn, net.Conn, error) {
+	var (
+		ours   [3]net.Conn
+		theirs [3]*os.File
+		err    error
+	)
+
+	for i := range ours {
+		ours[i], theirs[i], err = SocketPair()
+		if err != nil {
+			for j := range i {
+				err = errors.Join(err, ours[j].Close(), theirs[j].Close())
+			}
+
+			return nil, nil, nil, err
+		}
 	}
 
-	control, controlChild, err := SocketPair()
-	if err != nil {
-		return nil, nil, errors.Join(err, guests.Close(), guestsChild.Close())
-	}
-
-	// Package proxyinherit reads them in this order: the guest's connections, then the control socket.
-	return &Links{guests: guests, files: []*os.File{guestsChild, controlChild}}, control, nil
+	// Package proxyinherit reads them in this order: the guest's connections, the control socket, then those to the
+	// server.
+	return &Links{guests: ours[0], files: theirs[:]}, ours[1], ours[2], nil
 }
 
 // Attach gives cmd what the proxy inherits. Call it before the start.

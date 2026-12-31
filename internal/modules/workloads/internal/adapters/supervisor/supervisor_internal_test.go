@@ -37,6 +37,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -828,10 +829,18 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
+
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Log: slog.Default(),
-		Guests: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
-		Shield: nil,
+		Handover: os.Stdin,
+		Log:      slog.Default(),
+		Link:     link,
+		Guests:   nil,
+		Control:  nil,
+		Servers:  nil,
+		Outside:  fixtureDialer{address: string(address)},
+		Roots:    roots,
+		Shield:   nil,
 	})
 	if err != nil {
 		return err
@@ -848,7 +857,7 @@ func githubProxy() error {
 
 	proxy.RegisterModels(model)
 
-	err = proxy.RegisterSupervisor(serveOrders)
+	err = proxy.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		return err
 	}
@@ -857,16 +866,20 @@ func githubProxy() error {
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
-	if err != nil {
-		return nil, err
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		mux := http.NewServeMux()
+		orders.RegisterHTTP(mux)
+
+		return mux, nil
 	}
-
-	mux := http.NewServeMux()
-	orders.RegisterHTTP(mux)
-
-	return mux, nil
 }
 
 type fixtureDialer struct{ address string }

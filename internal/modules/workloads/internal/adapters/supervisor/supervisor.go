@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -40,6 +41,9 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
+	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	//exhaustruct:optional
+	Server *Server
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -57,6 +61,7 @@ func (s Supervisor) Supervise(
 
 	booted, err := s.connect(ctx, instance)
 	if err == nil {
+		s.serve(ctx, booted)
 		err = createAndStart(ctx, booted, instance)
 	}
 
@@ -69,6 +74,7 @@ func (s Supervisor) Supervise(
 
 		if booted.proxy != nil {
 			err = booted.proxy.why(err)
+			_ = booted.servers.Close()
 		}
 
 		return nil, err
@@ -117,6 +123,26 @@ type booted struct {
 	messages *inbox
 	// environment is what the main container gets for its model and its credentials.
 	environment containerEnvironment
+	// servers is the socket that the sockets connected to the server go over.
+	servers net.Conn
+}
+
+// serve gives the proxy of a boot the server, until the boot or the proxy ends.
+func (s Supervisor) serve(ctx context.Context, proxy booted) {
+	if s.Server == nil {
+		_ = proxy.servers.Close() // The proxy gets no socket.
+
+		return
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	go func() {
+		<-proxy.proxy.done
+		cancel()
+	}()
+
+	s.Server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
@@ -145,16 +171,24 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, noSignIn(port, err)
 	}
 
-	defer func() { _ = first.Close() }()
+	// port.pass takes first over, and closes it once the proxy has it.
+	passing := false
+	defer func() {
+		if !passing {
+			_ = first.Close()
+		}
+	}()
 
 	var guests *proxyproc.Guests
 
-	made.proxy, guests, err = startProxy(
+	made.proxy, guests, made.servers, err = startProxy(
 		ctx, s.Proxy, s.Stderr, instance.Claim.InstanceID, document,
 	)
 	if err != nil {
 		return made, err
 	}
+
+	passing = true
 
 	port.pass(first, guests)
 
