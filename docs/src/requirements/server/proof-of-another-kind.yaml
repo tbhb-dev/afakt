@@ -18,6 +18,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestWorkerAPIEachPair` of `cmd/afakt-server-next` shows each token, statement and certificate of the table in RFC-0023 on each route of the worker API, with a join that lacks one of its parts and a renewal with two proofs."
+  every-route:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPIEveryRouteChecksItsCaller` calls each route of the worker API with a workload's certificate and with the server's own. Each fails."
   workload-api:
     method: test
     level: part

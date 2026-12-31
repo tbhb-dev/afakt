@@ -1,0 +1,34 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5ckhwxf8jv3drw4xwn6vd0
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: a person runs `afakt worker join`
+  system: command-line tool
+  shall: show the server's address and trust domain, and wait for a yes
+x-afakt-reason: Whoever runs the server can then run virtual machines on the computer and use its network.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  nobody-to-ask:
+    method: test
+    level: part
+    platforms:
+      - Linux
+      - macOS
+      - Windows
+    shows: Without a terminal and without `--yes`, and also for an agent, in CI, and with JSON output, the command doesn't send the worker a request.
+  only-a-yes:
+    method: test
+    level: part
+    platforms:
+      - Linux
+      - macOS
+    shows: At a terminal, the command shows the server's address and trust domain before the question. An empty answer, another key, a pasted yes, a yes typed before the question, Ctrl+C, and Ctrl+D send the worker nothing.
+  names-as-they-are:
+    method: test
+    level: part
+    shows: A string whose server or trust domain has a control character, a line break, or a letter that looks like another one leads to an error before any question, and none of these reaches the screen.

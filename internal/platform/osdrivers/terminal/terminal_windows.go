@@ -23,6 +23,22 @@ var (
 	)
 )
 
+// A console has a name for its input and one for its output. Both need read and write
+// access, which the calls that set their modes ask for.
+func open() (*os.File, *os.File, error) {
+	keyboard, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the console's input: %w", err)
+	}
+
+	screen, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
+	if err != nil {
+		return nil, nil, errors.Join(fmt.Errorf("open the console's output: %w", err), keyboard.Close())
+	}
+
+	return keyboard, screen, nil
+}
+
 func check(terminal int) error {
 	var mode uint32
 

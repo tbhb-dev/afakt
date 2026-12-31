@@ -111,16 +111,27 @@ const (
 	certificateOnly
 )
 
-// routeProofs has the proof of each route to join, by its pattern. A route takes
-// only its own proof and ignores any other, but a certificate that isn't a
-// worker's fails on each of them.
+// routeProofs has the proof of each route, by its pattern. A route takes only its
+// own proof and ignores any other, but a certificate that isn't a worker's fails on
+// each of them.
 func routeProofs() map[string]routeProof {
-	return map[string]routeProof{
+	proofs := map[string]routeProof{
 		joinRoute:    tokenAndStatement,
 		renewalRoute: certificateOrStatement,
-		whoamiRoute:  certificateOnly,
-		reissueRoute: certificateOnly,
 	}
+	for _, pattern := range []string{
+		whoamiRoute, reissueRoute, ReportRoute, outputRoute,
+		"GET /v1/workload-instances/{id}/preparation",
+		"GET /v1/workload-instances/{id}/input",
+		"POST /v1/workload-instances/{id}/claim",
+		"POST /v1/workload-instances/{id}/refusal",
+		"POST /v1/workload-instances/{id}/outcome",
+		"POST /v1/workload-instances/{id}/end",
+	} {
+		proofs[pattern] = certificateOnly
+	}
+
+	return proofs
 }
 
 // refused is the answer to a proof that isn't accepted, with what its record says.
@@ -138,14 +149,14 @@ func refuse(answer error, rule string) error {
 	return &refused{answer: answer, refusal: RefusalError{Rule: rule, WorkerID: "", Serial: ""}}
 }
 
-// Caller says who makes a request on a mux with the routes to join. It's the one
+// Caller says who makes a request on a mux with the routes. It's the one
 // check of a caller: the server of the mux has it as its Options.Caller, so it
 // runs at each request, because a certificate can end, and a worker can be
 // removed, while a connection stays open. The ID that it returns is the worker's,
 // or at a join the join token's.
 //
 // Where a part of a proof is in the body, it reads the body, up to its limit, and
-// leaves the same bytes for the handler. Only a handler with a [Join] has it.
+// leaves the same bytes for the handler.
 func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 	var caller httpserver.Caller
 
@@ -377,8 +388,12 @@ type proven struct {
 
 type provenKey struct{}
 
+// errCertificateEnded ends what a request waits for once its certificate has ended.
+var errCertificateEnded = errors.New("the caller's certificate has ended")
+
 // prove gives the method of a route to join what the request and its caller say. It
-// checks no proof again.
+// checks no proof again. The method of any other route runs only while the caller's
+// certificate and worker last.
 func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 	return func(
 		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
@@ -387,7 +402,7 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
 			ReissueWorkloadInstanceTokenRequestObject:
 		default:
-			return next(ctx, writer, request, body)
+			return h.whileProven(ctx, next, writer, request, body)
 		}
 
 		who, err := h.gather(ctx, request, body)
@@ -397,6 +412,48 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 
 		return next(context.WithValue(ctx, provenKey{}, who), writer, request, body)
 	}
+}
+
+// whileProven runs next, and ends what it waits for when the caller's certificate
+// ends. A request that fails once the caller's certificate or worker has ended gets the
+// answer that says so, and the worker then asks again.
+func (h *Handler) whileProven(
+	ctx context.Context, next StrictHandlerFunc, writer http.ResponseWriter,
+	request *http.Request, body any,
+) (any, error) {
+	caller, _ := httpserver.CallerFrom(ctx)
+	if caller.ID == "" {
+		return nil, errNotProven
+	}
+
+	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
+		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
+
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeoutCause(ctx, left, errCertificateEnded)
+		defer cancel()
+	}
+
+	answer, err := next(ctx, writer, request, body)
+	if err == nil {
+		return answer, nil
+	}
+
+	_, gone := h.join.Records.Worker(context.WithoutCancel(ctx), caller.ID)
+
+	switch {
+	case errors.Is(gone, workloads.ErrRemoved):
+		return nil, removedWorker()
+	case errors.Is(context.Cause(ctx), errCertificateEnded):
+		return nil, invalidCertificate()
+	default:
+		return answer, err
+	}
+}
+
+func removedWorker() error {
+	return problemdetails.New(http.StatusForbidden, "WorkerRemoved", "somebody removed this worker")
 }
 
 func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (proven, error) {

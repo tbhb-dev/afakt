@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-The new server program, `afakt-server-next`, serves [the join of a worker](../../rfcs/0023-spiffe-identities/joining.md) with a worker token, but no worker program joins a server yet. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+In the new programs, `afakt-worker-next` [joins](../../rfcs/0023-spiffe-identities/joining.md) `afakt-server-next` over the worker API, also when both run on one computer, and nothing in its settings names a server. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 
@@ -26,7 +26,7 @@ In embedded mode, one `afakt-server` runs SQLite, Temporal, and NATS. Its API li
 
 Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then joins like any other. The server schedules workloads on that worker the same way it schedules workloads on another machine.
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
 ## Hosted mode
 

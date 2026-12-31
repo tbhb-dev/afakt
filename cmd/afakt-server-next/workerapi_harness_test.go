@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,8 +35,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -131,40 +136,25 @@ type testServer struct {
 	code      int
 	ended     bool
 
+	// Extra routes that a test adds to the wiring, or nil.
+	fixtures func(*secretsserver.Module, moduleDeps)
+
+	// Also set by the wiring: the server's own certificate.
+	certificate spiffe.CertificateSource
+
+	traffic traffic
+
 	// Every answer of the server, apart from those that carry a pasted string.
 	answers []string
 	secrets []string // What no log, record or answer may have.
-}
-
-// makeShortFolder makes a folder with a short path, because a Unix socket takes no long
-// one. t.TempDir has the test's name in its path, and macOS has a long one for
-// temporary files, so it's in /tmp where there's one.
-func makeShortFolder() (string, error) {
-	base := os.TempDir()
-
-	info, err := os.Stat("/tmp")
-	if err == nil && info.IsDir() {
-		base = "/tmp"
-	}
-
-	folder, err := os.MkdirTemp(base, "wa")
-	if err != nil {
-		return "", fmt.Errorf("make a short folder: %w", err)
-	}
-
-	return folder, nil
 }
 
 // newTestServer makes the folder and the key file of a server, without starting it.
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 
-	dir, err := makeShortFolder()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	// The server makes it, private as on a person's computer.
+	dir := workloadstest.Folder(t)
 
 	key := filepath.Join(t.TempDir(), "key")
 	writeKey(t, key, "k")
@@ -214,13 +204,18 @@ func (s *testServer) modules() moduleSet {
 
 		s.keys, s.db = module.ForIdentity(), deps.db
 
+		if s.fixtures != nil {
+			s.fixtures(module, deps)
+		}
+
 		if hooks.workerAPI != nil {
 			found, ok := hooks.workerAPI.trust.issuer.(authorityIssuer)
 			if !ok {
 				s.t.Error("the authority has other methods")
 			}
 
-			s.issuer = found
+			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
+			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
 		}
 
 		return hooks, nil
@@ -936,4 +931,114 @@ func (s *testServer) concurrent(client *http.Client, body any, authorization str
 	}
 
 	return cell(newAnswer(response.StatusCode, response.Header, raw))
+}
+
+// traffic is what has reached the worker API of a server, over all its runs.
+type traffic struct {
+	mutex  sync.Mutex
+	routes []string
+	proofs []string // Each token, statement and certificate request.
+}
+
+// noting keeps the route and the proofs of each request, and leaves the body as it
+// was.
+func (tr *traffic) noting(
+	caller func(*http.Request) (httpserver.Caller, error),
+) func(*http.Request) (httpserver.Caller, error) {
+	return func(request *http.Request) (httpserver.Caller, error) {
+		var sent struct {
+			Statement          string `json:"statement"`
+			CertificateRequest string `json:"certificateRequest"`
+		}
+
+		if request.Pattern == "POST "+joinPath || request.Pattern == "POST "+renewPath {
+			raw, err := io.ReadAll(io.LimitReader(request.Body, 1<<20))
+			if err == nil {
+				request.Body = io.NopCloser(bytes.NewReader(raw))
+				_ = json.Unmarshal(raw, &sent) // Another body has no proof.
+			}
+		}
+
+		proofs := []string{sent.Statement}
+		if token, ok := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer "); ok {
+			proofs = append(proofs, token)
+		}
+
+		if lines := strings.Split(sent.CertificateRequest, "\n"); len(lines) > 1 {
+			proofs = append(proofs, lines[1])
+		}
+
+		tr.mutex.Lock()
+		tr.routes = append(tr.routes, request.Pattern)
+
+		for _, proof := range proofs {
+			if proof != "" {
+				tr.proofs = append(tr.proofs, proof)
+			}
+		}
+
+		tr.mutex.Unlock()
+
+		return caller(request)
+	}
+}
+
+// requests are the routes of each request of the worker API so far.
+func (s *testServer) requests() []string {
+	s.traffic.mutex.Lock()
+	defer s.traffic.mutex.Unlock()
+
+	return slices.Clone(s.traffic.routes)
+}
+
+// asked counts the requests of one route.
+func (s *testServer) asked(route string) int {
+	count := 0
+
+	for _, one := range s.requests() {
+		if one == route {
+			count++
+		}
+	}
+
+	return count
+}
+
+// proofs are what callers of the worker API have shown.
+func (s *testServer) proofs() []string {
+	s.traffic.mutex.Lock()
+	defer s.traffic.mutex.Unlock()
+
+	return slices.Clone(s.traffic.proofs)
+}
+
+// wire is the worker API's client with the worker's certificate. Unlike held, it
+// makes an error of an answer that refuses.
+func (w *joiner) wire() *worker.ClientWithResponses {
+	w.server.t.Helper()
+
+	transport, err := sdk.New(sdk.Config{
+		Address: w.server.address, Socket: "", CheckPeer: nil, Timeout: 30 * time.Second,
+		MaxAnswer: 0,
+		TLS: spiffe.ClientConfig(
+			func() spiffe.Bundle { return w.token.bundle },
+			func() (*tls.Certificate, error) { return w.certificate, nil },
+		),
+	})
+	if err != nil || transport == nil {
+		w.server.t.Fatal(err)
+
+		return new(worker.ClientWithResponses) // For the nil analyzer.
+	}
+
+	w.server.t.Cleanup(transport.CloseIdleConnections)
+
+	client, err := worker.NewClientWithResponses(transport.URL(), worker.WithHTTPClient(transport))
+	if err != nil || client == nil {
+		w.server.t.Fatal(err)
+
+		return new(worker.ClientWithResponses)
+	}
+
+	return client
 }

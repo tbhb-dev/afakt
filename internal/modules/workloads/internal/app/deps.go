@@ -55,7 +55,7 @@ type Deps struct {
 	//exhaustruct:optional
 	Repository Repository
 
-	// A named worker.
+	// A worker.
 	//exhaustruct:optional
 	Open Open
 	//exhaustruct:optional

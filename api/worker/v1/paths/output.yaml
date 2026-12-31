@@ -8,12 +8,11 @@ post:
   description: >-
     Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the
     next expected offset and whether the server takes no more of this stream. No log line contains any byte of the
-    output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB,
+    output. If a part at the expected offset would bring the stream above 320 parts or 8 MiB,
     or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and
     returns the unchanged next offset with stop set to true. The server takes no more of that stream.
   parameters:
     - {$ref: ../parameters/InstanceID.yaml}
-    - {$ref: ../parameters/WorkerID.yaml}
     - {$ref: ../parameters/Run.yaml}
     - {$ref: ../parameters/Reservation.yaml}
     - name: stream
@@ -48,9 +47,18 @@ post:
       description: >-
         InvalidRequest: a parameter is missing or malformed. ContentSizeMismatch: the part is empty or broke off.
         ContentDigestMismatch: the part doesn't match digest.
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '413':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RequestTooLarge: the part is over 128 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such instance.'
+      description: 'NotFound: no such instance, or it belongs to another worker.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-

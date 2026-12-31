@@ -345,7 +345,7 @@ func TestControlBeforeFolders(t *testing.T) {
 		reporter.Folders, reporter.Sender = folders, sender
 
 		for _, wantErr := range []error{nil, errReportReplaced, nil, nil} {
-			_, err := reporter.attempt(t.Context(), slog.New(slog.DiscardHandler), &report)
+			_, err := reporter.attempt(t.Context(), slog.New(slog.DiscardHandler), &report, nil)
 			if !errors.Is(err, wantErr) {
 				t.Fatalf("report: %v, want %v", err, wantErr)
 			}

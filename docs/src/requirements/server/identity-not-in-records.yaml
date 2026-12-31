@@ -21,6 +21,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: "In `TestWorkloadAPINoSecretInARecord` of `cmd/afakt-server-next`, a renewal and a reissue each succeed once, and also fail for a wrong proof, a wrong body, and a broken database. A search of the debug log, the audit records, and the refusals doesn't find a token or a certificate request."
+  worker-program:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` joins a running worker to a running server, renews, leaves, joins again, and removes it. It searches the logs of both, the audit records, and the answers for each token, statement, and certificate request that went over the wire, and for the worker's lasting key."
   launch:
     method: test
     level: part

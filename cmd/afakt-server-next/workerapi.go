@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The worker API and the workload API: the authority, the routes to join and for
+// The worker API and the workload API: the authority, their routes and the ones for
 // worker tokens, and what they call of the modules.
 
 package main
@@ -12,9 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
-	"slices"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
@@ -33,8 +31,8 @@ import (
 const (
 	workerAPIListener   = "worker-api"
 	workloadAPIListener = "workload-api"
-	// The most connections that have proven nothing yet, and the most bytes of a
-	// body, at each of the two. RFC 0023, "Limits".
+	// The most connections that have proven nothing yet, at each of the two, and the
+	// most bytes of a body at the workload API. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
 
@@ -55,23 +53,23 @@ type remoteAPI struct {
 	tls       *tls.Config // What the listener shows, and asks of a caller.
 	addresses []string
 	portFlag  string
-	routes    []string // The patterns whose bodies have the limit of RFC 0023.
+	limits    map[string]int64 // The most bytes of the body of each route.
+	// streams are the routes that wait for news, so they have no time limit and
+	// don't delay the end.
+	streams []string //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
 func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
-	limits := make(map[string]int64, len(r.routes))
-	for _, pattern := range r.routes {
-		limits[pattern] = remoteAPIBody
-	}
-
 	return httpserver.New(log, r.mux, httpserver.Options{
 		Addresses:   r.addresses,
 		PortAdvice:  "choose another with --" + r.portFlag,
 		TLS:         r.tls,
 		Caller:      r.caller,
 		MaxUnproven: remoteAPIUnproven,
-		BodyLimits:  limits,
+		BodyLimits:  r.limits,
+		Streams:     r.streams,
+		Uncounted:   r.streams,
 	})
 }
 
@@ -177,8 +175,7 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 	return nil
 }
 
-// newWorkerAPI builds the routes to join and to reissue, with their proofs, and what
-// TLS shows.
+// newWorkerAPI builds the routes of the worker API, with their proofs, and what TLS shows.
 func newWorkerAPI(
 	deps moduleDeps,
 	records *workloadsserver.Module,
@@ -225,10 +222,8 @@ func newWorkerAPI(
 		tls:       spiffe.WorkerAPIConfig(trust.current, trust.certificate),
 		addresses: listenAt(deps.server.WorkerAPIAddresses, deps.server.WorkerAPIPort),
 		portFlag:  workerAPIPortFlag,
-		routes: []string{
-			"POST /v1/join", "POST /v1/token", "GET /v1/whoami",
-			"POST /v1/workload-instances/{id}/reissue",
-		},
+		limits:    workerapi.Limits(),
+		streams:   []string{workerapi.ReportRoute},
 	}, nil
 }
 
@@ -254,6 +249,11 @@ func newWorkloadAPI(
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
+	limits := make(map[string]int64)
+	for pattern := range workloadapi.Routes() {
+		limits[pattern] = remoteAPIBody
+	}
+
 	return &remoteAPI{
 		mux:       mux,
 		caller:    handler.Caller,
@@ -261,6 +261,6 @@ func newWorkloadAPI(
 		tls:       spiffe.WorkloadAPIConfig(trust.certificate),
 		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
 		portFlag:  workloadAPIPortFlag,
-		routes:    slices.Sorted(maps.Keys(workloadapi.Routes())),
+		limits:    limits,
 	}, nil
 }

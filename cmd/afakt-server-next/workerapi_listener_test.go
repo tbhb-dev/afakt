@@ -195,7 +195,8 @@ func checkNoResumption(t *testing.T, member *joiner, address string) {
 	}
 }
 
-// Each caller has one way at any time.
+// Each caller has one way at any time: a worker the worker API, and supervisors and
+// proxies link.sock, which has no route of a worker anymore.
 func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 
@@ -205,8 +206,6 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 		"a worker": member.held(), "a stranger": server.client(member.token.bundle, nil),
 	} {
 		for _, route := range []string{
-			"POST /v1/worker-reports",
-			"POST /v1/workload-instances/" + testInstance + "/claim",
 			"POST /v1/llm/requests",
 			"GET " + grantsPath,
 			"GET /api/v1/system/health",
@@ -223,7 +222,10 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 
 	link := unixClient(filepath.Join(server.dir, linkSocketFile))
 
-	for _, route := range []string{"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath} {
+	for _, route := range []string{
+		"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath, "POST " + reportRoute,
+		"POST /v1/workload-instances/" + testInstance + "/claim",
+	} {
 		method, path, _ := strings.Cut(route, " ")
 
 		status, body := doRequest(t, link, method, "http://unix"+path)

@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -54,8 +53,7 @@ func instancePath(instanceID, what string) string {
 	return "/v1/workload-instances/" + instanceID + "/" + what
 }
 
-// holder is a worker that has joined, and also reports and claims on link.sock, where
-// those routes still are.
+// holder is a worker that has joined, and also reports and claims.
 type holder struct {
 	*joiner
 
@@ -71,23 +69,6 @@ func (s *testServer) newHolder(name string) *holder {
 	return &holder{joiner: s.joined(name), run: 1, sequence: 0, instances: nil}
 }
 
-// linkClient reaches the routes of link.sock.
-func (s *testServer) linkClient() *worker.ClientWithResponses {
-	s.t.Helper()
-
-	using := unixClient(filepath.Join(s.dir, linkSocketFile))
-	using.Timeout = startLimit // A report waits for up to 10 seconds.
-
-	client, err := worker.NewClientWithResponses("http://unix", worker.WithHTTPClient(using))
-	if err != nil || client == nil {
-		s.t.Fatal(err)
-
-		return new(worker.ClientWithResponses) // For the nil analyzer.
-	}
-
-	return client
-}
-
 // report sends a report of the worker, which says that it has room, and returns the
 // reservations for it.
 func (h *holder) report() []worker.WorkerReservation {
@@ -100,7 +81,7 @@ func (h *holder) report() []worker.WorkerReservation {
 
 	var report worker.WorkerReport
 
-	report.Id, report.Name, report.Version = h.id, h.name, testVersion
+	report.Version = testVersion
 	report.Run, report.Sequence = h.run, h.sequence
 	report.Labels = worker.WorkerReportLabels{
 		Os: guestOS, Architecture: guestArch, Hypervisor: "cloud-hypervisor",
@@ -115,18 +96,20 @@ func (h *holder) report() []worker.WorkerReservation {
 	report.Instances = new(append([]worker.WorkerReportInstance{}, h.instances...))
 	report.Complete = new(true)
 
-	got, err := h.server.linkClient().ReportWorkerWithResponse(t.Context(), report)
-	if err != nil || got.JSON200 == nil {
-		t.Fatalf("report: %v", err)
+	got := h.server.must(h.held(), http.MethodPost, reportRoute, report)
+	if got.status != http.StatusOK {
+		t.Fatalf("report: %s %s", got, got.body)
+	}
 
+	var offered worker.WorkerReportAnswer
+
+	decode(t, got, &offered)
+
+	if offered.Reservations == nil {
 		return nil
 	}
 
-	if got.JSON200.Reservations == nil {
-		return nil
-	}
-
-	return *got.JSON200.Reservations
+	return *offered.Reservations
 }
 
 // claimed is a workload whose instance a worker has claimed.
@@ -190,11 +173,15 @@ func (h *holder) claims(profile string) claimed {
 		}
 	}
 
-	got, err := h.server.linkClient().ClaimInstanceWithResponse(t.Context(),
-		created.FirstInstanceID,
-		worker.InstanceClaimRequest{Id: h.id, Run: h.run, Reservation: reservation})
-	if err != nil || got.JSON200 == nil || got.JSON200.Receipt == nil {
-		t.Fatalf("claim: %v", err)
+	got := h.server.must(h.held(), http.MethodPost, claimPath(created.FirstInstanceID),
+		claimBody(h.run, reservation))
+
+	var receipt worker.InstanceClaimAnswer
+
+	decode(t, got, &receipt)
+
+	if got.status != http.StatusOK || receipt.Receipt == nil {
+		t.Fatalf("claim: %s %s", got, got.body)
 	}
 
 	h.instances = append(h.instances, worker.WorkerReportInstance{
@@ -220,13 +207,12 @@ func (c claimed) end() {
 		Stdout: stream, Stderr: stream,
 	}
 
-	_, err := c.holder.server.linkClient().ConfirmInstanceEndWithResponse(t.Context(), c.instance,
+	got := c.holder.server.must(c.holder.held(), http.MethodPost, instancePath(c.instance, "end"),
 		worker.InstanceEndReport{
-			Id: c.holder.id, Run: c.holder.run, Reservation: c.reservation,
-			Result: result, CreationMarker: true,
+			Run: c.holder.run, Reservation: c.reservation, Result: result, CreationMarker: true,
 		})
-	if err != nil {
-		t.Fatalf("end: %v", err)
+	if got.status >= http.StatusBadRequest {
+		t.Fatalf("end: %s %s", got, got.body)
 	}
 
 	c.holder.instances = slices.DeleteFunc(

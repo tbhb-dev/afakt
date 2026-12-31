@@ -79,9 +79,35 @@ func (s *Server) Record(
 	}
 }
 
-// SaveWorkerReport takes a report, without the wait for its answer.
+// SaveWorkerReport takes a report, without the wait for its answer. A worker that
+// these contracts haven't seen joins first, as every worker does before it reports.
 func (s *Server) SaveWorkerReport(ctx context.Context, report workloads.Report) error {
+	err := s.Enroll(ctx, report.ID, report.Name)
+	if err != nil {
+		return err
+	}
+
+	return s.Report(ctx, report)
+}
+
+// Report takes a report of whoever says to be its worker.
+func (s *Server) Report(ctx context.Context, report workloads.Report) error {
 	_, err := s.reports.Report(ctx, report)
+
+	return errors.Join(err)
+}
+
+// Enroll writes the row of a joined worker that hasn't reported yet. It changes
+// nothing for a worker that has a row.
+func (s *Server) Enroll(ctx context.Context, workerID, name string) error {
+	var joined workloads.Report
+
+	joined.ID, joined.Name, joined.Version = workerID, name, "test"
+	joined.OS, joined.Architecture = "linux", "amd64"
+	joined.NotReadyReason = workloads.NoReports
+
+	// The worker's own ID stands in for its lasting key, which only has to differ.
+	_, err := s.AddJoinedWorker(ctx, joined, []byte(workerID), time.Now())
 
 	return errors.Join(err)
 }

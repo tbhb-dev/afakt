@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: How much a worker forgets.
+type: object
+additionalProperties: false
+required: [newKey]
+properties:
+  newKey: {description: "Forget the lasting key too, so that the next join is that of a new worker.", type: boolean}
