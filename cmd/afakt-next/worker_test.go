@@ -349,7 +349,10 @@ func TestWorkerJoinNeedsAYes(t *testing.T) {
 func TestWorkerFolderTooLong(t *testing.T) {
 	t.Parallel()
 
-	status, _, stderr := typed(t, "/"+strings.Repeat("a", 200), "", "worker", "leave", yesFlag)
+	// Windows wants a drive in an absolute path, which a test's own folder has.
+	folder := filepath.Join(t.TempDir(), strings.Repeat("a", 200))
+
+	status, _, stderr := typed(t, folder, "", "worker", "leave", yesFlag)
 	if status != 1 || !strings.HasPrefix(stderr, "error: worker-folder-too-long: ") {
 		t.Errorf("exit %d, %q", status, stderr)
 	}
