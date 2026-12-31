@@ -47,6 +47,10 @@ func (memoryObjects) RemoveLeftovers(context.Context, string, time.Time, app.Rec
 // trialTokens stands in for the secrets module.
 type trialTokens struct{}
 
+func (trialTokens) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
+
+func (trialTokens) GitHubPlaceholder() string { return "ghp_fixture" }
+
 func (trialTokens) GitHubToken(
 	_ context.Context,
 	project, name string,
@@ -85,7 +89,7 @@ func createOn(
 			},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
-				Command: []string{"claude", "--print", "hello"},
+				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary",
 			Credentials: []workloads.CredentialReference{
@@ -94,6 +98,7 @@ func createOn(
 					GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 						SecretName: "demo-token",
 					},
+					Placeholder: nil,
 				},
 			},
 		},
@@ -133,7 +138,7 @@ func TestOrdinaryUse(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	opened, err := sqlite.Open(ctx, sqlitetest.Path(t), store.Migrations())
+	opened, err := sqlite.Open(ctx, sqlitetest.FastPath(t), store.Migrations())
 	noError(t, err)
 	t.Cleanup(func() { _ = opened.Close() })
 

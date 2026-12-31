@@ -51,7 +51,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 			},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
-				Command: []string{"claude", "--print", "hello"},
+				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary", Credentials: nil,
 		},

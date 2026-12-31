@@ -154,6 +154,8 @@ func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) 
 	return workerhttp.ClaimInstance200JSONResponse{
 		Ended: nil,
 		Receipt: &worker.InstanceClaimReceipt{
+			StdinContent: nil,
+
 			Control:    6,
 			Run:        3,
 			ClaimedAt:  "2026-12-30T14:00:00Z",

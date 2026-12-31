@@ -26,7 +26,6 @@ go_library(
         "//vendor/go.temporal.io/server/common/authorization",
         "//vendor/go.temporal.io/server/common/cluster",
         "//vendor/go.temporal.io/server/common/config",
-        "//vendor/go.temporal.io/server/common/dynamicconfig",
         "//vendor/go.temporal.io/server/common/log",
         "//vendor/go.temporal.io/server/common/membership/static",
         "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin",
@@ -48,6 +47,7 @@ go_test(
         "restart_test.go",
         "running_test.go",
         "server_test.go",
+        "start_test.go",
     ],
     embed = [":temporalserver"],
     deps = [

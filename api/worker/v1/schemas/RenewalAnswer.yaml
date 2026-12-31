@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A new certificate of a worker.
+type: object
+additionalProperties: false
+required: [certificate, trustBundle]
+properties:
+  certificate:
+    description: The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+    type: string
+    maxLength: 16384
+  trustBundle: {$ref: ./TrustBundle.yaml}

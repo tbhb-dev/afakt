@@ -19,10 +19,12 @@ import (
 // shared is what the commands of the modules use.
 type shared struct {
 	client     func() (*sdk.Client, error)
-	invocation func() string // The instance of a command line to the same server.
-	process    cli.Process
-	output     *cli.OutputFlags
-	prompter   *cliprompt.Session
+	invocation func() string // The start of a command line to the same server.
+	// serverFlags returns the flags that a person gave to name the server.
+	serverFlags func() string
+	process     cli.Process
+	output      *cli.OutputFlags
+	prompter    *cliprompt.Session
 }
 
 // build creates each module and adds its commands to root.
@@ -48,6 +50,7 @@ func build(root *cobra.Command, with shared) error {
 
 	workloads, err := workloadsafakt.New(workloadsafakt.Deps{
 		Client: with.client, Process: with.process, Output: with.output,
+		ServerFlags: with.serverFlags,
 	})
 	if err != nil {
 		return fmt.Errorf("build the module workloads: %w", err)

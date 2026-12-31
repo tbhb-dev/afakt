@@ -37,6 +37,8 @@ const (
 
 	mainContainer  = "main"
 	githubCredName = "github"
+	// gh doesn't start without a token, so the main container gets a placeholder here.
+	githubTokenEnv = "GH_TOKEN"
 )
 
 var (
@@ -80,8 +82,10 @@ type Request struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
-	Format      string // Of the output.
-	Out         io.Writer
+	// StdinContent is the stored input of the command. Nil gives it none.
+	StdinContent *workloads.WorkloadContentRef
+	Format       string // Of the output.
+	Out          io.Writer
 }
 
 // Runner creates a workload and writes its ID.
@@ -247,9 +251,10 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Disks:  disks,
 		},
 		Containers: []workloads.WorkloadContainer{{
-			Name:    mainContainer,
-			Image:   request.Image,
-			Command: command,
+			Name:         mainContainer,
+			Image:        request.Image,
+			Command:      command,
+			StdinContent: request.StdinContent,
 		}},
 		LlmProfile:  nil,
 		Credentials: nil,
@@ -265,6 +270,9 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Name: githubCredName,
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: request.GitHubToken,
+			},
+			Placeholder: &workloads.CredentialPlaceholder{
+				EnvNames: []string{githubTokenEnv}, Generate: true,
 			},
 		}}
 		spec.Credentials = &creds

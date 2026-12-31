@@ -282,6 +282,8 @@ func creationSpec() workloads.WorkloadSpec {
 				Name:    "job",
 				Image:   workloadImage + "@" + digest,
 				Command: []string{"/bin/echo", "hello world"},
+
+				StdinContent: nil,
 			},
 		},
 		LlmProfile:  nil,
@@ -301,6 +303,7 @@ func TestCreateWorkload(t *testing.T) {
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: githubReader,
 			},
+			Placeholder: nil,
 		},
 	})
 

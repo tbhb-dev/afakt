@@ -32,12 +32,12 @@ An older version of RFC-0009 had the server add each credential and call the sit
 
 ## The path of a credential
 
-![The supervisor requests the values of its instance from the server. There, afakt checks the right and the host names, and records each value before it goes out. The supervisor passes each one on to the proxy, unread and without a copy. After that, a program's request arrives at the proxy. If no entry matches, it goes on to the site unchanged. Otherwise, the proxy adds the credential first. The site's answer goes back to the program, with the credential redacted. A new value, or the end of one, takes the same path later.](./request.d2)
+![The supervisor requests the values of its instance from the server. There, afakt checks the right and the host names, and records each value before it goes out. The supervisor passes each one on to the proxy, unread and without a copy. After that, a program's request arrives at the proxy. If no entry matches, it goes on to the site unchanged. Otherwise, the proxy adds the credential first. The site's answer goes back to the program. With redaction, a later step, matching values in its headers are replaced. A new value, or the end of one, takes the same path later.](./request.d2)
 
 ### From the server to the proxy
 
-1. **The supervisor sends one request.** It does that on the supervisor-server connection, after the proxy has reported its sandbox and before the virtual machine boots, while the [first version](steps.md#order-of-the-start) starts the machine first. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret.
-2. **The server decides by its own record.** The certificate has the instance, and the server's record has the entries. For each one, it checks the right to use the secret and the secret's state. The entry's host name also has to be one of the [secret's own](../0009-credential-brokering/rules.md#secret-types).
+1. **The supervisor sends one request.** It does that on the supervisor-server connection, after the proxy has reported its sandbox and before the virtual machine boots, while the [first version](steps.md#order-of-the-start) starts the machine first. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret. With a token, the supervisor [opens it again with each new one](processes.md#connections-to-the-server).
+2. **The server decides by its own record.** The request shows which instance asks, with the worker's claim in the first version and a [token](../0023-spiffe-identities/tokens-and-routes.md#workload-api) later. The server's record has the entries. For each one, it checks the right to use the secret and the secret's state. The entry's host name also has to be one of the [secret's own](../0009-credential-brokering/rules.md#secret-types).
 3. **The server records it, and then sends it.** Each value that it gives out gets an [audit record](../0009-credential-brokering/requests.md#records) first, with the instance, entry, host name, secret, and version. Without the record, the value stays in the server.
 4. **Each message goes on to the proxy.** It has the entry's name, the version, the host names, and the value as a block of bytes with its length. The supervisor copies the block into the supervisor-proxy pipe without decoding it, and overwrites its buffer.
 5. **In the proxy, the value is in memory,** and only for requests that match that entry.
@@ -54,7 +54,7 @@ An older version of RFC-0009 had the server add each credential and call the sit
 | A file, also the saved memory of a suspended instance | The supervisor doesn't write it, and the proxy can't open a file |
 | A log, an error, or an audit record | The value has the type `secret.Data`, which [prints as `[secret]`](../0010-secret-types/types.md#the-provider-interface) |
 | A core dump | Both processes turn them off, as the [server plans to](../../engineering/architecture/secrets/exposure.md) |
-| The guest | A value only goes into a request to a site |
+| The guest | afakt never puts a value there. It only goes into a request to a site, which can repeat it in an answer |
 
 **Freed memory is the exception.** Go can leave an old copy there until other data replaces it. The supervisor overwrites its own buffer, but the library for encryption has more of them. After it has passed the value on, no variable of the supervisor has the value, and that's as far as the promise goes.
 
@@ -114,10 +114,10 @@ A restart of the server takes less than 5 minutes. A clone goes on through it.
 
 **A push goes the same way.** The decision doesn't mention pushes, so this is a reading of it. A `gitPush` entry allows [one commit on one branch](../0009-credential-brokering/signing.md#gitpush).
 
-1. Git first asks for the list of branches, with `service=git-receive-pack`. The proxy adds the credential and connects to the forge itself.
+1. Git first asks for the list of branches, with `service=git-receive-pack`. The proxy adds the credential and connects to the forge itself. Before that, Git [may also read](../0009-credential-brokering/signing.md#gitpush) from the repository, which a `gitPush` entry doesn't cover.
 2. The push then starts with its list of changes. The proxy reads that list and compares both commits and the branch with the entry, [because nothing else can](../0009-credential-brokering/signing.md#the-reason-for-checking-a-push).
-3. Only if it's this one change does the proxy connect, and send the list and the files on. It doesn't read the files. They have [a limit](denial-of-service.md#limits-of-a-workload) of 2 GiB and one hour.
-4. Anything else gets `403`, and the forge doesn't hear of it.
+3. Only if it's this one change does the proxy connect, and send the list and the files on. It doesn't read the files. By default, they have [a limit](denial-of-service.md#limits-of-a-workload) of 2 GiB and one hour, and people can set both.
+4. The list may have `shallow` lines before the change. An empty list of four bytes, `0000`, also passes, because Git sends it first when a push is large. Anything else gets `403`, and the forge doesn't hear of it.
 
 **The conditions, the limits, and the workflow with three workloads stay as RFC-0009 has them.** Only the place changes, from the server to the proxy.
 
@@ -128,7 +128,7 @@ A restart of the server takes less than 5 minutes. A clone goes on through it.
 | | |
 | --- | --- |
 | **Stays** | The key in the server, which only lists it or signs with it. The namespace `git`. The [record before each answer](../../../../../requirements/server/signature-recorded-first.yaml). Without the server, a commit fails |
-| **Changes** | The proxy opens the stream, and not the supervisor. The connection's certificate says which instance asks, in place of the key of the boot |
+| **Changes** | The proxy opens the stream, and not the supervisor. A [token for signatures](../0023-spiffe-identities/tokens-and-routes.md#audiences) says which instance asks, in place of the key of the boot |
 | **New** | [A limit](denial-of-service.md#limits-of-a-workload) on the number of signatures, because each one writes a record |
 
 ## A rule or a placeholder

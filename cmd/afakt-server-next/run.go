@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
@@ -74,19 +75,25 @@ type listener interface {
 func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	proc.Version = cmp.Or(proc.Version, "dev")
 
+	var mode cli.OutputMode
+
+	// First, so that afaktup keeps this version for as long as the program runs.
+	err := installed.Hold(proc.Version)
+	if err != nil {
+		return cli.Exit(err, proc.Stderr, mode)
+	}
+
 	cfg, showVersion, err := load(proc)
 	if errors.Is(err, errHelpShown) {
 		return 0
 	}
-
-	var mode cli.OutputMode
 
 	if err != nil {
 		return cli.Exit(err, proc.Stderr, mode)
 	}
 
 	if showVersion {
-		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
+		_, err = fmt.Fprintln(proc.Stdout, proc.Version)
 
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
@@ -243,6 +250,7 @@ func startListeners(
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
+			BodyLimits:    prog.apiLimits,
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),

@@ -16,7 +16,7 @@ sidebar: {label: Changes, order: 9}
 
 # Each page that changes
 
-Each new way replaces the old one in one go. The updates wait for the approval of this RFC, and RFC-0009 comes first.
+Each new way replaces the old one in one go. With the operator's approval of this RFC, the pages of RFC-0009 and RFC-0010 got their changes, and an architecture page can describe the design now, as long as it says what nobody has built. Everything else changes with the [step](steps.md#the-steps) that builds it. The first version brings two processes and passed sockets, the sandbox brings the proxy's new rights, and each later step brings its own rows.
 
 ## RFC-0009
 
@@ -26,7 +26,7 @@ Each new way replaces the old one in one go. The updates wait for the approval o
 - `githubPersonalAccessToken` covers [GitHub's API](../0009-credential-brokering/rules.md#githubs-api), and not only reading with Git.
 - The server doesn't parse requests with a credential anymore, and nobody has to measure a clone through it.
 - An entry can have [a placeholder](../0009-credential-brokering/rules.md#placeholders), and an answer that repeats the credential gets [redacted](../0009-credential-brokering/requests.md#answers).
-- [A certificate for each connection](processes.md#connections-to-the-server) replaces the key for each boot, in a later step.
+- [A token for each service](processes.md#connections-to-the-server) replaces the key for each boot, in a later step, as RFC-0023 has it.
 
 The rest of an entry, the matching of a path, the types with their fixed host names, overlaps, and the destinations that the proxy decrypts stay as they were.
 
@@ -42,7 +42,7 @@ The rest of an entry, the matching of a path, the types with their fixed host na
 | [`network-credentials.md`](../../engineering/architecture/workloads/network-credentials.md) | No process on the host of a workload has a provider's secret. The server adds the forge's token | That holds for model accounts and signing keys. The proxy adds all others |
 | [`network-policies.md`](../../engineering/architecture/workloads/network-policies.md) | Signed revisions and heartbeats. The supervisor applies the rules. A late receipt closes the network | Plain ones over the supervisor-server connection. The proxy applies them. The limit of 5 minutes stays, and the one for receipts goes |
 | [`network-ingress.md`](../../engineering/architecture/workloads/network-ingress.md) | The supervisor checks a published port and its generation | The proxy does |
-| [`identity.md`](../../engineering/architecture/workloads/identity.md) | One certificate, for the supervisor. The proxy opens the streams on its connection | A certificate and a connection for each process. The table of keys gets the proxy's key, and says who holds a credential |
+| [`identity.md`](../../engineering/architecture/workloads/identity.md) | One certificate, for the supervisor. The proxy opens the streams on its connection | A connection for each process, with [tokens](processes.md#connections-to-the-server). The table of keys gets the proxy's, and says who holds a credential |
 | [`containment.md`](../../engineering/architecture/workloads/containment.md) | A quarantine closes the streams, then the session. The server repeats each limit | It kills the proxy. The server counts only what it alone can count. The page gets [the limits of a workload](denial-of-service.md#limits-of-a-workload) |
 | [`process-identity.md`](../../engineering/architecture/workloads/process-identity.md) | The supervisor uses the guest's word about a process in the rules | The proxy does |
 | [`vm-control-api.md`](../../engineering/architecture/workloads/vm-control-api.md) | The supervisor encrypts the supervisor-server connection, and signs the audit records | Each process encrypts its own connection. Records are plain. The guest's side belongs to the design of the new API |
@@ -65,7 +65,7 @@ The diagrams of these pages change with them.
 | [Audited actions](../../engineering/architecture/audit/actions.md) | A grant, once for each version of a secret | Each time that the server gives a value out |
 | [Secrets: exposure](../../engineering/architecture/secrets/exposure.md) | A worker's host has no value | It has the values of entries, in the memory of the proxy |
 | [Secrets: access](../../engineering/architecture/secrets/access.md) and [rotation](../../engineering/architecture/secrets/rotation.md) | Nothing about a value outside the server | The server sends a new version, or its end, to each instance that has the old one |
-| [Agent identity](../../engineering/architecture/agents/identity.md) | The proxy could misuse the launch token | The token takes the path of a credential. The sentence goes |
+| [Agent identity](../../engineering/architecture/agents/identity.md) | The proxy could misuse the launch token | There's no launch token. The server [finds the launch](../0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent) in its record of the instance, if there is one. The sentence goes |
 
 ## Security records
 
@@ -87,7 +87,7 @@ The diagrams of these pages change with them.
 | [`audit-until-receipt`](../../../../../requirements/supervisor/audit-until-receipt.yaml) | The words `with a signature` go, and the reason becomes a connection that breaks |
 | [`secrets-stay-inside`](../../../../../requirements/server/secrets-stay-inside.yaml) | Changed with this RFC. The supervisor of a workload may get the values that its `credentials` name |
 | [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | Changed with this RFC. The server gives out a value only for an entry in its own record of the instance |
-| [`brokered-boot-key`](../../../../../requirements/server/brokered-boot-key.yaml) | The certificate replaces the key |
+| [`brokered-boot-key`](../../../../../requirements/server/brokered-boot-key.yaml) | A token replaces the key |
 | [`brokered-secret-outside-host`](../../../../../requirements/server/brokered-secret-outside-host.yaml) | Changed with this RFC. On the host, a value is only in memory. The key of a GitHub App and signing keys stay in the server |
 | [`brokered-grant-record`](../../../../../requirements/server/brokered-grant-record.yaml) | A record each time that the server gives a value out |
 | [`brokered-redirect`](../../../../../requirements/server/brokered-redirect.yaml), [`brokered-unusual-path`](../../../../../requirements/server/brokered-unusual-path.yaml), [`brokered-github-letter-case`](../../../../../requirements/server/brokered-github-letter-case.yaml), [`brokered-push-upload`](../../../../../requirements/server/brokered-push-upload.yaml), [`push-one-commit`](../../../../../requirements/server/push-one-commit.yaml), [`push-new-branch-only`](../../../../../requirements/server/push-new-branch-only.yaml) | The supervisor's system fulfills them, and no longer the server |
@@ -114,7 +114,7 @@ The diagrams of these pages change with them.
 | [Streams with whole IP packets](../../engineering/architecture/workloads/network-egress.md#ip-streams), and UDP | **Later,** as before. The proxy has the sockets for them |
 | [Saved answers](../../engineering/architecture/workloads/network-egress.md#saved-answers) of the name servers for up to 5 minutes | **Kept,** in the proxy |
 | `dns.afakt.internal` in the guest, with a certificate from the supervisor | **Kept** |
-| The keys of the boot in the encrypted file with the saved memory | **Kept.** The supervisor made them, and writes them |
+| The keys of the boot in the encrypted file with the saved memory | **Kept** until the guest [checks a workload's certificate](../0023-spiffe-identities/changes-and-plan.md#steps). Then only the key of the workload's certificate authority stays there |
 | The [traffic limits and circuit breakers](../../engineering/architecture/workloads/containment.md#traffic-limits) for each profile | **Later,** in the proxy. [The limits of this RFC](denial-of-service.md#limits-of-a-workload) come first |
 | Isolation levels, the Windows service, and the hypervisor's sandbox | **Kept** |
 | Support for a proxy, a server, or saved data of an older version | **Dropped,** wherever a page still plans for it |
@@ -123,7 +123,7 @@ The diagrams of these pages change with them.
 
 | What | When | Reason |
 | --- | --- | --- |
-| A sandbox on Linux and macOS that refuses the ports of afakt's own services | No | It would only help after a compromise. [A proposal](index.md#first-version) |
+| A sandbox on Linux that refuses the ports of afakt's own services | No | It would only help after a compromise. [A proposal](index.md#first-version). The profile on macOS refuses the Mac's whole loopback anyway |
 | A value that the proxy requests at its first use | No | The same, and it needs one more message |
 | An authority for certificates that a person added to the host | Later | Until then, a private forge with its own authority can't get a credential |
 | Names from the host's `hosts` file and `.local` names | No | They lead to private addresses, which afakt refuses |
