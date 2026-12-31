@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the server accepts a new task, or a message that starts a conversation's first launch
   system: server
-  shall: return the task or conversation and the launch ID, then show the agent's state in `status.agent` and the launch's state through the routes under that task or conversation
+  shall: return the new task with its launch ID, or that message with its launch ID, then show the agent's state in `status.agent` and the launch's state through the routes under that task or conversation
 x-afakt-reason: Without a record, a lost agent looks like one that nobody asked for.
 x-afakt-relations:
   derived-from:

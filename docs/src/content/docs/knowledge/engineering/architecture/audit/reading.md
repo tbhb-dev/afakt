@@ -90,7 +90,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 
 | Question | Command |
 | --- | --- |
-| Which maker launch made this commit, which snapshot and workload pushed it, who created the task or conversation, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
+| Which workload pushed this commit, who created the task or conversation behind it, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
 | Which workload made a claim that can't be true? | `afakt audit list --claims contradicts` |
 | What did this launch do? | `afakt audit list --launch LAUNCH` |
 | Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --action secrets.grant --since 2026-05-01` |
