@@ -47,22 +47,13 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
-// InstanceWorkspace What the workspace of a claimed instance's workload started with, and who holds the claim.
+// InstanceWorkspace What the workspace of a claimed instance's workload started with.
 type InstanceWorkspace struct {
 	// Branch The branch that the workspace is on. It's missing with a detached HEAD.
 	Branch *string `json:"branch,omitempty"`
 
 	// Commit The whole ID of the commit in the workspace.
 	Commit string `json:"commit"`
-
-	// Id The worker's permanent ID.
-	Id string `json:"id"`
-
-	// Reservation The number of the claimed reservation.
-	Reservation int `json:"reservation"`
-
-	// Run The run of the worker's program that claimed.
-	Run int `json:"run"`
 }
 
 // IssuedPlaceholder The generated substitute and the names that the supervisor sets in the main container.
@@ -88,9 +79,6 @@ type IssuedToken struct {
 
 // PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
 type PlaceholderEnvNames = common.PlaceholderEnvNames
-
-// ServerStopping The server refused the request before dispatching it because it is stopping.
-type ServerStopping = common.ServerStopping
 
 // SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
 type SignedToken = common.SignedToken
@@ -122,29 +110,8 @@ type TrustBundle = common.HiddenJSON
 // InstanceID defines model for InstanceID.
 type InstanceID = string
 
-// Reservation defines model for Reservation.
-type Reservation = int
-
-// Run defines model for Run.
-type Run = int
-
-// WorkerID defines model for WorkerID.
-type WorkerID = string
-
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
-
-// GetInstanceCredentialsParams defines parameters for GetInstanceCredentials.
-type GetInstanceCredentialsParams struct {
-	// Id The worker's ID.
-	Id WorkerID `form:"id" json:"id"`
-
-	// Run The current run of the worker's program.
-	Run Run `form:"run" json:"run"`
-
-	// Reservation The number of the reservation.
-	Reservation Reservation `form:"reservation" json:"reservation"`
-}
 
 // IssueWorkloadTokensJSONRequestBody defines body for IssueWorkloadTokens for application/json ContentType.
 type IssueWorkloadTokensJSONRequestBody = TokenRequest
@@ -246,14 +213,14 @@ type ClientInterface interface {
 
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetInstanceCredentials(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -262,7 +229,7 @@ type ClientInterface interface {
 
 	// RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -310,11 +277,11 @@ func (c *Client) IssueWorkloadTokens(ctx context.Context, body IssueWorkloadToke
 
 // GetInstanceCredentials Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetInstanceCredentialsRequest(c.Server, id, params)
+func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInstanceCredentialsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +294,7 @@ func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, para
 
 // RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type.
 //
@@ -346,7 +313,7 @@ func (c *Client) RecordInstanceWorkspaceWithBody(ctx context.Context, id Instanc
 
 // RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -404,7 +371,7 @@ func NewIssueWorkloadTokensRequestWithBody(server string, contentType string, bo
 }
 
 // NewGetInstanceCredentialsRequest constructs an http.Request for the GetInstanceCredentials method
-func NewGetInstanceCredentialsRequest(server string, id InstanceID, params *GetInstanceCredentialsParams) (*http.Request, error) {
+func NewGetInstanceCredentialsRequest(server string, id InstanceID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -427,45 +394,6 @@ func NewGetInstanceCredentialsRequest(server string, id InstanceID, params *GetI
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "reservation", params.Reservation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -587,16 +515,16 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
+	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
 
 	// RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -605,7 +533,7 @@ type ClientWithResponsesInterface interface {
 
 	// RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -706,8 +634,8 @@ type GetInstanceCredentialsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Credentials
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -715,7 +643,7 @@ type GetInstanceCredentialsResponse struct {
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON503 *Problem
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 	// Headers200 the parsed response headers for an HTTP 200 response
@@ -727,9 +655,9 @@ func (r GetInstanceCredentialsResponse) GetJSON200() *Credentials {
 	return r.JSON200
 }
 
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
@@ -748,7 +676,7 @@ func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON409() *Problem 
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON503() *Error {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON503() *Problem {
 	return r.ApplicationproblemJSON503
 }
 
@@ -791,12 +719,16 @@ type RecordInstanceWorkspaceResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON503 *Problem
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
@@ -804,6 +736,16 @@ type RecordInstanceWorkspaceResponse struct {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -817,7 +759,7 @@ func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON409() *Problem
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON503() *Error {
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON503() *Problem {
 	return r.ApplicationproblemJSON503
 }
 
@@ -887,13 +829,13 @@ func (c *ClientWithResponses) IssueWorkloadTokensWithResponse(ctx context.Contex
 
 // GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error) {
-	rsp, err := c.GetInstanceCredentials(ctx, id, params, reqEditors...)
+func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error) {
+	rsp, err := c.GetInstanceCredentials(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -902,7 +844,7 @@ func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Con
 
 // RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -917,7 +859,7 @@ func (c *ClientWithResponses) RecordInstanceWorkspaceWithBodyWithResponse(ctx co
 
 // RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1025,12 +967,12 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 		}
 		response.JSON200 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.ApplicationproblemJSON400 = &dest
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest Problem
@@ -1054,7 +996,7 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
+		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -1066,9 +1008,6 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
-
-	case rsp.StatusCode == 503:
-		// Content-type (text/plain) unsupported
 
 	}
 
@@ -1112,6 +1051,20 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -1127,7 +1080,7 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
+		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -1139,9 +1092,6 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
-
-	case rsp.StatusCode == 503:
-		// Content-type (text/plain) unsupported
 
 	}
 

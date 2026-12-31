@@ -30,7 +30,8 @@ type Document struct {
 	WorkloadID string
 	// LLMProfile is the model profile as PROVIDER:NAME, or empty without one.
 	LLMProfile string
-	// ServerSocket is the path of the server's socket, which takes model requests.
+	// ServerSocket is the path of the server's socket, which takes model requests. It's empty without a model
+	// profile.
 	ServerSocket string
 
 	// The keys of this boot's link to the guest.
@@ -131,7 +132,7 @@ func Decode(from io.Reader) (Document, error) {
 
 	if !got.complete() {
 		return Document{}, fmt.Errorf(
-			"%w: the workload, the server's socket or a key",
+			"%w: the workload, the server's socket of a model profile, or a key",
 			errIncomplete,
 		)
 	}
@@ -140,6 +141,6 @@ func Decode(from io.Reader) (Document, error) {
 }
 
 func (w wire) complete() bool {
-	return w.WorkloadID != "" && w.ServerSocket != "" &&
+	return w.WorkloadID != "" && (w.LLMProfile == "" || w.ServerSocket != "") &&
 		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
 }

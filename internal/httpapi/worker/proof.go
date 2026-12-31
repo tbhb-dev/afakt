@@ -4,17 +4,12 @@
 package worker
 
 import (
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/netip"
-	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -111,16 +106,27 @@ const (
 	certificateOnly
 )
 
-// routeProofs has the proof of each route to join, by its pattern. A route takes
-// only its own proof and ignores any other, but a certificate that isn't a
-// worker's fails on each of them.
+// routeProofs has the proof of each route, by its pattern. A route takes only its
+// own proof and ignores any other, but a certificate that isn't a worker's fails on
+// each of them.
 func routeProofs() map[string]routeProof {
-	return map[string]routeProof{
+	proofs := map[string]routeProof{
 		joinRoute:    tokenAndStatement,
 		renewalRoute: certificateOrStatement,
-		whoamiRoute:  certificateOnly,
-		reissueRoute: certificateOnly,
 	}
+	for _, pattern := range []string{
+		whoamiRoute, reissueRoute, ReportRoute, outputRoute,
+		"GET /v1/workload-instances/{id}/preparation",
+		"GET /v1/workload-instances/{id}/input",
+		"POST /v1/workload-instances/{id}/claim",
+		"POST /v1/workload-instances/{id}/refusal",
+		"POST /v1/workload-instances/{id}/outcome",
+		"POST /v1/workload-instances/{id}/end",
+	} {
+		proofs[pattern] = certificateOnly
+	}
+
+	return proofs
 }
 
 // refused is the answer to a proof that isn't accepted, with what its record says.
@@ -138,14 +144,14 @@ func refuse(answer error, rule string) error {
 	return &refused{answer: answer, refusal: RefusalError{Rule: rule, WorkerID: "", Serial: ""}}
 }
 
-// Caller says who makes a request on a mux with the routes to join. It's the one
+// Caller says who makes a request on a mux with the routes. It's the one
 // check of a caller: the server of the mux has it as its Options.Caller, so it
 // runs at each request, because a certificate can end, and a worker can be
 // removed, while a connection stays open. The ID that it returns is the worker's,
 // or at a join the join token's.
 //
 // Where a part of a proof is in the body, it reads the body, up to its limit, and
-// leaves the same bytes for the handler. Only a handler with a [Join] has it.
+// leaves the same bytes for the handler.
 func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 	var caller httpserver.Caller
 
@@ -377,8 +383,12 @@ type proven struct {
 
 type provenKey struct{}
 
+// errCertificateEnded ends what a request waits for once its certificate has ended.
+var errCertificateEnded = errors.New("the caller's certificate has ended")
+
 // prove gives the method of a route to join what the request and its caller say. It
-// checks no proof again.
+// checks no proof again. The method of any other route runs only while the caller's
+// certificate and worker last.
 func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 	return func(
 		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
@@ -387,7 +397,7 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
 			ReissueWorkloadInstanceTokenRequestObject:
 		default:
-			return next(ctx, writer, request, body)
+			return h.whileProven(ctx, next, writer, request, body)
 		}
 
 		who, err := h.gather(ctx, request, body)
@@ -397,6 +407,48 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 
 		return next(context.WithValue(ctx, provenKey{}, who), writer, request, body)
 	}
+}
+
+// whileProven runs next, and ends what it waits for when the caller's certificate
+// ends. A request that fails once the caller's certificate or worker has ended gets the
+// answer that says so, and the worker then asks again.
+func (h *Handler) whileProven(
+	ctx context.Context, next StrictHandlerFunc, writer http.ResponseWriter,
+	request *http.Request, body any,
+) (any, error) {
+	caller, _ := httpserver.CallerFrom(ctx)
+	if caller.ID == "" {
+		return nil, errNotProven
+	}
+
+	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
+		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
+
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeoutCause(ctx, left, errCertificateEnded)
+		defer cancel()
+	}
+
+	answer, err := next(ctx, writer, request, body)
+	if err == nil {
+		return answer, nil
+	}
+
+	_, gone := h.join.Records.Worker(context.WithoutCancel(ctx), caller.ID)
+
+	switch {
+	case errors.Is(gone, workloads.ErrRemoved):
+		return nil, removedWorker()
+	case errors.Is(context.Cause(ctx), errCertificateEnded):
+		return nil, invalidCertificate()
+	default:
+		return answer, err
+	}
+}
+
+func removedWorker() error {
+	return problemdetails.New(http.StatusForbidden, "WorkerRemoved", "somebody removed this worker")
 }
 
 func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (proven, error) {
@@ -466,91 +518,4 @@ func gatherRenewal(
 	}
 
 	return who, nil
-}
-
-// peek reads the body of a request whose proof is partly in it, up to its limit, and
-// leaves the request with the same bytes for what comes after.
-func peek(request *http.Request, into any) error {
-	tooLarge := problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
-		"the request is too large")
-
-	// Before it reads, so that a client that waits for "100 Continue" sends nothing.
-	if request.ContentLength > bodyLimit {
-		return tooLarge
-	}
-
-	raw, err := io.ReadAll(io.LimitReader(request.Body, bodyLimit+1))
-
-	switch {
-	case err != nil:
-		return invalid()
-	case len(raw) > bodyLimit:
-		return tooLarge
-	}
-
-	request.Body, request.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
-
-	// The handler's decoder reads the first value of the body too.
-	if json.NewDecoder(bytes.NewReader(raw)).Decode(into) != nil {
-		return invalid()
-	}
-
-	return nil
-}
-
-// address is the IP address of a request's caller, or empty.
-func address(request *http.Request) string {
-	from, err := netip.ParseAddrPort(request.RemoteAddr)
-	if err != nil {
-		return ""
-	}
-
-	return from.Addr().WithZone("").Unmap().String()
-}
-
-// bearer reads the one Authorization header of a request. It refuses one that
-// doesn't have Bearer and a token in the form of a JWT.
-func bearer(request *http.Request) (string, bool) {
-	values := request.Header.Values("Authorization")
-	if len(values) != 1 {
-		return "", false
-	}
-
-	token, ok := strings.CutPrefix(values[0], "Bearer ")
-
-	return token, ok && compactJWT(token)
-}
-
-// compactJWT says whether a token has three parts and isn't too long.
-func compactJWT(token string) bool {
-	return len(token) <= proofLimit && strings.Count(token, ".") == 2
-}
-
-// refusal answers an error of a check: answer for a proof that isn't accepted,
-// and otherwise a failure of the server.
-func refusal(err, answer error) error {
-	if found, ok := errors.AsType[*RefusalError](err); ok {
-		return &refused{answer: answer, refusal: *found}
-	}
-
-	if errors.Is(err, ErrProofRefused) {
-		return refuse(answer, "proof")
-	}
-
-	return errProofUnchecked
-}
-
-func invalidToken() error {
-	return problemdetails.New(http.StatusUnauthorized, "InvalidToken",
-		"the request needs a join token that this server accepts now")
-}
-
-func invalidStatement() error {
-	return problemdetails.New(http.StatusUnauthorized, "InvalidStatement",
-		"the request needs a statement that the lasting key signed for it")
-}
-
-func invalidCertificate() error {
-	return problemdetails.New(http.StatusUnauthorized, "InvalidCertificate",
-		"the connection needs a certificate of a worker that works now")
 }

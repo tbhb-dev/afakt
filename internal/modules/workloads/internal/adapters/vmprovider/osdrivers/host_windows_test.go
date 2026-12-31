@@ -22,6 +22,15 @@ import (
 
 const helperVariable = "AFAKT_TEST_HOST_HELPER"
 
+// TestMain is also the program that the tests start.
+func TestMain(m *testing.M) {
+	if code, acted := actAsHost(); acted {
+		os.Exit(code)
+	}
+
+	os.Exit(m.Run())
+}
+
 // actAsHost plays the part that the variable names. It returns the exit code, and
 // whether there was a part to play.
 func actAsHost() (int, bool) {

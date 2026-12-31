@@ -23,8 +23,6 @@ type recorder struct {
 	dir    string
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
-	worker string
-	run    int64 // Of the worker's program that began this boot.
 	now    func() time.Time
 
 	ran chan struct{} // Closes once startedAt is set.
@@ -79,15 +77,15 @@ func openRecorder(dir string) (*recorder, error) {
 	}
 
 	r := new(recorder)
-	r.dir, r.worker, r.now = dir, record.Worker, time.Now
-	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
+	r.dir, r.now = dir, time.Now
+	r.ran, r.boot = make(chan struct{}), attempt
 
 	return r, nil
 }
 
 // readAttempt reads the record of the boot of instance, which names that boot.
-func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
-	var attempt attempted
+func readAttempt(dir string, instance ManagedInstance) (marked, error) {
+	var attempt marked
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
 	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
@@ -97,34 +95,24 @@ func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
 	return attempt, err
 }
 
-// claim returns what names the sender to the server, with the run that boots, and
-// the receipt from the claim's record.
-func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
-	var (
-		claim   workloads.Claim
-		receipt workloads.Receipt
-	)
+// claim returns the ID of the instance, and the receipt from the claim's record.
+func (r *recorder) claim() (string, workloads.Receipt, error) {
+	var receipt workloads.Receipt
 	if r == nil {
-		return claim, receipt, errNoInstance
+		return "", receipt, errNoInstance
 	}
 
 	var received claimed
 
 	found, err := readRecord(r.dir, claimRecord, &received)
 	if err != nil {
-		return claim, receipt, err
+		return "", receipt, err
 	}
 
 	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
-		return claim, receipt, errNotDue
+		return "", receipt, errNotDue
 	}
 
-	claim = workloads.Claim{
-		InstanceID:  r.boot.Instance,
-		WorkerID:    r.worker,
-		Run:         r.run,
-		Reservation: r.boot.Reservation,
-	}
 	receipt = workloads.Receipt{
 		Control:    received.Control,
 		Run:        received.Run,
@@ -139,7 +127,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		StdinContent: received.StdinContent,
 	}
 
-	return claim, receipt, nil
+	return r.boot.Instance, receipt, nil
 }
 
 // fail stores why the instance can't run, before any command may have run. A

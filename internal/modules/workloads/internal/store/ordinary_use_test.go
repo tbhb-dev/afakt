@@ -152,20 +152,19 @@ func TestOrdinaryUse(t *testing.T) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	server := storetest.NewServer(opened)
+	noError(t, server.Enroll(ctx, useWorker, "studio"))
 
 	var deps app.Deps
 
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
+
 	created, report := createOn(t, reports)
 	claim := workloads.Claim{
-		InstanceID:  created.InstanceID,
-		WorkerID:    useWorker,
-		Run:         1,
-		Reservation: 1,
+		InstanceID: created.InstanceID, WorkerID: useWorker, Run: 1, Reservation: 1,
 	}
 	claimAndReadCredentials(t, claims, claim, created)
-	recordWorkspace(t, claims, claim)
+	recordWorkspace(t, claims, created.WorkloadID)
 
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
@@ -223,8 +222,8 @@ func claimAndReadCredentials(
 		t.Fatalf("got preparation %+v", preparation)
 	}
 
-	_, err = claims.Credentials(ctx, claim)
-	if !errors.Is(err, workloads.ErrClaimRefused) {
+	_, err = claims.Credentials(ctx, created.WorkloadID, 1)
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
 		t.Fatalf("a reservation without a claim got %v", err)
 	}
 
@@ -238,7 +237,7 @@ func claimAndReadCredentials(
 
 	checkRepository(t, answer.Receipt)
 
-	credentials, err := claims.Credentials(ctx, claim)
+	credentials, err := claims.Credentials(ctx, created.WorkloadID, 1)
 	noError(t, err)
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||
@@ -284,20 +283,19 @@ func firstStatus() workloads.WorkspaceStatus {
 }
 
 // recordWorkspace says twice what the workspace started with, as a later instance
-// would, and only the first answer stays. Another run of the worker is refused.
-func recordWorkspace(t *testing.T, claims app.Claims, claim workloads.Claim) {
+// would, and only the first answer stays. A number that isn't the instance's is
+// refused.
+func recordWorkspace(t *testing.T, claims app.Claims, workloadID string) {
 	t.Helper()
 
-	noError(t, claims.RecordWorkspace(t.Context(), claim, firstStatus()))
-	noError(t, claims.RecordWorkspace(t.Context(), claim, workloads.WorkspaceStatus{
+	noError(t, claims.RecordWorkspace(t.Context(), workloadID, 1, firstStatus()))
+	noError(t, claims.RecordWorkspace(t.Context(), workloadID, 1, workloads.WorkspaceStatus{
 		Commit: strings.Repeat("b", 40), Branch: "",
 	}))
 
-	claim.Run++
-
-	err := claims.RecordWorkspace(t.Context(), claim, firstStatus())
-	if !errors.Is(err, workloads.ErrClaimRefused) {
-		t.Errorf("another run recorded a workspace: %v", err)
+	err := claims.RecordWorkspace(t.Context(), workloadID, 2, firstStatus())
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
+		t.Errorf("another instance recorded a workspace: %v", err)
 	}
 }
 

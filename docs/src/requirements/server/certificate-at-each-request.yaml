@@ -19,3 +19,13 @@ x-afakt-verification:
     method: test
     level: part
     shows: "In `TestWorkerAPIRightEnds` of `cmd/afakt-server-next`, the certificate ends, somebody removes the worker, or the certificate leaves the list of issued ones. Each time, the next request on the same connection fails."
+  every-route:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPIEveryRouteChecksItsCaller` of `cmd/afakt-server-next` reads each route from the API files of the worker API, and calls it without a certificate and with the certificate of a removed worker. A route that isn't in the test fails it."
+  the-worker-after-removal:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPIRemovedProgramStops` removes a running worker, and one that's away. Its virtual machines end, their disks stay, no request follows, and it joins again with a new token. The machines are stand-ins."

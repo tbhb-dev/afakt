@@ -20,6 +20,7 @@ const (
 	ErrWorkerWrongServer Error = "the server isn't the one of the string"
 	ErrWorkerTokenEnded  Error = "the token has ended"
 	ErrWorkerKeychain    Error = "the keychain doesn't answer"
+	ErrWorkerNoKeyStore  Error = "this system has no store for the worker's key"
 	ErrWorkerServerAway  Error = "the server doesn't answer"
 )
 

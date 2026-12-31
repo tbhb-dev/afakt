@@ -5,10 +5,9 @@ package app
 
 import (
 	"context"
-	"encoding/json/v2"
+	"errors"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // CredentialTokens reads a named GitHub access token and supplies placeholders.
@@ -21,28 +20,20 @@ type CredentialTokens interface {
 	GitHubPlaceholder() string
 }
 
-// Credentials returns the stored spec's credentials to the latest run of the
-// worker that claimed this reservation, while the instance is still claimed and
-// has no stop.
+// Credentials returns the credentials of the workload's instance with this number,
+// which a token names. It fails with [workloads.ErrInstanceNotCurrent] as
+// [Claims.Current] does, and with [workloads.ErrClaimRefused] while the instance
+// has a stop.
 func (c Claims) Credentials(
-	ctx context.Context,
-	claim workloads.Claim,
+	ctx context.Context, workloadID string, number int64,
 ) ([]workloads.Credential, error) {
-	row, err := c.credentialRow(ctx, claim)
+	current, err := c.unstopped(ctx, workloadID, number)
 	if err != nil {
 		return nil, err
 	}
 
-	var spec struct {
-		Credentials []workloads.CredentialReference `json:"credentials"`
-	}
-
-	if json.Unmarshal([]byte(row.Spec), &spec) != nil {
-		return nil, workloads.ErrCredentialsUnavailable
-	}
-
-	credentials := make([]workloads.Credential, 0, len(spec.Credentials))
-	if len(spec.Credentials) == 0 {
+	credentials := make([]workloads.Credential, 0, len(current.Credentials))
+	if len(current.Credentials) == 0 {
 		return credentials, nil
 	}
 
@@ -50,8 +41,8 @@ func (c Claims) Credentials(
 		return nil, workloads.ErrCredentialsUnavailable
 	}
 
-	for _, ref := range spec.Credentials {
-		credential, err := c.credential(ctx, row.Instance.ProjectID, ref)
+	for _, ref := range current.Credentials {
+		credential, err := c.credential(ctx, current.ProjectID, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -60,8 +51,8 @@ func (c Claims) Credentials(
 	}
 
 	// The secrets store is outside our transaction. Recheck in case a stop,
-	// end or new worker run arrived while it answered.
-	_, err = c.credentialRow(ctx, claim)
+	// an end or a removal arrived while it answered.
+	_, err = c.unstopped(ctx, workloadID, number)
 	if err != nil {
 		return nil, err
 	}
@@ -96,17 +87,36 @@ func (c Claims) credential(
 	return credential, nil
 }
 
-func (c Claims) credentialRow(
-	ctx context.Context, claim workloads.Claim,
-) (CredentialRow, error) {
-	row, err := c.store.ReadCredentials(ctx, claim)
-	if err != nil {
-		return CredentialRow{}, err
+// RecordWorkspace keeps what the workspace of the workload's instance with this
+// number started with, which a token names. The first answer stays, so a later
+// instance changes nothing. It fails as [Claims.Credentials] does.
+func (c Claims) RecordWorkspace(
+	ctx context.Context, workloadID string, number int64, status workloads.WorkspaceStatus,
+) error {
+	return c.store.InTx(ctx, func(ctx context.Context) error {
+		// The lock holds an end of the instance back until the record is there.
+		workload, err := c.store.LockWorkload(ctx, workloadID)
+		if err != nil {
+			return err
+		}
+
+		_, err = c.unstopped(ctx, workloadID, number)
+		if err != nil || workload.Workspace.Commit != "" {
+			return err
+		}
+
+		return errors.Join(c.store.SaveWorkspace(ctx, workload.ID, status))
+	})
+}
+
+// unstopped is the current instance with this number, if it has no stop.
+func (c Claims) unstopped(
+	ctx context.Context, workloadID string, number int64,
+) (workloads.CurrentInstance, error) {
+	current, err := c.Current(ctx, workloadID, number)
+	if err == nil && current.Stopped {
+		err = workloads.ErrClaimRefused
 	}
 
-	if domain.Hold(domain.CredentialsMessage, row.Instance, row.Worker, claim) != domain.Holds {
-		return CredentialRow{}, workloads.ErrClaimRefused
-	}
-
-	return row, nil
+	return current, err
 }

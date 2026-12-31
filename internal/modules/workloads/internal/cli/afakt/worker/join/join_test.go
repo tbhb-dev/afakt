@@ -364,6 +364,7 @@ func TestJoinFailures(t *testing.T) {
 		"name-in-use":          {workloads.ErrNameInUse, []string{computer, "--name"}},
 		"worker-token-ended":   {workloads.ErrWorkerTokenEnded, []string{"afakt worker token create"}},
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
+		"no-key-store":         {workloads.ErrWorkerNoKeyStore, []string{"--key-in-file"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
 		badText:                {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
 		"worker-failed":        {cli.NewCodeError("worker-failed", "boom"), []string{"boom"}},

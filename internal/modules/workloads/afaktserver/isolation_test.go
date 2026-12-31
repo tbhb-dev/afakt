@@ -9,81 +9,42 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
-	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworker"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	sdk "go.tbhb.dev/afakt/sdk/go"
-	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
 const warning = "warning: weaker isolation (Hyper-V group): the worker's account controls every " +
 	"virtual machine on its computer, and in effect any file on the computer\n"
 
-// standInVM stands in for a worker's hypervisor. It takes no launch.
-type standInVM struct{ level string }
-
-func (standInVM) Name() string             { return "stand-in" }
-func (standInVM) RunsWorkloads() bool      { return false }
-func (s standInVM) IsolationLevel() string { return s.level }
-
-// measured counts the reports that the worker has set out to send.
-type measured struct {
-	reports atomic.Int32
-	// answered closes when the second report starts, so the first one is saved.
-	answered chan struct{}
-}
-
-func (m *measured) TotalMemory() (uint64, error) {
-	if m.reports.Add(1) == 2 {
-		close(m.answered)
-	}
-
-	return 1 << 33, nil
-}
-
-type silentFaults struct{}
-
-func (silentFaults) WorkerIdentity(context.Context, *slog.Logger, app.IdentityFault) {}
-
-// overTCP serves the module's routes without a check of the caller, so that this
-// runs on every system.
-func overTCP(t *testing.T) string {
+// overTCP serves the module's routes for people without a check of the caller, so
+// that this runs on every system.
+func overTCP(t *testing.T) (*afaktserver.Module, string) {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
 	module, _ := run(t, log)
 
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
+	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
 	if err != nil {
 		panic(err) // nilaway doesn't see that check ends the test
 	}
 
-	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
-
 	mux := http.NewServeMux()
-	forWorkers.RegisterHTTP(mux)
 	forPeople.RegisterHTTP(mux)
 
 	served := httptest.NewServer(mux)
 	t.Cleanup(served.Close)
 
-	return served.URL
+	return module, served.URL
 }
 
 // configOf is the configuration of a client of the server at address.
@@ -95,52 +56,20 @@ func configOf(address string) sdk.Config {
 	return config
 }
 
-// report runs a worker with a stand-in VM until the server has saved its report.
-func report(t *testing.T, address, level string) {
+// report saves the report of a worker that has joined, whose VMs have the level.
+func report(t *testing.T, module *afaktserver.Module, level string) {
 	t.Helper()
 
-	client, err := worker.New(configOf(address))
+	var saved workloads.Report
+
+	saved.ID, saved.Name = join(t, module.Joins()), "stand-in"
+	saved.Version, saved.Run, saved.Sequence = testVersion, 1, 1
+	saved.OS, saved.Architecture, saved.IsolationLevel = "windows", amd64, level
+	saved.NotReadyReason = "TakesNoLaunchesYet"
+
+	// The wait for an answer isn't part of this, only the save before it.
+	_, err := module.Reports().Report(t.Context(), saved)
 	check(t, err)
-
-	state := t.TempDir()
-	computer := &measured{reports: atomic.Int32{}, answered: make(chan struct{})}
-
-	var reserve workloads.WorkerResources
-
-	module := afaktworker.New(afaktworker.Deps{
-		Name: "studio", Version: testVersion, Platform: "windows_amd64",
-		Reserve: reserve, Log: slog.New(slog.DiscardHandler),
-		Open: func(context.Context) (*app.Identity, error) {
-			return &app.Identity{
-				ID: workerID, Run: 1, Renew: nil, Close: func() error { return nil },
-			}, nil
-		},
-		Computer: computer, Hypervisor: standInVM{level}, Faults: silentFaults{},
-		Folders: local.Server{Folders: func(context.Context) (folders.Folders, error) {
-			var own folders.Folders
-
-			own.State = state
-
-			return own, nil
-		}},
-		Server: workerapi.New(client),
-	})
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-
-	go func() { done <- module.Run(ctx) }()
-
-	t.Cleanup(func() {
-		cancel()
-		check(t, <-done)
-	})
-
-	select {
-	case <-computer.answered:
-	case <-time.After(time.Minute):
-		t.Fatal("the server didn't answer the worker's report")
-	}
 }
 
 // afakt runs one command line of the workload commands against the server.
@@ -213,7 +142,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			address := overTCP(t)
+			module, address := overTCP(t)
 			create := []string{"workload", "create", "--image", image}
 			before := keep(func() {})
 
@@ -221,7 +150,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 			_, err := afakt(t.Context(), t, address, before, create...)
 			check(t, err)
 
-			report(t, address, test.level)
+			report(t, module, test.level)
 
 			after := keep(func() {})
 

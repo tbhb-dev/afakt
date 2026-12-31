@@ -57,7 +57,7 @@ func readClaim(
 // begun says whether a boot of the instance has begun. An attempt agrees with the
 // marker, and follows the answer to a claim.
 func begun(dir string, instance intent, claimed bool, marker marked) (bool, error) {
-	var attempt attempted
+	var attempt marked
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
 	if err != nil || !found {
@@ -68,7 +68,7 @@ func begun(dir string, instance intent, claimed bool, marker marked) (bool, erro
 
 	unmarked := marker == none
 	if attempt.ManagedInstance != instance.ManagedInstance ||
-		!unmarked && attempt.marked != marker ||
+		!unmarked && attempt != marker ||
 		!claimed {
 		return true, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
 	}
@@ -86,7 +86,7 @@ func ranToEnd(dir string) bool {
 	attempt, attemptErr := readAttempt(dir, record.ManagedInstance)
 
 	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
-		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt.marked
+		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt
 }
 
 // bootRecords are the records that a supervisor writes.

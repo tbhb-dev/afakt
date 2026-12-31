@@ -5,6 +5,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -18,20 +19,29 @@ const credentialSpec = `{"credentials":[{"name":"forge","githubPersonalAccessTok
 
 type credentialRecords struct{ *memory }
 
-func (r credentialRecords) ReadCredentials(
-	_ context.Context,
-	claim workloads.Claim,
-) (app.CredentialRow, error) {
-	instance, found := r.instances[claim.InstanceID]
-	if !found {
-		return app.CredentialRow{}, workloads.ErrWorkloadNotFound
+// ReadCurrentInstance says what the statement of the store says of a claimed instance.
+func (r credentialRecords) ReadCurrentInstance(
+	_ context.Context, workloadID string, _ int64,
+) (workloads.CurrentInstance, error) {
+	for _, instance := range r.instances {
+		if instance.WorkloadID != workloadID || instance.State != workloads.InstanceClaimed {
+			continue
+		}
+
+		var spec workloads.JobSpec
+
+		err := json.Unmarshal([]byte(r.workloads[workloadID].Spec), &spec)
+		if err != nil {
+			return workloads.CurrentInstance{}, errUnreadable
+		}
+
+		return workloads.CurrentInstance{
+			ID: instance.ID, ProjectID: instance.ProjectID, ModelAccount: false,
+			Stopped: !instance.StopRequestedAt.IsZero(), Credentials: spec.Credentials,
+		}, nil
 	}
 
-	return app.CredentialRow{
-		Instance: instance,
-		Worker:   r.worker(claim.WorkerID),
-		Spec:     r.workloads[instance.WorkloadID].Spec,
-	}, nil
+	return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
 }
 
 type tokenReader func(context.Context, string, string) (workloads.CredentialToken, error)
@@ -69,7 +79,8 @@ func TestInstanceCredentials(t *testing.T) {
 		},
 	)
 
-	expectCredentialRefusal(t, service, holder())
+	// A reservation without a claim has no instance that a token counts for.
+	expectNoCredentials(t, service, workloads.ErrInstanceNotCurrent)
 
 	_, err := service.Claim(ctx, holder())
 	if err != nil {
@@ -78,29 +89,7 @@ func TestInstanceCredentials(t *testing.T) {
 
 	expectForgeCredential(t, service, gotToken)
 
-	for _, claim := range []workloads.Claim{
-		{InstanceID: "s", WorkerID: "x", Run: 2, Reservation: 1},
-		{InstanceID: "s", WorkerID: "w", Run: 2, Reservation: 2},
-		{InstanceID: "s", WorkerID: "w", Run: 1, Reservation: 1},
-	} {
-		expectCredentialRefusal(t, service, claim)
-	}
-
-	// The run that started again gets them, and the run before it no longer does.
-	restarted := holder()
-	restarted.Run++
-	row := store.rows["w"]
-	row.Run = restarted.Run
-	store.rows["w"] = row
-
-	expectCredentialRefusal(t, service, holder())
-
-	credentials, err := service.Credentials(ctx, restarted)
-	if err != nil || len(credentials) != 1 {
-		t.Fatalf("after a restart: %v, %v", credentials, err)
-	}
-
-	if reads != 2 {
+	if reads != 1 {
 		t.Fatalf("the secrets port was called %d times", reads)
 	}
 }
@@ -142,7 +131,7 @@ func TestInstanceCredentialsPlaceholder(t *testing.T) {
 		return app.NewClaims(app.Deps{
 			Store:            credentialRecords{store},
 			CredentialTokens: placeholderTokens{readFixtureToken, nil, value},
-		}).Credentials(t.Context(), claim)
+		}).Credentials(t.Context(), "a", 1)
 	}
 
 	list, err := ask("ghp_fixture")
@@ -211,55 +200,52 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 func expectForgeCredential(t *testing.T, service app.Claims, token workloads.CredentialToken) {
 	t.Helper()
 
-	credentials, err := service.Credentials(t.Context(), holder())
+	credentials, err := service.Credentials(t.Context(), "a", 1)
 	if err != nil || len(credentials) != 1 || credentials[0].Name != "forge" ||
 		credentials[0].Kind != workloads.GitHubTokenKind || credentials[0].Token.Reveal() != token.Reveal() {
 		t.Fatalf("got %v, %v", credentials, err)
 	}
 }
 
-var errTokenProvider = errors.New("provider error includes a private token")
+var (
+	errTokenProvider = errors.New("provider error includes a private token")
+	errUnreadable    = errors.New("the stored spec is invalid")
+)
 
 func TestCredentialErrors(t *testing.T) {
 	t.Parallel()
 
 	store := oneInstance()
-	claim := holder()
 	ctx := t.Context()
 
-	_, err := claims(store).Claim(ctx, claim)
+	_, err := claims(store).Claim(ctx, holder())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	service := credentialClaims(store, nil)
 
-	list, err := service.Credentials(ctx, claim)
+	list, err := service.Credentials(ctx, "a", 1)
 	if err != nil || list == nil || len(list) != 0 {
 		t.Fatalf("empty spec: got %#v, %v", list, err)
 	}
 
-	missing := claim
-	missing.InstanceID = "no-such-instance"
-
-	_, err = service.Credentials(ctx, missing)
-	if !errors.Is(err, workloads.ErrWorkloadNotFound) {
+	_, err = service.Credentials(ctx, "no-such-workload", 1)
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
 		t.Errorf("missing instance: %v", err)
 	}
 
-	for _, spec := range []workloads.StoredSpec{`{"credentials":"wrong shape"}`, credentialSpec} {
-		setCredentialSpec(store, spec)
+	setCredentialSpec(store, credentialSpec)
 
-		_, err = service.Credentials(ctx, claim)
-		if !errors.Is(err, workloads.ErrCredentialsUnavailable) {
-			t.Errorf("unavailable references: %v", err)
-		}
+	_, err = service.Credentials(ctx, "a", 1)
+	if !errors.Is(err, workloads.ErrCredentialsUnavailable) {
+		t.Errorf("unavailable references: %v", err)
 	}
 
-	expectProviderErrorMasked(t, store, claim)
+	expectProviderErrorMasked(t, store)
 }
 
-func expectProviderErrorMasked(t *testing.T, store *memory, claim workloads.Claim) {
+func expectProviderErrorMasked(t *testing.T, store *memory) {
 	t.Helper()
 
 	service := credentialClaims(
@@ -269,7 +255,7 @@ func expectProviderErrorMasked(t *testing.T, store *memory, claim workloads.Clai
 		},
 	)
 
-	list, err := service.Credentials(t.Context(), claim)
+	list, err := service.Credentials(t.Context(), "a", 1)
 	if list != nil || !errors.Is(err, workloads.ErrCredentialsUnavailable) ||
 		strings.Contains(err.Error(), errTokenProvider.Error()) {
 		t.Errorf("provider failure: %v, %v", list, err)
@@ -302,8 +288,8 @@ func TestCredentialStop(t *testing.T) {
 	)
 
 	// A stop between reading the reference and returning the token wins.
-	expectCredentialRefusal(t, service, claim)
-	expectCredentialRefusal(t, service, claim)
+	expectNoCredentials(t, service, workloads.ErrClaimRefused)
+	expectNoCredentials(t, service, workloads.ErrClaimRefused)
 }
 
 func credentialClaims(store *memory, reader tokenReader) app.Claims {
@@ -318,11 +304,11 @@ func credentialClaims(store *memory, reader tokenReader) app.Claims {
 	return app.NewClaims(deps)
 }
 
-func expectCredentialRefusal(t *testing.T, service app.Claims, claim workloads.Claim) {
+func expectNoCredentials(t *testing.T, service app.Claims, want error) {
 	t.Helper()
 
-	credentials, err := service.Credentials(t.Context(), claim)
-	if credentials != nil || !errors.Is(err, workloads.ErrClaimRefused) {
+	credentials, err := service.Credentials(t.Context(), "a", 1)
+	if credentials != nil || !errors.Is(err, want) {
 		t.Fatalf("unexpected credentials answer: %v, %v", credentials, err)
 	}
 }

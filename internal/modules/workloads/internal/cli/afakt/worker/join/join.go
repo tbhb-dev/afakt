@@ -440,6 +440,13 @@ func refusals(name string) []refusal {
 				"afakt worker token create",
 		},
 		{
+			workloads.ErrWorkerNoKeyStore, "no-key-store",
+			"The worker found no store for its key, as after a logon over SSH on Windows. " +
+				"Start the worker with --key-in-file or AFAKT_NEXT_WORKER_KEY_IN_FILE=true, " +
+				"which keeps the key as a file in its folder, and run the command again. " +
+				"The token still works.",
+		},
+		{
 			workloads.ErrWorkerKeychain, "keychain-unavailable",
 			"The keychain of the worker's computer doesn't answer, so the worker didn't " +
 				"join. Unlock it, and run the command again. The token still works.",

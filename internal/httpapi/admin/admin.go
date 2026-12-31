@@ -148,6 +148,8 @@ func withheld(err error, secrets ...string) error {
 // known is how the API answers the other errors. The first match counts.
 func known() []apiroute.Known {
 	return []apiroute.Known{
+		apiroute.On(workloads.ErrWorkerNoKeyStore, http.StatusServiceUnavailable,
+			"NoKeyStore", "this computer has no store that the worker can use for its key"),
 		apiroute.On(workloads.ErrInvalidJoinString, http.StatusBadRequest, "InvalidJoinString",
 			"the string can't be used to join a server"),
 		apiroute.On(workloads.ErrWorkerKeychain, http.StatusServiceUnavailable,

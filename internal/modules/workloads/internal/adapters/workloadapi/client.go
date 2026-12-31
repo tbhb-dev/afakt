@@ -111,10 +111,39 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 // 503, or 504, it asks again for up to two minutes. An earlier deadline of ctx ends it
 // sooner, and a caller that cancels ctx gets [context.Canceled].
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
+	return c.send(ctx, "workloadapi.credentials", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.GetInstanceCredentials(ctx, instanceID)
+		})
+}
+
+// RecordWorkspace tells the server what the workspace of the instance's workload
+// started with. The server keeps the first answer, so it sends again as
+// [Client.Credentials] does.
+func (c *Client) RecordWorkspace(
+	ctx context.Context, instanceID string, status workload.InstanceWorkspace,
+) error {
+	answer, err := c.send(ctx, "workloadapi.workspace", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.RecordInstanceWorkspace(ctx, instanceID, status)
+		})
+	if err != nil {
+		return err
+	}
+
+	// Every status but 2xx is an error of the request already.
+	return errors.Join(answer.Body.Close())
+}
+
+// send is one request with its tries.
+func (c *Client) send(
+	ctx context.Context, operation, instanceID string,
+	call func(context.Context) (*http.Response, error),
+) (*http.Response, error) {
 	var answer *http.Response
 
 	limits := retry.Options{
-		Operation: "workloadapi.credentials",
+		Operation: operation,
 		Subject:   instanceID,
 		Limit:     credentialsLimit,
 		Tries:     credentialsTries,
@@ -123,7 +152,7 @@ func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Resp
 	}
 
 	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
-		response, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		response, err := call(ctx)
 		if err != nil {
 			return reasonOf(err)
 		}

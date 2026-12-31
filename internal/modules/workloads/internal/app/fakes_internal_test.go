@@ -10,9 +10,6 @@ import (
 	"log/slog"
 )
 
-// removeStep is a word that the tests repeat.
-const removeStep = "remove"
-
 // The faults that faultNames gives.
 var (
 	errMainEnded = errors.New("main-process-ends-first")
@@ -41,20 +38,21 @@ func (faultNames) WorkerIdentity(ctx context.Context, log *slog.Logger, report I
 
 // hypervisor is the one of a worker's computer.
 type hypervisor struct {
-	name string
-	runs bool
+	name  string
+	runs  bool
+	level string
 }
 
-func (h hypervisor) Name() string         { return h.name }
-func (h hypervisor) RunsWorkloads() bool  { return h.runs }
-func (hypervisor) IsolationLevel() string { return "" }
+func (h hypervisor) Name() string           { return h.name }
+func (h hypervisor) RunsWorkloads() bool    { return h.runs }
+func (h hypervisor) IsolationLevel() string { return h.level }
 
 // hypervisorOf is what the drivers of a platform say.
 func hypervisorOf(platform string) hypervisor {
 	return map[string]hypervisor{
-		"darwin_arm64": {"vz", true},
-		"darwin_amd64": {"vz", true},
-		"linux_amd64":  {"cloud-hypervisor", false},
-		"linux_arm64":  {"", false},
+		"darwin_arm64": {"vz", true, ""},
+		"darwin_amd64": {"vz", true, ""},
+		"linux_amd64":  {"cloud-hypervisor", false, ""},
+		"linux_arm64":  {"", false, ""},
 	}[platform]
 }
