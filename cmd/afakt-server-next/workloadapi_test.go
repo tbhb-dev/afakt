@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -241,8 +242,8 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// Each caller has one way at any time: the route for credentials stays on link.sock, and
-// the new one isn't there.
+// Each caller has one way at any time: the routes for credentials and for the workspace
+// stay on link.sock, and the new one isn't there.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
@@ -252,6 +253,7 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 
 	for _, route := range []string{
 		"GET " + credentials,
+		"POST " + instancePath(mine.instance, "workspace"),
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
 		"POST /v1/llm/requests",
@@ -276,6 +278,29 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	status, body := doRequest(t, link, http.MethodPost, "http://unix"+tokenPath)
 	if status != http.StatusNotFound {
 		t.Errorf("%s on link.sock: %d %s", tokenPath, status, body)
+	}
+
+	checkClaimRoutes(t, link, mine)
+}
+
+// The local socket serves both routes about a claimed instance.
+func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
+	t.Helper()
+
+	run, reservation := strconv.Itoa(mine.holder.run), strconv.Itoa(mine.reservation)
+
+	status, body := doRequest(t, link, http.MethodGet, "http://unix"+
+		instancePath(mine.instance, "credentials")+"?id="+mine.holder.id+
+		"&run="+run+"&reservation="+reservation)
+	if status != http.StatusOK {
+		t.Errorf("the credentials on link.sock: %d %s", status, body)
+	}
+
+	status, body = doBody(t, link, "http://unix"+instancePath(mine.instance, "workspace"),
+		`{"id":"`+mine.holder.id+`","run":`+run+`,"reservation":`+reservation+
+			`,"commit":"`+strings.Repeat("a", 40)+`"}`)
+	if status != http.StatusNoContent {
+		t.Errorf("the workspace on link.sock: %d %s", status, body)
 	}
 }
 

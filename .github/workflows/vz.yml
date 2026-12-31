@@ -54,6 +54,18 @@ jobs:
           GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' \
             go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
+          # ghcr.io can answer "not found" for some minutes for what it has. Read
+          # again, with about a minute of pauses in all. The last failure ends the step.
+          again() {
+            local pause
+            for pause in 2 4 8 16 32; do
+              "$@" && return
+              sleep "$pause"
+            done
+            "$@"
+          }
+          # Each try writes the file anew.
+          blob() { crane blob "$1" >"$2"; }
           # The guest kernel loads only signed modules. Trust a throwaway key.
           # Signing deletes a key, but a failure before it must not leave one.
           trap 'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"' EXIT
@@ -65,10 +77,10 @@ jobs:
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.
           pin=$(grep -- '-arm64@' internal/adapter/outbound/vmimage/images.txt)
-          layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
-          crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
+          layer=$(again crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
+          again blob "${pin%@*}@$layer" "$RUNNER_TEMP/vz-inputs/pinned.tar"
           # copies_repository boots the default image with Git offline.
-          crane pull --platform linux/arm64 --format=oci \
+          again crane pull --platform linux/arm64 --format=oci \
             ghcr.io/tbhb-dev/afakt-base-alpine:latest "$RUNNER_TEMP/vz-inputs/oci-git"
           cp .bazel-bin/images/vm-base/{arm64,next-arm64}.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")

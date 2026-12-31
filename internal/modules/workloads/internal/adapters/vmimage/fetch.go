@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/auth"
 
@@ -35,9 +36,11 @@ const DownloadLimit = 6 * time.Hour // A slow download that still moves may go o
 
 const (
 	silenceLimit  = 30 * time.Second
-	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, and the waits between them.
+	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, or for the absent ones.
 	fetchTries    = 3
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
+	// The tries of retry for what's absent. Their waits double, 62 seconds in all.
+	absentTries, absentWait, absentLongest = 6, 2 * time.Second, 32 * time.Second
 )
 
 var (
@@ -66,6 +69,9 @@ type Fetcher struct {
 	// CacheOnly takes every part from the cache and sends no request. The cache has
 	// no signatures, so with Verify there's nothing to take.
 	CacheOnly bool
+	// Published says that afakt itself names the reference, as a tag that it
+	// publishes or an image that it pins. A "not found" for it gets more tries.
+	Published bool
 }
 
 // pull fetches from one repository.
@@ -156,6 +162,42 @@ func (p *pull) limits(
 	}
 }
 
+// absent says whether the registry answered that it doesn't have something.
+func absent(err error) bool {
+	return errors.Is(err, errdef.ErrNotFound) || errors.Is(err, ErrSignatureGone)
+}
+
+// retry runs try within the limits. With there, the registry has what try asks
+// for, because a manifest names it or afakt publishes it, and a "not found"
+// then gets more tries. ghcr.io can say that for some minutes about what it has.
+// After the last try, the error is as it is without those tries.
+func (p *pull) retry(
+	ctx context.Context, limits retry.Options, there bool, try func(context.Context) error,
+) error {
+	err := retry.Retry(ctx, limits, try)
+	if !there || !absent(err) {
+		return errors.Join(err)
+	}
+
+	limits.Tries, limits.FirstWait, limits.LongestWait = absentTries, absentWait, absentLongest
+
+	var last error
+
+	err = retry.Retry(ctx, limits, func(ctx context.Context) error {
+		last = try(ctx)
+		if absent(last) {
+			return faults.Wrap(workloadfaults.ImageRegistryUnreachable(), limits.Subject, last)
+		}
+
+		return last
+	})
+	if absent(err) {
+		return last
+	}
+
+	return errors.Join(err)
+}
+
 // resolve asks the registry which manifest the reference names now.
 func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 	record := sha256.Sum256([]byte(p.name))
@@ -165,7 +207,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 
 	limits := p.limits("vmimage.resolve", resolveLimit, workloadfaults.ImageRegistryUnreachable())
 
-	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+	err := p.retry(ctx, limits, p.Published, func(ctx context.Context) error {
 		var err error
 
 		desc, err = p.ask(ctx, path)
@@ -249,14 +291,15 @@ func (p *pull) place(
 	download := func() error {
 		limits := p.limits("vmimage.download", DownloadLimit, workloadfaults.ImageDownloadSlow())
 
-		return errors.Join(retry.Retry(ctx, limits, func(ctx context.Context) error {
+		// A manifest names desc, or resolve just found it.
+		return p.retry(ctx, limits, true, func(ctx context.Context) error {
 			err := cache.Place(ctx, blob, dest, source)
 			if errors.Is(err, ErrShort) { // The connection can also end without an error.
 				err = faults.Wrap(workloadfaults.ImageDownloadSlow(), registry, err)
 			}
 
 			return err
-		}))
+		})
 	}
 
 	// A part that the cache has needs no call.

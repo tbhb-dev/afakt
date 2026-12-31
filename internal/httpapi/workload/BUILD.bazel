@@ -24,6 +24,7 @@ go_library(
         "gen.go",
         "handler.go",
         "tokens.go",
+        "workspace.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workload",
     visibility = ["//:__subpackages__"],

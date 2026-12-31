@@ -36,6 +36,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -136,41 +137,24 @@ type testServer struct {
 	secrets []string // What no log, record or answer may have.
 }
 
-// makeShortFolder makes a folder with a short path, because a Unix socket takes no long
-// one. t.TempDir has the test's name in its path, and macOS has a long one for
-// temporary files, so it's in /tmp where there's one.
-func makeShortFolder() (string, error) {
-	base := os.TempDir()
-
-	info, err := os.Stat("/tmp")
-	if err == nil && info.IsDir() {
-		base = "/tmp"
-	}
-
-	folder, err := os.MkdirTemp(base, "wa")
-	if err != nil {
-		return "", fmt.Errorf("make a short folder: %w", err)
-	}
-
-	return folder, nil
-}
-
 // newTestServer makes the folder and the key file of a server, without starting it.
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 
-	dir, err := makeShortFolder()
+	folder, err := testutil.ShortFolder("wa")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
 
 	key := filepath.Join(t.TempDir(), "key")
 	writeKey(t, key, "k")
 
 	server := new(testServer)
-	server.t, server.dir, server.key = t, dir, key
+	// The server has to make its folder itself: on Windows, it takes only one that afakt
+	// has made.
+	server.t, server.dir, server.key = t, filepath.Join(folder, "d"), key
 	server.clock, server.vouched, server.log = new(testClock), new(testClock), new(serverLog)
 
 	return server

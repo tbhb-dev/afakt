@@ -23,8 +23,10 @@ import (
 const renewRoute = "POST /v1/token"
 
 // Routes returns the audience of the token of each route of the workload API, by its
-// pattern. A route that isn't here can't be registered, and no caller gets past
-// [Handler.Caller] to one.
+// pattern. A handler with an [API] can't register a route that isn't here, and no
+// caller gets past [Handler.Caller] to one. The two routes about a claimed
+// instance, for its credentials and its workspace, take no proof of the caller, so
+// neither is here.
 func Routes() map[string]identity.Audience {
 	return map[string]identity.Audience{renewRoute: identity.AudienceWorkloadAPI}
 }

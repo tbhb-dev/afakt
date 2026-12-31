@@ -7,3 +7,4 @@ info: {title: afakt workload, version: v1}
 paths:
   /v1/token: {$ref: ./paths/token.yaml}
   /v1/workload-instances/{id}/credentials: {$ref: ./paths/credentials.yaml}
+  /v1/workload-instances/{id}/workspace: {$ref: ./paths/workspace.yaml}

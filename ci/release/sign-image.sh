@@ -43,7 +43,11 @@ retry() {
 }
 
 retry cosign sign --yes --recursive "$repo@$digest"
-manifest=$(oras manifest fetch "$repo@$digest")
+for pause in 2 4 8 16 32 last; do
+  manifest=$(oras manifest fetch "$repo@$digest") && break
+  [[ $pause != last ]] || exit 1
+  sleep "$pause"
+done
 platforms=$(jq -r '.manifests // [] | .[].digest' <<<"$manifest")
 for signed in "$digest" $platforms; do
   retry cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$repo@$signed"

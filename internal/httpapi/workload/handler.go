@@ -22,8 +22,11 @@ import (
 // bodyLimit is the most bytes of a message of the workload API.
 const bodyLimit = 64 << 10
 
-// credentialsRoute is the pattern of the route for the values of credentials.
-const credentialsRoute = "GET /v1/workload-instances/{id}/credentials"
+// The patterns of the two routes about a claimed instance.
+const (
+	credentialsRoute = "GET /v1/workload-instances/{id}/credentials"
+	workspaceRoute   = "POST /v1/workload-instances/{id}/workspace"
+)
 
 var (
 	_ StrictServerInterface = (*Handler)(nil)
@@ -37,6 +40,11 @@ var (
 type Claims interface {
 	// Credentials returns the credentials of the claimed instance's workload.
 	Credentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
+	// RecordWorkspace keeps what the workspace of the claimed instance's workload
+	// started with. The first answer stays.
+	RecordWorkspace(
+		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
+	) error
 }
 
 // Deps is what the handler calls.
@@ -81,10 +89,11 @@ func New(deps Deps) (*Handler, error) {
 }
 
 // RegisterHTTP adds the routes to mux: with an [API] those of [Routes], and
-// otherwise the route for credentials. The server of a mux with the routes of the
-// workload API has to ask [Handler.Caller] about each request. The route for
-// credentials checks no caller, so the server of its mux has to refuse every
-// caller but a workload's supervisor or proxy.
+// otherwise the two about a claimed instance, for its credentials and its
+// workspace. The server of a mux with the routes of the workload API has to ask
+// [Handler.Caller] about each request. The two about a claimed instance check no
+// caller, so the server of their mux has to refuse every caller but a workload's
+// supervisor or proxy.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	// Each error of the generated code can quote the request or the answer, so none of
 	// them goes into an answer or the log.
@@ -110,7 +119,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 // keeps says whether this handler's mux takes a route.
 func (h *Handler) keeps(pattern string) bool {
 	if h.api == nil {
-		return pattern == credentialsRoute
+		return pattern == credentialsRoute || pattern == workspaceRoute
 	}
 
 	_, listed := Routes()[pattern]
@@ -118,7 +127,8 @@ func (h *Handler) keeps(pattern string) bool {
 	return listed
 }
 
-// undecoded answers a request whose parameters or body don't decode.
+// undecoded answers a request whose parameters or body don't decode. The answer
+// of each route has the same form.
 func (h *Handler) undecoded(writer http.ResponseWriter, request *http.Request, _ error) {
 	var none workloads.Claim
 
@@ -175,7 +185,7 @@ func (h *Handler) refuse(
 		attrs = append(attrs, "error", why.cause)
 	}
 
-	h.log.WarnContext(ctx, "refused a supervisor's request for credentials", attrs...)
+	h.log.WarnContext(ctx, "refused a supervisor's request about an instance", attrs...)
 
 	return GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse{
 		StatusCode: why.status,
