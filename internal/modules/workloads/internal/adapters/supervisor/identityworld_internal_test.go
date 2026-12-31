@@ -13,12 +13,15 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -198,11 +201,138 @@ func (s *identityServer) token(value string) issuedToken {
 	return s.issued[value]
 }
 
+// wire is what the identity dials through. A cut one has no connection, as with a server that restarts.
+type wire struct {
+	clock   serverlink.Clock
+	address string
+
+	mu   sync.Mutex //exhaustruct:optional
+	down bool       //exhaustruct:optional
+	// hangs is for each dial, whatever its context says.
+	hangs bool            //exhaustruct:optional
+	open  []net.Conn      //exhaustruct:optional
+	dials []time.Duration //exhaustruct:optional
+}
+
+func (w *wire) dial(ctx context.Context, network, _ string) (net.Conn, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.dials = append(w.dials, w.clock.Now())
+
+	if w.hangs {
+		w.mu.Unlock()
+
+		select {} // It doesn't even watch its context.
+	}
+
+	if w.down {
+		return nil, errDown
+	}
+
+	conn, err := new(net.Dialer).DialContext(ctx, network, w.address)
+	if err != nil {
+		return nil, fmt.Errorf("dial the server: %w", err)
+	}
+
+	w.open = append(w.open, conn)
+
+	return conn, nil
+}
+
+func (w *wire) cut() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.down = true
+
+	for _, conn := range w.open {
+		_ = conn.Close()
+	}
+
+	w.open = nil
+}
+
+func (w *wire) mend() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.down = false
+}
+
+// glance is what an identity has, as seen between two of its steps.
+type glance struct {
+	now                time.Duration //exhaustruct:optional
+	dialing, connected bool          //exhaustruct:optional
+}
+
+// watched is a clock that also looks at the identity each time it waits, which its own goroutine does between two
+// steps.
+type watched struct {
+	*serverlinktest.Clock
+
+	subject atomic.Pointer[Identity]
+
+	mu      sync.Mutex
+	seen    glance
+	changed chan struct{}
+}
+
+// After is as [serverlink.Clock] says. The timer comes before the look, so that a test that has seen the look can't
+// move the clock between the two.
+func (w *watched) After(wait time.Duration) <-chan time.Time {
+	fires := w.Clock.After(wait)
+
+	if subject := w.subject.Load(); subject != nil {
+		w.look(subject)
+	}
+
+	return fires
+}
+
+func (w *watched) look(subject *Identity) {
+	seen := glance{
+		now: w.Now(), dialing: subject.link.dialing != nil, connected: subject.link.conn != nil,
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.seen = seen
+	close(w.changed)
+	w.changed = make(chan struct{})
+}
+
+func (w *watched) latest() (glance, <-chan struct{}) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return w.seen, w.changed
+}
+
+// failer is what a test and a run of rapid have.
+type failer interface {
+	Fatalf(format string, args ...any)
+}
+
 type identityWorld struct {
 	tb        testing.TB
+	fail      failer
+	clock     *watched
 	authority *spiffetest.Authority
 	server    *identityServer
+	wire      *wire
+	log       record //exhaustruct:optional
 	origin    string
+	identity  *Identity
+	ran       chan error
+	stop      context.CancelFunc
+	close     func()
+}
+
+type identityOptions struct {
+	// noModels is for an instance without a model account.
+	noModels bool //exhaustruct:optional
 }
 
 // grant is what the worker gives now: a new token that says that it vouches now.
@@ -267,24 +397,48 @@ func (w *identityWorld) serveWorkloadAPI(ctx context.Context) (string, <-chan er
 	return "", done
 }
 
-// newIdentityWorld starts a server.
-func newIdentityWorld(tb testing.TB) *identityWorld {
+// newIdentityWorld starts a server and an identity that has its first token from the worker.
+func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWorld {
 	tb.Helper()
 
-	clock := serverlinktest.NewClock()
+	clock := &watched{
+		Clock:   serverlinktest.NewClock(),
+		subject: atomic.Pointer[Identity]{},
+		mu:      sync.Mutex{},
+		seen:    glance{},
+		changed: make(chan struct{}),
+	}
 	made := &identityWorld{
-		tb: tb, authority: spiffetest.NewAuthority(tb, serverDomain), server: nil, origin: "",
+		tb: tb, fail: fail, clock: clock, authority: spiffetest.NewAuthority(tb, serverDomain),
+		server: nil, wire: nil, origin: "", identity: nil, ran: make(chan error, 1),
+		stop: nil, close: nil,
 	}
 	made.server = &identityServer{
 		tb: tb, clock: clock, authority: made.authority,
 		issued: map[string]issuedToken{}, epoch: time.Now().Add(-clock.Now()),
 	}
-
 	serving, stopServing := context.WithCancel(context.Background())
 	address, served := made.serveWorkloadAPI(serving)
 	made.origin = "https://" + address
+	made.wire = &wire{clock: clock, address: address}
 
-	tb.Cleanup(func() {
+	subject, err := NewIdentity(IdentityConfig{
+		Start: made.grant(), Dial: made.wire.dial,
+		Connect: serverlink.StartHTTP2, Log: &made.log, Clock: clock,
+	})
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	ctx, stop := context.WithCancel(context.Background())
+	made.identity, made.stop = subject, stop
+	clock.subject.Store(subject)
+
+	go func() { made.ran <- subject.Run(ctx) }()
+
+	made.close = sync.OnceFunc(func() {
+		stop()
+		made.wire.cut() // So that the server doesn't wait for a connection.
 		stopServing()
 
 		select {
@@ -297,5 +451,47 @@ func newIdentityWorld(tb testing.TB) *identityWorld {
 		}
 	})
 
+	made.until("the identity has its connection", func(seen glance) bool { return seen.connected })
+
 	return made
 }
+
+func startIdentity(t *testing.T, options identityOptions) *identityWorld {
+	t.Helper()
+
+	made := newIdentityWorld(t, t, options)
+	t.Cleanup(made.close)
+
+	return made
+}
+
+// until waits for a look at the identity that says so, without moving the clock. An identity that has stopped isn't
+// waited for.
+func (w *identityWorld) until(what string, done func(glance) bool) {
+	late := time.After(patience)
+
+	for {
+		seen, changed := w.clock.latest()
+		if done(seen) {
+			return
+		}
+
+		select {
+		case <-changed:
+		case <-w.identity.stopped:
+			return
+		case <-time.After(time.Millisecond): // What the server has can change without a new look.
+		case <-late:
+			w.fail.Fatalf(
+				"it didn't happen: %s; the identity is %+v and logged:\n%s",
+				what,
+				seen,
+				w.log.String(),
+			)
+
+			return
+		}
+	}
+}
+
+var _ io.Writer = (*record)(nil)
