@@ -49,7 +49,7 @@ afakt keeps the value of a secret, its [`data`](#data), in the [secret store](st
 
 ## Data
 
-`data` is an object with the fields of one secret. Each type has a schema file of its own in `api/server/secrets/v1/`. For the types here, every field is secret.
+`data` is an object with the fields of one secret. Each type has a schema file of its own, in `api/server/secrets/v1/` for `afakt server start` and in `api/secrets/v1/data/` for `afakt-server-next`. For the types here, every field is secret.
 
 The schema requires each field and gives it the type `string`, or `integer` for the `appID` of a `github-app`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
 
@@ -81,7 +81,7 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 
 ## Types
 
-Each type has a [provider](providers.md) of the same name:
+`afakt server start` and `afakt-server-next` both know the types in this table, except `github-token`, which only `afakt-server-next` has, and `github-webhook-secret`, which neither has yet. A type has a [provider](providers.md) of the same name. Neither server has one for the three types of API key yet, so neither can create such a secret.
 
 | Type | Field of `data` | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
@@ -92,6 +92,7 @@ Each type has a [provider](providers.md) of the same name:
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase | `unknown` | No | Unknown | Nothing yet |
 | `github-app` | `appID`, a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet |
+| `github-token` | `token`, a personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `afakt-next` starts with `--github-token`, only in its requests to `api.github.com` |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
 No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).

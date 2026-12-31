@@ -73,6 +73,69 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 	})
 }
 
+// Safety: the supervisor's record says whether the output is whole, not the
+// outcome. A command that the host ended has all its output, and an instance
+// without an exit status misses some.
+func TestWorkerJudgesOutputByTheRecordedExit(t *testing.T) {
+	t.Parallel()
+
+	finished := time.Unix(200, 0)
+
+	for _, test := range []struct {
+		name, cause string
+		exitCode    *int
+		finishedAt  time.Time
+		missing     bool
+	}{
+		{"stopped", workloads.StoppedReason, new(143), finished, false},
+		{"past its deadline", workloads.DeadlineReason, new(137), finished, false},
+		{"past its time to live", workloads.ExpiredReason, new(0), finished, false},
+		{"lost with its worker", "", nil, finished, true},
+		{"lost without a record", "", nil, time.Time{}, true},
+		{"stopped without a record", workloads.StoppedReason, nil, time.Time{}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			data := []byte("printed before the end\n")
+			disk, instance := outputFolder(t, data)
+			instance.ExitCode, instance.StartedAt = test.exitCode, time.Unix(100, 0)
+			instance.FinishedAt = test.finishedAt
+
+			if test.cause != "" {
+				instance.Cause = &workloads.Cause{
+					At:     time.Unix(150, 0),
+					Reason: test.cause,
+					Grace:  0,
+				}
+			}
+
+			var record workerRecords
+
+			record.Folder = instance
+			saveWorkerRecords(t, record)
+
+			server := new(workerServer)
+			receiver := new(lostOutputReply)
+			receiver.parts = make([]workloads.OutputPart, 1) // No reply gets lost.
+			server.output = receiver.append
+
+			loop := workerLoop(disk, server)
+			loop.send(t.Context(), loopClaim(), instance)
+			loop.work.wait()
+
+			result := server.ended.Result
+			stdout := workloads.ResultStream{Size: int64(len(data)), Missing: test.missing}
+			stderr := workloads.ResultStream{Size: 0, Missing: test.missing}
+
+			if !bytes.Equal(receiver.stored, data) || result.Stdout != stdout ||
+				result.Stderr != stderr {
+				t.Errorf("stored %q, result %+v", receiver.stored, result)
+			}
+		})
+	}
+}
+
 type lostOutputReply struct {
 	parts  []workloads.OutputPart
 	stored []byte
@@ -202,8 +265,6 @@ func checkOutputLimits(
 	}
 
 	var result workloads.Result
-
-	result.ExitCode = instance.ExitCode
 
 	err = workerLoop(disk, server).sendOutput(t.Context(), loopClaim(), instance, &result)
 	if err != nil {
