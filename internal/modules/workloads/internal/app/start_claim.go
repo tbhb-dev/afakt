@@ -50,7 +50,7 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 
 		switch domain.Hold(domain.ClaimMessage, start, worker, claim) {
 		case domain.Repeats:
-			answer, err = standingAnswer(start, workload.Spec)
+			answer, err = standingAnswer(start, workload)
 
 			return err
 		case domain.Holds:
@@ -70,8 +70,9 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 }
 
 // standingAnswer is what a repeated claim gets: the end of the start, or its receipt.
+// The workload's time to live counts from its first claim.
 func standingAnswer(
-	start domain.StartRecord, spec workloads.StoredSpec,
+	start domain.StartRecord, workload workloads.WorkloadRecord,
 ) (workloads.ClaimAnswer, error) {
 	var answer workloads.ClaimAnswer
 
@@ -87,11 +88,15 @@ func standingAnswer(
 
 	receipt := start.Receipt()
 	if json.Unmarshal([]byte(start.Command), &receipt.Command) != nil ||
-		json.Unmarshal([]byte(spec), &profile) != nil {
+		json.Unmarshal([]byte(workload.Spec), &profile) != nil {
 		return answer, errClaimSpec
 	}
 
 	receipt.LLMProfile = profile.LLMProfile
+	if workload.TTL > 0 {
+		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
+	}
+
 	answer.Receipt = receipt
 
 	return answer, nil
@@ -116,7 +121,10 @@ func (c Claims) newClaim(
 		return none, err
 	}
 
-	start, workload = domain.ClaimStart(start, workload, claim, number, time.Now())
+	// The stores keep microseconds, so the expiry of this answer and of each
+	// repetition is the same.
+	now := time.Now().Truncate(time.Microsecond)
+	start, workload = domain.ClaimStart(start, workload, claim, number, now)
 
 	err = c.store.SaveWorkload(ctx, workload)
 	if err == nil {
@@ -132,7 +140,7 @@ func (c Claims) newClaim(
 		return none, err
 	}
 
-	return standingAnswer(start, workload.Spec)
+	return standingAnswer(start, workload)
 }
 
 // sender locks the worker that sends a message, if its run may still send one.

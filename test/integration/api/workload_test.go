@@ -109,7 +109,7 @@ func workloadCredentialsClient(
 	server.Start()
 	t.Cleanup(server.Close)
 
-	client, err := workload.New(sdk.Config{
+	client, err := workload.NewFromConfig(sdk.Config{
 		Address:   "",
 		Socket:    socket,
 		CheckPeer: func(*net.UnixConn) error { return nil },
