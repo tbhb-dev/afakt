@@ -834,6 +834,8 @@ func TestCreateRefusals(t *testing.T) {
 	for name, test := range map[string]struct{ body, code string }{
 		"unknown field":        {head + container + `}],"private":1}`, invalidRequest},
 		"unknown nested field": {head + container + `,"private":1}]}`, invalidRequest},
+		"standard input":       {head + container + `,"stdin":"private"}]}`, invalidRequest},
+		"retries":              {head + container + `}],"backoffLimit":2}`, invalidRequest},
 		"a name twice":         {head + container + `}],"type":"Job"}`, invalidRequest},
 		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
 		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
