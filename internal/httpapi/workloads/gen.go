@@ -26,7 +26,7 @@ type ServerInterface interface {
 	ListWorkloads(w http.ResponseWriter, r *http.Request, params ListWorkloadsParams)
 	// CreateWorkload Create a workload and record its first start.
 	// (POST /api/v1/workloads)
-	CreateWorkload(w http.ResponseWriter, r *http.Request)
+	CreateWorkload(w http.ResponseWriter, r *http.Request, params CreateWorkloadParams)
 	// CreateWorkloadInput Store an input of a workload, and get a reference to it.
 	// (POST /api/v1/workloads/inputs)
 	CreateWorkloadInput(w http.ResponseWriter, r *http.Request, params CreateWorkloadInputParams)
@@ -35,11 +35,11 @@ type ServerInterface interface {
 	GetWorkload(w http.ResponseWriter, r *http.Request, id WorkloadID)
 	// GetWorkloadStart Read one start of a workload: what it runs, its state and what became of it.
 	// (GET /api/v1/workloads/{id}/starts/{start})
-	GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID)
+	GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID, params GetWorkloadStartParams)
 	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
 	// (GET /api/v1/workloads/{id}/starts/{start}/output/{stream})
 	ReadWorkloadOutput(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params ReadWorkloadOutputParams)
-	// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadStart Stop one start of a workload. The mark stays, and a second stop can only shorten the time until KILL. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	// (POST /api/v1/workloads/{id}/starts/{start}/stop)
 	StopWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID)
 }
@@ -102,8 +102,27 @@ func (siw *ServerInterfaceWrapper) ListWorkloads(w http.ResponseWriter, r *http.
 // CreateWorkload operation middleware
 func (siw *ServerInterfaceWrapper) CreateWorkload(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateWorkloadParams
+
+	// ------------- Optional query parameter "attend" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attend", r.URL.Query(), &params.Attend, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attend"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attend", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateWorkload(w, r)
+		siw.Handler.CreateWorkload(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -209,8 +228,24 @@ func (siw *ServerInterfaceWrapper) GetWorkloadStart(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWorkloadStartParams
+
+	// ------------- Optional query parameter "attend" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "attend", r.URL.Query(), &params.Attend, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "attend"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attend", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetWorkloadStart(w, r, id, start)
+		siw.Handler.GetWorkloadStart(w, r, id, start, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -526,7 +561,8 @@ func (response ListWorkloadsdefaultApplicationProblemPlusJSONResponse) VisitList
 }
 
 type CreateWorkloadRequestObject struct {
-	Body *CreateWorkloadJSONRequestBody
+	Params CreateWorkloadParams
+	Body   *CreateWorkloadJSONRequestBody
 }
 
 type CreateWorkloadResponseObject interface {
@@ -991,8 +1027,9 @@ func (response GetWorkloaddefaultApplicationProblemPlusJSONResponse) VisitGetWor
 }
 
 type GetWorkloadStartRequestObject struct {
-	Id    WorkloadID `json:"id"`
-	Start StartID    `json:"start"`
+	Id     WorkloadID `json:"id"`
+	Start  StartID    `json:"start"`
+	Params GetWorkloadStartParams
 }
 
 type GetWorkloadStartResponseObject interface {
@@ -1472,7 +1509,7 @@ type StrictServerInterface interface {
 	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
 	// (GET /api/v1/workloads/{id}/starts/{start}/output/{stream})
 	ReadWorkloadOutput(ctx context.Context, request ReadWorkloadOutputRequestObject) (ReadWorkloadOutputResponseObject, error)
-	// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadStart Stop one start of a workload. The mark stays, and a second stop can only shorten the time until KILL. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	// (POST /api/v1/workloads/{id}/starts/{start}/stop)
 	StopWorkloadStart(ctx context.Context, request StopWorkloadStartRequestObject) (StopWorkloadStartResponseObject, error)
 }
@@ -1546,8 +1583,10 @@ func (sh *strictHandler) ListWorkloads(w http.ResponseWriter, r *http.Request, p
 }
 
 // CreateWorkload operation middleware
-func (sh *strictHandler) CreateWorkload(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateWorkload(w http.ResponseWriter, r *http.Request, params CreateWorkloadParams) {
 	var request CreateWorkloadRequestObject
+
+	request.Params = params
 
 	var body CreateWorkloadJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -1631,11 +1670,12 @@ func (sh *strictHandler) GetWorkload(w http.ResponseWriter, r *http.Request, id 
 }
 
 // GetWorkloadStart operation middleware
-func (sh *strictHandler) GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID) {
+func (sh *strictHandler) GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID, params GetWorkloadStartParams) {
 	var request GetWorkloadStartRequestObject
 
 	request.Id = id
 	request.Start = start
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetWorkloadStart(ctx, request.(GetWorkloadStartRequestObject))

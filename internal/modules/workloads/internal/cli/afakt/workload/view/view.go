@@ -25,7 +25,7 @@ import (
 type StartReader interface {
 	GetWorkloadStartWithResponse(
 		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
-		editors ...workloads.RequestEditorFn,
+		params *workloads.GetWorkloadStartParams, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadStartResponse, error)
 }
 
@@ -104,7 +104,7 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func ReadStart(
 	ctx context.Context, server StartReader, workloadID, startID string,
 ) (*workloads.WorkloadStart, error) {
-	startResp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
+	startResp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID, nil)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}

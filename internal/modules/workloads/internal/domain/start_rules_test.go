@@ -175,15 +175,50 @@ func TestStop(t *testing.T) {
 		"stopped":  {stopped, domain.StopNothing},
 		endedCase:  {ended, domain.StopNothing},
 	} {
-		if got := domain.StopOf(test.start); got != test.want {
+		if got := domain.StopOf(test.start, time.Second); got != test.want {
 			t.Errorf("%s: %d", name, got)
 		}
 	}
 
-	marked := domain.MarkStop(claimed(), 4, time.Second, now())
+	marked := domain.MarkStop(claimed(), 4, workloads.Interrupt, time.Second, now())
 	if marked.State != workloads.StartClaimed || marked.StopControl != 4 ||
 		*marked.Grace != time.Second || marked.StopReason != domain.RequestedStop {
 		t.Errorf("got %+v", marked)
+	}
+}
+
+// Safety: a later stop only brings the KILL nearer. It keeps the first one's
+// signal and time, and takes a new control number, so that the worker learns of it.
+func TestShorterStop(t *testing.T) {
+	t.Parallel()
+
+	marked := domain.MarkStop(claimed(), 4, workloads.Interrupt, 10*time.Second, now())
+
+	for grace, want := range map[time.Duration]domain.StopAction{
+		0: domain.StopShortens, 9 * time.Second: domain.StopShortens,
+		10 * time.Second: domain.StopNothing, time.Minute: domain.StopNothing,
+	} {
+		if got := domain.StopOf(marked, grace); got != want {
+			t.Errorf("%s: %d", grace, got)
+		}
+	}
+
+	ended := marked
+	ended.State = workloads.StartEnded
+
+	unmarked := marked
+	unmarked.Grace = nil
+
+	if domain.StopOf(ended, 0) != domain.StopNothing ||
+		domain.StopOf(unmarked, 0) != domain.StopNothing {
+		t.Error("an ended start, or one without a grace, took a shorter stop")
+	}
+
+	after := domain.ShortenStop(marked, 7, time.Second)
+	if after.StopControl != 7 || *after.Grace != time.Second ||
+		after.StopSignal != workloads.Interrupt || !after.StopRequestedAt.Equal(marked.StopRequestedAt) ||
+		*marked.Grace != 10*time.Second {
+		t.Errorf("got %+v", after)
 	}
 }
 

@@ -19,11 +19,13 @@ const startStatusColumns = `s.worker_id, s.reservation_no, s.reserved_at, s.clai
 	s.refusal_worker_name,
 	(SELECT reported_at FROM workers WHERE workers.id=s.worker_id),
 	s.claim_run, s.claim_control_no, s.deadline_at, s.stop_control_no, s.termination_grace,
+	s.stop_signal,
 	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at, s.reserve_control_no`
 
 // startStatus reads the columns that can be NULL until something happens to a start.
 type startStatus struct {
 	worker, stopReason, outcome, reason sql.NullString
+	stopSignal                          sql.NullString
 	reservation                         sql.NullInt64
 	exitCode                            sql.Null[int]
 	reserved, claimed, started          database.Time
@@ -43,7 +45,7 @@ func (s *startStatus) targets() []any {
 		&s.worker, &s.reservation, &s.reserved, &s.claimed, &s.started,
 		&s.finished, &s.ended, &s.stopRequested, &s.stopReason, &s.outcome, &s.reason, &s.exitCode,
 		&s.refusals, &s.retryAfter, &s.refusal, &s.message, &s.refusedBy, &s.reported,
-		&s.claimRun, &s.claimControl, &s.deadline, &s.stopControl, &s.grace,
+		&s.claimRun, &s.claimControl, &s.deadline, &s.stopControl, &s.grace, &s.stopSignal,
 		&s.marker, &s.listed, &s.progress, &s.progressed, &s.reserveControl,
 	}
 }
@@ -63,6 +65,7 @@ func (s *startStatus) apply(start *domain.StartRecord) {
 
 	start.ClaimRun, start.ClaimControl = s.claimRun.Int64, s.claimControl.Int64
 	start.Deadline, start.StopControl = s.deadline.Time, s.stopControl.Int64
+	start.StopSignal = workloads.Signal(s.stopSignal.String)
 	start.ListedReservation, start.ProgressedAt = s.listed.Int64, s.progressed.Time
 
 	if s.exitCode.Valid {

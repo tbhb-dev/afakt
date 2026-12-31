@@ -13,7 +13,10 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
-var errStopGrace = errors.New("invalid termination grace")
+var (
+	errStopGrace  = errors.New("invalid termination grace")
+	errStopSignal = errors.New("invalid stop signal")
+)
 
 func wireReport(report workloads.Report) worker.WorkerReport {
 	ready := worker.WorkerReportCondition{
@@ -133,9 +136,14 @@ func readStops(stops []worker.WorkerStop) ([]workloads.Stop, error) {
 			return nil, fmt.Errorf("%w for start %s", errStopGrace, stop.Start)
 		}
 
+		if !stop.Signal.Valid() {
+			return nil, fmt.Errorf("%w for start %s", errStopSignal, stop.Start)
+		}
+
 		list = append(list, workloads.Stop{
 			StartID: stop.Start, Reservation: int64(stop.Reservation), Number: 0,
-			Reason: stop.Reason, Grace: grace, Unknown: stop.Unknown,
+			Reason: stop.Reason, Signal: workloads.Signal(stop.Signal), Grace: grace,
+			Unknown: stop.Unknown,
 		})
 	}
 

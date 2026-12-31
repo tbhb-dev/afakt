@@ -57,8 +57,8 @@ var (
 // Server is what the command asks the server. The client of the API group workloads has it.
 type Server interface {
 	CreateWorkloadWithResponse(
-		ctx context.Context, body workloads.CreateWorkloadJSONRequestBody,
-		editors ...workloads.RequestEditorFn,
+		ctx context.Context, params *workloads.CreateWorkloadParams,
+		body workloads.CreateWorkloadJSONRequestBody, editors ...workloads.RequestEditorFn,
 	) (*workloads.CreateWorkloadResponse, error)
 }
 
@@ -77,7 +77,10 @@ type Request struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
-	Format      string // Of the output.
+	// Attend says that the caller waits for the command, as run does.
+	//exhaustruct:optional
+	Attend bool
+	Format string // Of the output.
 	Out         io.Writer
 }
 
@@ -254,7 +257,12 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 		spec.Credentials = &creds
 	}
 
-	response, err := server.CreateWorkloadWithResponse(ctx, spec)
+	var params *workloads.CreateWorkloadParams
+	if request.Attend {
+		params = &workloads.CreateWorkloadParams{Attend: &request.Attend}
+	}
+
+	response, err := server.CreateWorkloadWithResponse(ctx, params, spec)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}

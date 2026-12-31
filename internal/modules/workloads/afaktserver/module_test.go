@@ -275,7 +275,7 @@ func spec() workloads.WorkloadSpec {
 func (srv *server) create(t *testing.T) *workloads.Workload {
 	t.Helper()
 
-	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), spec())
+	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), nil, spec())
 	if err != nil {
 		panic(err)
 	}
@@ -296,6 +296,7 @@ func (srv *server) viewStart(t *testing.T, workload *workloads.Workload) workloa
 		t.Context(),
 		workload.Id,
 		workload.FirstStartID,
+		nil,
 	)
 	if err != nil {
 		panic(err)

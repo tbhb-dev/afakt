@@ -48,7 +48,7 @@ func TestReport(t *testing.T) {
 				t,
 				writer,
 				`{"reservations":[{"start":"two","reservation":8}],"stops":[{"start":"three",
-			"reservation":3,"reason":"UserRequest","terminationGrace":"12s","unknown":true}],"control":11}`,
+			"reservation":3,"reason":"UserRequest","signal":"INT","terminationGrace":"12s","unknown":true}],"control":11}`,
 			)
 		}),
 	)
@@ -71,6 +71,7 @@ func TestReport(t *testing.T) {
 				Reservation: 3,
 				Number:      0,
 				Reason:      "UserRequest",
+				Signal:      workloads.Interrupt,
 				Grace:       12 * time.Second,
 				Unknown:     true,
 			},

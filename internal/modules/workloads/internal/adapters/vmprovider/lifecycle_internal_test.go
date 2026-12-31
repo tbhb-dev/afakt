@@ -114,7 +114,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, start.Dir, processRecord)
 
-	err = provider.Stop(ctx, start, time.Second)
+	err = provider.Stop(ctx, start, workloads.Terminate, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -582,7 +582,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	cmd, stdin, out := spawnCat(t)
 	write(t, start.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
 
-	err = provider.Stop(t.Context(), start, time.Second)
+	err = provider.Stop(t.Context(), start, workloads.Terminate, time.Second)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -732,7 +732,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 
 	provider, start := claimedStart(t, time.Time{})
 
-	err := provider.Stop(t.Context(), start, 0)
+	err := provider.Stop(t.Context(), start, workloads.Terminate, 0)
 	if err != nil {
 		t.Fatalf("Stop without held lock = %v", err)
 	}
@@ -740,7 +740,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 	hold(t, start.Dir)
 	remove(t, start.Dir, "spec")
 
-	err = provider.Stop(t.Context(), start, 0)
+	err = provider.Stop(t.Context(), start, workloads.Terminate, 0)
 	if err != nil {
 		t.Fatalf("Stop without boot record = %v", err)
 	}

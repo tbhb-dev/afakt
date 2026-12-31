@@ -8,6 +8,8 @@ import (
 	"os"
 )
 
+const terminateMeansGone = true
+
 func hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	ctx, cancel := context.WithCancel(ctx)
 

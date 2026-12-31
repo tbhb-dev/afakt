@@ -6,8 +6,15 @@ description: How a start stops.
 type: object
 additionalProperties: false
 properties:
+  signal:
+    description: The signal that the stop begins with. Without it, TERM. A later stop keeps the first one's.
+    type: string
+    enum: [INT, TERM, HUP]
+    maxLength: 4
   terminationGrace:
-    description: The time between TERM and KILL, in whole seconds from 0s to 60s. Without it, 10s.
+    description: >-
+      The time between the signal and KILL, in whole seconds from 0s to 60s. Without it, 10s. A later stop with a
+      shorter time shortens the first one's.
     type: string
     maxLength: 3
     pattern: ^([0-9]|[1-5][0-9]|60)s$

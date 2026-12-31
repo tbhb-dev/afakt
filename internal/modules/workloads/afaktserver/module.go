@@ -124,11 +124,15 @@ func (m *Module) Claims() app.Claims { return m.claims }
 // they run.
 func (m *Module) Reports() *app.ReportService { return m.reports }
 
-// Run takes back reservations of silent workers until ctx ends. It then ends the
-// wait of every open report.
+// Run takes back reservations of silent workers, and stops the instances whose
+// attending client is gone, until ctx ends. It then ends the wait of every open
+// report.
 func (m *Module) Run(ctx context.Context) error {
 	watched := app.Watch(ctx, m.log, m.deps)
 	defer watched()
+
+	attended := m.reports.WatchClients(ctx, m.log)
+	defer attended()
 
 	<-ctx.Done()
 	m.stop()

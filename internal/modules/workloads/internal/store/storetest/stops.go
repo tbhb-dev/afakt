@@ -35,6 +35,8 @@ func checkStops(t *testing.T, fixture *lifecycle) {
 	checkClaimedStops(t, fixture)
 	checkStopBesideEnd(t, fixture)
 	checkStopBesideStop(t, fixture)
+	checkStopSignal(t, fixture)
+	checkAttended(t, fixture)
 }
 
 func checkUnclaimedStops(t *testing.T, fixture *lifecycle) {
@@ -103,7 +105,8 @@ func (l *lifecycle) move(ctx context.Context, t *testing.T, start string,
 }
 
 // A claimed start keeps its room, and each stop gets the next number of its
-// worker. A second stop changes nothing, and neither does a stop of an ended one.
+// worker. A second stop only shortens the grace, and a stop of an ended start
+// changes nothing.
 func checkClaimedStops(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
@@ -134,20 +137,29 @@ func checkClaimedStops(t *testing.T, fixture *lifecycle) {
 	checkSecondStop(t, fixture, mine, first)
 }
 
-// A second stop, also one with a shorter grace, changes nothing, and neither does
-// a stop of an ended start.
+// A second stop with the same or a longer grace changes nothing. A shorter one
+// shortens the first and tells the worker again, and a stop of an ended start
+// changes nothing.
 func checkSecondStop(t *testing.T, fixture *lifecycle, mine *testWorker, start string) {
 	t.Helper()
 
 	ctx := t.Context()
 	got := fixture.read(ctx, t, start)
 
-	again, err := fixture.stop(ctx, start, 0)
+	again, err := fixture.stop(ctx, start, time.Minute)
 	must(t, err)
 
 	if tells(again) || !reflect.DeepEqual(fixture.read(ctx, t, start), got) ||
 		fixture.grace(ctx, t, start) != time.Minute {
 		t.Errorf("a second stop: %+v, grace %s", again, fixture.grace(ctx, t, start))
+	}
+
+	shorter, err := fixture.stop(ctx, start, 0)
+	must(t, err)
+
+	if after := fixture.read(ctx, t, start); !tells(shorter) || fixture.grace(ctx, t, start) != 0 ||
+		!after.StopRequestedAt.Equal(got.StopRequestedAt) {
+		t.Errorf("a shorter stop: %+v, grace %s", shorter, fixture.grace(ctx, t, start))
 	}
 
 	const both = 2

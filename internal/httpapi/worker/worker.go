@@ -360,6 +360,7 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 			stops = append(stops, api.WorkerStop{
 				Start: stop.StartID, Reservation: int(stop.Reservation),
 				Reason:           apiwire.Code(stop.Reason),
+				Signal:           api.WorkerStopSignal(stop.Signal),
 				TerminationGrace: strconv.Itoa(int(stop.Grace/time.Second)) + "s",
 				Unknown:          stop.Unknown,
 			})

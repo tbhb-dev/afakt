@@ -141,9 +141,17 @@ func (s *Server) StopStart(
 
 	records.Store = s.Store
 	service := app.NewReportService(depending(&records), "test")
-	err := service.StopStart(ctx, projectID, workloadID, startID, grace)
+	err := service.StopStart(ctx, projectID, workloadID, startID, workloads.Terminate, grace)
 
 	return records.notice, errors.Join(err)
+}
+
+// Signal stops a start with signal.
+func (s *Server) Signal(
+	ctx context.Context, projectID, workloadID, startID string, signal workloads.Signal,
+	grace time.Duration,
+) error {
+	return errors.Join(s.reports.StopStart(ctx, projectID, workloadID, startID, signal, grace))
 }
 
 // RemoveWorker removes a worker by its ID.

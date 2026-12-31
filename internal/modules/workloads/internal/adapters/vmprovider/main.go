@@ -89,44 +89,68 @@ func take(conn net.Conn, opcode byte, room *reception, attached attachment, stop
 	}
 }
 
-// takeGraceful reads the grace period of a stop on conn, acknowledges the stop,
-// and then ends the main process and the machine.
+// takeGraceful reads the grace period and the signal of a stop on conn,
+// acknowledges the stop, and then ends the main process and the machine.
 func takeGraceful(conn net.Conn, attached attachment, stopping *halt) {
-	var grace [1]byte
+	var request [2]byte
 
 	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
 
-	_, err := io.ReadFull(conn, grace[:])
+	_, err := io.ReadFull(conn, request[:])
 	if err != nil {
 		return
 	}
 
 	_, _ = conn.Write([]byte{graceOp})
 
-	go attached.endMain(stopping, time.Duration(grace[0])*time.Second)
+	grace := time.Duration(request[0]) * time.Second
+
+	go attached.endMain(stopping, byteSignal(request[1]), grace)
 }
 
-// endMain ends a main process that has started within grace, and then stops the
-// machine. One that hasn't started never does.
-func (a attachment) endMain(stopping *halt, grace time.Duration) {
+// endMain sends signal to a main process that has started, and KILL once grace
+// is over, and then stops the machine. One that hasn't started never does. A
+// later stop sends nothing, and only brings the KILL nearer.
+func (a attachment) endMain(stopping *halt, signal string, grace time.Duration) {
+	if grace <= 0 {
+		stopping.endGrace()
+	} else {
+		time.AfterFunc(grace, stopping.endGrace)
+	}
+
+	if stopping.asked.Swap(true) {
+		return
+	}
+
 	if a.claimed == nil || !a.claimed.CompareAndSwap(false, true) {
+		// A process with leave to start gets its signal once it can take one.
+		if a.claimed != nil {
+			select {
+			case <-stopping.mainSet:
+			case <-stopping.stopped.Done():
+			case <-stopping.graceOver.Done():
+			}
+		}
+
 		end := stopping.main.Load()
 		if end != nil {
-			(*end)(grace)
+			(*end)(signal)
 		}
 	}
 
 	stopping.stop()
 }
 
-// endProcess sends TERM, and KILL once grace is over. It returns when the process
-// has ended, or a moment after the KILL.
-func endProcess(send sendFunc, ended <-chan struct{}, grace time.Duration) {
-	if grace > 0 && insist(send, ended, signalTerminate, grace) {
+// endProcess sends signal, and KILL once graceOver ends. It returns when the
+// process has ended, or a moment after the KILL.
+func endProcess(
+	send sendFunc, ended <-chan struct{}, signal string, graceOver context.Context,
+) {
+	if graceOver.Err() == nil && insist(graceOver, send, ended, signal) {
 		return
 	}
 
-	insist(send, ended, signalKill, killWait)
+	insistFor(send, ended, signalKill, killWait)
 }
 
 // attachClient watches life for the worker that waits for the main process.
@@ -145,29 +169,37 @@ func (a attachment) start() bool {
 	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
 }
 
-type sendFunc func(signal string, deadline time.Time) bool
+type sendFunc func(ctx context.Context, signal string) bool
 
 // abandon stops the main process once the worker that waits for it is gone, and
 // then stops the VM. It returns at once if the worker never closes its end.
 func (a attachment) abandon(first string, send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
-	if !insist(send, ended, first, disconnectGrace) {
-		insist(send, ended, signalKill, killLimit)
+	if !insistFor(send, ended, first, disconnectGrace) {
+		insistFor(send, ended, signalKill, killLimit)
 	}
 
 	a.turnOff()
 }
 
-// insist sends signal until ended closes or limit is over, and reports whether
-// ended closed.
-func insist(send sendFunc, ended <-chan struct{}, signal string, limit time.Duration) bool {
-	deadline := time.Now().Add(limit)
+// insistFor is [insist] for at most limit.
+func insistFor(send sendFunc, ended <-chan struct{}, signal string, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
 
+	return insist(ctx, send, ended, signal)
+}
+
+// insist sends signal until ended closes or limit ends, and reports whether
+// ended closed.
+func insist(limit context.Context, send sendFunc, ended <-chan struct{}, signal string) bool {
 	go func() {
-		for time.Now().Before(deadline) && !send(signal, deadline) {
+		for limit.Err() == nil && !send(limit, signal) {
 			select {
 			case <-ended:
+				return
+			case <-limit.Done():
 				return
 			case <-time.After(followDelay):
 			}
@@ -177,7 +209,7 @@ func insist(send sendFunc, ended <-chan struct{}, signal string, limit time.Dura
 	select {
 	case <-ended:
 		return true
-	case <-time.After(limit):
+	case <-limit.Done():
 		return false
 	}
 }
@@ -185,10 +217,7 @@ func insist(send sendFunc, ended <-chan struct{}, signal string, limit time.Dura
 // sender sends signals to the main process in guest. One that still starts gets
 // its signal after that.
 func sender(guest Session) sendFunc {
-	return func(signal string, deadline time.Time) bool {
-		ctx, cancel := context.WithDeadline(context.Background(), deadline)
-		defer cancel()
-
+	return func(ctx context.Context, signal string) bool {
 		var params guestv1.SignalParams
 
 		params.Container, params.Signal = new(mainName), guestv1.SignalName(signal)
@@ -220,8 +249,11 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 		}
 
 		if plan.Managed {
-			end := func(grace time.Duration) { endProcess(sender(guest), exit.ended, grace) }
+			end := func(signal string) {
+				endProcess(sender(guest), exit.ended, signal, stopping.graceOver)
+			}
 			stopping.main.Store(&end)
+			close(stopping.mainSet)
 		}
 
 		router, err := control.NewRouter(guest, slog.Default())

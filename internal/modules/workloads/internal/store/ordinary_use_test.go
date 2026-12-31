@@ -151,7 +151,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	size := writeAndRead(t, server, created)
 
-	noError(t, reports.StopStart(ctx, useProject, created.WorkloadID, created.StartID, time.Second))
+	noError(t, reports.StopStart(ctx, useProject, created.WorkloadID, created.StartID, workloads.Terminate, time.Second))
 
 	answer, err := reports.Answer(ctx, report)
 	noError(t, err)

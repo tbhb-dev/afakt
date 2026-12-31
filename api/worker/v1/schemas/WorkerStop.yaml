@@ -5,7 +5,7 @@
 description: A start that the worker has to stop.
 type: object
 additionalProperties: false
-required: [start, reservation, reason, terminationGrace, unknown]
+required: [start, reservation, reason, signal, terminationGrace, unknown]
 properties:
   start:
     description: The start's ID.
@@ -22,8 +22,13 @@ properties:
     type: string
     maxLength: 63
     pattern: '^[A-Z][A-Za-z]*$'
+  signal:
+    description: The signal that the main process gets first.
+    type: string
+    enum: [INT, TERM, HUP]
+    maxLength: 4
   terminationGrace:
-    description: The time between TERM and KILL, in whole seconds.
+    description: The time between the signal and KILL, in whole seconds.
     type: string
     maxLength: 3
     pattern: '^([0-9]|[1-5][0-9]|60)s$'

@@ -33,7 +33,10 @@ type Workloads interface {
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
 	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
-	StopStart(ctx context.Context, workloadID, startID string, grace time.Duration) error
+	StopStart(ctx context.Context, workloadID, startID string, signal workloads.Signal,
+		grace time.Duration) error
+	// Attend says that the attending client of an instance is still there.
+	Attend(instanceID string)
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
 }
 

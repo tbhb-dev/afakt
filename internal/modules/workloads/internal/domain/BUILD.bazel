@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "domain",
     srcs = [
+        "attendance.go",
         "claim.go",
         "content.go",
         "disk.go",
@@ -49,6 +50,7 @@ go_library(
 go_test(
     name = "domain_test",
     srcs = [
+        "attendance_test.go",
         "content_test.go",
         "disk_test.go",
         "image_private_test.go",

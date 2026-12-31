@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,7 +26,8 @@ import (
 // stop may still save the exit, before the worker destroys its machine.
 const stopSlack = 5 * time.Second
 
-// Cause stores why the host ends the start, unless a reason is there already.
+// Cause stores why the host ends the start, unless a reason is there already. A
+// later stop with a shorter grace shortens a stop's, and changes nothing else.
 func (p Provider) Cause(start workloads.Folder, cause workloads.Cause) error {
 	identity, err := startOf(start)
 	if err != nil {
@@ -34,10 +36,30 @@ func (p Provider) Cause(start workloads.Folder, cause workloads.Cause) error {
 
 	record := caused{
 		ManagedStart: identity, Reason: cause.Reason, At: cause.At.UTC().Round(0),
-		Grace: cause.Grace,
+		Signal: cause.Signal, Grace: cause.Grace,
 	}
 
+	stored, err := readCause(start.Dir, identity)
+	if err == nil && stored != nil && cause.Reason == workloads.StoppedReason &&
+		stored.ShortenedBy(cause.Grace) {
+		record.At, record.Signal = stored.At, stored.Signal
+
+		return replaceRecord(p.records, start.Dir, causeRecord, record)
+	}
+
+	// A record that can't be read stays too.
 	return writeFirst(p.records, start.Dir, causeRecord, record)
+}
+
+// replaceRecord writes the record name in place of the one that's there. Unlike
+// [writeRecord], it never leaves the folder without one.
+func replaceRecord(writer atomicfile.Writer, dir, name string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(writer.Replace(filepath.Join(dir, name), data))
 }
 
 // writeFirst makes the record name, unless one is there: of two writers at once,
@@ -75,15 +97,20 @@ func readCause(dir string, start ManagedStart) (*workloads.Cause, error) {
 		return nil, fmt.Errorf("record %s of %s: %w", causeRecord, dir, errContradiction)
 	}
 
-	return &workloads.Cause{Reason: record.Reason, At: record.At, Grace: record.Grace}, nil
+	return &workloads.Cause{
+		Reason: record.Reason, At: record.At, Signal: record.Signal, Grace: record.Grace,
+	}, nil
 }
 
-// Stop ends the virtual machine of the start, with grace between TERM and KILL
-// for its main process. A supervisor that doesn't acknowledge the stop within a
+// Stop ends the virtual machine of the start. Its main process gets signal first,
+// TERM without one, and KILL once grace is over. A later call with a shorter
+// grace shortens that. A supervisor that doesn't acknowledge the stop within a
 // second, or isn't done a moment after the grace period, is ended with its
 // machine. Without a supervisor, there's nothing to do: a launch looks for the
 // stored reason before it starts one.
-func (p Provider) Stop(ctx context.Context, start workloads.Folder, grace time.Duration) error {
+func (p Provider) Stop(
+	ctx context.Context, start workloads.Folder, signal workloads.Signal, grace time.Duration,
+) error {
 	_, err := startOf(start)
 	if err != nil {
 		return err
@@ -115,7 +142,7 @@ func (p Provider) Stop(ctx context.Context, start workloads.Folder, grace time.D
 
 	go watchRelease(watching, start.Dir, handle.done)
 
-	if handle.askGraceful(ctx, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
+	if handle.askGraceful(ctx, signal, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
 		return nil
 	}
 
@@ -132,9 +159,11 @@ func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
 	}
 }
 
-// askGraceful asks the supervisor for a stop with grace, and reports whether it
-// acknowledged that within a second.
-func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
+// askGraceful asks the supervisor for a stop with signal and grace, and reports
+// whether it acknowledged that within a second.
+func (g *guest) askGraceful(
+	ctx context.Context, signal workloads.Signal, grace time.Duration,
+) bool {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
@@ -152,7 +181,7 @@ func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
 	_ = conn.SetDeadline(time.Now().Add(answerLimit))
 
 	seconds := min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second
-	_, err = conn.Write([]byte{byte(seconds)})
+	_, err = conn.Write([]byte{byte(seconds), signalByte(signal)})
 
 	var ack [1]byte
 

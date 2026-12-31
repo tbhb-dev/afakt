@@ -188,19 +188,19 @@ func TestStopStart(t *testing.T) {
 	store := oneStart()
 	service := reportService(store)
 
-	err := service.StopStart(t.Context(), projectID, "a", "s", time.Second)
+	err := service.StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 	got := store.start("s")
 
 	if err != nil || got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeStopped {
 		t.Fatalf("%v, %+v", err, got.Start)
 	}
 
-	err = service.StopStart(t.Context(), projectID, "a", "s", time.Second)
+	err = service.StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 	if err != nil || store.start("s").Revision != got.Revision {
 		t.Errorf("repeated: %v", err)
 	}
 
-	err = service.StopStart(t.Context(), otherName, "a", "s", time.Second)
+	err = service.StopStart(t.Context(), otherName, "a", "s", workloads.Terminate, time.Second)
 	if !errors.Is(err, workloads.ErrWorkloadNotFound) {
 		t.Errorf("another project: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestStopStart(t *testing.T) {
 		store := oneStart()
 		store.fail = fails
 
-		err = reportService(store).StopStart(t.Context(), projectID, "a", "s", time.Second)
+		err = reportService(store).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 		if !errors.Is(err, errDown) || store.start("s").State != workloads.StartReserved {
 			t.Errorf("failing %s: %v", fails, err)
 		}
@@ -241,7 +241,7 @@ func TestStopStartMoved(t *testing.T) {
 
 	store := &moved{oneStart(), 2}
 
-	err := reportService(store).StopStart(t.Context(), projectID, "a", "s", time.Second)
+	err := reportService(store).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 	if err != nil || store.times != 0 || store.start("s").State != workloads.StartEnded {
 		t.Errorf("%v after %d more reads", err, store.times)
 	}

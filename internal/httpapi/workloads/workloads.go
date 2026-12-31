@@ -38,6 +38,7 @@ func (h *Handler) CreateWorkload(
 ) (CreateWorkloadResponseObject, error) {
 	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
+		Attended: asked(request.Params.Attend),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
 	})
@@ -139,6 +140,9 @@ func (h *Handler) GetWorkloadStart(
 	}
 
 	view, err := h.view(ctx, workloadID, startID)
+	if err == nil && asked(request.Params.Attend) {
+		h.workloads.Attend(startID)
+	}
 
 	return GetWorkloadStart200JSONResponse(view), err
 }
@@ -152,15 +156,12 @@ func (h *Handler) StopWorkloadStart(
 		return nil, err
 	}
 
-	grace := workloads.DefaultTerminationGrace
-	if request.Body != nil && request.Body.TerminationGrace != nil {
-		grace, err = time.ParseDuration(*request.Body.TerminationGrace)
-		if err != nil {
-			return nil, invalid()
-		}
+	signal, grace, err := stopOf(request.Body)
+	if err != nil {
+		return nil, err
 	}
 
-	err = h.workloads.StopStart(ctx, workloadID, startID, grace)
+	err = h.workloads.StopStart(ctx, workloadID, startID, signal, grace)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -169,6 +170,34 @@ func (h *Handler) StopWorkloadStart(
 
 	return StopWorkloadStart200JSONResponse(view), err
 }
+
+// stopOf reads how a stop goes: TERM and then KILL after the default time,
+// unless the body says otherwise.
+func stopOf(body *api.WorkloadStopRequest) (workloads.Signal, time.Duration, error) {
+	signal, grace := workloads.Terminate, workloads.DefaultTerminationGrace
+
+	if body != nil && body.Signal != nil {
+		if !body.Signal.Valid() {
+			return "", 0, invalid()
+		}
+
+		signal = workloads.Signal(*body.Signal)
+	}
+
+	if body != nil && body.TerminationGrace != nil {
+		parsed, err := time.ParseDuration(*body.TerminationGrace)
+		if err != nil {
+			return "", 0, invalid()
+		}
+
+		grace = parsed
+	}
+
+	return signal, grace, nil
+}
+
+// asked says whether an optional flag of a request is set.
+func asked(flag *bool) bool { return flag != nil && *flag }
 
 // ReadWorkloadOutput returns stored bytes of one output stream.
 func (h *Handler) ReadWorkloadOutput(

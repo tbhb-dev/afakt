@@ -65,12 +65,15 @@ func (m *Module) GetStart(
 	return m.records.GetStart(ctx, m.project, workloadID, startID)
 }
 
-// StopStart asks a start to stop, with grace between TERM and KILL.
+// StopStart asks a start to stop, with signal and then KILL after grace.
 func (m *Module) StopStart(
-	ctx context.Context, workloadID, startID string, grace time.Duration,
+	ctx context.Context, workloadID, startID string, signal workloads.Signal, grace time.Duration,
 ) error {
-	return m.reports.StopStart(ctx, m.project, workloadID, startID, grace)
+	return m.reports.StopStart(ctx, m.project, workloadID, startID, signal, grace)
 }
+
+// Attend says that the attending client of an instance is still there.
+func (m *Module) Attend(instanceID string) { m.reports.Attend(instanceID) }
 
 // ReadOutput returns the stored bytes of one output stream of a start.
 func (m *Module) ReadOutput(

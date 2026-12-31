@@ -105,7 +105,8 @@ func (f *fakeServer) GetWorkloadWithResponse(
 }
 
 func (f *fakeServer) GetWorkloadStartWithResponse(
-	context.Context, workloads.WorkloadID, workloads.StartID, ...workloads.RequestEditorFn,
+	context.Context, workloads.WorkloadID, workloads.StartID, *workloads.GetWorkloadStartParams,
+	...workloads.RequestEditorFn,
 ) (*workloads.GetWorkloadStartResponse, error) {
 	resp := new(workloads.GetWorkloadStartResponse)
 	resp.JSON200 = f.start

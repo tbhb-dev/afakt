@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/stop"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/view"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -52,6 +53,7 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 		}, logs.Run),
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output, Ops: runOps(),
+			Subscribe: subscribe,
 		}, run.Run),
 		stop.NewCmdStop(stop.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
@@ -59,6 +61,27 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 	)
 
 	return cmd
+}
+
+// subscribe catches what reaches a run from the system it runs on.
+func subscribe() (run.Signals, func()) {
+	var driver signals.Driver
+
+	interrupts, stop := driver.Interrupts()
+	hangup, stopHangup, hangsUp := driver.Hangup(context.Background())
+
+	caught := run.Signals{
+		Interrupts: interrupts, Gone: nil, TerminateMeansGone: driver.TerminateMeansGone(),
+	}
+	// Without a SIGHUP to catch, as under nohup, nothing says so.
+	if hangsUp {
+		caught.Gone = hangup.Done()
+	}
+
+	return caught, func() {
+		stopHangup()
+		stop()
+	}
 }
 
 func runOps() run.Operations {
@@ -75,6 +98,7 @@ func runOps() run.Operations {
 				LLMProfile:  spec.LLMProfile,
 				GitHubToken: spec.GitHubToken,
 				Command:     spec.Command,
+				Attend:      true,
 				Format:      "",
 				Out:         nil,
 			})
@@ -99,8 +123,11 @@ func runOps() run.Operations {
 		},
 		StopStart: func(
 			ctx context.Context, server run.Server, workloadID, startID string,
-		) (*workloads.WorkloadStart, error) {
-			return stop.Start(ctx, server, workloadID, startID)
+			body workloads.StopWorkloadStartJSONRequestBody,
+		) error {
+			_, err := stop.Start(ctx, server, workloadID, startID, body)
+
+			return err
 		},
 		PollInterval: logs.DefaultPollInterval,
 	}

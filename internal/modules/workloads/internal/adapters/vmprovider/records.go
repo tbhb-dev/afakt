@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
@@ -96,9 +97,10 @@ type exitRecord struct {
 type caused struct {
 	ManagedStart
 
-	Reason string        `json:"reason"`
-	At     time.Time     `json:"at"`
-	Grace  time.Duration `json:"grace"`
+	Reason string           `json:"reason"`
+	At     time.Time        `json:"at"`
+	Signal workloads.Signal `json:"signal"`
+	Grace  time.Duration    `json:"grace"`
 }
 
 // claimed is the server's answer to the claim of a start: the receipt that lets

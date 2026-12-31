@@ -24,14 +24,20 @@ type halt struct {
 	saved           bool
 	replies         sync.WaitGroup
 	joining         sync.Mutex // Orders each new reply before or after settled.
-	// main ends the main process of a workload from the server within a grace
-	// period. It's nil until that process can get a signal.
-	main atomic.Pointer[func(grace time.Duration)]
+	// main ends the main process of a workload from the server, beginning with a
+	// signal. It's nil until that process can get one, and mainSet closes then.
+	main    atomic.Pointer[func(signal string)]
+	mainSet chan struct{}
+	// graceOver ends once the shortest grace of the stops so far is over.
+	graceOver context.Context //nolint:containedctx // Signals one process's stop.
+	endGrace  context.CancelFunc
+	asked     atomic.Bool // A stop from the server has begun.
 }
 
 func newHalt() *halt {
 	h := new(halt)
-	h.settled = make(chan struct{})
+	h.settled, h.mainSet = make(chan struct{}), make(chan struct{})
+	h.graceOver, h.endGrace = context.WithCancel(context.Background())
 	h.stopped, h.stop = context.WithCancel(context.Background())
 	h.forced, h.force = context.WithCancel(context.Background())
 

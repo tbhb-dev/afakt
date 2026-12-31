@@ -8,11 +8,15 @@ repo_files()
 
 go_library(
     name = "run",
-    srcs = ["run.go"],
+    srcs = [
+        "attend.go",
+        "run.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/signals",
         "//sdk/go",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",
@@ -21,11 +25,15 @@ go_library(
 
 go_test(
     name = "run_test",
-    srcs = ["run_test.go"],
+    srcs = [
+        "run_test.go",
+        "signals_test.go",
+    ],
     deps = [
         ":run",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
+        "//internal/platform/osdrivers/signals",
         "//sdk/go",
         "//sdk/go/workloads",
     ],

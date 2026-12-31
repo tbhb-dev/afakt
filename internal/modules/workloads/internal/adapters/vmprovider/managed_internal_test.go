@@ -249,17 +249,51 @@ func TestCause(t *testing.T) {
 	later := workloads.Cause{Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
 
 	if !errors.Is(provider.Cause(old, stopped), errOtherStart) ||
-		!errors.Is(provider.Stop(t.Context(), old, 0), errOtherStart) {
+		!errors.Is(provider.Stop(t.Context(), old, workloads.Terminate, 0), errOtherStart) {
 		t.Error("another reservation got through")
 	}
 
 	start := onlyStart(t, provider)
 	err := errors.Join(provider.Cause(start, stopped), provider.Cause(start, later),
-		provider.Stop(t.Context(), start, 0))
+		provider.Stop(t.Context(), start, workloads.Terminate, 0))
 	got := onlyStart(t, provider).Cause
 
 	if err != nil || got == nil || *got != stopped {
 		t.Errorf("%v: %+v in %s", err, got, dir)
+	}
+}
+
+// Safety: a later stop only shortens the grace of a stop. The time and the signal
+// of the first one stay, and no other reason changes.
+func TestCauseShorterStop(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	managedFolder(t, provider, profileOwner)
+	start := onlyStart(t, provider)
+
+	first := workloads.Cause{
+		Reason: workloads.StoppedReason, At: time.Unix(10, 0).UTC(),
+		Signal: workloads.Interrupt, Grace: 10 * time.Second,
+	}
+	second := workloads.Cause{
+		Reason: workloads.StoppedReason, At: time.Unix(20, 0).UTC(),
+		Signal: workloads.Terminate, Grace: 0,
+	}
+	longer := second
+	longer.Grace = time.Minute
+
+	err := errors.Join(provider.Cause(start, first), provider.Cause(start, longer))
+	if got := onlyStart(t, provider).Cause; err != nil || got == nil || *got != first {
+		t.Fatalf("after a longer stop: %+v, %v", got, err)
+	}
+
+	want := first
+	want.Grace = 0
+
+	err = provider.Cause(start, second)
+	if got := onlyStart(t, provider).Cause; err != nil || got == nil || *got != want {
+		t.Errorf("after a shorter stop: %+v, %v", got, err)
 	}
 }
 

@@ -62,6 +62,10 @@ func name(sig os.Signal) Signal {
 	return Interrupt
 }
 
+// TerminateMeansGone says whether a [Terminate] means that the person's terminal
+// is gone, as on Windows, where it arrives when the console closes.
+func (Driver) TerminateMeansGone() bool { return terminateMeansGone }
+
 // Hangup returns ctx, also canceled by SIGHUP. The last result is false if SIGHUP can't
 // cancel it, because the caller of the program ignores it, as nohup does, or because the
 // system doesn't have it.

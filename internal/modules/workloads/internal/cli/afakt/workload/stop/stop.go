@@ -92,14 +92,12 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Start stops one start of a workload and returns its updated state.
+// Start stops one start of a workload as body says, and returns its updated state.
 func Start(
 	ctx context.Context, server Starter, workloadID, startID string,
+	body workloads.StopWorkloadStartJSONRequestBody,
 ) (*workloads.WorkloadStart, error) {
-	stoppedResp, err := server.StopWorkloadStartWithResponse(
-		ctx, workloadID, startID,
-		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
-	)
+	stoppedResp, err := server.StopWorkloadStartWithResponse(ctx, workloadID, startID, body)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}
@@ -124,7 +122,8 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	stopped, err := Start(ctx, server, found.Id, found.FirstStartID)
+	stopped, err := Start(ctx, server, found.Id, found.FirstStartID,
+		workloads.StopWorkloadStartJSONRequestBody{Signal: nil, TerminationGrace: nil})
 	if err != nil {
 		return err
 	}

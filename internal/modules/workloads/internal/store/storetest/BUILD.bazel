@@ -30,6 +30,7 @@ go_library(
         "removal.go",
         "scheduling.go",
         "server.go",
+        "signals.go",
         "stale.go",
         "startstatus.go",
         "states.go",

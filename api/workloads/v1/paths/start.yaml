@@ -8,6 +8,12 @@ get:
   parameters:
     - {$ref: ../parameters/WorkloadID.yaml}
     - {$ref: ../parameters/StartID.yaml}
+    - name: attend
+      in: query
+      description: >-
+        This read is from the caller that attends the instance, as it said at create. The server then knows that
+        the caller is still there.
+      schema: {type: boolean, default: false}
   responses:
     '200':
       description: The start.

@@ -33,6 +33,7 @@ type Store interface {
 	WorkerStore
 	ContentRecords
 	RecordStore
+	AttendanceStore
 }
 
 // StartRows are the rows that a change of a start locks. Each Lock call is made

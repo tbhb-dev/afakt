@@ -70,7 +70,10 @@ type Start struct {
 	ActiveDeadline            time.Duration
 	Exclusive                 bool
 	ExclusiveText             *string
-	State                     StartState
+	// Attended says that a client waits for this instance, as in [CreateWorkloadRequest].
+	//exhaustruct:optional
+	Attended bool
+	State    StartState
 	// The reservation stays on a start that has ended, if it had one.
 	WorkerID                       string
 	Reservation                    int64

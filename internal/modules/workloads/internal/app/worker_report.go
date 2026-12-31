@@ -18,6 +18,7 @@ type reportStore interface {
 	ReportStore
 	SchedulingStore
 	StopStore
+	AttendanceStore
 }
 
 // ReportService registers workers, refreshes their reports, and tells them which
@@ -32,6 +33,8 @@ type ReportService struct {
 	controls map[string]int64
 	// told has the newest number in an answer to a report without one.
 	told map[string]int64
+	// attendance counts how long each attending client has been silent.
+	attendance domain.Attendance
 }
 
 type saved struct {
@@ -52,15 +55,17 @@ func NewReportService(d Deps, version string) *ReportService {
 		latest:   make(map[string]saved),
 		controls: make(map[string]int64),
 		told:     make(map[string]int64),
+		attendance: domain.Attendance{},
 	}
 }
 
-// StopStart asks a start of a workload to stop, with grace between TERM and
-// KILL, and wakes the open report of its worker. It's safe to repeat.
+// StopStart asks a start of a workload to stop, with signal and then KILL after
+// grace, and wakes the open report of its worker. It's safe to repeat.
 func (s *ReportService) StopStart(
-	ctx context.Context, projectID, workloadID, startID string, grace time.Duration,
+	ctx context.Context, projectID, workloadID, startID string, signal workloads.Signal,
+	grace time.Duration,
 ) error {
-	notice, err := stopStart(ctx, s.store, stopKeys{projectID, workloadID, startID}, grace)
+	notice, err := stopStart(ctx, s.store, stopKeys{projectID, workloadID, startID}, signal, grace)
 	if err != nil {
 		return err
 	}

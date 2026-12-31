@@ -25,6 +25,9 @@ type StartRecord struct {
 	// the time between TERM and KILL. Grace is nil without one.
 	StopControl int64
 	Grace       *time.Duration
+	// StopSignal is what the main process gets first at that stop.
+	//exhaustruct:optional
+	StopSignal workloads.Signal
 	// CreationMarker says whether there was a marker for the creation of the
 	// virtual machine. It's nil while nobody knows.
 	CreationMarker *bool

@@ -8,6 +8,13 @@ post:
   description: >-
     The server picks the worker that will run the start. When a workload fits a registered worker that is
     off, busy, or closed to new workloads, the server accepts it and the workload waits.
+  parameters:
+    - name: attend
+      in: query
+      description: >-
+        The caller waits for the instance. It then has to read the instance with attend=true again and again,
+        and the server stops the instance with TERM after 30 seconds without such a read.
+      schema: {type: boolean, default: false}
   requestBody:
     required: true
     description: What the workload runs and which named credentials it needs.

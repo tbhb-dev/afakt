@@ -43,11 +43,12 @@ func (s *Store) CreateWorkload(
 
 		return s.writeOne(ctx, workloads.ErrWorkloadRequestConflict, `INSERT INTO workload_starts
 			(id, workload_id, project_id, request_namespace, request_key, request_digest,
-			 created_at, queued_at, command, image_digest, is_exclusive, state, revision)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'waiting',1)
+			 created_at, queued_at, command, image_digest, is_attended, is_exclusive, state, revision)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'waiting',1)
 			ON CONFLICT (project_id,request_namespace,request_key) DO NOTHING RETURNING id`,
 			key, parent, project, start.RequestNamespace, start.RequestKey, start.RequestDigest,
-			s.db.TimeValue(start.CreatedAt), s.db.TimeValue(start.Age), start.Command, imageDigest)
+			s.db.TimeValue(start.CreatedAt), s.db.TimeValue(start.Age), start.Command, imageDigest,
+			start.Attended)
 	})
 
 	switch {
