@@ -4,8 +4,8 @@
 // Package proxyproc starts the workload proxy, with its private connections and its process limits.
 //
 // The supervisor makes [Links], starts the proxy with [Start], and puts what [Links.Describe] returns into the
-// handover. It then passes each connection of the guest to the proxy: [Export] takes it unread, and [Guests.Pass] sends it.
-// The proxy gets its side of both from package proxyinherit.
+// handover. It then passes each connection of the guest to the proxy: [Export] takes it unread, and [Guests.Pass]
+// sends it. The proxy gets its side of both from package proxyinherit.
 package proxyproc
 
 import (
