@@ -14,7 +14,6 @@ go_library(
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
         "//internal/modules/identity",
-        "//internal/platform/spiffe",
         "//internal/platform/typeid",
     ],
 )

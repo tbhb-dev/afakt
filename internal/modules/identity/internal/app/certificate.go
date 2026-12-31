@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
@@ -52,12 +52,8 @@ func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}
 
-	named, err := domain.ServerID(authority.trustDomain)
-	if err != nil {
-		return nil, fmt.Errorf("make the server's certificate: %w", err)
-	}
-
-	certificate, err := i.leaf(ctx, authority, named, signer.Public(), now)
+	certificate, err := i.leaf(ctx, authority, spiffe.ServerID(authority.trustDomain).URL(),
+		signer.Public(), now)
 	if err != nil {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}
@@ -75,7 +71,7 @@ func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error
 func (i *Issuer) WorkerCertificate(
 	ctx context.Context, workerID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	certificate, now, err := i.fromRequest(ctx, domain.WorkerID, workerID, request)
+	certificate, now, err := i.fromRequest(ctx, spiffe.WorkerID, workerID, request)
 	if err != nil {
 		return nil, fmt.Errorf("issue a worker's certificate: %w", err)
 	}
@@ -98,7 +94,7 @@ func (i *Issuer) WorkerCertificate(
 func (i *Issuer) WorkloadCertificate(
 	ctx context.Context, workloadID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	certificate, _, err := i.fromRequest(ctx, domain.WorkloadID, workloadID, request)
+	certificate, _, err := i.fromRequest(ctx, spiffe.WorkloadID, workloadID, request)
 	if err != nil {
 		return nil, fmt.Errorf("issue a workload's certificate: %w", err)
 	}
@@ -146,7 +142,9 @@ func (i *Issuer) ForgetWorkerCertificates(ctx context.Context, workerID string) 
 // key comes from the request.
 func (i *Issuer) fromRequest(
 	ctx context.Context,
-	name func(trustDomain, id string) (*url.URL, error), partyID string, request secrets.Bytes,
+	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
+	partyID string,
+	request secrets.Bytes,
 ) (*x509.Certificate, time.Time, error) {
 	var none time.Time
 
@@ -158,7 +156,7 @@ func (i *Issuer) fromRequest(
 		return nil, none, err
 	}
 
-	named, err := name(authority.trustDomain, partyID)
+	named, err := partyName(build, authority.trustDomain, partyID)
 	if err != nil {
 		return nil, none, err
 	}
@@ -170,7 +168,7 @@ func (i *Issuer) fromRequest(
 
 	now := i.deps.Now()
 
-	certificate, err := i.leaf(ctx, authority, named, public, now)
+	certificate, err := i.leaf(ctx, authority, named.URL(), public, now)
 
 	return certificate, now, err
 }

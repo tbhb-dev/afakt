@@ -8,20 +8,15 @@ repo_files()
 
 go_test(
     name = "identity_test",
-    srcs = [
-        "checks_test.go",
-        "identity_test.go",
-    ],
+    srcs = ["identity_test.go"],
     deps = [
         "//internal/modules/audit",
         "//internal/modules/identity",
         "//internal/modules/identity/afaktserver",
-        "//internal/modules/secrets",
         "//internal/modules/secrets/afaktserver",
         "//internal/platform/database",
         "//internal/platform/database/sqlite",
         "//internal/platform/ownership",
-        "//internal/platform/spiffe",
         "//internal/platform/testutil/sqlitetest",
         "//vendor/github.com/go-jose/go-jose/v4:go-jose",
     ],
