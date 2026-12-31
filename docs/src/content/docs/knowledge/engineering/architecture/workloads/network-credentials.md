@@ -71,7 +71,7 @@ Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each
 
 A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. afakt uses those settings so it doesn't have to change the harness.
 
-![First, afakt-workload gives afakt-workload-proxy the certificate authority of the boot and a token for the models. With a placeholder in it, the harness in the guest sends its request to the proxy. That sends the same request, with the token, over its own connection to the gateway in the server. The gateway finds the instance, its launch, and the LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The provider's answer goes back through the gateway and the proxy to the harness unchanged.](./network-credentials.d2)
+![First, afakt-workload gives afakt-workload-proxy the certificate authority of the boot and a token for the models. With a placeholder in it, the harness in the guest sends its request to the proxy. That sends the same request, with the token, over its own connection to the gateway in the server. The gateway finds the instance, its launch if it has an agent, and the LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The provider's answer goes back through the gateway and the proxy to the harness unchanged.](./network-credentials.d2)
 
 | Step | What happens | Who |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
 | 5 | Send one `POST /v1/llm/requests` over the [proxy-server connection](../../../terms/proxy-server-connection.md), with the harness's request as its body | Proxy |
-| 6 | Find the instance that the request comes from, its open launch, and the launch's [LLM profile](#profiles) | Gateway |
+| 6 | Find the instance that the request comes from, and its [LLM profile](#profiles). An agent's workload needs an open launch, whose profile counts. One without an agent has [rights of its own](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent), from its spec | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Check the state of the secret and the spending limit, if the request has the placeholder | Gateway |
 | 9 | Read the whole body, up to 32 MiB | Gateway |
@@ -140,7 +140,7 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 
 **The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
 
-**The proxy handles `agy`'s token requests,** with a local handler that only has the placeholder. It answers `POST /token` on `oauth2.googleapis.com:443` with the placeholder and a 3600-second expiry, and discards the form body without logging its fields. The request ends in the proxy. afakt doesn't alter `agy` itself, and its real sign-in remains in the server. On `main`, the model proxy runs inside `afakt-workload`, and does this there.
+**The proxy handles `agy`'s token requests,** with a local handler that only has the placeholder. It answers `POST /token` on `oauth2.googleapis.com:443` with the placeholder and a 3600-second expiry, and discards the form body without logging its fields. The request ends in the proxy. afakt doesn't alter `agy` itself, and its real sign-in remains in the server. In the released programs on `main`, the model proxy runs inside `afakt-workload`, and does this there.
 
 **The gateway isn't the only connection to a provider.** With open rules, a harness can also connect to the provider's hosts directly. In a test, Codex did so in 2 of 25 launches. It has only a placeholder there, and that doesn't open anything. A [rule](network-policies.md) can forbid such hosts.
 
@@ -207,7 +207,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | --- | --- |
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
-| 403 `launch-not-running` | The workload has no launch that's still open |
+| 403 `launch-not-running` | The workload of an agent has no launch that's still open |
 | 403 `profile-invalid`, `profile-not-found` | The LLM profile's name has a wrong format, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
@@ -266,7 +266,7 @@ For any other secret on the network, a workload has an entry in its [`credential
 - **The proxy never follows a redirect.** It removes `Set-Cookie` from the answer to a matching request, and [redacts the credential](../../../rfcs/0009-credential-brokering/requests.md#answers) in the answer's headers. It doesn't search bodies.
 - **The proxy has limits,** which people can set in [`proxy.limits`](spec/fields.md#fields-of-the-workload).
 
-**Nobody has built the workload proxy yet,** so `main` doesn't add a credential for an entry. In the [first version of RFC-0019](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), RFC-0019 builds only `githubPersonalAccessToken`, for GitHub's API, with a generated placeholder. The [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) bring the placeholder check, the limits that people can set, redaction, the sandbox, renewal, withdrawal, the record of each value, and the other kinds. `gitPush` and `gitSigning` wait for [snapshots](snapshots.md). Until the step for redaction, a site that repeats a token in a header gives it to the guest. Until the one for withdrawal, a running workload keeps a value that somebody takes back.
+**The released programs on `main` don't add a credential for an entry.** `main` also has the new programs of [RFC-0018](../../../rfcs/0018-module-layout/index.md). Their proxy, `afakt-workload-proxy-next`, adds the token for GitHub's API for a workload that a worker claimed. It has no sandbox, and afakt doesn't generate a placeholder there yet. In the [first version of RFC-0019](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), RFC-0019 builds only `githubPersonalAccessToken`, for GitHub's API, with a generated placeholder. The [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) bring the placeholder check, the limits that people can set, redaction, the sandbox, renewal, withdrawal, the record of each value, and the other kinds. `gitPush` and `gitSigning` wait for [snapshots](snapshots.md). Until the step for redaction, a site that repeats a token in a header gives it to the guest. Until the one for withdrawal, a running workload keeps a value that somebody takes back.
 
 ## Git
 
@@ -293,7 +293,7 @@ Some image registries trade a password for a short-lived token at another addres
 To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
 
 1. The supervisor makes a certificate authority for each boot of a workload, and gives its key to the proxy. Both keep it in memory, and it's gone when the virtual machine stops. A [suspension](instances.md#idle-conversations) is the exception. The key then goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, gives it to the new proxy, and the worker deletes the file.
-2. Its certificate goes to the guest in [`container.create`](vm-control-api.md#containers), and not in the boot files. Both ends refuse anything but the one certificate, so the key can't go with it. In the container, it's a file on the scratch disk, which is new for each boot. [Container images](container-images.md#certificates) has the details.
+2. Its certificate goes to the guest in the boot files, without the key. On `main`, the host sends it in [`container.create`](vm-control-api.md#containers) instead. In the container, it's a file in memory, which each boot fills again. [Container images](container-images.md#certificates) has the details.
 3. When the proxy needs a certificate for a name, it signs one for this name and a short time.
 
 - **The authority only works for a list of names.** It has the internal names and the [host names of the entries](../../../rfcs/0009-credential-brokering/requests.md#decrypted-connections), and the proxy signs nothing else. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse other names, and it also permits the subdomains of each name. A thief of the key could only pose as those names and the names below them. The list can't change until the next boot.
@@ -339,8 +339,8 @@ Entries fail in other ways. Somebody who takes a model account away doesn't chan
 | The program didn't send the placeholder that the entry requires | `403` with `PlaceholderMissing`, and the site hears nothing |
 | The site refuses the credential | The `401` goes to the program, and the secret gets the reason [`SecretRefused`](../../../rfcs/0009-credential-brokering/requests.md#answers) |
 | The secret store, the database, or the audit log doesn't answer | The server gives out no value, and the request gets `503` until the proxy has one |
-| The server is away | It goes on for [5 minutes](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) (proposed), and then gets `503`. Requests that match no entry go on |
-| Somebody removes the entry or the right to use the secret, or deletes the secret | Within 1 second, the proxy forgets the value and [ends the requests](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back) that use it. Later ones go on without the credential |
+| The server is away | It goes on for [5 minutes](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) (proposed), and then gets `503`. The time starts when the supervisor-server connection ends or a `PING` on it has no answer. Requests that match no entry go on |
+| Somebody removes the entry or the right to use the secret, or deletes the secret | While the supervisor-server connection is up, the proxy forgets the value within 1 second and [ends the requests](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back) that use it. Without it, the 5 minutes of the row above apply. Later requests go on without the credential |
 
 ## Tests that have to pass
 
@@ -361,11 +361,12 @@ Entries fail in other ways. Somebody who takes a model account away doesn't chan
 
 ## In the first iteration
 
-- **afakt doesn't put a secret into a workload.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid. A workload connects to public addresses, and afakt doesn't add a credential to those connections. Only a model request gets one, on the server.
+- **afakt doesn't put a secret into a workload.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid. A workload connects to public addresses. With the released programs, afakt doesn't add a credential to those connections, and only a model request gets one, on the server.
+- **The new programs are apart.** For a workload that a worker claimed, `afakt-workload-proxy-next` also adds the token for GitHub's API, as [Entries of `credentials`](#entries-of-credentials) says. The rest of this list is about the released programs.
 - **The LLM gateway runs on macOS and Linux.** `afakt server` takes model requests on [`link.sock`](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), the Unix socket that workers also use for repository downloads. It closes each connection from another user. The supervisor's half is `connectModel` in `internal/bootstrap/workload`. `Open` in `internal/adapter/inbound/llmproxy` makes the proxy, and `NewLocal` in `internal/adapter/outbound/llmlink` connects it to the server. `ModelDialer` in `internal/app/supervisor` routes connections, and `AllowModel` in `internal/adapter/supervisor` gives the container its certificate and settings. For `agy` profiles, the dialer directs `oauth2.googleapis.com:443` to the proxy and refuses that name on other ports or with different capitalization or a final dot. Each proxy name has room for 16 connections. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
-An agent in a workload on `main` uses these parts:
+With the released programs, an agent in a workload uses these parts:
 
 - **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
