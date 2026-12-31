@@ -38,6 +38,7 @@ import (
 )
 
 const (
+	testVersion    = "test"
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
 	image          = "example.test/tools@sha256:" +
@@ -106,7 +107,7 @@ func join(t *testing.T, joins *app.AuditedJoins) string {
 	}
 
 	joined, err := joins.Join(t.Context(), workloadsmodule.Join{
-		TokenID: token.ID, LastingKey: key.Public(), Name: "stand-in", Version: "test",
+		TokenID: token.ID, LastingKey: key.Public(), Name: "stand-in", Version: testVersion,
 		OS: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 	}, "127.0.0.1")
 	if err != nil {
@@ -138,17 +139,18 @@ func start(t *testing.T) *server {
 	module, stop := run(t, log)
 
 	workerID := join(t, module.Joins())
+
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{
 		Workloads: module, Log: log,
 		Join: &workerhttp.Join{
 			Records:   records{Records: nil, joins: module.Joins()},
-			Authority: struct{ workerhttp.Authority }{},
-			Proofs:    struct{ workerhttp.Proofs }{},
-			Audit:     struct{ workerhttp.Audit }{},
+			Authority: struct{ workerhttp.Authority }{Authority: nil},
+			Proofs:    struct{ workerhttp.Proofs }{Proofs: nil},
+			Audit:     struct{ workerhttp.Audit }{Audit: nil},
 			Now:       time.Now,
-			Version:   "test",
+			Version:   testVersion,
 			// No test here asks for a token.
-			Instances:         struct{ workerhttp.Instances }{},
+			Instances:         struct{ workerhttp.Instances }{Instances: nil},
 			WorkloadAPIOrigin: "https://workload-api.example.test:8444",
 			VouchClock:        time.Now,
 		},
@@ -243,7 +245,13 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 
 	return &server{
-		people: people, worker: workerClient, id: "", raw: raw, stop: nil, sequence: 0, control: nil,
+		people:   people,
+		worker:   workerClient,
+		id:       "",
+		raw:      raw,
+		stop:     nil,
+		sequence: 0,
+		control:  nil,
 	}
 }
 

@@ -37,7 +37,11 @@ type Worker interface {
 	// [workloads.ErrWorkerWrongServer], [workloads.ErrWorkerTokenEnded],
 	// [workloads.ErrNameInUse], [workloads.ErrWorkerKeychain],
 	// [workloads.ErrWorkerNoKeyStore], or [workloads.ErrWorkerServerAway].
-	Join(ctx context.Context, join workloads.JoinString, name string) (workloads.WorkerServer, error)
+	Join(
+		ctx context.Context,
+		join workloads.JoinString,
+		name string,
+	) (workloads.WorkerServer, error)
 	// Leave forgets the server, and with newKey the lasting key too. Without a server, it
 	// has only the key to forget.
 	Leave(ctx context.Context, newKey bool) error

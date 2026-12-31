@@ -141,12 +141,12 @@ func TestOrdinaryUse(t *testing.T) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	server := storetest.NewServer(opened)
+	noError(t, server.Enroll(ctx, useWorker, "studio"))
 
 	var deps app.Deps
 
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
-	noError(t, server.Enroll(ctx, useWorker, "studio"))
 
 	created, report := createOn(t, reports)
 	claim := workloads.Claim{

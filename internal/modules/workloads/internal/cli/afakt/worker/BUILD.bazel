@@ -47,6 +47,7 @@ go_test(
     deps = [
         "//internal/modules/workloads",
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//sdk/go",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",

@@ -141,28 +141,28 @@ func serve(
 		return err
 	}
 
-	adminSrv, err := startAdminListener(ctx, log, cfg, prog)
-	if err != nil {
-		closeListener(ctx, healthSrv)
-		conn.close()
+	var adminSrv *httpserver.Server // Without a worker, its socket stays closed.
 
-		return err
+	if prog.worker != nil {
+		adminSrv, err = startAdminListener(ctx, log, cfg, prog.worker)
+		if err != nil {
+			closeListener(ctx, healthSrv)
+			conn.close()
+
+			return err
+		}
 	}
 
 	return runAndStop(ctx, log, stopReady, healthSrv, adminSrv, prog, conn, opts.stopLimit)
 }
 
 // startAdminListener opens the socket of the worker's own API in its folder, which
-// only the worker's account can open. Without a worker, it returns nil.
+// only the worker's account can open.
 func startAdminListener(
-	ctx context.Context, log *slog.Logger, cfg workerConfig, prog *program,
+	ctx context.Context, log *slog.Logger, cfg workerConfig, worker adminapi.Worker,
 ) (*httpserver.Server, error) {
-	if prog.worker == nil {
-		return nil, nil
-	}
-
 	handler, err := adminapi.NewHandler(adminapi.Deps{
-		Log: log.With("api", "admin"), Worker: prog.worker,
+		Log: log.With("api", "admin"), Worker: worker,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the worker's own API: %w", err)

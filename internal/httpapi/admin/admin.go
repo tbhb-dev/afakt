@@ -147,6 +147,7 @@ func (h hidden) Unwrap() error { return h.cause }
 // withheld takes each secret out of the text of err, which the log gets.
 func withheld(err error, secrets ...string) error {
 	text := err.Error()
+
 	for _, secret := range secrets {
 		if secret != "" {
 			text = strings.ReplaceAll(text, secret, "[secret]")

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerkey_test
+// Package filestest changes who can use a file, the way of the system that a test
+// runs on.
+package filestest
 
 import (
 	"testing"
@@ -9,20 +11,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// letOthersRead gives every account of the computer the right to read path.
-func letOthersRead(t *testing.T, path string) {
-	t.Helper()
+// LetOthersRead gives every account of the computer the right to read path.
+func LetOthersRead(tb testing.TB, path string) {
+	tb.Helper()
 
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	descriptor, err := windows.SecurityDescriptorFromString(
 		"D:P(A;;FR;;;WD)(A;;FA;;;" + user.User.Sid.String() + ")",
 	)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	list, _, err := descriptor.DACL()
@@ -35,6 +37,6 @@ func letOthersRead(t *testing.T, path string) {
 	}
 
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 }

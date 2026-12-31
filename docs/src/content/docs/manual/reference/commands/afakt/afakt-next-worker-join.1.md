@@ -54,7 +54,7 @@ Whoever runs that server can then start virtual machines on your computer and us
 
 An agent, a CI job, and a script without a terminal can't answer, and neither can a run with JSON or plain output. There, the command does nothing unless `--yes` says to join.
 
-While the worker joins, the command waits. If you press Ctrl+C then, the worker goes on with the join, so run the command again to see whether it has joined.
+While the worker joins, the command waits. Ctrl+C at that point stops the command and not the join. Run the command again to see whether the worker has joined.
 
 A worker has one server. If yours has one already, the command names it, and the worker keeps it. [`afakt-next worker leave`](afakt-next-worker-leave.1.md) makes the worker forget it.
 
@@ -94,14 +94,14 @@ Give the string in one way only: `-`, `--token`, or `--token-file`.
 : The worker has joined, or you asked for help.
 
 `1`
-: The worker didn't join, and the error says why. `no-worker` means that no worker runs with that folder. `worker-has-server` means that it has a server. `worker-token-used` means that another worker used the token first, so check the server's list of tokens. `name-in-use`, `worker-token-ended`, `keychain-unavailable`, `server-unavailable`, and `wrong-server` say what they name. `no-key-store` means that the worker found no store for its lasting key, so start it with `--key-in-file`.
+: The worker didn't join, and the error says why. `no-worker` means that no worker runs with that folder. `worker-has-server` means that it has a server. `worker-token-used` means that another worker used the token first, so check the server's list of tokens. `name-in-use`, `worker-token-ended`, `keychain-unavailable`, `server-unavailable`, and `wrong-server` say what they name. `no-key-store` means that the worker's computer doesn't have a store for the lasting key. Start the worker with `--key-in-file` then.
 
 `2`
 : You interrupted the command.
 
 ## The worker's program
 
-`afakt-worker-next` is the worker of the new programs. It starts without a server: it opens `worker.sock` in its data folder, waits for this command, and says so once in its log. Nothing in its settings names a server. After a join, and after a [leave](afakt-next-worker-leave.1.md) and another join, it goes on without a restart.
+`afakt-worker-next` is the worker of the new programs. It starts without a server. It opens `worker.sock` in its data folder and waits for this command, and its log says so once. You don't set a server's address anywhere. After a join, and after a [leave](afakt-next-worker-leave.1.md) and another join, it goes on without a restart.
 
 ```text
 afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
@@ -111,17 +111,17 @@ afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
 : The absolute data folder of the worker, which the worker makes private.
 
 `--link-socket PATH` or `AFAKT_NEXT_LINK_SOCKET`
-: The server's `link.sock`, which supervisors and proxies use until they have tokens. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready: its reason is `TakesNoLaunchesYet`, so the server gives it no workload.
+: The server's `link.sock`, which supervisors and proxies use until they have tokens. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready, with the reason `TakesNoLaunchesYet`. The server doesn't give it a workload.
 
 `--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true`
-: Keep the lasting key that proves the worker in `lasting.key` in the data folder, on macOS and Windows as on Linux. It's off by default. Without it, a worker on macOS and Windows keeps the key in the keychain, and never looks in another place. A logon over SSH on Windows has no Credential Manager, so start such a worker with it. A join or a start that finds no store for the key names this setting. Keep the setting for as long as the worker lives, because it doesn't move a key from one place to the other.
+: Keep the lasting key that proves the worker in `lasting.key` in the data folder. That's what Linux always does. It's off by default. Without it, a worker on macOS and Windows keeps the key in the keychain, and never looks in another place. A logon over SSH on Windows has no Credential Manager, so start such a worker with it. If the store is missing, the error of a join and of a start mentions this setting. Keep the setting for as long as the worker lives, because it doesn't move a key from one place to the other.
 
 `--vm-image`, `--health-address`, `--log-level`, and `--log-format`
 : As their names say.
 
 `/healthz` answers as long as the program runs. `/readyz` fails until the server has taken a report from this program.
 
-When the server removes the worker, it stops its virtual machines, keeps their disks, forgets its server but keeps its lasting key, and waits for a join with a new token.
+When the server removes the worker, it stops its virtual machines and keeps their disks. It forgets its server but keeps its lasting key, and waits for a join with a new token.
 
 ## See also
 

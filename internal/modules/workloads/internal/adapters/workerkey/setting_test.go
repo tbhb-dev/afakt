@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
 )
 
 // With the setting, a join and a restart use no store: the key is a file.
@@ -65,7 +66,7 @@ func TestSettingRefusesAFileOfOthers(t *testing.T) {
 	key(t, workerkey.New(home, kept).InWorkerFolder())
 
 	path := filepath.Join(home.Path, "lasting.key")
-	letOthersRead(t, path)
+	filestest.LetOthersRead(t, path)
 
 	got, err := workerkey.New(home, kept).InWorkerFolder().Key(t.Context())
 	if got.Reveal() != nil || !errors.Is(err, fs.ErrPermission) ||

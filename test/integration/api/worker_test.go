@@ -108,7 +108,8 @@ func (s *workerServer) reportWorker(
 func (s *workerServer) getPreparation(
 	req workerhttp.GetInstancePreparationRequestObject,
 ) (any, error) {
-	if req.Id != instanceID || req.Params.Run != 3 || req.Params.Reservation != 2 {
+	if req.Id != instanceID || req.Params.Run != 3 ||
+		req.Params.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
@@ -125,7 +126,8 @@ func (s *workerServer) getPreparation(
 }
 
 func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) (any, error) {
-	if req.Id != instanceID || req.Body == nil || req.Body.Run != 3 || req.Body.Reservation != 2 {
+	if req.Id != instanceID || req.Body == nil ||
+		req.Body.Run != 3 || req.Body.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
@@ -473,7 +475,7 @@ func checkWorkerLifecycle(
 		ctx,
 		instanceID,
 		worker.InstanceOutcomeReport{
-				Run:         3,
+			Run:         3,
 			Reservation: 2,
 			Result:      result,
 		},
@@ -526,7 +528,7 @@ func TestWorkerOutputStream(t *testing.T) {
 		ctx,
 		instanceID,
 		&worker.AppendInstanceOutputParams{
-				Run:         3,
+			Run:         3,
 			Reservation: 2,
 			Stream:      worker.AppendInstanceOutputParamsStreamStdout,
 			Offset:      0,

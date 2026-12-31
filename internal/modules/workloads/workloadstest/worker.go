@@ -54,10 +54,13 @@ type vz struct{}
 func (vz) Name() string        { return "vz" }
 func (vz) RunsWorkloads() bool { return true }
 
+// plenty is the memory of the computer that a test's worker says it has.
+const plenty = 64 << 30
+
 // roomy is a computer with room for any test's workload.
 type roomy struct{}
 
-func (roomy) TotalMemory() (uint64, error) { return 64 << 30, nil }
+func (roomy) TotalMemory() (uint64, error) { return plenty, nil }
 
 // Start starts a worker as its program wires it, with a key file in place of the
 // system's store of secrets, and the test's machines in place of virtual ones. The

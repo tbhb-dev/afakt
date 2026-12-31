@@ -72,8 +72,11 @@ func TestShells(t *testing.T) {
 		{installed("sh"), []string{"-c"}, posix},
 		{installed("bash"), []string{"--noprofile", "--norc", "-c"}, posix},
 		{installed("zsh"), []string{"-f", "-c"}, posix},
-		{installed("pwsh", "powershell", windows), []string{"-NoProfile", "-NonInteractive", "-Command"},
-			power},
+		{
+			installed("pwsh", "powershell", windows),
+			[]string{"-NoProfile", "-NonInteractive", "-Command"},
+			power,
+		},
 	} {
 		for _, shell := range family.shells {
 			for _, line := range []string{
@@ -100,9 +103,12 @@ func shellRuns(t *testing.T, shell string, args []string) {
 	var out, stderr strings.Builder
 
 	folder := shortFolder(t)
+
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	cmd := new(exec.Cmd)
-	cmd.Path, cmd.Args = shell, append([]string{shell}, args...)
+	cmd.Path = shell
+	cmd.Args = append([]string{shell}, args...)
+
 	cmd.Env = append(os.Environ(), asProgram+"=1", variable+"="+folder, "HOME="+folder)
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	err := cmd.Run()

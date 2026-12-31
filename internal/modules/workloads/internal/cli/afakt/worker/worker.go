@@ -65,11 +65,12 @@ func NewCmdWorker(opts Options) *cobra.Command {
 		join.NewCmdJoin(join.Options{
 			Connect: func(dataDir string) (join.Worker, error) { return opts.dialLocal(dataDir) },
 			Ask:     opts.ask, Stdin: opts.Process.Stdin, Hostname: os.Hostname,
-			FolderVariable: opts.FolderVariable,
+			FolderVariable: opts.FolderVariable, Process: opts.Process, Output: opts.Output,
 		}, join.Run),
 		leave.NewCmdLeave(leave.Options{
 			Connect: func(dataDir string) (leave.Worker, error) { return opts.dialLocal(dataDir) },
 			Ask:     opts.ask, FolderVariable: opts.FolderVariable,
+			Process: opts.Process, Output: opts.Output,
 		}, leave.Run),
 		token.NewCmdToken(token.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,

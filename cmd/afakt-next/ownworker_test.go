@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,23 +20,11 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 )
 
-// The command sends nothing to a socket in a folder that others can open, where the
-// folder's access list is all that keeps them out. This file is also a test of its own,
-// which CI runs on Windows.
-func TestWorkerFolderOpenToOthers(t *testing.T) {
-	t.Parallel()
+// ownFolder makes the folder of a worker, as a worker makes it.
+func ownFolder(t *testing.T) string {
+	t.Helper()
 
-	// A test's own folder is too long for a socket. Windows may have no /tmp yet.
-	root, err := filepath.Abs("/tmp")
-	if err == nil {
-		err = os.MkdirAll(root, 0o700)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	parent, err := os.MkdirTemp(root, "o") //nolint:usetesting // It has to be short.
+	parent, err := folderstest.Absolute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,12 +33,19 @@ func TestWorkerFolderOpenToOthers(t *testing.T) {
 
 	folder := filepath.Join(parent, "w")
 
-	err = folders.PrepareDirectory(folder) // As a worker makes its folder.
+	err = folders.PrepareDirectory(folder)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var requests atomic.Int32
+	return folder
+}
+
+// listens serves the worker's socket in folder, and counts what arrives there.
+func listens(t *testing.T, folder string) *atomic.Int32 {
+	t.Helper()
+
+	requests := new(atomic.Int32)
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix",
 		filepath.Join(folder, workloads.WorkerSocket))
@@ -58,38 +54,52 @@ func TestWorkerFolderOpenToOthers(t *testing.T) {
 	}
 
 	server := httptest.NewUnstartedServer(http.HandlerFunc(
-		func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+		func(http.ResponseWriter, *http.Request) { requests.Add(1) },
+	))
 	server.Listener = listener
 	server.Start()
 	t.Cleanup(server.Close)
 
-	ask := func(ctx context.Context) error {
-		client, err := worker(folder)
-		if err != nil {
-			return err
-		}
+	return requests
+}
 
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.URL(), http.NoBody)
-		if err != nil {
-			return err
-		}
-
-		answer, err := client.Do(request)
-		if err != nil {
-			return err
-		}
-
-		return answer.Body.Close()
+// ask sends one request to the worker of folder, as the commands do.
+func ask(ctx context.Context, folder string) error {
+	client, err := worker(folder)
+	if err != nil {
+		return err
 	}
 
-	err = ask(t.Context())
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.URL(), http.NoBody)
+	if err != nil {
+		return fmt.Errorf("make the request: %w", err)
+	}
+
+	answer, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+
+	return answer.Body.Close()
+}
+
+// The command sends nothing to a socket in a folder that others can open, where the
+// folder's access list is all that keeps them out. This file is also a test of its own,
+// which CI runs on Windows.
+func TestWorkerFolderOpenToOthers(t *testing.T) {
+	t.Parallel()
+
+	folder := ownFolder(t)
+	requests := listens(t, folder)
+
+	err := ask(t.Context(), folder)
 	if err != nil || requests.Load() != 1 {
 		t.Fatalf("in a folder of the worker's own: %d requests, %v", requests.Load(), err)
 	}
 
 	folderstest.Open(t, folder) // Ends the test where no list decides.
 
-	err = ask(t.Context())
+	err = ask(t.Context(), folder)
 	if !errors.Is(err, os.ErrPermission) || requests.Load() != 1 {
 		t.Errorf("in a folder that others can open: %d requests, %v", requests.Load(), err)
 	}

@@ -151,6 +151,7 @@ go_test(
         "workerapi_test.go",
         "workers_test.go",
         "workload_list_test.go",
+        "workloadapi_credentials_test.go",
         "workloadapi_harness_test.go",
         "workloadapi_listener_test.go",
         "workloadapi_test.go",

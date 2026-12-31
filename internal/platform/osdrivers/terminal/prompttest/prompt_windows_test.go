@@ -100,6 +100,7 @@ func usePrompts(t *testing.T) {
 
 	screen.secrets(t)
 	screen.confirmations(t)
+	screen.typedAhead(t)
 	screen.opened(t)
 	screen.whileWorking(t)
 	screen.afterPanic(t)
@@ -322,7 +323,13 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 func (c *winConsole) opened(t *testing.T) {
 	t.Helper()
 
+	// The test's own streams are pipes. Open wants one that's a console, as standard error
+	// is for a command with its string in a pipe.
+	stderr := os.Stderr
+	os.Stderr = c.output
 	keyboard, output, err := terminaldriver.Open()
+	os.Stderr = stderr
+
 	check(t, err)
 
 	defer func() { _, _ = keyboard.Close(), output.Close() }()
@@ -506,6 +513,35 @@ func (c *winConsole) confirmations(t *testing.T) {
 
 		err := open.end(t, name, shown)
 		if yes != (test.shown == "y") || !errors.Is(err, test.want) {
+			t.Errorf("%s: got %t, %v", name, yes, err)
+		}
+	}
+}
+
+// What a person typed or pasted before a question that only y approves answers nothing,
+// and the question waits for them until Ctrl+C.
+func (c *winConsole) typedAhead(t *testing.T) {
+	t.Helper()
+
+	for name, keys := range map[string][]console.InputRecord{
+		"y typed before":           typed("y"),
+		"y and Enter typed before": typed("y\r"),
+		"y pasted before":          typed(pasteStart + "y" + pasteEnd),
+	} {
+		yes := false
+		open := c.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
+			var err error
+
+			c.send(t, keys)
+			yes, err = s.Agree(ctx, question)
+
+			return err
+		})
+		c.shows(t, open.row, question)
+		c.send(t, ctrlCKey())
+
+		err := open.end(t, name, question+" [y/N]")
+		if yes || !errors.Is(err, cliprompt.ErrCanceled) {
 			t.Errorf("%s: got %t, %v", name, yes, err)
 		}
 	}

@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -234,23 +233,7 @@ func (s *testServer) workloadsClient() *people.ClientWithResponses {
 func (s *testServer) createWorkload() people.Workload {
 	s.t.Helper()
 
-	var spec people.WorkloadSpec
-
-	spec.Type = people.WorkloadSpecTypeJob
-	spec.Resources = people.WorkloadResources{Vcpus: 1, Memory: "8GiB"}
-	spec.Containers = []people.WorkloadContainer{{
-		Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
-		Command: []string{"true"}, StdinContent: nil,
-	}}
-
-	created, err := s.workloadsClient().CreateWorkloadWithResponse(s.t.Context(), spec)
-	if err != nil || created == nil || created.JSON201 == nil {
-		s.t.Fatal("create a workload: ", err)
-
-		return people.Workload{}
-	}
-
-	return *created.JSON201
+	return createPlainWorkload(s.t, s.apiSocket())
 }
 
 // instance is the first instance of a workload as a person sees it.
@@ -263,7 +246,9 @@ func (s *testServer) instance(workload people.Workload) people.WorkloadInstance 
 	if err != nil || got == nil || got.JSON200 == nil {
 		s.t.Fatal("view the instance: ", err)
 
-		return people.WorkloadInstance{}
+		var none people.WorkloadInstance
+
+		return none
 	}
 
 	s.answers = append(s.answers, string(got.Body))

@@ -991,12 +991,12 @@ func (s *testServer) requests() []string {
 	return slices.Clone(s.traffic.routes)
 }
 
-// asked counts the requests of one route.
-func (s *testServer) asked(route string) int {
+// renewalsAsked counts the requests for a new certificate.
+func (s *testServer) renewalsAsked() int {
 	count := 0
 
 	for _, one := range s.requests() {
-		if one == route {
+		if one == "POST "+renewPath {
 			count++
 		}
 	}

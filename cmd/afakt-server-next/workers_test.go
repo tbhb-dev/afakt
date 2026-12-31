@@ -41,7 +41,7 @@ func TestProgramManagesWorkers(t *testing.T) {
 		status       int
 		output, note []string
 	}{
-		{listVerb, 0, []string{"NAME", standInName, "true", guestOS, "amd64"}, nil},
+		{listVerb, 0, []string{"NAME", standInName, "true", testOS, testArch}, nil},
 		{listVerb + " --json", 0, []string{`"schema_version":"v1"`, `"name":"stand-in"`}, nil},
 		{"label stand-in network=home", 0, []string{"network=home\n"}, nil},
 		{"cordon stand-in", 0, []string{"Cordoned the worker stand-in (" + member.id}, nil},
