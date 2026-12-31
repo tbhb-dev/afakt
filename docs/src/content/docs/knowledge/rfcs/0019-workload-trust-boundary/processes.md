@@ -87,7 +87,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Made of | An allow list of system calls, and Landlock, with a rule set that doesn't grant any file | A profile that denies by default | A less privileged AppContainer and a job object |
-| New for connecting | `socket` for TCP and UDP over IPv4 and IPv6, `connect`, `sendto`, and `sendmsg` | Outgoing IP connections | The capabilities `internetClient` and `privateNetworkClientServer` |
+| New for connecting | `socket` for TCP and UDP over IPv4 and IPv6, `connect`, `sendto`, and `sendmsg` | Outgoing IP connections | The capabilities `internetClient` and `privateNetworkClientServer`, and `registryRead`, without which sockets don't start |
 | Still refused | Files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, and `io_uring` | Files, programs, Unix sockets, and any listener | The person's files, and programs. Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for such a process |
 | Memory | 256 MiB, by cgroup | 256 MiB, by `taskpolicy` | 256 MiB, by the job object |
 

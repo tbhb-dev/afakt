@@ -159,6 +159,7 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [A workload's credentials don't arrive](../../faults/credential-delivery-breaks.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
 - [The guest's connection doesn't get to the workload proxy](../../faults/proxy-handover-fails.md)
+- [Windows can't start the workload proxy in its sandbox](../../faults/windows-proxy-sandbox-fails.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
 - [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)
 - [The workload proxy ends by itself](../../faults/workload-proxy-ends.md)

@@ -86,29 +86,33 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-The new module tree starts the two processes on Windows, without a sandbox yet. The proxy runs in a job object, gets the guest's socket with `WSADuplicateSocket`, and talks to the supervisor on a pipe without a name. It gets both once it runs, so it inherits neither. No workload starts there yet, because the supervisor can't check who listens on the server's socket.
-
-The proxy's sandbox comes in [a later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+The new module tree starts the two processes on Windows. The supervisor starts the proxy in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, and in a job object. A sandbox that can't be set up [fails the start](../../faults/windows-proxy-sandbox-fails.md), and nothing turns it off.
 
 | Part | Setting |
 | --- | --- |
-| AppContainer | A profile for this workload alone. It has the capabilities `internetClient` and `privateNetworkClientServer`. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
+| AppContainer | A profile for this instance alone, deleted after the proxy's end. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Without the third, Windows sockets don't start. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
 | Child processes | Not allowed |
 | `win32k` system calls | Off. The graphics part of the kernel is a common target of attacks |
-| Handles | An explicit list with the pipe to the supervisor |
+| Handles | Standard input and the log. The pipes and the guest's sockets come once it runs |
+| Environment | `LOCALAPPDATA`, `SystemRoot`, `TEMP`, and `TMP`, which Windows points into the profile's folder. The working folder is `System32` |
+| Files | No grant. Windows opens the program with the supervisor's rights, and the program reads no other file at its start |
 | [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes |
+
+The supervisor passes the guest's sockets with `WSADuplicateSocket`, over a pipe without a name, and talks to the proxy on another one. Inside the sandbox, name lookups, outgoing connections, and the check of a site's certificate work.
+
+**No workload starts on Windows yet.** The supervisor can't check who listens on the server's socket. The sandbox also refuses the proxy that socket, so model requests would fail. The supervisor has to hand that connection over, as it does the guest's. In a trial, a connected Unix socket that another process handed over with `WSADuplicateSocket` worked inside the sandbox.
 
 This has consequences for the proxy's code:
 
 - **Ordinary sockets have to work.** Without the capabilities, `WSAStartup` failed in a test. With them, nobody has tried it.
 - **The person's files and programs stay refused.** Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for such a process.
 - **Functions that load `ole32.dll` crash.** In Go, `windows.GUIDFromString` is one.
-- **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). In a test, a program in the strictest sandbox could point a passed socket at another address. That matters little now, because the proxy has a network. Nobody has tried the handover of a Hyper-V socket to this sandbox, so it's [open](../../../rfcs/0019-workload-trust-boundary/steps.md#trials).
+- **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). In a test, a program in the strictest sandbox could point a passed socket at another address. That matters little now, because the proxy has a network. A test hands a Hyper-V socket to a program in this sandbox.
 - **Threads have no limit,** because a job object doesn't offer one. A program with 1,000 threads didn't slow others down.
 
-**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. CI repeats the test with the real proxy.
+**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. CI will repeat the test with the real proxy, which isn't built.
 
-**The proxy tests its sandbox,** as on macOS. Before it reports that it's ready, it tries to open a file and to start a program. If any of that works, it exits, and no virtual machine starts.
+**The proxy will test its sandbox,** as on macOS, which isn't built. Before it reports that it's ready, it tries to open a file and to start a program. If any of that works, it exits, and no virtual machine starts.
 
 ### Supervisor
 
@@ -286,7 +290,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 
 | Failure | Result |
 | --- | --- |
-| The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
+| The proxy's sandbox doesn't start | The start fails, and the virtual machine ends. There's no weaker mode |
 | The proxy goes over its memory limit | Its allocations fail, and it may hang. The supervisor ends it and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
@@ -296,7 +300,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. With `registryRead`, it can read the user's part of the registry, with their environment variables. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile after the proxy's end.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 - **A compromised proxy's connections.** It has a network and the workload's credentials.
 
