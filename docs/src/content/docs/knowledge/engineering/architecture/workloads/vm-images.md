@@ -600,7 +600,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 
 ## Open questions
 
-- **Which program contains the guest agent?** Recommendation: `afakt-workload`. It starts the machine, and it's from the same release as the proxy, which talks to the guest agent, so the versions always match. In the image, each change to the guest agent would need a new set. In `afakt`, a supervisor that keeps running during an update could start a guest with a guest agent that's too new for it.
+- **Which program contains the guest agent?** Recommendation: `afakt-workload`. It starts the machine, and it's from the same release as the proxy, which talks to the guest agent. The two versions then always match. In the image, each change to the guest agent would need a new set. In `afakt`, a supervisor that keeps running during an update could start a guest with a guest agent that's too new for it.
 - **Does `dockerd` start without `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user`?** Nobody has tried. Recommendation: test it with the first Docker disk. If it doesn't, add them to the `docker` pack.
 - **Is a set one index for all targets?** Recommendation: yes. One version and one signature then cover all the files that went through tests together. The price is that a problem with one target holds back the others.
 - **When does the check of the signature on the host become mandatory?** Recommendation: with the change to the new format, and before afakt has users outside the project.

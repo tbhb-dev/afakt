@@ -103,7 +103,7 @@ The new programs use only part of the API so far:
 
 For each group of requests, this part says what it's for and who asks. It also gives the order, and what a repeat or a break does. Both ends refuse unknown fields.
 
-![The guest agent dials and does the TLS handshake, and checks the host's certificate. The workload proxy then sends the hello and the request for the report of connections. It then tells the supervisor that the guest has signed in. On the supervisor's order, the proxy sets the clock and creates a container. On the next order, it starts the container, asks for the output of its main process, and passes the output and the exit to the supervisor. When a program connects, the guest reports it, and the proxy opens two streams. At the end, the supervisor orders the save, the proxy sends the shutdown request, and the guest answers once the disks are saved. A second part, marked as planned, shows a break. The guest dials again, the proxy says hello and sets the clock, and then asks for the output from the next position.](./vm-control-api-session.d2)
+![The guest agent dials and does the TLS handshake, and checks the host's certificate. The workload proxy then sends the hello and the request for the report of connections. It then tells the supervisor that the guest has signed in. On the supervisor's order, the proxy sets the clock and creates a container. On the next order, it starts the container and asks for the output of its main process, which it passes to the supervisor with the exit. When a program connects, the guest reports it, and the proxy opens two streams. At the end, the supervisor orders the save and the proxy sends the shutdown request. Once the disks are saved, the guest answers. A second part, marked as planned, shows a break. The guest dials again, the proxy says hello and sets the clock, and then asks for the output from the next position.](./vm-control-api-session.d2)
 
 ### Order
 
@@ -122,7 +122,7 @@ Out of order, a request gets `container_not_running`, `no_such_container`, `no_s
 
 ### Who asks
 
-The proxy sends every request to the guest. The hello and the connections of programs are its own. The supervisor's orders reach the proxy as requests of [an API of its own](../../../../../../../../api/workloadproxy/v1/index.yaml), on a socket pair that only these two processes have an end of. The supervisor reads nothing from the guest, as [RFC-0019](../../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has it.
+Every request to the guest comes from the proxy. It sends the hello and handles the connections of programs on its own. For anything else, the supervisor gives it an order, as a request of [an API of the proxy](../../../../../../../../api/workloadproxy/v1/index.yaml), on a socket pair that only these two processes have an end of. That way, the supervisor reads nothing from the guest, as [RFC-0019](../../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has it.
 
 Because all callers look the same to the guest, the host is to check who asks before the proxy sends a request. In this table, names that start with `workloads` and `workspaces` are permissions on the server.
 
@@ -153,7 +153,7 @@ A failed request has a status and an [error](../../../../../../../../api/guest/v
 
 The guest cuts a message to 2,048 bytes. The host keeps 256 bytes of it, quoted and marked as the guest's words. If a handler panics, the guest logs the place and the kind of value, and never the value itself, which can have a secret.
 
-When an order of the supervisor fails, the proxy says why, with the guest's reason and message if the guest answered with an error. Otherwise, the proxy makes the reason itself: `too_many_requests`, `guest_slow`, `session_ended`, or `relay_failed`.
+When an order of the supervisor fails, the proxy says why. It passes on the guest's reason and message if the guest answered with an error, and otherwise makes a reason itself: `too_many_requests`, `guest_slow`, `session_ended`, or `relay_failed`.
 
 ### Cancel and time limits
 
@@ -347,14 +347,14 @@ A workload on a server needs one more hop. A command or a port has to get from t
 - **The proxy checks each piece from the guest** before the server's parser gets it.
 - **The server is the one writer of each task,** and sends its output to all clients.
 - **Requests for models, signatures, and lookups of names** are ordinary HTTP requests on this connection. The lookups go this way from the step for [the resolver in the server](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
-- **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up. The supervisor-server connection has no control stream: [RFC-0023](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) has the supervisor send ordinary requests, of which one stays open and brings the server's orders.
+- **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up. The supervisor-server connection has no control stream: [RFC-0023](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) has the supervisor send ordinary requests, one of which lasts as long as the instance and brings the server's orders.
 - **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). The server is the one party that signs, and it signs its own chain.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
 ## A broken connection
 
-**Today, a broken connection ends the workload.** The guest agent returns, and the guest powers off without saving its disks. On the host, the proxy reports the end and waits. The supervisor then finds the cause, destroys the virtual machine, and ends the proxy, so there's no second connection. In the older contract, the [fault page](../../faults/guest-connection-breaks.md) has what that looks like.
+**Today, a broken connection ends the workload.** The guest agent returns, and the guest powers off without saving its disks. On the host, the proxy reports the end and waits. Once the supervisor has found the cause, it destroys the virtual machine and ends the proxy, so there's no second connection. In the older contract, the [fault page](../../faults/guest-connection-breaks.md) has what that looks like.
 
 **The design gives the workload [30 seconds](../../../../../../requirements/supervisor/connection-comes-back.yaml),** without the time that the computer sleeps. [RFC-0019](../../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection) has the step that builds it:
 

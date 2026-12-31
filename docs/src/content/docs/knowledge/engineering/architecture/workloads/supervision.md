@@ -212,7 +212,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 | Destroy or pause the virtual machine | End or freeze it, without asking the guest |
 | Quarantine, lift the quarantine | See [Containment](containment.md) |
 
-**The format is JSON-RPC 2.0** (proposed). The guest-proxy connection doesn't use it, because the guest serves an [HTTP API](vm-control-api.md) there. The supervisor-server connection doesn't either, because [RFC-0023](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) has ordinary requests on it. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
+**The format is JSON-RPC 2.0** (proposed). Ordinary requests take its place on the guest-proxy connection, where the guest serves an [HTTP API](vm-control-api.md), and on the supervisor-server connection, as [RFC-0023](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) has it. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here,** because they have to work while the proxy hangs or a connection is down. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
