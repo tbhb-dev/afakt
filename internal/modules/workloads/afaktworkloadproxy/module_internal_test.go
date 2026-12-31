@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -256,6 +257,11 @@ func TestGitHubOutOfReach(t *testing.T) {
 // socket for the values of credentials.
 func TestModelNameReachesOnlyTheModelRoute(t *testing.T) {
 	t.Parallel()
+
+	// The model route checks who listens on the server's socket.
+	if runtime.GOOS == "windows" {
+		t.Skip("the proxy can't check the server's socket on Windows: tbhb-dev/afakt#2500")
+	}
 
 	around := start(t, nil)
 

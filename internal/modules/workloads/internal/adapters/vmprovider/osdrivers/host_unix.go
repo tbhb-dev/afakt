@@ -5,4 +5,21 @@
 
 package osdrivers
 
+import (
+	"os"
+	"os/exec"
+)
+
+// lifeDescriptor is the first descriptor after the owner lock.
+const lifeDescriptor = 4
+
 func checkWorkloads() error { return nil }
+
+func shareLife(command *exec.Cmd, life *os.File) {
+	command.ExtraFiles = append(command.ExtraFiles, life)
+}
+
+func life() *os.File { return os.NewFile(lifeDescriptor, "life") }
+
+// A start in another session needs no one's leave.
+func startError(err error) error { return err }

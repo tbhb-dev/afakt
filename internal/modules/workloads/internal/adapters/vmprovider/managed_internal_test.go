@@ -105,6 +105,8 @@ func TestLinkedFolder(t *testing.T) {
 }
 
 func TestUnreadableFolderOfWorkloads(t *testing.T) {
+	notOnWindows(t, "a file in the folder's place reads as no folder")
+
 	t.Parallel()
 
 	provider := managedProvider(t)

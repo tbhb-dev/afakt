@@ -57,5 +57,6 @@ go_test(
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/platform/egress",
+        "//internal/platform/testutil",
     ],
 )

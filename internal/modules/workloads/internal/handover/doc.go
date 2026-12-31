@@ -5,7 +5,8 @@
 // the supervisor starts. The supervisor gives the proxy:
 //
 //   - the guest's accepted connection, before TLS, on the descriptor [GuestDescriptor],
-//   - one end of a socket pair on the descriptor [ControlDescriptor], and
+//   - one end of a socket pair on the descriptor [ControlDescriptor], or on Windows the guest's socket and a pipe
+//     without a name, both given once the proxy runs, which [Document.Inherited] names, and
 //   - one [Document] in JSON on standard input, which [Document.Encode] writes.
 //
 // The proxy writes one [Ready] line on standard output when it's ready. The supervisor then calls the guest on its end

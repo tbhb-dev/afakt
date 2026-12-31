@@ -24,6 +24,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
@@ -58,10 +60,10 @@ var (
 func TestMain(m *testing.M) {
 	var run func() error
 
-	switch filepath.Base(os.Args[0]) {
-	case proxyFixture:
+	switch {
+	case filepath.Base(os.Args[0]) == proxyFixture:
 		run = githubProxy
-	case supervisorFixture:
+	case os.Getenv(proxyLifetimeMode) != "":
 		run = runFixtureParent
 	default:
 		os.Exit(m.Run())
@@ -310,13 +312,17 @@ type world struct {
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
+	// The server's socket has to say who listens, which Windows can't yet: tbhb-dev/afakt#2500.
+	if runtime.GOOS == "windows" {
+		t.Skip("the supervisor can't check the server's socket on Windows: tbhb-dev/afakt#2500")
+	}
+
 	// Real Unix sockets and a subprocess require an external I/O deadline.
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	host, peer := linkIdentities(t)
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -334,16 +340,31 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest: &testGuest{
-			Operations:  nil,
-			created:     make(chan workloads.GuestContainer, 1),
-			exited:      make(chan struct{}),
-			output:      new(testOutput),
-			connections: make(chan *testConnection),
-			accepted:    make(chan *testConnection, 1),
-		},
-		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		guest: newTestGuest(),
+		host:  host,
+		peer:  peer,
+	}
+}
+
+// linkIdentities are the two ends' certificates of one boot's link.
+func linkIdentities(t *testing.T) (guestclient.Identity, guestapi.Identity) {
+	t.Helper()
+
+	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
+	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+
+	return guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}
+}
+
+func newTestGuest() *testGuest {
+	return &testGuest{
+		Operations:  nil,
+		created:     make(chan workloads.GuestContainer, 1),
+		exited:      make(chan struct{}),
+		output:      new(testOutput),
+		connections: make(chan *testConnection),
+		accepted:    make(chan *testConnection, 1),
 	}
 }
 
@@ -757,8 +778,14 @@ func (fixture *world) requestSite(
 func realProxy(t *testing.T, _ string) string {
 	t.Helper()
 
-	path, err := filepath.Abs(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
-		os.Getenv("AFAKT_PROXY_TEST_BINARY")))
+	name := os.Getenv("AFAKT_PROXY_TEST_BINARY")
+
+	found := testutil.Runfile(t, name)
+	if found == name { // No manifest, so the runfiles are a tree.
+		found = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), name)
+	}
+
+	path, err := filepath.Abs(found)
 	if err != nil {
 		t.Fatal(err)
 	}
