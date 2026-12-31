@@ -7,6 +7,7 @@ import "time"
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
 // instance. Repeating a request key with the same values recovers the original IDs.
+// A stored input is the same value if it has the same size and digest.
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration

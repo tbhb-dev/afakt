@@ -30,8 +30,7 @@ var errNoWorkload = errors.New("the launch has no workload yet")
 // Workloads is what agents needs of the module of workloads.
 type Workloads interface {
 	// CreateWorkload creates a workload whose main process reads input on its standard
-	// input. A second call with the same request key makes no second workload. It fails
-	// with [agents.ErrWorkloadInputUnsupported] if it can't pass the input on.
+	// input. A second call with the same request key and input makes no second workload.
 	CreateWorkload(
 		ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
 	) (workloads.WorkloadRecord, error)

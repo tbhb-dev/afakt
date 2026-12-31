@@ -21,9 +21,6 @@ const (
 	ErrLaunchPending Error = "the launch is still running"
 	// ErrLaunchNotFound means that no launch has such an ID.
 	ErrLaunchNotFound Error = "no such agent launch"
-	// ErrWorkloadInputUnsupported means that workloads can't yet give a workload the
-	// standard input that holds a launch's prompt.
-	ErrWorkloadInputUnsupported Error = "workloads can't give a workload an input yet"
 )
 
 // FieldError is an [ErrInvalidLaunch] about one field.

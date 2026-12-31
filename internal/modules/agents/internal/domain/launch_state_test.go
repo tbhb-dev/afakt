@@ -326,7 +326,6 @@ func TestRefusal(t *testing.T) {
 	for err, want := range map[error]string{
 		nil:                                  "",
 		errBusy:                              "",
-		agents.ErrWorkloadInputUnsupported:   "workload-input-unsupported",
 		workloads.ErrInvalidWorkload:         notStarted,
 		workloads.ErrImageNotResolved:        notStarted,
 		workloads.ErrWorkloadNameInUse:       notStarted,

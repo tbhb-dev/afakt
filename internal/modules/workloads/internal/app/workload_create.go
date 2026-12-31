@@ -6,6 +6,8 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,14 +102,15 @@ func waitingWorkload(
 	)
 
 	spec, specErr := json.Marshal(request.Spec)
+	asked, askedErr := json.Marshal(asRequested(request.Spec))
 	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
 
 	envelope, envelopeErr := json.Marshal(struct {
 		Name string
 		TTL  int64
 		Spec string
-	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec)})
-	if specErr != nil || commandErr != nil || envelopeErr != nil {
+	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(asked)})
+	if errors.Join(specErr, askedErr, commandErr, envelopeErr) != nil {
 		// A decoder or encoder error can quote a command or credential reference.
 		return record, instance, workloads.ErrInvalidWorkload
 	}
@@ -127,4 +130,20 @@ func waitingWorkload(
 	instance.State, instance.Revision = workloads.InstanceWaiting, 1
 
 	return record, instance, nil
+}
+
+// asRequested is a spec as a retry of its request has it. A caller that stores the same
+// input again gets another ID for it, so only the input's size and digest count.
+func asRequested(spec workloads.JobSpec) workloads.JobSpec {
+	spec.Containers = slices.Clone(spec.Containers)
+
+	for i, container := range spec.Containers {
+		if container.StdinContent != nil {
+			same := *container.StdinContent
+			same.ID = ""
+			spec.Containers[i].StdinContent = &same
+		}
+	}
+
+	return spec
 }

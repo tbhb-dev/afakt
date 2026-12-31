@@ -12,8 +12,6 @@ const (
 	NotTaken           = "activity-not-started"
 	WorkloadNotStarted = "workload-not-started"
 	WorkloadNotRemoved = "workload-not-removed"
-	// InputUnsupported is the reason of a launch whose prompt no workload can take.
-	InputUnsupported = "workload-input-unsupported"
 	OutputTooLarge   = "output-too-large"
 	// OutputMissing is the reason of a run whose answer didn't all reach the server.
 	OutputMissing = "output-missing"

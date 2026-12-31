@@ -164,8 +164,6 @@ func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 // asks, or nothing for an error that another try may get past.
 func Refusal(err error) string {
 	switch {
-	case errors.Is(err, agents.ErrWorkloadInputUnsupported):
-		return InputUnsupported
 	case errors.Is(err, workloads.ErrInvalidWorkload),
 		errors.Is(err, workloads.ErrImageNotResolved),
 		errors.Is(err, workloads.ErrWorkloadNameInUse),
