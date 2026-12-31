@@ -35,6 +35,7 @@ path = [
   "docs/src/content/docs/**/structurizr-*.svg",
   "docs/src/content/docs/**/structurizr-*.png",
   "docs/src/content/docs/**/workspace.dsl",
+  "docs/src/content/docs/knowledge/rfcs/archived/0011-web-ui-mockups/*.png",
   ".github/PULL_REQUEST_TEMPLATE.md",
   "rules/**/*.md",
   "uv.lock",
