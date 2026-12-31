@@ -33,6 +33,6 @@
     "react-docgen": "8.0.5",
     "storybook": "11.0.5",
     "typescript": "7.0.2",
-    "vite": "8.4.2"
+    "vite": "8.4.6"
   }
 }
