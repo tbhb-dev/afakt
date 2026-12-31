@@ -158,6 +158,49 @@ func TestNoTokenForAWrongServer(t *testing.T) {
 	}
 }
 
+// Never: a proxy from the environment, which would learn where the server is.
+func TestNoProxyFromTheEnvironment(t *testing.T) {
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	var reached atomic.Bool
+
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			reached.Store(true)
+
+			_ = conn.Close()
+		}
+	}()
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	proxy := "http://" + listener.Addr().String()
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"} {
+		t.Setenv(name, proxy)
+	}
+
+	t.Setenv("NO_PROXY", "")
+
+	// A name that no computer has, and not this computer's own address, for which no
+	// client would ask a proxy.
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	access := workloadapitest.AccessTo(t, authority, "https://workload-api.invalid:8444")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	_, err = ask(ctx, t, access)
+	if !errors.Is(err, workloadapi.ErrAway) || reached.Load() {
+		t.Fatalf("got %v, and the proxy was reached: %t", err, reached.Load())
+	}
+}
+
 // Another try gets past a server that isn't ready, until the caller's deadline, and
 // past no other refusal. Never: a token after a redirect, also to a server that could
 // be trusted.

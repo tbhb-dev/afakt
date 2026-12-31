@@ -364,4 +364,8 @@ type CurrentInstance struct {
 	// LLMProfile is the profile for model requests that the instance started with,
 	// as PROVIDER:NAME, or empty without one.
 	LLMProfile string
+	// Stopped says that somebody has stopped the instance, which still runs.
+	Stopped bool
+	// Credentials are the entries of the workload's spec, which have no value.
+	Credentials []CredentialReference
 }
