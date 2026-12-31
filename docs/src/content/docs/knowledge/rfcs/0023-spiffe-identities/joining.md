@@ -204,4 +204,4 @@ To keep both computers, run `afakt worker leave --new-key` on the copy, and join
 
 - **What isn't secret goes into the worker's folder.** That's its own ID, and what the string says about the server.
 - **`afakt worker remove` ends a worker on the server.** Its certificate and its lasting key stop working with the next request. On the answer 403 with `WorkerRemoved`, the worker ends its virtual machines and keeps their disks. It needs a new token to join again.
-- **On `main`, a worker makes its own ID** and registers with its first report. Both go.
+- **Only a join makes a worker.** A report only updates a worker, and keeps the name from the join.
