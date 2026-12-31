@@ -65,6 +65,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/modules/workloads/internal/adapters/workloadapi/certificate_server_test.go#TestNoCertificateOfAnotherWorkload
         shows: stand-in
+      - test: internal/modules/workloads/internal/adapters/supervisor/host_certificate_internal_test.go#TestNoMachineBootsWithAWrongCertificate
+        shows: stand-in
   - id: host-with-wrong-clock
     text: In the new programs, a wrong clock in the guest doesn't stop it from accepting its host.
     evidence:
@@ -152,7 +154,7 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 | The supervisor refuses a guest without the certificate of this boot. | `TestAnotherBoot`, `TestRefusedCertificates` |
 | After the sign-in, the port refuses connections, and no other one becomes a session. | `TestOneSession`, `TestStray` |
 | In the new programs, the guest refuses a host without the workload's ID from an authority of its boot files. | `TestOnlyTheHostOfTheWorkload` |
-| In the new programs, the supervisor takes only a certificate of its own workload, for its own key, from the server's authority, and no machine boots without one. | `TestNoCertificateOfAnotherWorkload` |
+| In the new programs, the supervisor takes only a certificate of its own workload, for its own key, from the server's authority, and no machine boots without one. | `TestNoCertificateOfAnotherWorkload`, `TestNoMachineBootsWithAWrongCertificate` |
 | In the new programs, a wrong clock in the guest doesn't stop it from accepting its host. | `TestAWrongClock` |
 | In the new programs, what the guest boots from has no private key of the connection. | `TestNoPrivateKey`, `TestTheHostDrivesTheGuest` |
 | In the new programs, the first connection whose handshake completes is the only one of the boot, also while that handshake runs. | `TestASecondConnectionGetsNothing` |
