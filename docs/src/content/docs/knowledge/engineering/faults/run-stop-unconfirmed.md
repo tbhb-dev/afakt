@@ -21,7 +21,7 @@ x-afakt-code:
   - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
     names: [Run, stopWorkload]
   - file: internal/modules/workloads/internal/cli/afakt/workload/stop/stop.go
-    names: [Start]
+    names: [Instance]
 x-afakt-relations:
   handled-by: [../../../../../systems/run-command.yaml]
   can-cause: [workload-left-running.md]
@@ -33,7 +33,7 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Run command](../../../../../systems/run-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-`afakt-next workload run` tries to stop its workload after an interrupt or an error reading the output or start status. The server can refuse the stop or fail to answer.
+`afakt-next workload run` tries to stop its workload after an interrupt or an error reading the output or instance status. The server can refuse the stop or fail to answer.
 
 ## Effect
 

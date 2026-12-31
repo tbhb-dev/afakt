@@ -19,7 +19,7 @@ import (
 // shared is what the commands of the modules use.
 type shared struct {
 	client     func() (*sdk.Client, error)
-	invocation func() string // The instance of a command line to the same server.
+	invocation func() string // The start of a command line to the same server.
 	// serverFlags returns the flags that a person gave to name the server.
 	serverFlags func() string
 	process     cli.Process
