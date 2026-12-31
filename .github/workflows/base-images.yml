@@ -140,6 +140,8 @@ jobs:
             runner: ubuntu-26.04
           - target: next-amd64
             runner: ubuntu-26.04
+          - target: next-hyperv-amd64
+            runner: ubuntu-26.04
           - target: next-arm64
             runner: ubuntu-26.04-arm
     outputs:
@@ -249,6 +251,8 @@ jobs:
           - target: hyperv-amd64
             runner: ubuntu-26.04
           - target: next-amd64
+            runner: ubuntu-26.04
+          - target: next-hyperv-amd64
             runner: ubuntu-26.04
           - target: next-arm64
             runner: ubuntu-24.04-arm
