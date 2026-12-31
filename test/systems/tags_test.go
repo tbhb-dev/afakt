@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ const tags = `the tags are "ci-macos" and "ci-windows"`
 // A test asks CI to run it on another system with one of these tags. CI picks the
 // tests by the whole tag, so a misspelled one runs nothing there, without a word.
 var (
+	buildFile       = regexp.MustCompile(`(^|/)BUILD(\.bazel)?$|\.bzl$`)
 	starlarkComment = regexp.MustCompile(`(?m)#.*$`)
 	// A quoted word, not a file or a label.
 	ciWord = regexp.MustCompile(`["']ci-[^"'./:]*["']`)
@@ -29,12 +29,12 @@ func tagFaults(repository fs.FS) ([]string, error) {
 	var found []string
 
 	err := fs.WalkDir(repository, ".", func(name string, entry fs.DirEntry, err error) error {
-		switch base := path.Base(name); {
+		switch {
 		case err != nil:
 			return err
 		case entry.IsDir() && name != "." && skipped.MatchString(name):
 			return fs.SkipDir
-		case entry.IsDir() || base != "BUILD" && base != "BUILD.bazel" && path.Ext(base) != ".bzl":
+		case entry.IsDir() || !buildFile.MatchString(name):
 			return nil
 		}
 
