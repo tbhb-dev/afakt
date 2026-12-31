@@ -10,10 +10,12 @@ repo_files()
 go_library(
     name = "afaktworkloadproxy",
     srcs = [
+        "containers.go",
         "control.go",
         "module.go",
         "programs.go",
         "register.go",
+        "signin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
     visibility = ["//:__subpackages__"],
@@ -33,17 +35,20 @@ go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
         "module_internal_test.go",
+        "signin_internal_test.go",
         "world_internal_test.go",
     ],
     embed = [":afaktworkloadproxy"],
     deps = [
         "//internal/guestclient",
         "//internal/httpapi/guest",
+        "//internal/httpapi/workloadproxy",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
+        "//sdk/go/workloadproxy",
     ],
 )

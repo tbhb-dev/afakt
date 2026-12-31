@@ -54,7 +54,9 @@ go_library(
         ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads/internal/osdrivers/proxyinherit",
+            "//internal/modules/workloads/internal/osdrivers/windows/proxysandbox",
             "//internal/platform/osdrivers/jobobject/host",
+            "//internal/platform/osdrivers/sockets",
             "//vendor/github.com/Microsoft/go-winio",
             "//vendor/golang.org/x/sys/windows",
         ],
@@ -68,9 +70,43 @@ go_test(
         "links_windows_test.go",
         "pipe_internal_windows_test.go",
         "process_linux_test.go",
+        "sockets_unix_test.go",
     ],
     embed = [":proxyproc"],
     deps = select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads/internal/osdrivers/proxyinherit",
             "//vendor/github.com/Microsoft/go-winio",

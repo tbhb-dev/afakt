@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: sendInput
+  summary: Give the main process its input.
+  description: >-
+    Sends the whole standard input of the main process, and then its end. A body that breaks off gets no end.
+  requestBody:
+    required: true
+    description: The input.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '204':
+      description: The process has its input and the end of it.
+    default:
+      description: The guest didn't take all of it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The workload's creation already names its stored input.

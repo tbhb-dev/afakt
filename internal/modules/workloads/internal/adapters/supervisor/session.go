@@ -8,33 +8,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
-	"slices"
+	"strconv"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 )
 
 var (
+	errProxyEnded = errors.New("the workload proxy ended")
+	errViolated   = errors.New("the guest broke the protocol of its connection")
+
 	errExitCode = errors.New("the guest lost the container's exit code")
+	errExit     = errors.New("read the container's exit")
 	errSave     = errors.New("the guest did not confirm the workspace save")
 )
 
 type session struct {
-	guest      *guestclient.Session
+	orders     *orders
 	proxy      *proxyProcess
 	container  string
 	cancel     context.CancelFunc
 	ended      chan struct{}
 	outputDone chan struct{}
-	cutOutput  context.CancelFunc // ends the drain of a stream that doesn't end
-	err        error              // published by closing ended
-	exited     chan struct{}      // closes once the container has ended
+	err        error         // published by closing ended
+	exited     chan struct{} // closes once the main container's exit is known
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -51,10 +52,13 @@ func (s *session) Err() error {
 	}
 }
 
+// Close ends the workload proxy, which stays after the end of its guest's connection.
 func (s *session) Close() {
 	s.cancel()
 	<-s.ended
 	<-s.outputDone
+	<-s.proxy.done
+	s.orders.close()
 }
 
 // Watch waits for the boot to end. Session loss and the receipt deadline already
@@ -104,35 +108,30 @@ func (s *session) Signal(
 		}
 	}
 
-	_, err := s.guest.SignalContainerWithResponse(ctx, s.container, guestclient.Signal{
-		Signal: guestclient.SignalName(params.Signal),
-	})
-
-	return result, controlError(err)
+	return result, s.orders.signal(ctx, string(params.Signal))
 }
 
 func (s *session) Health(
 	ctx context.Context,
 	_ guestv1.HealthParams,
 ) (guestv1.HealthResult, error) {
-	answer, err := s.guest.HealthWithResponse(ctx)
+	health, err := s.orders.health(ctx)
 	if err != nil {
-		return guestv1.HealthResult{}, controlError(err)
+		return guestv1.HealthResult{}, err
 	}
 
 	return guestv1.HealthResult{
-		UptimeMs: answer.JSON200.UptimeMs, ContainerdReady: answer.JSON200.ContainerdReady,
+		UptimeMs: int(health.Uptime.Milliseconds()), ContainerdReady: &health.ContainerdReady,
 	}, nil
 }
 
 func (s *session) Save(ctx context.Context) error {
-	answer, err := s.guest.ShutdownWithResponse(ctx, guestclient.Shutdown{GraceMs: nil})
+	saved, err := s.orders.save(ctx)
 	if err != nil {
 		return fmt.Errorf("the guest did not confirm the save: %w", err)
 	}
 
-	if answer.JSON200 == nil ||
-		!slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
+	if !saved {
 		return errSave
 	}
 
@@ -179,17 +178,25 @@ func (o *outputFile) write(data []byte) error {
 	return nil
 }
 
-func openOutputFiles(dir string) (*os.Root, *outputFile, *outputFile, error) {
+// mainOutput has the files of the main container's output.
+type mainOutput struct {
+	root           *os.Root
+	stdout, stderr *outputFile
+	writeErr       error
+	missed         bool // the guest dropped some
+}
+
+func openOutput(dir string) (*mainOutput, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	stdout, err := root.OpenFile(stdoutFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, outputMode)
 	if err != nil {
 		_ = root.Close()
 
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	stderr, err := root.OpenFile(stderrFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, outputMode)
@@ -197,110 +204,46 @@ func openOutputFiles(dir string) (*os.Root, *outputFile, *outputFile, error) {
 		_ = stdout.Close()
 		_ = root.Close()
 
-		return nil, nil, nil, err
+		return nil, err
 	}
 
-	return root, &outputFile{
-		file: stdout,
-		left: keptOutput,
-		cut:  false,
-		bad:  false,
-	}, &outputFile{
-		file: stderr,
-		left: keptOutput,
-		cut:  false,
-		bad:  false,
+	file := func(opened *os.File) *outputFile {
+		return &outputFile{file: opened, left: keptOutput, cut: false, bad: false}
+	}
+
+	return &mainOutput{
+		root: root, stdout: file(stdout), stderr: file(stderr), writeErr: nil, missed: false,
 	}, nil
 }
 
-func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Writer) {
-	defer close(s.outputDone)
-
-	root, stdout, stderr, err := openOutputFiles(dir)
-	if err != nil {
-		if log != nil {
-			_, _ = fmt.Fprintln(log, "open output files:", err)
-		}
-
-		return
+func (o *mainOutput) write(stream workloads.GuestStream, data []byte) {
+	file := o.stdout
+	if stream == workloads.GuestStderr {
+		file = o.stderr
 	}
 
-	defer func() {
-		_ = stdout.file.Close()
-		_ = stderr.file.Close()
-		_ = root.Close()
-	}()
-
-	stream, err := s.guest.Output(ctx, taskID, 0)
-	if err != nil {
-		if ctx.Err() == nil {
-			logLine(log, "open main output:", err)
-		}
-
-		return
-	}
-
-	defer func() { _ = stream.Close() }()
-
-	copyMainOutput(ctx, stream, stdout, stderr, log)
+	o.writeErr = errors.Join(o.writeErr, file.write(data))
 }
 
-func copyMainOutput(
-	ctx context.Context,
-	stream *guestclient.Output,
-	stdout, stderr *outputFile,
-	log io.Writer,
-) {
-	var (
-		writeErr error
-		missed   bool
-	)
-
-read:
-	for {
-		event, nextErr := stream.Next()
-		if nextErr != nil {
-			logOutputReadError(ctx, log, nextErr)
-
-			break
-		}
-
-		switch event.Type {
-		case guestclient.TaskEventTypeStdout:
-			writeErr = errors.Join(writeErr, stdout.write(event.Data))
-		case guestclient.TaskEventTypeStderr:
-			writeErr = errors.Join(writeErr, stderr.write(event.Data))
-		case guestclient.TaskEventTypeExit:
-			break read
-		case guestclient.TaskEventTypeTruncated:
-			missed = true
-		}
-	}
-
-	logIncompleteOutput(log, writeErr, missed, stdout.cut || stderr.cut)
-}
-
-func logIncompleteOutput(log io.Writer, writeErr error, missed, cut bool) {
+// close closes the files, and logs how the output got incomplete: one line each, however much the guest sends.
+func (o *mainOutput) close(log io.Writer) {
 	const mebibyte = 1 << 20
 
-	// One line each, however much the guest sends.
-	if writeErr != nil {
-		logLine(log, "write main output:", writeErr)
+	if o.writeErr != nil {
+		logLine(log, "write main output:", o.writeErr)
 	}
 
-	if missed {
+	if o.missed {
 		logLine(log, "main output is incomplete: the guest dropped some of it")
 	}
 
-	if cut {
+	if o.stdout.cut || o.stderr.cut {
 		logLine(log, "main output is incomplete: cut at", keptOutput/mebibyte, "MiB")
 	}
-}
 
-func logOutputReadError(ctx context.Context, log io.Writer, err error) {
-	if ctx.Err() == nil && !errors.Is(err, io.EOF) {
-		logLine(log, "read main output:", err)
-	}
+	_ = o.stdout.file.Close()
+	_ = o.stderr.file.Close()
+	_ = o.root.Close()
 }
 
 func logLine(log io.Writer, line ...any) {
@@ -312,8 +255,8 @@ func logLine(log io.Writer, line ...any) {
 // feed gives the main process its whole standard input, and then the end of it.
 // A process that can't get all of it never sees that end, and the boot ends,
 // unless the command has ended without reading the rest.
-func (s *session) feed(ctx context.Context, taskID string, data []byte, log io.Writer) {
-	err := s.sendInput(ctx, taskID, data)
+func (s *session) feed(ctx context.Context, data []byte, log io.Writer) {
+	err := s.orders.input(ctx, data)
 	if err == nil {
 		return
 	}
@@ -327,107 +270,205 @@ func (s *session) feed(ctx context.Context, taskID string, data []byte, log io.W
 	}
 }
 
-func (s *session) sendInput(ctx context.Context, taskID string, data []byte) error {
-	input, err := s.guest.Input(ctx, taskID)
+// follower is what the supervisor knows of the main container from the proxy's messages. Every name and limit of what
+// it keeps is its own.
+type follower struct {
+	session *session
+	exited  func(int)
+	log     io.Writer
+	limit   time.Duration // the wait for output after the exit
+
+	output   *mainOutput // nil once closed, or if its files didn't open
+	closed   bool
+	code     *int
+	reported bool
+	drain    <-chan time.Time
+}
+
+// follow writes the main container's output into its files and reports its exit, until the guest's connection or the
+// proxy ends. The exit is reported only after the output.
+func (s *session) follow(
+	ctx context.Context, received *inbox, dir string, state follower,
+) {
+	defer close(s.ended)
+
+	output, err := openOutput(dir)
+	state.output = output
+
 	if err != nil {
-		return fmt.Errorf("open the input: %w", err)
+		logLine(state.log, "open output files:", err)
+		state.closeOutput()
 	}
 
-	// A close without CloseWrite leaves the input open in the guest.
-	defer func() { _ = input.Close() }()
+	s.err = state.run(ctx, received)
+	if !state.closed && ctx.Err() == nil {
+		logLine(state.log, "main output is incomplete: it broke off before its end")
+	}
 
-	if len(data) > 0 {
-		_, err = input.Write(data)
-		if err != nil {
-			return fmt.Errorf("send the input: %w", err)
+	state.closeOutput()
+	// An exit that's known counts, however the proxy ended.
+	state.report()
+
+	// The provider stops the VM after recording the exit. Keep the proxy for the workspace save.
+	if !state.reported || s.err != nil {
+		s.cancel()
+	}
+
+	if s.err != nil {
+		s.err = s.proxy.why(s.err)
+	}
+}
+
+// run takes each message until no more come, and returns why the session failed, or nil.
+func (f *follower) run(ctx context.Context, received *inbox) error {
+	for {
+		select {
+		case said, open := <-received.messages:
+			if !open {
+				return f.lost(ctx, received.err)
+			}
+
+			if said.Kind == workloads.ProxyDisconnected {
+				return f.disconnected(said.Problem)
+			}
+
+			err := f.take(said)
+			if err != nil {
+				return err
+			}
+		case err := <-f.session.orders.broken:
+			return err
+		case <-f.drain:
+			f.closeOutput()
+			logLine(
+				f.log,
+				"main output is incomplete: it didn't end within",
+				f.limit,
+				"of the exit",
+			)
+			f.report()
+		case <-ctx.Done():
+			return f.lost(ctx, nil)
 		}
 	}
+}
 
-	err = input.CloseWrite(ctx)
-	if err != nil {
-		return fmt.Errorf("end the input: %w", err)
+// take acts on one message.
+func (f *follower) take(said workloads.ProxyMessage) error {
+	switch said.Kind {
+	case workloads.ProxyOutput, workloads.ProxyOutputGap:
+		f.keep(said)
+	case workloads.ProxyOutputEnd:
+		if said.Problem != "" && !f.closed {
+			// The text can have the guest's words.
+			logLine(f.log, "main output is incomplete:", strconv.Quote(said.Problem))
+		}
+
+		f.closeOutput()
+		f.report()
+	case workloads.ProxyExited:
+		return f.end(said)
+	case workloads.ProxySignedIn:
+		return errUnknown // It came first, and comes once.
+	case workloads.ProxyDisconnected: // It ends [follower.run].
+	default:
+		return errUnknown
 	}
 
 	return nil
 }
 
-// finishOutput waits for the rest of the command's output, which the VM's stop
-// after its exit would lose. It gives up a stream that doesn't end within limit.
-func (s *session) finishOutput(limit time.Duration, log io.Writer) {
-	select {
-	case <-s.outputDone:
-		return
-	case <-time.After(limit):
+// keep writes a piece of output, or notes that some is missing, while the files are open.
+func (f *follower) keep(said workloads.ProxyMessage) {
+	switch {
+	case f.closed:
+	case said.Kind == workloads.ProxyOutputGap:
+		f.output.missed = true
+	default:
+		f.output.write(said.Stream, said.Data)
 	}
-
-	s.cutOutput()
-	<-s.outputDone
-	logLine(log, "main output is incomplete: it didn't end within", limit, "of the exit")
 }
 
-// awaitExit reports the exit only after its output, and ends with the proxy.
-func (s *session) awaitExit(
-	ctx context.Context, exited func(int), limit time.Duration, log io.Writer,
-) {
-	defer close(s.ended)
-	defer func() { _ = s.guest.Close() }()
-
-	answer, err := s.guest.ContainerExitWithResponse(ctx, s.container)
-
+func (f *follower) end(said workloads.ProxyMessage) error {
 	switch {
+	case f.code != nil:
+		return errUnknown // A container ends once.
+	case said.Problem != "":
+		return fmt.Errorf("%w: %q", errExit, said.Problem)
+	case said.Code == nil:
+		return errExitCode
+	}
+
+	f.code = said.Code
+	close(f.session.exited)
+
+	if f.closed {
+		f.report()
+	} else {
+		f.drain = time.After(f.limit)
+	}
+
+	return nil
+}
+
+// disconnected is why the session failed once the guest's connection has ended, or nil after the exit.
+func (f *follower) disconnected(problem string) error {
+	switch {
+	case f.code != nil:
+		return nil
+	case problem != "":
+		return fmt.Errorf("%w: %q", errViolated, problem)
+	default:
+		return vmprovider.ErrDisconnected
+	}
+}
+
+// lost is why the session failed once no message can come anymore.
+func (f *follower) lost(ctx context.Context, why error) error {
+	switch {
+	case errors.Is(why, errProxy):
+		return why
+	case f.code != nil:
+		return nil
 	case ctx.Err() != nil:
-		s.err = context.Cause(ctx)
-	case err != nil:
-		s.err = fmt.Errorf("read the container's exit: %w", err)
-	case answer.JSON200 == nil || answer.JSON200.Code == nil:
-		s.err = errExitCode
+		return fmt.Errorf("%w", context.Cause(ctx))
 	default:
-		close(s.exited)
-		s.finishOutput(limit, log)
+		return fmt.Errorf("%w: %w", errProxyEnded, why)
+	}
+}
 
-		if exited != nil {
-			exited(*answer.JSON200.Code)
-		}
-
-		// The provider stops the VM after recording the exit. Keep its
-		// control session available during the workspace save.
-		s.err = s.proxy.why(nil)
-
+func (f *follower) closeOutput() {
+	if f.closed {
 		return
 	}
 
-	s.cancel()
-	s.err = s.proxy.why(s.err)
+	f.closed, f.drain = true, nil
+
+	if f.output != nil {
+		f.output.close(f.log)
+	}
+
+	close(f.session.outputDone)
 }
 
-func controlError(err error) error {
-	if guest, ok := errors.AsType[*workloads.GuestError](err); ok {
-		return &control.GuestError{
-			Code: workloadErrorCode(guest.Kind), Message: guest.Error(),
-			Data: guestv1.ErrorData{Reason: guest.Reason},
-		}
+// report reports a known exit, once.
+func (f *follower) report() {
+	if f.code == nil || f.reported {
+		return
 	}
 
-	if guest, ok := errors.AsType[*guestclient.GuestError](err); ok {
-		return &control.GuestError{
-			Code: controlCode(guest.Status), Message: guest.Message,
-			Data: guestv1.ErrorData{Reason: guest.Reason},
-		}
-	}
+	f.reported, f.drain = true, nil
 
-	switch {
-	case errors.Is(err, guestclient.ErrBusy):
-		return control.ErrCallNotSent
-	case errors.Is(err, guestclient.ErrOutputLost):
-		return control.ErrOutputLost
-	case errors.Is(err, guestclient.ErrSessionEnded), errors.Is(err, guestclient.ErrViolation):
-		return control.ErrSessionEnded
-	case errors.Is(err, guestclient.ErrConnection):
-		return control.ErrGuestLost
-	case errors.Is(err, guestclient.ErrSlow):
-		return context.DeadlineExceeded
-	default:
-		return err
+	if f.exited != nil {
+		f.exited(*f.code)
+	}
+}
+
+// controlError is a refused order as the control socket says it.
+func controlError(guest *workloads.GuestError) error {
+	return &control.GuestError{
+		Code: workloadErrorCode(guest.Kind), Message: guest.Error(),
+		Data: guestv1.ErrorData{Reason: guest.Reason},
 	}
 }
 
@@ -453,30 +494,4 @@ func workloadErrorCode(kind workloads.GuestErrorKind) guestv1.ErrorCode {
 	}
 
 	return guestv1.ErrorCodeInternal
-}
-
-func controlCode(status int) guestv1.ErrorCode {
-	// The guest uses HTTP 499 for calls canceled by the host.
-	const statusCanceled = 499
-
-	switch status {
-	case http.StatusBadRequest:
-		return guestv1.ErrorCodeInvalidParams
-	case http.StatusNotFound:
-		return guestv1.ErrorCodeNotFound
-	case http.StatusConflict:
-		return guestv1.ErrorCodeAlreadyExists
-	case http.StatusPreconditionFailed:
-		return guestv1.ErrorCodeFailedPrecondition
-	case http.StatusTooManyRequests:
-		return guestv1.ErrorCodeResourceExhausted
-	case http.StatusGatewayTimeout:
-		return guestv1.ErrorCodeDeadlineExceeded
-	case http.StatusBadGateway, http.StatusServiceUnavailable:
-		return guestv1.ErrorCodeUnavailable
-	case statusCanceled:
-		return guestv1.ErrorCodeCancelled
-	default:
-		return guestv1.ErrorCodeInternal
-	}
 }

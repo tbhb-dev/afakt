@@ -4,15 +4,12 @@
 package supervisor
 
 import (
-	"bufio"
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"runtime"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
@@ -20,10 +17,36 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-var (
-	errReady    = errors.New("the workload proxy did not send its ready line")
-	errHandover = errors.New("send the workload proxy its handover")
+var errHandover = errors.New("send the workload proxy its handover")
+
+// keptLog is the most bytes of the proxy's own lines in the supervisor's log. The guest can make the proxy write them.
+const (
+	logMiB  = 8
+	keptLog = logMiB << 20
 )
+
+// cappedLog passes on what the proxy writes, up to keptLog. It takes all of it, so that the proxy never waits.
+type cappedLog struct {
+	log  io.Writer
+	left int
+}
+
+func (c *cappedLog) Write(data []byte) (int, error) {
+	if c.left < 0 {
+		return len(data), nil
+	}
+
+	_, _ = c.log.Write(data[:min(len(data), c.left)])
+	c.left -= len(data)
+
+	if c.left < 0 {
+		logLine(
+			c.log, "\nthe workload proxy's log is over", logMiB, "MiB: the rest is dropped",
+		)
+	}
+
+	return len(data), nil
+}
 
 type proxyProcess struct {
 	control net.Conn
@@ -46,26 +69,27 @@ func (p *proxyProcess) why(err error) error {
 }
 
 // run starts the proxy, limits it, and waits for its end.
-func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
+func (p *proxyProcess) run(ctx context.Context, command proxyproc.Command, started chan<- error) {
 	// Linux ties the parent-death signal to this thread.
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
 	defer close(p.done)
 
-	err := cmd.Start()
+	proxy, err := proxyproc.Start(ctx, command)
 	if err != nil {
-		started <- fmt.Errorf("start the workload proxy: %w", err)
+		started <- err
 
 		return
 	}
 
-	p.process = cmd.Process
+	p.process = proxy.Process
 
-	limit, err := proxyproc.LimitMemory(cmd.Process)
+	limit, err := proxyproc.LimitMemory(proxy.Process)
 	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		_ = proxy.Process.Kill()
+
+		proxy.Wait()
 
 		started <- fmt.Errorf("limit the workload proxy: %w", err)
 
@@ -74,109 +98,89 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 
 	started <- nil
 
-	_ = cmd.Wait()
+	proxy.Wait()
 	p.overMemory, _ = limit.Close()
 }
 
+// startProxy starts the proxy of the boot that document describes, and hands it document. It returns the proxy, and
+// what the guest's connections go over.
 func startProxy(
-	ctx context.Context, path string, log io.Writer, guest net.Conn, document handover.Document,
-) (*proxyProcess, string, error) {
-	links, control, err := proxyproc.NewLinks(guest)
+	ctx context.Context, path string, log io.Writer, document handover.Document,
+) (*proxyProcess, net.Conn, error) {
+	links, guests, control, err := proxyproc.NewLinks()
 	if err != nil {
-		return nil, "", fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
+		return nil, nil, err
 	}
 
 	defer func() { _ = links.Close() }()
 
-	cmd := exec.CommandContext(ctx, path)
-	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	cmd.Stderr = log
-	links.Attach(cmd)
-	proxyproc.KillWithParent(cmd)
-
-	proxy, certificate, err := launchProxy(cmd, links, control, document)
+	proxy, err := launchProxy(ctx, path, log, links, document)
 	if err != nil {
+		_ = guests.Close()
 		_ = control.Close()
 
-		return nil, "", err
+		return nil, nil, err
 	}
 
-	return proxy, certificate, nil
+	proxy.control = control
+
+	return proxy, guests, nil
 }
 
 func launchProxy(
-	cmd *exec.Cmd,
-	links *proxyproc.Links,
-	control net.Conn,
-	document handover.Document,
-) (*proxyProcess, string, error) {
-	toChild, err := cmd.StdinPipe()
+	ctx context.Context, path string, log io.Writer, links *proxyproc.Links, document handover.Document,
+) (*proxyProcess, error) {
+	fromSupervisor, toChild, err := os.Pipe()
 	if err != nil {
-		return nil, "", fmt.Errorf("open the workload proxy's input: %w", err)
+		return nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
+	defer func() { _ = fromSupervisor.Close() }()
 	defer func() { _ = toChild.Close() }()
 
-	fromChild, writeReady, err := os.Pipe()
-	if err != nil {
-		return nil, "", fmt.Errorf("open the workload proxy's ready pipe: %w", err)
+	command := proxyproc.Command{
+		Path: path, Instance: document.WorkloadID, Links: links, Input: fromSupervisor, Log: nil,
+	}
+	if log != nil {
+		command.Log = &cappedLog{log: log, left: keptLog}
 	}
 
-	defer func() { _ = fromChild.Close() }()
-	defer func() { _ = writeReady.Close() }()
-
-	cmd.Stdout = writeReady
-
-	proxy := &proxyProcess{
-		control: control, done: make(chan struct{}), process: nil, overMemory: false,
-	}
+	proxy := &proxyProcess{control: nil, done: make(chan struct{}), process: nil, overMemory: false}
 	started := make(chan error, 1)
 
-	go proxy.run(cmd, started)
+	go proxy.run(ctx, command, started)
 
 	err = <-started
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 
-	// Close the supervisor's copy, so that the line's end shows the proxy's death.
-	_ = writeReady.Close()
-
-	certificate := ""
+	// Close the supervisor's copy, so that a write fails once the proxy is gone.
+	_ = fromSupervisor.Close()
 
 	document.Inherited, err = links.Describe(proxy.process)
 	if err == nil {
-		certificate, err = handOver(toChild, fromChild, document)
+		err = handOver(toChild, document)
 	}
 
 	if err != nil {
 		_ = proxy.process.Kill()
 
-		return nil, "", proxy.why(err)
+		return nil, proxy.why(err)
 	}
 
-	return proxy, certificate, nil
+	return proxy, nil
 }
 
-func handOver(input io.WriteCloser, output io.Reader, document handover.Document) (string, error) {
+func handOver(input io.WriteCloser, document handover.Document) error {
 	err := document.Encode(input)
 	closeErr := input.Close()
 
 	clear(document.Credentials)
 
 	if err != nil || closeErr != nil {
-		return "", errHandover
+		return errHandover
 	}
 
-	scanner := bufio.NewScanner(output)
-	if !scanner.Scan() {
-		return "", errReady
-	}
-
-	ready, err := handover.DecodeReady(scanner.Bytes())
-	if err != nil || !x509.NewCertPool().AppendCertsFromPEM([]byte(ready.Certificate)) {
-		return "", errReady
-	}
-
-	return ready.Certificate, nil
+	return nil
 }

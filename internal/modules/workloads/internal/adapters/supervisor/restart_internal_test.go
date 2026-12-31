@@ -34,10 +34,10 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -712,17 +712,9 @@ func standInGuest(
 		return err
 	}
 
-	boot.Identity = guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]}
 
-	fake := &testGuest{
-		Operations:  nil,
-		created:     make(chan workloads.GuestContainer, 1),
-		exited:      make(chan struct{}),
-		output:      new(testOutput),
-		input:       new(testInput),
-		connections: make(chan *testConnection),
-		accepted:    make(chan *testConnection, 1),
-	}
+	fake := newTestGuest()
 	fake.input.ended = make(chan struct{})
 
 	peer, err := new(net.Dialer).DialContext(ctx, "unix", machine.listener.Addr().String())

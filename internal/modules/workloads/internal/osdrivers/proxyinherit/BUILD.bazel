@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
@@ -13,7 +13,6 @@ go_library(
         "doc.go",
         "inherit_unix.go",
         "inherit_windows.go",
-        "socket_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -52,18 +51,7 @@ go_library(
             "//internal/platform/osdrivers/sockets",
         ],
         "@rules_go//go/platform:windows": [
-            "//vendor/golang.org/x/sys/windows",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-go_test(
-    name = "proxyinherit_test",
-    srcs = ["socket_internal_windows_test.go"],
-    embed = [":proxyinherit"],
-    deps = select({
-        "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],

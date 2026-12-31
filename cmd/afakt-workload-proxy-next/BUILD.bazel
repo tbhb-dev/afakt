@@ -17,6 +17,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-proxy-next",
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/httpapi/workloadproxy",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads/afaktworkloadproxy",
         "//internal/platform/cli",
@@ -50,6 +51,7 @@ linked_test(
         "github.com/spf13/cobra",
         "github.com/spf13/pflag",
         "go.tbhb.dev/afakt/internal/guestclient",
+        "go.tbhb.dev/afakt/internal/httpapi/workloadproxy",
         "go.tbhb.dev/afakt/internal/modules/faults",
         "go.tbhb.dev/afakt/internal/modules/models",
         "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy",
@@ -71,6 +73,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/platform/errs",
         "go.tbhb.dev/afakt/internal/platform/osdrivers/sockets",
         "go.tbhb.dev/afakt/internal/platform/typeid",
+        "go.tbhb.dev/afakt/sdk/go/workloadproxy",
         "golang.org/x/sys/unix",
         "golang.org/x/term",
     ],

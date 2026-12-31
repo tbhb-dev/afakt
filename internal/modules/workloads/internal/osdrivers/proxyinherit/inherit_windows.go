@@ -8,16 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"syscall"
 
 	"golang.org/x/sys/windows"
-)
 
-const (
-	winsockVersion = 0x202
-	fromInfo       = -1   // FROM_PROTOCOL_INFO
-	noInherit      = 0x80 // WSA_FLAG_NO_HANDLE_INHERIT
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // The flags of WerSetFlags, from werapi.h.
@@ -27,7 +22,7 @@ const (
 )
 
 var (
-	errNoLinks = errors.New("the handover doesn't say where it is")
+	errNoLinks = errors.New("the handover doesn't say where they are")
 	errWER     = errors.New("Windows Error Reporting refused the flags")
 )
 
@@ -36,12 +31,12 @@ var _ error = syscall.Errno(0)
 
 var werSetFlags = windows.NewLazySystemDLL("kernel32.dll").NewProc("WerSetFlags")
 
-// Handed is what the handover says about the proxy's two connections.
+// Handed is what the handover says about the proxy's two pipes, as handles in the proxy's process.
 type Handed struct {
-	// Control is the handle of the pipe's end, in the proxy's process.
+	// Guests is the end of the pipe that the guest's connections come over.
+	Guests uint64 `json:"guests"`
+	// Control is the end of the pipe to the supervisor.
 	Control uint64 `json:"control"`
-	// Guest describes the copy of the guest's socket that Windows keeps for the proxy.
-	Guest windows.WSAProtocolInfo `json:"guest"`
 }
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. It does nothing
@@ -56,9 +51,9 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens the guest's connection and the supervisor's pipe in the proxy, from what the handover says. It also
-// keeps the proxy's heap out of error reports, which the supervisor can't do for it.
-func Inherit(described []byte) (net.Conn, net.Conn, error) {
+// Inherit opens what gives the guest's connections and the supervisor's pipe in the proxy, from what the handover
+// says. It also keeps the proxy's heap out of error reports, which the supervisor can't do for it.
+func Inherit(described []byte) (net.Listener, net.Conn, error) {
 	err := DisableCoreDumps()
 	if err != nil {
 		return nil, nil, err
@@ -66,40 +61,17 @@ func Inherit(described []byte) (net.Conn, net.Conn, error) {
 
 	var said Handed
 
-	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Control == 0 {
-		return nil, nil, fmt.Errorf("the guest's connection: %w", errNoLinks)
+	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 || said.Control == 0 {
+		return nil, nil, fmt.Errorf("the supervisor's pipes: %w", errNoLinks)
 	}
 
-	control := Pipe(windows.Handle(said.Control), "supervisor")
+	control := sockets.NewChannel(windows.Handle(said.Control), "supervisor")
+	from := sockets.NewChannel(windows.Handle(said.Guests), "guests")
 
-	var data windows.WSAData
-
-	err = windows.WSAStartup(winsockVersion, &data)
+	guests, err := sockets.Passed(from)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
+		return nil, nil, errors.Join(fmt.Errorf("the guest's connections: %w", err), from.Close(), control.Close())
 	}
 
-	handle, err := windows.WSASocket(fromInfo, fromInfo, fromInfo, &said.Guest, 0,
-		windows.WSA_FLAG_OVERLAPPED|noInherit)
-	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
-	}
-
-	guest, err := newSocket(handle)
-	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
-	}
-
-	return guest, control, nil
+	return guests, control, nil
 }
-
-// pipe is one end of the control pipe as a connection. Go's files do overlapped I/O with deadlines.
-type pipe struct{ *os.File }
-
-// Pipe takes over handle, one end of the control pipe, as a connection.
-func Pipe(handle windows.Handle, name string) net.Conn {
-	return pipe{File: os.NewFile(uintptr(handle), name)}
-}
-
-func (pipe) LocalAddr() net.Addr  { return address("control pipe") }
-func (pipe) RemoteAddr() net.Addr { return address("control pipe") }

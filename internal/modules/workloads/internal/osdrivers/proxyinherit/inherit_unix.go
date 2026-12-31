@@ -15,22 +15,29 @@ import (
 
 // The descriptors that the proxy inherits, in the order of package proxyproc.
 const (
-	guestDescriptor   = 3
-	controlDescriptor = 4
+	// GuestsDescriptor is the socket that the guest's connections come over, one at a time.
+	GuestsDescriptor = 3
+	// ControlDescriptor is the socket to the supervisor.
+	ControlDescriptor = 4
 )
 
-// Inherit opens the guest's connection and the supervisor's socket, which the proxy got on its first two
+// Inherit opens what gives the guest's connections and the supervisor's socket, which the proxy got on its first two
 // descriptors after standard error. The handover says nothing about them here.
-func Inherit([]byte) (net.Conn, net.Conn, error) {
-	guest, err := sockets.Inherited(guestDescriptor, "guest")
+func Inherit([]byte) (net.Listener, net.Conn, error) {
+	from, err := sockets.Inherited(GuestsDescriptor, "guests")
 	if err != nil {
-		return nil, nil, fmt.Errorf("the guest's connection: %w", err)
+		return nil, nil, fmt.Errorf("the guest's connections: %w", err)
 	}
 
-	control, err := sockets.Inherited(controlDescriptor, "supervisor")
+	guests, err := sockets.Passed(from)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the supervisor's socket: %w", err), guest.Close())
+		return nil, nil, errors.Join(err, from.Close())
 	}
 
-	return guest, control, nil
+	control, err := sockets.Inherited(ControlDescriptor, "supervisor")
+	if err != nil {
+		return nil, nil, errors.Join(fmt.Errorf("the supervisor's socket: %w", err), guests.Close())
+	}
+
+	return guests, control, nil
 }

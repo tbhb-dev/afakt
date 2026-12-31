@@ -4,7 +4,10 @@
 package proxyproc
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"syscall"
@@ -12,15 +15,19 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/proxysandbox"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 )
+
+// The errortype analyzer needs this to know how syscall.Errno is used.
+var _ error = syscall.Errno(0)
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. The proxy does the
 // same for itself in [proxyinherit.Inherit].
 func DisableCoreDumps() error { return proxyinherit.DisableCoreDumps() }
 
-// KillWithParent keeps the proxy from opening a console window: the supervisor has none for it to share. What ends
-// the proxy with the supervisor is the job of [LimitMemory].
+// KillWithParent keeps a program that's started without the sandbox from opening a console window. What ends it with
+// its parent is the job of [LimitMemory].
 func KillWithParent(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = new(syscall.SysProcAttr)
@@ -29,16 +36,72 @@ func KillWithParent(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 }
 
+// Start starts the proxy in its sandbox, which ctx's end kills. There's no start without the sandbox.
+func Start(ctx context.Context, command Command) (*Proxy, error) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return nil, fmt.Errorf("open the workload proxy's log: %w", err)
+	}
+
+	log := command.Log
+	if log == nil {
+		log = io.Discard
+	}
+
+	sandbox, err := proxysandbox.New(command.Instance, command.Path)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("set up the workload proxy's sandbox: %w", err), read.Close(), write.Close())
+	}
+
+	remove := func() {
+		err := sandbox.Delete()
+		if err != nil {
+			_, _ = fmt.Fprintln(log, "delete the workload proxy's sandbox:", err)
+		}
+	}
+
+	process, err := sandbox.Start(command.Input, write)
+	// Only the proxy writes to the pipe from here on, so that its end ends the copy.
+	_ = write.Close()
+
+	if err != nil {
+		remove()
+
+		return nil, errors.Join(fmt.Errorf("start the workload proxy in its sandbox: %w", err), read.Close())
+	}
+
+	copied := make(chan struct{})
+
+	go func() {
+		defer close(copied)
+
+		_, _ = io.Copy(log, read)
+	}()
+
+	stop := context.AfterFunc(ctx, func() { _ = process.Kill() }) // It fails only if the proxy has ended.
+
+	return &Proxy{Process: process, wait: func() {
+		_, _ = process.Wait()
+
+		stop()
+		<-copied
+
+		_ = read.Close()
+
+		remove()
+	}}, nil
+}
+
 // Limit is the job object of a started proxy.
 type Limit struct {
 	job    *host.Limited
 	closed chan struct{}
 }
 
-// LimitMemory puts the started proxy into a job of its own, which ends the proxy when this process ends, however it
-// ends. A proxy that asks for more than [MemoryLimit] is refused and may hang, so it's ended at once. Call this
-// before the proxy gets any secret. A supervisor that ends before this call ends the proxy too: the proxy then gets
-// no handover.
+// LimitMemory puts the started proxy into a job of its own, which holds that one process, and ends it when this
+// process ends, however it ends. A proxy that asks for more than [MemoryLimit] is refused and may hang, so it's ended
+// at once. Call this before the proxy gets any secret. A supervisor that ends before this call ends the proxy too: the
+// proxy then gets no handover.
 func LimitMemory(proxy *os.Process) (*Limit, error) {
 	job, err := host.NewLimited(host.Limits{Memory: MemoryLimit, Processes: 1})
 	if err != nil {
