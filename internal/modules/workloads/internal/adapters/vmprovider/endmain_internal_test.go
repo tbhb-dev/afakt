@@ -4,10 +4,15 @@
 package vmprovider
 
 import (
+	"bufio"
 	"context"
+	"os"
+	"os/exec"
+	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -160,6 +165,74 @@ func TestStopBeforeTheProcessStarts(t *testing.T) {
 	if got := process.signals(); len(got) != 0 || attached.start() ||
 		stopping.stopped.Err() == nil {
 		t.Errorf("got the signals %q", got)
+	}
+}
+
+// trapping starts a command that exits with 5 at an INT and with 6 at a TERM, and
+// returns it once it has set its traps.
+func trapping(t *testing.T) *exec.Cmd {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c",
+		"trap 'exit 5' INT; trap 'exit 6' TERM; echo ready; while :; do sleep 0.05; done")
+
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return cmd
+}
+
+// A command that traps INT and TERM gets the signal of its stop, and ends with
+// its own status, long before the KILL.
+func TestStopReachesACommandThatTrapsTheSignal(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows can't send a process INT or TERM")
+	}
+
+	for signal, status := range map[string]int{interrupt: 5, signalTerminate: 6} {
+		t.Run(signal, func(t *testing.T) {
+			t.Parallel()
+
+			cmd, ended := trapping(t), make(chan struct{})
+
+			go func() {
+				_ = cmd.Wait()
+
+				close(ended)
+			}()
+
+			signals := map[string]os.Signal{
+				interrupt: os.Interrupt, signalTerminate: syscall.SIGTERM, signalKill: os.Kill,
+			}
+			send := func(_ context.Context, name string) bool {
+				return cmd.Process.Signal(signals[name]) == nil
+			}
+			attached, stopping, _, _ := startedMain()
+			end := func(name string) { endProcess(stopping.graceOver, send, ended, name) }
+			stopping.main.Store(&end)
+			close(stopping.mainSet)
+
+			attached.endMain(stopping, signal, time.Minute)
+			await(t, ended, "end")
+
+			if got := cmd.ProcessState.ExitCode(); got != status {
+				t.Errorf("status %d", got)
+			}
+		})
 	}
 }
 
