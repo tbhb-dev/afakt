@@ -28,7 +28,7 @@ In the server, the [integration service](integration-service/index.md) does this
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| Outside system | Its kind and its address. For a forge, both come from one connection | 1 |
+| Outside system | Its kind and its address. For a forge, both come from the connection's provider | 1 |
 | Scope | What it covers there, such as a repository or a team. On a forge, that's at first only the repositories that the operator added. A whole organization could include one of another project | Any |
 | Credentials | The [secrets](../secrets/index.md) for calls, and for checking events. For a forge, the provider has them | Any |
 | Accounts | The outside accounts that wrote something there, each with the forge's number for it and its name. A setting says which ones are the operator's. Once people sign in, afakt can link an account to a person | Any |

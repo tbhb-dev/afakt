@@ -109,7 +109,7 @@ The operator approved these answers with the design.
 
 | # | Question | Answer |
 | --- | --- | --- |
-| 1 | Where do the limits, the one call at a time, and the breaker live? Projects can share an installation, and workflows of other areas call the forge too | In a [limiter for each installation](calls.md#the-limiter), inside the port. The other way, one workflow for each installation that makes all calls, would send the work of every area through one queue |
+| 1 | Where do the limits, the one call at a time, and the breaker live? Projects can share a connection, and workflows of other areas call the forge too | In a [limiter for each installation](calls.md#the-limiter), inside the port. The other way, one workflow for each installation that makes all calls, would send the work of every area through one queue |
 | 2 | Does the limiter keep its state in memory, or in the database? | In memory, because the server runs once for each database. Refusals are in the database. After a restart, the limiter reads the limits again from the first answer |
 | 3 | Does afakt learn of a changed branch rule from an event, or by reading? | By reading, with each comparison. A lost event then doesn't matter, and the receiver doesn't need further event types |
 | 4 | Does the adapter use GitHub's GraphQL API? | Yes, for the merge queue. GitHub's REST API doesn't list it |
