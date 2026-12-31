@@ -45,6 +45,9 @@ const (
 	// A request body that the provider answers at once, and in full.
 	whole       = "whole"
 	wholeAnswer = "data: OK"
+
+	// cutLimit is how long a request gets to end with its instance.
+	cutLimit = time.Second
 )
 
 // modelCall is one request that reached the provider.
@@ -168,6 +171,19 @@ func (p *modelProvider) route() *modelsserver.Provider {
 	}
 }
 
+// onlyOpen waits until so many of the gateway's requests are open, and no more.
+func (p *modelProvider) onlyOpen(t *testing.T, want int64) {
+	t.Helper()
+
+	for deadline := time.Now().Add(cutLimit); p.open.Load() != want; {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d requests to the provider are open, want %d", p.open.Load(), want)
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // next is the next call that reached the provider.
 func (p *modelProvider) next(t *testing.T) *modelCall {
 	t.Helper()
@@ -190,10 +206,15 @@ type gatewaySecrets interface {
 	Refresh(ctx context.Context, secretID string, version uint64) error
 }
 
-// watchedSecrets counts what the gateway asks of the secret store.
+// watchedSecrets counts what the gateway asks of the secret store, and can hold up
+// a value.
 type watchedSecrets struct {
 	inner gatewaySecrets //exhaustruct:optional
 	asked atomic.Int64   //exhaustruct:optional
+	// hold keeps each grant waiting until it's closed, if it isn't nil. waiting
+	// gets one for each.
+	hold    atomic.Pointer[chan struct{}] //exhaustruct:optional
+	waiting chan struct{}
 }
 
 func (w *watchedSecrets) ReadSecret(
@@ -216,6 +237,15 @@ func (w *watchedSecrets) GrantForProfile(
 	ctx context.Context, secretID string,
 ) (secrets.Grant, error) {
 	w.asked.Add(1)
+
+	if hold := w.hold.Load(); hold != nil {
+		w.waiting <- struct{}{}
+
+		select {
+		case <-*hold:
+		case <-ctx.Done():
+		}
+	}
 
 	return w.inner.GrantForProfile(ctx, secretID)
 }
@@ -246,7 +276,7 @@ func newModelServer(t *testing.T) (*testServer, *modelProvider, *watchedSecrets)
 
 	server := newTestServer(t)
 	provider := startModelProvider(t)
-	store := new(watchedSecrets)
+	store := &watchedSecrets{waiting: make(chan struct{}, 16)}
 	server.models = func(deps *modelsserver.Deps) {
 		store.inner = deps.Secrets
 		deps.Secrets, deps.Provider = store, provider.route()
@@ -431,6 +461,29 @@ func (r *modelRig) ask(token string, message io.Reader, change ...func(*http.Req
 	return got
 }
 
+// later sends a model request, and returns where its answer arrives.
+func (r *modelRig) later(token string, message io.Reader) <-chan modelAnswer {
+	done := make(chan modelAnswer, 1)
+
+	go func() { done <- r.send(token, message).read() }()
+
+	return done
+}
+
+// answered waits for an answer for as long as limit.
+func answered(t *testing.T, done <-chan modelAnswer, limit time.Duration) modelAnswer {
+	t.Helper()
+
+	select {
+	case got := <-done:
+		return got
+	case <-time.After(limit):
+		t.Fatalf("no end of the answer within %s", limit)
+
+		return modelAnswer{status: 0, header: nil, body: "", broke: nil}
+	}
+}
+
 // stream is an answer whose first piece has arrived.
 type stream struct {
 	call *modelCall
@@ -487,6 +540,17 @@ func (s stream) goesOn(t *testing.T) {
 	s.call.pieces <- "data: more\n"
 
 	s.expect(t, "data: more\n")
+}
+
+// closedWithin fails unless the gateway's connection of a call closes in time.
+func closedWithin(t *testing.T, call *modelCall) {
+	t.Helper()
+
+	select {
+	case <-call.closed:
+	case <-time.After(cutLimit):
+		t.Errorf("the provider's connection is still open after %s", cutLimit)
+	}
 }
 
 // checkNothingRecorded searches the log, every row of the database, the audit
