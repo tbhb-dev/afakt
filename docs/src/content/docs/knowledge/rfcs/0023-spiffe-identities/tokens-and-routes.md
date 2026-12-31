@@ -24,7 +24,7 @@ sidebar: {label: Tokens and routes, order: 4}
 | --- | --- | --- | --- | --- |
 | Web UI | Browsers | [A session](../0022-passkeys-and-oauth/sessions.md) | The server, or an ingress gateway | `web_origin`, as today |
 | REST API | `afakt` on another computer, and programs in a workload | A token | The server, or an ingress gateway | `server.api_origin`, as in RFC-0022 |
-| Worker API | Workers | A certificate | **The server** | `server.worker_api_origin` |
+| Worker API | Workers | A certificate, [apart from a join and some renewals](#the-proof-for-each-route) | **The server** | `server.worker_api_origin` |
 | Workload API | Supervisors and proxies | A token | **The server** | `server.workload_api_origin` |
 | Artifacts | Not designed yet | Not designed yet | | A key of its own, with its design |
 
