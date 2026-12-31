@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	_ Driver = NewSystemd()
+	_ Driver = New()
 	_ error  = (*exec.ExitError)(nil)
 )
 
@@ -43,8 +43,8 @@ type Systemd struct {
 	Prefix string
 }
 
-// New returns the driver of this system. afaktup doesn't use [Systemd] yet.
-func New() Unsupported { return Unsupported{} }
+// New returns the driver of this system, for the current user.
+func New() Systemd { return NewSystemd() }
 
 // NewSystemd returns the systemd driver for the current user.
 func NewSystemd() Systemd { return Systemd{Unsupported: Unsupported{}, Run: run, Prefix: "afakt-"} }
