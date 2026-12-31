@@ -973,10 +973,13 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 func TestEveryNameServerIsAsked(t *testing.T) {
 	t.Parallel()
 
-	got := nameServers(handover.Document{
-		NameServers: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("198.51.100.1")},
-		Networks:    []netip.Prefix{netip.MustParsePrefix("198.51.100.1/24")},
-	})
+	document, _ := linkKeys(t)
+	document.NameServers = []netip.Addr{
+		netip.MustParseAddr("127.0.0.1"),
+		netip.MustParseAddr("198.51.100.1"),
+	}
+	document.Networks = []netip.Prefix{netip.MustParsePrefix("198.51.100.1/24")}
+	got := nameServers(document)
 
 	want := []netip.AddrPort{
 		netip.MustParseAddrPort("127.0.0.1:53"), netip.MustParseAddrPort("198.51.100.1:53"),

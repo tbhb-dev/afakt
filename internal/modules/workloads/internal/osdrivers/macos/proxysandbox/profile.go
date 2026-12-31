@@ -44,19 +44,22 @@ const portRule = `(allow network-outbound
 //
 // A profile can't name one address, so the rule of a port allows it at each address of the Mac.
 func profile(link string, nameServers []netip.AddrPort, own []netip.Prefix) (string, error) {
-	made := rules
+	var (
+		made    strings.Builder
+		allowed []uint16
+	)
 
-	var allowed []uint16
+	made.WriteString(rules)
 
 	for _, server := range nameServers {
 		if onThisMac(server.Addr(), own) && !slices.Contains(allowed, server.Port()) {
 			allowed = append(allowed, server.Port())
-			made += fmt.Sprintf(portRule, server.Port())
+			fmt.Fprintf(&made, portRule, server.Port())
 		}
 	}
 
 	if link == "" {
-		return made, nil
+		return made.String(), nil
 	}
 
 	folder, err := filepath.EvalSymlinks(filepath.Dir(link))
@@ -71,7 +74,11 @@ func profile(link string, nameServers []netip.AddrPort, own []netip.Prefix) (str
 
 	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path)
 
-	return made + `(allow network-outbound (remote unix-socket (path-literal "` + quoted + `")))` + "\n", nil
+	made.WriteString(
+		`(allow network-outbound (remote unix-socket (path-literal "` + quoted + `")))` + "\n",
+	)
+
+	return made.String(), nil
 }
 
 // onThisMac says that a connection to address stays on this Mac.

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"os"
@@ -36,6 +37,11 @@ const (
 	linkVariable    = "PROXYSANDBOX_LINK"
 	done            = "the try got done"
 	refused         = "operation not permitted"
+	// The tries that more than one test makes.
+	nothingTry, openTry, unixTry, connectTry, datagramTry, lookupTry = "nothing", "open", "unix", "connect",
+		"datagram", "lookup"
+	// noLink is the socket of a server in a folder that isn't there.
+	noLink = "/nowhere/link.sock"
 )
 
 func TestMain(m *testing.M) {
@@ -92,39 +98,23 @@ func child(name, sandbox, link, target string) int {
 
 func tries() map[string]func(string) error {
 	return map[string]func(string) error{
-		"nothing": func(string) error { return nil },
-		"open":    func(path string) error { _, err := os.ReadFile(path); return err },
-		"program": func(path string) error {
-			command := exec.Command(path)
-			command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
-
-			return command.Run()
-		},
+		nothingTry: func(string) error { return nil },
+		openTry:    open,
+		"program":  start,
 		"listen-tcp": func(address string) error {
 			_, err := new(net.ListenConfig).Listen(context.Background(), "tcp", address)
 
-			return err
+			return wrap("listen", err)
 		},
 		"listen-udp": func(address string) error {
 			_, err := new(net.ListenConfig).ListenPacket(context.Background(), "udp", address)
 
-			return err
+			return wrap("listen", err)
 		},
-		"unix":     func(path string) error { return dial("unix", path) },
-		"connect":  func(address string) error { return dial("tcp", address) },
-		"datagram": datagram,
-		// The target is the server's address, a space, and the name. The proxy asks its servers like this.
-		"lookup": func(target string) error {
-			server, name, _ := strings.Cut(target, " ")
-			resolver := egress.NewResolver([]netip.AddrPort{netip.MustParseAddrPort(server)})
-
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			_, err := resolver.LookupNetIP(ctx, "ip4", name)
-
-			return err
-		},
+		unixTry:     func(path string) error { return dial("unix", path) },
+		connectTry:  func(address string) error { return dial("tcp", address) },
+		datagramTry: datagram,
+		lookupTry:   lookup,
 		// An address for documents, which answers nothing: any error but a refusal by the system passes.
 		"outside-tcp": func(address string) error {
 			err := dial("tcp", address)
@@ -137,42 +127,95 @@ func tries() map[string]func(string) error {
 	}
 }
 
+func wrap(step string, err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %w", step, err)
+}
+
+// open reads the file at path. The root keeps the name from leading anywhere else.
+func open(path string) error {
+	folder, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return wrap("open the folder", err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	_, err = folder.ReadFile(filepath.Base(path))
+
+	return wrap("read", err)
+}
+
+// runnable is the program at path, ready to run.
+func runnable(path string) *exec.Cmd {
+	command := new(exec.Cmd)
+	command.Path = path
+	command.Args = []string{path}
+
+	return command
+}
+
+func start(path string) error {
+	command := runnable(path)
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
+
+	return wrap("run", command.Run())
+}
+
+// lookup asks for a name. The target is the server's address, a space, and the name. The proxy asks its servers so.
+func lookup(target string) error {
+	server, name, _ := strings.Cut(target, " ")
+	resolver := egress.NewResolver([]netip.AddrPort{netip.MustParseAddrPort(server)})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := resolver.LookupNetIP(ctx, "ip4", name)
+
+	return wrap("look up", err)
+}
+
 func dial(network, address string) error {
-	dialer := net.Dialer{Timeout: time.Second}
+	dialer := new(net.Dialer)
+	dialer.Timeout = time.Second
 
 	conn, err := dialer.DialContext(context.Background(), network, address)
 	if err != nil {
-		return err
+		return wrap("dial", err)
 	}
 
-	return conn.Close()
+	return wrap("close", conn.Close())
 }
 
 // datagram sends a query over UDP, and waits for its answer.
 func datagram(address string) error {
-	dialer := net.Dialer{Timeout: time.Second}
+	dialer := new(net.Dialer)
+	dialer.Timeout = time.Second
 
 	conn, err := dialer.DialContext(context.Background(), "udp", address)
 	if err != nil {
-		return err
+		return wrap("dial", err)
 	}
 
 	defer func() { _ = conn.Close() }()
 
 	err = conn.SetDeadline(time.Now().Add(time.Second))
 	if err != nil {
-		return err
+		return wrap("set the deadline", err)
 	}
 
 	// A query for the type A of the root.
 	_, err = conn.Write([]byte{0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1})
 	if err != nil {
-		return err
+		return wrap("send", err)
 	}
 
 	_, err = conn.Read(make([]byte, 512))
 
-	return err
+	return wrap("receive", err)
 }
 
 // answerTo is a name server's answer to a query for an IPv4 address: 192.0.2.7. Over UDP, the answer for a name that
@@ -277,7 +320,12 @@ func answerStream(conn net.Conn) {
 
 		answer := answerTo(query, false)
 
-		_, err = conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(answer))), answer...))
+		size := len(answer)
+		if size > math.MaxUint16 {
+			return
+		}
+
+		_, err = conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(size)), answer...))
 		if err != nil {
 			return
 		}
@@ -288,7 +336,7 @@ func answerStream(conn net.Conn) {
 func attempt(t *testing.T, name, sandbox, link, target string) string {
 	t.Helper()
 
-	command := exec.CommandContext(t.Context(), os.Args[0])
+	command := runnable(os.Args[0])
 	command.Env = []string{
 		tryVariable + "=" + name, sandboxVariable + "=" + sandbox, linkVariable + "=" + link,
 		targetVariable + "=" + target,
@@ -299,12 +347,18 @@ func attempt(t *testing.T, name, sandbox, link, target string) string {
 	return strings.TrimSpace(string(said))
 }
 
+// linkedFolder is a short folder under /tmp, which is a link: the profile has to name what it leads to.
+func linkedFolder() (string, error) {
+	folder, err := os.MkdirTemp("/tmp", "sandbox")
+
+	return folder, wrap("make a folder", err)
+}
+
 // listeners are a TCP listener on loopback, and two Unix sockets in a folder of the test.
 func listeners(t *testing.T) (string, string, string) {
 	t.Helper()
 
-	// Under /tmp, which is a link: the profile has to name what it leads to.
-	folder, err := os.MkdirTemp("/tmp", "sandbox")
+	folder, err := linkedFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,14 +410,14 @@ func TestTheSandboxRefuses(t *testing.T) {
 	}
 
 	for name, one := range map[string]struct{ try, target string }{
-		"open a file":         {"open", file},
+		"open a file":         {openTry, file},
 		"start a program":     {"program", "/usr/bin/true"},
 		"listen on TCP":       {"listen-tcp", "127.0.0.1:0"},
 		"listen on UDP":       {"listen-udp", "127.0.0.1:0"},
-		"another Unix socket": {"unix", other},
-		"connect to loopback": {"connect", tcp},
+		"another Unix socket": {unixTry, other},
+		"connect to loopback": {connectTry, tcp},
 		// The link is under /tmp, which leads elsewhere. So the proxy dials the path that Resolve returns.
-		"a link of a folder": {"unix", link},
+		"a link of a folder": {unixTry, link},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -395,8 +449,8 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	_, link, _ := listeners(t)
 
 	for name, one := range map[string]struct{ try, target string }{
-		"nothing":          {"nothing", ""},
-		"the model link":   {"unix", Resolve(link)},
+		"nothing":          {nothingTry, ""},
+		"the model link":   {unixTry, Resolve(link)},
 		"another computer": {"outside-tcp", "192.0.2.1:443"},
 	} {
 		if said := attempt(t, one.try, "full", Resolve(link), one.target); said != done {
@@ -411,7 +465,7 @@ func TestWithoutALinkNoUnixSocket(t *testing.T) {
 
 	_, link, _ := listeners(t)
 
-	if said := attempt(t, "unix", "full", "", Resolve(link)); !strings.Contains(said, refused) {
+	if said := attempt(t, unixTry, "full", "", Resolve(link)); !strings.Contains(said, refused) {
 		t.Errorf("got %q", said)
 	}
 }
@@ -422,11 +476,11 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 
 	for name, one := range map[string]struct{ sandbox, link, why string }{
 		"sandbox_init refuses it": {"twice", "", errRefused.Error()},
-		"no folder of the link":   {"full", "/nowhere/link.sock", "find the folder of the server's socket"},
+		"no folder of the link":   {"full", noLink, "find the folder of the server's socket"},
 	} {
 		if said := attempt(
 			t,
-			"nothing",
+			nothingTry,
 			one.sandbox,
 			one.link,
 			"",
@@ -449,41 +503,50 @@ func TestANameServerOnThisMac(t *testing.T) {
 			t.Parallel()
 
 			given, other := nameServer(t, host), nameServer(t, host)
-			sandbox := "full " + given
-
-			for try, target := range map[string]string{
-				"connect":  given,
-				"datagram": given,
-				"lookup":   given + " udp.example.test.",
-			} {
-				if said := attempt(t, try, sandbox, "", target); said != done {
-					t.Errorf("%s of %s: %q", try, target, said)
-				}
-			}
-
-			if said := attempt(t, "lookup", sandbox, "", given+" tcp.example.test."); said != done {
-				t.Errorf("a lookup over TCP: %q", said)
-			}
-
-			for try, target := range map[string]string{
-				"connect":  other,
-				"datagram": other,
-				"lookup":   other + " udp.example.test.",
-			} {
-				if said := attempt(t, try, "", "", target); said != done {
-					t.Errorf("%s of %s without the sandbox: %q", try, target, said)
-				}
-
-				if said := attempt(t, try, sandbox, "", target); !strings.Contains(said, refused) {
-					t.Errorf("%s of a port that wasn't given: %q", try, said)
-				}
-			}
+			reaches(t, "full "+given, given)
+			keepsOut(t, "full "+given, other)
 
 			// Without the server's address, the sandbox refuses it too.
-			if said := attempt(t, "datagram", "full", "", given); !strings.Contains(said, refused) {
+			said := attempt(t, datagramTry, "full", "", given)
+			if !strings.Contains(said, refused) {
 				t.Errorf("a server that wasn't given: %q", said)
 			}
 		})
+	}
+}
+
+// reaches fails the test unless each way to the name server at address works in the sandbox.
+func reaches(t *testing.T, sandbox, address string) {
+	t.Helper()
+
+	for _, one := range []struct{ try, target string }{
+		{connectTry, address},
+		{datagramTry, address},
+		{lookupTry, address + " udp.example.test."},
+		{lookupTry, address + " tcp.example.test."}, // Answered over TCP only.
+	} {
+		if said := attempt(t, one.try, sandbox, "", one.target); said != done {
+			t.Errorf("%s of %s: %q", one.try, one.target, said)
+		}
+	}
+}
+
+// keepsOut fails the test unless the sandbox refuses each way to the name server at address, which works without it.
+func keepsOut(t *testing.T, sandbox, address string) {
+	t.Helper()
+
+	for _, one := range []struct{ try, target string }{
+		{connectTry, address},
+		{datagramTry, address},
+		{lookupTry, address + " udp.example.test."},
+	} {
+		if said := attempt(t, one.try, "", "", one.target); said != done {
+			t.Errorf("%s of %s without the sandbox: %q", one.try, one.target, said)
+		}
+
+		if said := attempt(t, one.try, sandbox, "", one.target); !strings.Contains(said, refused) {
+			t.Errorf("%s of a port that wasn't given: %q", one.try, said)
+		}
 	}
 }
 
@@ -505,7 +568,8 @@ func TestProfileAllowsThePortsOfNameServersOnThisMac(t *testing.T) {
 		server := netip.MustParseAddrPort(local)
 
 		text, err = profile("", []netip.AddrPort{far, server, server}, own)
-		if err != nil || strings.Count(text, `"localhost:53"`) != 2 || strings.Contains(text, "5300") {
+		if err != nil || strings.Count(text, `"localhost:53"`) != 2 ||
+			strings.Contains(text, "5300") {
 			t.Errorf("%s: got %q and %v", local, text, err)
 		}
 	}
@@ -529,7 +593,7 @@ func TestResolve(t *testing.T) {
 
 	for path, want := range map[string]string{
 		filepath.Join(linked, "link.sock"): filepath.Join(folder, "link.sock"),
-		"/nowhere/link.sock":               "/nowhere/link.sock",
+		noLink:                             noLink,
 		"":                                 "",
 	} {
 		if got := Resolve(path); got != want {

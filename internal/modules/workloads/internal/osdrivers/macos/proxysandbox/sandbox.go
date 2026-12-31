@@ -8,12 +8,14 @@ package proxysandbox
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"runtime"
 	"syscall"
-	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	_ "unsafe" // For the go:linkname of syscall.syscall.
 )
 
 // Tells the errortype analyzer that an errno is compared by value.
@@ -25,12 +27,18 @@ var errRefused = errors.New("sandbox_init refused the workload proxy's sandbox")
 //
 //go:cgo_import_dynamic libc_sandbox_init sandbox_init "/usr/lib/libSystem.B.dylib"
 
-// The address of the trampoline that jumps to sandbox_init, in sandbox_darwin.s.
-var sandboxInitAddress uintptr
+// cInt covers the bits of a C int in a register.
+const cInt = math.MaxUint32
 
+// sandboxInitAddress returns the address of the trampoline that jumps to sandbox_init, in sandbox_darwin.s.
+func sandboxInitAddress() uintptr
+
+// The runtime takes each argument as a word. Declaring the pointers as pointers keeps them pointers on this side,
+// so the collector sees what they point at.
+//
 //go:linkname syscallSyscall syscall.syscall
 func syscallSyscall(
-	function, first, second, third uintptr,
+	function uintptr, profile *byte, flags uintptr, message **byte,
 ) (result, unused uintptr, err syscall.Errno)
 
 // Apply shuts the process in, for the rest of its life. A link that isn't empty is the path of the server's socket,
@@ -49,11 +57,10 @@ func Apply(link string, nameServers []netip.AddrPort, own []netip.Prefix) error 
 
 	var message *byte
 
-	result, _, errno := syscallSyscall(sandboxInitAddress, uintptr(unsafe.Pointer(terminated)), 0,
-		uintptr(unsafe.Pointer(&message)))
+	result, _, errno := syscallSyscall(sandboxInitAddress(), terminated, 0, &message)
 	runtime.KeepAlive(terminated)
 
-	if int32(result) == 0 { // The call returns a C int.
+	if result&cInt == 0 {
 		return nil
 	}
 
