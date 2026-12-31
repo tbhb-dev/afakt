@@ -42,7 +42,7 @@ func sameUser(conn *net.UnixConn) error {
 	return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
 }
 
-// invocation returns the instance of a command line that runs this program against the same
+// invocation returns the start of a command line that runs this program against the same
 // server, as a shell reads it, for a message that a person pastes.
 func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
 	return func() string {

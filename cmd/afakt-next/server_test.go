@@ -254,10 +254,10 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 		stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
 	}
 
-	instance := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
+	start := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
 	end := " workload create --image IMAGE --github-token work\n"
 
-	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, instance) ||
+	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
 		!strings.HasSuffix(stderr, end) {
 		t.Errorf("secret create: %q", stderr)
 	}
