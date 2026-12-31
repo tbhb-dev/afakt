@@ -4,7 +4,6 @@
 package workloads
 
 import (
-	"context"
 	"crypto"
 	"time"
 )
@@ -21,18 +20,6 @@ type WorkerToken struct {
 	UsedAt     time.Time
 	WorkerID   string
 	LastingKey []byte // The public key's DER, in the form of PKIX.
-}
-
-// JoinToken is the signed token that a worker joins with. It's masked as a
-// [CredentialToken] is, and only Reveal returns it.
-type JoinToken struct{ CredentialToken }
-
-// NewJoinToken wraps a signed token.
-func NewJoinToken(signed string) JoinToken { return JoinToken{NewCredentialToken(signed)} }
-
-// TokenSigner signs the join token of a worker token. The identity module fills it.
-type TokenSigner interface {
-	SignJoinToken(ctx context.Context, tokenID string, expiresAt time.Time) (JoinToken, error)
 }
 
 // Join is a worker that asks to join. Its caller has proven the token's ID and

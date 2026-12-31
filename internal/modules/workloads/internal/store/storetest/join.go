@@ -18,6 +18,9 @@ import (
 // serverVersion is the version of the servers of these checks.
 const serverVersion = "test"
 
+// joinConnections is what each server's pool has at most on PostgreSQL.
+const joinConnections = 16
+
 // joinClock is a clock that a check sets, so that none waits for a token's end.
 type joinClock struct {
 	mu sync.Mutex
@@ -58,16 +61,22 @@ type joining struct {
 func Joins(t *testing.T, fresh Database, newKey func(*testing.T) crypto.PublicKey) {
 	t.Helper()
 
+	first, second := fresh.Open(t), fresh.Open(t)
 	columns := "SELECT name FROM pragma_table_info('worker_tokens')"
+
 	if fresh.Driver == postgresDriver {
 		columns = `SELECT column_name FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = 'worker_tokens'`
+
+		// PostgreSQL has 97 places for all tests, fewer than the joins at once
+		// would take.
+		first.database.LimitConnections(joinConnections)
+		second.database.LimitConnections(joinConnections)
 	}
 
 	clock := newJoinClock()
-	first := fresh.Open(t)
 	suite := &joining{
-		first: first, second: fresh.Open(t), database: OpenSQL(t, fresh.Driver, fresh.Path),
+		first: first, second: second, database: OpenSQL(t, fresh.Driver, fresh.Path),
 		columns: columns, clock: clock, joins: app.NewJoins(first.Store, clock.now), newKey: newKey,
 	}
 
