@@ -46,7 +46,7 @@ Pictures go stale, and they can't show what happens when a person opens a row. A
 
 2. Use only components and tokens of the [design system](../../design/index.mdx), with invented data. For rows that open, it has [`DisclosureList`](../../design/components/disclosure/disclosure-list/index.mdx). For a box about something that needs a person, it has [`ActionNeeded`](../../design/components/feedback/action-needed/index.mdx).
 
-3. Don't send requests, and don't import from the web app, because the build of the docs site doesn't have its sources. The web app doesn't import a mockup either.
+3. Don't send requests. Don't import from the web app, because the build of the docs site doesn't have its sources. The web app doesn't import a mockup either.
 
 4. A style sheet of your own is for layout only. Colors and fonts come from the design system.
 
