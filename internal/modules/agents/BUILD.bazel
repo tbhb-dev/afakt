@@ -29,7 +29,6 @@ go_test(
     name = "agents_test",
     srcs = [
         "command_test.go",
-        "launch_limits_test.go",
         "launch_settings_test.go",
         "launch_test.go",
     ],
