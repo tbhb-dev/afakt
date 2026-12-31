@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+go_test(
+    name = "afakt-workload-next_test",
+    srcs = ["command_test.go"],
+    data = ["//cmd/afakt-workload-next"],
+    env = {"AFAKT_SUPERVISOR_TEST_BINARY": "$(rootpath //cmd/afakt-workload-next)"},
+    rundir = ".",
+)

@@ -140,6 +140,11 @@ func TestProgress(t *testing.T) {
 	if out.String() != want {
 		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}
+
+	const wantDone int64 = 3e6
+	if got := line.Done(); got != wantDone {
+		t.Fatalf("done: %d, want %d", got, wantDone)
+	}
 }
 
 // No manifest names a layer that's too large, or belongs to two images.

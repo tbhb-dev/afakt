@@ -112,6 +112,10 @@ A token has the workload's ID and the number of its instance. [It doesn't say wh
 - **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. RFC-0023 [changes the requirement](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls) [token after its launch](../../../../../../requirements/server/token-after-launch.yaml) to match.
 - **Until tokens come, the server's records alone identify a launch.**
 
+### The launch token
+
+There's no launch token. The server [finds the launch](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent) in its record of the instance, if there is one.
+
 ## Telemetry
 
 The supervisor's telemetry only has [the workload's ID](../workloads/identity.md#telemetry). The agents layer hands the workload a [trace context](https://www.w3.org/TR/trace-context/) when it requests the workload (proposed). That way, the supervisor's spans join the launch's trace without the launch's ID. The server adds `afakt.agent.id` and `afakt.agent_launch.id` to its own records of each stream.

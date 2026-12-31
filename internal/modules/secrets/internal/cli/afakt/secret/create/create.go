@@ -25,6 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/api/secrets/v1/data"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
@@ -206,7 +207,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 	created := response.JSON201
 	if created == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	if request.Format == cli.ModeJSON {
@@ -235,7 +236,7 @@ func (e *signInError) Unwrap() error { return e.cause }
 // server.
 func unstored(request Request, err error, connected bool) error {
 	if _, answered := errors.AsType[*sdk.Error](err); answered {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	interrupted := errors.Is(err, context.Canceled)
@@ -252,8 +253,8 @@ func unstored(request Request, err error, connected bool) error {
 		code = "unknown-result"
 		answer := "The server gave no answer"
 
-		if cli.Unreadable(err) {
-			answer, coded = "The server's answer can't be read", cli.UnreadError
+		if serverfailure.Unreadable(err) {
+			answer, coded = "The server's answer can't be read", serverfailure.UnreadError
 		}
 
 		message, command = maybeStored(request, answer)

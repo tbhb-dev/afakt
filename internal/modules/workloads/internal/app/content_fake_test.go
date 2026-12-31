@@ -29,7 +29,7 @@ type stored struct {
 
 func newStored() *stored {
 	store := &stored{
-		memory: oneStart(), content: map[string]workloads.Content{},
+		memory: oneInstance(), content: map[string]workloads.Content{},
 		available: map[string]bool{}, discarded: map[string]bool{}, parts: nil,
 		usage: domain.OutputUsage{Parts: 0, Stored: 0, Writing: 0},
 	}
@@ -90,9 +90,9 @@ func (s *stored) OutputUsage(
 }
 
 func (s *stored) MarkOutputMissing(ctx context.Context, id string, _ workloads.Stream) error {
-	start := s.starts[id]
-	start.Stdout.Missing, start.OutputMissing = true, true
-	s.starts[id] = start
+	instance := s.instances[id]
+	instance.Stdout.Missing, instance.OutputMissing = true, true
+	s.instances[id] = instance
 
 	return s.call(ctx, "MarkOutputMissing", 0)
 }
@@ -109,9 +109,9 @@ func (s *stored) AppendPart(
 		Offset: part.Offset, Size: part.Size, Digest: part.Digest,
 		ObjectName: s.content[contentID].ObjectName, ObjectNUID: fakeNUID,
 	})
-	start := s.starts[part.StartID]
-	start.Stdout.Size = part.Offset + part.Size
-	s.starts[part.StartID] = start
+	instance := s.instances[part.InstanceID]
+	instance.Stdout.Size = part.Offset + part.Size
+	s.instances[part.InstanceID] = instance
 
 	return nil
 }
@@ -125,7 +125,13 @@ func (s *stored) DiscardStreamContent(
 func (s *stored) OutputParts(
 	ctx context.Context, query workloads.OutputQuery,
 ) (workloads.Output, []workloads.StoredPart, error) {
-	return s.starts[query.StartID].Stdout, slices.Clone(s.parts), s.call(ctx, "OutputParts", 0)
+	return s.instances[query.InstanceID].Stdout, slices.Clone(
+			s.parts,
+		), s.call(
+			ctx,
+			"OutputParts",
+			0,
+		)
 }
 
 // shelf is an object store in memory.

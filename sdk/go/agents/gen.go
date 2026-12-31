@@ -71,9 +71,9 @@ type AgentHarnessSettings struct {
 	AllowedCommands *[]AgentAllowedCommand `json:"allowedCommands,omitempty"`
 }
 
-// AgentLaunchAccepted The launch that Temporal acknowledged.
+// AgentLaunchAccepted The launch that the server recorded and started.
 type AgentLaunchAccepted struct {
-	// LaunchID The ID of the acknowledged launch.
+	// LaunchID The ID of the launch.
 	LaunchID string `json:"launchID"`
 }
 
@@ -98,7 +98,7 @@ type AgentLaunchRepository struct {
 	Folder string `json:"folder"`
 }
 
-// AgentLaunchRequest A request to run an agent on one named worker.
+// AgentLaunchRequest A request to run an agent. The server picks the worker.
 type AgentLaunchRequest struct {
 	// Effort How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness's default.
 	Effort *string `json:"effort,omitempty"`
@@ -121,14 +121,11 @@ type AgentLaunchRequest struct {
 	// Prompt The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.
 	Prompt string `json:"prompt"`
 
-	// Repository The repository and commit to start in.
+	// Repository The repository and commit to start in. A workload can't have a repository yet, so the server refuses a request with one.
 	Repository *AgentLaunchRepository `json:"repository,omitempty"`
 
 	// TimeLimitSeconds The longest that the run may take, in seconds. The default is 1800.
 	TimeLimitSeconds *int `json:"timeLimitSeconds,omitempty"`
-
-	// Worker The name of the worker that should run the agent.
-	Worker string `json:"worker"`
 }
 
 // AgentLaunchResult How a launch ended.
@@ -151,7 +148,7 @@ type AgentLaunchResult struct {
 	// Stdout The captured standard output.
 	Stdout string `json:"stdout"`
 
-	// Worker The name of the worker that ran it, empty if unknown.
+	// Worker The ID of the worker that ran it, empty if none claimed it.
 	Worker string `json:"worker"`
 
 	// WorkloadID The ID of the workload, empty if unknown.
@@ -250,39 +247,39 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// SubmitAgentLaunchWithBody Launch an agent on a named worker.
+	// SubmitAgentLaunchWithBody Launch an agent in a workload.
 	//
 	// The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SubmitAgentLaunch Launch an agent on a named worker.
+	// SubmitAgentLaunch Launch an agent in a workload.
 	//
 	// The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAgentLaunchResult Read the result of an agent launch.
 	//
 	// The server waits up to two seconds for a result. If the launch still runs, it returns 202 with its current outcome.
 	//
-	// Corresponds with GET /api/v1/agents/launches/{id}/result (the `GetAgentLaunchResult` operationId).
+	// Corresponds with GET /api/v1/agent-launches/{id}/result (the `GetAgentLaunchResult` operationId).
 	GetAgentLaunchResult(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// SubmitAgentLaunchWithBody Launch an agent on a named worker.
+// SubmitAgentLaunchWithBody Launch an agent in a workload.
 //
 // The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubmitAgentLaunchRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -295,13 +292,13 @@ func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// SubmitAgentLaunch Launch an agent on a named worker.
+// SubmitAgentLaunch Launch an agent in a workload.
 //
 // The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 func (c *Client) SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubmitAgentLaunchRequest(c.Server, body)
 	if err != nil {
@@ -318,7 +315,7 @@ func (c *Client) SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJS
 //
 // The server waits up to two seconds for a result. If the launch still runs, it returns 202 with its current outcome.
 //
-// Corresponds with GET /api/v1/agents/launches/{id}/result (the `GetAgentLaunchResult` operationId).
+// Corresponds with GET /api/v1/agent-launches/{id}/result (the `GetAgentLaunchResult` operationId).
 func (c *Client) GetAgentLaunchResult(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentLaunchResultRequest(c.Server, id)
 	if err != nil {
@@ -351,7 +348,7 @@ func NewSubmitAgentLaunchRequestWithBody(server string, contentType string, body
 		return nil, err
 	}
 
-	operationPath := "/api/v1/agents/launches"
+	operationPath := "/api/v1/agent-launch-requests"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -387,7 +384,7 @@ func NewGetAgentLaunchResultRequest(server string, id string) (*http.Request, er
 		return nil, err
 	}
 
-	operationPath := "/api/v1/agents/launches/" + pathParam0 + "/result"
+	operationPath := "/api/v1/agent-launches/" + pathParam0 + "/result"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -449,22 +446,22 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// SubmitAgentLaunchWithBodyWithResponse Launch an agent on a named worker.
+	// SubmitAgentLaunchWithBodyWithResponse Launch an agent in a workload.
 	//
 	// The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
 
-	// SubmitAgentLaunchWithResponse Launch an agent on a named worker.
+	// SubmitAgentLaunchWithResponse Launch an agent in a workload.
 	//
 	// The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunchWithResponse(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
 
 	// GetAgentLaunchResultWithResponse Read the result of an agent launch.
@@ -473,7 +470,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /api/v1/agents/launches/{id}/result (the `GetAgentLaunchResult` operationId).
+	// Corresponds with GET /api/v1/agent-launches/{id}/result (the `GetAgentLaunchResult` operationId).
 	GetAgentLaunchResultWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAgentLaunchResultResponse, error)
 }
 
@@ -671,13 +668,13 @@ func (r GetAgentLaunchResultResponse) ContentType() string {
 	return ""
 }
 
-// SubmitAgentLaunchWithBodyWithResponse Launch an agent on a named worker.
+// SubmitAgentLaunchWithBodyWithResponse Launch an agent in a workload.
 //
 // The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 func (c *ClientWithResponses) SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
 	rsp, err := c.SubmitAgentLaunchWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
@@ -686,13 +683,13 @@ func (c *ClientWithResponses) SubmitAgentLaunchWithBodyWithResponse(ctx context.
 	return ParseSubmitAgentLaunchResponse(rsp)
 }
 
-// SubmitAgentLaunchWithResponse Launch an agent on a named worker.
+// SubmitAgentLaunchWithResponse Launch an agent in a workload.
 //
 // The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/agents/launches (the `SubmitAgentLaunch` operationId).
+// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 func (c *ClientWithResponses) SubmitAgentLaunchWithResponse(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
 	rsp, err := c.SubmitAgentLaunch(ctx, body, reqEditors...)
 	if err != nil {
@@ -707,7 +704,7 @@ func (c *ClientWithResponses) SubmitAgentLaunchWithResponse(ctx context.Context,
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /api/v1/agents/launches/{id}/result (the `GetAgentLaunchResult` operationId).
+// Corresponds with GET /api/v1/agent-launches/{id}/result (the `GetAgentLaunchResult` operationId).
 func (c *ClientWithResponses) GetAgentLaunchResultWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAgentLaunchResultResponse, error) {
 	rsp, err := c.GetAgentLaunchResult(ctx, id, reqEditors...)
 	if err != nil {

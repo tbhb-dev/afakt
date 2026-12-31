@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
@@ -80,12 +81,37 @@ func TestNewRefuses(t *testing.T) {
 
 	for name, incomplete := range map[string]afaktworkloadproxy.Deps{
 		"nothing":       none,
-		"no profile":    deps("", nil),
+		"bad profile":   deps("invalid", nil),
 		"the model too": deps("claude-code:try", badHost),
 	} {
 		_, err := afaktworkloadproxy.New(incomplete)
 		if err == nil {
 			t.Errorf("%s: New took it", name)
 		}
+	}
+}
+
+func TestWithoutModelProfile(t *testing.T) {
+	t.Parallel()
+
+	module, err := afaktworkloadproxy.New(deps("", map[string]http.Handler{
+		githubHost: http.NotFoundHandler(),
+	}))
+	if err != nil || module == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if names := module.ModelHosts(); len(names) != 0 {
+		t.Errorf("model hosts = %v, want none", names)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = module.Dial(ctx, egress.ModelName, 443)
+	if !errors.Is(err, llmproxy.ErrTarget) {
+		t.Errorf("model dial = %v, want %v", err, llmproxy.ErrTarget)
 	}
 }

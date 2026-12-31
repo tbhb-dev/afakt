@@ -125,7 +125,7 @@ By [the rules for the audit log](../audit/actions.md#what-gets-in-and-what-doesn
 
 - **A title never gets in,** because an agent wrote it.
 - **A session has one record,** and not one for each file that the browser loads.
-- **`artifacts.delete` is a `change`,** as for [an agent](../audit/actions.md#life-of-a-workload), because it destroys the trace of somebody's work.
+- **`artifacts.delete` is a `change`,** like the deletion of a [task or conversation](../audit/actions.md#life-of-a-workload), because it destroys the trace of somebody's work.
 - **`list` and `view` have none,** like every ordinary read. They show titles and names, but no content.
 
 ## Events
