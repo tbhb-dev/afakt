@@ -21,7 +21,10 @@ const (
 	keeps  = "Workloads that run there keep running until they end."
 	block  = "Server:        https://s.example\nTrust domain:  d.example\n\n"
 	forgot = "It forgets its lasting key too, so that a later join makes another worker.\n"
+	absent = "no-worker"
 )
+
+var errBroken = errors.New("broken")
 
 // worker stands in for the one on this computer, and notes what it's asked to forget.
 type worker struct {
@@ -44,11 +47,11 @@ func (w *worker) Leave(_ context.Context, newKey bool) error {
 func joined() worker {
 	return worker{server: workloads.WorkerServer{
 		Address: "https://s.example", TrustDomain: "d.example", WorkerID: "w",
-	}, joined: true}
+	}, joined: true, err: nil, onSend: nil, left: nil}
 }
 
 func run(
-	t *testing.T, on *worker, answer bool, noAnswer error, args ...string,
+	t *testing.T, stand *worker, answer bool, noAnswer error, args ...string,
 ) (string, string, error) {
 	t.Helper()
 
@@ -58,7 +61,7 @@ func run(
 	)
 
 	cmd := leave.NewCmdLeave(leave.Options{
-		Connect: func(string) (leave.Worker, error) { return on, nil },
+		Connect: func(string) (leave.Worker, error) { return stand, nil },
 		Ask: func(_ context.Context, text, question string) (bool, error) {
 			asked = append(asked, text, question)
 
@@ -91,7 +94,8 @@ func TestLeave(t *testing.T) {
 			[]bool{false},
 		},
 		"the key too": {
-			true, []string{"--new-key"},
+			true,
+			[]string{"--new-key"},
 			block + "The worker forgets this server. " + keeps + "\n" + forgot + "Leave it?",
 			"The worker left d.example. " + keeps + " It forgot its lasting key.\n",
 			[]bool{true},
@@ -111,12 +115,13 @@ func TestLeave(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			on := joined()
-			on.joined = test.joined
+			stand := joined()
+			stand.joined = test.joined
 
-			out, asked, err := run(t, &on, true, nil, test.args...)
-			if err != nil || out != test.out || asked != test.asked || !slices.Equal(on.left, test.left) {
-				t.Errorf("out %q, asked %q, left %v, %v", out, asked, on.left, err)
+			out, asked, err := run(t, &stand, true, nil, test.args...)
+			if err != nil || out != test.out || asked != test.asked ||
+				!slices.Equal(stand.left, test.left) {
+				t.Errorf("out %q, asked %q, left %v, %v", out, asked, stand.left, err)
 			}
 		})
 	}
@@ -137,12 +142,12 @@ func TestLeaveNotAgreed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			on := joined()
-			_, _, err := run(t, &on, test.why != nil, test.why, "--new-key")
+			stand := joined()
+			_, _, err := run(t, &stand, test.why != nil, test.why, "--new-key")
 
 			code, _ := cli.ErrorCode(err)
-			if on.left != nil || err == nil || code != test.code {
-				t.Errorf("left %v, %v", on.left, err)
+			if stand.left != nil || err == nil || code != test.code {
+				t.Errorf("left %v, %v", stand.left, err)
 			}
 		})
 	}
@@ -152,11 +157,11 @@ func TestLeaveNotAgreed(t *testing.T) {
 func TestLeaveShowsNamesAsTheyAre(t *testing.T) {
 	t.Parallel()
 
-	on := joined()
-	on.server.Address = "https://evil.example\r\x1b[2Khttps://good.example"
-	on.server.TrustDomain = "prоd\nTrust domain:  prod‮"
+	stand := joined()
+	stand.server.Address = "https://evil.example\r\x1b[2Khttps://good.example"
+	stand.server.TrustDomain = "prоd\nTrust domain:  prod\u202e"
 
-	out, asked, err := run(t, &on, true, nil)
+	out, asked, err := run(t, &stand, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,28 +181,30 @@ func TestLeaveFailures(t *testing.T) {
 	t.Parallel()
 
 	missing := &workloads.NoWorkerError{Folder: "/var/lib/afakt-worker"}
-	broken := errors.New("broken")
 
 	for name, test := range map[string]struct {
-		on   worker
-		code string
+		joined      bool
+		err, onSend error
+		code        string
 	}{
-		"no worker":              {worker{err: missing}, "no-worker"},
-		"gone before the leave":  {worker{joined: true, onSend: missing}, "no-worker"},
-		"cannot say":             {worker{err: broken}, ""},
-		"fails to forget a key":  {worker{joined: true, onSend: broken}, ""},
+		"no worker":             {false, missing, nil, absent},
+		"gone before the leave": {true, nil, missing, absent},
+		"cannot say":            {false, errBroken, nil, ""},
+		"fails to forget a key": {true, nil, errBroken, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			out, _, err := run(t, &test.on, true, nil)
+			stand := new(worker)
+			stand.joined, stand.err, stand.onSend = test.joined, test.err, test.onSend
+			out, _, err := run(t, stand, true, nil)
 
 			code, _ := cli.ErrorCode(err)
 			if err == nil || code != test.code || out != "" {
 				t.Errorf("out %q, %v", out, err)
 			}
 
-			if test.code == "no-worker" && !strings.Contains(err.Error(), "afakt worker start") {
+			if test.code == absent && !strings.Contains(err.Error(), "afakt worker start") {
 				t.Errorf("no word on how to start one: %v", err)
 			}
 		})

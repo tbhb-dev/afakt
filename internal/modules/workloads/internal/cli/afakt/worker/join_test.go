@@ -6,7 +6,6 @@ package worker_test
 import (
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
@@ -25,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -32,12 +32,20 @@ const (
 	variable = "AFAKT_TEST_WORKER_FOLDER"
 	address  = "https://worker-api.example.com:8443"
 	domain   = "prod.example.com"
-	token    = "not-a-real-join-token"
+	planted  = "not-a-real-join-token"
+	noun     = "worker"
+	joining  = "join"
+	leaving  = "leave"
+	// The codes of the failures at the question. An interrupt has no code of its own.
+	refused     = "not-confirmed"
+	interrupted = "interrupted"
 	// The marks that the prompt has the terminal put around a paste.
 	marksOn  = "\x1b[?2004h"
 	question = marksOn + "Join it? [y/N] "
 	limit    = 30 * time.Second
 )
+
+var errNoTerminal = errors.New("no terminal")
 
 func pasted(t *testing.T) string {
 	t.Helper()
@@ -45,7 +53,7 @@ func pasted(t *testing.T) string {
 	text, err := workloads.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(token),
+		JoinToken:   workloads.NewCredentialToken(planted),
 	}.Encode()
 	if err != nil {
 		t.Fatal(err)
@@ -70,15 +78,15 @@ func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		strings.TrimSpace(request.Method+" "+request.URL.Path+" "+string(body)))
 	s.mu.Unlock()
 
-	server := map[string]any{"address": address, "trustDomain": domain}
+	server := `{"address":"` + address + `","trustDomain":"` + domain + `"}`
 
 	writer.Header().Set("Content-Type", "application/json")
 
 	switch request.URL.Path {
 	case "/api/v1/admin/server":
-		_ = json.MarshalWrite(writer, map[string]any{"server": server})
+		_, _ = io.WriteString(writer, `{"server":`+server+`}`)
 	case "/api/v1/admin/join":
-		_ = json.MarshalWrite(writer, server)
+		_, _ = io.WriteString(writer, server)
 	default:
 		writer.WriteHeader(http.StatusNoContent)
 	}
@@ -95,17 +103,7 @@ func (s *standIn) got() []string {
 func shortFolder(t *testing.T) string {
 	t.Helper()
 
-	// A test's own folder is too long for a socket. Windows may have no /tmp yet.
-	root, err := filepath.Abs("/tmp")
-	if err == nil {
-		err = os.MkdirAll(root, 0o700)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	folder, err := os.MkdirTemp(root, "w") //nolint:usetesting // It has to be short.
+	folder, err := folderstest.Absolute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +116,8 @@ func shortFolder(t *testing.T) string {
 func start(t *testing.T) *standIn {
 	t.Helper()
 
-	stand := &standIn{folder: shortFolder(t)}
+	stand := new(standIn)
+	stand.folder = shortFolder(t)
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix",
 		filepath.Join(stand.folder, workloads.WorkerSocket))
@@ -186,19 +185,20 @@ func sit(t *testing.T) *person {
 		t.Fatal(err)
 	}
 
-	p := &person{keyboard: keyboard, terminal: terminal, read: make(chan struct{})}
+	seat := new(person)
+	seat.keyboard, seat.terminal, seat.read = keyboard, terminal, make(chan struct{})
 
 	go func() {
-		defer close(p.read)
+		defer close(seat.read)
 
 		buf := make([]byte, 1000)
 
 		for {
 			count, err := keyboard.Read(buf)
 
-			p.mu.Lock()
-			p.screen.Write(buf[:count])
-			p.mu.Unlock()
+			seat.mu.Lock()
+			seat.screen.Write(buf[:count])
+			seat.mu.Unlock()
 
 			if err != nil {
 				return
@@ -210,10 +210,11 @@ func sit(t *testing.T) *person {
 	t.Cleanup(func() {
 		_ = terminal.Close()
 		_ = keyboard.Close()
-		<-p.read
+
+		<-seat.read
 	})
 
-	return p
+	return seat
 }
 
 func (p *person) sees() string {
@@ -263,7 +264,8 @@ func run(
 ) *ran {
 	t.Helper()
 
-	result := &ran{done: make(chan error, 1)}
+	result := new(ran)
+	result.done = make(chan error, 1)
 	process := cli.Process{
 		Args: args, Stdin: strings.NewReader(stdin), Stdout: &result.out, Stderr: &result.stderr,
 		LookupEnv: func(name string) (string, bool) {
@@ -278,15 +280,21 @@ func run(
 		Version: "dev",
 	}
 
+	cmd := command(process, trusted, terminal)
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 
 	go func() {
 		defer cancel()
 
-		result.done <- command(process, trusted, terminal).ExecuteContext(ctx)
+		result.done <- cmd.ExecuteContext(ctx)
 	}()
 
 	return result
+}
+
+// answered is one answer at the question, and the code of the failure that it gets.
+type answered struct {
+	early, keys, code string
 }
 
 // A person at a terminal sees the server, and only a y sends the worker the string.
@@ -295,130 +303,151 @@ func TestQuestionAtTheTerminal(t *testing.T) {
 
 	const paste, pasteEnd = "\x1b[200~", "\x1b[201~"
 
-	for name, test := range map[string]struct {
-		early, keys string
-		code        string // Of the failure, or "interrupted".
-	}{
+	for name, test := range map[string]answered{
 		"yes":                {"", "y", ""},
 		"capital yes":        {"", "Y", ""},
-		"no":                 {"", "n", "not-confirmed"},
-		"an empty answer":    {"", "\r", "not-confirmed"},
-		"another key":        {"", "x", "not-confirmed"},
-		"a word with a y":    {"", "why\r", "not-confirmed"},
-		"a pasted yes":       {"", paste + "y\r" + pasteEnd + "n", "not-confirmed"},
-		"a yes typed before": {"y\r", "n", "not-confirmed"},
-		"Ctrl+C":             {"", "\x03", "interrupted"},
-		"Ctrl+D":             {"", "\x04", "interrupted"},
+		"no":                 {"", "n", refused},
+		"an empty answer":    {"", "\r", refused},
+		"another key":        {"", "x", refused},
+		"a word with a y":    {"", "why\r", refused},
+		"a pasted yes":       {"", paste + "y\r" + pasteEnd + "n", refused},
+		"a yes typed before": {"y\r", "n", refused},
+		"Ctrl+C":             {"", "\x03", interrupted},
+		"Ctrl+D":             {"", "\x04", interrupted},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			stand, at, text := start(t), sit(t), pasted(t)
-
-			if test.early != "" {
-				at.types(t, test.early)
-				at.waitFor(t, "y\r\n") // The terminal has it.
-			}
-
-			command := run(t, stand, nil, text+"\n", at.open, "worker", "join", "-", "--name", "studio")
-			at.waitFor(t, question)
-			at.types(t, test.keys)
-
-			err := <-command.done
-			code, _ := cli.ErrorCode(err)
-
-			if cli.Interrupted(err) {
-				code = "interrupted"
-			}
-
-			if code != test.code {
-				t.Fatalf("got %q: %v", code, err)
-			}
-
-			screen := strings.ReplaceAll(at.sees(), "\r\n", "\n")
-			want := "Server:        " + address + "\nTrust domain:  " + domain + "\n\n" +
-				"This server can then run virtual machines on this computer and use its network.\n" +
-				question
-
-			if !strings.Contains(screen, want) || strings.Contains(at.sees(), text[:40]) {
-				t.Errorf("the screen has %q", at.sees())
-			}
-
-			requests := stand.got()
-			if test.code != "" {
-				if requests != nil {
-					t.Fatalf("without a yes, the worker got %q", requests)
-				}
-
-				return
-			}
-
-			want = `POST /api/v1/admin/join {"joinString":"` + text + `","name":"studio"}`
-			if len(requests) != 1 || requests[0] != want {
-				t.Errorf("the worker got %q", requests)
-			}
-
-			if got := command.out.String(); got != "Joined "+domain+" as studio.\n" {
-				t.Errorf("said %q", got)
-			}
+			answers(t, test)
 		})
 	}
+}
+
+// answers runs a join at a terminal where somebody types what test says.
+func answers(t *testing.T, test answered) {
+	t.Helper()
+
+	stand, someone, text := start(t), sit(t), pasted(t)
+
+	if test.early != "" {
+		someone.types(t, test.early)
+		someone.waitFor(t, "y\r\n") // The terminal has it.
+	}
+
+	command := run(t, stand, nil, text+"\n", someone.open, noun, joining, "-", "--name", "studio")
+	someone.waitFor(t, question)
+	someone.types(t, test.keys)
+
+	err := <-command.done
+	code, _ := cli.ErrorCode(err)
+
+	if cli.Interrupted(err) {
+		code = interrupted
+	}
+
+	if code != test.code {
+		t.Fatalf("got %q: %v", code, err)
+	}
+
+	screen := strings.ReplaceAll(someone.sees(), "\r\n", "\n")
+	want := "Server:        " + address + "\nTrust domain:  " + domain + "\n\n" +
+		"This server can then run virtual machines on this computer and use its network.\n" +
+		question
+
+	if !strings.Contains(screen, want) || strings.Contains(someone.sees(), text[:40]) {
+		t.Errorf("the screen has %q", someone.sees())
+	}
+
+	sent(t, stand, command, test.code, text)
+}
+
+// sent fails unless the worker got the string after a yes, and nothing without one.
+func sent(t *testing.T, stand *standIn, command *ran, code, text string) {
+	t.Helper()
+
+	requests := stand.got()
+	if code != "" {
+		if requests != nil {
+			t.Fatalf("without a yes, the worker got %q", requests)
+		}
+
+		return
+	}
+
+	want := `POST /api/v1/admin/join {"joinString":"` + text + `","name":"studio"}`
+	if len(requests) != 1 || requests[0] != want {
+		t.Errorf("the worker got %q", requests)
+	}
+
+	if got := command.out.String(); got != "Joined "+domain+" as studio.\n" {
+		t.Errorf("said %q", got)
+	}
+}
+
+// unasked is a run where no person can answer.
+type unasked struct {
+	env      map[string]string
+	terminal func() (*os.File, *os.File, error)
+	args     []string
 }
 
 // Without a person at a terminal and without --yes, the worker gets no request.
 func TestNobodyToAsk(t *testing.T) {
 	t.Parallel()
 
-	none := func() (*os.File, *os.File, error) { return nil, nil, errors.New("no terminal") }
+	none := func() (*os.File, *os.File, error) { return nil, nil, errNoTerminal }
 	unwanted := func() (*os.File, *os.File, error) {
 		t.Error("opened the terminal")
 
 		return none()
 	}
 
-	for name, test := range map[string]struct {
-		env      map[string]string
-		terminal func() (*os.File, *os.File, error)
-		args     []string
-	}{
-		"no terminal":   {nil, none, nil},
-		"an agent":      {map[string]string{"AI_AGENT": "1"}, unwanted, nil},
+	for name, test := range map[string]unasked{
+		"no terminal": {nil, none, nil},
+		"an agent":    {map[string]string{"AI_AGENT": "1"}, unwanted, nil},
 		"an agent's format": {
 			map[string]string{"CLAUDECODE": "1", "AFAKT_TEST_OUTPUT": "human"}, unwanted, nil,
 		},
 		"CI":     {map[string]string{"CI": "true"}, unwanted, nil},
 		"--json": {nil, unwanted, []string{"--json"}},
 	} {
-		for _, verb := range []string{"join", "leave"} {
+		for _, verb := range []string{joining, leaving} {
 			t.Run(name+" "+verb, func(t *testing.T) {
 				t.Parallel()
 
-				stand := start(t)
-				args := []string{"worker", verb}
-
-				if verb == "join" {
-					args = append(args, "-")
-				}
-
-				command := run(t, stand, test.env, pasted(t), test.terminal, append(args, test.args...)...)
-
-				err := <-command.done
-				if code, _ := cli.ErrorCode(err); code != "interactive-required" {
-					t.Fatalf("got %v", err)
-				}
-
-				// leave reads which server there is, to name it.
-				for _, request := range stand.got() {
-					if request != "GET /api/v1/admin/server" {
-						t.Errorf("the worker got %q", request)
-					}
-				}
-
-				if verb == "join" && stand.got() != nil {
-					t.Errorf("the worker got %q", stand.got())
-				}
+				nobodyAnswers(t, test, verb)
 			})
 		}
+	}
+}
+
+// nobodyAnswers fails unless the command with verb refuses the run that test says.
+func nobodyAnswers(t *testing.T, test unasked, verb string) {
+	t.Helper()
+
+	stand := start(t)
+	args := []string{noun, verb}
+
+	if verb == joining {
+		args = append(args, "-")
+	}
+
+	command := run(t, stand, test.env, pasted(t), test.terminal, append(args, test.args...)...)
+
+	err := <-command.done
+	if code, _ := cli.ErrorCode(err); code != "interactive-required" {
+		t.Fatalf("got %v", err)
+	}
+
+	// leave reads which server there is, to name it.
+	for _, request := range stand.got() {
+		if request != "GET /api/v1/admin/server" {
+			t.Errorf("the worker got %q", request)
+		}
+	}
+
+	if verb == joining && stand.got() != nil {
+		t.Errorf("the worker got %q", stand.got())
 	}
 }
 
@@ -426,10 +455,10 @@ func TestNobodyToAsk(t *testing.T) {
 func TestLeaveAtTheTerminal(t *testing.T) {
 	t.Parallel()
 
-	stand, at := start(t), sit(t)
-	command := run(t, stand, nil, "y\n", at.open, "worker", "leave", "--new-key")
-	at.waitFor(t, "Leave it? [y/N] ")
-	at.types(t, "y")
+	stand, someone := start(t), sit(t)
+	command := run(t, stand, nil, "y\n", someone.open, noun, leaving, "--new-key")
+	someone.waitFor(t, "Leave it? [y/N] ")
+	someone.types(t, "y")
 
 	err := <-command.done
 	if err != nil {
@@ -442,6 +471,13 @@ func TestLeaveAtTheTerminal(t *testing.T) {
 	}
 }
 
+// unreached is a socket that nothing may go to.
+type unreached struct {
+	folder string
+	check  func(*net.UnixConn) error
+	code   string
+}
+
 // Nothing goes to a socket where no worker answers, or where another user does.
 func TestSocket(t *testing.T) {
 	t.Parallel()
@@ -450,47 +486,55 @@ func TestSocket(t *testing.T) {
 	empty := shortFolder(t)
 	other := func(*net.UnixConn) error { return os.ErrPermission }
 
-	for name, test := range map[string]struct {
-		folder string
-		check  func(*net.UnixConn) error
-		code   string
-	}{
+	for name, test := range map[string]unreached{
 		"no worker":    {empty, trusted, "no-worker"},
 		"another user": {stand.folder, other, "worker-socket-refused"},
 		"no folder":    {"", trusted, "worker-folder-required"},
 		"relative":     {"here", trusted, "worker-folder-not-absolute"},
 	} {
 		for _, args := range [][]string{
-			{"worker", "join", "--yes", "--token", text},
-			{"worker", "leave", "--yes"},
+			{noun, joining, "--yes", "--token", text},
+			{noun, leaving, "--yes"},
 		} {
-			var out strings.Builder
+			t.Run(name+" "+args[1], func(t *testing.T) {
+				t.Parallel()
 
-			process := cli.Process{
-				Args: append(args, "--data-dir", test.folder), Stdin: strings.NewReader(""),
-				Stdout: &out, Stderr: &out, Version: "dev",
-				LookupEnv: func(string) (string, bool) { return "", false },
-			}
-
-			err := command(process, test.check, nil).ExecuteContext(t.Context())
-			if code, _ := cli.ErrorCode(err); code != test.code {
-				t.Errorf("%s, %s: %v", name, args[1], err)
-
-				continue
-			}
-
-			if strings.Contains(out.String()+err.Error(), text) {
-				t.Errorf("%s shows the string", name)
-			}
-
-			if test.code == "no-worker" && (!strings.Contains(err.Error(), "afakt worker start") ||
-				args[1] == "join" && !strings.Contains(err.Error(), "token still works")) {
-				t.Errorf("%s, %s: %v", name, args[1], err)
-			}
+				reachesNothing(t, test, args, text)
+			})
 		}
 	}
 
-	if got := stand.got(); got != nil {
-		t.Errorf("the worker got %q", got)
+	// The subtests run once this function returns, so look after them.
+	t.Cleanup(func() {
+		if got := stand.got(); got != nil {
+			t.Errorf("the worker got %q", got)
+		}
+	})
+}
+
+// reachesNothing fails unless the command of args fails as test says.
+func reachesNothing(t *testing.T, test unreached, args []string, text string) {
+	t.Helper()
+
+	var out strings.Builder
+
+	process := cli.Process{
+		Args: append(args, "--data-dir", test.folder), Stdin: strings.NewReader(""),
+		Stdout: &out, Stderr: &out, Version: "dev",
+		LookupEnv: func(string) (string, bool) { return "", false },
+	}
+
+	err := command(process, test.check, nil).ExecuteContext(t.Context())
+	if code, _ := cli.ErrorCode(err); code != test.code {
+		t.Fatalf("got %v", err)
+	}
+
+	if strings.Contains(out.String()+err.Error(), text) {
+		t.Errorf("shows the string")
+	}
+
+	if test.code == "no-worker" && (!strings.Contains(err.Error(), "afakt worker start") ||
+		args[1] == joining && !strings.Contains(err.Error(), "token still works")) {
+		t.Errorf("got %v", err)
 	}
 }

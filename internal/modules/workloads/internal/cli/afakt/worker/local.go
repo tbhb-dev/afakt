@@ -148,7 +148,8 @@ func refusal(refused *sdk.Error) error {
 	// What doesn't decode leaves the server and the token's ID empty.
 	_ = json.Unmarshal(refused.Body, &join)
 
-	switch refused.Problem.Code {
+	code := refused.Problem.Code
+	switch code {
 	case "WorkerHasServer":
 		has := &workloads.WorkerHasServerError{Server: workloads.WorkerServer{
 			Address: "", TrustDomain: "", WorkerID: "",
@@ -165,23 +166,27 @@ func refusal(refused *sdk.Error) error {
 		}
 
 		return used
-	case "WrongServer":
-		return workloads.ErrWorkerWrongServer
-	case "WorkerTokenEnded":
-		return workloads.ErrWorkerTokenEnded
-	case "NameInUse":
-		return workloads.ErrNameInUse
-	case "InvalidJoinString":
-		return workloads.ErrInvalidJoinString
-	case "KeychainUnavailable":
-		return workloads.ErrWorkerKeychain
-	case "ServerUnavailable":
-		return workloads.ErrWorkerServerAway
 	case "":
 		return unread()
-	default:
-		// Its text has no control characters.
-		return cli.NewCodeError("worker-failed", "The worker answered "+refused.Error()+
-			". Its log says what failed.")
+	}
+
+	if known, ok := plain()[code]; ok {
+		return known
+	}
+
+	// Its text has no control characters.
+	return cli.NewCodeError("worker-failed", "The worker answered "+refused.Error()+
+		". Its log says what failed.")
+}
+
+// plain is the module's error for each code whose problem has nothing but the code.
+func plain() map[string]error {
+	return map[string]error{
+		"WrongServer":         workloads.ErrWorkerWrongServer,
+		"WorkerTokenEnded":    workloads.ErrWorkerTokenEnded,
+		"NameInUse":           workloads.ErrNameInUse,
+		"InvalidJoinString":   workloads.ErrInvalidJoinString,
+		"KeychainUnavailable": workloads.ErrWorkerKeychain,
+		"ServerUnavailable":   workloads.ErrWorkerServerAway,
 	}
 }

@@ -12,9 +12,9 @@ import (
 
 // Open opens the terminal that the program runs at, to read a person's answer and to
 // show them the question. It's theirs also while the program's input and output are
-// files or pipes. It fails for a program without one. Close both files, which can be
-// the same one.
-func Open() (keyboard, screen *os.File, err error) { return open() }
+// files or pipes. It returns the file of the keyboard and then the one of the screen,
+// and fails for a program without a terminal. Close both, which can be the same file.
+func Open() (*os.File, *os.File, error) { return open() }
 
 // Check returns an error if [Read] can't wait for fd. On Linux and macOS, fd can be too
 // high for select. On Windows, it has to be a console.

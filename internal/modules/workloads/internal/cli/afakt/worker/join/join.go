@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -31,7 +32,20 @@ const (
 	addressLimit = 270
 	// joinLimit is a minute more than the worker gives a join, so that its answer arrives.
 	joinLimit = 7 * time.Minute
+	// nameLength is the most that a worker's name can have.
+	nameLength = 63
 )
+
+var (
+	errArgument = errors.New("the only argument is -, which reads the string from " +
+		"standard input; --token takes the string itself")
+	errOneSource = errors.New("give the string in exactly one way: -, --token, or --token-file")
+)
+
+// flagTextError is what was wrong with a flag, without a string that came with it.
+type flagTextError string
+
+func (m flagTextError) Error() string { return string(m) }
 
 // The errortype analyzer needs this to know how fs.PathError is used.
 var _ error = (*fs.PathError)(nil)
@@ -92,14 +106,13 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 	cmd.Args = func(command *cobra.Command, args []string) error {
 		// Never the argument itself, which can be the string.
 		if len(args) > 1 || len(args) == 1 && args[0] != "-" {
-			return cli.FlagErrorFunc(command, errors.New("the only argument is -, which "+
-				"reads the string from standard input; --token takes the string itself"))
+			return cli.FlagErrorFunc(command, errArgument)
 		}
 
 		return nil
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
-		return cli.FlagErrorFunc(command, errors.New(withoutString(err.Error())))
+		return cli.FlagErrorFunc(command, flagTextError(withoutString(err.Error())))
 	})
 
 	flags := cmd.Flags()
@@ -123,8 +136,7 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		}
 
 		if ways != 1 {
-			return cli.FlagErrorFunc(command, errors.New("give the string in exactly one "+
-				"way: -, --token, or --token-file"))
+			return cli.FlagErrorFunc(command, errOneSource)
 		}
 
 		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
@@ -226,14 +238,19 @@ func read(opts Options, request Request) (string, error) {
 }
 
 func readFile(path string) ([]byte, error) {
-	file, err := os.Open(path)
+	file, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open the file: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
 
-	return io.ReadAll(io.LimitReader(file, inputLimit))
+	data, err := io.ReadAll(io.LimitReader(file, inputLimit))
+	if err != nil {
+		return nil, fmt.Errorf("read the file: %w", err)
+	}
+
+	return data, nil
 }
 
 // workerName returns given, or the computer's name in the form that a worker's may have.
@@ -251,7 +268,7 @@ func workerName(opts Options, given string) (string, error) {
 
 	name := strings.TrimSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".local")
 	name = strings.TrimLeft(notInName.ReplaceAllString(name, "-"), "-0123456789")
-	name = strings.TrimRight(name[:min(len(name), 63)], "-")
+	name = strings.TrimRight(name[:min(len(name), nameLength)], "-")
 
 	if err != nil || !workloads.ValidWorkerName(name) {
 		return "", cli.NewCodeError("worker-name-required", "This computer's name can't be "+
@@ -315,10 +332,24 @@ func failed(err error, name string) error {
 			"afakt worker remove ends that one.")
 	}
 
-	for _, known := range []struct {
-		cause         error
-		code, message string
-	}{
+	for _, known := range refusals(name) {
+		if errors.Is(err, known.cause) {
+			return cli.NewCodeError(known.code, known.message)
+		}
+	}
+
+	return errors.Join(err)
+}
+
+// refusal is a reason why a worker didn't join, and what the command says about it.
+type refusal struct {
+	cause         error
+	code, message string
+}
+
+// refusals is what the command says for a worker that was to have the name name.
+func refusals(name string) []refusal {
+	return []refusal{
 		{
 			workloads.ErrWorkerWrongServer, "wrong-server",
 			"The server at the address isn't the one of the string, so the worker didn't " +
@@ -349,11 +380,5 @@ func failed(err error, name string) error {
 			workloads.ErrInvalidJoinString, "invalid-join-string",
 			"The worker can't use this string. Copy the whole command that the server printed.",
 		},
-	} {
-		if errors.Is(err, known.cause) {
-			return cli.NewCodeError(known.code, known.message)
-		}
 	}
-
-	return errors.Join(err)
 }

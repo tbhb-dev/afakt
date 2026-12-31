@@ -21,11 +21,14 @@ import (
 )
 
 const (
-	address = "https://worker-api.example.com:8443"
-	domain  = "prod.example.com"
-	token   = "not-a-real-join-token"
-	folder  = "/var/lib/afakt-worker"
-	shown   = "Server:        " + address + "\nTrust domain:  " + domain + "\n"
+	address  = "https://worker-api.example.com:8443"
+	domain   = "prod.example.com"
+	planted  = "not-a-real-join-token"
+	folder   = "/var/lib/afakt-worker"
+	computer = "studio"
+	byValue  = "--token"
+	byFile   = "--token-file"
+	shown    = "Server:        " + address + "\nTrust domain:  " + domain + "\n"
 )
 
 // worker stands in for the one on this computer, and notes what it gets.
@@ -57,31 +60,40 @@ type trial struct {
 	out, stderr strings.Builder
 }
 
-func (tr *trial) run(t *testing.T, args ...string) error {
+func (attempt *trial) run(t *testing.T, args ...string) error {
 	t.Helper()
 
 	cmd := join.NewCmdJoin(join.Options{
-		Connect: func(string) (join.Worker, error) { return &tr.worker, nil },
+		Connect: func(string) (join.Worker, error) { return &attempt.worker, nil },
 		Ask: func(_ context.Context, text, question string) (bool, error) {
-			tr.asked = append(tr.asked, text, question)
+			attempt.asked = append(attempt.asked, text, question)
 
-			return tr.answer, tr.noAnswer
+			return attempt.answer, attempt.noAnswer
 		},
-		Stdin:          strings.NewReader(tr.stdin),
-		Hostname:       func() (string, error) { return tr.hostname, nil },
+		Stdin:          strings.NewReader(attempt.stdin),
+		Hostname:       func() (string, error) { return attempt.hostname, nil },
 		FolderVariable: "AFAKT_TEST_FOLDER",
 	}, join.Run)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs(args)
-	cmd.SetOut(&tr.out)
-	cmd.SetErr(&tr.stderr)
+	cmd.SetOut(&attempt.out)
+	cmd.SetErr(&attempt.stderr)
 
-	return cmd.ExecuteContext(t.Context())
+	return errors.Join(cmd.ExecuteContext(t.Context()))
+}
+
+// newTrial is a run with stdin on standard input, on a computer whose name is studio, by a
+// person who says yes.
+func newTrial(stdin string) *trial {
+	attempt := new(trial)
+	attempt.stdin, attempt.answer, attempt.hostname = stdin, true, computer
+
+	return attempt
 }
 
 // said is everything that the run showed.
-func (tr *trial) said(err error) string {
-	said := tr.out.String() + tr.stderr.String() + strings.Join(tr.asked, "")
+func (attempt *trial) said(err error) string {
+	said := attempt.out.String() + attempt.stderr.String() + strings.Join(attempt.asked, "")
 	if err != nil {
 		said += err.Error() + cli.Hint(err)
 	}
@@ -95,7 +107,7 @@ func pasted(t *testing.T) string {
 	text, err := workloads.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(token),
+		JoinToken:   workloads.NewCredentialToken(planted),
 	}.Encode()
 	if err != nil {
 		t.Fatal(err)
@@ -123,31 +135,33 @@ func TestJoinSources(t *testing.T) {
 	}
 
 	for way, args := range map[string][]string{
-		"-":            {"-"},
-		"--token":      {"--token", text},
-		"--token-file": {"--token-file", file},
+		"-":     {"-"},
+		byValue: {byValue, text},
+		byFile:  {byFile, file},
 	} {
 		t.Run(way, func(t *testing.T) {
 			t.Parallel()
 
-			tr := &trial{answer: true, hostname: "Studio.local"}
+			attempt := newTrial("")
+			attempt.hostname = "Studio"
+
 			if way == "-" {
-				tr.stdin = "  " + text + "\r\n"
+				attempt.stdin = "  " + text + "\r\n"
 			}
 
-			err := tr.run(t, args...)
-			if err != nil || len(tr.worker.got) != 2 || tr.worker.got[0] != text ||
-				tr.worker.got[1] != "studio" {
-				t.Fatalf("the worker got %d values, %v", len(tr.worker.got), err)
+			err := attempt.run(t, args...)
+			if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text ||
+				attempt.worker.got[1] != computer {
+				t.Fatalf("the worker got %d values, %v", len(attempt.worker.got), err)
 			}
 
 			wantAsked := shown + "\nThis server can then run virtual machines on this " +
 				"computer and use its network.\nJoin it?"
-			if strings.Join(tr.asked, "") != wantAsked {
-				t.Errorf("asked %q", tr.asked)
+			if strings.Join(attempt.asked, "") != wantAsked {
+				t.Errorf("asked %q", attempt.asked)
 			}
 
-			if got := tr.out.String(); got != "Joined "+domain+" as studio.\n" {
+			if got := attempt.out.String(); got != "Joined "+domain+" as studio.\n" {
 				t.Errorf("said %q", got)
 			}
 		})
@@ -158,14 +172,15 @@ func TestJoinSources(t *testing.T) {
 func TestJoinAhead(t *testing.T) {
 	t.Parallel()
 
-	tr := &trial{stdin: pasted(t)}
-	err := tr.run(t, "-", "--yes", "--name", "box-2")
+	attempt := new(trial)
+	attempt.stdin = pasted(t)
+	err := attempt.run(t, "-", "--yes", "--name", "box-2")
 
-	if err != nil || tr.asked != nil || len(tr.worker.got) != 2 {
-		t.Fatalf("asked %q, sent %d, %v", tr.asked, len(tr.worker.got), err)
+	if err != nil || attempt.asked != nil || len(attempt.worker.got) != 2 {
+		t.Fatalf("asked %q, sent %d, %v", attempt.asked, len(attempt.worker.got), err)
 	}
 
-	if got := tr.out.String(); got != shown+"Joined "+domain+" as box-2.\n" {
+	if got := attempt.out.String(); got != shown+"Joined "+domain+" as box-2.\n" {
 		t.Errorf("said %q", got)
 	}
 }
@@ -186,11 +201,11 @@ func TestJoinNotAgreed(t *testing.T) {
 			t.Parallel()
 
 			// A yes that comes with a failure counts for nothing.
-			tr := &trial{stdin: pasted(t), answer: test.answer != nil, noAnswer: test.answer,
-				hostname: "studio"}
-			err := tr.run(t, "-")
+			attempt := newTrial(pasted(t))
+			attempt.answer, attempt.noAnswer = test.answer != nil, test.answer
+			err := attempt.run(t, "-")
 
-			if tr.worker.got != nil {
+			if attempt.worker.got != nil {
 				t.Fatal("the worker got a request")
 			}
 
@@ -205,7 +220,7 @@ func TestJoinNotAgreed(t *testing.T) {
 func encoded(server, trust string) string {
 	return "afakt_wt_" + base64.RawURLEncoding.EncodeToString([]byte(`{"address":`+
 		strconv.Quote(server)+`,"trustDomain":`+strconv.Quote(trust)+
-		`,"trustBundle":{"keys":[]},"joinToken":"`+token+`"}`))
+		`,"trustBundle":{"keys":[]},"joinToken":"`+planted+`"}`))
 }
 
 // A name that could hide what it is never shows, and nothing is asked or sent.
@@ -217,7 +232,7 @@ func TestJoinHiddenName(t *testing.T) {
 		"carriage return":          {"https://evil.example\rhttps://good.example", domain},
 		"escape in the server":     {"https://evil.example\u001b[2K", domain},
 		"a Cyrillic letter":        {"https://exаmple.com", domain},
-		"turned text":              {"https://‮moc.elpmaxe", domain},
+		"turned text":              {"https://\u202emoc.elpmaxe", domain},
 		"user in the server":       {"https://good.example@evil.example", domain},
 		"path in the server":       {"https://evil.example/https://good.example", domain},
 		"a server too long to see": {"https://good.example." + strings.Repeat("a", 300), domain},
@@ -229,23 +244,31 @@ func TestJoinHiddenName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			tr := &trial{stdin: encoded(test.server, test.trust), answer: true, hostname: "studio"}
-
-			for _, args := range [][]string{{"-"}, {"-", "--yes"}} {
-				tr.stdin = encoded(test.server, test.trust)
-				err := tr.run(t, args...)
-
-				if code(err) != "invalid-join-string" || tr.asked != nil || tr.worker.got != nil {
-					t.Fatalf("asked %q, sent %d, %v", tr.asked, len(tr.worker.got), err)
-				}
-
-				for _, char := range tr.said(err) {
-					if char != '\n' && (char < ' ' || char > '~') {
-						t.Fatalf("shows %q", tr.said(err))
-					}
-				}
-			}
+			refusesHidden(t, encoded(test.server, test.trust))
 		})
+	}
+}
+
+// refusesHidden fails unless the command refuses text, shows only plain characters, and
+// asks and sends nothing, with and without --yes.
+func refusesHidden(t *testing.T, text string) {
+	t.Helper()
+
+	attempt := newTrial(text)
+
+	for _, args := range [][]string{{"-"}, {"-", "--yes"}} {
+		attempt.stdin = text
+		err := attempt.run(t, args...)
+
+		if code(err) != "invalid-join-string" || attempt.asked != nil || attempt.worker.got != nil {
+			t.Fatalf("asked %q, sent %d, %v", attempt.asked, len(attempt.worker.got), err)
+		}
+
+		for _, char := range attempt.said(err) {
+			if char != '\n' && (char < ' ' || char > '~') {
+				t.Fatalf("shows %q", attempt.said(err))
+			}
+		}
 	}
 }
 
@@ -253,7 +276,7 @@ func TestJoinName(t *testing.T) {
 	t.Parallel()
 
 	for hostname, want := range map[string]string{
-		"studio":                        "studio",
+		computer:                        computer,
 		"Pats-Laptop.local":             "pats-laptop",
 		"BOX.LOCAL.":                    "box",
 		"desk-01.example.net":           "desk-01-example-net",
@@ -265,25 +288,36 @@ func TestJoinName(t *testing.T) {
 		".local":                        "",
 		"--":                            "",
 	} {
-		tr := &trial{stdin: pasted(t), answer: true, hostname: hostname}
-		err := tr.run(t, "-")
+		attempt := newTrial(pasted(t))
+		attempt.hostname = hostname
+		err := attempt.run(t, "-")
 
 		switch {
 		case want == "":
 			if code(err) != "worker-name-required" || !strings.Contains(err.Error(), "--name") ||
-				tr.asked != nil || tr.worker.got != nil {
+				attempt.asked != nil || attempt.worker.got != nil {
 				t.Errorf("%q: %v", hostname, err)
 			}
-		case err != nil || len(tr.worker.got) != 2 || tr.worker.got[1] != want:
-			t.Errorf("%q: sent %d values, %v, want %q", hostname, len(tr.worker.got), err, want)
+		case err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[1] != want:
+			t.Errorf(
+				"%q: sent %d values, %v, want %q",
+				hostname,
+				len(attempt.worker.got),
+				err,
+				want,
+			)
 		}
 	}
+}
+
+func TestJoinNameGiven(t *testing.T) {
+	t.Parallel()
 
 	for _, given := range []string{"Studio", "a b", "9lives", strings.Repeat("a", 64)} {
-		tr := &trial{stdin: pasted(t), answer: true}
+		attempt := newTrial(pasted(t))
 
-		err := tr.run(t, "-", "--name", given)
-		if code(err) != "invalid-worker-name" || tr.worker.got != nil {
+		err := attempt.run(t, "-", "--name", given)
+		if code(err) != "invalid-worker-name" || attempt.worker.got != nil {
 			t.Errorf("%q: %v", given, err)
 		}
 	}
@@ -309,11 +343,13 @@ func TestJoinFailures(t *testing.T) {
 		},
 		"worker-token-used": {
 			&workloads.WorkerTokenUsedError{TokenID: "token_7\n"},
-			[]string{`token_7\n`, "somebody else may have been first", "afakt worker token list",
-				"afakt worker remove"},
+			[]string{
+				`token_7\n`, "somebody else may have been first", "afakt worker token list",
+				"afakt worker remove",
+			},
 		},
 		"wrong-server":         {workloads.ErrWorkerWrongServer, []string{"didn't send it the token"}},
-		"name-in-use":          {workloads.ErrNameInUse, []string{"studio", "--name"}},
+		"name-in-use":          {workloads.ErrNameInUse, []string{computer, "--name"}},
 		"worker-token-ended":   {workloads.ErrWorkerTokenEnded, []string{"afakt worker token create"}},
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
@@ -324,8 +360,9 @@ func TestJoinFailures(t *testing.T) {
 			t.Parallel()
 
 			text := pasted(t)
-			tr := &trial{stdin: text, answer: true, hostname: "studio", worker: worker{err: test.err}}
-			err := tr.run(t, "-")
+			attempt := newTrial(text)
+			attempt.worker.err = test.err
+			err := attempt.run(t, "-")
 
 			if code(err) != want {
 				t.Fatalf("got %q: %v", code(err), err)
@@ -337,7 +374,7 @@ func TestJoinFailures(t *testing.T) {
 				}
 			}
 
-			noSecret(t, tr.said(err), text)
+			noSecret(t, attempt.said(err), text)
 		})
 	}
 }
@@ -346,7 +383,7 @@ func TestJoinFailures(t *testing.T) {
 func noSecret(t *testing.T, said, text string) {
 	t.Helper()
 
-	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), token} {
+	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), planted} {
 		if strings.Contains(said, secret) {
 			t.Errorf("a secret is in %q", said)
 		}
@@ -357,11 +394,12 @@ func noSecret(t *testing.T, said, text string) {
 func TestJoinInterrupted(t *testing.T) {
 	t.Parallel()
 
-	tr := &trial{stdin: pasted(t), answer: true, hostname: "studio", worker: worker{ends: true}}
-	err := tr.run(t, "-")
+	attempt := newTrial(pasted(t))
+	attempt.worker.ends = true
+	err := attempt.run(t, "-")
 
-	if !errors.Is(err, context.Canceled) || !strings.Contains(tr.stderr.String(), "goes on") {
-		t.Errorf("said %q, %v", tr.stderr.String(), err)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(attempt.stderr.String(), "goes on") {
+		t.Errorf("said %q, %v", attempt.stderr.String(), err)
 	}
 }
 
@@ -373,26 +411,26 @@ func TestJoinUsage(t *testing.T) {
 
 	for name, args := range map[string][]string{
 		"no source":                 {},
-		"two sources":               {"-", "--token", text},
-		"both flags":                {"--token", text, "--token-file", "f"},
+		"two sources":               {"-", byValue, text},
+		"both flags":                {byValue, text, byFile, "f"},
 		"the string as an argument": {text},
 		"two arguments":             {"-", text},
 		"a wrong value of a flag":   {"-", "--yes=" + text},
-		"the string as a file":      {"--token-file", text},
-		"a wrong string":            {"--token", text + "?"},
+		"the string as a file":      {byFile, text},
+		"a wrong string":            {byValue, text + "?"},
 		"the string as a name":      {"-", "--name", text},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			tr := &trial{stdin: text, answer: true, hostname: "studio"}
-			err := tr.run(t, args...)
+			attempt := newTrial(text)
+			err := attempt.run(t, args...)
 
-			if err == nil || tr.worker.got != nil || tr.asked != nil {
-				t.Fatalf("sent %d, %v", len(tr.worker.got), err)
+			if err == nil || attempt.worker.got != nil || attempt.asked != nil {
+				t.Fatalf("sent %d, %v", len(attempt.worker.got), err)
 			}
 
-			noSecret(t, tr.said(err), text)
+			noSecret(t, attempt.said(err), text)
 		})
 	}
 }

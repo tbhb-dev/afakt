@@ -37,7 +37,7 @@ func TestEscapeASCII(t *testing.T) {
 	t.Parallel()
 
 	for text, want := range map[string]string{
-		"prod.example.com":  "prod.example.com",
+		"prod.example.com":   "prod.example.com",
 		"pr\u043ed\x1b[2K\n": `pr\u043ed\x1b[2K\n`,
 	} {
 		if got := cli.EscapeASCII(text); got != want {
