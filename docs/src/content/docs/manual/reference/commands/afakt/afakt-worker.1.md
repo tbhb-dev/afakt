@@ -65,6 +65,10 @@ afakt worker remove NAME [OPTION...]
 [`afakt worker uncordon`](afakt-worker-uncordon.1.md)
 : Open a worker to new workloads again.
 
+## Workers that join with a token
+
+A worker on another computer joins the server with a token. Until `afakt-next` replaces `afakt`, only `afakt-next` creates one, with [`afakt-next worker token create`](afakt-next-worker-token-create.1.md).
+
 ## Options
 
 `--port`, `--name`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--nats-url`, `--no-user-config`
