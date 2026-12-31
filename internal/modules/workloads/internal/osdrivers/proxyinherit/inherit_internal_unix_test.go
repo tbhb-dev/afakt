@@ -63,22 +63,23 @@ func write(t *testing.T, from, other net.Conn, text string) {
 	}
 }
 
-// The proxy gets the guest's connections from the first descriptor, and the
-// supervisor's socket from the second.
+// The proxy gets the guest's connections from the first descriptor, those to
+// the server from the second, and the supervisor's socket from the third.
 func TestOpenKeepsTheirOrder(t *testing.T) {
 	t.Parallel()
 
 	guestsAt, guestsFar := socket(t)
+	serversAt, _ := socket(t)
 	controlAt, controlFar := socket(t)
 
-	guests, control, err := open(guestsAt, controlAt)
-	if err != nil || guests == nil || control == nil {
+	guests, servers, control, err := open(guestsAt, serversAt, controlAt)
+	if err != nil || guests == nil || servers == nil || control == nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	t.Cleanup(func() { _, _ = guests.Close(), control.Close() })
+	t.Cleanup(func() { _, _, _ = guests.Close(), servers.Close(), control.Close() })
 
 	write(t, controlFar, control, "from the supervisor")
 
@@ -128,10 +129,12 @@ func TestOpenWithoutTheSupervisorsSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guests, control, err := open(guestsAt, uintptr(notASocket))
-	if guests != nil || control != nil || err == nil ||
+	serversAt, _ := socket(t)
+
+	guests, servers, control, err := open(guestsAt, serversAt, uintptr(notASocket))
+	if guests != nil || servers != nil || control != nil || err == nil ||
 		!strings.Contains(err.Error(), "the supervisor's socket") {
-		t.Fatalf("got %v, %v and %v", guests, control, err)
+		t.Fatalf("got %v, %v, %v and %v", guests, servers, control, err)
 	}
 
 	_, err = guestsFar.Read(make([]byte, 1))

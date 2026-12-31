@@ -25,6 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -64,10 +65,13 @@ func copyBetween() error {
 		return err
 	}
 
-	guests, control, err := proxyinherit.Inherit(described)
+	guests, servers, control, err := proxyinherit.Inherit(described)
 	if err != nil {
 		return err
 	}
+
+	// The server's connections have a pipe of their own, beside the one for the guest's.
+	go func() { _ = echoOne(servers) }()
 
 	// A stray connection comes first, which the proxy drops.
 	stray, err := guests.Accept()
@@ -112,6 +116,18 @@ func copyBetween() error {
 	_, _ = io.Copy(guest, control) // It ends once control is closed.
 
 	return errors.Join(<-up, guest.Close())
+}
+
+// echoOne takes one connection from connections, and sends back what arrives on it.
+func echoOne(connections net.Listener) error {
+	conn, err := connections.Accept()
+	if err != nil {
+		return err
+	}
+
+	_, err = io.Copy(conn, conn)
+
+	return errors.Join(err, conn.Close())
 }
 
 // idle takes no memory, and ends only when something ends it.
@@ -305,7 +321,26 @@ func pass(t *testing.T, guests *proxyproc.Guests, accepted net.Conn) {
 	check(t, socket.Close())
 }
 
-// Each connection of the guest and the control pipe reach a process that inherits nothing, also once the supervisor
+// passServer passes a connected socket over the channel for the server's connections, as the supervisor does, and has
+// the proxy answer on it.
+func passServer(t *testing.T, servers net.Conn, network string) {
+	t.Helper()
+
+	connected, server := loopback(t, network)
+
+	socket, err := proxyproc.SocketFile(connected)
+	check(t, err)
+	check(t, connected.Close())
+	check(t, sockets.Pass(servers, socket))
+	check(t, socket.Close())
+	check(t, server.SetDeadline(time.Now().Add(limited)))
+
+	_, err = io.WriteString(server, "from the server")
+	check(t, err)
+	expect(t, server, "from the server")
+}
+
+// Each connection of the guest, those to the server, and the control pipe reach a process that inherits nothing, also once the supervisor
 // has closed its own sockets.
 func TestHandover(t *testing.T) {
 	t.Parallel()
@@ -317,14 +352,14 @@ func TestHandover(t *testing.T) {
 			stray, _ := loopback(t, network)
 			accepted, client := loopback(t, network)
 
-			links, control, err := proxyproc.NewLinks()
+			links, control, servers, err := proxyproc.NewLinks()
 			if err != nil || links == nil {
 				t.Fatal(err)
 
 				return
 			}
 
-			t.Cleanup(func() { _ = control.Close() })
+			t.Cleanup(func() { _, _ = control.Close(), servers.Close() })
 
 			// Sent before the proxy has the socket, so nobody may have read it.
 			_, err = io.WriteString(client, "early ")
@@ -345,6 +380,7 @@ func TestHandover(t *testing.T) {
 			pass(t, guests, stray)
 			pass(t, guests, accepted)
 			expect(t, output, "ready\n")
+			passServer(t, servers, network)
 			check(t, guests.Close())
 			check(t, links.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
@@ -406,7 +442,7 @@ func TestExportNeedsASocket(t *testing.T) {
 		t.Error("took a connection without a socket")
 	}
 
-	_, _, err = proxyinherit.Inherit(nil)
+	_, _, _, err = proxyinherit.Inherit(nil)
 	if err == nil {
 		t.Error("opened connections that nothing names")
 	}

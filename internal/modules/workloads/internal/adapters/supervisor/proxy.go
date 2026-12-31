@@ -103,20 +103,14 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 	p.overMemory, _ = limit.Close()
 }
 
-// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it. servers
-// is the proxy's end of the socket for the connections to the server, which startProxy closes.
+// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it, and
+// where those to the server go.
 func startProxy(
-	ctx context.Context,
-	path string,
-	log io.Writer,
-	servers *os.File,
-	document handover.Document,
-) (*proxyProcess, *proxyproc.Guests, error) {
-	defer func() { _ = servers.Close() }()
-
-	links, control, err := proxyproc.NewLinks()
+	ctx context.Context, path string, log io.Writer, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	links, control, servers, err := proxyproc.NewLinks()
 	if err != nil {
-		return nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
 	}
 
 	defer func() { _ = links.Close() }()
@@ -129,18 +123,17 @@ func startProxy(
 	}
 
 	links.Attach(cmd)
-	// After the descriptors of links, as package handover says.
-	cmd.ExtraFiles = append(cmd.ExtraFiles, servers)
 	proxyproc.KillWithParent(cmd)
 
 	proxy, guests, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		_ = control.Close()
+		_ = servers.Close()
 
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return proxy, guests, nil
+	return proxy, guests, servers, nil
 }
 
 func launchProxy(

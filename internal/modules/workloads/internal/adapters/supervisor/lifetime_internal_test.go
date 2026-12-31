@@ -276,7 +276,7 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = guest.Close() }()
 
-	links, control, err := proxyproc.NewLinks()
+	links, control, servers, err := proxyproc.NewLinks()
 	if err != nil {
 		return err
 	}
@@ -284,12 +284,6 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 
 	// The proxy gets no socket of the server.
-	servers, serversChild, err := proxyproc.SocketPair()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = serversChild.Close() }()
-
 	err = servers.Close()
 	if err != nil {
 		return err
@@ -300,7 +294,6 @@ func runFixtureParent() error {
 	cmd.Path, cmd.Args = path, []string{path}
 	cmd.Env, cmd.Stderr = []string{}, os.Stdout
 	links.Attach(cmd)
-	cmd.ExtraFiles = append(cmd.ExtraFiles, serversChild)
 
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)

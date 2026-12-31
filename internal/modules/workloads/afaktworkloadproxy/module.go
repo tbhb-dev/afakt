@@ -34,7 +34,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
@@ -286,42 +285,15 @@ func loss(session, reports error) error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	if m.guests == nil || m.control == nil {
-		guests, control, err := proxyinherit.Inherit(m.document.Inherited)
-		if err != nil {
-			return err
-		}
-
-		m.guests, m.control = guests, control
+	if m.guests != nil && m.control != nil && m.servers != nil {
+		return nil
 	}
 
-	if m.servers == nil {
-		servers, err := passed(handover.ServersDescriptor, "servers")
-		if err != nil {
-			return fmt.Errorf("the server's connections: %w", err)
-		}
+	var err error
 
-		m.servers = servers
-	}
+	m.guests, m.servers, m.control, err = proxyinherit.Inherit(m.document.Inherited)
 
-	return nil
-}
-
-// passed returns the connections that the supervisor passes on over the socket that it left as descriptor.
-func passed(descriptor uintptr, name string) (net.Listener, error) {
-	from, err := sockets.Inherited(descriptor, name)
-	if err != nil {
-		return nil, err
-	}
-
-	connections, err := sockets.Passed(from)
-	if err != nil {
-		_ = from.Close()
-
-		return nil, err
-	}
-
-	return connections, nil
+	return err
 }
 
 // serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,

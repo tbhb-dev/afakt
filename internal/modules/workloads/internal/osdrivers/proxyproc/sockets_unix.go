@@ -28,27 +28,37 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Links are the supervisor's two connections to the proxy, before the proxy runs.
+// Links are the supervisor's connections to the proxy, before the proxy runs.
 type Links struct {
 	guests net.Conn
 	files  []*os.File // The proxy's ends.
 }
 
-// NewLinks makes the socket that the guest's connections go over, and the control connection. It returns the
-// supervisor's end of the latter.
-func NewLinks() (*Links, net.Conn, error) {
+// NewLinks makes the socket that the guest's connections go over, the control connection, and the socket that those to
+// the server go over. It returns the supervisor's ends of the last two, which the caller closes.
+func NewLinks() (*Links, net.Conn, net.Conn, error) {
 	guests, guestsChild, err := SocketPair()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	control, controlChild, err := SocketPair()
 	if err != nil {
-		return nil, nil, errors.Join(err, guests.Close(), guestsChild.Close())
+		return nil, nil, nil, errors.Join(err, guests.Close(), guestsChild.Close())
 	}
 
-	// Package proxyinherit reads them in this order: the guest's connections, then the control socket.
-	return &Links{guests: guests, files: []*os.File{guestsChild, controlChild}}, control, nil
+	servers, serversChild, err := SocketPair()
+	if err != nil {
+		return nil, nil, nil, errors.Join(
+			err, guests.Close(), guestsChild.Close(), control.Close(), controlChild.Close(),
+		)
+	}
+
+	// Package proxyinherit reads them in this order: the guest's connections, the control socket, then those to the
+	// server.
+	files := []*os.File{guestsChild, controlChild, serversChild}
+
+	return &Links{guests: guests, files: files}, control, servers, nil
 }
 
 // Attach gives cmd what the proxy inherits. Call it before the start.
@@ -96,32 +106,6 @@ func (l *Links) closeFiles() error {
 
 	return failed
 }
-
-// Socket is a guest's accepted connection on its way to the proxy. The caller closes it.
-type Socket struct{ *os.File }
-
-// Export takes over conn, the guest's connection, without reading it. It closes conn, also when it fails.
-func Export(conn net.Conn) (*Socket, error) {
-	defer func() { _ = conn.Close() }() // The file is a copy.
-
-	socket, ok := conn.(interface{ File() (*os.File, error) })
-	if !ok {
-		return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
-	}
-
-	file, err := socket.File()
-	if err != nil {
-		return nil, fmt.Errorf("export the guest's socket: %w", err)
-	}
-
-	return &Socket{File: file}, nil
-}
-
-// Guests is the supervisor's end of the socket that the guest's connections go to the proxy over.
-type Guests struct{ net.Conn }
-
-// Pass sends socket to the proxy, and returns once the proxy has it.
-func (g *Guests) Pass(socket *Socket) error { return sockets.Pass(g.Conn, socket.File) }
 
 // SocketPair returns the supervisor's connection and the descriptor for the proxy. A descriptor that the proxy sends
 // over them doesn't stay open in the supervisor.

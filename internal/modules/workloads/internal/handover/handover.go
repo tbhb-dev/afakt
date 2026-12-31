@@ -12,10 +12,6 @@ import (
 	"net/netip"
 )
 
-// ServersDescriptor is the descriptor that the proxy inherits for the socket that the sockets connected to the server
-// come over, one at a time.
-const ServersDescriptor = 5
-
 // The errors have no part of the document, which holds secrets.
 var (
 	errDocument   = errors.New("the handover isn't a valid document")
@@ -45,7 +41,7 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
-	// Inherited says where the proxy's two connections are, where their descriptors don't: on Windows. Only the
+	// Inherited says where the proxy's connections are, where their descriptors don't: on Windows. Only the
 	// package proxyinherit reads it, and it's no secret.
 	Inherited []byte
 }
