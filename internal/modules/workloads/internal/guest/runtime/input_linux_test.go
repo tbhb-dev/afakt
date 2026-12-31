@@ -11,7 +11,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,7 +95,7 @@ func standIn(test tester, folder string) (*running, *shim, <-chan struct{}) {
 
 	// An output that nobody opens would have to be canceled.
 	for _, path := range []string{paths.Stdout, paths.Stderr} {
-		output, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY, 0)
+		output, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // The test's own pipe.
 		if err != nil {
 			test.Fatal(err)
 		}
@@ -138,7 +137,7 @@ func openReader(path string, sent int) shimReader {
 	reader := shimReader{make(chan error, 1), make(chan []byte, 1), make(chan []byte, 1)}
 
 	go func() {
-		pipe, err := os.Open(filepath.Clean(path))
+		pipe, err := os.Open(path) //nolint:gosec // The test's own pipe.
 		reader.opened <- err
 
 		if err != nil {

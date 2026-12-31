@@ -53,6 +53,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/workeridentity",
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest",
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/folders",

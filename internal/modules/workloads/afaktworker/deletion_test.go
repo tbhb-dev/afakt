@@ -43,6 +43,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workeridentity"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	vmm "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
@@ -63,7 +64,7 @@ func TestMain(m *testing.M) {
 	machine := &standInMachine{exited: make(chan workloads.VMExit, 1)}
 
 	err = vmprovider.Serve(machine.supervise(), func(string) vmm.Driver {
-		return standInDriver{None: vmm.None{}, machine: machine}
+		return hypervisortest.Driver{None: vmm.None{}, Machine: machine}
 	})
 	if err != nil {
 		slog.Error("stand-in supervisor", "error", err)
@@ -71,17 +72,6 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(0)
-}
-
-type standInDriver struct {
-	vmm.None
-
-	machine *standInMachine
-}
-
-//nolint:ireturn // The stand-in driver hands the supervisor its fake machine.
-func (d standInDriver) Start(context.Context, workloads.Machine) (vmm.VM, error) {
-	return d.machine, nil
 }
 
 // standInMachine is a virtual machine and its session. Its command is one of
