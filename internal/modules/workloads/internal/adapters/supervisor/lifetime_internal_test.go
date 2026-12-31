@@ -7,11 +7,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -340,4 +343,24 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	}
 
 	fixture.noSecretInFiles()
+}
+
+// Safety: the proxy is handed the private targets of the boot, and no others.
+func TestDescribeHandsOnPrivateTargets(t *testing.T) {
+	t.Parallel()
+
+	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var boot vmprovider.Boot
+
+		boot.Identity = guestclient.Identity{Certificate: host, Guest: host.Certificate[0]}
+		boot.AllowPrivate = allowed
+
+		document, err := describe(boot)
+		if err != nil || !slices.Equal(document.AllowPrivate, allowed) {
+			t.Errorf("handed %v for %v: %v", document.AllowPrivate, allowed, err)
+		}
+	}
 }

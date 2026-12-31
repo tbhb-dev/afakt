@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmimage //nolint:testpackage // The repository of a reference is unexported.
+package vmimage_test
 
 import (
 	"errors"
@@ -12,6 +12,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
@@ -24,7 +25,7 @@ func TestDigest(t *testing.T) {
 	first := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageLayer, []byte("one")))
 	second := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageLayer, []byte("two")))
 
-	var fetcher Fetcher
+	var fetcher vmimage.Fetcher
 
 	fetcher.Transport = registry.Transport() // No cache: it mustn't read one.
 	reference := registry.Host() + "/test/image:latest"
@@ -57,7 +58,7 @@ func TestDigest(t *testing.T) {
 func TestDigestInTheReference(t *testing.T) {
 	t.Parallel()
 
-	var fetcher Fetcher // Without a transport, a request would leave this test.
+	var fetcher vmimage.Fetcher // Without a transport, a request would leave this test.
 
 	sum := "sha256:" + strings.Repeat("a", 64)
 
@@ -92,7 +93,7 @@ func TestDigestRefused(t *testing.T) {
 				return true
 			})
 
-			var fetcher Fetcher
+			var fetcher vmimage.Fetcher
 
 			fetcher.Transport = registry.Transport()
 
@@ -110,7 +111,7 @@ func TestDigestUnreachable(t *testing.T) {
 
 	registry := vmimagetest.New(t)
 
-	var fetcher Fetcher
+	var fetcher vmimage.Fetcher
 
 	fetcher.Transport = registry.Transport()
 	reference := registry.Host() + "/test/image:latest"
@@ -127,7 +128,7 @@ func TestDigestUnreachable(t *testing.T) {
 func TestDigestUnreadable(t *testing.T) {
 	t.Parallel()
 
-	var fetcher Fetcher
+	var fetcher vmimage.Fetcher
 
 	for _, bad := range []string{
 		"https://user:hunter2@host/x",
@@ -169,18 +170,18 @@ func TestLocationAndByDigest(t *testing.T) {
 		"localhost:5000/a/b:v1":      {"localhost:5000/a/b:v1", "localhost:5000/a/b"},
 		"example.test/a:v1@" + other: {"example.test/a@" + other, "example.test/a"},
 	} {
-		location, err := Location(written)
+		location, err := vmimage.Location(written)
 		if err != nil || location != want.location {
 			t.Errorf("Location(%q) = %q, %v, want %q", written, location, err, want.location)
 		}
 
-		pinned, err := ByDigest(written, sum)
+		pinned, err := vmimage.ByDigest(written, sum)
 		if err != nil || pinned != want.repository+"@"+sum {
 			t.Errorf("ByDigest(%q) = %q, %v", written, pinned, err)
 		}
 	}
 
-	_, err := ByDigest("Upper/Case", sum)
+	_, err := vmimage.ByDigest("Upper/Case", sum)
 	if !errors.Is(err, workloads.ErrImageReference) {
 		t.Errorf("an unreadable reference: %v", err)
 	}
