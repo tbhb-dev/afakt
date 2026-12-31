@@ -23,7 +23,7 @@ import (
 var _ error = syscall.Errno(0)
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. The proxy does the
-// same for itself in [proxyinherit.Inherit].
+// same for itself, with [proxyinherit.DisableCoreDumps], before it reads its handover.
 func DisableCoreDumps() error { return proxyinherit.DisableCoreDumps() }
 
 // KillWithParent keeps a program that's started without the sandbox from opening a console window. What ends it with
@@ -36,19 +36,25 @@ func KillWithParent(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 }
 
-// Start starts the proxy in its sandbox, which ctx's end kills. There's no start without the sandbox.
-func Start(ctx context.Context, command Command) (*Proxy, error) {
+// Start starts the proxy of instance in that instance's sandbox, which ctx's end kills. There's no start without the
+// sandbox. It takes cmd's program, standard input, and standard error, and nothing else of cmd.
+func Start(ctx context.Context, cmd *exec.Cmd, instance string) (*Proxy, error) {
+	input, ok := cmd.Stdin.(*os.File)
+	if !ok {
+		return nil, fmt.Errorf("start the workload proxy: its input: %w", os.ErrInvalid)
+	}
+
 	read, write, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("open the workload proxy's log: %w", err)
 	}
 
-	log := command.Log
+	log := cmd.Stderr
 	if log == nil {
 		log = io.Discard
 	}
 
-	sandbox, err := proxysandbox.New(command.Instance, command.Path)
+	sandbox, err := proxysandbox.New(instance, cmd.Path)
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("set up the workload proxy's sandbox: %w", err),
@@ -64,7 +70,7 @@ func Start(ctx context.Context, command Command) (*Proxy, error) {
 		}
 	}
 
-	process, err := sandbox.Start(command.Input, write)
+	process, err := sandbox.Start(input, write)
 	// Only the proxy writes to the pipe from here on, so that its end ends the copy.
 	_ = write.Close()
 

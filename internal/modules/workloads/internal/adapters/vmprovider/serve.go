@@ -40,9 +40,6 @@ const (
 	lastLimit  = time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
-	// exitWait is how long an end of the guest's connection waits for the VM's
-	// exit, which would explain it.
-	exitWait = time.Second
 )
 
 // machine clones the workload's disks and describes the VM to boot.
@@ -126,6 +123,7 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	var attached attachment
 
+	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
 		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
 	}
@@ -437,6 +435,83 @@ func saveGuest(ctx context.Context, guest Session, log io.Writer) bool {
 	}
 
 	return err == nil
+}
+
+// decide waits for a reason to end the VM, as [awaitReason] does, and then finds out what the end of a session was.
+func decide(
+	exited <-chan workloads.VMExit, guest Session, stopping *halt,
+) (workloads.VMExit, bool, error) {
+	exit, ended, why := awaitReason(exited, guest, stopping)
+
+	switch {
+	case ended:
+		// The proxy gets a moment to send the last that it has.
+		awaitLast(stopping.forced, guest.Ended())
+	case errors.Is(why, ErrDisconnected) && !errors.Is(why, ErrProxyMemory):
+		// The proxy can see the end of the hypervisor before the supervisor does.
+		// A proxy that the supervisor ended for its memory needs no other explanation.
+		exit, ended = awaitEnd(stopping.forced, exited, lastLimit)
+
+		switch {
+		case ended:
+			why = errVMEnded
+		case stopping.stopped.Err() != nil:
+			why = nil // The stop ends the connection.
+		}
+	}
+
+	return exit, ended, why
+}
+
+// awaitLast waits for the end of the session of a VM that has ended. A forced stop ends the wait.
+func awaitLast(forced context.Context, ended <-chan struct{}) {
+	select {
+	case <-ended:
+	case <-forced.Done():
+	case <-time.After(lastLimit):
+	}
+}
+
+// awaitReason waits for a reason to end the VM. It returns nil for a request,
+// and keeps the VM's exit value if the VM ended by itself.
+func awaitReason(
+	exited <-chan workloads.VMExit, guest Session, stopping *halt,
+) (workloads.VMExit, bool, error) {
+	var none workloads.VMExit
+
+	select {
+	case <-stopping.stopped.Done():
+		return none, false, nil
+	case <-guest.Ended():
+		return none, false, errors.Join(guest.Err())
+	case exit := <-exited:
+		return exit, true, errVMEnded
+	}
+}
+
+// awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
+func awaitEnd(
+	forced context.Context, exited <-chan workloads.VMExit, limit time.Duration,
+) (workloads.VMExit, bool) {
+	// An end that's already there counts, even once the wait is over.
+	select {
+	case exit := <-exited:
+		return exit, true
+	default:
+	}
+
+	if limit > 0 {
+		select {
+		case exit := <-exited:
+			return exit, true
+		case <-forced.Done():
+		case <-time.After(limit):
+		}
+	}
+
+	var none workloads.VMExit
+
+	return none, false
 }
 
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc) {

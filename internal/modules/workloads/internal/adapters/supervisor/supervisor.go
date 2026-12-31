@@ -149,7 +149,9 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 	var guests *proxyproc.Guests
 
-	made.proxy, guests, err = startProxy(ctx, s.Proxy, s.Stderr, document)
+	made.proxy, guests, err = startProxy(
+		ctx, s.Proxy, s.Stderr, instance.Claim.InstanceID, document,
+	)
 	if err != nil {
 		return made, err
 	}

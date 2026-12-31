@@ -116,8 +116,6 @@ An exit code that had arrived before still counts.
 
 ### What afakt does
 
-A virtual machine that ends takes the connection along. Because of that, the new module tree's supervisor first waits up to 1 second for the machine's exit, and names that as the reason if it comes.
-
 The supervisor closes every tunnel, and then the virtual machine. A command's reader still gets the output that had arrived, and the exit status if that came in time.
 
 This workload can't come back. Its guest never opens a second session, and the supervisor would refuse one too, because it closes the virtual machine's port as soon as the control stream is open. If the connection breaks right after the sign-in, the start fails with `guest connection lost`. Nobody loses work then, because the container hasn't started.

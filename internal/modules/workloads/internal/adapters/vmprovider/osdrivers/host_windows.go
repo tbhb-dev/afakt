@@ -4,6 +4,7 @@
 package osdrivers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,25 +13,25 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/windows"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
 )
 
 // lifeVariable has the handle of the life pipe, which Windows gives no number
 // that the child could know.
 const lifeVariable = "AFAKT_LIFE_HANDLE"
 
-var (
-	errWorkloads = errors.New("workloads require macOS or Linux")
-	errBreakaway = errors.New(
-		"Windows refused to start the supervisor outside this program's job object, " +
-			"where it would end with the job: if a job that allows no breakaway runs this program, " +
-			"start afakt from outside it",
-	)
+var errBreakaway = errors.New(
+	"Windows refused to start the supervisor outside this program's job object, " +
+		"where it would end with the job: if a job that allows no breakaway runs this program, " +
+		"start afakt from outside it",
 )
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
 
-func checkWorkloads() error { return errWorkloads }
+// checkWorkloads is the driver's own check, which names what's missing.
+func checkWorkloads() error { return host.New("", "").CheckHost(context.Background()) }
 
 // Only an image for Hyper-V has its drivers.
 func vmImageName(arch string) string { return "hyperv-" + arch }

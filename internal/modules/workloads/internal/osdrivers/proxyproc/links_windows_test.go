@@ -8,12 +8,12 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -25,26 +25,18 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
 	helperVariable = "AFAKT_TEST_PROXY_HELPER"
-	sandboxed      = "sandboxed-proxy.exe"
 	limited        = 30 * time.Second
 )
 
 // The helper stands in for the proxy, or for its supervisor.
 func TestMain(m *testing.M) {
-	role := os.Getenv(helperVariable)
-	// A sandboxed program gets no variable of this process, so its name says what it is.
-	if filepath.Base(os.Args[0]) == sandboxed {
-		role = "copy"
-	}
-
 	run := map[string]func() error{
-		"copy": copyBetween, "idle": idle, "greedy": greedy, "spawner": spawner, "supervisor": supervisor,
-	}[role]
+		"copy": copyBetween, "idle": idle, "greedy": greedy, "supervisor": supervisor,
+	}[os.Getenv(helperVariable)]
 	if run == nil {
 		os.Exit(m.Run())
 	}
@@ -59,7 +51,8 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
-// copyBetween opens the two connections that the handover names, and passes what arrives on each to the other.
+// copyBetween opens what the handover names, takes two connections of the guest, and passes what arrives on the
+// second and on the control pipe to each other.
 func copyBetween() error {
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil {
@@ -76,12 +69,34 @@ func copyBetween() error {
 		return err
 	}
 
+	// A stray connection comes first, which the proxy drops.
+	stray, err := guests.Accept()
+	if err != nil {
+		return err
+	}
+
+	err = stray.Close()
+	if err != nil {
+		return err
+	}
+
 	guest, err := guests.Accept()
 	if err != nil {
 		return err
 	}
 
 	_, err = os.Stdout.WriteString("ready\n")
+	if err != nil {
+		return err
+	}
+
+	// The supervisor closes its end once the guest has signed in.
+	_, err = guests.Accept()
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("after the last connection: %w", err)
+	}
+
+	err = guests.Close()
 	if err != nil {
 		return err
 	}
@@ -128,36 +143,6 @@ func greedy() error {
 	}
 
 	return idle()
-}
-
-// spawner waits for a line, then says whether it can start a program, and does so again for each line.
-func spawner() error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-
-	lines := bufio.NewScanner(os.Stdin)
-	for lines.Scan() {
-		ctx, cancel := context.WithTimeout(context.Background(), limited)
-		child := exec.CommandContext(ctx, self)
-		child.Env = []string{helperVariable + "=none"} // It runs no test, and ends at once.
-		child.Args = []string{self, "-test.run=^$"}
-		answer := "started\n"
-
-		if child.Run() != nil {
-			answer = "refused\n"
-		}
-
-		cancel()
-
-		_, err = os.Stdout.WriteString(answer)
-		if err != nil {
-			return err
-		}
-	}
-
-	return lines.Err()
 }
 
 // supervisor starts an idle proxy under its limit, says which process that is, and waits.
@@ -304,8 +289,24 @@ func expect(t *testing.T, from io.Reader, want string) {
 	}
 }
 
-// The accepted socket and the pipes reach a process that inherits nothing, also once the supervisor has closed its
-// own socket.
+// pass gives the proxy the guest's connection, and closes the supervisor's own.
+func pass(t *testing.T, guests *proxyproc.Guests, accepted net.Conn) {
+	t.Helper()
+
+	socket, err := proxyproc.Export(accepted)
+	if err != nil || socket == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	check(t, guests.SetDeadline(time.Now().Add(limited)))
+	check(t, guests.Pass(socket))
+	check(t, socket.Close())
+}
+
+// Each connection of the guest and the control pipe reach a process that inherits nothing, also once the supervisor
+// has closed its own sockets.
 func TestHandover(t *testing.T) {
 	t.Parallel()
 
@@ -313,12 +314,17 @@ func TestHandover(t *testing.T) {
 		t.Run(network, func(t *testing.T) {
 			t.Parallel()
 
+			stray, _ := loopback(t, network)
 			accepted, client := loopback(t, network)
 
-			links, guests, control, err := proxyproc.NewLinks()
-			check(t, err)
+			links, control, err := proxyproc.NewLinks()
+			if err != nil || links == nil {
+				t.Fatal(err)
 
-			t.Cleanup(func() { _ = errors.Join(guests.Close(), control.Close()) })
+				return
+			}
+
+			t.Cleanup(func() { _ = control.Close() })
 
 			// Sent before the proxy has the socket, so nobody may have read it.
 			_, err = io.WriteString(client, "early ")
@@ -327,18 +333,19 @@ func TestHandover(t *testing.T) {
 			cmd, input, output := helper(t, "copy")
 			links.Attach(cmd) // It adds nothing, so it may come late.
 
-			described, err := links.Describe(cmd.Process)
-			check(t, err)
+			described, guests, err := links.Describe(cmd.Process)
+			if err != nil || guests == nil {
+				t.Fatal(err)
+
+				return
+			}
 
 			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 			check(t, err)
-
-			socket, err := proxyproc.GuestFile(accepted)
-			check(t, err)
-			check(t, accepted.Close())
-			check(t, sockets.Pass(guests, socket))
-			check(t, socket.Close())
+			pass(t, guests, stray)
+			pass(t, guests, accepted)
 			expect(t, output, "ready\n")
+			check(t, guests.Close())
 			check(t, links.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
 
@@ -371,7 +378,7 @@ func TestHandover(t *testing.T) {
 			check(t, <-sent)
 			check(t, <-sent)
 
-			_, err = links.Describe(cmd.Process)
+			_, _, err = links.Describe(cmd.Process)
 			if err == nil {
 				t.Error("the links were handed over twice")
 			}
@@ -385,7 +392,7 @@ func TestHandover(t *testing.T) {
 	}
 }
 
-func TestGuestFileNeedsASocket(t *testing.T) {
+func TestExportNeedsASocket(t *testing.T) {
 	t.Parallel()
 
 	one, other := net.Pipe()
@@ -394,14 +401,9 @@ func TestGuestFileNeedsASocket(t *testing.T) {
 		_ = other.Close()
 	})
 
-	_, err := proxyproc.GuestFile(one)
+	_, err := proxyproc.Export(one)
 	if err == nil {
 		t.Error("took a connection without a socket")
-	}
-
-	err = sockets.Pass(other, os.Stdin)
-	if err == nil {
-		t.Error("passed over a connection that isn't a channel")
 	}
 
 	_, _, err = proxyinherit.Inherit(nil)
@@ -471,30 +473,6 @@ func TestLimitMemory(t *testing.T) {
 	}
 }
 
-// Safety: the proxy's job holds one process, so it starts no other one. Before it's in the job, it does.
-func TestLimitHoldsOneProcess(t *testing.T) {
-	t.Parallel()
-
-	cmd, input, output := helper(t, "spawner")
-
-	_, err := io.WriteString(input, "go\n")
-	check(t, err)
-	expect(t, output, "started\n")
-
-	limit, err := proxyproc.LimitMemory(cmd.Process)
-	if err != nil || limit == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	t.Cleanup(func() { _, _ = limit.Close() })
-
-	_, err = io.WriteString(input, "go\n")
-	check(t, err)
-	expect(t, output, "refused\n")
-}
-
 // Safety: a proxy that ignores its connections still ends when its supervisor is killed.
 func TestProxyEndsWithItsSupervisor(t *testing.T) {
 	t.Parallel()
@@ -542,98 +520,4 @@ func TestDisableCoreDumps(t *testing.T) {
 	if result != 0 || flags&0x1 == 0 {
 		t.Errorf("HRESULT %#x, flags %#x", result, flags)
 	}
-}
-
-// started is this program as a proxy that the supervisor's own start makes: in its sandbox, and under its limit. It
-// returns the process, its input, and what it writes to its log.
-func started(t *testing.T, links *proxyproc.Links) (*os.Process, io.Writer, *bufio.Reader) {
-	t.Helper()
-
-	self, err := os.Executable()
-	check(t, err)
-
-	content, err := os.ReadFile(self)
-	check(t, err)
-
-	program := filepath.Join(t.TempDir(), sandboxed)
-	check(t, os.WriteFile(program, content, 0o700))
-
-	input, write, err := os.Pipe()
-	check(t, err)
-
-	output, log, err := os.Pipe()
-	check(t, err)
-
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), limited)
-	t.Cleanup(cancel)
-
-	proxy, err := proxyproc.Start(ctx, proxyproc.Command{
-		Path: program, Instance: "test_handover_" + strconv.Itoa(os.Getpid()),
-		Links: links, Input: input, Log: log,
-	})
-	if err != nil || proxy == nil {
-		t.Fatal(err)
-
-		return nil, nil, nil
-	}
-
-	limit, err := proxyproc.LimitMemory(proxy.Process)
-	if err != nil || limit == nil {
-		t.Fatal(err)
-	}
-
-	check(t, input.Close())
-
-	t.Cleanup(func() {
-		_ = proxy.Process.Kill()
-		proxy.Wait()
-
-		_, _ = limit.Close()
-		_, _, _ = write.Close(), log.Close(), output.Close()
-	})
-
-	return proxy.Process, write, bufio.NewReader(output)
-}
-
-// The proxy that the supervisor starts gets its links and the guest's connection in its sandbox and its job.
-func TestHandoverToTheSandbox(t *testing.T) {
-	t.Parallel()
-
-	accepted, client := loopback(t, "Hyper-V")
-
-	links, guests, control, err := proxyproc.NewLinks()
-	if err != nil || links == nil || guests == nil || control == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	t.Cleanup(func() { _ = errors.Join(links.Close(), guests.Close(), control.Close()) })
-
-	process, input, output := started(t, links)
-	if process == nil {
-		return
-	}
-
-	described, err := links.Describe(process)
-	check(t, err)
-
-	_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
-	check(t, err)
-
-	socket, err := proxyproc.GuestFile(accepted)
-	check(t, err)
-	check(t, accepted.Close())
-	check(t, sockets.Pass(guests, socket))
-	check(t, socket.Close())
-	expect(t, output, "ready\n")
-	check(t, control.SetDeadline(time.Now().Add(limited)))
-
-	_, err = io.WriteString(client, "from the guest")
-	check(t, err)
-	expect(t, control, "from the guest")
-
-	_, err = io.WriteString(control, "from the supervisor")
-	check(t, err)
-	expect(t, client, "from the supervisor")
 }

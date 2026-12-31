@@ -17,8 +17,9 @@ type CreateWorkloadRequest struct {
 	Spec                        JobSpec
 }
 
-// CreatedWorkload identifies a workload and its first instance.
-type CreatedWorkload struct{ WorkloadID, InstanceID string }
+// CreatedWorkload identifies a workload and its first instance. WeakerIsolation is the
+// isolation level that a worker had reported before, or empty without such a worker.
+type CreatedWorkload struct{ WorkloadID, InstanceID, WeakerIsolation string }
 
 // JobSpec is the stored specification of a job.
 type JobSpec struct {

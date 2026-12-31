@@ -6,6 +6,7 @@
 package osdrivers_test
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"testing"
@@ -22,6 +23,23 @@ func TestCheckWorkloads(t *testing.T) {
 	}
 }
 
+const lifeReader = "AFAKT_TEST_LIFE_READER"
+
+// With the variable set, the test binary stands in for a supervisor: it copies
+// what it reads from the worker's pipe.
+func TestMain(m *testing.M) {
+	if os.Getenv(lifeReader) != "" {
+		_, err := io.Copy(os.Stdout, osdrivers.Life())
+		if err != nil {
+			os.Exit(1)
+		}
+
+		os.Exit(0)
+	}
+
+	os.Exit(m.Run())
+}
+
 // A supervisor reads the worker's pipe at the descriptor after the owner lock.
 func TestShareLife(t *testing.T) {
 	t.Parallel()
@@ -36,11 +54,31 @@ func TestShareLife(t *testing.T) {
 		_ = lifeEnd.Close()
 	})
 
-	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", "read -r line <&4; echo \"$line\"")
-	command.ExtraFiles = []*os.File{life} // Where the owner lock is.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := os.Open(os.DevNull) // Where the owner lock is.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = lock.Close() })
+
+	command := new(exec.Cmd)
+	command.Path, command.Args = self, []string{self}
+
+	command.Env = append(os.Environ(), lifeReader+"=1")
+	command.ExtraFiles = []*os.File{lock}
+
 	osdrivers.ShareLife(command, life)
 
 	_, err = lifeEnd.WriteString("from the worker\n")
+	if err == nil {
+		err = lifeEnd.Close() // As a worker that's gone.
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}

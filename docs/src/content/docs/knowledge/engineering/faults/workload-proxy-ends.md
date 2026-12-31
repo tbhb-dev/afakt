@@ -51,7 +51,7 @@ Every connection of the workload ends at once, and so does the workload. Severit
 
 ## Cause
 
-A bug in the code that reads hostile data, or too much of that data for the memory limit. Only Windows limits the proxy's memory, to 256 MiB. It refuses memory past the limit, and the program may then hang. A bug can also make the proxy send the supervisor a message outside [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), or one that breaks a size limit.
+A bug in the code that reads hostile data, or too much of that data for the memory limit. A bug can also make the proxy send the supervisor a message outside [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), or one that breaks a size limit. Only Windows limits the proxy's memory, to 256 MiB. It refuses memory past the limit, and the program may then hang.
 
 The probability is a guess. A trial on Windows ran a stand-in proxy that took memory until Windows refused it, and then hung.
 
@@ -61,7 +61,7 @@ None.
 
 ## Detection
 
-The supervisor's log says why it ends the virtual machine. It has `the workload proxy ended` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set. For the memory limit, the error has `the workload proxy took more memory than it may, so it was ended`.
+The supervisor's log says why it ends the virtual machine. It has `the workload proxy ended` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set. For the memory limit, it also has `the workload proxy took more memory than it may, so it was ended`.
 
 The end of the guest's connection doesn't end the proxy, so the log has [the reason for that end](guest-connection-breaks.md#detection).
 
@@ -69,7 +69,9 @@ The end of the guest's connection doesn't end the proxy, so the log has [the rea
 
 ### What afakt does
 
-The supervisor ends the virtual machine, and the instance ends as `lost`. It kills a proxy that broke its API. On Windows, it also watches the proxy's job object, and at once ends a proxy that asked for more memory than the limit, because Windows only refuses the memory and the program may then hang instead of ending. An exit code that the proxy had sent before still counts.
+The supervisor ends the virtual machine, and the instance ends as `lost`. It kills a proxy that broke its API. An exit code that the proxy had sent before still counts.
+
+Windows also limits the proxy's memory. There, the supervisor watches the proxy's job object. It ends a proxy that asked for more.
 
 The proxy's own lines go into the supervisor's log up to 8 MiB. Then the log says once that `the rest is dropped`, and the workload runs on.
 

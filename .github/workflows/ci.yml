@@ -618,7 +618,14 @@ jobs:
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
-          //internal/modules/workloads/internal/store:store_test
+          //cmd/afakt-worker-next:afakt-worker-next_test //internal/httpapi/workloads:workloads_test
+          //internal/modules/workloads:workloads_test //internal/modules/workloads/afaktserver:afaktserver_test
+          //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
+          //internal/modules/workloads/internal/adapters/workerapi:workerapi_test
+          //internal/modules/workloads/internal/app:app_test //internal/modules/workloads/internal/store:store_test
+          //internal/modules/workloads/internal/cli/afakt/workload:workload_test
+          //internal/modules/workloads/internal/cli/afakt/workload/create:create_test
+          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...

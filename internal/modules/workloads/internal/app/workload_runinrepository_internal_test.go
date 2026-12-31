@@ -47,6 +47,11 @@ func runScript(t *testing.T, argv []string, stdin io.Reader, stdout io.Writer) i
 func needsExactHead(t *testing.T) {
 	t.Helper()
 
+	_, err := exec.LookPath(shellPath)
+	if err != nil {
+		t.Skip("the test runs a shell:", err)
+	}
+
 	var rest strings.Builder
 
 	runScript(

@@ -37,7 +37,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -61,6 +60,8 @@ func TestMain(m *testing.M) {
 	switch {
 	case filepath.Base(os.Args[0]) == proxyFixture:
 		run = githubProxy
+	case bootStandIn() != nil:
+		run = bootStandIn()
 	case os.Getenv(proxyLifetimeMode) != "":
 		run = runFixtureParent
 	case filepath.Base(os.Args[0]) == restartFixture:
@@ -354,21 +355,10 @@ type world struct {
 	stray, silent bool
 }
 
-// needsPeerCheck skips a test of a whole boot where the server's socket can't say
-// who listens, which is Windows yet.
-func needsPeerCheck(t *testing.T) {
-	t.Helper()
-
-	_, err := sockets.Peer(0)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("the supervisor can't check the server's socket here: tbhb-dev/afakt#2500")
-	}
-}
-
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
-	needsPeerCheck(t)
+	needsUnixPaths(t)
 
 	// Real Unix sockets and a subprocess require an external I/O deadline.
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
@@ -393,34 +383,9 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest:  newTestGuest(),
-		host:   host,
-		peer:   peer,
-		dialed: nil, stray: false, silent: false,
-	}
-}
-
-// linkIdentities are the two ends' certificates of one boot's link.
-func linkIdentities(t *testing.T) (bootfiles.Identity, guestapi.Identity) {
-	t.Helper()
-
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
-
-	return bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}
-}
-
-func newTestGuest() *testGuest {
-	return &testGuest{
-		Operations:  nil,
-		created:     make(chan workloads.GuestContainer, 1),
-		started:     make(chan struct{}, 2),
-		exited:      make(chan struct{}),
-		output:      new(testOutput),
-		input:       new(testInput),
-		connections: make(chan *testConnection),
-		accepted:    make(chan *testConnection, 1),
+		guest: newTestGuest(),
+		host:  host,
+		peer:  peer, dialed: nil, stray: false, silent: false,
 	}
 }
 
@@ -866,6 +831,7 @@ func githubProxy() error {
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: os.Stdin, Log: slog.Default(),
 		Guests: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Shield: nil,
 	})
 	if err != nil {
 		return err

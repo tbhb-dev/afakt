@@ -115,7 +115,8 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 		t.Fatal(err)
 	}
 
-	cmd := again(ctx, self)
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = self, []string{self}
 
 	cmd.Env = append(os.Environ(), slotHolder+"=1")
 
@@ -131,6 +132,8 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 		t.Fatal(err)
 	}
 
+	context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
+
 	_, err = io.ReadFull(output, make([]byte, 2))
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +141,3 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 
 	return func() { _ = cmd.Wait() }
 }
-
-// again is the command that runs this test binary at path.
-func again(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }

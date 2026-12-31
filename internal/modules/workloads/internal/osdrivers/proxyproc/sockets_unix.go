@@ -6,6 +6,7 @@
 package proxyproc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -97,31 +98,15 @@ func (l *Links) closeFiles() error {
 	return failed
 }
 
-// Socket is a guest's accepted connection on its way to the proxy. The caller closes it.
-type Socket struct{ *os.File }
-
-// Export takes over conn, the guest's connection, without reading it. It closes conn, also when it fails.
-func Export(conn net.Conn) (*Socket, error) {
-	defer func() { _ = conn.Close() }() // The file is a copy.
-
-	socket, ok := conn.(interface{ File() (*os.File, error) })
-	if !ok {
-		return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
-	}
-
-	file, err := socket.File()
+// Start starts cmd, the proxy's program, as the caller set it up. The instance names a sandbox on Windows alone.
+func Start(_ context.Context, cmd *exec.Cmd, _ string) (*Proxy, error) {
+	err := cmd.Start()
 	if err != nil {
-		return nil, fmt.Errorf("export the guest's socket: %w", err)
+		return nil, fmt.Errorf("start the workload proxy: %w", err)
 	}
 
-	return &Socket{File: file}, nil
+	return &Proxy{Process: cmd.Process, wait: func() { _ = cmd.Wait() }}, nil
 }
-
-// Guests is the supervisor's end of the socket that the guest's connections go to the proxy over.
-type Guests struct{ net.Conn }
-
-// Pass sends socket to the proxy, and returns once the proxy has it.
-func (g *Guests) Pass(socket *Socket) error { return sockets.Pass(g.Conn, socket.File) }
 
 // SocketPair returns the supervisor's connection and the descriptor for the proxy. A descriptor that the proxy sends
 // over them doesn't stay open in the supervisor.
@@ -159,6 +144,15 @@ func SocketPair() (net.Conn, *os.File, error) {
 	}
 
 	return conn, child, nil
+}
+
+// SocketFile duplicates a connected socket, of the guest or of the server, without reading it.
+func SocketFile(conn net.Conn) (*os.File, error) {
+	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
+		return socket.File()
+	}
+
+	return nil, fmt.Errorf("export the socket: %w", os.ErrInvalid)
 }
 
 // Limit is what bounds a started proxy, which nothing does here yet.

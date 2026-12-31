@@ -26,7 +26,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -96,8 +95,8 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 	}
 }
 
-// verifyParentDeath starts a supervisor that takes a guest's connection and hands it to the built proxy, sends a
-// request across, and then kills it.
+// verifyParentDeath starts a supervisor that takes a guest's connection and hands it to the built proxy, waits for
+// the guest's sign-in, and then kills it.
 func verifyParentDeath(t *testing.T, mode string) {
 	t.Helper()
 
@@ -127,7 +126,8 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	cmd := program(ctx, self)
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = self, []string{self}
 
 	cmd.Env = append(os.Environ(),
 		proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
@@ -200,7 +200,7 @@ func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, pare
 
 	line, err := lines.ReadString('\n')
 	if err != nil || line != "ready\n" {
-		t.Fatal("no request crossed the proxy:", line, err)
+		t.Fatal("the guest did not sign in:", line, err)
 	}
 
 	err = parent.Kill()
@@ -216,128 +216,18 @@ func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, pare
 	}
 }
 
-// runFixtureParent is a supervisor as far as the guest's sign-in: it takes the guest's connection, starts the
-// built proxy, passes it on, and waits for the report.
-func runFixtureParent() error {
-	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
-	defer cancel()
-
-	document, err := handover.Decode(os.Stdin)
-	if err != nil {
-		return err
-	}
-
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = listener.Close() }()
-
-	_, err = fmt.Fprintln(os.Stdout, listener.Addr())
-	if err != nil {
-		return err
-	}
-
-	socket, accepted, err := acceptGuest(listener)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = errors.Join(socket.Close(), accepted.Close()) }()
-
-	links, guests, control, err := proxyproc.NewLinks()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = links.Close() }()
-	defer func() { _ = guests.Close() }()
-	defer func() { _ = control.Close() }()
-
-	ended, err := startFixtureProxy(ctx, links, document)
-	if err != nil {
-		return err
-	}
-
-	err = signInThrough(ctx, guests, socket, control)
-	if err != nil {
-		return err
-	}
-
-	_, err = fmt.Fprintln(os.Stdout, "ready")
-	if err == nil {
-		<-ended
-	}
-
-	return err
-}
-
-// acceptGuest takes one connection of listener, and a descriptor of it for the proxy.
-func acceptGuest(listener net.Listener) (*os.File, net.Conn, error) {
-	accepted, err := listener.Accept()
-	if err != nil {
-		return nil, nil, fmt.Errorf("accept the guest: %w", err)
-	}
-
-	socket, err := proxyproc.GuestFile(accepted)
-	if err != nil {
-		return nil, nil, errors.Join(err, accepted.Close())
-	}
-
-	return socket, accepted, nil
-}
-
-// startFixtureProxy starts the built proxy, which writes to this program's standard output, and hands it document.
-// In the mode with the control socket alone, nothing else ties its life to this program's.
-func startFixtureProxy(
-	ctx context.Context, links *proxyproc.Links, document handover.Document,
-) (<-chan struct{}, error) {
-	cmd := program(ctx, os.Getenv(proxyPathVariable))
-
-	cmd.Env, cmd.Stderr = []string{}, os.Stdout
-	links.Attach(cmd)
-
-	tied := os.Getenv(proxyLifetimeMode) == "with parent-death enabled"
-	if tied {
-		proxyproc.KillWithParent(cmd)
-	}
-
-	input, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("open the proxy's input: %w", err)
-	}
-
-	err = cmd.Start()
-	if err != nil {
-		return nil, fmt.Errorf("start the proxy: %w", err)
-	}
-
-	if tied {
-		_, err = proxyproc.LimitMemory(cmd.Process)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	document.Inherited, err = links.Describe(cmd.Process)
-	if err == nil {
-		err = handOver(input, document)
-	}
-
-	ended := make(chan struct{})
-
-	go func() {
-		defer close(ended)
-
-		_ = cmd.Wait()
-	}()
-
-	return ended, err
-}
-
-// signInThrough passes the guest's socket to the fixture proxy, and waits for the proxy to report the sign-in.
+// signInThrough passes the guest's connection to the fixture proxy, and waits for the proxy to report the sign-in.
 func signInThrough(
-	ctx context.Context, guests net.Conn, socket *os.File, control net.Conn,
+	ctx context.Context, guests *proxyproc.Guests, guest, control net.Conn,
 ) error {
-	err := sockets.Pass(guests, socket)
+	socket, err := proxyproc.Export(guest)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = socket.Close() }()
+
+	err = guests.Pass(socket)
 	if err != nil {
 		return err
 	}
@@ -348,6 +238,76 @@ func signInThrough(
 	}
 
 	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+
+	return err
+}
+
+// acceptGuest writes the address that it listens on, and takes one connection there.
+func acceptGuest(ctx context.Context) (net.Conn, error) {
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	_, err = fmt.Fprintln(os.Stdout, listener.Addr())
+	if err != nil {
+		return nil, err
+	}
+
+	return listener.Accept()
+}
+
+// runFixtureParent is a supervisor as far as the sign-in: it takes the guest's connection, starts the proxy, and
+// passes the connection to it.
+func runFixtureParent() error {
+	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
+	defer cancel()
+
+	document, err := handover.Decode(os.Stdin)
+	if err != nil {
+		return err
+	}
+
+	guest, err := acceptGuest(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = guest.Close() }()
+
+	links, control, err := proxyproc.NewLinks()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = links.Close() }()
+	defer func() { _ = control.Close() }()
+
+	path := os.Getenv(proxyPathVariable)
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = path, []string{path}
+	cmd.Env, cmd.Stderr = []string{}, os.Stdout
+	links.Attach(cmd)
+
+	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
+		proxyproc.KillWithParent(cmd)
+	}
+
+	proxy, guests, err := launchProxy(ctx, cmd, "instance", links, control, document)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = guests.Close() }()
+
+	err = signInThrough(ctx, guests, guest, control)
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintln(os.Stdout, "ready")
+	if err == nil {
+		<-proxy.done
+	}
 
 	return err
 }
@@ -440,6 +400,3 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 
 	fixture.noSecretInFiles()
 }
-
-// program is the command that runs the program at path.
-func program(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }

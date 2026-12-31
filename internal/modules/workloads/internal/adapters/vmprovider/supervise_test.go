@@ -345,51 +345,24 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 	}
 }
 
-// Safety: a connection that breaks because the VM ended is the VM's end, not the
-// guest's. Liveness: without an exit, the connection's reason stands after
-// exitWait. An end that the supervisor made itself waits for nothing.
-func TestSuperviseWaitsForTheExit(t *testing.T) {
+// Safety: a proxy that was ended for its memory is the reason, also when its connection to the guest broke first.
+// Liveness: that end waits for no exit of the VM.
+func TestSuperviseKeepsTheProxysMemoryAsTheReason(t *testing.T) {
 	t.Parallel()
 
-	const late = exitWait - 100*time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		machine, guest := newEndingVM(), guestThat(fails)
+		guest.why = errors.Join(ErrProxyMemory, ErrDisconnected)
 
-	for name, test := range map[string]struct {
-		exit       time.Duration // Zero for a VM that runs on.
-		err        error
-		want       error
-		took       time.Duration
-		keepsCause bool
-	}{
-		"the VM's exit comes late": {late, nil, errVMFailed, late, false},
-		"the VM runs on":           {0, nil, errGone, exitWait, true},
-		"the proxy's memory":       {0, errors.Join(ErrProxyMemory, errGone), ErrProxyMemory, 0, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		close(guest.ended)
 
-			synctest.Test(t, func(t *testing.T) {
-				machine, guest := newEndingVM(), guestThat(fails)
-				guest.why = test.err
+		began := time.Now()
+		err := supervise(machine, guest, newHalt(), io.Discard)
 
-				if test.exit != 0 {
-					time.AfterFunc(test.exit, func() {
-						machine.exited <- workloads.VMExit{Status: -1, Reason: workloads.VMFailed}
-					})
-				}
-
-				close(guest.ended)
-
-				began := time.Now()
-				err := supervise(machine, guest, newHalt(), io.Discard)
-				took := time.Since(began)
-
-				kept := errors.Is(err, errGone)
-				if !errors.Is(err, test.want) || kept != test.keepsCause || took != test.took {
-					t.Fatalf("after %v: %v", took, err)
-				}
-			})
-		})
-	}
+		if !errors.Is(err, ErrProxyMemory) || time.Since(began) != 0 {
+			t.Fatalf("after %v: %v", time.Since(began), err)
+		}
+	})
 }
 
 // needsUnix skips a test of what the provider doesn't do yet on a system whose

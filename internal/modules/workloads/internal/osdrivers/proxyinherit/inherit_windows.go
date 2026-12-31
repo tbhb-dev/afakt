@@ -52,13 +52,8 @@ func DisableCoreDumps() error {
 }
 
 // Inherit opens what gives the guest's connections and the supervisor's pipe in the proxy, from what the handover
-// says. It also keeps the proxy's heap out of error reports, which the supervisor can't do for it.
+// says.
 func Inherit(described []byte) (net.Listener, net.Conn, error) {
-	err := DisableCoreDumps()
-	if err != nil {
-		return nil, nil, err
-	}
-
 	var said Handed
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||

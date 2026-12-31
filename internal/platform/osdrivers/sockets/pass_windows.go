@@ -35,16 +35,16 @@ var _ error = syscall.Errno(0)
 type Channel struct {
 	*os.File
 
-	peer atomic.Int64 // The process at the other end, or 0 if nothing passes from this end.
+	peer atomic.Pointer[os.Process] // The process at the other end, or nil if nothing passes from this end.
 }
 
 // NewChannel takes over handle, one end of a pipe for overlapped I/O, as a connection.
 func NewChannel(handle windows.Handle, name string) *Channel {
-	return &Channel{File: os.NewFile(uintptr(handle), name), peer: atomic.Int64{}}
+	return &Channel{File: os.NewFile(uintptr(handle), name), peer: atomic.Pointer[os.Process]{}}
 }
 
 // To names the process that has the other end, which [Pass] makes its copies for.
-func (c *Channel) To(process int) { c.peer.Store(int64(process)) }
+func (c *Channel) To(process *os.Process) { c.peer.Store(process) }
 
 // LocalAddr names the pipe, which has no address.
 func (*Channel) LocalAddr() net.Addr { return address("pipe") }
@@ -56,13 +56,23 @@ func (*Channel) RemoteAddr() net.Addr { return address("pipe") }
 // that program has the socket, so the caller may close file.
 func Pass(to net.Conn, file *os.File) error {
 	channel, ok := to.(*Channel)
-	if !ok || channel.peer.Load() == 0 {
+	if !ok || channel.peer.Load() == nil {
 		return fmt.Errorf("pass a socket: %w", os.ErrInvalid)
 	}
 
-	var info windows.WSAProtocolInfo
+	var (
+		info   windows.WSAProtocolInfo
+		failed error
+	)
 
-	err := windows.WSADuplicateSocket(windows.Handle(file.Fd()), uint32(channel.peer.Load()), &info)
+	peer := channel.peer.Load()
+
+	// The open handle keeps the other program's ID from going to another process meanwhile.
+	err := peer.WithHandle(func(uintptr) {
+		failed = windows.WSADuplicateSocket(windows.Handle(file.Fd()), uint32(peer.Pid), &info)
+	})
+
+	err = errors.Join(err, failed)
 	if err != nil {
 		return fmt.Errorf("pass a socket: %w", err)
 	}

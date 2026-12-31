@@ -106,6 +106,8 @@ func (workloadCreationServer) createWorkload(
 			State:           workloads.WorkloadStateWaiting,
 			Name:            nil,
 			Reason:          nil,
+
+			WeakerIsolationLevel: nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil

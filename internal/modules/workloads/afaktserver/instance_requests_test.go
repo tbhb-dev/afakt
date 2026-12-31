@@ -20,12 +20,12 @@ func TestInstanceRequestCutThroughModule(t *testing.T) {
 
 	module, _ := run(t, slog.New(slog.DiscardHandler))
 
-	record, err := module.CreateWorkload(t.Context(), workloads.CreateWorkloadRequest{
+	record, _, err := module.CreateWorkload(t.Context(), workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "demo", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
 			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{{
-				Name: "main", Image: image, Command: []string{"true"}, StdinContent: nil,
+				Name: mainContainer, Image: image, Command: []string{"true"}, StdinContent: nil,
 			}},
 			LLMProfile: "", Credentials: nil,
 		},
