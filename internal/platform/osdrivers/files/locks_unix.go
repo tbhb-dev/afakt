@@ -59,6 +59,11 @@ func flock(file *os.File, how int) error {
 // it. So after ShareWith, use Close to leave the child its lock.
 func (l *Lock) Unlock() error { return errors.Join(flock(l.file, unix.LOCK_UN), l.Close()) }
 
+// Replace gives the file of an [Exclusive] lock the content data.
+func (l *Lock) Replace(data []byte) error {
+	return errors.Join(os.WriteFile(l.file.Name(), data, 0o600)) // The file is there, with its mode.
+}
+
 // ShareWith passes the lock to command, which then holds it for as long as it
 // runs. Call it before command starts.
 func (l *Lock) ShareWith(command *exec.Cmd) {

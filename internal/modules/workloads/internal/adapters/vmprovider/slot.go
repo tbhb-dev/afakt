@@ -122,7 +122,7 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID st
 
 		defer func() { _ = slot.Close() }()
 
-		err = os.WriteFile(path, []byte(workloadID), privateFile)
+		err = slot.Replace([]byte(workloadID))
 		if err != nil {
 			return fmt.Errorf("record worker workload: %w", err)
 		}
