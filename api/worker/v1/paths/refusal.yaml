@@ -3,32 +3,32 @@
 
 ---
 post:
-  operationId: refuseStart
-  summary: Refuse a reserved start.
-  description: Reports that the worker won't take a reserved start and says why.
+  operationId: refuseInstance
+  summary: Refuse a reserved instance.
+  description: Reports that the worker won't take a reserved instance and says why.
   parameters:
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
     required: true
     description: The refusal and its reason.
     content:
       application/json:
-        schema: {$ref: ../schemas/StartRefusal.yaml}
+        schema: {$ref: ../schemas/InstanceRefusal.yaml}
   responses:
     '200':
       description: The refusal is recorded.
       content:
         application/json:
-          schema: {$ref: ../schemas/StartReportAnswer.yaml}
+          schema: {$ref: ../schemas/InstanceReportAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: the refusal message is malformed or exceeds 64 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start.'
+      description: 'NotFound: no such instance.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'RefusalNotAccepted: this worker and run don''t hold this start''s reservation.'
+      description: 'RefusalNotAccepted: this worker and run don''t hold this instance''s reservation.'
     '503':
       description: 'WorkersUnavailable or DatabaseUnavailable.'
       content:
@@ -39,4 +39,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: Refusing a reservation updates the start's own state and returns no secret value or credential.
+    why: Refusing a reservation updates the instance's own state and returns no secret value or credential.

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: id
+in: path
+required: true
+description: The instance's ID.
+schema: {type: string, maxLength: 44, pattern: '^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$'}

@@ -37,7 +37,7 @@ type Server struct {
 	VMImage string
 }
 
-// Scan looks at each folder, and changes nothing. A list that may lack a start
+// Scan looks at each folder, and changes nothing. A list that may lack an instance
 // says why.
 func (s Server) Scan(ctx context.Context) workloads.Folders {
 	provider, err := s.open(ctx)
@@ -49,68 +49,92 @@ func (s Server) Scan(ctx context.Context) workloads.Folders {
 		return none
 	}
 
-	return provider.Starts(ctx)
+	return provider.Instances(ctx)
 }
 
-// Clean deletes what the supervisor of a dead start has left.
-func (s Server) Clean(ctx context.Context, start workloads.Folder) error {
+// Clean deletes what the supervisor of a dead instance has left.
+func (s Server) Clean(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Clean(start.Dir)
+	return provider.Clean(instance.Dir)
 }
 
-// Answered records the server's last word about a start in its folder.
-func (s Server) Answered(ctx context.Context, start workloads.Folder, answer string) error {
+// Answered records the server's last word about an instance in its folder.
+func (s Server) Answered(ctx context.Context, instance workloads.Folder, answer string) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Answered(start, answer)
+	return provider.Answered(instance, answer)
 }
 
-// Cause stores why the worker ends a start, unless a reason is there already.
-func (s Server) Cause(ctx context.Context, start workloads.Folder, cause workloads.Cause) error {
+// Cause stores why the worker ends an instance, unless a reason is there already.
+func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Cause(start, cause)
+	return provider.Cause(instance, cause)
 }
 
-// Stop ends the virtual machine of a start, with the grace period of its stored
+// Stop ends the virtual machine of an instance, with the grace period of its stored
 // reason.
-func (s Server) Stop(ctx context.Context, start workloads.Folder) error {
+func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
 	var grace time.Duration
-	if start.Cause != nil {
-		grace = start.Cause.Grace
+	if instance.Cause != nil {
+		grace = instance.Cause.Grace
 	}
 
-	return provider.Stop(ctx, start, grace)
+	return provider.Stop(ctx, instance, grace)
 }
 
-// OpenOutput opens a stream kept in the start's folder.
+// OpenOutput opens a stream kept in the instance's folder.
 func (s Server) OpenOutput(
-	ctx context.Context, start workloads.Folder, stream workloads.Stream,
-) (io.ReadCloser, error) {
+	ctx context.Context, instance workloads.Folder, stream workloads.Stream,
+) (io.ReadSeekCloser, error) {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return provider.OpenOutput(start, stream)
+	return provider.OpenOutput(instance, stream)
 }
 
-// Prepare gets the images of a start, without booting. It refuses a start whose
+// Parts reads the sizes of the parts of a stream that the worker set out to send.
+func (s Server) Parts(
+	ctx context.Context, instance workloads.Folder, stream workloads.Stream,
+) ([]int64, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.Parts(instance, stream)
+}
+
+// KeepParts stores those sizes in the instance's folder.
+func (s Server) KeepParts(
+	ctx context.Context, instance workloads.Folder, stream workloads.Stream, sizes []int64,
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.KeepParts(instance, stream, sizes)
+}
+
+// Prepare gets the images of an instance, without booting. It refuses an instance whose
 // disks the computer has too little space for.
 func (s Server) Prepare(
 	ctx context.Context, needs workloads.Preparation, progress func(int64),
@@ -132,7 +156,7 @@ func (s Server) Prepare(
 	return err
 }
 
-// Intend stores the intent to claim a start.
+// Intend stores the intent to claim an instance.
 func (s Server) Intend(ctx context.Context, intent workloads.Intent) error {
 	provider, err := s.open(ctx)
 	if err != nil {
@@ -142,77 +166,51 @@ func (s Server) Intend(ctx context.Context, intent workloads.Intent) error {
 	return provider.Intend(intent)
 }
 
-// Received stores the answer to the claim of a start.
+// Received stores the answer to the claim of an instance.
 func (s Server) Received(
-	ctx context.Context, start workloads.Folder, answer workloads.ClaimAnswer,
+	ctx context.Context, instance workloads.Folder, answer workloads.ClaimAnswer,
 ) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Received(start, answer)
+	return provider.Received(instance, answer)
 }
 
-// Boot boots a claimed start, if it's still due and the worker has the room.
+// Boot boots a claimed instance, if it's still due and the worker has the room.
 func (s Server) Boot(
-	ctx context.Context, start workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 ) error {
 	provider, err := s.readied(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.RunStart(ctx, start, room)
+	return provider.RunInstance(ctx, instance, room)
 }
 
-// Input puts the input of a start into its folder.
-func (s Server) Input(ctx context.Context, start workloads.Folder, data []byte) error {
+// Input puts the input of an instance into its folder.
+func (s Server) Input(ctx context.Context, instance workloads.Folder, data []byte) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Input(start, data)
+	return provider.Input(instance, data)
 }
 
-// DropInput deletes the input of a start whose virtual machine is gone.
-func (s Server) DropInput(ctx context.Context, start workloads.Folder) error {
+// DropInput deletes the input of an instance whose virtual machine is gone.
+func (s Server) DropInput(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.DropInput(start)
+	return provider.DropInput(instance)
 }
 
-// Held returns the starts whose virtual machine isn't proven gone. They take
-// room like a launch does.
-func (s Server) Held(ctx context.Context) (workloads.Locks, error) {
-	found := s.Scan(ctx)
-
-	var locks workloads.Locks
-
-	for _, start := range found.Starts {
-		if takesRoom(start) {
-			locks.Held = append(locks.Held, start.WorkloadID)
-		}
-	}
-
-	locks.Unread = errors.Join(found.Unread...)
-
-	return locks, nil
-}
-
-// takesRoom says whether the start counts against the worker's room: from the
-// intent to claim it until its virtual machine is proven gone.
-func takesRoom(start workloads.Folder) bool {
-	waits := start.Unclaimed || start.Unbooted && start.Cause == nil
-
-	return start.Answer == "" && (!start.Gone || waits)
-}
-
-// readied is open for a start that's to boot: with the supervisor beside this
+// readied is open for an instance that's to boot: with the supervisor beside this
 // program, the folders, and the blank disks.
 func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
 	provider, err := s.open(ctx)
@@ -262,7 +260,7 @@ func storage(provider vmprovider.Provider) error {
 	return errors.Join(vmprovider.PrepareDisks(filepath.Clean(provider.Assets)))
 }
 
-// space refuses a start when the disk of folder has too little room left.
+// space refuses an instance when the disk of folder has too little room left.
 func (s Server) space(folder string) error {
 	if s.Free == nil {
 		return nil

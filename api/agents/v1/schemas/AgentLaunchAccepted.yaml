@@ -2,9 +2,9 @@
 # Copyright Tony Burns
 
 ---
-description: The launch that Temporal acknowledged.
+description: The launch that the server recorded and started.
 type: object
 additionalProperties: false
 required: [launchID]
 properties:
-  launchID: {description: The ID of the acknowledged launch., type: string, maxLength: 39}
+  launchID: {description: The ID of the launch., type: string, maxLength: 39}
