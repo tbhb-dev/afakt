@@ -12,6 +12,9 @@ go_library(
         "host.go",
         "host_unix.go",
         "host_windows.go",
+        "pipe.go",
+        "pipe_unix.go",
+        "pipe_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
     visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
@@ -29,43 +32,13 @@ go_test(
     srcs = [
         "host_unix_test.go",
         "host_windows_test.go",
+        "pipe_test.go",
     ],
-    deps = select({
-        "@rules_go//go/platform:aix": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:android": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:darwin": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:dragonfly": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:freebsd": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:illumos": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:ios": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:linux": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:netbsd": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:openbsd": [
-            ":osdrivers",
-        ],
-        "@rules_go//go/platform:solaris": [
-            ":osdrivers",
-        ],
+    deps = [
+        ":osdrivers",
+        "//internal/platform/osdrivers/files",
+    ] + select({
         "@rules_go//go/platform:windows": [
-            ":osdrivers",
             "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/process",
