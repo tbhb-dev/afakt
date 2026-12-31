@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: startContainer
+  summary: Start the main container.
+  description: >-
+    Starts the container that createContainer made. From then on, the messages have its output and its end.
+  responses:
+    '204':
+      description: The container has started.
+    default:
+      description: The guest didn't start it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The worker's own record says that the main process started.
