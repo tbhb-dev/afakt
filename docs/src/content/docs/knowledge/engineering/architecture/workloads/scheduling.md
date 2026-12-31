@@ -148,7 +148,7 @@ After a restart, the first answer includes both lists in full. Later reports rep
 
 Completeness also matters. When a complete report covers a claim but leaves out that instance, the server can [record its loss](#the-end-of-an-instance).
 
-**The report is an HTTP request on the [worker-server connection](../../../terms/worker-server-connection.md),** which uses mutual Transport Layer Security (TLS). The worker proves its identity with its certificate. A report that's still open when the worker renews its certificate is opened again with the new one. Today's `afakt worker` sends its reports on `link.sock`, the server's socket for model requests, through SSH if the server runs elsewhere. There, the server believes the ID in the report, as it believes a workload's ID today.
+**The report is an HTTP request on the [worker-server connection](../../../terms/worker-server-connection.md),** which uses mutual Transport Layer Security (TLS). The worker proves its identity with its certificate. After a renewal of its certificate, the worker cuts off a report that's still open and sends it again with the new one. Today's `afakt worker` sends its reports on `link.sock`, the server's socket for model requests, through SSH if the server runs elsewhere. There, the server believes the ID in the report, as it believes a workload's ID today.
 
 ### Commands for workers
 
@@ -168,7 +168,9 @@ Except for `remove`, these are the words of `kubectl`.
 
 **`remove` is for a host that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes finished ones, because their disks are there. With `--force`, it goes on: each instance there that hasn't ended becomes [`Lost`](lifecycle.md#lost), and its room is free. [Crashes](instances.md#crashes) says what becomes of the workloads. The server keeps the worker's ID as removed, and the name is free again.
 
-If the host comes back, the server refuses each of its requests with `WorkerRemoved`. The worker destroys its virtual machines, keeps their disks, forgets its server but keeps its lasting key, and waits for `afakt worker join`. It needs a new token to [join again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join), and gets a new ID, without its cordon and the labels that people had given it. A name can't belong to two workers at once, so the server refuses a join with a name in use. Today's `afakt worker` instead gets the removal in the answer to its report, makes itself a new ID, and registers again.
+If the host comes back, the server refuses each of its requests with `WorkerRemoved`. The worker then destroys its virtual machines and keeps their disks. It forgets its server but keeps its lasting key. Then it waits for `afakt worker join`. With a new token, it [joins again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join) under a new ID, without its cordon and the labels that people had given it. A name can't belong to two workers at once. For that reason, the server refuses a join with a name in use.
+
+Today's `afakt worker` instead learns of the removal from the answer to its report. It makes itself a new ID and registers again.
 
 ## A spec that fits nowhere
 

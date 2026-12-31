@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -94,12 +95,16 @@ func (l local) Join(ctx context.Context, text, name string) (workloads.WorkerSer
 
 // Leave makes the worker forget its server, and with newKey its lasting key.
 func (l local) Leave(ctx context.Context, newKey bool) error {
-	_, err := l.api.LeaveServerWithResponse(ctx, admin.LeaveRequest{NewKey: newKey})
-	if err != nil {
-		return l.failure(err)
-	}
+	answer, err := l.api.LeaveServerWithResponse(ctx, admin.LeaveRequest{NewKey: newKey})
 
-	return nil
+	switch {
+	case err != nil:
+		return l.failure(err)
+	case answer.StatusCode() != http.StatusNoContent:
+		return unread()
+	default:
+		return nil
+	}
 }
 
 func serverOf(found admin.WorkerServer) workloads.WorkerServer {
@@ -148,7 +153,8 @@ func refusal(refused *sdk.Error) error {
 	// What doesn't decode leaves the server and the token's ID empty.
 	_ = json.Unmarshal(refused.Body, &join)
 
-	switch refused.Problem.Code {
+	code := refused.Problem.Code
+	switch code {
 	case "WorkerHasServer":
 		has := &workloads.WorkerHasServerError{Server: workloads.WorkerServer{
 			Address: "", TrustDomain: "", WorkerID: "",
@@ -165,25 +171,28 @@ func refusal(refused *sdk.Error) error {
 		}
 
 		return used
-	case "WrongServer":
-		return workloads.ErrWorkerWrongServer
-	case "WorkerTokenEnded":
-		return workloads.ErrWorkerTokenEnded
-	case "NameInUse":
-		return workloads.ErrNameInUse
-	case "InvalidJoinString":
-		return workloads.ErrInvalidJoinString
-	case "KeychainUnavailable":
-		return workloads.ErrWorkerKeychain
-	case "NoKeyStore":
-		return workloads.ErrWorkerNoKeyStore
-	case "ServerUnavailable":
-		return workloads.ErrWorkerServerAway
 	case "":
 		return unread()
-	default:
-		// Its text has no control characters.
-		return cli.NewCodeError("worker-failed", "The worker answered "+refused.Error()+
-			". Its log says what failed.")
+	}
+
+	if known, ok := plain()[code]; ok {
+		return known
+	}
+
+	// Its text has no control characters.
+	return cli.NewCodeError("worker-failed", "The worker answered "+refused.Error()+
+		". Its log says what failed.")
+}
+
+// plain is the module's error for each code whose problem has nothing but the code.
+func plain() map[string]error {
+	return map[string]error{
+		"WrongServer":         workloads.ErrWorkerWrongServer,
+		"WorkerTokenEnded":    workloads.ErrWorkerTokenEnded,
+		"NameInUse":           workloads.ErrNameInUse,
+		"InvalidJoinString":   workloads.ErrInvalidJoinString,
+		"KeychainUnavailable": workloads.ErrWorkerKeychain,
+		"NoKeyStore":          workloads.ErrWorkerNoKeyStore,
+		"ServerUnavailable":   workloads.ErrWorkerServerAway,
 	}
 }

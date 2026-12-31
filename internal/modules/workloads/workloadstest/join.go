@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
@@ -45,7 +46,10 @@ func Token(t *testing.T, apiSocket string) string {
 
 	transport := OwnUser(t, apiSocket)
 
-	client, err := workers.NewClientWithResponses(transport.URL(), workers.WithHTTPClient(transport))
+	client, err := workers.NewClientWithResponses(
+		transport.URL(),
+		workers.WithHTTPClient(transport),
+	)
 	if err != nil || client == nil {
 		t.Fatal(err)
 
@@ -103,17 +107,7 @@ func Join(t *testing.T, apiSocket, workerSocket, name string) string {
 func Folder(t *testing.T) string {
 	t.Helper()
 
-	// A test's own folder is too long for a socket. Windows may have no /tmp yet.
-	root, err := filepath.Abs("/tmp")
-	if err == nil {
-		err = os.MkdirAll(root, 0o700)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	parent, err := os.MkdirTemp(root, "a") //nolint:usetesting // It has to be short.
+	parent, err := folderstest.Absolute()
 	if err != nil {
 		t.Fatal(err)
 	}

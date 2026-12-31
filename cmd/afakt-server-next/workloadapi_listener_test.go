@@ -137,7 +137,7 @@ func TestWorkloadAPISettings(t *testing.T) {
 		workloadAPIOriginEnv:    "https://workload-api.example.test",
 		workloadAPIAddressesEnv: "192.0.2.1,192.0.2.2", workloadAPIPortEnv: "1234",
 	}
-	flags := []string{testDataDirFlag, "--workload-api-port=99", "--workload-api-address=::1"}
+	flags := []string{testDataDirFlag(), "--workload-api-port=99", "--workload-api-address=::1"}
 
 	for name, test := range map[string]struct {
 		args      []string
@@ -147,14 +147,14 @@ func TestWorkloadAPISettings(t *testing.T) {
 		port      uint16
 	}{
 		"variables": {
-			[]string{testDataDirFlag},
+			[]string{testDataDirFlag()},
 			given, given[workloadAPIOriginEnv],
 			[]string{"192.0.2.1", "192.0.2.2"},
 			1234,
 		},
 		"flags": {flags, given, given[workloadAPIOriginEnv], []string{"::1"}, 99},
 		"defaults": {
-			[]string{testDataDirFlag}, nil, "", bothLoopbacks(), defaultWorkloadAPIPort,
+			[]string{testDataDirFlag()}, nil, "", bothLoopbacks(), defaultWorkloadAPIPort,
 		},
 	} {
 		cfg, err := loadWithEnv(test.args, test.env)
@@ -177,7 +177,7 @@ func TestWorkloadAPIWrongSettings(t *testing.T) {
 		"--workload-api-origin=https://example.test/a": "server.workload_api_origin",
 		"--workload-api-address=example.test":          "server.workload_api_addresses",
 	} {
-		_, err := loadWithEnv([]string{testDataDirFlag, flag}, nil)
+		_, err := loadWithEnv([]string{testDataDirFlag(), flag}, nil)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", flag, err)
 		}

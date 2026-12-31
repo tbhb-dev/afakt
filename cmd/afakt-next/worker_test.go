@@ -22,13 +22,21 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 )
 
 const (
-	joinToken     = "not-a-real-join-token"
+	planted       = "not-a-real-join-token"
+	nameFlag      = "--name"
+	yesFlag       = "--yes"
+	joinVerb      = "join"
+	computer      = "studio"
+	workerNoun    = "worker"
 	workerAddress = "https://worker-api.example.com:8443"
 	workerDomain  = "prod.example.com"
 )
+
+var errBroken = errors.New("broken")
 
 // programOfWorker stands in for a worker's program behind its real local API. It keeps the
 // first server that it joins, and fails with err otherwise.
@@ -40,17 +48,14 @@ type programOfWorker struct {
 	calls  []string
 }
 
-func (w *programOfWorker) note(call string) {
-	w.calls = append(w.calls, call)
-}
-
 func (w *programOfWorker) Server(context.Context) (workloads.WorkerServer, bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	w.note("server")
 
 	if w.server == nil {
-		return workloads.WorkerServer{}, false, nil
+		return workloads.WorkerServer{Address: "", TrustDomain: "", WorkerID: ""}, false, nil
 	}
 
 	return *w.server, true, nil
@@ -61,6 +66,7 @@ func (w *programOfWorker) Join(
 ) (workloads.WorkerServer, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	w.note("join " + name)
 
 	if w.err != nil {
@@ -83,10 +89,15 @@ func (w *programOfWorker) Join(
 func (w *programOfWorker) Leave(_ context.Context, newKey bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+
 	w.note(fmt.Sprintf("leave %t", newKey))
 	w.server = nil
 
 	return nil
+}
+
+func (w *programOfWorker) note(call string) {
+	w.calls = append(w.calls, call)
 }
 
 func (w *programOfWorker) called() []string {
@@ -96,13 +107,34 @@ func (w *programOfWorker) called() []string {
 	return slices.Clone(w.calls)
 }
 
+// logged is a log that a test can read while the server writes it.
+type logged struct {
+	guard sync.Mutex
+	text  bytes.Buffer
+}
+
+func (l *logged) Write(data []byte) (int, error) {
+	l.guard.Lock()
+	defer l.guard.Unlock()
+
+	count, err := l.text.Write(data)
+
+	return count, errors.Join(err)
+}
+
+func (l *logged) String() string {
+	l.guard.Lock()
+	defer l.guard.Unlock()
+
+	return l.text.String()
+}
+
 // workerRuns serves the local API of worker in a folder, as a worker's program does, and
 // returns the folder and the worker's log.
 func workerRuns(t *testing.T, worker admin.Worker) (string, func() string) {
 	t.Helper()
 
-	//nolint:usetesting // A test's own folder is too long for a socket.
-	parent, err := os.MkdirTemp("/tmp", "w")
+	parent, err := folderstest.Absolute()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,17 +143,9 @@ func workerRuns(t *testing.T, worker admin.Worker) (string, func() string) {
 
 	folder := filepath.Join(parent, "w") // The worker's server creates it.
 
-	var (
-		mu  sync.Mutex
-		log bytes.Buffer
-	)
-
-	logger := slog.New(slog.NewJSONHandler(writerFunc(func(data []byte) (int, error) {
-		mu.Lock()
-		defer mu.Unlock()
-
-		return log.Write(data)
-	}), &slog.HandlerOptions{Level: slog.LevelDebug}))
+	log := new(logged)
+	logger := slog.New(slog.NewJSONHandler(log,
+		&slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}))
 
 	handler, err := admin.NewHandler(admin.Deps{Log: logger, Worker: worker})
 	if err != nil || handler == nil {
@@ -156,17 +180,8 @@ func workerRuns(t *testing.T, worker admin.Worker) (string, func() string) {
 		}
 	})
 
-	return folder, func() string {
-		mu.Lock()
-		defer mu.Unlock()
-
-		return log.String()
-	}
+	return folder, log.String
 }
-
-type writerFunc func([]byte) (int, error)
-
-func (f writerFunc) Write(data []byte) (int, error) { return f(data) }
 
 // typed runs one command line with stdin, for the worker in folder.
 func typed(t *testing.T, folder, stdin string, args ...string) (int, string, string) {
@@ -195,7 +210,7 @@ func joinText(t *testing.T) string {
 	text, err := workloads.JoinString{
 		Address: workerAddress, TrustDomain: workerDomain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(joinToken),
+		JoinToken:   workloads.NewCredentialToken(planted),
 	}.Encode()
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +223,7 @@ func joinText(t *testing.T) string {
 func TestWorkerJoinAndLeave(t *testing.T) {
 	t.Parallel()
 
-	worker := &programOfWorker{}
+	worker := new(programOfWorker)
 	folder, log := workerRuns(t, worker)
 	text := joinText(t)
 	shown := "Server:        " + workerAddress + "\nTrust domain:  " + workerDomain + "\n"
@@ -222,13 +237,21 @@ func TestWorkerJoinAndLeave(t *testing.T) {
 		status         int
 		stdout, stderr string
 	}{
-		{text + "\n", []string{"worker", "join", "-", "--yes", "--name", "studio"}, 0,
-			shown + "Joined " + workerDomain + " as studio.\n", ""},
-		{"", []string{"worker", "join", "--token", text, "--yes", "--name", "studio"}, 1,
-			shown, hasServer},
-		{"", []string{"worker", "leave", "--yes"}, 0, "The worker left " + workerDomain +
+		{
+			text + "\n",
+			[]string{workerNoun, joinVerb, "-", yesFlag, nameFlag, computer},
+			0,
+			shown + "Joined " + workerDomain + " as studio.\n", "",
+		},
+		{
+			"",
+			[]string{workerNoun, joinVerb, "--token", text, yesFlag, nameFlag, computer},
+			1,
+			shown, hasServer,
+		},
+		{"", []string{workerNoun, "leave", yesFlag}, 0, "The worker left " + workerDomain +
 			". Workloads that run there keep running until they end.\n", ""},
-		{"", []string{"worker", "leave", "--yes"}, 0, "The worker has no server.\n", ""},
+		{"", []string{workerNoun, "leave", yesFlag}, 0, "The worker has no server.\n", ""},
 	} {
 		status, stdout, stderr := typed(t, folder, step.stdin, step.args...)
 		if status != step.status || stdout != step.stdout || stderr != step.stderr {
@@ -248,7 +271,7 @@ func TestWorkerJoinAndLeave(t *testing.T) {
 func noSecrets(t *testing.T, text, said string) {
 	t.Helper()
 
-	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), joinToken} {
+	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), planted} {
 		if strings.Contains(said, secret) {
 			t.Errorf("a secret is in %q", said)
 		}
@@ -261,25 +284,26 @@ func TestWorkerJoinFailures(t *testing.T) {
 	t.Parallel()
 
 	for code, failure := range map[string]error{
-		"worker-has-server":    &workloads.WorkerHasServerError{},
+		"worker-has-server":    new(workloads.WorkerHasServerError),
 		"wrong-server":         workloads.ErrWorkerWrongServer,
 		"worker-token-used":    &workloads.WorkerTokenUsedError{TokenID: "token_7"},
 		"worker-token-ended":   workloads.ErrWorkerTokenEnded,
 		"name-in-use":          workloads.ErrNameInUse,
 		"keychain-unavailable": workloads.ErrWorkerKeychain,
 		"server-unavailable":   workloads.ErrWorkerServerAway,
-		"worker-failed":        errors.New("broken"),
+		"worker-failed":        errBroken,
 	} {
 		t.Run(code, func(t *testing.T) {
 			t.Parallel()
 
-			worker := &programOfWorker{err: func(text string) error {
-				return fmt.Errorf("with %s and %s: %w", text, joinToken, failure)
-			}}
+			worker := new(programOfWorker)
+			worker.err = func(text string) error {
+				return fmt.Errorf("with %s and %s: %w", text, planted, failure)
+			}
 			folder, log := workerRuns(t, worker)
 			text := joinText(t)
 			status, stdout, stderr := typed(t, folder, text,
-				"worker", "join", "-", "--yes", "--name", "studio")
+				workerNoun, joinVerb, "-", yesFlag, nameFlag, computer)
 
 			if status != 1 || !strings.HasPrefix(stderr, "error: "+code+": ") {
 				t.Errorf("exit %d, %q", status, stderr)
@@ -298,13 +322,13 @@ func TestWorkerJoinFailures(t *testing.T) {
 func TestWorkerJoinNeedsAYes(t *testing.T) {
 	t.Parallel()
 
-	worker := &programOfWorker{}
+	worker := new(programOfWorker)
 	folder, _ := workerRuns(t, worker)
 
 	var stdout, stderr strings.Builder
 
 	status := run(t.Context(), cli.Process{
-		Args:  []string{"worker", "join", "-", "--name", "studio"},
+		Args:  []string{workerNoun, joinVerb, "-", nameFlag, computer},
 		Stdin: strings.NewReader(joinText(t)), Stdout: &stdout, Stderr: &stderr,
 		LookupEnv: func(name string) (string, bool) {
 			values := map[string]string{workerFolderVariable: folder, "CI": "true"}
@@ -325,7 +349,7 @@ func TestWorkerJoinNeedsAYes(t *testing.T) {
 func TestWorkerFolderTooLong(t *testing.T) {
 	t.Parallel()
 
-	status, _, stderr := typed(t, "/"+strings.Repeat("a", 200), "", "worker", "leave", "--yes")
+	status, _, stderr := typed(t, "/"+strings.Repeat("a", 200), "", "worker", "leave", yesFlag)
 	if status != 1 || !strings.HasPrefix(stderr, "error: worker-folder-too-long: ") {
 		t.Errorf("exit %d, %q", status, stderr)
 	}

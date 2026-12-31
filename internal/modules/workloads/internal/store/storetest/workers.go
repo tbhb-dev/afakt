@@ -394,6 +394,7 @@ func reportSequences(
 		}})
 	})
 }
+
 func readReports(run *rapid.T, database *sql.DB, driver string) map[string]savedReport {
 	const query = "SELECT id,name,report_run,report_sequence FROM workers WHERE removed_at IS NULL"
 

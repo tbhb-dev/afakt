@@ -28,6 +28,9 @@ const (
 
 	// endContext is a part that ends the context instead of typing.
 	endContext = ""
+	// The names of the two cases that many tables have.
+	interrupt  = "Ctrl+C"
+	serverGone = "server gone"
 )
 
 // console is a pseudo-terminal with a person at it.
@@ -288,14 +291,14 @@ func TestConfirm(t *testing.T) {
 		"more text":       {[]string{"yn\rmore\r"}, false, "y", nil},
 		"answers pasted":  {[]string{start + "y\r\n\x04" + end + "n"}, true, "n", nil},
 		"paste after yes": {[]string{"y" + start + "one\r", "two\r" + end}, false, "y", nil},
-		"Ctrl+C":          {[]string{"\x03"}, true, "", ErrCanceled},
+		interrupt:         {[]string{"\x03"}, true, "", ErrCanceled},
 		"Ctrl+D":          {[]string{"\x04"}, true, "", ErrCanceled},
 		"Ctrl+C in paste": {[]string{start + "one\r\x03", "two\r" + end}, true, "", ErrCanceled},
 		"Ctrl+C, kitty":   {[]string{"\x1b[99;5u"}, true, "", ErrCanceled},
 		"Ctrl+C, xterm":   {[]string{"\x1b[27;5;99~"}, true, "", ErrCanceled},
 		"Ctrl+D, kitty":   {[]string{"\x1b[100;5u"}, true, "", ErrCanceled},
 		"Ctrl+D, xterm":   {[]string{"\x1b[27;5;100~"}, true, "", ErrCanceled},
-		"server gone":     {[]string{start + "one\r", endContext, "two\r" + end}, true, "", errGone},
+		serverGone:        {[]string{start + "one\r", endContext, "two\r" + end}, true, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -340,9 +343,9 @@ func TestAgree(t *testing.T) {
 		"a space first":  {[]string{" y"}, "n", nil},
 		"an arrow first": {[]string{"\x1b[Ay"}, "y", nil},
 		"answers pasted": {[]string{start + "y\r\n" + end + "n"}, "n", nil},
-		"Ctrl+C":         {[]string{"\x03"}, "", ErrCanceled},
+		interrupt:        {[]string{"\x03"}, "", ErrCanceled},
 		"Ctrl+D":         {[]string{"\x04"}, "", ErrCanceled},
-		"server gone":    {[]string{endContext}, "", errGone},
+		serverGone:       {[]string{endContext}, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -380,13 +383,18 @@ func TestAgreeDropsTypedAhead(t *testing.T) {
 			person.sees(t, echoed)
 
 			yes := true
-			done := person.start(t, question+" [y/N] ", func(ctx context.Context, s *Session) error {
-				var err error
+			done := person.start(
+				t,
+				question+" [y/N] ",
+				func(ctx context.Context, s *Session) error {
+					var err error
 
-				yes, err = s.Agree(ctx, question)
+					yes, err = s.Agree(ctx, question)
 
-				return err
-			}, echoed)
+					return err
+				},
+				echoed,
+			)
 
 			check(t, await(t, person, person.types("n")))
 			check(t, await(t, person, done))

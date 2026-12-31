@@ -52,6 +52,13 @@ func depending(records app.Store) app.Deps {
 	return deps
 }
 
+// What a stand-in worker says of its computer, and the name of a case.
+const (
+	testOS        = "linux"
+	testArch      = "amd64"
+	anotherWorker = "another worker"
+)
+
 // unrecorded takes every audit record, for contracts that don't look at them.
 type unrecorded struct{}
 
@@ -103,7 +110,7 @@ func (s *Server) Enroll(ctx context.Context, workerID, name string) error {
 	var joined workloads.Report
 
 	joined.ID, joined.Name, joined.Version = workerID, name, "test"
-	joined.OS, joined.Architecture = "linux", "amd64"
+	joined.OS, joined.Architecture = testOS, testArch
 	joined.NotReadyReason = workloads.NoReports
 
 	// The worker's own ID stands in for its lasting key, which only has to differ.

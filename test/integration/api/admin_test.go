@@ -24,7 +24,9 @@ type adminFake struct {
 
 // answer takes the place of the methods, after the generated server has decoded the request into its object.
 func (f *adminFake) answer(server.StrictHandlerFunc, string) server.StrictHandlerFunc {
-	found := admin.WorkerServer{Address: "https://worker-api.example.com", TrustDomain: "prod"}
+	found := admin.WorkerServer{
+		Address: "https://worker-api.example.com", TrustDomain: "prod", WorkerID: nil,
+	}
 
 	return func(_ context.Context, _ http.ResponseWriter, _ *http.Request, request any) (any, error) {
 		switch request := request.(type) {
@@ -49,18 +51,31 @@ func (f *adminFake) answer(server.StrictHandlerFunc, string) server.StrictHandle
 func TestAdmin(t *testing.T) {
 	t.Parallel()
 
-	fake := &adminFake{}
+	fake := new(adminFake)
 	transport := serveUnix(t, server.HandlerFromMux(server.NewStrictHandler(
 		fake, []server.StrictMiddlewareFunc{fake.answer},
 	), http.NewServeMux()))
 
 	client, err := admin.NewClientWithResponses(
-		transport.URL(), admin.WithHTTPClient(transport))
+		transport.URL(), admin.WithHTTPClient(transport),
+	)
 	if err != nil || client == nil {
 		t.Fatal(err)
 
 		return
 	}
+
+	callAdmin(t, client)
+
+	want := []string{"server", "join", "afakt_wt_x", "studio", "leave true"}
+	if !slices.Equal(fake.got, want) {
+		t.Errorf("got %q", fake.got)
+	}
+}
+
+// callAdmin calls each operation of the worker's API once.
+func callAdmin(t *testing.T, client *admin.ClientWithResponses) {
+	t.Helper()
 
 	has, err := client.GetWorkerServerWithResponse(t.Context())
 	if err != nil || has.JSON200 == nil || has.JSON200.Server == nil {
@@ -76,10 +91,5 @@ func TestAdmin(t *testing.T) {
 	left, err := client.LeaveServerWithResponse(t.Context(), admin.LeaveRequest{NewKey: true})
 	if err != nil || left.StatusCode() != http.StatusNoContent {
 		t.Fatalf("leave: %v", err)
-	}
-
-	want := []string{"server", "join", "afakt_wt_x", "studio", "leave true"}
-	if !slices.Equal(fake.got, want) {
-		t.Errorf("got %q", fake.got)
 	}
 }

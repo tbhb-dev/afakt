@@ -10,6 +10,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,6 +42,7 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 
 	// No request follows, over more than the pause between two reports.
 	asked := server.requests()
+
 	time.Sleep(12 * time.Second)
 
 	if now := server.requests(); len(now) != len(asked) {
@@ -104,7 +106,7 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 	worker.running(workload.FirstInstanceID)
 
 	before := server.count("audit", "SELECT count(*) FROM audit_events")
-	renewals := server.asked("POST /v1/token")
+	renewals := server.renewalsAsked()
 
 	var written strings.Builder
 
@@ -123,7 +125,7 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 
-	if got := server.asked("POST /v1/token") - renewals; got < 3 {
+	if got := server.renewalsAsked() - renewals; got < 3 {
 		t.Errorf("%d renewals, after %d records", got, before)
 	}
 
@@ -149,7 +151,7 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 
 	server := startReachable(t)
 	worker := server.workerProgram()
-	id := worker.join()
+	workerID := worker.join()
 	worker.ready()
 
 	workload := server.createWorkload()
@@ -191,11 +193,24 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 		}
 	}
 
-	if got := worker.joinedServer(); got == nil || got.WorkerID == nil || *got.WorkerID != id {
+	if got := worker.joinedServer(); got == nil || got.WorkerID == nil ||
+		*got.WorkerID != workerID {
 		t.Errorf("after the restarts, the server is %+v", got)
 	}
 
-	// After a leave, the machine runs on. The same worker reports it after a join.
+	checkLeaveKeepsMachine(t, worker, workload, workerID)
+	worker.ready()
+	worker.machines.Exit(workload.FirstInstanceID, 0)
+	server.succeeded(workload)
+}
+
+// checkLeaveKeepsMachine has a worker leave and join again. After a leave, the
+// machine runs on. The same worker reports it after a join.
+func checkLeaveKeepsMachine(
+	t *testing.T, worker *workerProgram, workload people.Workload, workerID string,
+) {
+	t.Helper()
+
 	worker.leave()
 	time.Sleep(time.Second)
 
@@ -203,13 +218,9 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 		t.Error("a leave ended the machine")
 	}
 
-	if again := worker.join(); again != id {
-		t.Errorf("after a leave, the same key joined as %s, not %s", again, id)
+	if again := worker.join(); again != workerID {
+		t.Errorf("after a leave, the same key joined as %s, not %s", again, workerID)
 	}
-
-	worker.ready()
-	worker.machines.Exit(workload.FirstInstanceID, 0)
-	server.succeeded(workload)
 }
 
 // Never: a worker without a server that breaks.
@@ -234,13 +245,13 @@ func TestWorkerAPIWithoutAServer(t *testing.T) {
 	var first string
 
 	for round := range 10 {
-		id := worker.join()
+		workerID := worker.join()
 		if round == 0 {
-			first = id
+			first = workerID
 		}
 
-		if id != first {
-			t.Fatalf("join %d gave %s, not %s", round, id, first)
+		if workerID != first {
+			t.Fatalf("join %d gave %s, not %s", round, workerID, first)
 		}
 
 		worker.leave()
@@ -285,10 +296,17 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	join()
 	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
 	// A renewal, a leave, a join with a used key, and a removal.
-	renewals := server.asked("POST /v1/token")
+	renewals := server.renewalsAsked()
+
 	worker.clock.set(30 * time.Minute)
-	eventually(t, "a renewal", func() bool { return server.asked("POST /v1/token") > renewals })
+	// A request has the certificate renewed. Without one, the session looks at the
+	// clock only once a minute, and a report that waits for news sends nothing.
+	worker.machines.Write(workload.FirstInstanceID, "a line\n")
+	eventually(t, "a renewal", func() bool { return server.renewalsAsked() > renewals })
 	worker.clock.set(0)
 	worker.leave()
 	join()
@@ -314,12 +332,42 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	server.secrets = append(server.secrets,
 		base64.StdEncoding.EncodeToString(key)[:64], hex.EncodeToString(key)[:64])
-	searchSecrets(t, server, worker.log.String())
+	searchSecrets(t, server, worker.log.String(), kept(t, worker.dir))
+}
+
+// kept is each record that the worker's folder has, apart from its lasting key.
+func kept(t *testing.T, dir string) string {
+	t.Helper()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	var all strings.Builder
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || path == "lasting.key" {
+			return err
+		}
+
+		data, err := root.ReadFile(path)
+		all.Write(data)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return all.String()
 }
 
 // searchSecrets looks for each proof that went over the wire, and for what any
 // token, certificate request or key looks like, in all that both programs wrote.
-func searchSecrets(t *testing.T, server *testServer, workerLog string) {
+func searchSecrets(t *testing.T, server *testServer, workerLog, workerFolder string) {
 	t.Helper()
 
 	proofs := server.proofs()
@@ -331,7 +379,7 @@ func searchSecrets(t *testing.T, server *testServer, workerLog string) {
 
 	for place, text := range map[string]string{
 		"the worker's log": workerLog, "the server's log": server.log.String(),
-		"an answer": strings.Join(server.answers, "\n"),
+		"an answer": strings.Join(server.answers, "\n"), "the worker's folder": workerFolder,
 	} {
 		for _, shape := range []string{
 			"afakt_wt_", "eyJ", "CERTIFICATE REQUEST", "PRIVATE KEY",

@@ -84,10 +84,10 @@ func (h *holder) report() []worker.WorkerReservation {
 	report.Version = testVersion
 	report.Run, report.Sequence = h.run, h.sequence
 	report.Labels = worker.WorkerReportLabels{
-		Os: guestOS, Architecture: guestArch, Hypervisor: "cloud-hypervisor",
+		Os: guestOS, Architecture: guestArch, Hypervisor: hypervisor,
 	}
 	report.Capacity, report.Allocatable = size, size
-	report.WorkloadOverhead = worker.WorkerOverhead{Memory: "512MiB"}
+	report.WorkloadOverhead = worker.WorkerOverhead{Memory: overhead}
 	report.Conditions = []worker.WorkerReportCondition{{
 		Type:   worker.WorkerReportConditionTypeReady,
 		Status: worker.WorkerReportConditionStatusTrue, Reason: "",

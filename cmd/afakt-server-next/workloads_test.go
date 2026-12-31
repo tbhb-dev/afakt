@@ -23,7 +23,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -381,13 +380,13 @@ func offerTestInstance(
 		Sequence: 1,
 		Version:  "test",
 		Labels: worker.WorkerReportLabels{
-			Os:           guestOS,
-			Architecture: guestArch,
-			Hypervisor:   "cloud-hypervisor",
+			Os:           testOS,
+			Architecture: testArch,
+			Hypervisor:   hypervisor,
 		},
 		Capacity:         size,
 		Allocatable:      size,
-		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		WorkloadOverhead: worker.WorkerOverhead{Memory: overhead},
 		Conditions: []worker.WorkerReportCondition{
 			{
 				Type:   worker.WorkerReportConditionTypeReady,

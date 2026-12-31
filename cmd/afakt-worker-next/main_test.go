@@ -13,9 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
@@ -41,6 +40,7 @@ const (
 	envDir   = "/tmp/env-dir"
 	envLink  = "/tmp/env-dir/link.sock"
 	envImage = "/tmp/env-vm.tar"
+	envSet   = "true"
 
 	envHealth = "127.0.0.1:9001"
 	envFormat = "text"
@@ -79,11 +79,15 @@ func cliCases() []cliCase {
 		{"relative link socket", "", []string{dir, relLink}, nil, 1, "", "absolute"},
 		{"too long link socket", "", []string{dir, tooLongLink}, nil, 1, "", "link-socket"},
 		{
-			"relative vm image", "", []string{dir, "--vm-image=next.tar"}, nil,
+			"relative vm image", "",
+			[]string{dir, "--vm-image=next.tar"},
+			nil,
 			1, "", "AFAKT_NEXT_VM_IMAGE",
 		},
 		{
-			"bad key in file", "", []string{dir}, map[string]string{keyInFileEnv: "maybe"},
+			"bad key in file", "",
+			[]string{dir},
+			map[string]string{keyInFileEnv: "maybe"},
 			1, "", "AFAKT_NEXT_WORKER_KEY_IN_FILE",
 		},
 		{"bad log level", "", []string{dir, badLvl}, nil, 1, "", "level"},
@@ -165,7 +169,7 @@ func TestConfigPrecedence(t *testing.T) {
 	env := map[string]string{
 		dataDirEnv:       envDir,
 		linkSocketEnv:    envLink,
-		keyInFileEnv:     "true",
+		keyInFileEnv:     envSet,
 		vmImageEnv:       envImage,
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
@@ -185,7 +189,14 @@ func TestConfigPrecedence(t *testing.T) {
 	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
 		t.Errorf("health/format = (%q, %q)", cfg.healthAddress, cfg.logFormat)
 	}
+}
 
+// The key file and the link socket are off without a setting, and the flag for the
+// key file wins over its variable.
+func TestOptionalSettings(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{dataDirEnv: envDir, keyInFileEnv: envSet}
 	if loaded(t, env, "--key-in-file=false").keyInFile {
 		t.Error("the flag didn't win over the variable")
 	}
@@ -207,7 +218,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	old := map[string]string{
 		"AFAKT_STORAGE_ASSETS":     envDir,
 		"AFAKT_LINK_SOCKET":        envLink,
-		"AFAKT_WORKER_KEY_IN_FILE": "true",
+		"AFAKT_WORKER_KEY_IN_FILE": envSet,
 		"AFAKT_VM_IMAGE":           envImage,
 		"AFAKT_HEALTH_ADDRESS":     envHealth,
 		"AFAKT_LOG_LEVEL":          "debug",
@@ -255,7 +266,9 @@ func (l *logged) Write(data []byte) (int, error) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
-	return l.text.Write(data)
+	_, _ = l.text.Write(data) // A buffer takes every write.
+
+	return len(data), nil
 }
 
 func (l *logged) String() string {
@@ -270,8 +283,8 @@ func startWorker(
 ) (string, <-chan int) {
 	t.Helper()
 
-	done := make(chan int, 1)
 	all := append([]string{testHealthFlag}, args...)
+	done := make(chan int, 1)
 
 	go func() { done <- run(ctx, newTestProcess(all, nil, io.Discard, log, "test"), mods) }()
 
@@ -412,46 +425,62 @@ func TestWorkerWithoutServer(t *testing.T) {
 	httpClient.Timeout = 5 * time.Second
 
 	for start := range 2 {
-		log := new(logged)
-		ctx, cancel := context.WithCancel(t.Context())
-		healthAddr, done := startWorker(ctx, t, log, defaultModules(), "--data-dir="+dataDir)
-
-		assertHealthy(t, httpClient, healthAddr)
-
-		checks := waitReady(t, httpClient, healthAddr, http.StatusServiceUnavailable)
-		if checks[serverCheckName] {
-			t.Errorf("a worker without a server is ready: %v", checks)
-		}
-
-		if server := joinedServer(t, dataDir); server != nil {
-			t.Errorf("a new worker has the server %+v", server)
-		}
-
-		if start == 0 {
-			info, err := os.Stat(dataDir)
-			if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
-				t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
-			}
-
-			runSecondWorker(t, dataDir, "another afakt worker uses the folder")
-		}
-
-		// Long enough for two looks at a server, if there were one.
-		time.Sleep(time.Second)
-		cancel()
-
-		if code := <-done; code != 0 {
-			t.Fatalf("worker exit = %d: %s", code, log)
-		}
-
-		const waits = "the worker has no server, and waits for afakt worker join"
-
-		text := log.String()
-		if strings.Count(text, waits) != 1 || strings.Contains(text, `"level":"WARN"`) ||
-			strings.Contains(text, `"level":"ERROR"`) {
-			t.Errorf("start %d: %s", start, text)
-		}
+		runWithoutServer(t, httpClient, dataDir, start == 0)
 	}
+}
+
+// runWithoutServer starts a worker that has no server, looks at it, and stops it.
+func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, first bool) {
+	t.Helper()
+
+	log := new(logged)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	healthAddr, done := startWorker(ctx, t, log, defaultModules(), "--data-dir="+dataDir)
+
+	assertHealthy(t, httpClient, healthAddr)
+
+	checks := waitReady(t, httpClient, healthAddr, http.StatusServiceUnavailable)
+	if checks[serverCheckName] {
+		t.Errorf("a worker without a server is ready: %v", checks)
+	}
+
+	if server := joinedServer(t, dataDir); server != nil {
+		t.Errorf("a new worker has the server %+v", server)
+	}
+
+	if first {
+		checkOwnFolder(t, dataDir)
+	}
+
+	// Long enough for two looks at a server, if there were one.
+	time.Sleep(time.Second)
+	cancel()
+
+	if code := <-done; code != 0 {
+		t.Fatalf("worker exit = %d: %s", code, log)
+	}
+
+	const waits = "the worker has no server, and waits for afakt worker join"
+
+	text := log.String()
+	if strings.Count(text, waits) != 1 || strings.Contains(text, `"level":"WARN"`) ||
+		strings.Contains(text, `"level":"ERROR"`) {
+		t.Errorf("the log: %s", text)
+	}
+}
+
+// checkOwnFolder wants the data folder private, and no second worker in it.
+func checkOwnFolder(t *testing.T, dataDir string) {
+	t.Helper()
+
+	if got, want := folderstest.Rules(t, dataDir), folderstest.Private(t); got != want {
+		t.Errorf("the data folder lets in %s, and a private folder %s", got, want)
+	}
+
+	runSecondWorker(t, dataDir, "another afakt worker uses the folder")
 }
 
 func assertHealthy(t *testing.T, client *http.Client, healthAddr string) {
@@ -522,7 +551,13 @@ func TestShutdownOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	healthAddr, done := startWorker(ctx, t, new(logged), mods, "--data-dir="+workloadstest.Folder(t))
+	healthAddr, done := startWorker(
+		ctx,
+		t,
+		new(logged),
+		mods,
+		"--data-dir="+workloadstest.Folder(t),
+	)
 	httpClient := new(http.Client)
 	httpClient.Timeout = 5 * time.Second
 

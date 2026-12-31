@@ -27,4 +27,4 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestWorkerAPINoWorkerActsForAnother` of `cmd/afakt-server-next` calls each route below `/v1/workload-instances/{id}/` over TLS with another worker's certificate, for a reserved and a claimed instance. Each gets the 404 of an ID that doesn't exist, and the records of the instances don't change."
+    shows: "`TestWorkerAPINoWorkerActsForAnother` of `cmd/afakt-server-next` calls each route below `/v1/workload-instances/{id}/` over Transport Layer Security (TLS) with another worker's certificate. It does that for one instance while it's reserved, and again after its claim. Those calls get the 404 of an ID that doesn't exist, and the records of the instances don't change."

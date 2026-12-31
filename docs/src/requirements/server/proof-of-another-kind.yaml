@@ -22,7 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestWorkerAPIEveryRouteChecksItsCaller` calls each route of the worker API with a workload's certificate and with the server's own. Each fails."
+    shows: "`TestWorkerAPIEveryRouteChecksItsCaller` calls each route of the worker API with a workload's certificate and with the server's own, and none of these calls succeeds."
   workload-api:
     method: test
     level: part

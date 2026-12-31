@@ -232,6 +232,64 @@ func TestDecodeWaits(t *testing.T) {
 	}
 }
 
+// A read with no time to wait takes what's in the queue, and no more.
+func TestDecodeWithoutWait(t *testing.T) {
+	t.Parallel()
+
+	const (
+		first = 0xD83D // The halves of 😀.
+		last  = 0xDE00
+	)
+
+	for name, test := range map[string]struct {
+		events []event
+		want   string
+		takes  time.Duration
+		left   int
+	}{
+		"an empty queue":          {nil, "", 0, 0},
+		"a key is there":          {[]event{{'y', 1, 0}}, "y", 0, 0},
+		"a key comes later":       {[]event{{'y', 1, time.Millisecond}}, "", 0, 1},
+		"a key after no press":    {[]event{{0, 0, 0}, {'y', 1, 0}}, "y", 0, 0},
+		"both halves are there":   {[]event{{first, 1, 0}, {last, 1, 0}}, "😀", 0, 0},
+		"the second half is gone": {[]event{{first, 1, 0}}, "\uFFFD", pairWait, 0},
+		"the second half comes":   {[]event{{first, 1, 0}, {last, 1, pairWait - 1}}, "😀", pairWait - 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			console := &fake{events: test.events, clock: 0, calls: 0}
+			buf := make([]byte, 32)
+
+			count, err := decode(console, 0, buf)
+			if string(buf[:count]) != test.want || err != nil || console.clock != test.takes ||
+				len(console.events) != test.left {
+				t.Errorf("read %q in %v with %d events left: %v; want %q in %v with %d",
+					buf[:count], console.clock, len(console.events), err,
+					test.want, test.takes, test.left)
+			}
+		})
+	}
+}
+
+// Once the time of a first half is over, a second one in the queue stays there.
+func TestDecodeHalfOutOfTime(t *testing.T) {
+	t.Parallel()
+
+	console := &fake{events: []event{{0xDE00, 1, 0}}, clock: 0, calls: 0}
+	text := decoder{from: console, out: make([]byte, 0, 8), first: 0xD83D, times: 1}
+
+	for _, wait := range []time.Duration{0, -time.Millisecond} {
+		text.out, text.first = text.out[:0], 0xD83D
+
+		more, err := text.batch(wait)
+		if more || err != nil || string(text.out) != "\uFFFD" || len(console.events) != 1 {
+			t.Errorf("%v: got %q, %t, %v with %d events left",
+				wait, text.out, more, err, len(console.events))
+		}
+	}
+}
+
 func TestMilliseconds(t *testing.T) {
 	t.Parallel()
 

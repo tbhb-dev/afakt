@@ -14,29 +14,12 @@ import (
 // Relay sends to the server of the worker's present session, for the work that
 // outlives a session: without one, every message fails with [ErrNoServer]. Its zero
 // value has none.
-type Relay struct{ present atomic.Pointer[WorkerServer] }
+type Relay struct{ present atomic.Pointer[destination] }
+
+// destination is the server of one session.
+type destination struct{ WorkerServer }
 
 var _ WorkerServer = (*Relay)(nil)
-
-// to sends from now on to server, or to nobody for nil.
-func (r *Relay) to(server WorkerServer) {
-	if server == nil {
-		r.present.Store(nil)
-
-		return
-	}
-
-	r.present.Store(&server)
-}
-
-func (r *Relay) server() (WorkerServer, error) {
-	present := r.present.Load()
-	if present == nil {
-		return nil, ErrNoServer
-	}
-
-	return *present, nil
-}
 
 // Report sends a report.
 func (r *Relay) Report(ctx context.Context, report workloads.Report) (workloads.Answer, error) {
@@ -120,4 +103,24 @@ func (r *Relay) AppendOutput(
 	}
 
 	return server.AppendOutput(ctx, part, body)
+}
+
+// to sends from now on to server, or to nobody for nil.
+func (r *Relay) to(server WorkerServer) {
+	if server == nil {
+		r.present.Store(nil)
+
+		return
+	}
+
+	r.present.Store(&destination{WorkerServer: server})
+}
+
+func (r *Relay) server() (*destination, error) {
+	present := r.present.Load()
+	if present == nil {
+		return nil, ErrNoServer
+	}
+
+	return present, nil
 }

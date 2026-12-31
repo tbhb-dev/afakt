@@ -133,14 +133,14 @@ func checkInputReaders(t *testing.T, life *lifecycle, instance string, member *t
 	sender.WorkerID = life.worker(t).id
 
 	for name, other := range map[string]workloads.Claim{
-		"another reservation": reservation, "another worker": sender,
+		"another reservation": reservation, anotherWorker: sender,
 	} {
 		data, err = life.service.ReadInput(ctx, other)
 		if data != nil {
 			t.Errorf("%s got the input", name)
 		}
 
-		if name == "another worker" {
+		if name == anotherWorker {
 			wantError(t, err, workloads.ErrWorkloadNotFound)
 		} else {
 			wantError(t, err, workloads.ErrClaimRefused)

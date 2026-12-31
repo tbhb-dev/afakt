@@ -57,7 +57,7 @@ func firstReport(id, name string) workloads.Report {
 	var report workloads.Report
 
 	report.ID, report.Name = id, name
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
+	report.OS, report.Architecture, report.Version = testOS, testArch, "test"
 	report.Run, report.Sequence = 1, 1
 
 	return report

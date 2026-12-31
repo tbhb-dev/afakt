@@ -48,6 +48,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/shellword",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//sdk/go",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
