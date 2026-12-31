@@ -316,7 +316,8 @@ type world struct {
 func needsPeerCheck(t *testing.T) {
 	t.Helper()
 
-	if _, err := sockets.Peer(0); errors.Is(err, errors.ErrUnsupported) {
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
 		t.Skip("the supervisor can't check the server's socket here: tbhb-dev/afakt#2500")
 	}
 }

@@ -259,7 +259,8 @@ func TestModelNameReachesOnlyTheModelRoute(t *testing.T) {
 	t.Parallel()
 
 	// The model route checks who listens on the server's socket.
-	if _, err := sockets.Peer(0); errors.Is(err, errors.ErrUnsupported) {
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
 		t.Skip("the proxy can't check the server's socket here: tbhb-dev/afakt#2500")
 	}
 
