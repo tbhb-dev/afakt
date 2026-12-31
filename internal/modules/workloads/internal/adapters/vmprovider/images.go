@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/distribution/reference"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -383,19 +382,6 @@ func unpackLocalVM(dir, path string) error {
 }
 
 const publicImages = "ghcr.io/tbhb-dev/afakt"
-
-var errImageRef = errors.New("invalid image reference")
-
-// NormalizeImage turns a Docker-style image reference into a canonical registry
-// reference with a tag or digest. The error never repeats raw.
-func NormalizeImage(raw string) (string, error) {
-	ref, err := reference.ParseDockerRef(raw)
-	if err != nil {
-		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
-	}
-
-	return ref.String(), nil
-}
 
 // baseReference names the newest published base image of a distribution. Unlike
 // the VM image, it's an ordinary container image that fits every afakt.

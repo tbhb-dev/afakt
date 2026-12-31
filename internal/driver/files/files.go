@@ -48,6 +48,10 @@ func SocketOwner(path string) (int, error) {
 	return user, nil
 }
 
+// Resolve returns the path of the file that path leads to, through each link on
+// the way.
+func Resolve(path string) (string, error) { return resolve(path) }
+
 // NextData returns the first offset at or after offset where file holds data, and
 // [io.EOF] when there's none. It can move the file's read and write position.
 func NextData(file *os.File, offset int64) (int64, error) { return nextData(file, offset) }
