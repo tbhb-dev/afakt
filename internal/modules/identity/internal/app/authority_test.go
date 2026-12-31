@@ -4,6 +4,7 @@
 package app_test
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/x509"
@@ -135,12 +136,12 @@ func TestBeforeStart(t *testing.T) {
 	)
 
 	_, bundle := issuer.Bundle()
-	_, keys := issuer.TokenKeys()
-	_, server := issuer.ServerCertificate()
+	_, keys := issuer.TokenKeys(t.Context())
+	_, server := issuer.ServerCertificate(t.Context())
 	_, workerErr := issuer.WorkerCertificate(t.Context(), worker, asked)
-	_, workloadErr := issuer.WorkloadCertificate(workload, asked)
-	_, join := issuer.JoinToken("t")
-	_, tokenErr := issuer.WorkloadToken(token)
+	_, workloadErr := issuer.WorkloadCertificate(t.Context(), workload, asked)
+	_, join := issuer.JoinToken(t.Context(), "t")
+	_, tokenErr := issuer.WorkloadToken(t.Context(), token)
 
 	for index, err := range []error{
 		bundle, keys, server, workerErr, workloadErr, join, tokenErr,
@@ -178,7 +179,7 @@ func failures() []failure {
 		{"empty", func(t *testing.T, s *server) {
 			t.Helper()
 
-			err := s.keys.DeleteServerKey(t.Context(), keyItem)
+			err := s.keys.Delete(t.Context(), keyItem)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -263,7 +264,8 @@ func TestDatabaseDown(t *testing.T) {
 	}
 }
 
-// The program stops between the key and the row, and the next start works.
+// The program stops between the key and the row, and the next start works with the same
+// key.
 func TestHalfMadeAuthority(t *testing.T) {
 	t.Parallel()
 
@@ -284,6 +286,8 @@ func TestHalfMadeAuthority(t *testing.T) {
 				t.Fatal("the first start didn't stop")
 			}
 
+			key := server.keys.value(t)
+
 			server.records.insert, server.records.commit, server.keys.lost = nil, nil, nil
 			server.lock.after = 0
 			issuer := server.start(t)
@@ -296,11 +300,12 @@ func TestHalfMadeAuthority(t *testing.T) {
 				t.Error("the authority of the second start doesn't work:", err)
 			}
 
-			// The one key in the store is the authority's, so nothing else counts as one.
-			items, err := server.keys.List(t.Context(), "")
-			if err != nil || !slices.Equal(items, []string{keyItem}) {
-				t.Errorf("the store has %q, %v", items, err)
+			if !bytes.Equal(server.keys.value(t), key) {
+				t.Error("the second start has another key of the authority")
 			}
+
+			// Beside the authority's key, the store has only the one that signs tokens.
+			server.storeHasSigningKey(t, issuer)
 		})
 	}
 }
@@ -384,4 +389,17 @@ func TestAnotherServerInBetween(t *testing.T) {
 	}
 
 	raced.start(t) // The winner's key is still there, and fits.
+}
+
+// A name that no ID can have is refused before the store gets a key.
+func TestRefusedTrustDomain(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	server.domain = "Prod.example.com"
+
+	err := server.issuer().Start(t.Context())
+	if !errors.Is(err, identity.ErrInvalid) || server.keys.writes != 0 {
+		t.Errorf("after %d writes: %v", server.keys.writes, err)
+	}
 }

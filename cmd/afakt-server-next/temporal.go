@@ -90,9 +90,15 @@ func openWorkflows(
 }
 
 // close stops the worker, if it still runs, and then Temporal.
-func (w workflows) close() {
+func (w workflows) close() error {
 	w.worker.Stop()
-	w.temporal.Stop()
+
+	err := w.temporal.Stop()
+	if err != nil {
+		return fmt.Errorf("stop Temporal: %w", err)
+	}
+
+	return nil
 }
 
 // start registers the relay, starts the worker, and starts the relay's workflow.

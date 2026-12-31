@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the guest saved as it shut down.
+type: object
+additionalProperties: false
+required: [workspace]
+properties:
+  workspace: {description: Whether the guest confirmed the save of the workspace disk., type: boolean}

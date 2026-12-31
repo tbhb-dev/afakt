@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -36,17 +37,6 @@ const (
 	fixtureProfile   = "claude-code:main"
 	fixtureBootError = "fixture supervisor ends before sign-in"
 )
-
-type fixtureDriver struct {
-	hypervisor.None
-
-	machine *endingVM
-}
-
-//nolint:ireturn // The fixture implements the VM provider's driver contract.
-func (f fixtureDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return f.machine, nil
-}
 
 type fixtureSession struct {
 	standIn
@@ -204,7 +194,7 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			marked{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture"}),
+			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +247,7 @@ func serveFixture(
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return fixtureDriver{None: hypervisor.None{}, machine: machine}
+			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()
 
@@ -368,7 +358,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, free)
+	err = provider.RunInstance(ctx, instance, 1, free)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -557,7 +547,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	requireUnixFixture(t)
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = t.TempDir()
+	provider.Sockets = shortDir(t)
 
 	hold(t, instance.Dir)
 
@@ -628,6 +618,23 @@ func TestSignalKeyMismatch(t *testing.T) {
 	assertCatAlive(t, cmd, stdin, out)
 }
 
+// shortFolder is a new folder with a short path, which the test's own folder doesn't have.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
+
+// shortDir is a new folder whose sockets fit a path on macOS. Those of t.TempDir are too long there.
+func shortDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := shortFolder()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
 func TestStopControlReplies(t *testing.T) {
 	t.Parallel()
 	requireUnixFixture(t)
@@ -641,7 +648,7 @@ func checkRefusedKill(t *testing.T) {
 	t.Parallel()
 
 	cmd, stdin, out := spawnCat(t)
-	dir := t.TempDir()
+	dir := shortDir(t)
 
 	var plan boot
 
@@ -670,7 +677,7 @@ func checkRefusedKill(t *testing.T) {
 func checkUnconfirmedShutdown(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -689,7 +696,7 @@ func checkUnconfirmedShutdown(t *testing.T) {
 func checkAcknowledgedKill(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 

@@ -223,6 +223,7 @@ linters:
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/retry/**"
             - "!**/internal/platform/spiffe/*.go"
+            - "!**/internal/platform/spiffe/guestcheck/*.go"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd
@@ -237,6 +238,16 @@ linters:
             - $gostd
             - go.tbhb.dev/afakt
             - github.com/go-jose/go-jose/v4
+            - github.com/spiffe/go-spiffe/v2
+        # The guest's program links this package, so it gets no go-jose.
+        "guest check libraries":
+          list-mode: strict
+          files:
+            - "**/internal/platform/spiffe/guestcheck/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
             - github.com/spiffe/go-spiffe/v2
         "database drivers":
           files:
@@ -478,6 +489,10 @@ linters:
       - path: '(^|/)internal/modules/workloads/internal/adapters/bootfiles/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes and reads a worker's lasting key, and makes the key of its certificate
+      - path: '(^|/)internal/modules/workloads/internal/adapters/workerkey/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]
@@ -548,6 +563,10 @@ linters:
       - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
+      - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
       - path: '(^|/)internal/driver/windows/hcs/[^/]+\.go$'
         linters: [depguard]

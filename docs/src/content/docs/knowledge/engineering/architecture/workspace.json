@@ -154,7 +154,7 @@
       "relationships" : [ {
         "description" : "Sends a text message, then calls if it's urgent",
         "destinationId" : "1",
-        "id" : "96",
+        "id" : "99",
         "sourceId" : "9",
         "tags" : "Relationship",
         "technology" : "Phone"
@@ -222,29 +222,29 @@
           },
           "relationships" : [ {
             "description" : "Starts workflows",
-            "destinationId" : "25",
-            "id" : "97",
+            "destinationId" : "24",
+            "id" : "100",
             "sourceId" : "14",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Relays attach and messages",
             "destinationId" : "16",
-            "id" : "98",
+            "id" : "101",
             "sourceId" : "14",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Manages secrets",
-            "destinationId" : "22",
-            "id" : "99",
+            "destinationId" : "21",
+            "id" : "102",
             "sourceId" : "14",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Reads and writes records and the outbox",
             "destinationId" : "56",
-            "id" : "116",
+            "id" : "119",
             "sourceId" : "14",
             "tags" : "Relationship",
             "technology" : "SQL"
@@ -262,7 +262,7 @@
           "relationships" : [ {
             "description" : "Publishes external events",
             "destinationId" : "55",
-            "id" : "123",
+            "id" : "126",
             "sourceId" : "15",
             "tags" : "Relationship",
             "technology" : "NATS"
@@ -280,7 +280,7 @@
           "relationships" : [ {
             "description" : "Appends transcripts",
             "destinationId" : "55",
-            "id" : "118",
+            "id" : "121",
             "sourceId" : "16",
             "tags" : "Relationship",
             "technology" : "NATS"
@@ -288,7 +288,7 @@
           "tags" : "Element,Component",
           "technology" : "Go"
         }, {
-          "description" : "Binds each model request to its open launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger.",
+          "description" : "Binds each model request to the instance that sends it, and looks up its launch if there is one. Records it, adds the secret of the LLM profile of the launch, or of the workload's spec without an agent, and forwards it. Keeps the spend ledger.",
           "documentation" : { },
           "id" : "17",
           "name" : "LLM gateway",
@@ -304,8 +304,8 @@
             "technology" : "HTTPS"
           }, {
             "description" : "Borrows the profile's secret",
-            "destinationId" : "22",
-            "id" : "108",
+            "destinationId" : "21",
+            "id" : "113",
             "sourceId" : "17",
             "tags" : "Relationship",
             "technology" : "In process"
@@ -329,8 +329,8 @@
             "technology" : "MCP over HTTPS"
           }, {
             "description" : "Borrows upstream secrets",
-            "destinationId" : "22",
-            "id" : "109",
+            "destinationId" : "21",
+            "id" : "114",
             "sourceId" : "18",
             "tags" : "Relationship",
             "technology" : "In process"
@@ -338,34 +338,9 @@
           "tags" : "Element,Component",
           "technology" : "Go"
         }, {
-          "description" : "Proposed. Adds a token to the Git requests of a workload, as its credentials allow, such as a fetch or a push of one commit.",
+          "description" : "Accepts the worker-server, supervisor-server and proxy-server connections. Checks who a workload is and that its instance is current, and looks up the launch in the server's records. Takes and acknowledges audit records (proposed).",
           "documentation" : { },
           "id" : "19",
-          "name" : "Forge proxy",
-          "properties" : {
-            "structurizr.dsl.identifier" : "afakt.server.forgeProxy"
-          },
-          "relationships" : [ {
-            "description" : "Fetches repositories and pushes commits",
-            "destinationId" : "4",
-            "id" : "71",
-            "sourceId" : "19",
-            "tags" : "Relationship",
-            "technology" : "HTTPS"
-          }, {
-            "description" : "Borrows a token",
-            "destinationId" : "22",
-            "id" : "110",
-            "sourceId" : "19",
-            "tags" : "Relationship",
-            "technology" : "In process"
-          } ],
-          "tags" : "Element,Component",
-          "technology" : "Go"
-        }, {
-          "description" : "Accepts worker-server connections and supervisor-server connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch. Checks and confirms signed audit records (proposed).",
-          "documentation" : { },
-          "id" : "20",
           "name" : "Connection endpoint",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.connections"
@@ -373,92 +348,106 @@
           "relationships" : [ {
             "description" : "Hands model requests",
             "destinationId" : "17",
-            "id" : "100",
-            "sourceId" : "20",
+            "id" : "103",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Hands tool calls",
             "destinationId" : "18",
-            "id" : "101",
-            "sourceId" : "20",
+            "id" : "104",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
-            "description" : "Hands repository fetches",
-            "destinationId" : "19",
-            "id" : "102",
-            "sourceId" : "20",
+            "description" : "Gets the values of an instance's entries, and signatures",
+            "destinationId" : "21",
+            "id" : "105",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Forwards API requests from af",
             "destinationId" : "14",
-            "id" : "103",
-            "sourceId" : "20",
+            "id" : "106",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Carries ACP bytes",
             "destinationId" : "16",
-            "id" : "104",
-            "sourceId" : "20",
+            "id" : "107",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
-            "description" : "Renews SVIDs",
-            "destinationId" : "21",
-            "id" : "105",
-            "sourceId" : "20",
+            "description" : "Renews certificates and tokens",
+            "destinationId" : "20",
+            "id" : "108",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
+          }, {
+            "description" : "Looks up the current instance, its entries and its bound launch",
+            "destinationId" : "56",
+            "id" : "109",
+            "sourceId" : "19",
+            "tags" : "Relationship",
+            "technology" : "SQL"
           }, {
             "description" : "Hands fault reports",
-            "destinationId" : "23",
-            "id" : "106",
-            "sourceId" : "20",
+            "destinationId" : "22",
+            "id" : "111",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Hands telemetry",
-            "destinationId" : "24",
-            "id" : "107",
-            "sourceId" : "20",
+            "destinationId" : "23",
+            "id" : "112",
+            "sourceId" : "19",
             "tags" : "Relationship",
             "technology" : "In process"
           } ],
           "tags" : "Element,Component",
           "technology" : "Go"
         }, {
-          "description" : "Issues SPIFFE X.509 SVIDs to servers, workers and workload supervisors.",
+          "description" : "Signs SPIFFE certificates for the server, workers and workloads, and short tokens for one service each.",
           "documentation" : { },
-          "id" : "21",
+          "id" : "20",
           "name" : "Certificate authority",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.identity"
           },
           "tags" : "Element,Component",
-          "technology" : "Go, go-spiffe"
+          "technology" : "Go"
         }, {
-          "description" : "Creates, refreshes and lends secrets. Each type has a provider in the server's code.",
+          "description" : "Creates, refreshes and lends secrets. Gives out a value for a workload's entry only after checking the right and recording the grant, and signs commits. Each type has a provider in the server's code.",
           "documentation" : { },
-          "id" : "22",
+          "id" : "21",
           "name" : "Secrets service",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.secrets"
           },
           "relationships" : [ {
+            "description" : "Requests and revokes tokens of a GitHub App",
+            "destinationId" : "4",
+            "id" : "71",
+            "sourceId" : "21",
+            "tags" : "Relationship",
+            "technology" : "HTTPS"
+          }, {
             "description" : "Signs in, checks and refreshes with the vendors' own tools",
             "destinationId" : "3",
             "id" : "77",
-            "sourceId" : "22",
+            "sourceId" : "21",
             "tags" : "Relationship",
             "technology" : "HTTPS"
           }, {
             "description" : "Stores and reads values",
             "destinationId" : "57",
-            "id" : "124",
-            "sourceId" : "22",
+            "id" : "127",
+            "sourceId" : "21",
             "tags" : "Relationship",
             "technology" : "Secret store port"
           } ],
@@ -467,30 +456,30 @@
         }, {
           "description" : "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode.",
           "documentation" : { },
-          "id" : "23",
+          "id" : "22",
           "name" : "Fault manager",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.faultManager"
           },
           "relationships" : [ {
             "description" : "Raises alarms",
-            "destinationId" : "25",
-            "id" : "112",
-            "sourceId" : "23",
+            "destinationId" : "24",
+            "id" : "116",
+            "sourceId" : "22",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Keeps the history of faults",
             "destinationId" : "56",
-            "id" : "117",
-            "sourceId" : "23",
+            "id" : "120",
+            "sourceId" : "22",
             "tags" : "Relationship",
             "technology" : "SQL"
           }, {
             "description" : "Could later request a repair agent (proposed)",
             "destinationId" : "50",
-            "id" : "174",
-            "sourceId" : "23",
+            "id" : "176",
+            "sourceId" : "22",
             "tags" : "Relationship",
             "technology" : "Local"
           } ],
@@ -499,7 +488,7 @@
         }, {
           "description" : "Proposed. Receives telemetry from commands, the web UI, workers, supervisors and the server. Stores or exports it. Agents, the web UI and detectors read it through the server.",
           "documentation" : { },
-          "id" : "24",
+          "id" : "23",
           "name" : "Telemetry collector",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.collector"
@@ -508,7 +497,7 @@
             "description" : "Exports telemetry in hosted mode",
             "destinationId" : "7",
             "id" : "84",
-            "sourceId" : "24",
+            "sourceId" : "23",
             "tags" : "Relationship",
             "technology" : "OTLP"
           } ],
@@ -517,37 +506,37 @@
         }, {
           "description" : "The agent dispatcher, the Workload workflow, the session workflows, the outbox relay, alarm response and the scheduled sweeps.",
           "documentation" : { },
-          "id" : "25",
+          "id" : "24",
           "name" : "Server workflows",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.workflowsServer"
           },
           "relationships" : [ {
             "description" : "Asks before new work",
-            "destinationId" : "23",
-            "id" : "111",
-            "sourceId" : "25",
+            "destinationId" : "22",
+            "id" : "115",
+            "sourceId" : "24",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Follows workload and launch records",
             "destinationId" : "56",
-            "id" : "113",
-            "sourceId" : "25",
+            "id" : "117",
+            "sourceId" : "24",
             "tags" : "Relationship",
             "technology" : "SQL"
           }, {
             "description" : "Runs workflows",
             "destinationId" : "54",
-            "id" : "120",
-            "sourceId" : "25",
+            "id" : "123",
+            "sourceId" : "24",
             "tags" : "Relationship",
             "technology" : "gRPC"
           }, {
             "description" : "Publishes outbox rows",
             "destinationId" : "55",
-            "id" : "122",
-            "sourceId" : "25",
+            "id" : "125",
+            "sourceId" : "24",
             "tags" : "Relationship",
             "technology" : "NATS"
           } ],
@@ -556,7 +545,7 @@
         }, {
           "description" : "Proposed. Chooses the worker for each workload that waits, and reserves its room there.",
           "documentation" : { },
-          "id" : "26",
+          "id" : "25",
           "name" : "Scheduler",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.server.scheduler"
@@ -564,8 +553,8 @@
           "relationships" : [ {
             "description" : "Reads the workers and reserves room",
             "destinationId" : "56",
-            "id" : "115",
-            "sourceId" : "26",
+            "id" : "118",
+            "sourceId" : "25",
             "tags" : "Relationship",
             "technology" : "SQL"
           } ],
@@ -580,7 +569,7 @@
           "structurizr.dsl.identifier" : "afakt.server"
         },
         "relationships" : [ {
-          "description" : "Fetches repositories and pushes commits",
+          "description" : "Requests and revokes tokens of a GitHub App",
           "destinationId" : "4",
           "id" : "72",
           "linkedRelationshipId" : "71",
@@ -610,50 +599,50 @@
         }, {
           "description" : "Sends alarms and asks for answers",
           "destinationId" : "9",
-          "id" : "94",
+          "id" : "97",
           "sourceId" : "13",
           "tags" : "Relationship",
           "technology" : "HTTPS"
         }, {
-          "description" : "Follows workload and launch records",
+          "description" : "Looks up the current instance, its entries and its bound launch",
           "destinationId" : "56",
-          "id" : "114",
-          "linkedRelationshipId" : "113",
+          "id" : "110",
+          "linkedRelationshipId" : "109",
           "sourceId" : "13",
           "technology" : "SQL"
         }, {
           "description" : "Appends transcripts",
           "destinationId" : "55",
-          "id" : "119",
-          "linkedRelationshipId" : "118",
+          "id" : "122",
+          "linkedRelationshipId" : "121",
           "sourceId" : "13",
           "technology" : "NATS"
         }, {
           "description" : "Runs workflows",
           "destinationId" : "54",
-          "id" : "121",
-          "linkedRelationshipId" : "120",
+          "id" : "124",
+          "linkedRelationshipId" : "123",
           "sourceId" : "13",
           "technology" : "gRPC"
         }, {
           "description" : "Stores and reads values",
           "destinationId" : "57",
-          "id" : "125",
-          "linkedRelationshipId" : "124",
+          "id" : "128",
+          "linkedRelationshipId" : "127",
           "sourceId" : "13",
           "technology" : "Secret store port"
         }, {
           "description" : "Runs local models",
           "destinationId" : "49",
-          "id" : "126",
+          "id" : "129",
           "sourceId" : "13",
           "tags" : "Relationship",
           "technology" : "gRPC"
         }, {
           "description" : "Could later request a repair agent (proposed)",
           "destinationId" : "50",
-          "id" : "175",
-          "linkedRelationshipId" : "174",
+          "id" : "177",
+          "linkedRelationshipId" : "176",
           "sourceId" : "13",
           "technology" : "Local"
         } ],
@@ -663,24 +652,24 @@
         "components" : [ {
           "description" : "Proposed. Reports to the server, prepares and claims reservations, and reports outcomes. Keeps a receipt on disk before starting a supervisor.",
           "documentation" : { },
-          "id" : "28",
+          "id" : "27",
           "name" : "Workload execution",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.worker.execution"
           },
           "relationships" : [ {
             "description" : "Starts, adopts and controls",
-            "destinationId" : "33",
-            "id" : "131",
-            "sourceId" : "28",
+            "destinationId" : "32",
+            "id" : "134",
+            "sourceId" : "27",
             "tags" : "Relationship",
             "technology" : "Control socket"
           }, {
             "description" : "Starts, adopts and controls",
-            "destinationId" : "32",
-            "id" : "132",
-            "linkedRelationshipId" : "131",
-            "sourceId" : "28",
+            "destinationId" : "31",
+            "id" : "135",
+            "linkedRelationshipId" : "134",
+            "sourceId" : "27",
             "technology" : "Control socket"
           } ],
           "tags" : "Element,Component",
@@ -688,7 +677,7 @@
         }, {
           "description" : "The local store of verified OCI artifacts: VM images, container images and stored disks.",
           "documentation" : { },
-          "id" : "29",
+          "id" : "28",
           "name" : "Artifact cache",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.worker.cache"
@@ -697,7 +686,7 @@
             "description" : "Pulls signed images",
             "destinationId" : "6",
             "id" : "81",
-            "sourceId" : "29",
+            "sourceId" : "28",
             "tags" : "Relationship",
             "technology" : "OCI"
           } ],
@@ -706,24 +695,24 @@
         }, {
           "description" : "Proposed. Keeps booted machines without a workload ready to claim. macOS has no warm pool in this design.",
           "documentation" : { },
-          "id" : "30",
+          "id" : "29",
           "name" : "Warm pool",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.worker.pool"
           },
           "relationships" : [ {
             "description" : "Boots and claims machines",
-            "destinationId" : "33",
-            "id" : "135",
-            "sourceId" : "30",
+            "destinationId" : "32",
+            "id" : "138",
+            "sourceId" : "29",
             "tags" : "Relationship",
             "technology" : "Control socket"
           }, {
             "description" : "Boots and claims machines",
-            "destinationId" : "32",
-            "id" : "136",
-            "linkedRelationshipId" : "135",
-            "sourceId" : "30",
+            "destinationId" : "31",
+            "id" : "139",
+            "linkedRelationshipId" : "138",
+            "sourceId" : "29",
             "technology" : "Control socket"
           } ],
           "tags" : "Element,Component",
@@ -731,24 +720,24 @@
         }, {
           "description" : "Proposed. Accepts and limits harness telemetry and supplies the workload identity.",
           "documentation" : { },
-          "id" : "31",
+          "id" : "30",
           "name" : "Telemetry endpoint",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.worker.harnessTelemetry"
           },
           "relationships" : [ {
             "description" : "Passes harness telemetry on",
-            "destinationId" : "20",
-            "id" : "129",
-            "sourceId" : "31",
+            "destinationId" : "19",
+            "id" : "132",
+            "sourceId" : "30",
             "tags" : "Relationship",
             "technology" : "Worker-server connection: HTTP, mTLS"
           }, {
             "description" : "Passes harness telemetry on",
             "destinationId" : "13",
-            "id" : "130",
-            "linkedRelationshipId" : "129",
-            "sourceId" : "31",
+            "id" : "133",
+            "linkedRelationshipId" : "132",
+            "sourceId" : "30",
             "technology" : "Worker-server connection: HTTP, mTLS"
           } ],
           "tags" : "Element,Component",
@@ -756,7 +745,7 @@
         } ],
         "description" : "afakt-worker runs workloads, including beside a server. Takes reservations and stops from the server and starts and adopts supervisors.",
         "documentation" : { },
-        "id" : "27",
+        "id" : "26",
         "name" : "Worker",
         "properties" : {
           "structurizr.dsl.identifier" : "afakt.worker"
@@ -766,129 +755,111 @@
           "destinationId" : "6",
           "id" : "82",
           "linkedRelationshipId" : "81",
-          "sourceId" : "27",
+          "sourceId" : "26",
           "technology" : "OCI"
         }, {
           "description" : "Enrolls, reports workloads, receives reservations and stops, claims and reports ends",
-          "destinationId" : "20",
-          "id" : "127",
-          "sourceId" : "27",
+          "destinationId" : "19",
+          "id" : "130",
+          "sourceId" : "26",
           "tags" : "Relationship",
           "technology" : "Worker-server connection: HTTP, mTLS"
         }, {
           "description" : "Enrolls, reports workloads, receives reservations and stops, claims and reports ends",
           "destinationId" : "13",
-          "id" : "128",
-          "linkedRelationshipId" : "127",
-          "sourceId" : "27",
+          "id" : "131",
+          "linkedRelationshipId" : "130",
+          "sourceId" : "26",
           "technology" : "Worker-server connection: HTTP, mTLS"
         }, {
           "description" : "Starts, adopts and controls",
-          "destinationId" : "33",
-          "id" : "133",
-          "linkedRelationshipId" : "131",
-          "sourceId" : "27",
+          "destinationId" : "32",
+          "id" : "136",
+          "linkedRelationshipId" : "134",
+          "sourceId" : "26",
           "technology" : "Control socket"
         }, {
           "description" : "Starts, adopts and controls",
-          "destinationId" : "32",
-          "id" : "134",
-          "linkedRelationshipId" : "131",
-          "sourceId" : "27",
+          "destinationId" : "31",
+          "id" : "137",
+          "linkedRelationshipId" : "134",
+          "sourceId" : "26",
           "technology" : "Control socket"
         } ],
         "tags" : "Element,Container",
         "technology" : "Go"
       }, {
         "components" : [ {
-          "description" : "Serves the control socket. Starts and ends the VM and the proxy, and keeps the lease, the quarantine flag and the logs.",
+          "description" : "Serves the control socket. Starts and ends the VM and the proxy, and passes the proxy its sockets, keys and values. Numbers, stores and sends audit records, and keeps the lease, the quarantine flag and the logs.",
           "documentation" : { },
-          "id" : "33",
+          "id" : "32",
           "name" : "Workload control",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.supervisor.control"
           },
           "relationships" : [ {
-            "description" : "Carries commands, tunnels, credential requests, audit records, faults and telemetry",
-            "destinationId" : "20",
-            "id" : "137",
-            "sourceId" : "33",
+            "description" : "Passes harness telemetry",
+            "destinationId" : "30",
+            "id" : "93",
+            "sourceId" : "32",
             "tags" : "Relationship",
-            "technology" : "Supervisor-server connection: HTTP/2, mTLS"
+            "technology" : "OTLP"
           }, {
-            "description" : "Carries commands, tunnels, credential requests, audit records, faults and telemetry",
+            "description" : "Passes harness telemetry",
+            "destinationId" : "26",
+            "id" : "94",
+            "linkedRelationshipId" : "93",
+            "sourceId" : "32",
+            "technology" : "OTLP"
+          }, {
+            "description" : "Requests values and network rules, and sends audit records, faults and telemetry",
+            "destinationId" : "19",
+            "id" : "140",
+            "sourceId" : "32",
+            "tags" : "Relationship",
+            "technology" : "Supervisor-server connection: HTTP/2, TLS"
+          }, {
+            "description" : "Requests values and network rules, and sends audit records, faults and telemetry",
             "destinationId" : "13",
-            "id" : "138",
-            "linkedRelationshipId" : "137",
-            "sourceId" : "33",
-            "technology" : "Supervisor-server connection: HTTP/2, mTLS"
+            "id" : "141",
+            "linkedRelationshipId" : "140",
+            "sourceId" : "32",
+            "technology" : "Supervisor-server connection: HTTP/2, TLS"
           }, {
             "description" : "Uses on macOS",
-            "destinationId" : "35",
-            "id" : "141",
-            "sourceId" : "33",
+            "destinationId" : "33",
+            "id" : "148",
+            "sourceId" : "32",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Uses on Linux",
-            "destinationId" : "36",
-            "id" : "142",
-            "sourceId" : "33",
+            "destinationId" : "34",
+            "id" : "149",
+            "sourceId" : "32",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Uses on Windows",
-            "destinationId" : "37",
-            "id" : "143",
-            "sourceId" : "33",
+            "destinationId" : "35",
+            "id" : "150",
+            "sourceId" : "32",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
-            "description" : "Starts, and copies bytes for",
-            "destinationId" : "38",
-            "id" : "148",
-            "sourceId" : "33",
+            "description" : "Starts, and passes sockets, keys and values",
+            "destinationId" : "36",
+            "id" : "155",
+            "sourceId" : "32",
             "tags" : "Relationship",
             "technology" : "Pipe"
           } ],
           "tags" : "Element,Component",
           "technology" : "Go"
         }, {
-          "description" : "Resolves each name, checks its addresses against the built-in deny list and then applies Cedar policy. The supervisor dials an address it checked.",
-          "documentation" : { },
-          "id" : "34",
-          "name" : "Egress mediator",
-          "properties" : {
-            "structurizr.dsl.identifier" : "afakt.supervisor.egressMediator"
-          },
-          "relationships" : [ {
-            "description" : "Dials allowed destinations",
-            "destinationId" : "8",
-            "id" : "87",
-            "sourceId" : "34",
-            "tags" : "Relationship",
-            "technology" : "TCP, UDP"
-          }, {
-            "description" : "Passes harness telemetry",
-            "destinationId" : "31",
-            "id" : "90",
-            "sourceId" : "34",
-            "tags" : "Relationship",
-            "technology" : "OTLP"
-          }, {
-            "description" : "Passes harness telemetry",
-            "destinationId" : "27",
-            "id" : "91",
-            "linkedRelationshipId" : "90",
-            "sourceId" : "34",
-            "technology" : "OTLP"
-          } ],
-          "tags" : "Element,Component",
-          "technology" : "Go, Cedar"
-        }, {
           "description" : "Runs the VM with Apple's Virtualization framework (vz).",
           "documentation" : { },
-          "id" : "35",
+          "id" : "33",
           "name" : "macOS driver",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.supervisor.driverMacos"
@@ -896,8 +867,8 @@
           "relationships" : [ {
             "description" : "Boots",
             "destinationId" : "42",
-            "id" : "145",
-            "sourceId" : "35",
+            "id" : "152",
+            "sourceId" : "33",
             "tags" : "Relationship",
             "technology" : "Virtualization framework"
           } ],
@@ -906,7 +877,7 @@
         }, {
           "description" : "Runs the VM in a confined cloud-hypervisor process, without root.",
           "documentation" : { },
-          "id" : "36",
+          "id" : "34",
           "name" : "Linux driver",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.supervisor.driverLinux"
@@ -914,8 +885,8 @@
           "relationships" : [ {
             "description" : "Boots",
             "destinationId" : "42",
-            "id" : "146",
-            "sourceId" : "36",
+            "id" : "153",
+            "sourceId" : "34",
             "tags" : "Relationship",
             "technology" : "cloud-hypervisor API"
           } ],
@@ -924,7 +895,7 @@
         }, {
           "description" : "Runs the VM with the Host Compute Service (hcs), through a privileged VM service.",
           "documentation" : { },
-          "id" : "37",
+          "id" : "35",
           "name" : "Windows driver",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.supervisor.driverWindows"
@@ -932,119 +903,105 @@
           "relationships" : [ {
             "description" : "Boots",
             "destinationId" : "42",
-            "id" : "147",
-            "sourceId" : "37",
+            "id" : "154",
+            "sourceId" : "35",
             "tags" : "Relationship",
             "technology" : "Host Compute Service"
           } ],
           "tags" : "Element,Component,Driver",
           "technology" : "Go"
         } ],
-        "description" : "afakt-workload, one process per workload. Holds the VM and the keys, and makes every connection. Never parses guest data. Outlives worker restarts.",
+        "description" : "afakt-workload, one process per workload. Holds the VM and the keys, and passes the guest's connection to the proxy. Gets the workload's values from the server and keeps no copy. Reads nothing from the guest once the proxy has its sandbox. Outlives worker restarts.",
         "documentation" : { },
-        "id" : "32",
+        "id" : "31",
         "name" : "Workload supervisor",
         "properties" : {
           "structurizr.dsl.identifier" : "afakt.supervisor"
         },
         "relationships" : [ {
-          "description" : "Dials allowed destinations",
-          "destinationId" : "8",
-          "id" : "88",
-          "linkedRelationshipId" : "87",
-          "sourceId" : "32",
-          "technology" : "TCP, UDP"
-        }, {
           "description" : "Passes harness telemetry",
-          "destinationId" : "31",
-          "id" : "92",
-          "linkedRelationshipId" : "90",
-          "sourceId" : "32",
+          "destinationId" : "30",
+          "id" : "95",
+          "linkedRelationshipId" : "93",
+          "sourceId" : "31",
           "technology" : "OTLP"
         }, {
           "description" : "Passes harness telemetry",
-          "destinationId" : "27",
-          "id" : "93",
-          "linkedRelationshipId" : "90",
-          "sourceId" : "32",
+          "destinationId" : "26",
+          "id" : "96",
+          "linkedRelationshipId" : "93",
+          "sourceId" : "31",
           "technology" : "OTLP"
         }, {
-          "description" : "Carries commands, tunnels, credential requests, audit records, faults and telemetry",
-          "destinationId" : "20",
-          "id" : "139",
-          "linkedRelationshipId" : "137",
-          "sourceId" : "32",
-          "technology" : "Supervisor-server connection: HTTP/2, mTLS"
+          "description" : "Requests values and network rules, and sends audit records, faults and telemetry",
+          "destinationId" : "19",
+          "id" : "142",
+          "linkedRelationshipId" : "140",
+          "sourceId" : "31",
+          "technology" : "Supervisor-server connection: HTTP/2, TLS"
         }, {
-          "description" : "Carries commands, tunnels, credential requests, audit records, faults and telemetry",
+          "description" : "Requests values and network rules, and sends audit records, faults and telemetry",
           "destinationId" : "13",
-          "id" : "140",
-          "linkedRelationshipId" : "137",
-          "sourceId" : "32",
-          "technology" : "Supervisor-server connection: HTTP/2, mTLS"
+          "id" : "143",
+          "linkedRelationshipId" : "140",
+          "sourceId" : "31",
+          "technology" : "Supervisor-server connection: HTTP/2, TLS"
         }, {
           "description" : "Boots",
           "destinationId" : "42",
-          "id" : "144",
-          "sourceId" : "32",
+          "id" : "151",
+          "sourceId" : "31",
           "tags" : "Relationship",
           "technology" : "One driver for each host system"
         }, {
-          "description" : "Starts, and copies bytes for",
-          "destinationId" : "38",
-          "id" : "149",
-          "linkedRelationshipId" : "148",
-          "sourceId" : "32",
+          "description" : "Starts, and passes sockets, keys and values",
+          "destinationId" : "36",
+          "id" : "156",
+          "linkedRelationshipId" : "155",
+          "sourceId" : "31",
           "technology" : "Pipe"
         } ],
         "tags" : "Element,Container",
         "technology" : "Go"
       }, {
         "components" : [ {
-          "description" : "Ends the guest-proxy connection: TLS 1.3 that accepts only this guest's client certificate, then HTTP/2 for network, control and tunnels.",
+          "description" : "Ends the guest-proxy connection, which the guest dials. In TLS 1.3, the guest checks the proxy's certificate. Then the guest serves HTTP/2, and the proxy is the client, for network, control and tunnels. From a later step, the guest shows no certificate of its own.",
           "documentation" : { },
-          "id" : "39",
+          "id" : "37",
           "name" : "Guest endpoint",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.proxy.guestEndpoint"
           },
           "relationships" : [ {
             "description" : "Hands requests to internal names",
-            "destinationId" : "41",
-            "id" : "154",
-            "sourceId" : "39",
+            "destinationId" : "39",
+            "id" : "161",
+            "sourceId" : "37",
             "tags" : "Relationship",
             "technology" : "In process"
           }, {
             "description" : "Passes each name, port and protocol",
-            "destinationId" : "34",
-            "id" : "155",
-            "sourceId" : "39",
+            "destinationId" : "40",
+            "id" : "162",
+            "sourceId" : "37",
             "tags" : "Relationship",
-            "technology" : "Pipe"
-          }, {
-            "description" : "Passes each name, port and protocol",
-            "destinationId" : "32",
-            "id" : "156",
-            "linkedRelationshipId" : "155",
-            "sourceId" : "39",
-            "technology" : "Pipe"
+            "technology" : "In process"
           } ],
           "tags" : "Element,Component",
           "technology" : "Go"
         }, {
           "description" : "Compares the spec with the containers. Decides start order, restarts, probes and completion.",
           "documentation" : { },
-          "id" : "40",
+          "id" : "38",
           "name" : "Reconcile loop",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.proxy.reconcileLoop"
           },
           "relationships" : [ {
             "description" : "Has containers created, started and stopped",
-            "destinationId" : "39",
-            "id" : "159",
-            "sourceId" : "40",
+            "destinationId" : "37",
+            "id" : "164",
+            "sourceId" : "38",
             "tags" : "Relationship",
             "technology" : "In process"
           } ],
@@ -1053,57 +1010,114 @@
         }, {
           "description" : "End TLS for llm, mcp and api under afakt.internal. The model endpoint serves llm. Both api and mcp require API authentication. mcp also needs the MCP gateway.",
           "documentation" : { },
-          "id" : "41",
+          "id" : "39",
           "name" : "Proxy endpoints",
           "properties" : {
             "structurizr.dsl.identifier" : "afakt.proxy.proxyEndpoints"
           },
           "relationships" : [ {
-            "description" : "Opens streams to the server",
-            "destinationId" : "33",
-            "id" : "160",
+            "description" : "Sends model requests, signatures and name lookups, and carries tunnels",
+            "destinationId" : "19",
+            "id" : "144",
+            "sourceId" : "39",
+            "tags" : "Relationship",
+            "technology" : "Proxy-server connection: HTTP/2, TLS"
+          }, {
+            "description" : "Sends model requests, signatures and name lookups, and carries tunnels",
+            "destinationId" : "13",
+            "id" : "145",
+            "linkedRelationshipId" : "144",
+            "sourceId" : "39",
+            "technology" : "Proxy-server connection: HTTP/2, TLS"
+          } ],
+          "tags" : "Element,Component",
+          "technology" : "Go"
+        }, {
+          "description" : "Resolves each name, checks its addresses against the built-in deny list and then applies the network rules. Connects only to an address that it checked.",
+          "documentation" : { },
+          "id" : "40",
+          "name" : "Egress mediator",
+          "properties" : {
+            "structurizr.dsl.identifier" : "afakt.proxy.egressMediator"
+          },
+          "relationships" : [ {
+            "description" : "Connects to allowed destinations",
+            "destinationId" : "8",
+            "id" : "87",
+            "sourceId" : "40",
+            "tags" : "Relationship",
+            "technology" : "TCP, UDP"
+          }, {
+            "description" : "Hands over connections to destinations with an entry",
+            "destinationId" : "41",
+            "id" : "163",
+            "sourceId" : "40",
+            "tags" : "Relationship",
+            "technology" : "In process"
+          } ],
+          "tags" : "Element,Component",
+          "technology" : "Go, Cedar"
+        }, {
+          "description" : "Matches each request at a destination with a credential against the workload's entries, and adds the value. It holds values only in memory.",
+          "documentation" : { },
+          "id" : "41",
+          "name" : "Credential entries",
+          "properties" : {
+            "structurizr.dsl.identifier" : "afakt.proxy.entries"
+          },
+          "relationships" : [ {
+            "description" : "Fetches repositories, calls the API and pushes one checked commit",
+            "destinationId" : "4",
+            "id" : "90",
             "sourceId" : "41",
             "tags" : "Relationship",
-            "technology" : "Pipe"
+            "technology" : "HTTPS"
           }, {
-            "description" : "Opens streams to the server",
-            "destinationId" : "32",
-            "id" : "161",
-            "linkedRelationshipId" : "160",
+            "description" : "Sends matching requests with their credential",
+            "destinationId" : "8",
+            "id" : "92",
             "sourceId" : "41",
-            "technology" : "Pipe"
+            "tags" : "Relationship",
+            "technology" : "HTTPS"
           } ],
           "tags" : "Element,Component",
           "technology" : "Go"
         } ],
-        "description" : "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program.",
+        "description" : "afakt-workload-proxy, the child of each workload supervisor. Reads everything the guest sends, checks it, connects to sites and adds credentials. Its sandbox, which comes after the first version, refuses files and programs.",
         "documentation" : { },
-        "id" : "38",
+        "id" : "36",
         "name" : "Workload proxy",
         "properties" : {
           "structurizr.dsl.identifier" : "afakt.proxy"
         },
         "relationships" : [ {
-          "description" : "Passes each name, port and protocol",
-          "destinationId" : "34",
-          "id" : "157",
-          "linkedRelationshipId" : "155",
-          "sourceId" : "38",
-          "technology" : "Pipe"
+          "description" : "Connects to allowed destinations",
+          "destinationId" : "8",
+          "id" : "88",
+          "linkedRelationshipId" : "87",
+          "sourceId" : "36",
+          "technology" : "TCP, UDP"
         }, {
-          "description" : "Passes each name, port and protocol",
-          "destinationId" : "32",
-          "id" : "158",
-          "linkedRelationshipId" : "155",
-          "sourceId" : "38",
-          "technology" : "Pipe"
+          "description" : "Fetches repositories, calls the API and pushes one checked commit",
+          "destinationId" : "4",
+          "id" : "91",
+          "linkedRelationshipId" : "90",
+          "sourceId" : "36",
+          "technology" : "HTTPS"
         }, {
-          "description" : "Opens streams to the server",
-          "destinationId" : "33",
-          "id" : "162",
-          "linkedRelationshipId" : "160",
-          "sourceId" : "38",
-          "technology" : "Pipe"
+          "description" : "Sends model requests, signatures and name lookups, and carries tunnels",
+          "destinationId" : "19",
+          "id" : "146",
+          "linkedRelationshipId" : "144",
+          "sourceId" : "36",
+          "technology" : "Proxy-server connection: HTTP/2, TLS"
+        }, {
+          "description" : "Sends model requests, signatures and name lookups, and carries tunnels",
+          "destinationId" : "13",
+          "id" : "147",
+          "linkedRelationshipId" : "144",
+          "sourceId" : "36",
+          "technology" : "Proxy-server connection: HTTP/2, TLS"
         } ],
         "tags" : "Element,Container",
         "technology" : "Go"
@@ -1119,14 +1133,14 @@
           "relationships" : [ {
             "description" : "Supervises",
             "destinationId" : "44",
-            "id" : "163",
+            "id" : "165",
             "sourceId" : "43",
             "tags" : "Relationship",
             "technology" : "Process"
           }, {
             "description" : "Supervises",
             "destinationId" : "45",
-            "id" : "164",
+            "id" : "166",
             "sourceId" : "43",
             "tags" : "Relationship",
             "technology" : "Process"
@@ -1143,22 +1157,22 @@
           },
           "relationships" : [ {
             "description" : "Dials",
-            "destinationId" : "39",
-            "id" : "150",
+            "destinationId" : "37",
+            "id" : "157",
             "sourceId" : "44",
             "tags" : "Relationship",
             "technology" : "Guest-proxy connection: TLS 1.3, HTTP/2 over the VM socket"
           }, {
             "description" : "Dials",
-            "destinationId" : "38",
-            "id" : "151",
-            "linkedRelationshipId" : "150",
+            "destinationId" : "36",
+            "id" : "158",
+            "linkedRelationshipId" : "157",
             "sourceId" : "44",
             "technology" : "Guest-proxy connection: TLS 1.3, HTTP/2 over the VM socket"
           }, {
             "description" : "Creates containers and starts processes",
             "destinationId" : "45",
-            "id" : "165",
+            "id" : "167",
             "sourceId" : "44",
             "tags" : "Relationship",
             "technology" : "containerd's Go client"
@@ -1176,7 +1190,7 @@
           "relationships" : [ {
             "description" : "Starts",
             "destinationId" : "46",
-            "id" : "166",
+            "id" : "168",
             "sourceId" : "45",
             "tags" : "Relationship",
             "technology" : "Process"
@@ -1194,7 +1208,7 @@
           "relationships" : [ {
             "description" : "Becomes",
             "destinationId" : "47",
-            "id" : "167",
+            "id" : "169",
             "sourceId" : "46",
             "tags" : "Relationship",
             "technology" : "execve"
@@ -1212,14 +1226,14 @@
           "relationships" : [ {
             "description" : "Runs",
             "destinationId" : "48",
-            "id" : "168",
+            "id" : "170",
             "sourceId" : "47",
             "tags" : "Relationship",
             "technology" : "Process"
           }, {
             "description" : "All network traffic, captured",
             "destinationId" : "44",
-            "id" : "169",
+            "id" : "171",
             "sourceId" : "47",
             "tags" : "Relationship",
             "technology" : "Captured TCP, UDP and DNS"
@@ -1237,7 +1251,7 @@
           "relationships" : [ {
             "description" : "API calls, captured",
             "destinationId" : "44",
-            "id" : "170",
+            "id" : "172",
             "sourceId" : "48",
             "tags" : "Relationship",
             "technology" : "Captured TCP"
@@ -1254,16 +1268,16 @@
         },
         "relationships" : [ {
           "description" : "Dials",
-          "destinationId" : "39",
-          "id" : "152",
-          "linkedRelationshipId" : "150",
+          "destinationId" : "37",
+          "id" : "159",
+          "linkedRelationshipId" : "157",
           "sourceId" : "42",
           "technology" : "Guest-proxy connection: TLS 1.3, HTTP/2 over the VM socket"
         }, {
           "description" : "Dials",
-          "destinationId" : "38",
-          "id" : "153",
-          "linkedRelationshipId" : "150",
+          "destinationId" : "36",
+          "id" : "160",
+          "linkedRelationshipId" : "157",
           "sourceId" : "42",
           "technology" : "Guest-proxy connection: TLS 1.3, HTTP/2 over the VM socket"
         } ],
@@ -1290,35 +1304,35 @@
         "relationships" : [ {
           "description" : "Checks, and ends it if it hangs",
           "destinationId" : "13",
-          "id" : "171",
+          "id" : "173",
           "sourceId" : "50",
           "tags" : "Relationship",
           "technology" : "HTTP, signal"
         }, {
           "description" : "Checks, and ends it if it hangs (proposed)",
-          "destinationId" : "27",
-          "id" : "172",
+          "destinationId" : "26",
+          "id" : "174",
           "sourceId" : "50",
           "tags" : "Relationship",
           "technology" : "HTTP, signal"
         }, {
           "description" : "Attempts to start when the server stays down",
           "destinationId" : "51",
-          "id" : "173",
+          "id" : "175",
           "sourceId" : "50",
           "tags" : "Relationship",
           "technology" : "Process"
         }, {
           "description" : "Sends a regular signal and expects a reply (proposed)",
           "destinationId" : "52",
-          "id" : "176",
+          "id" : "178",
           "sourceId" : "50",
           "tags" : "Relationship",
           "technology" : "HTTPS"
         }, {
           "description" : "Sends alarms and asks for answers",
           "destinationId" : "9",
-          "id" : "177",
+          "id" : "179",
           "sourceId" : "50",
           "tags" : "Relationship",
           "technology" : "HTTPS"
@@ -1336,14 +1350,14 @@
         "relationships" : [ {
           "description" : "Reads logs and state, and repairs",
           "destinationId" : "53",
-          "id" : "179",
+          "id" : "181",
           "sourceId" : "51",
           "tags" : "Relationship",
           "technology" : "Fixed commands"
         }, {
           "description" : "Asks its model",
           "destinationId" : "3",
-          "id" : "181",
+          "id" : "183",
           "sourceId" : "51",
           "tags" : "Relationship",
           "technology" : "HTTPS"
@@ -1361,7 +1375,7 @@
         "relationships" : [ {
           "description" : "Sends alarms and asks for answers",
           "destinationId" : "9",
-          "id" : "178",
+          "id" : "180",
           "sourceId" : "52",
           "tags" : "Relationship",
           "technology" : "HTTPS"
@@ -1379,7 +1393,7 @@
         "relationships" : [ {
           "description" : "Starts again after it ends",
           "destinationId" : "13",
-          "id" : "180",
+          "id" : "182",
           "sourceId" : "53",
           "tags" : "Relationship",
           "technology" : "Service manager"
@@ -1437,7 +1451,7 @@
         "structurizr.inspection.model.softwaresystem.decisions" : "ignore"
       },
       "relationships" : [ {
-        "description" : "Fetches repositories and pushes commits",
+        "description" : "Requests and revokes tokens of a GitHub App",
         "destinationId" : "4",
         "id" : "73",
         "linkedRelationshipId" : "71",
@@ -1472,7 +1486,7 @@
         "sourceId" : "10",
         "technology" : "OTLP"
       }, {
-        "description" : "Dials allowed destinations",
+        "description" : "Connects to allowed destinations",
         "destinationId" : "8",
         "id" : "89",
         "linkedRelationshipId" : "87",
@@ -1481,8 +1495,8 @@
       }, {
         "description" : "Sends alarms and asks for answers",
         "destinationId" : "9",
-        "id" : "95",
-        "linkedRelationshipId" : "94",
+        "id" : "98",
+        "linkedRelationshipId" : "97",
         "sourceId" : "10",
         "technology" : "HTTPS"
       } ],
@@ -1492,7 +1506,7 @@
   "name" : "afakt",
   "properties" : {
     "structurizr.inspection.error" : "0",
-    "structurizr.dsl" : "d29ya3NwYWNlICJhZmFrdCIgIlRoZSBhcmNoaXRlY3R1cmUgb2YgYWZha3QsIGEgZmFjdG9yeSB0aGF0IHJ1bnMgd29ya2xvYWRzIGluIG1pY3JvVk1zIGFuZCBrZWVwcyB0aGUgcmVjb3JkIG9mIHRoZWlyIHdvcmsuIiB7CiAgICAhaWRlbnRpZmllcnMgaGllcmFyY2hpY2FsCgogICAgbW9kZWwgewogICAgICAgIG9wZXJhdG9yID0gcGVyc29uICJPcGVyYXRvciIgIlJ1bnMgYWZha3QsIGFkZHMgc2VjcmV0cyBmb3IgbW9kZWxzLCBzdGVlcnMgYWdlbnQgd29yayBhbmQgYW5zd2VycyBhbGFybXMuIgogICAgICAgIGNhbGxlciA9IHBlcnNvbiAiQ2FsbGVyIiAiQSBwZXJzb24sIGFnZW50IG9yIGF1dG9tYXRpb24gdGhhdCBjcmVhdGVzIHRhc2tzIGFuZCBjb252ZXJzYXRpb25zLCBzZW5kcyBtZXNzYWdlcyB0byBjb252ZXJzYXRpb25zIGFuZCByZWFkcyByZXN1bHRzLiIKCiAgICAgICAgcHJvdmlkZXJzID0gc29mdHdhcmVTeXN0ZW0gIk1vZGVsIHByb3ZpZGVycyIgIkFudGhyb3BpYywgT3BlbkFJIGFuZCBHb29nbGUsIHJlYWNoZWQgZm9yIG1vZGVsIHRyYWZmaWMsIHNpZ24taW5zIGFuZCB1c2FnZSByZXBvcnRzLiIgIkV4dGVybmFsIgogICAgICAgIGZvcmdlID0gc29mdHdhcmVTeXN0ZW0gIkZvcmdlIiAiSG9zdHMgcmVwb3NpdG9yaWVzLCBzZW5kcyB3ZWJob29rcyBhbmQgcmVjZWl2ZXMgdGhlIHNpZ25lZCBjb21taXRzIG9mIGFnZW50cy4iICJFeHRlcm5hbCIKICAgICAgICBtY3BVcHN0cmVhbXMgPSBzb2Z0d2FyZVN5c3RlbSAiTUNQIHVwc3RyZWFtcyIgIlJlbW90ZSBNQ1Agc2VydmVycyB3aG9zZSB0b29scyBhZ2VudHMgbWF5IGNhbGwuIiAiRXh0ZXJuYWwiCiAgICAgICAgcmVnaXN0cnkgPSBzb2Z0d2FyZVN5c3RlbSAiSW1hZ2UgcmVnaXN0cnkiICJTZXJ2ZXMgYWZha3QncyByZWxlYXNlcywgaXRzIHNpZ25lZCBWTSBpbWFnZXMgYW5kIGNvbnRhaW5lciBpbWFnZXMuIiAiRXh0ZXJuYWwiCiAgICAgICAgdGVsZW1ldHJ5ID0gc29mdHdhcmVTeXN0ZW0gIlRlbGVtZXRyeSBzdGFjayIgIlRoZSBvcGVyYXRvcidzIE9wZW5UZWxlbWV0cnkgYmFjayBlbmQsIGluIGhvc3RlZCBtb2RlLiIgIkV4dGVybmFsIgogICAgICAgIGludGVybmV0ID0gc29mdHdhcmVTeXN0ZW0gIkludGVybmV0IiAiUGFja2FnZSBpbmRleGVzIGFuZCBvdGhlciBzaXRlcyB0aGF0IGEgd29ya2xvYWQgbWF5IHJlYWNoLiIgIkV4dGVybmFsIgogICAgICAgIG1lc3NhZ2luZyA9IHNvZnR3YXJlU3lzdGVtICJNZXNzYWdlIGFuZCBjYWxsIHNlcnZpY2UiICJQcm9wb3NlZCBkZWxpdmVyeSBkZXNpZ24uIEFuIGV4dGVybmFsIHNlcnZpY2UgZGVsaXZlcnMgYWxhcm1zIGFuZCBob2xkcyByZXBsaWVzLiBhZmFrdCBpbml0aWF0ZXMgZWFjaCBleGNoYW5nZS4gVGhlIGNob2ljZSBvZiBzZXJ2aWNlIGlzIG9wZW4uIiAiRXh0ZXJuYWwiCgogICAgICAgIGFmYWt0ID0gc29mdHdhcmVTeXN0ZW0gImFmYWt0IiAiQSBzb2Z0d2FyZSBmYWN0b3J5LiBSdW5zIEFJIGFnZW50cyBpbiBtaWNyb1ZNcyBhbmQga2VlcHMgdGhlIHJlY29yZCBvZiB0aGVpciB3b3JrLiIgewogICAgICAgICAgICAjIFRoZSBhcmM0MiBwYWdlcyBhbmQgZGVjaXNpb24gcmVjb3JkcyBzdGF5IE1hcmtkb3duIGZpbGVzIHJlYWQKICAgICAgICAgICAgIyBiZXNpZGUgdGhpcyB3b3Jrc3BhY2UuIFN0cnVjdHVyaXpyJ3MgaW1wb3J0ZXJzIGRvbid0IHNraXAgWUFNTAogICAgICAgICAgICAjIGZyb250bWF0dGVyLCBhbmQgdGhlIE1BRFIgaW1wb3J0ZXIgc3RhbXBzIHJlY29yZHMgd2l0aG91dCBhCiAgICAgICAgICAgICMgZGF0ZSBmaWVsZCB3aXRoIHRoZSBidWlsZCB0aW1lLCB3aGljaCBicmVha3MgdGhlIGZyZXNobmVzcyB0ZXN0LgogICAgICAgICAgICBwcm9wZXJ0aWVzIHsKICAgICAgICAgICAgICAgICJzdHJ1Y3R1cml6ci5pbnNwZWN0aW9uLm1vZGVsLnNvZnR3YXJlc3lzdGVtLmRvY3VtZW50YXRpb24iICJpZ25vcmUiCiAgICAgICAgICAgICAgICAic3RydWN0dXJpenIuaW5zcGVjdGlvbi5tb2RlbC5zb2Z0d2FyZXN5c3RlbS5kZWNpc2lvbnMiICJpZ25vcmUiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGNsaSA9IGNvbnRhaW5lciAiQ0xJIiAiYWZha3QsIHRoZSBjb21tYW5kIGZvciBwZW9wbGUuIENhbGxzIHRoZSBzZXJ2ZXIgQVBJIGZvciBldmVyeSB3b3JrbG9hZC4iICJHbyIKICAgICAgICAgICAgd2ViVWkgPSBjb250YWluZXIgIldlYiBVSSIgIlRoZSBzaW5nbGUtcGFnZSBkYXNoYm9hcmQsIHNlcnZlZCBieSB0aGUgc2VydmVyIGFuZCBydW4gaW4gdGhlIGJyb3dzZXIuIiAiUmVhY3QsIFR5cGVTY3JpcHQiCgogICAgICAgICAgICBzZXJ2ZXIgPSBjb250YWluZXIgIlNlcnZlciIgImFmYWt0LXNlcnZlciwgdGhlIGNvbnRyb2wgcGxhbmUuIFNlcnZlcyB0aGUgQVBJLCBhbmQgcnVucyB0aGUgZ2F0ZXdheXMsIHRoZSBzZXNzaW9uIG93bmVycywgdGhlIHNlY3JldHMgc2VydmljZSBhbmQgdGhlIGZhdWx0IG1hbmFnZXIuIiAiR28iIHsKICAgICAgICAgICAgICAgIGFwaSA9IGNvbXBvbmVudCAiQVBJIHNlcnZlciIgIlNlcnZlcyBSRVNUIGFuZCBKU09OIHVuZGVyIC9hcGkvdjEsIGF0dGFjaCBhbmQgZXhlYyBzdHJlYW1zLCBhbmQgdGhlIGV2ZW50IHdhdGNoLiBBZG1pdHMgZWFjaCBvcGVyYXRpb24gd2l0aCBDZWRhci4gVGhlIGFwcGxpY2F0aW9uIGNvZGUgYmVoaW5kIGl0IHdyaXRlcyB0aGUgYXVkaXQgcmVjb3JkcyB0aGF0IHRoZSBvcGVyYXRpb24gc3RhdGVzIChwcm9wb3NlZCkuIiAiR28sIGNoaSIKICAgICAgICAgICAgICAgIHdlYmhvb2tzID0gY29tcG9uZW50ICJXZWJob29rIHJlY2VpdmVyIiAiVGFrZXMgR2l0SHViJ3Mgd2ViaG9va3Mgb24gYSBwb3J0IG9mIGl0cyBvd24sIGNoZWNrcyB0aGUgc2lnbmF0dXJlIGFuZCBwdWJsaXNoZXMgYW4gZXh0ZXJuYWwgZXZlbnQuIiAiR28iCiAgICAgICAgICAgICAgICBzZXNzaW9uT3duZXIgPSBjb21wb25lbnQgIlNlc3Npb24gb3duZXIiICJUaGUgQUNQIGNsaWVudCBvZiBlYWNoIGFnZW50IHNlc3Npb24gaXQgb3ducy4gQXBwZW5kcyB0aGUgdHJhbnNjcmlwdCBhbmQgZmVuY2VzIHdyaXRlciBhY3Rpb25zLiIgIkdvIgogICAgICAgICAgICAgICAgbGxtR2F0ZXdheSA9IGNvbXBvbmVudCAiTExNIGdhdGV3YXkiICJCaW5kcyBlYWNoIG1vZGVsIHJlcXVlc3QgdG8gaXRzIG9wZW4gbGF1bmNoLCByZWNvcmRzIGl0LCBhZGRzIHRoZSBzZWNyZXQgb2YgdGhlIGxhdW5jaCdzIExMTSBwcm9maWxlIGFuZCBmb3J3YXJkcyBpdC4gS2VlcHMgdGhlIHNwZW5kIGxlZGdlci4iICJHbyIKICAgICAgICAgICAgICAgIG1jcEdhdGV3YXkgPSBjb21wb25lbnQgIk1DUCBnYXRld2F5IiAiT25lIE1DUCBlbmRwb2ludCBwZXIgbGF1bmNoLCBhbHNvIGZvciBhZmFrdCdzIG93biB0b29scy4gRnJlZXplcyB0aGUgdG9vbCB0YWJsZSwgaGFuZGxlcyBhcHByb3ZhbHMsIGFuZCBkZWNpZGVzIGFuZCByZWNvcmRzIGVhY2ggY2FsbC4iICJHbyIKICAgICAgICAgICAgICAgIGZvcmdlUHJveHkgPSBjb21wb25lbnQgIkZvcmdlIHByb3h5IiAiUHJvcG9zZWQuIEFkZHMgYSB0b2tlbiB0byB0aGUgR2l0IHJlcXVlc3RzIG9mIGEgd29ya2xvYWQsIGFzIGl0cyBjcmVkZW50aWFscyBhbGxvdywgc3VjaCBhcyBhIGZldGNoIG9yIGEgcHVzaCBvZiBvbmUgY29tbWl0LiIgIkdvIgogICAgICAgICAgICAgICAgY29ubmVjdGlvbnMgPSBjb21wb25lbnQgIkNvbm5lY3Rpb24gZW5kcG9pbnQiICJBY2NlcHRzIHdvcmtlci1zZXJ2ZXIgY29ubmVjdGlvbnMgYW5kIHN1cGVydmlzb3Itc2VydmVyIGNvbm5lY3Rpb25zLiBWZXJpZmllcyBTVklEcyBhbmQgY2hlY2tzIHRoZSBsYXVuY2ggdG9rZW4gb24gZWFjaCBzdHJlYW0gZnJvbSBhIG1hbmFnZWQgbGF1bmNoLiBCaW5kcyBlYWNoIHN0cmVhbSB0byBpdHMgbGF1bmNoLiBDaGVja3MgYW5kIGNvbmZpcm1zIHNpZ25lZCBhdWRpdCByZWNvcmRzIChwcm9wb3NlZCkuIiAiR28iCiAgICAgICAgICAgICAgICBpZGVudGl0eSA9IGNvbXBvbmVudCAiQ2VydGlmaWNhdGUgYXV0aG9yaXR5IiAiSXNzdWVzIFNQSUZGRSBYLjUwOSBTVklEcyB0byBzZXJ2ZXJzLCB3b3JrZXJzIGFuZCB3b3JrbG9hZCBzdXBlcnZpc29ycy4iICJHbywgZ28tc3BpZmZlIgogICAgICAgICAgICAgICAgc2VjcmV0cyA9IGNvbXBvbmVudCAiU2VjcmV0cyBzZXJ2aWNlIiAiQ3JlYXRlcywgcmVmcmVzaGVzIGFuZCBsZW5kcyBzZWNyZXRzLiBFYWNoIHR5cGUgaGFzIGEgcHJvdmlkZXIgaW4gdGhlIHNlcnZlcidzIGNvZGUuIiAiR28iCiAgICAgICAgICAgICAgICBmYXVsdE1hbmFnZXIgPSBjb21wb25lbnQgIkZhdWx0IG1hbmFnZXIiICJDb2xsZWN0cyBmYXVsdCByZXBvcnRzLCBmaW5kcyBhIGNvbW1vbiBjYXVzZSwgc3RhcnRzIHJlY292ZXJ5LCBnaXZlcyBwZXJtaXRzIGZvciBuZXcgd29yayBhbmQga2VlcHMgc2FmZSBtb2RlLiIgIkdvIgogICAgICAgICAgICAgICAgY29sbGVjdG9yID0gY29tcG9uZW50ICJUZWxlbWV0cnkgY29sbGVjdG9yIiAiUHJvcG9zZWQuIFJlY2VpdmVzIHRlbGVtZXRyeSBmcm9tIGNvbW1hbmRzLCB0aGUgd2ViIFVJLCB3b3JrZXJzLCBzdXBlcnZpc29ycyBhbmQgdGhlIHNlcnZlci4gU3RvcmVzIG9yIGV4cG9ydHMgaXQuIEFnZW50cywgdGhlIHdlYiBVSSBhbmQgZGV0ZWN0b3JzIHJlYWQgaXQgdGhyb3VnaCB0aGUgc2VydmVyLiIgIkdvLCBPcGVuVGVsZW1ldHJ5IgogICAgICAgICAgICAgICAgd29ya2Zsb3dzU2VydmVyID0gY29tcG9uZW50ICJTZXJ2ZXIgd29ya2Zsb3dzIiAiVGhlIGFnZW50IGRpc3BhdGNoZXIsIHRoZSBXb3JrbG9hZCB3b3JrZmxvdywgdGhlIHNlc3Npb24gd29ya2Zsb3dzLCB0aGUgb3V0Ym94IHJlbGF5LCBhbGFybSByZXNwb25zZSBhbmQgdGhlIHNjaGVkdWxlZCBzd2VlcHMuIiAiR28sIFRlbXBvcmFsIFNESyIKICAgICAgICAgICAgICAgIHNjaGVkdWxlciA9IGNvbXBvbmVudCAiU2NoZWR1bGVyIiAiUHJvcG9zZWQuIENob29zZXMgdGhlIHdvcmtlciBmb3IgZWFjaCB3b3JrbG9hZCB0aGF0IHdhaXRzLCBhbmQgcmVzZXJ2ZXMgaXRzIHJvb20gdGhlcmUuIiAiR28iCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIHdvcmtlciA9IGNvbnRhaW5lciAiV29ya2VyIiAiYWZha3Qtd29ya2VyIHJ1bnMgd29ya2xvYWRzLCBpbmNsdWRpbmcgYmVzaWRlIGEgc2VydmVyLiBUYWtlcyByZXNlcnZhdGlvbnMgYW5kIHN0b3BzIGZyb20gdGhlIHNlcnZlciBhbmQgc3RhcnRzIGFuZCBhZG9wdHMgc3VwZXJ2aXNvcnMuIiAiR28iIHsKICAgICAgICAgICAgICAgIGV4ZWN1dGlvbiA9IGNvbXBvbmVudCAiV29ya2xvYWQgZXhlY3V0aW9uIiAiUHJvcG9zZWQuIFJlcG9ydHMgdG8gdGhlIHNlcnZlciwgcHJlcGFyZXMgYW5kIGNsYWltcyByZXNlcnZhdGlvbnMsIGFuZCByZXBvcnRzIG91dGNvbWVzLiBLZWVwcyBhIHJlY2VpcHQgb24gZGlzayBiZWZvcmUgc3RhcnRpbmcgYSBzdXBlcnZpc29yLiIgIkdvIgogICAgICAgICAgICAgICAgY2FjaGUgPSBjb21wb25lbnQgIkFydGlmYWN0IGNhY2hlIiAiVGhlIGxvY2FsIHN0b3JlIG9mIHZlcmlmaWVkIE9DSSBhcnRpZmFjdHM6IFZNIGltYWdlcywgY29udGFpbmVyIGltYWdlcyBhbmQgc3RvcmVkIGRpc2tzLiIgIkdvIgogICAgICAgICAgICAgICAgcG9vbCA9IGNvbXBvbmVudCAiV2FybSBwb29sIiAiUHJvcG9zZWQuIEtlZXBzIGJvb3RlZCBtYWNoaW5lcyB3aXRob3V0IGEgd29ya2xvYWQgcmVhZHkgdG8gY2xhaW0uIG1hY09TIGhhcyBubyB3YXJtIHBvb2wgaW4gdGhpcyBkZXNpZ24uIiAiR28iCiAgICAgICAgICAgICAgICBoYXJuZXNzVGVsZW1ldHJ5ID0gY29tcG9uZW50ICJUZWxlbWV0cnkgZW5kcG9pbnQiICJQcm9wb3NlZC4gQWNjZXB0cyBhbmQgbGltaXRzIGhhcm5lc3MgdGVsZW1ldHJ5IGFuZCBzdXBwbGllcyB0aGUgd29ya2xvYWQgaWRlbnRpdHkuIiAiR28sIE9wZW5UZWxlbWV0cnkiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIHN1cGVydmlzb3IgPSBjb250YWluZXIgIldvcmtsb2FkIHN1cGVydmlzb3IiICJhZmFrdC13b3JrbG9hZCwgb25lIHByb2Nlc3MgcGVyIHdvcmtsb2FkLiBIb2xkcyB0aGUgVk0gYW5kIHRoZSBrZXlzLCBhbmQgbWFrZXMgZXZlcnkgY29ubmVjdGlvbi4gTmV2ZXIgcGFyc2VzIGd1ZXN0IGRhdGEuIE91dGxpdmVzIHdvcmtlciByZXN0YXJ0cy4iICJHbyIgewogICAgICAgICAgICAgICAgY29udHJvbCA9IGNvbXBvbmVudCAiV29ya2xvYWQgY29udHJvbCIgIlNlcnZlcyB0aGUgY29udHJvbCBzb2NrZXQuIFN0YXJ0cyBhbmQgZW5kcyB0aGUgVk0gYW5kIHRoZSBwcm94eSwgYW5kIGtlZXBzIHRoZSBsZWFzZSwgdGhlIHF1YXJhbnRpbmUgZmxhZyBhbmQgdGhlIGxvZ3MuIiAiR28iCiAgICAgICAgICAgICAgICBlZ3Jlc3NNZWRpYXRvciA9IGNvbXBvbmVudCAiRWdyZXNzIG1lZGlhdG9yIiAiUmVzb2x2ZXMgZWFjaCBuYW1lLCBjaGVja3MgaXRzIGFkZHJlc3NlcyBhZ2FpbnN0IHRoZSBidWlsdC1pbiBkZW55IGxpc3QgYW5kIHRoZW4gYXBwbGllcyBDZWRhciBwb2xpY3kuIFRoZSBzdXBlcnZpc29yIGRpYWxzIGFuIGFkZHJlc3MgaXQgY2hlY2tlZC4iICJHbywgQ2VkYXIiCiAgICAgICAgICAgICAgICBkcml2ZXJNYWNvcyA9IGNvbXBvbmVudCAibWFjT1MgZHJpdmVyIiAiUnVucyB0aGUgVk0gd2l0aCBBcHBsZSdzIFZpcnR1YWxpemF0aW9uIGZyYW1ld29yayAodnopLiIgIkdvLCBjZ28iICJEcml2ZXIiCiAgICAgICAgICAgICAgICBkcml2ZXJMaW51eCA9IGNvbXBvbmVudCAiTGludXggZHJpdmVyIiAiUnVucyB0aGUgVk0gaW4gYSBjb25maW5lZCBjbG91ZC1oeXBlcnZpc29yIHByb2Nlc3MsIHdpdGhvdXQgcm9vdC4iICJHbyIgIkRyaXZlciIKICAgICAgICAgICAgICAgIGRyaXZlcldpbmRvd3MgPSBjb21wb25lbnQgIldpbmRvd3MgZHJpdmVyIiAiUnVucyB0aGUgVk0gd2l0aCB0aGUgSG9zdCBDb21wdXRlIFNlcnZpY2UgKGhjcyksIHRocm91Z2ggYSBwcml2aWxlZ2VkIFZNIHNlcnZpY2UuIiAiR28iICJEcml2ZXIiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIHByb3h5ID0gY29udGFpbmVyICJXb3JrbG9hZCBwcm94eSIgImFmYWt0LXdvcmtsb2FkLXByb3h5LCB0aGUgY29uZmluZWQgY2hpbGQgb2YgZWFjaCB3b3JrbG9hZCBzdXBlcnZpc29yLiBSZWFkcyBldmVyeXRoaW5nIHRoZSBndWVzdCBzZW5kcyBhbmQgY2FuJ3Qgb3BlbiBhIGZpbGUsIGEgc29ja2V0IG9yIGEgcHJvZ3JhbS4iICJHbyIgewogICAgICAgICAgICAgICAgZ3Vlc3RFbmRwb2ludCA9IGNvbXBvbmVudCAiR3Vlc3QgZW5kcG9pbnQiICJFbmRzIHRoZSBndWVzdC1wcm94eSBjb25uZWN0aW9uOiBUTFMgMS4zIHRoYXQgYWNjZXB0cyBvbmx5IHRoaXMgZ3Vlc3QncyBjbGllbnQgY2VydGlmaWNhdGUsIHRoZW4gSFRUUC8yIGZvciBuZXR3b3JrLCBjb250cm9sIGFuZCB0dW5uZWxzLiIgIkdvIgogICAgICAgICAgICAgICAgcmVjb25jaWxlTG9vcCA9IGNvbXBvbmVudCAiUmVjb25jaWxlIGxvb3AiICJDb21wYXJlcyB0aGUgc3BlYyB3aXRoIHRoZSBjb250YWluZXJzLiBEZWNpZGVzIHN0YXJ0IG9yZGVyLCByZXN0YXJ0cywgcHJvYmVzIGFuZCBjb21wbGV0aW9uLiIgIkdvIgogICAgICAgICAgICAgICAgcHJveHlFbmRwb2ludHMgPSBjb21wb25lbnQgIlByb3h5IGVuZHBvaW50cyIgIkVuZCBUTFMgZm9yIGxsbSwgbWNwIGFuZCBhcGkgdW5kZXIgYWZha3QuaW50ZXJuYWwuIFRoZSBtb2RlbCBlbmRwb2ludCBzZXJ2ZXMgbGxtLiBCb3RoIGFwaSBhbmQgbWNwIHJlcXVpcmUgQVBJIGF1dGhlbnRpY2F0aW9uLiBtY3AgYWxzbyBuZWVkcyB0aGUgTUNQIGdhdGV3YXkuIiAiR28iCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGd1ZXN0ID0gY29udGFpbmVyICJXb3JrbG9hZCBndWVzdCIgIkFuIHVudHJ1c3RlZCBMaW51eCBtaWNyb1ZNIHdpdGggb25lIG9yIG1vcmUgY29udGFpbmVycyBhbmQgbm8gbmV0d29yayBkZXZpY2UuIEEgZmluaXNoZWQgb25lLW9mZiB3b3JrbG9hZCBoYXMgbm8gcnVubmluZyBpbnN0YW5jZS4gSXRzIGRpc2tzIHJlbWFpbiB1bnRpbCBkZWxldGlvbiBvciBleHBpcnkuIiAiTGludXgiICJHdWVzdCIgewogICAgICAgICAgICAgICAgczYgPSBjb21wb25lbnQgInM2IiAiUElEIDEuIE9yZGVycyBhbmQgc3VwZXJ2aXNlcyBjb250YWluZXJkLCBhZmFrdC1ndWVzdC1hZ2VudCBhbmQgdGhlIHNlcnZpY2VzIG9mIGFkZC1vbnMsIGFuZCBzaHV0cyBkb3duLiIgInM2IgogICAgICAgICAgICAgICAgZ3Vlc3RBZ2VudCA9IGNvbXBvbmVudCAiYWZha3QtZ3Vlc3QtYWdlbnQiICJEaWFscyB0aGUgcHJveHksIG1vdW50cyBkaXNrcyBhdHRhY2hlZCBhZnRlciBib290LCBjYXB0dXJlcyBndWVzdCB0cmFmZmljLCBhbnN3ZXJzIEROUyBhbmQgZHJpdmVzIGNvbnRhaW5lcmQuIiAiR28iCiAgICAgICAgICAgICAgICBjb250YWluZXJkID0gY29tcG9uZW50ICJjb250YWluZXJkIiAiQ3JlYXRlcyB0aGUgY29udGFpbmVycyBhbmQgc3RhcnRzIGVhY2ggbWFpbiBwcm9jZXNzIGFuZCBlYWNoIGV4ZWMuIiAiY29udGFpbmVyZCIKICAgICAgICAgICAgICAgIGxhdW5jaGVyID0gY29tcG9uZW50ICJhZmFrdC1sYXVuY2giICJBcHBsaWVzIExhbmRsb2NrIGluIHRoZSBjb250YWluZXIsIHRoZW4gYmVjb21lcyB0aGUgY29tbWFuZC4iICJHbyIKICAgICAgICAgICAgICAgIGhhcm5lc3MgPSBjb21wb25lbnQgIkFnZW50IGhhcm5lc3MiICJDbGF1ZGUgQ29kZSwgQ29kZXggb3IgQW50aWdyYXZpdHksIHJ1biBoZWFkbGVzcyBvciB0aHJvdWdoIGl0cyBBQ1AgYWRhcHRlci4iICJVbnRydXN0ZWQiCiAgICAgICAgICAgICAgICBhZiA9IGNvbXBvbmVudCAiYWYiICJUaGUgY29tbWFuZCBmb3IgYWdlbnRzIGluc2lkZSBhIGxhdW5jaC4gQ2FsbHMgdGhlIFJFU1QgQVBJIHRocm91Z2ggYXBpLmFmYWt0LmludGVybmFsIG9uY2UgQVBJIGF1dGhlbnRpY2F0aW9uIGlzIGF2YWlsYWJsZS4iICJHbyIKICAgICAgICAgICAgfQoKICAgICAgICAgICAgaW5mZXJlbmNlID0gY29udGFpbmVyICJJbmZlcmVuY2Ugc2VydmVyIiAiRGlyZWN0aW9uLCB3aXRoIGl0cyBkZXNpZ24gb3Blbi4gUnVucyBsb2NhbCBtb2RlbHMgb24gR1BVIGFuZCBDUFUgbWFjaGluZXMuIE9ubHkgdGhlIHNlcnZlciBjYWxscyBpdC4iICJQeXRob24gKG9wZW4pIgoKICAgICAgICAgICAgd2F0Y2hkb2cgPSBjb250YWluZXIgIldhdGNoZG9nIiAiYWZha3Qtd2F0Y2hkb2cgd2F0Y2hlcyB0aGUgbG9jYWwgc2VydmVyLiBJdCBjYW4gZW5kIGEgaHVuZyBzZXJ2ZXIgb25jZSBhbiBob3VyLiBJZiB0aGUgc2VydmVyIHN0YXlzIGRvd24gb3IgaGFuZ3MgYWdhaW4gd2l0aGluIHRoZSBob3VyLCB0aGUgd2F0Y2hkb2cgcmFpc2VzIGFuIGFsYXJtIGFuZCBhdHRlbXB0cyB0byBzdGFydCBvbmUgcmVwYWlyIGFnZW50LiBGb3IgYSBzZXJ2ZXIgdGhhdCBydW5zIGJ1dCBpc24ndCByZWFkeSwgaXQgb25seSByYWlzZXMgYW4gYWxhcm0uIiAiR28iCiAgICAgICAgICAgIHJlcGFpckFnZW50ID0gY29udGFpbmVyICJSZXBhaXIgYWdlbnQiICJDbGF1ZGUgcnVucyBvdXRzaWRlIGEgd29ya2xvYWQgdW5kZXIgYSBzZXBhcmF0ZSB1c2VyIGFjY291bnQgd2l0aCBmaXhlZCBjb21tYW5kcy4gU2hhcmVzIHRoZSB3YXRjaGRvZydzIGxpbWl0IG9mIG9uZSBhdXRvbWF0aWMgc2VydmVyIHJlc3RhcnQgcGVyIGhvdXIuIiAiQ2xhdWRlIENvZGUiCiAgICAgICAgICAgIG9ic2VydmVyID0gY29udGFpbmVyICJPYnNlcnZlciIgImFmYWt0LW9ic2VydmVyIHJ1bnMgb24gYW5vdGhlciBjb21wdXRlci4gUmVwbGllcyB0byB0aGUgd2F0Y2hkb2cgYW5kIHJhaXNlcyBhbiBhbGFybSBpZiBpdHMgc2lnbmFsIHN0b3BzLiBIYXMgbm8gYWNjZXNzIHRvIHRoZSBzZXJ2ZXIncyBjb21wdXRlci4iICJHbyIKICAgICAgICAgICAgc2VydmVyQ29tcHV0ZXIgPSBjb250YWluZXIgIlNlcnZlcidzIGNvbXB1dGVyIiAiV2hhdCB0aGUgcmVwYWlyIGFnZW50IHdvcmtzIG9uOiBhZmFrdCdzIGxvZ3MsIHN0YXRlIGFuZCBjYWNoZXMsIGFuZCB0aGUgc2VydmljZSBtYW5hZ2VyIHRoYXQgc3RhcnRzIHRoZSBzZXJ2ZXIuIiAiTGludXgsIG1hY09TLCBXaW5kb3dzIiAiSW5mcmFzdHJ1Y3R1cmUiCgogICAgICAgICAgICB0ZW1wb3JhbCA9IGNvbnRhaW5lciAiVGVtcG9yYWwiICJIb2xkcyB3b3JrZmxvdyBoaXN0b3JpZXMgYW5kIGRpc3BhdGNoZXMgdGFza3MuIEVtYmVkZGVkIGluIGVtYmVkZGVkIG1vZGUsIGEgY2x1c3RlciBpbiBob3N0ZWQgbW9kZS4iICJUZW1wb3JhbCIgIkluZnJhc3RydWN0dXJlIgogICAgICAgICAgICBqZXRzdHJlYW0gPSBjb250YWluZXIgIk5BVFMgSmV0U3RyZWFtIiAiVGhlIGV2ZW50IHN0cmVhbSBmZWQgYnkgdGhlIG91dGJveCwgb25lIGNhcHBlZCB0cmFuc2NyaXB0IHN0cmVhbSBwZXIgc2Vzc2lvbiwgdGhlIGNvbm5lY3Rpb24gcmVnaXN0cnkgYW5kIGxhdW5jaCBjb250ZW50LiIgIk5BVFMiICJJbmZyYXN0cnVjdHVyZSIKICAgICAgICAgICAgZGF0YWJhc2UgPSBjb250YWluZXIgIkRhdGFiYXNlIiAiQWdlbnRzLCBsYXVuY2hlcywgc2Vzc2lvbnMsIHdvcmtsb2Fkcywgc2VjcmV0cyBtZXRhZGF0YSwgZmF1bHRzLCBhbGFybXMsIGlkZW1wb3RlbmN5IGtleXMsIHRoZSBhdWRpdCBsb2cgYW5kIHRoZSBvdXRib3guIFNRTGl0ZSBvciBQb3N0Z3JlU1FMLiIgIlNRTGl0ZSwgUG9zdGdyZVNRTCIgIkRhdGFiYXNlIgogICAgICAgICAgICBzZWNyZXRTdG9yZSA9IGNvbnRhaW5lciAiU2VjcmV0IHN0b3JlIiAiSG9sZHMgc2VjcmV0IHZhbHVlcyBpbiB0aGUgc3lzdGVtIGtleWNoYWluLCBvciBlbmNyeXB0ZWQgaW4gdGhlIGRhdGFiYXNlIHdpdGggYSBrZXkgZmlsZS4iICJLZXljaGFpbiwgZW5jcnlwdGVkIGRhdGFiYXNlIiAiRGF0YWJhc2UiCiAgICAgICAgfQoKICAgICAgICAjIFBlb3BsZSBhbmQgb3V0c2lkZSBzeXN0ZW1zCiAgICAgICAgb3BlcmF0b3IgLT4gYWZha3QuY2xpICJBZGRzIHNlY3JldHMsIHN0ZWVycyBhZ2VudHMgYW5kIGFuc3dlcnMgYWxhcm1zIiAiVGVybWluYWwiCiAgICAgICAgb3BlcmF0b3IgLT4gYWZha3Qud2ViVWkgIldhdGNoZXMgd29yaywgYXR0YWNoZXMgdG8gc2Vzc2lvbnMgYW5kIGFuc3dlcnMgYXBwcm92YWxzIiAiQnJvd3NlciIKICAgICAgICBjYWxsZXIgLT4gYWZha3Quc2VydmVyLmFwaSAiQ3JlYXRlcyB0YXNrcyBhbmQgY29udmVyc2F0aW9ucywgc2VuZHMgbWVzc2FnZXMgdG8gY29udmVyc2F0aW9ucyBhbmQgcmVhZHMgcmVzdWx0cyIgIkhUVFBTLCBKU09OIgogICAgICAgIGFmYWt0LmNsaSAtPiBhZmFrdC5zZXJ2ZXIuYXBpICJDYWxscyB0aGUgQVBJLiBDb21tYW5kIHRlbGVtZXRyeSBpcyBwcm9wb3NlZC4iICJIVFRQUyBvciBVbml4IHNvY2tldCIKICAgICAgICBhZmFrdC53ZWJVaSAtPiBhZmFrdC5zZXJ2ZXIuYXBpICJDYWxscyBhbmQgYXR0YWNoZXMiICJIVFRQUywgU1NFLCBXZWJTb2NrZXQiCiAgICAgICAgZm9yZ2UgLT4gYWZha3Quc2VydmVyLndlYmhvb2tzICJTZW5kcyB3ZWJob29rcyIgIkhUVFBTIgogICAgICAgIGFmYWt0LnNlcnZlci5mb3JnZVByb3h5IC0+IGZvcmdlICJGZXRjaGVzIHJlcG9zaXRvcmllcyBhbmQgcHVzaGVzIGNvbW1pdHMiICJIVFRQUyIKICAgICAgICBhZmFrdC5zZXJ2ZXIubGxtR2F0ZXdheSAtPiBwcm92aWRlcnMgIkZvcndhcmRzIG1vZGVsIHJlcXVlc3RzIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc2VydmVyLnNlY3JldHMgLT4gcHJvdmlkZXJzICJTaWducyBpbiwgY2hlY2tzIGFuZCByZWZyZXNoZXMgd2l0aCB0aGUgdmVuZG9ycycgb3duIHRvb2xzIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc2VydmVyLm1jcEdhdGV3YXkgLT4gbWNwVXBzdHJlYW1zICJDYWxscyB0b29scyIgIk1DUCBvdmVyIEhUVFBTIgogICAgICAgIGFmYWt0Lndvcmtlci5jYWNoZSAtPiByZWdpc3RyeSAiUHVsbHMgc2lnbmVkIGltYWdlcyIgIk9DSSIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29sbGVjdG9yIC0+IHRlbGVtZXRyeSAiRXhwb3J0cyB0ZWxlbWV0cnkgaW4gaG9zdGVkIG1vZGUiICJPVExQIgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IuZWdyZXNzTWVkaWF0b3IgLT4gaW50ZXJuZXQgIkRpYWxzIGFsbG93ZWQgZGVzdGluYXRpb25zIiAiVENQLCBVRFAiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5lZ3Jlc3NNZWRpYXRvciAtPiBhZmFrdC53b3JrZXIuaGFybmVzc1RlbGVtZXRyeSAiUGFzc2VzIGhhcm5lc3MgdGVsZW1ldHJ5IiAiT1RMUCIKICAgICAgICBhZmFrdC5zZXJ2ZXIgLT4gbWVzc2FnaW5nICJTZW5kcyBhbGFybXMgYW5kIGFza3MgZm9yIGFuc3dlcnMiICJIVFRQUyIKICAgICAgICBtZXNzYWdpbmcgLT4gb3BlcmF0b3IgIlNlbmRzIGEgdGV4dCBtZXNzYWdlLCB0aGVuIGNhbGxzIGlmIGl0J3MgdXJnZW50IiAiUGhvbmUiCgogICAgICAgICMgSW5zaWRlIHRoZSBzZXJ2ZXIKICAgICAgICBhZmFrdC5zZXJ2ZXIuYXBpIC0+IGFmYWt0LnNlcnZlci53b3JrZmxvd3NTZXJ2ZXIgIlN0YXJ0cyB3b3JrZmxvd3MiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5hcGkgLT4gYWZha3Quc2VydmVyLnNlc3Npb25Pd25lciAiUmVsYXlzIGF0dGFjaCBhbmQgbWVzc2FnZXMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5hcGkgLT4gYWZha3Quc2VydmVyLnNlY3JldHMgIk1hbmFnZXMgc2VjcmV0cyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5sbG1HYXRld2F5ICJIYW5kcyBtb2RlbCByZXF1ZXN0cyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5tY3BHYXRld2F5ICJIYW5kcyB0b29sIGNhbGxzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLmZvcmdlUHJveHkgIkhhbmRzIHJlcG9zaXRvcnkgZmV0Y2hlcyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5hcGkgIkZvcndhcmRzIEFQSSByZXF1ZXN0cyBmcm9tIGFmIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLnNlc3Npb25Pd25lciAiQ2FycmllcyBBQ1AgYnl0ZXMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5zZXJ2ZXIuaWRlbnRpdHkgIlJlbmV3cyBTVklEcyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5mYXVsdE1hbmFnZXIgIkhhbmRzIGZhdWx0IHJlcG9ydHMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5zZXJ2ZXIuY29sbGVjdG9yICJIYW5kcyB0ZWxlbWV0cnkiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5sbG1HYXRld2F5IC0+IGFmYWt0LnNlcnZlci5zZWNyZXRzICJCb3Jyb3dzIHRoZSBwcm9maWxlJ3Mgc2VjcmV0IiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIubWNwR2F0ZXdheSAtPiBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAiQm9ycm93cyB1cHN0cmVhbSBzZWNyZXRzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuZm9yZ2VQcm94eSAtPiBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAiQm9ycm93cyBhIHRva2VuIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIud29ya2Zsb3dzU2VydmVyIC0+IGFmYWt0LnNlcnZlci5mYXVsdE1hbmFnZXIgIkFza3MgYmVmb3JlIG5ldyB3b3JrIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyIC0+IGFmYWt0LnNlcnZlci53b3JrZmxvd3NTZXJ2ZXIgIlJhaXNlcyBhbGFybXMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci53b3JrZmxvd3NTZXJ2ZXIgLT4gYWZha3QuZGF0YWJhc2UgIkZvbGxvd3Mgd29ya2xvYWQgYW5kIGxhdW5jaCByZWNvcmRzIiAiU1FMIgogICAgICAgIGFmYWt0LnNlcnZlci5zY2hlZHVsZXIgLT4gYWZha3QuZGF0YWJhc2UgIlJlYWRzIHRoZSB3b3JrZXJzIGFuZCByZXNlcnZlcyByb29tIiAiU1FMIgogICAgICAgIGFmYWt0LnNlcnZlci5hcGkgLT4gYWZha3QuZGF0YWJhc2UgIlJlYWRzIGFuZCB3cml0ZXMgcmVjb3JkcyBhbmQgdGhlIG91dGJveCIgIlNRTCIKICAgICAgICBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyIC0+IGFmYWt0LmRhdGFiYXNlICJLZWVwcyB0aGUgaGlzdG9yeSBvZiBmYXVsdHMiICJTUUwiCiAgICAgICAgYWZha3Quc2VydmVyLnNlc3Npb25Pd25lciAtPiBhZmFrdC5qZXRzdHJlYW0gIkFwcGVuZHMgdHJhbnNjcmlwdHMiICJOQVRTIgogICAgICAgIGFmYWt0LnNlcnZlci53b3JrZmxvd3NTZXJ2ZXIgLT4gYWZha3QudGVtcG9yYWwgIlJ1bnMgd29ya2Zsb3dzIiAiZ1JQQyIKICAgICAgICBhZmFrdC5zZXJ2ZXIud29ya2Zsb3dzU2VydmVyIC0+IGFmYWt0LmpldHN0cmVhbSAiUHVibGlzaGVzIG91dGJveCByb3dzIiAiTkFUUyIKICAgICAgICBhZmFrdC5zZXJ2ZXIud2ViaG9va3MgLT4gYWZha3QuamV0c3RyZWFtICJQdWJsaXNoZXMgZXh0ZXJuYWwgZXZlbnRzIiAiTkFUUyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAtPiBhZmFrdC5zZWNyZXRTdG9yZSAiU3RvcmVzIGFuZCByZWFkcyB2YWx1ZXMiICJTZWNyZXQgc3RvcmUgcG9ydCIKICAgICAgICBhZmFrdC5zZXJ2ZXIgLT4gYWZha3QuaW5mZXJlbmNlICJSdW5zIGxvY2FsIG1vZGVscyIgImdSUEMiCgogICAgICAgICMgRGF0YSBwbGFuZQogICAgICAgIGFmYWt0LndvcmtlciAtPiBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgIkVucm9sbHMsIHJlcG9ydHMgd29ya2xvYWRzLCByZWNlaXZlcyByZXNlcnZhdGlvbnMgYW5kIHN0b3BzLCBjbGFpbXMgYW5kIHJlcG9ydHMgZW5kcyIgIldvcmtlci1zZXJ2ZXIgY29ubmVjdGlvbjogSFRUUCwgbVRMUyIKICAgICAgICBhZmFrdC53b3JrZXIuaGFybmVzc1RlbGVtZXRyeSAtPiBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgIlBhc3NlcyBoYXJuZXNzIHRlbGVtZXRyeSBvbiIgIldvcmtlci1zZXJ2ZXIgY29ubmVjdGlvbjogSFRUUCwgbVRMUyIKICAgICAgICBhZmFrdC53b3JrZXIuZXhlY3V0aW9uIC0+IGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAiU3RhcnRzLCBhZG9wdHMgYW5kIGNvbnRyb2xzIiAiQ29udHJvbCBzb2NrZXQiCiAgICAgICAgYWZha3Qud29ya2VyLnBvb2wgLT4gYWZha3Quc3VwZXJ2aXNvci5jb250cm9sICJCb290cyBhbmQgY2xhaW1zIG1hY2hpbmVzIiAiQ29udHJvbCBzb2NrZXQiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5jb250cm9sIC0+IGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAiQ2FycmllcyBjb21tYW5kcywgdHVubmVscywgY3JlZGVudGlhbCByZXF1ZXN0cywgYXVkaXQgcmVjb3JkcywgZmF1bHRzIGFuZCB0ZWxlbWV0cnkiICJTdXBlcnZpc29yLXNlcnZlciBjb25uZWN0aW9uOiBIVFRQLzIsIG1UTFMiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5jb250cm9sIC0+IGFmYWt0LnN1cGVydmlzb3IuZHJpdmVyTWFjb3MgIlVzZXMgb24gbWFjT1MiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAtPiBhZmFrdC5zdXBlcnZpc29yLmRyaXZlckxpbnV4ICJVc2VzIG9uIExpbnV4IiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmNvbnRyb2wgLT4gYWZha3Quc3VwZXJ2aXNvci5kcml2ZXJXaW5kb3dzICJVc2VzIG9uIFdpbmRvd3MiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IgLT4gYWZha3QuZ3Vlc3QgIkJvb3RzIiAiT25lIGRyaXZlciBmb3IgZWFjaCBob3N0IHN5c3RlbSIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmRyaXZlck1hY29zIC0+IGFmYWt0Lmd1ZXN0ICJCb290cyIgIlZpcnR1YWxpemF0aW9uIGZyYW1ld29yayIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmRyaXZlckxpbnV4IC0+IGFmYWt0Lmd1ZXN0ICJCb290cyIgImNsb3VkLWh5cGVydmlzb3IgQVBJIgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IuZHJpdmVyV2luZG93cyAtPiBhZmFrdC5ndWVzdCAiQm9vdHMiICJIb3N0IENvbXB1dGUgU2VydmljZSIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmNvbnRyb2wgLT4gYWZha3QucHJveHkgIlN0YXJ0cywgYW5kIGNvcGllcyBieXRlcyBmb3IiICJQaXBlIgogICAgICAgIGFmYWt0Lmd1ZXN0Lmd1ZXN0QWdlbnQgLT4gYWZha3QucHJveHkuZ3Vlc3RFbmRwb2ludCAiRGlhbHMiICJHdWVzdC1wcm94eSBjb25uZWN0aW9uOiBUTFMgMS4zLCBIVFRQLzIgb3ZlciB0aGUgVk0gc29ja2V0IgogICAgICAgIGFmYWt0LnByb3h5Lmd1ZXN0RW5kcG9pbnQgLT4gYWZha3QucHJveHkucHJveHlFbmRwb2ludHMgIkhhbmRzIHJlcXVlc3RzIHRvIGludGVybmFsIG5hbWVzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5wcm94eS5ndWVzdEVuZHBvaW50IC0+IGFmYWt0LnN1cGVydmlzb3IuZWdyZXNzTWVkaWF0b3IgIlBhc3NlcyBlYWNoIG5hbWUsIHBvcnQgYW5kIHByb3RvY29sIiAiUGlwZSIKICAgICAgICBhZmFrdC5wcm94eS5yZWNvbmNpbGVMb29wIC0+IGFmYWt0LnByb3h5Lmd1ZXN0RW5kcG9pbnQgIkhhcyBjb250YWluZXJzIGNyZWF0ZWQsIHN0YXJ0ZWQgYW5kIHN0b3BwZWQiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnByb3h5LnByb3h5RW5kcG9pbnRzIC0+IGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAiT3BlbnMgc3RyZWFtcyB0byB0aGUgc2VydmVyIiAiUGlwZSIKICAgICAgICBhZmFrdC5ndWVzdC5zNiAtPiBhZmFrdC5ndWVzdC5ndWVzdEFnZW50ICJTdXBlcnZpc2VzIiAiUHJvY2VzcyIKICAgICAgICBhZmFrdC5ndWVzdC5zNiAtPiBhZmFrdC5ndWVzdC5jb250YWluZXJkICJTdXBlcnZpc2VzIiAiUHJvY2VzcyIKICAgICAgICBhZmFrdC5ndWVzdC5ndWVzdEFnZW50IC0+IGFmYWt0Lmd1ZXN0LmNvbnRhaW5lcmQgIkNyZWF0ZXMgY29udGFpbmVycyBhbmQgc3RhcnRzIHByb2Nlc3NlcyIgImNvbnRhaW5lcmQncyBHbyBjbGllbnQiCiAgICAgICAgYWZha3QuZ3Vlc3QuY29udGFpbmVyZCAtPiBhZmFrdC5ndWVzdC5sYXVuY2hlciAiU3RhcnRzIiAiUHJvY2VzcyIKICAgICAgICBhZmFrdC5ndWVzdC5sYXVuY2hlciAtPiBhZmFrdC5ndWVzdC5oYXJuZXNzICJCZWNvbWVzIiAiZXhlY3ZlIgogICAgICAgIGFmYWt0Lmd1ZXN0Lmhhcm5lc3MgLT4gYWZha3QuZ3Vlc3QuYWYgIlJ1bnMiICJQcm9jZXNzIgogICAgICAgIGFmYWt0Lmd1ZXN0Lmhhcm5lc3MgLT4gYWZha3QuZ3Vlc3QuZ3Vlc3RBZ2VudCAiQWxsIG5ldHdvcmsgdHJhZmZpYywgY2FwdHVyZWQiICJDYXB0dXJlZCBUQ1AsIFVEUCBhbmQgRE5TIgogICAgICAgIGFmYWt0Lmd1ZXN0LmFmIC0+IGFmYWt0Lmd1ZXN0Lmd1ZXN0QWdlbnQgIkFQSSBjYWxscywgY2FwdHVyZWQiICJDYXB0dXJlZCBUQ1AiCgogICAgICAgICMgV2F0Y2hpbmcgdGhlIHNlcnZlcgogICAgICAgIGFmYWt0LndhdGNoZG9nIC0+IGFmYWt0LnNlcnZlciAiQ2hlY2tzLCBhbmQgZW5kcyBpdCBpZiBpdCBoYW5ncyIgIkhUVFAsIHNpZ25hbCIKICAgICAgICBhZmFrdC53YXRjaGRvZyAtPiBhZmFrdC53b3JrZXIgIkNoZWNrcywgYW5kIGVuZHMgaXQgaWYgaXQgaGFuZ3MgKHByb3Bvc2VkKSIgIkhUVFAsIHNpZ25hbCIKICAgICAgICBhZmFrdC53YXRjaGRvZyAtPiBhZmFrdC5yZXBhaXJBZ2VudCAiQXR0ZW1wdHMgdG8gc3RhcnQgd2hlbiB0aGUgc2VydmVyIHN0YXlzIGRvd24iICJQcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5mYXVsdE1hbmFnZXIgLT4gYWZha3Qud2F0Y2hkb2cgIkNvdWxkIGxhdGVyIHJlcXVlc3QgYSByZXBhaXIgYWdlbnQgKHByb3Bvc2VkKSIgIkxvY2FsIgogICAgICAgIGFmYWt0LndhdGNoZG9nIC0+IGFmYWt0Lm9ic2VydmVyICJTZW5kcyBhIHJlZ3VsYXIgc2lnbmFsIGFuZCBleHBlY3RzIGEgcmVwbHkgKHByb3Bvc2VkKSIgIkhUVFBTIgogICAgICAgIGFmYWt0LndhdGNoZG9nIC0+IG1lc3NhZ2luZyAiU2VuZHMgYWxhcm1zIGFuZCBhc2tzIGZvciBhbnN3ZXJzIiAiSFRUUFMiCiAgICAgICAgYWZha3Qub2JzZXJ2ZXIgLT4gbWVzc2FnaW5nICJTZW5kcyBhbGFybXMgYW5kIGFza3MgZm9yIGFuc3dlcnMiICJIVFRQUyIKICAgICAgICBhZmFrdC5yZXBhaXJBZ2VudCAtPiBhZmFrdC5zZXJ2ZXJDb21wdXRlciAiUmVhZHMgbG9ncyBhbmQgc3RhdGUsIGFuZCByZXBhaXJzIiAiRml4ZWQgY29tbWFuZHMiCiAgICAgICAgYWZha3Quc2VydmVyQ29tcHV0ZXIgLT4gYWZha3Quc2VydmVyICJTdGFydHMgYWdhaW4gYWZ0ZXIgaXQgZW5kcyIgIlNlcnZpY2UgbWFuYWdlciIKICAgICAgICBhZmFrdC5yZXBhaXJBZ2VudCAtPiBwcm92aWRlcnMgIkFza3MgaXRzIG1vZGVsIiAiSFRUUFMiCiAgICB9CgogICAgdmlld3MgewogICAgICAgIHN5c3RlbUNvbnRleHQgYWZha3QgImNvbnRleHQiICJhZmFrdCBhbmQgdGhlIHBlb3BsZSBhbmQgc3lzdGVtcyBhcm91bmQgaXQuIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBhdXRvTGF5b3V0IGxyCiAgICAgICAgfQoKICAgICAgICBjb250YWluZXIgYWZha3QgImNvbnRhaW5lcnMiICJUaGUgcHJvY2Vzc2VzIGFuZCBzdG9yZXMgaW5zaWRlIGFmYWt0LiIgewogICAgICAgICAgICBpbmNsdWRlICoKICAgICAgICAgICAgZXhjbHVkZSBhZmFrdC53YXRjaGRvZyBhZmFrdC5yZXBhaXJBZ2VudCBhZmFrdC5vYnNlcnZlciBhZmFrdC5zZXJ2ZXJDb21wdXRlcgogICAgICAgICAgICBleGNsdWRlIHByb3ZpZGVycyBmb3JnZSBtY3BVcHN0cmVhbXMgcmVnaXN0cnkgdGVsZW1ldHJ5IGludGVybmV0IG1lc3NhZ2luZwogICAgICAgICAgICBhdXRvTGF5b3V0IHRiCiAgICAgICAgfQoKICAgICAgICBjb250YWluZXIgYWZha3QgIndhdGNoaW5nIiAiVGhlIHByb2dyYW1zIHRoYXQgd2F0Y2ggdGhlIHNlcnZlciBhbmQgdGhlIG9wZXJhdG9yJ3MgYWxhcm0gZGVsaXZlcnkgcGF0aC4iIHsKICAgICAgICAgICAgaW5jbHVkZSBvcGVyYXRvciBwcm92aWRlcnMgbWVzc2FnaW5nIGFmYWt0LnNlcnZlciBhZmFrdC53b3JrZXIgYWZha3Qud2F0Y2hkb2cgYWZha3QucmVwYWlyQWdlbnQgYWZha3Qub2JzZXJ2ZXIgYWZha3Quc2VydmVyQ29tcHV0ZXIKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3Quc2VydmVyIC0+IHByb3ZpZGVycyIKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3Qud29ya2VyIC0+IGFmYWt0LnNlcnZlciIKICAgICAgICAgICAgYXV0b0xheW91dCB0YgogICAgICAgIH0KCiAgICAgICAgY29tcG9uZW50IGFmYWt0LnNlcnZlciAic2VydmVyIiAiVGhlIGNvbXBvbmVudHMgb2YgYWZha3Qtc2VydmVyIHRoYXQgaGFuZGxlIHJlcXVlc3RzIGFuZCBsZW5kIHNlY3JldHMuIiB7CiAgICAgICAgICAgIGluY2x1ZGUgYWZha3Quc3VwZXJ2aXNvcgogICAgICAgICAgICBpbmNsdWRlIGFmYWt0LnNlcnZlci5hcGkgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIGFmYWt0LnNlcnZlci5zZXNzaW9uT3duZXIgYWZha3Quc2VydmVyLmlkZW50aXR5CiAgICAgICAgICAgIGluY2x1ZGUgYWZha3Quc2VydmVyLmxsbUdhdGV3YXkgYWZha3Quc2VydmVyLm1jcEdhdGV3YXkgYWZha3Quc2VydmVyLmZvcmdlUHJveHkgYWZha3Quc2VydmVyLnNlY3JldHMKICAgICAgICAgICAgaW5jbHVkZSBwcm92aWRlcnMgbWNwVXBzdHJlYW1zIGZvcmdlIGFmYWt0LnNlY3JldFN0b3JlCiAgICAgICAgICAgIGF1dG9MYXlvdXQgdGIKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCBhZmFrdC5zZXJ2ZXIgInNlcnZlci13b3JrIiAiVGhlIGNvbXBvbmVudHMgb2YgYWZha3Qtc2VydmVyIHRoYXQgc3RhcnQgd29yaywgd2F0Y2ggb3ZlciBpdCBhbmQga2VlcCBpdHMgcmVjb3JkLiIgewogICAgICAgICAgICBpbmNsdWRlIGFmYWt0LnNlcnZlci5hcGkgYWZha3Quc2VydmVyLndvcmtmbG93c1NlcnZlciBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyIGFmYWt0LnNlcnZlci5jb2xsZWN0b3IKICAgICAgICAgICAgaW5jbHVkZSBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgYWZha3Quc2VydmVyLnNjaGVkdWxlciBhZmFrdC5zZXJ2ZXIud2ViaG9va3MKICAgICAgICAgICAgaW5jbHVkZSBhZmFrdC53b3JrZXIgZm9yZ2UgdGVsZW1ldHJ5IGFmYWt0LmRhdGFiYXNlIGFmYWt0LnRlbXBvcmFsIGFmYWt0LmpldHN0cmVhbSBhZmFrdC53YXRjaGRvZwogICAgICAgICAgICBleGNsdWRlICJhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLmFwaSIKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3Qud2F0Y2hkb2cgLT4gYWZha3Qud29ya2VyIgogICAgICAgICAgICBhdXRvTGF5b3V0IGxyCiAgICAgICAgfQoKICAgICAgICBjb21wb25lbnQgYWZha3Qud29ya2VyICJ3b3JrZXIiICJUaGUgY29tcG9uZW50cyBvZiBhZmFrdC13b3JrZXIuIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBleGNsdWRlIGFmYWt0LndhdGNoZG9nCiAgICAgICAgICAgIGF1dG9MYXlvdXQgbHIKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCBhZmFrdC5zdXBlcnZpc29yICJzdXBlcnZpc29yIiAiVGhlIGNvbXBvbmVudHMgb2YgYSB3b3JrbG9hZCBzdXBlcnZpc29yLCBhZmFrdC13b3JrbG9hZCwgd2l0aCBvbmUgZHJpdmVyIGZvciBlYWNoIGhvc3Qgc3lzdGVtLiIgewogICAgICAgICAgICBpbmNsdWRlICoKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3QuY2xpIC0+IGFmYWt0LnNlcnZlciIKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3Qud29ya2VyIC0+IGFmYWt0LnNlcnZlciIKICAgICAgICAgICAgYXV0b0xheW91dCB0YgogICAgICAgIH0KCiAgICAgICAgY29tcG9uZW50IGFmYWt0LnByb3h5ICJwcm94eSIgIlRoZSBjb21wb25lbnRzIG9mIGEgd29ya2xvYWQgcHJveHksIGFmYWt0LXdvcmtsb2FkLXByb3h5LiIgewogICAgICAgICAgICBpbmNsdWRlICoKICAgICAgICAgICAgYXV0b0xheW91dCBscgogICAgICAgIH0KCiAgICAgICAgY29tcG9uZW50IGFmYWt0Lmd1ZXN0ICJndWVzdCIgIldoYXQgcnVucyBpbnNpZGUgYSB3b3JrbG9hZCBndWVzdC4iIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGF1dG9MYXlvdXQgdGIKICAgICAgICB9CgogICAgICAgIHN0eWxlcyB7CiAgICAgICAgICAgIGVsZW1lbnQgIkV4dGVybmFsIiB7CiAgICAgICAgICAgICAgICBiYWNrZ3JvdW5kICM5OTk5OTkKICAgICAgICAgICAgICAgIGNvbG9yICNmZmZmZmYKICAgICAgICAgICAgfQogICAgICAgICAgICBlbGVtZW50ICJJbmZyYXN0cnVjdHVyZSIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjNmI4ZmIzCiAgICAgICAgICAgICAgICBjb2xvciAjZmZmZmZmCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiRGF0YWJhc2UiIHsKICAgICAgICAgICAgICAgIHNoYXBlIGN5bGluZGVyCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiR3Vlc3QiIHsKICAgICAgICAgICAgICAgIHNoYXBlIGJveAogICAgICAgICAgICB9CiAgICAgICAgfQogICAgfQoKICAgIGNvbmZpZ3VyYXRpb24gewogICAgICAgIHNjb3BlIHNvZnR3YXJlc3lzdGVtCiAgICB9Cn0=",
+    "structurizr.dsl" : "d29ya3NwYWNlICJhZmFrdCIgIlRoZSBhcmNoaXRlY3R1cmUgb2YgYWZha3QsIGEgZmFjdG9yeSB0aGF0IHJ1bnMgd29ya2xvYWRzIGluIG1pY3JvVk1zIGFuZCBrZWVwcyB0aGUgcmVjb3JkIG9mIHRoZWlyIHdvcmsuIiB7CiAgICAhaWRlbnRpZmllcnMgaGllcmFyY2hpY2FsCgogICAgbW9kZWwgewogICAgICAgIG9wZXJhdG9yID0gcGVyc29uICJPcGVyYXRvciIgIlJ1bnMgYWZha3QsIGFkZHMgc2VjcmV0cyBmb3IgbW9kZWxzLCBzdGVlcnMgYWdlbnQgd29yayBhbmQgYW5zd2VycyBhbGFybXMuIgogICAgICAgIGNhbGxlciA9IHBlcnNvbiAiQ2FsbGVyIiAiQSBwZXJzb24sIGFnZW50IG9yIGF1dG9tYXRpb24gdGhhdCBjcmVhdGVzIHRhc2tzIGFuZCBjb252ZXJzYXRpb25zLCBzZW5kcyBtZXNzYWdlcyB0byBjb252ZXJzYXRpb25zIGFuZCByZWFkcyByZXN1bHRzLiIKCiAgICAgICAgcHJvdmlkZXJzID0gc29mdHdhcmVTeXN0ZW0gIk1vZGVsIHByb3ZpZGVycyIgIkFudGhyb3BpYywgT3BlbkFJIGFuZCBHb29nbGUsIHJlYWNoZWQgZm9yIG1vZGVsIHRyYWZmaWMsIHNpZ24taW5zIGFuZCB1c2FnZSByZXBvcnRzLiIgIkV4dGVybmFsIgogICAgICAgIGZvcmdlID0gc29mdHdhcmVTeXN0ZW0gIkZvcmdlIiAiSG9zdHMgcmVwb3NpdG9yaWVzLCBzZW5kcyB3ZWJob29rcyBhbmQgcmVjZWl2ZXMgdGhlIHNpZ25lZCBjb21taXRzIG9mIGFnZW50cy4iICJFeHRlcm5hbCIKICAgICAgICBtY3BVcHN0cmVhbXMgPSBzb2Z0d2FyZVN5c3RlbSAiTUNQIHVwc3RyZWFtcyIgIlJlbW90ZSBNQ1Agc2VydmVycyB3aG9zZSB0b29scyBhZ2VudHMgbWF5IGNhbGwuIiAiRXh0ZXJuYWwiCiAgICAgICAgcmVnaXN0cnkgPSBzb2Z0d2FyZVN5c3RlbSAiSW1hZ2UgcmVnaXN0cnkiICJTZXJ2ZXMgYWZha3QncyByZWxlYXNlcywgaXRzIHNpZ25lZCBWTSBpbWFnZXMgYW5kIGNvbnRhaW5lciBpbWFnZXMuIiAiRXh0ZXJuYWwiCiAgICAgICAgdGVsZW1ldHJ5ID0gc29mdHdhcmVTeXN0ZW0gIlRlbGVtZXRyeSBzdGFjayIgIlRoZSBvcGVyYXRvcidzIE9wZW5UZWxlbWV0cnkgYmFjayBlbmQsIGluIGhvc3RlZCBtb2RlLiIgIkV4dGVybmFsIgogICAgICAgIGludGVybmV0ID0gc29mdHdhcmVTeXN0ZW0gIkludGVybmV0IiAiUGFja2FnZSBpbmRleGVzIGFuZCBvdGhlciBzaXRlcyB0aGF0IGEgd29ya2xvYWQgbWF5IHJlYWNoLiIgIkV4dGVybmFsIgogICAgICAgIG1lc3NhZ2luZyA9IHNvZnR3YXJlU3lzdGVtICJNZXNzYWdlIGFuZCBjYWxsIHNlcnZpY2UiICJQcm9wb3NlZCBkZWxpdmVyeSBkZXNpZ24uIEFuIGV4dGVybmFsIHNlcnZpY2UgZGVsaXZlcnMgYWxhcm1zIGFuZCBob2xkcyByZXBsaWVzLiBhZmFrdCBpbml0aWF0ZXMgZWFjaCBleGNoYW5nZS4gVGhlIGNob2ljZSBvZiBzZXJ2aWNlIGlzIG9wZW4uIiAiRXh0ZXJuYWwiCgogICAgICAgIGFmYWt0ID0gc29mdHdhcmVTeXN0ZW0gImFmYWt0IiAiQSBzb2Z0d2FyZSBmYWN0b3J5LiBSdW5zIEFJIGFnZW50cyBpbiBtaWNyb1ZNcyBhbmQga2VlcHMgdGhlIHJlY29yZCBvZiB0aGVpciB3b3JrLiIgewogICAgICAgICAgICAjIFRoZSBhcmM0MiBwYWdlcyBhbmQgZGVjaXNpb24gcmVjb3JkcyBzdGF5IE1hcmtkb3duIGZpbGVzIHJlYWQKICAgICAgICAgICAgIyBiZXNpZGUgdGhpcyB3b3Jrc3BhY2UuIFN0cnVjdHVyaXpyJ3MgaW1wb3J0ZXJzIGRvbid0IHNraXAgWUFNTAogICAgICAgICAgICAjIGZyb250bWF0dGVyLCBhbmQgdGhlIE1BRFIgaW1wb3J0ZXIgc3RhbXBzIHJlY29yZHMgd2l0aG91dCBhCiAgICAgICAgICAgICMgZGF0ZSBmaWVsZCB3aXRoIHRoZSBidWlsZCB0aW1lLCB3aGljaCBicmVha3MgdGhlIGZyZXNobmVzcyB0ZXN0LgogICAgICAgICAgICBwcm9wZXJ0aWVzIHsKICAgICAgICAgICAgICAgICJzdHJ1Y3R1cml6ci5pbnNwZWN0aW9uLm1vZGVsLnNvZnR3YXJlc3lzdGVtLmRvY3VtZW50YXRpb24iICJpZ25vcmUiCiAgICAgICAgICAgICAgICAic3RydWN0dXJpenIuaW5zcGVjdGlvbi5tb2RlbC5zb2Z0d2FyZXN5c3RlbS5kZWNpc2lvbnMiICJpZ25vcmUiCiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIGNsaSA9IGNvbnRhaW5lciAiQ0xJIiAiYWZha3QsIHRoZSBjb21tYW5kIGZvciBwZW9wbGUuIENhbGxzIHRoZSBzZXJ2ZXIgQVBJIGZvciBldmVyeSB3b3JrbG9hZC4iICJHbyIKICAgICAgICAgICAgd2ViVWkgPSBjb250YWluZXIgIldlYiBVSSIgIlRoZSBzaW5nbGUtcGFnZSBkYXNoYm9hcmQsIHNlcnZlZCBieSB0aGUgc2VydmVyIGFuZCBydW4gaW4gdGhlIGJyb3dzZXIuIiAiUmVhY3QsIFR5cGVTY3JpcHQiCgogICAgICAgICAgICBzZXJ2ZXIgPSBjb250YWluZXIgIlNlcnZlciIgImFmYWt0LXNlcnZlciwgdGhlIGNvbnRyb2wgcGxhbmUuIFNlcnZlcyB0aGUgQVBJLCBhbmQgcnVucyB0aGUgZ2F0ZXdheXMsIHRoZSBzZXNzaW9uIG93bmVycywgdGhlIHNlY3JldHMgc2VydmljZSBhbmQgdGhlIGZhdWx0IG1hbmFnZXIuIiAiR28iIHsKICAgICAgICAgICAgICAgIGFwaSA9IGNvbXBvbmVudCAiQVBJIHNlcnZlciIgIlNlcnZlcyBSRVNUIGFuZCBKU09OIHVuZGVyIC9hcGkvdjEsIGF0dGFjaCBhbmQgZXhlYyBzdHJlYW1zLCBhbmQgdGhlIGV2ZW50IHdhdGNoLiBBZG1pdHMgZWFjaCBvcGVyYXRpb24gd2l0aCBDZWRhci4gVGhlIGFwcGxpY2F0aW9uIGNvZGUgYmVoaW5kIGl0IHdyaXRlcyB0aGUgYXVkaXQgcmVjb3JkcyB0aGF0IHRoZSBvcGVyYXRpb24gc3RhdGVzIChwcm9wb3NlZCkuIiAiR28sIGNoaSIKICAgICAgICAgICAgICAgIHdlYmhvb2tzID0gY29tcG9uZW50ICJXZWJob29rIHJlY2VpdmVyIiAiVGFrZXMgR2l0SHViJ3Mgd2ViaG9va3Mgb24gYSBwb3J0IG9mIGl0cyBvd24sIGNoZWNrcyB0aGUgc2lnbmF0dXJlIGFuZCBwdWJsaXNoZXMgYW4gZXh0ZXJuYWwgZXZlbnQuIiAiR28iCiAgICAgICAgICAgICAgICBzZXNzaW9uT3duZXIgPSBjb21wb25lbnQgIlNlc3Npb24gb3duZXIiICJUaGUgQUNQIGNsaWVudCBvZiBlYWNoIGFnZW50IHNlc3Npb24gaXQgb3ducy4gQXBwZW5kcyB0aGUgdHJhbnNjcmlwdCBhbmQgZmVuY2VzIHdyaXRlciBhY3Rpb25zLiIgIkdvIgogICAgICAgICAgICAgICAgbGxtR2F0ZXdheSA9IGNvbXBvbmVudCAiTExNIGdhdGV3YXkiICJCaW5kcyBlYWNoIG1vZGVsIHJlcXVlc3QgdG8gdGhlIGluc3RhbmNlIHRoYXQgc2VuZHMgaXQsIGFuZCBsb29rcyB1cCBpdHMgbGF1bmNoIGlmIHRoZXJlIGlzIG9uZS4gUmVjb3JkcyBpdCwgYWRkcyB0aGUgc2VjcmV0IG9mIHRoZSBMTE0gcHJvZmlsZSBvZiB0aGUgbGF1bmNoLCBvciBvZiB0aGUgd29ya2xvYWQncyBzcGVjIHdpdGhvdXQgYW4gYWdlbnQsIGFuZCBmb3J3YXJkcyBpdC4gS2VlcHMgdGhlIHNwZW5kIGxlZGdlci4iICJHbyIKICAgICAgICAgICAgICAgIG1jcEdhdGV3YXkgPSBjb21wb25lbnQgIk1DUCBnYXRld2F5IiAiT25lIE1DUCBlbmRwb2ludCBwZXIgbGF1bmNoLCBhbHNvIGZvciBhZmFrdCdzIG93biB0b29scy4gRnJlZXplcyB0aGUgdG9vbCB0YWJsZSwgaGFuZGxlcyBhcHByb3ZhbHMsIGFuZCBkZWNpZGVzIGFuZCByZWNvcmRzIGVhY2ggY2FsbC4iICJHbyIKICAgICAgICAgICAgICAgIGNvbm5lY3Rpb25zID0gY29tcG9uZW50ICJDb25uZWN0aW9uIGVuZHBvaW50IiAiQWNjZXB0cyB0aGUgd29ya2VyLXNlcnZlciwgc3VwZXJ2aXNvci1zZXJ2ZXIgYW5kIHByb3h5LXNlcnZlciBjb25uZWN0aW9ucy4gQ2hlY2tzIHdobyBhIHdvcmtsb2FkIGlzIGFuZCB0aGF0IGl0cyBpbnN0YW5jZSBpcyBjdXJyZW50LCBhbmQgbG9va3MgdXAgdGhlIGxhdW5jaCBpbiB0aGUgc2VydmVyJ3MgcmVjb3Jkcy4gVGFrZXMgYW5kIGFja25vd2xlZGdlcyBhdWRpdCByZWNvcmRzIChwcm9wb3NlZCkuIiAiR28iCiAgICAgICAgICAgICAgICBpZGVudGl0eSA9IGNvbXBvbmVudCAiQ2VydGlmaWNhdGUgYXV0aG9yaXR5IiAiU2lnbnMgU1BJRkZFIGNlcnRpZmljYXRlcyBmb3IgdGhlIHNlcnZlciwgd29ya2VycyBhbmQgd29ya2xvYWRzLCBhbmQgc2hvcnQgdG9rZW5zIGZvciBvbmUgc2VydmljZSBlYWNoLiIgIkdvIgogICAgICAgICAgICAgICAgc2VjcmV0cyA9IGNvbXBvbmVudCAiU2VjcmV0cyBzZXJ2aWNlIiAiQ3JlYXRlcywgcmVmcmVzaGVzIGFuZCBsZW5kcyBzZWNyZXRzLiBHaXZlcyBvdXQgYSB2YWx1ZSBmb3IgYSB3b3JrbG9hZCdzIGVudHJ5IG9ubHkgYWZ0ZXIgY2hlY2tpbmcgdGhlIHJpZ2h0IGFuZCByZWNvcmRpbmcgdGhlIGdyYW50LCBhbmQgc2lnbnMgY29tbWl0cy4gRWFjaCB0eXBlIGhhcyBhIHByb3ZpZGVyIGluIHRoZSBzZXJ2ZXIncyBjb2RlLiIgIkdvIgogICAgICAgICAgICAgICAgZmF1bHRNYW5hZ2VyID0gY29tcG9uZW50ICJGYXVsdCBtYW5hZ2VyIiAiQ29sbGVjdHMgZmF1bHQgcmVwb3J0cywgZmluZHMgYSBjb21tb24gY2F1c2UsIHN0YXJ0cyByZWNvdmVyeSwgZ2l2ZXMgcGVybWl0cyBmb3IgbmV3IHdvcmsgYW5kIGtlZXBzIHNhZmUgbW9kZS4iICJHbyIKICAgICAgICAgICAgICAgIGNvbGxlY3RvciA9IGNvbXBvbmVudCAiVGVsZW1ldHJ5IGNvbGxlY3RvciIgIlByb3Bvc2VkLiBSZWNlaXZlcyB0ZWxlbWV0cnkgZnJvbSBjb21tYW5kcywgdGhlIHdlYiBVSSwgd29ya2Vycywgc3VwZXJ2aXNvcnMgYW5kIHRoZSBzZXJ2ZXIuIFN0b3JlcyBvciBleHBvcnRzIGl0LiBBZ2VudHMsIHRoZSB3ZWIgVUkgYW5kIGRldGVjdG9ycyByZWFkIGl0IHRocm91Z2ggdGhlIHNlcnZlci4iICJHbywgT3BlblRlbGVtZXRyeSIKICAgICAgICAgICAgICAgIHdvcmtmbG93c1NlcnZlciA9IGNvbXBvbmVudCAiU2VydmVyIHdvcmtmbG93cyIgIlRoZSBhZ2VudCBkaXNwYXRjaGVyLCB0aGUgV29ya2xvYWQgd29ya2Zsb3csIHRoZSBzZXNzaW9uIHdvcmtmbG93cywgdGhlIG91dGJveCByZWxheSwgYWxhcm0gcmVzcG9uc2UgYW5kIHRoZSBzY2hlZHVsZWQgc3dlZXBzLiIgIkdvLCBUZW1wb3JhbCBTREsiCiAgICAgICAgICAgICAgICBzY2hlZHVsZXIgPSBjb21wb25lbnQgIlNjaGVkdWxlciIgIlByb3Bvc2VkLiBDaG9vc2VzIHRoZSB3b3JrZXIgZm9yIGVhY2ggd29ya2xvYWQgdGhhdCB3YWl0cywgYW5kIHJlc2VydmVzIGl0cyByb29tIHRoZXJlLiIgIkdvIgogICAgICAgICAgICB9CgogICAgICAgICAgICB3b3JrZXIgPSBjb250YWluZXIgIldvcmtlciIgImFmYWt0LXdvcmtlciBydW5zIHdvcmtsb2FkcywgaW5jbHVkaW5nIGJlc2lkZSBhIHNlcnZlci4gVGFrZXMgcmVzZXJ2YXRpb25zIGFuZCBzdG9wcyBmcm9tIHRoZSBzZXJ2ZXIgYW5kIHN0YXJ0cyBhbmQgYWRvcHRzIHN1cGVydmlzb3JzLiIgIkdvIiB7CiAgICAgICAgICAgICAgICBleGVjdXRpb24gPSBjb21wb25lbnQgIldvcmtsb2FkIGV4ZWN1dGlvbiIgIlByb3Bvc2VkLiBSZXBvcnRzIHRvIHRoZSBzZXJ2ZXIsIHByZXBhcmVzIGFuZCBjbGFpbXMgcmVzZXJ2YXRpb25zLCBhbmQgcmVwb3J0cyBvdXRjb21lcy4gS2VlcHMgYSByZWNlaXB0IG9uIGRpc2sgYmVmb3JlIHN0YXJ0aW5nIGEgc3VwZXJ2aXNvci4iICJHbyIKICAgICAgICAgICAgICAgIGNhY2hlID0gY29tcG9uZW50ICJBcnRpZmFjdCBjYWNoZSIgIlRoZSBsb2NhbCBzdG9yZSBvZiB2ZXJpZmllZCBPQ0kgYXJ0aWZhY3RzOiBWTSBpbWFnZXMsIGNvbnRhaW5lciBpbWFnZXMgYW5kIHN0b3JlZCBkaXNrcy4iICJHbyIKICAgICAgICAgICAgICAgIHBvb2wgPSBjb21wb25lbnQgIldhcm0gcG9vbCIgIlByb3Bvc2VkLiBLZWVwcyBib290ZWQgbWFjaGluZXMgd2l0aG91dCBhIHdvcmtsb2FkIHJlYWR5IHRvIGNsYWltLiBtYWNPUyBoYXMgbm8gd2FybSBwb29sIGluIHRoaXMgZGVzaWduLiIgIkdvIgogICAgICAgICAgICAgICAgaGFybmVzc1RlbGVtZXRyeSA9IGNvbXBvbmVudCAiVGVsZW1ldHJ5IGVuZHBvaW50IiAiUHJvcG9zZWQuIEFjY2VwdHMgYW5kIGxpbWl0cyBoYXJuZXNzIHRlbGVtZXRyeSBhbmQgc3VwcGxpZXMgdGhlIHdvcmtsb2FkIGlkZW50aXR5LiIgIkdvLCBPcGVuVGVsZW1ldHJ5IgogICAgICAgICAgICB9CgogICAgICAgICAgICBzdXBlcnZpc29yID0gY29udGFpbmVyICJXb3JrbG9hZCBzdXBlcnZpc29yIiAiYWZha3Qtd29ya2xvYWQsIG9uZSBwcm9jZXNzIHBlciB3b3JrbG9hZC4gSG9sZHMgdGhlIFZNIGFuZCB0aGUga2V5cywgYW5kIHBhc3NlcyB0aGUgZ3Vlc3QncyBjb25uZWN0aW9uIHRvIHRoZSBwcm94eS4gR2V0cyB0aGUgd29ya2xvYWQncyB2YWx1ZXMgZnJvbSB0aGUgc2VydmVyIGFuZCBrZWVwcyBubyBjb3B5LiBSZWFkcyBub3RoaW5nIGZyb20gdGhlIGd1ZXN0IG9uY2UgdGhlIHByb3h5IGhhcyBpdHMgc2FuZGJveC4gT3V0bGl2ZXMgd29ya2VyIHJlc3RhcnRzLiIgIkdvIiB7CiAgICAgICAgICAgICAgICBjb250cm9sID0gY29tcG9uZW50ICJXb3JrbG9hZCBjb250cm9sIiAiU2VydmVzIHRoZSBjb250cm9sIHNvY2tldC4gU3RhcnRzIGFuZCBlbmRzIHRoZSBWTSBhbmQgdGhlIHByb3h5LCBhbmQgcGFzc2VzIHRoZSBwcm94eSBpdHMgc29ja2V0cywga2V5cyBhbmQgdmFsdWVzLiBOdW1iZXJzLCBzdG9yZXMgYW5kIHNlbmRzIGF1ZGl0IHJlY29yZHMsIGFuZCBrZWVwcyB0aGUgbGVhc2UsIHRoZSBxdWFyYW50aW5lIGZsYWcgYW5kIHRoZSBsb2dzLiIgIkdvIgogICAgICAgICAgICAgICAgZHJpdmVyTWFjb3MgPSBjb21wb25lbnQgIm1hY09TIGRyaXZlciIgIlJ1bnMgdGhlIFZNIHdpdGggQXBwbGUncyBWaXJ0dWFsaXphdGlvbiBmcmFtZXdvcmsgKHZ6KS4iICJHbywgY2dvIiAiRHJpdmVyIgogICAgICAgICAgICAgICAgZHJpdmVyTGludXggPSBjb21wb25lbnQgIkxpbnV4IGRyaXZlciIgIlJ1bnMgdGhlIFZNIGluIGEgY29uZmluZWQgY2xvdWQtaHlwZXJ2aXNvciBwcm9jZXNzLCB3aXRob3V0IHJvb3QuIiAiR28iICJEcml2ZXIiCiAgICAgICAgICAgICAgICBkcml2ZXJXaW5kb3dzID0gY29tcG9uZW50ICJXaW5kb3dzIGRyaXZlciIgIlJ1bnMgdGhlIFZNIHdpdGggdGhlIEhvc3QgQ29tcHV0ZSBTZXJ2aWNlIChoY3MpLCB0aHJvdWdoIGEgcHJpdmlsZWdlZCBWTSBzZXJ2aWNlLiIgIkdvIiAiRHJpdmVyIgogICAgICAgICAgICB9CgogICAgICAgICAgICBwcm94eSA9IGNvbnRhaW5lciAiV29ya2xvYWQgcHJveHkiICJhZmFrdC13b3JrbG9hZC1wcm94eSwgdGhlIGNoaWxkIG9mIGVhY2ggd29ya2xvYWQgc3VwZXJ2aXNvci4gUmVhZHMgZXZlcnl0aGluZyB0aGUgZ3Vlc3Qgc2VuZHMsIGNoZWNrcyBpdCwgY29ubmVjdHMgdG8gc2l0ZXMgYW5kIGFkZHMgY3JlZGVudGlhbHMuIEl0cyBzYW5kYm94LCB3aGljaCBjb21lcyBhZnRlciB0aGUgZmlyc3QgdmVyc2lvbiwgcmVmdXNlcyBmaWxlcyBhbmQgcHJvZ3JhbXMuIiAiR28iIHsKICAgICAgICAgICAgICAgIGd1ZXN0RW5kcG9pbnQgPSBjb21wb25lbnQgIkd1ZXN0IGVuZHBvaW50IiAiRW5kcyB0aGUgZ3Vlc3QtcHJveHkgY29ubmVjdGlvbiwgd2hpY2ggdGhlIGd1ZXN0IGRpYWxzLiBJbiBUTFMgMS4zLCB0aGUgZ3Vlc3QgY2hlY2tzIHRoZSBwcm94eSdzIGNlcnRpZmljYXRlLiBUaGVuIHRoZSBndWVzdCBzZXJ2ZXMgSFRUUC8yLCBhbmQgdGhlIHByb3h5IGlzIHRoZSBjbGllbnQsIGZvciBuZXR3b3JrLCBjb250cm9sIGFuZCB0dW5uZWxzLiBGcm9tIGEgbGF0ZXIgc3RlcCwgdGhlIGd1ZXN0IHNob3dzIG5vIGNlcnRpZmljYXRlIG9mIGl0cyBvd24uIiAiR28iCiAgICAgICAgICAgICAgICByZWNvbmNpbGVMb29wID0gY29tcG9uZW50ICJSZWNvbmNpbGUgbG9vcCIgIkNvbXBhcmVzIHRoZSBzcGVjIHdpdGggdGhlIGNvbnRhaW5lcnMuIERlY2lkZXMgc3RhcnQgb3JkZXIsIHJlc3RhcnRzLCBwcm9iZXMgYW5kIGNvbXBsZXRpb24uIiAiR28iCiAgICAgICAgICAgICAgICBwcm94eUVuZHBvaW50cyA9IGNvbXBvbmVudCAiUHJveHkgZW5kcG9pbnRzIiAiRW5kIFRMUyBmb3IgbGxtLCBtY3AgYW5kIGFwaSB1bmRlciBhZmFrdC5pbnRlcm5hbC4gVGhlIG1vZGVsIGVuZHBvaW50IHNlcnZlcyBsbG0uIEJvdGggYXBpIGFuZCBtY3AgcmVxdWlyZSBBUEkgYXV0aGVudGljYXRpb24uIG1jcCBhbHNvIG5lZWRzIHRoZSBNQ1AgZ2F0ZXdheS4iICJHbyIKICAgICAgICAgICAgICAgIGVncmVzc01lZGlhdG9yID0gY29tcG9uZW50ICJFZ3Jlc3MgbWVkaWF0b3IiICJSZXNvbHZlcyBlYWNoIG5hbWUsIGNoZWNrcyBpdHMgYWRkcmVzc2VzIGFnYWluc3QgdGhlIGJ1aWx0LWluIGRlbnkgbGlzdCBhbmQgdGhlbiBhcHBsaWVzIHRoZSBuZXR3b3JrIHJ1bGVzLiBDb25uZWN0cyBvbmx5IHRvIGFuIGFkZHJlc3MgdGhhdCBpdCBjaGVja2VkLiIgIkdvLCBDZWRhciIKICAgICAgICAgICAgICAgIGVudHJpZXMgPSBjb21wb25lbnQgIkNyZWRlbnRpYWwgZW50cmllcyIgIk1hdGNoZXMgZWFjaCByZXF1ZXN0IGF0IGEgZGVzdGluYXRpb24gd2l0aCBhIGNyZWRlbnRpYWwgYWdhaW5zdCB0aGUgd29ya2xvYWQncyBlbnRyaWVzLCBhbmQgYWRkcyB0aGUgdmFsdWUuIEl0IGhvbGRzIHZhbHVlcyBvbmx5IGluIG1lbW9yeS4iICJHbyIKICAgICAgICAgICAgfQoKICAgICAgICAgICAgZ3Vlc3QgPSBjb250YWluZXIgIldvcmtsb2FkIGd1ZXN0IiAiQW4gdW50cnVzdGVkIExpbnV4IG1pY3JvVk0gd2l0aCBvbmUgb3IgbW9yZSBjb250YWluZXJzIGFuZCBubyBuZXR3b3JrIGRldmljZS4gQSBmaW5pc2hlZCBvbmUtb2ZmIHdvcmtsb2FkIGhhcyBubyBydW5uaW5nIGluc3RhbmNlLiBJdHMgZGlza3MgcmVtYWluIHVudGlsIGRlbGV0aW9uIG9yIGV4cGlyeS4iICJMaW51eCIgIkd1ZXN0IiB7CiAgICAgICAgICAgICAgICBzNiA9IGNvbXBvbmVudCAiczYiICJQSUQgMS4gT3JkZXJzIGFuZCBzdXBlcnZpc2VzIGNvbnRhaW5lcmQsIGFmYWt0LWd1ZXN0LWFnZW50IGFuZCB0aGUgc2VydmljZXMgb2YgYWRkLW9ucywgYW5kIHNodXRzIGRvd24uIiAiczYiCiAgICAgICAgICAgICAgICBndWVzdEFnZW50ID0gY29tcG9uZW50ICJhZmFrdC1ndWVzdC1hZ2VudCIgIkRpYWxzIHRoZSBwcm94eSwgbW91bnRzIGRpc2tzIGF0dGFjaGVkIGFmdGVyIGJvb3QsIGNhcHR1cmVzIGd1ZXN0IHRyYWZmaWMsIGFuc3dlcnMgRE5TIGFuZCBkcml2ZXMgY29udGFpbmVyZC4iICJHbyIKICAgICAgICAgICAgICAgIGNvbnRhaW5lcmQgPSBjb21wb25lbnQgImNvbnRhaW5lcmQiICJDcmVhdGVzIHRoZSBjb250YWluZXJzIGFuZCBzdGFydHMgZWFjaCBtYWluIHByb2Nlc3MgYW5kIGVhY2ggZXhlYy4iICJjb250YWluZXJkIgogICAgICAgICAgICAgICAgbGF1bmNoZXIgPSBjb21wb25lbnQgImFmYWt0LWxhdW5jaCIgIkFwcGxpZXMgTGFuZGxvY2sgaW4gdGhlIGNvbnRhaW5lciwgdGhlbiBiZWNvbWVzIHRoZSBjb21tYW5kLiIgIkdvIgogICAgICAgICAgICAgICAgaGFybmVzcyA9IGNvbXBvbmVudCAiQWdlbnQgaGFybmVzcyIgIkNsYXVkZSBDb2RlLCBDb2RleCBvciBBbnRpZ3Jhdml0eSwgcnVuIGhlYWRsZXNzIG9yIHRocm91Z2ggaXRzIEFDUCBhZGFwdGVyLiIgIlVudHJ1c3RlZCIKICAgICAgICAgICAgICAgIGFmID0gY29tcG9uZW50ICJhZiIgIlRoZSBjb21tYW5kIGZvciBhZ2VudHMgaW5zaWRlIGEgbGF1bmNoLiBDYWxscyB0aGUgUkVTVCBBUEkgdGhyb3VnaCBhcGkuYWZha3QuaW50ZXJuYWwgb25jZSBBUEkgYXV0aGVudGljYXRpb24gaXMgYXZhaWxhYmxlLiIgIkdvIgogICAgICAgICAgICB9CgogICAgICAgICAgICBpbmZlcmVuY2UgPSBjb250YWluZXIgIkluZmVyZW5jZSBzZXJ2ZXIiICJEaXJlY3Rpb24sIHdpdGggaXRzIGRlc2lnbiBvcGVuLiBSdW5zIGxvY2FsIG1vZGVscyBvbiBHUFUgYW5kIENQVSBtYWNoaW5lcy4gT25seSB0aGUgc2VydmVyIGNhbGxzIGl0LiIgIlB5dGhvbiAob3BlbikiCgogICAgICAgICAgICB3YXRjaGRvZyA9IGNvbnRhaW5lciAiV2F0Y2hkb2ciICJhZmFrdC13YXRjaGRvZyB3YXRjaGVzIHRoZSBsb2NhbCBzZXJ2ZXIuIEl0IGNhbiBlbmQgYSBodW5nIHNlcnZlciBvbmNlIGFuIGhvdXIuIElmIHRoZSBzZXJ2ZXIgc3RheXMgZG93biBvciBoYW5ncyBhZ2FpbiB3aXRoaW4gdGhlIGhvdXIsIHRoZSB3YXRjaGRvZyByYWlzZXMgYW4gYWxhcm0gYW5kIGF0dGVtcHRzIHRvIHN0YXJ0IG9uZSByZXBhaXIgYWdlbnQuIEZvciBhIHNlcnZlciB0aGF0IHJ1bnMgYnV0IGlzbid0IHJlYWR5LCBpdCBvbmx5IHJhaXNlcyBhbiBhbGFybS4iICJHbyIKICAgICAgICAgICAgcmVwYWlyQWdlbnQgPSBjb250YWluZXIgIlJlcGFpciBhZ2VudCIgIkNsYXVkZSBydW5zIG91dHNpZGUgYSB3b3JrbG9hZCB1bmRlciBhIHNlcGFyYXRlIHVzZXIgYWNjb3VudCB3aXRoIGZpeGVkIGNvbW1hbmRzLiBTaGFyZXMgdGhlIHdhdGNoZG9nJ3MgbGltaXQgb2Ygb25lIGF1dG9tYXRpYyBzZXJ2ZXIgcmVzdGFydCBwZXIgaG91ci4iICJDbGF1ZGUgQ29kZSIKICAgICAgICAgICAgb2JzZXJ2ZXIgPSBjb250YWluZXIgIk9ic2VydmVyIiAiYWZha3Qtb2JzZXJ2ZXIgcnVucyBvbiBhbm90aGVyIGNvbXB1dGVyLiBSZXBsaWVzIHRvIHRoZSB3YXRjaGRvZyBhbmQgcmFpc2VzIGFuIGFsYXJtIGlmIGl0cyBzaWduYWwgc3RvcHMuIEhhcyBubyBhY2Nlc3MgdG8gdGhlIHNlcnZlcidzIGNvbXB1dGVyLiIgIkdvIgogICAgICAgICAgICBzZXJ2ZXJDb21wdXRlciA9IGNvbnRhaW5lciAiU2VydmVyJ3MgY29tcHV0ZXIiICJXaGF0IHRoZSByZXBhaXIgYWdlbnQgd29ya3Mgb246IGFmYWt0J3MgbG9ncywgc3RhdGUgYW5kIGNhY2hlcywgYW5kIHRoZSBzZXJ2aWNlIG1hbmFnZXIgdGhhdCBzdGFydHMgdGhlIHNlcnZlci4iICJMaW51eCwgbWFjT1MsIFdpbmRvd3MiICJJbmZyYXN0cnVjdHVyZSIKCiAgICAgICAgICAgIHRlbXBvcmFsID0gY29udGFpbmVyICJUZW1wb3JhbCIgIkhvbGRzIHdvcmtmbG93IGhpc3RvcmllcyBhbmQgZGlzcGF0Y2hlcyB0YXNrcy4gRW1iZWRkZWQgaW4gZW1iZWRkZWQgbW9kZSwgYSBjbHVzdGVyIGluIGhvc3RlZCBtb2RlLiIgIlRlbXBvcmFsIiAiSW5mcmFzdHJ1Y3R1cmUiCiAgICAgICAgICAgIGpldHN0cmVhbSA9IGNvbnRhaW5lciAiTkFUUyBKZXRTdHJlYW0iICJUaGUgZXZlbnQgc3RyZWFtIGZlZCBieSB0aGUgb3V0Ym94LCBvbmUgY2FwcGVkIHRyYW5zY3JpcHQgc3RyZWFtIHBlciBzZXNzaW9uLCB0aGUgY29ubmVjdGlvbiByZWdpc3RyeSBhbmQgbGF1bmNoIGNvbnRlbnQuIiAiTkFUUyIgIkluZnJhc3RydWN0dXJlIgogICAgICAgICAgICBkYXRhYmFzZSA9IGNvbnRhaW5lciAiRGF0YWJhc2UiICJBZ2VudHMsIGxhdW5jaGVzLCBzZXNzaW9ucywgd29ya2xvYWRzLCBzZWNyZXRzIG1ldGFkYXRhLCBmYXVsdHMsIGFsYXJtcywgaWRlbXBvdGVuY3kga2V5cywgdGhlIGF1ZGl0IGxvZyBhbmQgdGhlIG91dGJveC4gU1FMaXRlIG9yIFBvc3RncmVTUUwuIiAiU1FMaXRlLCBQb3N0Z3JlU1FMIiAiRGF0YWJhc2UiCiAgICAgICAgICAgIHNlY3JldFN0b3JlID0gY29udGFpbmVyICJTZWNyZXQgc3RvcmUiICJIb2xkcyBzZWNyZXQgdmFsdWVzIGluIHRoZSBzeXN0ZW0ga2V5Y2hhaW4sIG9yIGVuY3J5cHRlZCBpbiB0aGUgZGF0YWJhc2Ugd2l0aCBhIGtleSBmaWxlLiIgIktleWNoYWluLCBlbmNyeXB0ZWQgZGF0YWJhc2UiICJEYXRhYmFzZSIKICAgICAgICB9CgogICAgICAgICMgUGVvcGxlIGFuZCBvdXRzaWRlIHN5c3RlbXMKICAgICAgICBvcGVyYXRvciAtPiBhZmFrdC5jbGkgIkFkZHMgc2VjcmV0cywgc3RlZXJzIGFnZW50cyBhbmQgYW5zd2VycyBhbGFybXMiICJUZXJtaW5hbCIKICAgICAgICBvcGVyYXRvciAtPiBhZmFrdC53ZWJVaSAiV2F0Y2hlcyB3b3JrLCBhdHRhY2hlcyB0byBzZXNzaW9ucyBhbmQgYW5zd2VycyBhcHByb3ZhbHMiICJCcm93c2VyIgogICAgICAgIGNhbGxlciAtPiBhZmFrdC5zZXJ2ZXIuYXBpICJDcmVhdGVzIHRhc2tzIGFuZCBjb252ZXJzYXRpb25zLCBzZW5kcyBtZXNzYWdlcyB0byBjb252ZXJzYXRpb25zIGFuZCByZWFkcyByZXN1bHRzIiAiSFRUUFMsIEpTT04iCiAgICAgICAgYWZha3QuY2xpIC0+IGFmYWt0LnNlcnZlci5hcGkgIkNhbGxzIHRoZSBBUEkuIENvbW1hbmQgdGVsZW1ldHJ5IGlzIHByb3Bvc2VkLiIgIkhUVFBTIG9yIFVuaXggc29ja2V0IgogICAgICAgIGFmYWt0LndlYlVpIC0+IGFmYWt0LnNlcnZlci5hcGkgIkNhbGxzIGFuZCBhdHRhY2hlcyIgIkhUVFBTLCBTU0UsIFdlYlNvY2tldCIKICAgICAgICBmb3JnZSAtPiBhZmFrdC5zZXJ2ZXIud2ViaG9va3MgIlNlbmRzIHdlYmhvb2tzIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc2VydmVyLnNlY3JldHMgLT4gZm9yZ2UgIlJlcXVlc3RzIGFuZCByZXZva2VzIHRva2VucyBvZiBhIEdpdEh1YiBBcHAiICJIVFRQUyIKICAgICAgICBhZmFrdC5zZXJ2ZXIubGxtR2F0ZXdheSAtPiBwcm92aWRlcnMgIkZvcndhcmRzIG1vZGVsIHJlcXVlc3RzIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc2VydmVyLnNlY3JldHMgLT4gcHJvdmlkZXJzICJTaWducyBpbiwgY2hlY2tzIGFuZCByZWZyZXNoZXMgd2l0aCB0aGUgdmVuZG9ycycgb3duIHRvb2xzIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc2VydmVyLm1jcEdhdGV3YXkgLT4gbWNwVXBzdHJlYW1zICJDYWxscyB0b29scyIgIk1DUCBvdmVyIEhUVFBTIgogICAgICAgIGFmYWt0Lndvcmtlci5jYWNoZSAtPiByZWdpc3RyeSAiUHVsbHMgc2lnbmVkIGltYWdlcyIgIk9DSSIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29sbGVjdG9yIC0+IHRlbGVtZXRyeSAiRXhwb3J0cyB0ZWxlbWV0cnkgaW4gaG9zdGVkIG1vZGUiICJPVExQIgogICAgICAgIGFmYWt0LnByb3h5LmVncmVzc01lZGlhdG9yIC0+IGludGVybmV0ICJDb25uZWN0cyB0byBhbGxvd2VkIGRlc3RpbmF0aW9ucyIgIlRDUCwgVURQIgogICAgICAgIGFmYWt0LnByb3h5LmVudHJpZXMgLT4gZm9yZ2UgIkZldGNoZXMgcmVwb3NpdG9yaWVzLCBjYWxscyB0aGUgQVBJIGFuZCBwdXNoZXMgb25lIGNoZWNrZWQgY29tbWl0IiAiSFRUUFMiCiAgICAgICAgYWZha3QucHJveHkuZW50cmllcyAtPiBpbnRlcm5ldCAiU2VuZHMgbWF0Y2hpbmcgcmVxdWVzdHMgd2l0aCB0aGVpciBjcmVkZW50aWFsIiAiSFRUUFMiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5jb250cm9sIC0+IGFmYWt0Lndvcmtlci5oYXJuZXNzVGVsZW1ldHJ5ICJQYXNzZXMgaGFybmVzcyB0ZWxlbWV0cnkiICJPVExQIgogICAgICAgIGFmYWt0LnNlcnZlciAtPiBtZXNzYWdpbmcgIlNlbmRzIGFsYXJtcyBhbmQgYXNrcyBmb3IgYW5zd2VycyIgIkhUVFBTIgogICAgICAgIG1lc3NhZ2luZyAtPiBvcGVyYXRvciAiU2VuZHMgYSB0ZXh0IG1lc3NhZ2UsIHRoZW4gY2FsbHMgaWYgaXQncyB1cmdlbnQiICJQaG9uZSIKCiAgICAgICAgIyBJbnNpZGUgdGhlIHNlcnZlcgogICAgICAgIGFmYWt0LnNlcnZlci5hcGkgLT4gYWZha3Quc2VydmVyLndvcmtmbG93c1NlcnZlciAiU3RhcnRzIHdvcmtmbG93cyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmFwaSAtPiBhZmFrdC5zZXJ2ZXIuc2Vzc2lvbk93bmVyICJSZWxheXMgYXR0YWNoIGFuZCBtZXNzYWdlcyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmFwaSAtPiBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAiTWFuYWdlcyBzZWNyZXRzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLmxsbUdhdGV3YXkgIkhhbmRzIG1vZGVsIHJlcXVlc3RzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLm1jcEdhdGV3YXkgIkhhbmRzIHRvb2wgY2FsbHMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAiR2V0cyB0aGUgdmFsdWVzIG9mIGFuIGluc3RhbmNlJ3MgZW50cmllcywgYW5kIHNpZ25hdHVyZXMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5zZXJ2ZXIuYXBpICJGb3J3YXJkcyBBUEkgcmVxdWVzdHMgZnJvbSBhZiIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5zZXNzaW9uT3duZXIgIkNhcnJpZXMgQUNQIGJ5dGVzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLmlkZW50aXR5ICJSZW5ld3MgY2VydGlmaWNhdGVzIGFuZCB0b2tlbnMiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5kYXRhYmFzZSAiTG9va3MgdXAgdGhlIGN1cnJlbnQgaW5zdGFuY2UsIGl0cyBlbnRyaWVzIGFuZCBpdHMgYm91bmQgbGF1bmNoIiAiU1FMIgogICAgICAgIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyAtPiBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyICJIYW5kcyBmYXVsdCByZXBvcnRzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgLT4gYWZha3Quc2VydmVyLmNvbGxlY3RvciAiSGFuZHMgdGVsZW1ldHJ5IiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIubGxtR2F0ZXdheSAtPiBhZmFrdC5zZXJ2ZXIuc2VjcmV0cyAiQm9ycm93cyB0aGUgcHJvZmlsZSdzIHNlY3JldCIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLm1jcEdhdGV3YXkgLT4gYWZha3Quc2VydmVyLnNlY3JldHMgIkJvcnJvd3MgdXBzdHJlYW0gc2VjcmV0cyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLndvcmtmbG93c1NlcnZlciAtPiBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyICJBc2tzIGJlZm9yZSBuZXcgd29yayIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc2VydmVyLmZhdWx0TWFuYWdlciAtPiBhZmFrdC5zZXJ2ZXIud29ya2Zsb3dzU2VydmVyICJSYWlzZXMgYWxhcm1zIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIud29ya2Zsb3dzU2VydmVyIC0+IGFmYWt0LmRhdGFiYXNlICJGb2xsb3dzIHdvcmtsb2FkIGFuZCBsYXVuY2ggcmVjb3JkcyIgIlNRTCIKICAgICAgICBhZmFrdC5zZXJ2ZXIuc2NoZWR1bGVyIC0+IGFmYWt0LmRhdGFiYXNlICJSZWFkcyB0aGUgd29ya2VycyBhbmQgcmVzZXJ2ZXMgcm9vbSIgIlNRTCIKICAgICAgICBhZmFrdC5zZXJ2ZXIuYXBpIC0+IGFmYWt0LmRhdGFiYXNlICJSZWFkcyBhbmQgd3JpdGVzIHJlY29yZHMgYW5kIHRoZSBvdXRib3giICJTUUwiCiAgICAgICAgYWZha3Quc2VydmVyLmZhdWx0TWFuYWdlciAtPiBhZmFrdC5kYXRhYmFzZSAiS2VlcHMgdGhlIGhpc3Rvcnkgb2YgZmF1bHRzIiAiU1FMIgogICAgICAgIGFmYWt0LnNlcnZlci5zZXNzaW9uT3duZXIgLT4gYWZha3QuamV0c3RyZWFtICJBcHBlbmRzIHRyYW5zY3JpcHRzIiAiTkFUUyIKICAgICAgICBhZmFrdC5zZXJ2ZXIud29ya2Zsb3dzU2VydmVyIC0+IGFmYWt0LnRlbXBvcmFsICJSdW5zIHdvcmtmbG93cyIgImdSUEMiCiAgICAgICAgYWZha3Quc2VydmVyLndvcmtmbG93c1NlcnZlciAtPiBhZmFrdC5qZXRzdHJlYW0gIlB1Ymxpc2hlcyBvdXRib3ggcm93cyIgIk5BVFMiCiAgICAgICAgYWZha3Quc2VydmVyLndlYmhvb2tzIC0+IGFmYWt0LmpldHN0cmVhbSAiUHVibGlzaGVzIGV4dGVybmFsIGV2ZW50cyIgIk5BVFMiCiAgICAgICAgYWZha3Quc2VydmVyLnNlY3JldHMgLT4gYWZha3Quc2VjcmV0U3RvcmUgIlN0b3JlcyBhbmQgcmVhZHMgdmFsdWVzIiAiU2VjcmV0IHN0b3JlIHBvcnQiCiAgICAgICAgYWZha3Quc2VydmVyIC0+IGFmYWt0LmluZmVyZW5jZSAiUnVucyBsb2NhbCBtb2RlbHMiICJnUlBDIgoKICAgICAgICAjIERhdGEgcGxhbmUKICAgICAgICBhZmFrdC53b3JrZXIgLT4gYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zICJFbnJvbGxzLCByZXBvcnRzIHdvcmtsb2FkcywgcmVjZWl2ZXMgcmVzZXJ2YXRpb25zIGFuZCBzdG9wcywgY2xhaW1zIGFuZCByZXBvcnRzIGVuZHMiICJXb3JrZXItc2VydmVyIGNvbm5lY3Rpb246IEhUVFAsIG1UTFMiCiAgICAgICAgYWZha3Qud29ya2VyLmhhcm5lc3NUZWxlbWV0cnkgLT4gYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zICJQYXNzZXMgaGFybmVzcyB0ZWxlbWV0cnkgb24iICJXb3JrZXItc2VydmVyIGNvbm5lY3Rpb246IEhUVFAsIG1UTFMiCiAgICAgICAgYWZha3Qud29ya2VyLmV4ZWN1dGlvbiAtPiBhZmFrdC5zdXBlcnZpc29yLmNvbnRyb2wgIlN0YXJ0cywgYWRvcHRzIGFuZCBjb250cm9scyIgIkNvbnRyb2wgc29ja2V0IgogICAgICAgIGFmYWt0Lndvcmtlci5wb29sIC0+IGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAiQm9vdHMgYW5kIGNsYWltcyBtYWNoaW5lcyIgIkNvbnRyb2wgc29ja2V0IgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAtPiBhZmFrdC5zZXJ2ZXIuY29ubmVjdGlvbnMgIlJlcXVlc3RzIHZhbHVlcyBhbmQgbmV0d29yayBydWxlcywgYW5kIHNlbmRzIGF1ZGl0IHJlY29yZHMsIGZhdWx0cyBhbmQgdGVsZW1ldHJ5IiAiU3VwZXJ2aXNvci1zZXJ2ZXIgY29ubmVjdGlvbjogSFRUUC8yLCBUTFMiCiAgICAgICAgYWZha3QucHJveHkucHJveHlFbmRwb2ludHMgLT4gYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zICJTZW5kcyBtb2RlbCByZXF1ZXN0cywgc2lnbmF0dXJlcyBhbmQgbmFtZSBsb29rdXBzLCBhbmQgY2FycmllcyB0dW5uZWxzIiAiUHJveHktc2VydmVyIGNvbm5lY3Rpb246IEhUVFAvMiwgVExTIgogICAgICAgIGFmYWt0LnN1cGVydmlzb3IuY29udHJvbCAtPiBhZmFrdC5zdXBlcnZpc29yLmRyaXZlck1hY29zICJVc2VzIG9uIG1hY09TIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmNvbnRyb2wgLT4gYWZha3Quc3VwZXJ2aXNvci5kcml2ZXJMaW51eCAiVXNlcyBvbiBMaW51eCIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5jb250cm9sIC0+IGFmYWt0LnN1cGVydmlzb3IuZHJpdmVyV2luZG93cyAiVXNlcyBvbiBXaW5kb3dzIiAiSW4gcHJvY2VzcyIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yIC0+IGFmYWt0Lmd1ZXN0ICJCb290cyIgIk9uZSBkcml2ZXIgZm9yIGVhY2ggaG9zdCBzeXN0ZW0iCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5kcml2ZXJNYWNvcyAtPiBhZmFrdC5ndWVzdCAiQm9vdHMiICJWaXJ0dWFsaXphdGlvbiBmcmFtZXdvcmsiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5kcml2ZXJMaW51eCAtPiBhZmFrdC5ndWVzdCAiQm9vdHMiICJjbG91ZC1oeXBlcnZpc29yIEFQSSIKICAgICAgICBhZmFrdC5zdXBlcnZpc29yLmRyaXZlcldpbmRvd3MgLT4gYWZha3QuZ3Vlc3QgIkJvb3RzIiAiSG9zdCBDb21wdXRlIFNlcnZpY2UiCiAgICAgICAgYWZha3Quc3VwZXJ2aXNvci5jb250cm9sIC0+IGFmYWt0LnByb3h5ICJTdGFydHMsIGFuZCBwYXNzZXMgc29ja2V0cywga2V5cyBhbmQgdmFsdWVzIiAiUGlwZSIKICAgICAgICBhZmFrdC5ndWVzdC5ndWVzdEFnZW50IC0+IGFmYWt0LnByb3h5Lmd1ZXN0RW5kcG9pbnQgIkRpYWxzIiAiR3Vlc3QtcHJveHkgY29ubmVjdGlvbjogVExTIDEuMywgSFRUUC8yIG92ZXIgdGhlIFZNIHNvY2tldCIKICAgICAgICBhZmFrdC5wcm94eS5ndWVzdEVuZHBvaW50IC0+IGFmYWt0LnByb3h5LnByb3h5RW5kcG9pbnRzICJIYW5kcyByZXF1ZXN0cyB0byBpbnRlcm5hbCBuYW1lcyIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3QucHJveHkuZ3Vlc3RFbmRwb2ludCAtPiBhZmFrdC5wcm94eS5lZ3Jlc3NNZWRpYXRvciAiUGFzc2VzIGVhY2ggbmFtZSwgcG9ydCBhbmQgcHJvdG9jb2wiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnByb3h5LmVncmVzc01lZGlhdG9yIC0+IGFmYWt0LnByb3h5LmVudHJpZXMgIkhhbmRzIG92ZXIgY29ubmVjdGlvbnMgdG8gZGVzdGluYXRpb25zIHdpdGggYW4gZW50cnkiICJJbiBwcm9jZXNzIgogICAgICAgIGFmYWt0LnByb3h5LnJlY29uY2lsZUxvb3AgLT4gYWZha3QucHJveHkuZ3Vlc3RFbmRwb2ludCAiSGFzIGNvbnRhaW5lcnMgY3JlYXRlZCwgc3RhcnRlZCBhbmQgc3RvcHBlZCIgIkluIHByb2Nlc3MiCiAgICAgICAgYWZha3QuZ3Vlc3QuczYgLT4gYWZha3QuZ3Vlc3QuZ3Vlc3RBZ2VudCAiU3VwZXJ2aXNlcyIgIlByb2Nlc3MiCiAgICAgICAgYWZha3QuZ3Vlc3QuczYgLT4gYWZha3QuZ3Vlc3QuY29udGFpbmVyZCAiU3VwZXJ2aXNlcyIgIlByb2Nlc3MiCiAgICAgICAgYWZha3QuZ3Vlc3QuZ3Vlc3RBZ2VudCAtPiBhZmFrdC5ndWVzdC5jb250YWluZXJkICJDcmVhdGVzIGNvbnRhaW5lcnMgYW5kIHN0YXJ0cyBwcm9jZXNzZXMiICJjb250YWluZXJkJ3MgR28gY2xpZW50IgogICAgICAgIGFmYWt0Lmd1ZXN0LmNvbnRhaW5lcmQgLT4gYWZha3QuZ3Vlc3QubGF1bmNoZXIgIlN0YXJ0cyIgIlByb2Nlc3MiCiAgICAgICAgYWZha3QuZ3Vlc3QubGF1bmNoZXIgLT4gYWZha3QuZ3Vlc3QuaGFybmVzcyAiQmVjb21lcyIgImV4ZWN2ZSIKICAgICAgICBhZmFrdC5ndWVzdC5oYXJuZXNzIC0+IGFmYWt0Lmd1ZXN0LmFmICJSdW5zIiAiUHJvY2VzcyIKICAgICAgICBhZmFrdC5ndWVzdC5oYXJuZXNzIC0+IGFmYWt0Lmd1ZXN0Lmd1ZXN0QWdlbnQgIkFsbCBuZXR3b3JrIHRyYWZmaWMsIGNhcHR1cmVkIiAiQ2FwdHVyZWQgVENQLCBVRFAgYW5kIEROUyIKICAgICAgICBhZmFrdC5ndWVzdC5hZiAtPiBhZmFrdC5ndWVzdC5ndWVzdEFnZW50ICJBUEkgY2FsbHMsIGNhcHR1cmVkIiAiQ2FwdHVyZWQgVENQIgoKICAgICAgICAjIFdhdGNoaW5nIHRoZSBzZXJ2ZXIKICAgICAgICBhZmFrdC53YXRjaGRvZyAtPiBhZmFrdC5zZXJ2ZXIgIkNoZWNrcywgYW5kIGVuZHMgaXQgaWYgaXQgaGFuZ3MiICJIVFRQLCBzaWduYWwiCiAgICAgICAgYWZha3Qud2F0Y2hkb2cgLT4gYWZha3Qud29ya2VyICJDaGVja3MsIGFuZCBlbmRzIGl0IGlmIGl0IGhhbmdzIChwcm9wb3NlZCkiICJIVFRQLCBzaWduYWwiCiAgICAgICAgYWZha3Qud2F0Y2hkb2cgLT4gYWZha3QucmVwYWlyQWdlbnQgIkF0dGVtcHRzIHRvIHN0YXJ0IHdoZW4gdGhlIHNlcnZlciBzdGF5cyBkb3duIiAiUHJvY2VzcyIKICAgICAgICBhZmFrdC5zZXJ2ZXIuZmF1bHRNYW5hZ2VyIC0+IGFmYWt0LndhdGNoZG9nICJDb3VsZCBsYXRlciByZXF1ZXN0IGEgcmVwYWlyIGFnZW50IChwcm9wb3NlZCkiICJMb2NhbCIKICAgICAgICBhZmFrdC53YXRjaGRvZyAtPiBhZmFrdC5vYnNlcnZlciAiU2VuZHMgYSByZWd1bGFyIHNpZ25hbCBhbmQgZXhwZWN0cyBhIHJlcGx5IChwcm9wb3NlZCkiICJIVFRQUyIKICAgICAgICBhZmFrdC53YXRjaGRvZyAtPiBtZXNzYWdpbmcgIlNlbmRzIGFsYXJtcyBhbmQgYXNrcyBmb3IgYW5zd2VycyIgIkhUVFBTIgogICAgICAgIGFmYWt0Lm9ic2VydmVyIC0+IG1lc3NhZ2luZyAiU2VuZHMgYWxhcm1zIGFuZCBhc2tzIGZvciBhbnN3ZXJzIiAiSFRUUFMiCiAgICAgICAgYWZha3QucmVwYWlyQWdlbnQgLT4gYWZha3Quc2VydmVyQ29tcHV0ZXIgIlJlYWRzIGxvZ3MgYW5kIHN0YXRlLCBhbmQgcmVwYWlycyIgIkZpeGVkIGNvbW1hbmRzIgogICAgICAgIGFmYWt0LnNlcnZlckNvbXB1dGVyIC0+IGFmYWt0LnNlcnZlciAiU3RhcnRzIGFnYWluIGFmdGVyIGl0IGVuZHMiICJTZXJ2aWNlIG1hbmFnZXIiCiAgICAgICAgYWZha3QucmVwYWlyQWdlbnQgLT4gcHJvdmlkZXJzICJBc2tzIGl0cyBtb2RlbCIgIkhUVFBTIgogICAgfQoKICAgIHZpZXdzIHsKICAgICAgICBzeXN0ZW1Db250ZXh0IGFmYWt0ICJjb250ZXh0IiAiYWZha3QgYW5kIHRoZSBwZW9wbGUgYW5kIHN5c3RlbXMgYXJvdW5kIGl0LiIgewogICAgICAgICAgICBpbmNsdWRlICoKICAgICAgICAgICAgYXV0b0xheW91dCBscgogICAgICAgIH0KCiAgICAgICAgY29udGFpbmVyIGFmYWt0ICJjb250YWluZXJzIiAiVGhlIHByb2Nlc3NlcyBhbmQgc3RvcmVzIGluc2lkZSBhZmFrdC4iIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGV4Y2x1ZGUgYWZha3Qud2F0Y2hkb2cgYWZha3QucmVwYWlyQWdlbnQgYWZha3Qub2JzZXJ2ZXIgYWZha3Quc2VydmVyQ29tcHV0ZXIKICAgICAgICAgICAgZXhjbHVkZSBwcm92aWRlcnMgZm9yZ2UgbWNwVXBzdHJlYW1zIHJlZ2lzdHJ5IHRlbGVtZXRyeSBpbnRlcm5ldCBtZXNzYWdpbmcKICAgICAgICAgICAgYXV0b0xheW91dCB0YgogICAgICAgIH0KCiAgICAgICAgY29udGFpbmVyIGFmYWt0ICJ3YXRjaGluZyIgIlRoZSBwcm9ncmFtcyB0aGF0IHdhdGNoIHRoZSBzZXJ2ZXIgYW5kIHRoZSBvcGVyYXRvcidzIGFsYXJtIGRlbGl2ZXJ5IHBhdGguIiB7CiAgICAgICAgICAgIGluY2x1ZGUgb3BlcmF0b3IgcHJvdmlkZXJzIG1lc3NhZ2luZyBhZmFrdC5zZXJ2ZXIgYWZha3Qud29ya2VyIGFmYWt0LndhdGNoZG9nIGFmYWt0LnJlcGFpckFnZW50IGFmYWt0Lm9ic2VydmVyIGFmYWt0LnNlcnZlckNvbXB1dGVyCiAgICAgICAgICAgIGV4Y2x1ZGUgImFmYWt0LnNlcnZlciAtPiBwcm92aWRlcnMiCiAgICAgICAgICAgIGV4Y2x1ZGUgImFmYWt0LndvcmtlciAtPiBhZmFrdC5zZXJ2ZXIiCiAgICAgICAgICAgIGF1dG9MYXlvdXQgdGIKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCBhZmFrdC5zZXJ2ZXIgInNlcnZlciIgIlRoZSBjb21wb25lbnRzIG9mIGFmYWt0LXNlcnZlciB0aGF0IGhhbmRsZSByZXF1ZXN0cyBhbmQgbGVuZCBzZWNyZXRzLiIgewogICAgICAgICAgICBpbmNsdWRlIGFmYWt0LnN1cGVydmlzb3IgYWZha3QucHJveHkKICAgICAgICAgICAgaW5jbHVkZSBhZmFrdC5zZXJ2ZXIuYXBpIGFmYWt0LnNlcnZlci5jb25uZWN0aW9ucyBhZmFrdC5zZXJ2ZXIuc2Vzc2lvbk93bmVyIGFmYWt0LnNlcnZlci5pZGVudGl0eQogICAgICAgICAgICBpbmNsdWRlIGFmYWt0LnNlcnZlci5sbG1HYXRld2F5IGFmYWt0LnNlcnZlci5tY3BHYXRld2F5IGFmYWt0LnNlcnZlci5zZWNyZXRzCiAgICAgICAgICAgIGluY2x1ZGUgcHJvdmlkZXJzIG1jcFVwc3RyZWFtcyBmb3JnZSBhZmFrdC5zZWNyZXRTdG9yZQogICAgICAgICAgICBhdXRvTGF5b3V0IHRiCiAgICAgICAgfQoKICAgICAgICBjb21wb25lbnQgYWZha3Quc2VydmVyICJzZXJ2ZXItd29yayIgIlRoZSBjb21wb25lbnRzIG9mIGFmYWt0LXNlcnZlciB0aGF0IHN0YXJ0IHdvcmssIHdhdGNoIG92ZXIgaXQgYW5kIGtlZXAgaXRzIHJlY29yZC4iIHsKICAgICAgICAgICAgaW5jbHVkZSBhZmFrdC5zZXJ2ZXIuYXBpIGFmYWt0LnNlcnZlci53b3JrZmxvd3NTZXJ2ZXIgYWZha3Quc2VydmVyLmZhdWx0TWFuYWdlciBhZmFrdC5zZXJ2ZXIuY29sbGVjdG9yCiAgICAgICAgICAgIGluY2x1ZGUgYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIGFmYWt0LnNlcnZlci5zY2hlZHVsZXIgYWZha3Quc2VydmVyLndlYmhvb2tzCiAgICAgICAgICAgIGluY2x1ZGUgYWZha3Qud29ya2VyIGZvcmdlIHRlbGVtZXRyeSBhZmFrdC5kYXRhYmFzZSBhZmFrdC50ZW1wb3JhbCBhZmFrdC5qZXRzdHJlYW0gYWZha3Qud2F0Y2hkb2cKICAgICAgICAgICAgZXhjbHVkZSAiYWZha3Quc2VydmVyLmNvbm5lY3Rpb25zIC0+IGFmYWt0LnNlcnZlci5hcGkiCiAgICAgICAgICAgIGV4Y2x1ZGUgImFmYWt0LndhdGNoZG9nIC0+IGFmYWt0LndvcmtlciIKICAgICAgICAgICAgYXV0b0xheW91dCBscgogICAgICAgIH0KCiAgICAgICAgY29tcG9uZW50IGFmYWt0LndvcmtlciAid29ya2VyIiAiVGhlIGNvbXBvbmVudHMgb2YgYWZha3Qtd29ya2VyLiIgewogICAgICAgICAgICBpbmNsdWRlICogYWZha3QucHJveHkKICAgICAgICAgICAgZXhjbHVkZSBhZmFrdC53YXRjaGRvZwogICAgICAgICAgICBhdXRvTGF5b3V0IGxyCiAgICAgICAgfQoKICAgICAgICBjb21wb25lbnQgYWZha3Quc3VwZXJ2aXNvciAic3VwZXJ2aXNvciIgIlRoZSBjb21wb25lbnRzIG9mIGEgd29ya2xvYWQgc3VwZXJ2aXNvciwgYWZha3Qtd29ya2xvYWQsIHdpdGggb25lIGRyaXZlciBmb3IgZWFjaCBob3N0IHN5c3RlbS4iIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGV4Y2x1ZGUgImFmYWt0LmNsaSAtPiBhZmFrdC5zZXJ2ZXIiCiAgICAgICAgICAgIGV4Y2x1ZGUgImFmYWt0LndvcmtlciAtPiBhZmFrdC5zZXJ2ZXIiCiAgICAgICAgICAgIGF1dG9MYXlvdXQgdGIKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCBhZmFrdC5wcm94eSAicHJveHkiICJUaGUgY29tcG9uZW50cyBvZiBhIHdvcmtsb2FkIHByb3h5LCBhZmFrdC13b3JrbG9hZC1wcm94eS4iIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGF1dG9MYXlvdXQgbHIKICAgICAgICB9CgogICAgICAgIGNvbXBvbmVudCBhZmFrdC5ndWVzdCAiZ3Vlc3QiICJXaGF0IHJ1bnMgaW5zaWRlIGEgd29ya2xvYWQgZ3Vlc3QuIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBhdXRvTGF5b3V0IHRiCiAgICAgICAgfQoKICAgICAgICBzdHlsZXMgewogICAgICAgICAgICBlbGVtZW50ICJFeHRlcm5hbCIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjOTk5OTk5CiAgICAgICAgICAgICAgICBjb2xvciAjZmZmZmZmCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiSW5mcmFzdHJ1Y3R1cmUiIHsKICAgICAgICAgICAgICAgIGJhY2tncm91bmQgIzZiOGZiMwogICAgICAgICAgICAgICAgY29sb3IgI2ZmZmZmZgogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIkRhdGFiYXNlIiB7CiAgICAgICAgICAgICAgICBzaGFwZSBjeWxpbmRlcgogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIkd1ZXN0IiB7CiAgICAgICAgICAgICAgICBzaGFwZSBib3gKICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KCiAgICBjb25maWd1cmF0aW9uIHsKICAgICAgICBzY29wZSBzb2Z0d2FyZXN5c3RlbQogICAgfQp9",
     "structurizr.inspection.info" : "0",
     "structurizr.inspection.ignore" : "2",
     "structurizr.inspection.warning" : "0"
@@ -1551,11 +1565,11 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "22",
+        "id" : "31",
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "32",
+        "id" : "36",
         "x" : 0,
         "y" : 0
       }, {
@@ -1568,8 +1582,6 @@
       "name" : "Component View: afakt - Server",
       "order" : 4,
       "relationships" : [ {
-        "id" : "100"
-      }, {
         "id" : "101"
       }, {
         "id" : "102"
@@ -1580,15 +1592,23 @@
       }, {
         "id" : "105"
       }, {
+        "id" : "106"
+      }, {
+        "id" : "107"
+      }, {
         "id" : "108"
       }, {
-        "id" : "109"
+        "id" : "113"
       }, {
-        "id" : "110"
+        "id" : "114"
       }, {
-        "id" : "124"
+        "id" : "127"
       }, {
-        "id" : "139"
+        "id" : "142"
+      }, {
+        "id" : "146"
+      }, {
+        "id" : "156"
       }, {
         "id" : "71"
       }, {
@@ -1598,9 +1618,7 @@
       }, {
         "id" : "78"
       }, {
-        "id" : "98"
-      }, {
-        "id" : "99"
+        "id" : "91"
       } ]
     }, {
       "automaticLayout" : {
@@ -1631,7 +1649,11 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "20",
+        "id" : "19",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "22",
         "x" : 0,
         "y" : 0
       }, {
@@ -1648,10 +1670,6 @@
         "y" : 0
       }, {
         "id" : "26",
-        "x" : 0,
-        "y" : 0
-      }, {
-        "id" : "27",
         "x" : 0,
         "y" : 0
       }, {
@@ -1676,15 +1694,13 @@
       "name" : "Component View: afakt - Server",
       "order" : 5,
       "relationships" : [ {
-        "id" : "106"
+        "id" : "100"
       }, {
-        "id" : "107"
+        "id" : "109"
       }, {
         "id" : "111"
       }, {
         "id" : "112"
-      }, {
-        "id" : "113"
       }, {
         "id" : "115"
       }, {
@@ -1692,21 +1708,25 @@
       }, {
         "id" : "117"
       }, {
-        "id" : "120"
+        "id" : "118"
       }, {
-        "id" : "122"
+        "id" : "119"
+      }, {
+        "id" : "120"
       }, {
         "id" : "123"
       }, {
-        "id" : "127"
+        "id" : "125"
       }, {
-        "id" : "174"
+        "id" : "126"
+      }, {
+        "id" : "130"
+      }, {
+        "id" : "176"
       }, {
         "id" : "68"
       }, {
         "id" : "84"
-      }, {
-        "id" : "97"
       } ]
     }, {
       "automaticLayout" : {
@@ -1718,7 +1738,7 @@
         "rankSeparation" : 300,
         "vertices" : false
       },
-      "containerId" : "27",
+      "containerId" : "26",
       "description" : "The components of afakt-worker.",
       "elements" : [ {
         "id" : "6",
@@ -1726,6 +1746,10 @@
         "y" : 0
       }, {
         "id" : "13",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "27",
         "x" : 0,
         "y" : 0
       }, {
@@ -1745,7 +1769,7 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "32",
+        "id" : "36",
         "x" : 0,
         "y" : 0
       } ],
@@ -1754,17 +1778,21 @@
       "name" : "Component View: afakt - Worker",
       "order" : 6,
       "relationships" : [ {
-        "id" : "130"
+        "id" : "133"
       }, {
-        "id" : "132"
+        "id" : "135"
       }, {
-        "id" : "136"
+        "id" : "139"
       }, {
-        "id" : "140"
+        "id" : "143"
+      }, {
+        "id" : "147"
+      }, {
+        "id" : "156"
       }, {
         "id" : "81"
       }, {
-        "id" : "92"
+        "id" : "95"
       } ]
     }, {
       "automaticLayout" : {
@@ -1776,18 +1804,18 @@
         "rankSeparation" : 300,
         "vertices" : false
       },
-      "containerId" : "32",
+      "containerId" : "31",
       "description" : "The components of a workload supervisor, afakt-workload, with one driver for each host system.",
       "elements" : [ {
-        "id" : "8",
-        "x" : 0,
-        "y" : 0
-      }, {
         "id" : "13",
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "27",
+        "id" : "26",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "32",
         "x" : 0,
         "y" : 0
       }, {
@@ -1807,14 +1835,6 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "37",
-        "x" : 0,
-        "y" : 0
-      }, {
-        "id" : "38",
-        "x" : 0,
-        "y" : 0
-      }, {
         "id" : "42",
         "x" : 0,
         "y" : 0
@@ -1824,33 +1844,29 @@
       "name" : "Component View: afakt - Workload supervisor",
       "order" : 7,
       "relationships" : [ {
-        "id" : "133"
-      }, {
-        "id" : "138"
+        "id" : "136"
       }, {
         "id" : "141"
-      }, {
-        "id" : "142"
-      }, {
-        "id" : "143"
-      }, {
-        "id" : "145"
-      }, {
-        "id" : "146"
       }, {
         "id" : "147"
       }, {
         "id" : "148"
       }, {
+        "id" : "149"
+      }, {
+        "id" : "150"
+      }, {
+        "id" : "152"
+      }, {
         "id" : "153"
       }, {
-        "id" : "157"
+        "id" : "154"
       }, {
-        "id" : "162"
+        "id" : "155"
       }, {
-        "id" : "87"
+        "id" : "160"
       }, {
-        "id" : "91"
+        "id" : "94"
       } ]
     }, {
       "automaticLayout" : {
@@ -1862,10 +1878,26 @@
         "rankSeparation" : 300,
         "vertices" : false
       },
-      "containerId" : "38",
+      "containerId" : "36",
       "description" : "The components of a workload proxy, afakt-workload-proxy.",
       "elements" : [ {
-        "id" : "32",
+        "id" : "4",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "8",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "13",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "37",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "38",
         "x" : 0,
         "y" : 0
       }, {
@@ -1890,17 +1922,27 @@
       "name" : "Component View: afakt - Workload proxy",
       "order" : 8,
       "relationships" : [ {
-        "id" : "144"
-      }, {
-        "id" : "152"
-      }, {
-        "id" : "154"
-      }, {
-        "id" : "156"
+        "id" : "145"
       }, {
         "id" : "159"
       }, {
         "id" : "161"
+      }, {
+        "id" : "162"
+      }, {
+        "id" : "163"
+      }, {
+        "id" : "164"
+      }, {
+        "id" : "69"
+      }, {
+        "id" : "72"
+      }, {
+        "id" : "87"
+      }, {
+        "id" : "90"
+      }, {
+        "id" : "92"
       } ]
     }, {
       "automaticLayout" : {
@@ -1915,7 +1957,7 @@
       "containerId" : "42",
       "description" : "What runs inside a workload guest.",
       "elements" : [ {
-        "id" : "38",
+        "id" : "36",
         "x" : 0,
         "y" : 0
       }, {
@@ -1948,11 +1990,7 @@
       "name" : "Component View: afakt - Workload guest",
       "order" : 9,
       "relationships" : [ {
-        "id" : "151"
-      }, {
-        "id" : "163"
-      }, {
-        "id" : "164"
+        "id" : "158"
       }, {
         "id" : "165"
       }, {
@@ -1965,6 +2003,10 @@
         "id" : "169"
       }, {
         "id" : "170"
+      }, {
+        "id" : "171"
+      }, {
+        "id" : "172"
       } ]
     } ],
     "configuration" : {
@@ -2020,15 +2062,15 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "27",
+        "id" : "26",
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "32",
+        "id" : "31",
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "38",
+        "id" : "36",
         "x" : 0,
         "y" : 0
       }, {
@@ -2061,29 +2103,29 @@
       "name" : "Container View: afakt",
       "order" : 2,
       "relationships" : [ {
-        "id" : "114"
+        "id" : "110"
       }, {
-        "id" : "119"
+        "id" : "122"
       }, {
-        "id" : "121"
-      }, {
-        "id" : "125"
-      }, {
-        "id" : "126"
+        "id" : "124"
       }, {
         "id" : "128"
       }, {
-        "id" : "134"
+        "id" : "129"
       }, {
-        "id" : "140"
+        "id" : "131"
       }, {
-        "id" : "144"
+        "id" : "137"
       }, {
-        "id" : "149"
+        "id" : "143"
       }, {
-        "id" : "153"
+        "id" : "147"
       }, {
-        "id" : "158"
+        "id" : "151"
+      }, {
+        "id" : "156"
+      }, {
+        "id" : "160"
       }, {
         "id" : "58"
       }, {
@@ -2095,7 +2137,7 @@
       }, {
         "id" : "67"
       }, {
-        "id" : "93"
+        "id" : "96"
       } ],
       "softwareSystemId" : "10"
     }, {
@@ -2126,7 +2168,7 @@
         "x" : 0,
         "y" : 0
       }, {
-        "id" : "27",
+        "id" : "26",
         "x" : 0,
         "y" : 0
       }, {
@@ -2151,15 +2193,11 @@
       "name" : "Container View: afakt",
       "order" : 3,
       "relationships" : [ {
-        "id" : "171"
-      }, {
-        "id" : "172"
-      }, {
         "id" : "173"
       }, {
-        "id" : "175"
+        "id" : "174"
       }, {
-        "id" : "176"
+        "id" : "175"
       }, {
         "id" : "177"
       }, {
@@ -2171,9 +2209,13 @@
       }, {
         "id" : "181"
       }, {
-        "id" : "94"
+        "id" : "182"
       }, {
-        "id" : "96"
+        "id" : "183"
+      }, {
+        "id" : "97"
+      }, {
+        "id" : "99"
       } ],
       "softwareSystemId" : "10"
     } ],
@@ -2252,9 +2294,9 @@
       }, {
         "id" : "89"
       }, {
-        "id" : "95"
+        "id" : "98"
       }, {
-        "id" : "96"
+        "id" : "99"
       } ],
       "softwareSystemId" : "10"
     } ]

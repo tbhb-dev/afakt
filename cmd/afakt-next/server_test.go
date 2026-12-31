@@ -160,8 +160,9 @@ func TestOtherServerVersion(t *testing.T) {
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
-	profile := []string{"llm", "profile", "create", "claude-code", "primary", "--secret", "work"}
+	create := []string{workloadWord, createWord, "--image", e2eImage}
+	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
+	secret := []string{"secret", createWord, "github-token", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
@@ -174,6 +175,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{old, view, unknown},
 		{old, create, unknown},
 		{old, profile, unknown},
+		{old, secret, unknown},
 		{
 			otherServer{oldVersion, http.NotFound},
 			view,
@@ -183,6 +185,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{updated, view, notRead},
 		{updated, create, notRead},
 		{updated, profile, notRead},
+		{updated, secret, notRead},
 		{otherServer{e2eVersion, unknownRoute}, view, "error: not-found: no such route"},
 		{otherServer{e2eVersion, unreadable}, view, "error: server-answer: " + cannotRead},
 	} {
@@ -193,19 +196,32 @@ func TestOtherServerVersion(t *testing.T) {
 	}
 }
 
+// accepted answers a dry run, and leaves every other request to then.
+func accepted(then http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Has("dryRun") {
+			writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+			return
+		}
+
+		then(writer, req)
+	}
+}
+
 // The command that goes on from an unread answer stays at the end.
 func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
 
-	stderr := failsWith(t, otherServer{newVersion, unreadable}, "value",
+	stderr := failsWith(t, otherServer{newVersion, accepted(unreadable)}, "value",
 		"secret", "create", "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
-	instance := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
+	start := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
 	end := " workload create --image IMAGE --github-token work\n"
 
-	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, instance) ||
+	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
 		!strings.HasSuffix(stderr, end) {
 		t.Errorf("secret create: %q", stderr)
 	}

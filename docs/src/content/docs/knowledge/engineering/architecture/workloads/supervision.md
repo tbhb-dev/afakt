@@ -48,7 +48,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor already reads nothing from the guest, because the proxy starts and watches the containers on its orders. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
@@ -59,7 +59,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 | Process | Number | What it does | What it can't do |
 | --- | --- | --- | --- |
 | Worker | One for each host | Gets reservations and stops in the answers to its reports. Downloads images and prepares disks for a supervisor and starts it, or adopts a running one | Read guest data |
-| Supervisor | One for each instance | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Gets the credentials from the server, and passes sockets to the proxy | Keep a credential. Start any program but the proxy, and the hypervisor process on Linux. Read a byte from the guest, once the proxy has its sandbox |
+| Supervisor | One for each instance | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Gets the credentials from the server, and passes sockets to the proxy | Keep a credential. Start any program but the proxy, and the hypervisor process on Linux. Read a byte from the guest's connection |
 | Proxy | One for each virtual machine | Reads everything from the guest. Runs the reconcile loop. Checks names, addresses, and rules, connects, and adds credentials | With its sandbox: open a file or start a program. That covers the control socket |
 | Hypervisor process | One for each virtual machine | Runs the guest's CPUs and devices | Reach the files of other workloads |
 
@@ -71,7 +71,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | --- | --- |
 | Encryption and HTTP/2 on the guest-proxy connection, control messages, output of commands | Proxy |
 | The model endpoint | Proxy |
-| The reconcile loop: start order, restarts, probes, completion | Proxy. Until it has its sandbox, the supervisor starts the containers through it |
+| The reconcile loop: start order, restarts, probes, completion | Proxy, on the supervisor's orders. It sends the supervisor the output and the end of the main container |
 | The key of the host certificate of the guest-proxy connection | Proxy, and the supervisor makes it. It's new for each boot, and useless for any other workload |
 | Resolving names, checking the network rules, connecting, and adding credentials | Proxy |
 | Getting the values of credentials from the server | Supervisor. It passes each one on to the proxy, which has it only in memory. The supervisor doesn't keep a copy |
@@ -85,24 +85,24 @@ In the first version, the proxy adds one kind of credential, for GitHub's API, a
 **The supervisor passes sockets on, and stays out of the traffic.** The proxy opens each connection to a site itself. From the supervisor, it gets three kinds of socket:
 
 - **Of the guest-proxy connection.** The guest dials, and the supervisor accepts, because the socket belongs to the hypervisor's [driver](#virtual-machine-drivers).
-- **Of the [proxy-server connection](../../../terms/proxy-server-connection.md).** The supervisor connects, and the proxy does the encryption. On one host, the server listens on a Unix socket, which is a file.
+- **Of the [proxy-server connection](../../../terms/proxy-server-connection.md).** The supervisor connects, and the proxy does the encryption, because in its sandbox it [can't look up the server's name](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). In the first version, the server also listens on a Unix socket, which is a file.
 - **Of a call on the [control socket](#control-socket),** such as `exec`. The supervisor checks the control key first.
 
-The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). On Windows, nobody has tried it yet.
+The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). A trial on Windows passed a Hyper-V socket that way, and it works.
 
-**Each process has its own connection to the server.** At first, both use the server's Unix socket as the same user, and the supervisor shows the worker's claim. Later, each has a token for one service, as [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md) describes. Credentials, network rules, and audit records use the supervisor's [connection](network-egress.md#supervisor-server-connection). On the proxy's are model requests, signatures, name lookups, and the commands and ports that the server opens.
+**Each process has its own connection to the server.** At first, both use the server's Unix socket as the same user, and the supervisor shows the worker's claim. Later, each has a token for one service, as [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md) describes. Credentials, network rules, and audit records use the supervisor's [connection](network-egress.md#supervisor-server-connection). On the proxy's are model requests, signatures, name lookups, and the commands and ports that the server opens. Unlike the guest-proxy connection, these two get [HTTP/2 pings](../../../rfcs/0019-workload-trust-boundary/processes.md#connections-to-the-server).
 
-**The messages between the two processes** are a small, fixed set, and each has a size limit. The supervisor never takes a path or a command from them. Anything unknown ends the workload.
+**The messages between the two processes** are a small, fixed set, and each has a size limit. The supervisor never takes a path or a command from them. Anything unknown ends the workload. The supervisor also [limits what the proxy can make it write](vm-hardening.md#supervisor).
 
-**The second process costs memory,** as tests with a virtual machine showed. One process took 17 to 28 MiB of memory for each workload before the split. The last column is what the second one adds:
+**The second process costs memory.** [Trials of the three processes](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) with real virtual machines measured what it adds for each workload:
 
-| System | More resident memory for each workload |
+| System | More memory for each workload |
 | --- | --- |
-| Linux | 8.5 to 12.3 MiB |
-| macOS | About 15 MiB |
-| Windows | 11.2 MiB, and 48 MiB that Windows reserves |
+| Linux | 12 to 15 MiB |
+| macOS | About 11 MB |
+| Windows | About 19 MiB, in its working set |
 
-The first command came 4 to 29 ms later. The limit is 20 MiB of resident memory (proposed). Nobody has measured CPU use across concurrent streams yet. A test with 100 streams has to do that before the design counts as proven.
+On Linux, speed and start time differed by no more than the noise. On Windows, the first command didn't come later. The Mac was too busy to say anything on speed. The limit is 20 MiB of resident memory (proposed). Nobody has measured CPU use across concurrent streams yet. A test with 100 streams has to do that before the design counts as proven.
 
 **Why two processes, and not more?** The program that parses hostile bytes has to be apart from the program that controls the virtual machine. A crash or a hang then [stays in one of them](../../../rfcs/0019-workload-trust-boundary/compromised-proxy.md#two-processes), a flood can't delay the end, and the proxy can give up files and programs. Putting keys in a third process would add an interface and protect nothing new (the key set is small). A process that only sends wouldn't help either. The proxy connects by itself.
 
@@ -140,9 +140,11 @@ The first command came 4 to 29 ms later. The limit is 20 MiB of resident memory 
 | --- | --- |
 | Linux | It gets a [transient systemd unit](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) of its own, with `Delegate=yes`, `OOMPolicy=continue`, and limits on memory and tasks. In it, the supervisor, the proxy, and the hypervisor each have a cgroup |
 | macOS | It runs in a session of its own (proposed), as a child of the worker. It doesn't need a `launchd` job of its own |
-| Windows | A short-lived program starts it and exits |
+| Windows | A short-lived program starts it and exits. The supervisor is outside the worker's job object |
 
 **A supervisor inside the worker's own service doesn't survive.** In tests, stopping the worker's service on Linux ended 20 of 20 supervisors in it. With a unit for each supervisor, a new worker adopted 20 of 20. On Windows, the service manager also ended a supervisor that was a child of the worker. On macOS, 7 of 7 supervisors stayed when a test killed the worker.
+
+**The later [trials of the three processes](../../../rfcs/0019-workload-trust-boundary/processes.md#end-of-a-process) showed the same.** On Linux, the supervisor and the proxy both ended with the worker in a control run without a unit of their own. On Windows, the worker has to start the supervisor outside its own job object, with `CREATE_BREAKAWAY_FROM_JOB`. Otherwise, the supervisor ends with the worker. A real service wasn't tried.
 
 **On macOS, `launchd` only ends what's in the job's own process group.** A trial stopped jobs with `launchctl bootout`, `launchctl kickstart -k`, `SIGTERM`, and `SIGKILL`. A test program in a session of its own kept running in 80 of 80 tries. In the job's group, it ended in 80 of 80. The jobs were LaunchAgents, and the trial watched for three seconds after each stop. A supervisor with a virtual machine still has to [pass the same test](#tests-that-have-to-pass).
 
@@ -272,6 +274,8 @@ The session is over when the connection breaks, a newer session takes its place 
 4. If it's the same boot, the proxy repeats calls without an answer, and continues output where it stopped. Repeating is safe, because each call has an ID that the guest agent remembers.
 5. Without a new session after 30 seconds, the instance is `Lost`, and the supervisor refuses new connections. It destroys the virtual machine 10 seconds later, or as soon as the guest has shut down (proposed).
 
+**The guest has to change for this too.** In a trial on macOS, it powered itself off about 50 milliseconds after its connection ended.
+
 The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the proxy for that long, it shuts itself down and saves its disks. The host's 10 extra seconds are for that. A longer grace period for the containers wouldn't fit in there, so `KILL` follows 1 second after `TERM` (proposed). The host closes its end when the session is over, so both timers start at nearly the same time. The guest's timer only stops when the host has accepted its new session. While a quarantine has paused the machine, the host's timer stands still. [Containment](containment.md#lift-a-quarantine) describes what a pause does to it. After a clean shutdown, the files on the disks are in order, and people can still read them in another virtual machine.
 
 | Special case | Result |
@@ -295,7 +299,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | --- | --- |
 | **Proxy** | Its connections end with it, and its copy of each value. The supervisor destroys the virtual machine and reports the reason. The instance is `Lost`. In quarantine, it leaves the virtual machine paused. With a [second session](#unresponsive-guest), a new proxy can take over |
 | **Supervisor** | The virtual machine and the proxy have to end with it. The instance is `Lost` |
-| **Hypervisor process** | The supervisor reports the reason and exits. The instance is `Lost`, unless this was a planned end. On Linux, it reads [`memory.events`](https://docs.kernel.org/admin-guide/cgroup-v2.html) to tell whether the kernel ended it for its memory use |
+| **Hypervisor process** | The proxy stays when the guest's connection ends, and the supervisor [ends it afterward](../../../rfcs/0019-workload-trust-boundary/processes.md#the-end-of-the-virtual-machine). The supervisor reports the reason and exits. The instance is `Lost`, unless this was a planned end. On Linux, it reads [`memory.events`](https://docs.kernel.org/admin-guide/cgroup-v2.html) to tell whether the kernel ended it for its memory use |
 | **containerd** | s6 starts it again. The containers run on, and the guest agent connects to it again |
 | **The first process of a container** | The kernel ends all other processes in that container. For a main process, that's the normal end, and the restart policy decides. For `catatonit`, the proxy starts the container again (proposed) |
 | **Worker** | Nothing, for the workload. The next worker adopts it |
@@ -311,6 +315,8 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | Windows, later | The service that manages virtual machines notices the exit | Not built yet |
 
 The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as well, and on Windows the job object does. On macOS, a proxy under the guest's control could ignore the pipe. It would still have its memory and credentials, with a network to use them. The worker looks for such processes and kills them.
+
+**Nobody notices a proxy that hangs until it doesn't answer an order.** That's a known gap. On macOS, such a proxy also runs on after its supervisor until the worker kills it, so the worker has to know the proxy's process ID.
 
 **A proxy crash and a quarantine can happen in the same moment.** One lock in the supervisor puts them in order. If the supervisor set the quarantine flag first, the virtual machine remains paused. If the crash is first, the supervisor destroys it, and tells the worker. A quarantine [kills the proxy](containment.md#quarantine) itself, so a machine that it keeps paused has to outlast its proxy. Tests have shown that on macOS only.
 

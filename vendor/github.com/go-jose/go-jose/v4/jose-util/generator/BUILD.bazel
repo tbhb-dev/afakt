@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "generator",
+    srcs = [
+        "encoding.go",
+        "generate.go",
+        "generate_mldsa.go",
+        "generate_mldsa_stub.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-jose/go-jose/v4/jose-util/generator",
+    importpath = "github.com/go-jose/go-jose/v4/jose-util/generator",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-jose/go-jose/v4:go-jose"],
+)

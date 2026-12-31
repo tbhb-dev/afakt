@@ -35,6 +35,8 @@ x-afakt-code:
     names: [Clean, remove]
   - file: internal/platform/cli/serverfailure/otherversion.go
     names: [ExplainVersion]
+  - file: internal/platform/cli/serverfailure/server.go
+    names: [fromAnotherVersion]
 ---
 
 # The running server is older than afakt
@@ -53,13 +55,22 @@ A command fails if the two versions don't agree about a request or an answer. Th
 
 Each update of a computer with a running server leads to this. Commands fail only if the update changed the API that they use, so probability is 3, a guess. An installed server also keeps its old version's folder, because `afaktup` [doesn't remove a version that runs](version-removed-while-running.md).
 
-Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet, and `afakt workload create` and `run` with `--llm-profile` or with [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image).
+Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version.
+
+These commands call the server:
+
+- **`afakt`,** which calls `afakt server start`: `llm profile create`, `worker list`, `label`, `cordon`, `uncordon`, and `remove`, and `workload create` and `run` with `--llm-profile` or with [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image).
+- **`afakt-next`,** which calls `afakt-server-next`: `secret create`, `llm profile create`, `workload create`, `run`, `list`, `view`, `logs`, and `stop`, and `worker list`, `label`, `cordon`, `uncordon`, and `remove`.
+
+`afakt server healthcheck` and a worker with a name call a server too, but don't compare versions.
 
 ## Prevention
 
 None. An update doesn't restart the server.
 
 ## Detection
+
+Here are the codes and an example of `afakt`, and then what differs for `afakt-next`.
 
 After an answer that another version can explain, `afakt` asks the server for its version. If the versions differ, the error says so. It has `is older than this afakt`, `is older than the running afakt server`, or `have different versions`:
 
@@ -72,9 +83,9 @@ error: version-mismatch: The running afakt server (v0.1.0-dev.3839+34fcbfc) is o
 
 A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, for an answer `that this command can't read`, and the log that it mentions doesn't help.
 
-For `afakt-next workload run` at `34d3ee340`, a stand-in test returns `not-found` for the workload route and reports an older version. `run` prints the error and restart advice and exits with 125.
+`afakt-next` asks for the version the same way, after an answer that it can't read, which gets the code `version-mismatch`, and after `invalid-request`, `not-found`, `method-not-allowed`, `unknown-provider`, or `unknown-type`, which keep their code. Its advice is to start the server again with `afakt-server-next --data-dir DIR`. For `afakt-next workload run` at `34d3ee340`, a stand-in test returns `not-found` for the workload route and reports an older version. `run` prints the error and restart advice and exits with 125.
 
-`GET /api/v1/server` on the server's socket shows its version. `afakt version` shows the version of the commands.
+`GET /api/v1/server` on the socket of `afakt server start` shows its version, and so does `GET /api/v1/system/status` on the socket of `afakt-server-next`. `afakt version` and `afakt-next version` show the version of the commands.
 
 ## Handling
 
@@ -84,8 +95,9 @@ The command fails and doesn't send its request again. It waits up to 4 seconds f
 
 ### What to do
 
-- **The server is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. A worker that started before the update also keeps its old version, and [may refuse a launch](worker-older-than-server.md). A restart of a worker ends what it runs. Before you stop anything, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then stop the server and start it again with `afakt server start`, and restart such a worker after it. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). The error has its process number, except for a server in a container.
-- **`afakt` is older:** update it.
+- **`afakt-server-next` is older than `afakt-next`, or the error doesn't say which one is:** stop the server and start it again. Keep the data folder and the flags.
+- **The server of `afakt` is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. A worker that started before the update also keeps its old version, and [may refuse a launch](worker-older-than-server.md). A restart of a worker ends what it runs. Before you stop anything, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then stop the server and start it again with `afakt server start`, and restart such a worker after it. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). The error has its process number, except for a server in a container.
+- **`afakt` or `afakt-next` is older:** update it.
 
 Then run the command again. The server may have saved something the first time. In that case, the command now says that the name exists already.
 

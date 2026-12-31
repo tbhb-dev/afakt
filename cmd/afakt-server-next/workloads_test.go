@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func workloadSocket(path string) sdk.Config {
 		Address: "",
 		Socket:  path,
 		CheckPeer: func(conn *net.UnixConn) error {
-			return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+			return sockets.CheckPeer(conn)
 		},
 		Timeout: 15 * time.Second, MaxAnswer: 0,
 	}
@@ -219,18 +220,11 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 			t.Fatal("expected a Unix connection")
 		}
 
-		uid := os.Geteuid()
-		same := sockets.CheckPeer(socket, uid, sockets.Peer)
-		different := sockets.CheckPeer(socket, uid+1, sockets.Peer)
+		same := sockets.CheckPeer(socket)
 		_ = conn.Close()
 
-		if same != nil || !errors.Is(different, os.ErrPermission) {
-			t.Fatalf(
-				"socket peer check for %s: same user %v, different user %v",
-				path,
-				same,
-				different,
-			)
+		if same != nil {
+			t.Fatalf("socket peer check for %s: %v", path, same)
 		}
 	}
 }
@@ -278,17 +272,89 @@ func assertLinkHTTP2(t *testing.T, socket string) {
 	}
 }
 
+// fixtureInput is the largest input that there is, far over the usual limit of a
+// request's body.
+func fixtureInput() []byte { return bytes.Repeat([]byte("prompt!\n"), 1<<20) }
+
+func storeTestInput(
+	t *testing.T, client *workloads.ClientWithResponses,
+) workloads.WorkloadContentRef {
+	t.Helper()
+
+	var missing workloads.WorkloadContentRef
+
+	input := fixtureInput()
+	params := &workloads.CreateWorkloadInputParams{
+		Size:   strconv.Itoa(len(input)),
+		Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(input)),
+	}
+
+	stored, err := client.CreateWorkloadInputWithBodyWithResponse(
+		t.Context(), params, "application/octet-stream", bytes.NewReader(input),
+	)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return missing
+	}
+
+	checkWorkloadResponse(t, stored.Body, stored.StatusCode(), http.StatusCreated)
+
+	if stored.JSON201 == nil {
+		t.Fatal("missing stored input")
+
+		return missing
+	}
+
+	return *stored.JSON201
+}
+
+// The worker that holds the claim gets all of the input, and nobody else does.
+func checkInstanceInput(
+	t *testing.T, client *worker.ClientWithResponses, instanceID string,
+	claim worker.InstanceClaimRequest,
+) {
+	t.Helper()
+
+	params := &worker.ReadWorkloadInstanceInputParams{
+		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+	}
+
+	answer, err := client.ReadWorkloadInstanceInputWithResponse(t.Context(), instanceID, params)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	if answer == nil || !bytes.Equal(answer.Body, fixtureInput()) {
+		t.Fatal("the worker didn't get the whole input")
+	}
+
+	params.Reservation++
+
+	_, err = client.ReadWorkloadInstanceInputWithResponse(t.Context(), instanceID, params)
+
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok || refused.Status != http.StatusConflict {
+		t.Fatalf("another reservation got %v", err)
+	}
+}
+
 func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
 	t.Helper()
 
 	var missing workloads.Workload
+
+	input := storeTestInput(t, client)
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
-			Command: []string{"printf", fixtureOutput},
+			Command:      []string{"printf", fixtureOutput},
+			StdinContent: &input,
 		}},
 		LlmProfile: new(fixtureProfile),
 		Credentials: new([]workloads.WorkloadCredential{
@@ -297,6 +363,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 					SecretName: fixtureSecret,
 				},
+				Placeholder: nil,
 			},
 		}),
 	}
@@ -413,6 +480,8 @@ func claimTestInstance(
 		receipt.LlmProfile == nil || *receipt.LlmProfile != fixtureProfile {
 		t.Fatal("claim did not preserve the command and model profile")
 	}
+
+	checkInstanceInput(t, client, instanceID, claim)
 
 	return claim
 }
