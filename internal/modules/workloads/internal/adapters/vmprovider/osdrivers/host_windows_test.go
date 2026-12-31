@@ -6,6 +6,7 @@ package osdrivers_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -14,7 +15,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
+	jobhost "go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
@@ -117,11 +119,13 @@ func line(t *testing.T, output *bufio.Reader) string {
 	return strings.TrimSpace(got)
 }
 
+// The computer that runs this may lack Hyper-V, and then both say what's missing.
 func TestCheckWorkloads(t *testing.T) {
 	t.Parallel()
 
-	if err := osdrivers.CheckWorkloads(); err == nil {
-		t.Fatal("CheckWorkloads() = nil on windows; want error")
+	got, want := osdrivers.CheckWorkloads(), host.New("", "").CheckHost(t.Context())
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("CheckWorkloads() = %v; want the driver's %v", got, want)
 	}
 }
 
@@ -146,7 +150,7 @@ func TestLife(t *testing.T) {
 func TestStartError(t *testing.T) {
 	t.Parallel()
 
-	job, err := host.NewLimited(host.Limits{Memory: 0, Processes: 0})
+	job, err := jobhost.NewLimited(jobhost.Limits{Memory: 0, Processes: 0})
 	check(t, err)
 
 	t.Cleanup(func() { check(t, job.Close()) })

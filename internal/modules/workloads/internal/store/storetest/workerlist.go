@@ -98,6 +98,8 @@ func sample(identifier, name string) workloads.Report {
 		Hypervisor:   "vz",
 		Run:          run,
 		Sequence:     sequence,
+
+		IsolationLevel: workloads.HyperVGroup,
 		Capacity: workloads.WorkerResources{
 			CPUs:        all,
 			MemoryBytes: memory,

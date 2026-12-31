@@ -62,7 +62,9 @@ func (s *Store) CreateWorkload(
 
 	switch {
 	case err == nil:
-		return workloads.CreatedWorkload{WorkloadID: workload.ID, InstanceID: instance.ID}, nil
+		return workloads.CreatedWorkload{
+			WorkloadID: workload.ID, InstanceID: instance.ID, WeakerIsolation: "",
+		}, nil
 	case errors.Is(err, workloads.ErrWorkloadNameInUse),
 		errors.Is(err, workloads.ErrWorkloadRequestConflict):
 		// Roll back the attempted pair before reading the request that won.
@@ -139,8 +141,9 @@ func (s *Store) createdWorkload(
 	instanceID, instanceErr := s.db.PublicID("workload_instance", key)
 
 	return workloads.CreatedWorkload{
-		WorkloadID: workloadID,
-		InstanceID: instanceID,
+		WorkloadID:      workloadID,
+		InstanceID:      instanceID,
+		WeakerIsolation: "",
 	}, errors.Join(
 		parentErr,
 		instanceErr,

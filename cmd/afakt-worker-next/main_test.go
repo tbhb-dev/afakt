@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -116,8 +118,37 @@ func newTestProcess(
 	return proc
 }
 
+// needsUnixPaths skips a test whose data folders and sockets are Unix paths.
+func needsUnixPaths(t *testing.T) {
+	t.Helper()
+
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the test's data folders and sockets are Unix paths")
+	}
+}
+
+// needsPeer skips a test that needs the worker to connect to a link socket.
+func needsPeer(t *testing.T) {
+	t.Helper()
+
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("a worker here can't check who's behind the link socket yet")
+	}
+}
+
+// needsUnelevated skips a test that runs the whole worker with this process's token.
+func needsUnelevated(t *testing.T) {
+	t.Helper()
+
+	if process.Self().IsElevated() {
+		t.Skip("this process is elevated, and the worker refuses that")
+	}
+}
+
 func TestCLI(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	for _, test := range cliCases() {
 		t.Run(test.name, func(t *testing.T) {
@@ -165,6 +196,7 @@ func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig
 
 func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	env := map[string]string{
 		dataDirEnv:       envDir,
@@ -198,6 +230,7 @@ func TestConfigPrecedence(t *testing.T) {
 // Safety: a variable of the other afakt-worker, without NEXT, changes no setting.
 func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	old := map[string]string{
 		"AFAKT_STORAGE_ASSETS": envDir,
@@ -232,6 +265,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 // Safety: the flag for the VM image wins over the environment, also when it's empty.
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	env := map[string]string{
 		dataDirEnv:    envDir,
@@ -548,6 +582,7 @@ func assertServerTransitions(
 }
 
 func TestWorkerLifecycle(t *testing.T) {
+	needsPeer(t)
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
@@ -645,6 +680,7 @@ func newShutdownModule(
 }
 
 func TestShutdownOrder(t *testing.T) {
+	needsPeer(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dataDir := t.TempDir()
@@ -705,6 +741,7 @@ func TestShutdownOrder(t *testing.T) {
 }
 
 func TestModuleErrorStopsWorker(t *testing.T) {
+	needsUnelevated(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dataDir := t.TempDir()
@@ -792,6 +829,7 @@ func TestModuleStopTimeout(t *testing.T) {
 
 	log := newLogger(&logBuf, 0, "json")
 	opts := runtimeOptions{
+		token: fakeToken(false),
 		probe: probeTiming{
 			initialBackoff: 20 * time.Millisecond,
 			maxBackoff:     50 * time.Millisecond,
@@ -812,6 +850,44 @@ func TestModuleStopTimeout(t *testing.T) {
 	err := <-done
 	if !errors.Is(err, errModuleStopTimeout) {
 		t.Fatalf("serve() err = %v, want %v", err, errModuleStopTimeout)
+	}
+}
+
+type fakeToken bool
+
+func (f fakeToken) IsElevated() bool { return bool(f) }
+
+// Safety: with an administrator's rights, the worker makes no folder and starts no
+// module, so nothing inherits the rights. AFAKT_ALLOW_ELEVATED doesn't change that.
+func TestElevatedRefused(t *testing.T) {
+	t.Parallel()
+
+	var cfg workerConfig
+
+	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(true)
+
+	var mods moduleSet
+
+	mods.register = func(context.Context, moduleDeps) ([]runnerFunc, error) {
+		t.Error("a module was built")
+
+		return nil, nil
+	}
+	allowed := func(string) (string, bool) { return "1", true }
+	log := slog.New(slog.DiscardHandler)
+
+	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
+	if !errors.Is(err, process.ErrElevated) ||
+		!strings.Contains(err.Error(), "shell that isn't elevated") {
+		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	}
+
+	_, err = os.Lstat(cfg.dataDir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the data folder: %v; want none", err)
 	}
 }
 
@@ -857,6 +933,7 @@ func TestBuildPassesVMImage(t *testing.T) {
 func emptyEnv(string) (string, bool) { return "", false }
 
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
+	needsPeer(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()

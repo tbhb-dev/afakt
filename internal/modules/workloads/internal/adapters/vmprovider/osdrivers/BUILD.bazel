@@ -17,6 +17,7 @@ go_library(
     visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -65,6 +66,7 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":osdrivers",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/process",
         ],

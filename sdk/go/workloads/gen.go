@@ -17,6 +17,21 @@ import (
 	common "go.tbhb.dev/afakt/sdk/go/common"
 )
 
+// Defines values for IsolationLevel.
+const (
+	IsolationLevelHyperVGroup IsolationLevel = "Hyper-V group"
+)
+
+// Valid indicates whether the value is a known member of the IsolationLevel enum.
+func (e IsolationLevel) Valid() bool {
+	switch e {
+	case IsolationLevelHyperVGroup:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkloadState.
 const (
 	WorkloadStateCreated      WorkloadState = "Created"
@@ -197,6 +212,9 @@ type GitHubPersonalAccessToken struct {
 	SecretName string `json:"secretName"`
 }
 
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel string
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
@@ -219,6 +237,9 @@ type Workload struct {
 
 	// State The current state. Only Terminated and Lost are final.
 	State WorkloadState `json:"state"`
+
+	// WeakerIsolationLevel Only in the answer to a create: the weaker isolation level that a worker has reported. Without it, no worker has reported one.
+	WeakerIsolationLevel *IsolationLevel `json:"weakerIsolationLevel,omitempty"`
 }
 
 // WorkloadState The current state. Only Terminated and Lost are final.

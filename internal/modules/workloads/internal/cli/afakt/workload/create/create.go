@@ -81,6 +81,7 @@ type Request struct {
 	StdinContent *workloads.WorkloadContentRef
 	Format       string // Of the output.
 	Out          io.Writer
+	ErrOut       io.Writer // For the warning about weaker isolation.
 }
 
 // Runner creates a workload and writes its ID.
@@ -118,7 +119,7 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 
 		request.Command = append([]string{}, args...)
 		request.Format = mode.Format
-		request.Out = command.OutOrStdout()
+		request.Out, request.ErrOut = command.OutOrStdout(), command.ErrOrStderr()
 
 		err = opts.send(command.Context(), run, request)
 		if err != nil {
@@ -270,19 +271,36 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 	return created, nil
 }
 
-// Run creates the workload and writes its ID.
+// Warn says what's weaker than usual about a new workload, if anything is. The server
+// knows it from what a worker reported.
+func Warn(out io.Writer, created *workloads.Workload) error {
+	if created.WeakerIsolationLevel == nil {
+		return nil
+	}
+
+	_, err := fmt.Fprintf(out, "warning: weaker isolation (%s): the worker's account controls "+
+		"every virtual machine on its computer, and in effect any file on the computer\n",
+		cli.Escape(string(*created.WeakerIsolationLevel)))
+
+	return errors.Join(err)
+}
+
+// Run creates the workload and writes its ID, and before it what's weaker.
 func Run(ctx context.Context, server Server, request Request) error {
 	created, err := Create(ctx, server, request)
 	if err != nil {
 		return err
 	}
 
+	// The workload exists by now, so a warning that can't be written doesn't hide its ID.
+	warned := Warn(request.ErrOut, created)
+
 	if request.Format == cli.ModeJSON {
-		return errors.Join(cli.WriteJSON(request.Out,
+		return errors.Join(warned, cli.WriteJSON(request.Out,
 			map[string]any{"schema_version": "v1", "workload": created}))
 	}
 
 	_, err = fmt.Fprintln(request.Out, cli.Escape(created.Id))
 
-	return errors.Join(err)
+	return errors.Join(warned, err)
 }

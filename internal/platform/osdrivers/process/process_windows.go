@@ -258,3 +258,6 @@ func paused(_ context.Context, pid int) bool {
 	// for the debugger's answer.
 	return stopped > 0 && (others == 0 || others == 1 && host.Debugged(pid))
 }
+
+// Self returns this process's token.
+func Self() windows.Token { return windows.GetCurrentProcessToken() }

@@ -35,6 +35,9 @@ properties:
     minLength: 1
     maxLength: 128
   labels: {$ref: ./WorkerReportLabels.yaml}
+  isolationLevel:
+    $ref: ../../../workloads/v1/schemas/IsolationLevel.yaml
+    description: The weaker isolation level of the worker's workloads. A worker without one sends none.
   capacity:
     $ref: ../../../workers/v1/schemas/WorkerResources.yaml
     description: What the computer has.
