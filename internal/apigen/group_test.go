@@ -86,6 +86,7 @@ func TestOverlayUnlisted(t *testing.T) {
 		{planting, "g/v1/schemas/A.json", unlisted},
 		{planting, "g/v1/data/A.json", unlisted},
 		{planting, "g/v1/openapi.yaml", ""},
+		{planting, "g/v1/built/openapi.yaml", ""},
 		{planting, "g/v1/BUILD.bazel", ""},
 		{dataGroup, "secrets/v1/data/A.json", ""},
 		{dataGroup, "secrets/v1/data2/A.json", unlisted},

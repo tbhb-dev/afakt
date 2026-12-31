@@ -1,5 +1,8 @@
 # pnpm owns the lockfile syntax and line wrapping.
 pnpm-lock.yaml
+# The bundler owns the line lengths of the joined files, which //api:generate writes, and starts them with no ---.
+api/openapi.yaml
+api/*/v*/openapi.yaml
 rules/tmp/
 rules/.venv/
 rules/.mise/

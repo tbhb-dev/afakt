@@ -6,12 +6,11 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library")
-load("//api:defs.bzl", "api_types")
+load("//api:defs.bzl", "MISSING", "OUT_OF_DATE", "api_types")
 
 # The generate target writes these here, and git ignores them.
 repo_files(exclude = [
     "gen/**",
-    "openapi.yaml",
     "server-openapi.yaml",
     "types.gen.go",
 ])
@@ -28,7 +27,8 @@ genrule(
         "index.yaml",
         "//api:lint.json",
     ],
-    outs = ["openapi.yaml"],
+    # Not openapi.yaml, so that no label of the build's file also names the file in Git.
+    outs = ["built/openapi.yaml"],
     cmd = " ".join([
         "$(execpath //cmd/apigen)",
         "-api $$(dirname $(execpath //api:lint.json))",
@@ -43,14 +43,16 @@ genrule(
 genrule(
     name = "server_openapi",
     srcs = [":openapi"],
-    outs = ["server-openapi.yaml"],
+    # Beside the joined file, which it names by a relative path.
+    outs = ["built/server-openapi.yaml"],
     cmd = "sed 's|\"#/components/schemas/|\"openapi.yaml#/components/schemas/|g' $< > $@",
     visibility = ["//internal/httpapi/guest:__pkg__"],
 )
 
 write_source_files(
-    name = "generate_openapi",
-    diff_test = False,
+    name = "joined",
+    diff_test_failure_message = OUT_OF_DATE,
+    file_missing_failure_message = MISSING,
     files = {"openapi.yaml": ":openapi"},
     visibility = ["//api:__pkg__"],
 )

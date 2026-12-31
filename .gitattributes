@@ -23,9 +23,11 @@ rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/app/llmgateway/testdata/*.http -text
 internal/modules/models/internal/app/testdata/*.http -text
 vendor/** -text linguist-vendored
-# The Go code that //api:generate writes from the YAML files under api/.
+# The Go code that //api:generate writes from the YAML files under api/, and the joined files of those files.
 sdk/go/*/gen.go linguist-generated
 internal/httpapi/*/gen.go linguist-generated
+/api/openapi.yaml linguist-generated
+/api/*/v*/openapi.yaml linguist-generated
 
 # `af pr size` skips paths with -pr-size. For a short time, use the Actions variable
 # PR_SIZE_EXEMPT instead, with patterns separated by colons. A line here wins over it.

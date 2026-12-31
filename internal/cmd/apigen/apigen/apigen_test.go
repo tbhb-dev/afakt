@@ -15,6 +15,9 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/apigen/apigen"
 )
 
+// The first lines of a joined file.
+const licenseLines = "# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n\n"
+
 func TestFormats(t *testing.T) {
 	t.Parallel()
 
@@ -72,6 +75,35 @@ func TestTidies(t *testing.T) {
 	}
 }
 
+// A joined file is written under its license lines, and stays as it was below them.
+func TestLicenses(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	joined := filepath.Join(folder, "join.yaml")
+	out := filepath.Join(folder, "openapi.yaml")
+
+	err := os.WriteFile(joined, []byte("openapi: 3.2.0\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	args := []string{"-license=" + joined, "-out=" + out}
+	if status := apigen.Main(args, io.Discard); status != 0 {
+		t.Fatalf("want status 0, got %d", status)
+	}
+
+	got, err := os.ReadFile(filepath.Clean(out))
+	if err != nil || string(got) != licenseLines+"openapi: 3.2.0\n" {
+		t.Errorf("got %q and %v", got, err)
+	}
+
+	args[0] += ".no"
+	if status := apigen.Main(args, io.Discard); status != 1 {
+		t.Errorf("want status 1 for a file that isn't there, got %d", status)
+	}
+}
+
 // The overlay is written, and the joined file is copied only when it passes.
 func TestGroup(t *testing.T) {
 	t.Parallel()
@@ -121,7 +153,9 @@ func TestBundles(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Clean(out))
-	if err != nil || !strings.Contains(string(data), `"operationId":"health"`) {
+	// The license lines come first, and each member has its own line.
+	if err != nil || !strings.HasPrefix(string(data), licenseLines+"{\n") ||
+		!strings.Contains(string(data), "\n        \"operationId\": \"health\",\n") {
 		t.Errorf("got %d bytes and %v", len(data), err)
 	}
 

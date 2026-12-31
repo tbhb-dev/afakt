@@ -35,7 +35,7 @@ api/
   events/v1/                JSON Schema
 ```
 
-A person writes `index.yaml` and the files in the folders beside it, one component to a file. From those, the `redocly` bundler writes each `openapi.yaml`. Bazel doesn't have that bundler yet, so it comes in the first step of [the move](moving.md). It drops a file that `index.yaml` doesn't list without a word, and a test catches that. Git ignores the joined files. `api/openapi.yaml` joins the groups, and leaves the other APIs out.
+A person writes `index.yaml` and the files in the folders beside it, one component to a file. From those, the `redocly` bundler writes each `openapi.yaml`. Bazel doesn't have that bundler yet, so it comes in the first step of [the move](moving.md). It drops a file that `index.yaml` doesn't list without a word, and a test catches that. Git tracks the joined files. A reader then finds the whole API in one file, and a pull request shows what a change does to it. `api/openapi.yaml` joins the groups, and leaves the other APIs out.
 
 Each path has its own file in `paths/`, and `index.yaml` points to it. A group also gets `responses/`, `parameters/`, `requests/`, `examples/`, or `links/` when it needs them.
 

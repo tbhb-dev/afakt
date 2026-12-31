@@ -6,6 +6,7 @@ package apigen
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -30,8 +31,8 @@ const (
 )
 
 // Main writes the published schema and the OpenAPI document of one folder, bundles a folder with an index.yaml,
-// formats one Go file in place, or does one step for a group of YAML files: the overlay, or the check of the joined
-// file. It returns the exit status.
+// formats one Go file in place, writes the license lines above a joined file, or does one step for a group of YAML
+// files: the overlay, or the check of the joined file. It returns the exit status.
 func Main(args []string, stderr io.Writer) int {
 	flags := flag.NewFlagSet("apigen", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -45,7 +46,8 @@ func Main(args []string, stderr io.Writer) int {
 	generated := flags.String("generated", "", "oapi-codegen's file, to finish in place")
 	group := flags.String("group", "", "a group, such as workers/v1, for its overlay")
 	joined := flags.String("joined", "", "the group's joined file, to check")
-	out := flags.String("out", "", "the file for the overlay or checked file")
+	out := flags.String("out", "", "the file for the overlay, checked file, or licensed file")
+	unlicensed := flags.String("license", "", "a joined file to copy to out under license lines")
 
 	err := flags.Parse(args)
 	if err != nil {
@@ -55,6 +57,8 @@ func Main(args []string, stderr io.Writer) int {
 	switch {
 	case *source != "":
 		err = gofmt(*source)
+	case *unlicensed != "":
+		err = license(*unlicensed, *out)
 	case *bundle != "":
 		err = join(*api, *folder, *bundle)
 	case *generated != "":
@@ -94,7 +98,30 @@ func join(api, folder, bundle string) error {
 		return fmt.Errorf("bundle %s: %w", folder, err)
 	}
 
-	return save(bundle, document)
+	// The file is in Git, so it has one member to a line, which shows what a change does to it.
+	indented := jsontext.Value(document)
+
+	err = indented.Indent(jsontext.WithIndent("  "))
+	if err != nil {
+		return fmt.Errorf("indent %s: %w", folder, err)
+	}
+
+	return saveJoined(bundle, append(indented, '\n'))
+}
+
+// license copies a joined file under its license lines.
+func license(joined, out string) error {
+	data, err := os.ReadFile(filepath.Clean(joined))
+	if err != nil {
+		return fmt.Errorf("read %s: %w", joined, err)
+	}
+
+	return saveJoined(out, data)
+}
+
+// saveJoined writes a joined file, which stays in the tree, under its license lines.
+func saveJoined(file string, data []byte) error {
+	return save(file, append([]byte(yamlLicense), data...))
 }
 
 // forGroup writes the overlay of a group. With joined, it copies that file to out once it passes, so nothing
@@ -118,11 +145,18 @@ func forGroup(api, group, joined, out string) error {
 		return fmt.Errorf("group %s: %w", group, err)
 	}
 
+	if joined != "" {
+		return saveJoined(out, data)
+	}
+
 	return save(out, data)
 }
 
 // The first lines of a generated file that stays in the tree, which the check of licenses asks for.
-const license = "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\n"
+const (
+	goLicense   = "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\n"
+	yamlLicense = "# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n\n"
+)
 
 // A generated file's package comment goes in its group's doc.go beside gen.go, because revive doesn't read a
 // generated file and godoclint refuses a second comment.
@@ -158,7 +192,7 @@ func tidy(file string) error {
 		}
 	}
 
-	out := bytes.NewBufferString(license)
+	out := bytes.NewBufferString(goLicense)
 
 	err = format.Node(out, files, parsed)
 	if err != nil {

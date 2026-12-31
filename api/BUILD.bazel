@@ -8,6 +8,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@design_npm//api:@redocly/cli/package_json.bzl", redocly_cli = "bin")
 load("@rules_go//go:def.bzl", "go_library")
+load("//api:defs.bzl", "MISSING", "OUT_OF_DATE")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
@@ -26,6 +27,12 @@ _FOLDERS = [
     "workloads/v1",
 ]
 
+# The folders without an index.yaml, which have no joined file.
+_WITHOUT_JOINED = [
+    "events/v1",
+    "server/v1",
+]
+
 # The groups of the public API, which openapi.yaml joins.
 _GROUPS = [
     "agents",
@@ -36,8 +43,7 @@ _GROUPS = [
     "workloads",
 ]
 
-# The generate target writes openapi.yaml here, and git ignores it.
-repo_files(exclude = ["openapi.yaml"])
+repo_files()
 
 npm_link_all_packages(name = "node_modules")
 
@@ -56,16 +62,16 @@ copy_to_bin(
 
 # Every group of the public API in one file. index.yaml gives it its title.
 js_run_binary(
-    name = "openapi",
+    name = "join",
     srcs = ["index.yaml"] + ["//api/%s/v1:openapi" % group for group in _GROUPS],
-    outs = ["openapi.yaml"],
+    outs = ["join.yaml"],
     args = [
         "join",
         "api/index.yaml",
-    ] + ["api/%s/v1/openapi.yaml" % group for group in _GROUPS] + [
+    ] + ["api/%s/v1/built/openapi.yaml" % group for group in _GROUPS] + [
         "--without-x-tag-groups",
         "-o",
-        "api/openapi.yaml",
+        "api/join.yaml",
     ],
     env = {
         "REDOCLY_SUPPRESS_NOTIFICATIONS": "true",
@@ -75,10 +81,31 @@ js_run_binary(
     tool = ":redocly",
 )
 
+# The joined file under its license lines. It's built/openapi.yaml, so that no label of the build's file also
+# names the file in Git.
+genrule(
+    name = "openapi",
+    srcs = [":join"],
+    outs = ["built/openapi.yaml"],
+    cmd = "$(execpath //cmd/apigen) -license $< -out $@",
+    tools = ["//cmd/apigen"],
+)
+
 write_source_files(
-    name = "joined",
-    diff_test = False,
-    files = {"openapi.yaml": ":openapi.yaml"},
+    name = "openapi_yaml",
+    diff_test_failure_message = OUT_OF_DATE,
+    file_missing_failure_message = MISSING,
+    files = {"openapi.yaml": ":openapi"},
+)
+
+# Fails when a joined file is missing or out of date, and runs nothing else.
+test_suite(
+    name = "joined_test",
+    tests = [":openapi_yaml_test"] + [
+        "//api/%s:joined_test" % folder
+        for folder in _FOLDERS
+        if folder not in _WITHOUT_JOINED
+    ],
 )
 
 exports_files(
@@ -118,8 +145,8 @@ copy_to_bin(
 # Writes every folder's generated files into the source tree, for the tools outside Bazel.
 write_source_files(
     name = "generate",
-    additional_update_targets = [":joined"] + ["//api/%s:generate" % folder for folder in _FOLDERS] + [
-        "//api/guest/v1:generate_openapi",
+    additional_update_targets = [":openapi_yaml"] + ["//api/%s:generate" % folder for folder in _FOLDERS] + [
+        "//api/guest/v1:joined",
         "//internal/guestclient:generate",
         "//internal/httpapi/guest:generate",
     ],

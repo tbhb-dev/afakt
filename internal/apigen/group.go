@@ -52,7 +52,12 @@ const dataSchemas = "secrets/v1/data"
 // unlisted refuses a YAML or JSON file of the group, at any depth, that isn't in seen.
 func unlisted(api fs.FS, group string, seen map[string]bool) error {
 	// The joined file that the generate target writes, and what a build without a sandbox leaves beside it.
-	written := []string{group + "/openapi.yaml", group + "/bundle.yaml", group + "/overlay.yaml"}
+	written := []string{
+		group + "/openapi.yaml",
+		group + "/built/openapi.yaml",
+		group + "/bundle.yaml",
+		group + "/overlay.yaml",
+	}
 
 	err := fs.WalkDir(api, group, func(file string, entry fs.DirEntry, err error) error {
 		switch {
