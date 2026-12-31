@@ -75,7 +75,7 @@ A connection to the terminal breaks or the caller crashes. A write to redirected
 
 One test runs the built client with its output already closed, against a stand-in server, and checks the stop request. The client learns of a closed pipe only at the next write, so a command that writes nothing more keeps running until it ends.
 
-On 2026-12-31, a real workload behind `afakt-server-next` ran `sleep 600`. After `kill -9` of the client, the server stopped it 30 seconds later, and the instance ended 13 seconds after that. After `kill -HUP`, the stop came 27 seconds later, 30 seconds after the client's last sign. A detached `create` was still running after 75 seconds. Nobody has tried a lost network, a suspended client, or a sleeping computer.
+On 2026-12-31, a real workload behind `afakt-server-next` ran `sleep 600`. After `kill -9` of the client, the server stopped it 31 seconds later, and the instance ended 11 seconds after that. After `kill -HUP`, the stop came 29 seconds later, and the end 10 seconds after it. A detached `create` was still running after 75 seconds. Nobody has tried a lost network, a suspended client, or a sleeping computer.
 
 ## Prevention
 

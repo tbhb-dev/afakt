@@ -39,15 +39,13 @@ Without `-i`, the workload's command doesn't get any input. With `-i`, `run` rea
 
 If a worker refuses the workload for a reason that no worker can get past, such as an image whose `USER` is neither 1000 nor root, `run` prints that reason and returns 125.
 
-### Interrupts
+Press Ctrl-C once, and the command gets `INT`. Send `run` a `SIGTERM`, and the command gets `TERM`. If it still runs 10 seconds later, `KILL` follows. Meanwhile, `run` goes on printing the output, and it returns the command's status, so a command that handles the signal can clean up and exit with its own status. The first process in a container ignores a signal that it doesn't handle. A `sleep`, for one, ends only at the `KILL`, with status 137.
 
-Press Ctrl-C once, and the command gets `INT`. A `SIGTERM` to `run` reaches it as `TERM`. A command that still runs 10 seconds later gets `KILL`. `run` goes on printing the output, and returns the command's status, so a command that handles the signal can clean up and exit with its own status. As the first process in its container, the command ignores a signal that it doesn't handle, so a `sleep` ends only at the `KILL`, with status 137.
+With a second Ctrl-C or `SIGTERM`, there's no 10-second wait. `run` asks the server to end the command at once, and returns 2 after at most 2 seconds. It says `stopped waiting, so workload ID stops its command`. If the server didn't take that stop, the message is `workload ID may still be running`.
 
-A second Ctrl-C or `SIGTERM` doesn't wait out the 10 seconds. It asks the server to end the command at once, waits at most 2 seconds, and returns 2. It says `stopped waiting, so workload ID stops its command`, or, if the server didn't take that stop, `workload ID may still be running`. Both signals work while nobody reads the output. A signal before the command has started stops the workload, and `run` returns 2. The workload and its files stay. With `-i`, a signal while `run` still reads or stores the input returns 2 at once, and there's no workload.
+Both signals work while nobody reads the output. Before the command has started, a signal stops the workload, and `run` returns 2. The workload and its files stay. With `-i`, `run` returns 2 at once for a signal while it still reads or stores the input, and there's no workload.
 
 If you press Ctrl-C while the server hasn't yet answered the request to create the workload, `run` waits for that answer, which gives it the ID to stop. A second Ctrl-C doesn't wait. It says `the server may have created the workload; check afakt-next workload list` and returns 2. `run` says the same, after one Ctrl-C, if the answer never comes.
-
-### A closed terminal or a lost client
 
 While it waits, `run` tells the server every 5 seconds that it's still there. When the server has heard nothing from it for 30 seconds, it stops the workload with `TERM`, and `KILL` 10 seconds later. That ends a command whose `run` you closed with its terminal, or killed with `SIGKILL`. The server counts the 30 seconds only while it has a connection to the worker, and starts anew after a restart of the server and after your computer slept. This never happens to a workload from `create`.
 
