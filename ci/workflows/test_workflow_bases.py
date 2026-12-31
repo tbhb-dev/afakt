@@ -877,21 +877,20 @@ def test_a_push_waits_for_the_images_before_it() -> None:
     assert workflow["concurrency"] == turns
 
 
-def test_pruning_images_only_lists_them() -> None:
+def test_pruning_images_deletes_what_it_lists() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
     assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
     assert workflow["permissions"] == {}
     (job,) = workflow["jobs"].values()
     assert job["if"] == "github.repository == 'tbhb-dev/afakt'"
     assert job["concurrency"] == "prune-images"
-    # A deleted signature can't be made again, so deleting waits for the operator's yes.
     assert job["permissions"] == {
         "contents": "read",
-        "packages": "read",
+        "packages": "write",
         "pull-requests": "read",
     }
     run = job["steps"][-1]["run"]
-    assert run.endswith("\npython3 ci/release/prune_bases.py --dry-run\n")
+    assert run.endswith("\npython3 ci/release/prune_bases.py\n")
     assert run.count("prune_bases.py") == 1
 
 

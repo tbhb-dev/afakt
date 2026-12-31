@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a worker sends to join.
+type: object
+additionalProperties: false
+required: [certificateRequest, lastingKey, statement, name, version, labels]
+properties:
+  certificateRequest:
+    description: A certificate request in PEM, for the key of the worker's first certificate.
+    type: string
+    maxLength: 16384
+  lastingKey:
+    description: The public half of the lasting key, as a PEM block of the type PUBLIC KEY.
+    type: string
+    maxLength: 1024
+  statement:
+    description: A JWT that the worker signed with its lasting key, with the join token's ID.
+    type: string
+    maxLength: 4096
+  name:
+    description: The worker's name.
+    type: string
+    maxLength: 63
+    pattern: '^[a-z][a-z0-9-]{0,62}$'
+  version:
+    description: The worker's version of afakt.
+    type: string
+    minLength: 1
+    maxLength: 128
+  labels: {$ref: ./WorkerReportLabels.yaml}

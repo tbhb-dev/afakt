@@ -605,6 +605,7 @@ jobs:
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
+          //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
