@@ -14,6 +14,7 @@ supervisor -> proxy: the value
 program -> proxy: a request
 proxy -> proxy: does an entry match?
 proxy -> site: no: the request as it is
-proxy -> site: yes: the request with\nthe credential
+proxy -> program: yes, but a check fails:\n403 or 503
+proxy -> site: yes, and each check\npasses: the request\nwith the credential
 site -> proxy: the answer
-proxy -> program: the answer, with\nthe credential redacted
+proxy -> program: the answer. Later,\nwith the credential\nredacted in headers\nand trailers
