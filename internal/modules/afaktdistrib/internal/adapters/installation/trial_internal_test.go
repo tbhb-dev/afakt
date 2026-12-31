@@ -5,7 +5,9 @@ package installation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,16 +21,35 @@ import (
 // played makes a copy of this test stand for the program that tryProgram runs.
 const played = "INSTALLATION_TEST_PLAYED"
 
+// Plays says what a copy of this test does as a program of a release. It's in a
+// file beside the copy, at the copy's path with .plays at the end.
+type Plays struct {
+	Args    string `json:"args"`    // Other arguments end it with status 2.
+	Stdout  string `json:"stdout"`  // What it writes.
+	Stderr  string `json:"stderr"`  // What it writes there.
+	Saved   string `json:"saved"`   // It spoils the copy of the state whose path ends like this.
+	Lingers string `json:"lingers"` // It starts this program, which keeps the output open.
+	Killed  bool   `json:"killed"`  // It kills itself.
+	Exit    int    `json:"exit"`
+}
+
 // A copy never runs the tests again. The tests set the variable for themselves
 // too, so a copy that wrongly gets their environment also ends here.
 func TestMain(m *testing.M) {
 	role, copied := os.LookupEnv(played)
+	// It ends by itself, after the trial has stopped waiting for its output.
+	if role == "lingers" {
+		time.Sleep(2 * time.Second)
+		os.Exit(0)
+	}
+
 	_, trial := os.LookupEnv(onTrial)
 	_, presentTrial := os.LookupEnv(presentOnTrial)
 	// The fuzzer's workers are copies too, but they have to run the fuzz test.
 	worker := slices.Contains(os.Args, "-test.fuzzworker")
 
 	if (copied || trial || presentTrial) && !worker {
+		playBeside()
 		play(role)
 	}
 
@@ -38,6 +59,95 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(m.Run())
+}
+
+// playBeside ends the process if a file beside this copy says what it does.
+func playBeside() {
+	self, err := os.Executable()
+	if err != nil {
+		os.Exit(2)
+	}
+
+	content, err := os.ReadFile(filepath.Clean(self + ".plays"))
+	if err == nil {
+		playFile(content)
+	}
+}
+
+// playFile ends the process.
+func playFile(content []byte) {
+	var plays Plays
+
+	err := json.Unmarshal(content, &plays)
+	if err != nil || plays.Args != "" && strings.Join(os.Args[1:], " ") != plays.Args {
+		os.Exit(2)
+	}
+
+	if plays.Saved != "" && !spoil(os.Getenv("HOME"), plays.Saved) {
+		os.Exit(2)
+	}
+
+	if plays.Lingers != "" {
+		linger(plays.Lingers)
+	}
+
+	_, _ = os.Stdout.WriteString(plays.Stdout)
+	_, _ = os.Stderr.WriteString(plays.Stderr)
+
+	if plays.Killed {
+		killSelf()
+	}
+
+	os.Exit(plays.Exit)
+}
+
+// linger starts the test at path, which keeps this process's output open for a
+// while, and then ends by itself.
+func linger(path string) {
+	command := exec.CommandContext(context.Background(), path)
+	command.Env, command.Stdout = []string{played + "=lingers"}, os.Stdout
+
+	if command.Start() != nil {
+		os.Exit(2)
+	}
+}
+
+func killSelf() {
+	self, err := os.FindProcess(os.Getpid())
+	if err == nil && self.Kill() == nil {
+		time.Sleep(time.Hour)
+	}
+
+	os.Exit(2)
+}
+
+// spoil overwrites the copy of the saved state below home whose path ends in
+// suffix, and reports whether it found one with what was saved.
+func spoil(home, suffix string) bool {
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return false
+	}
+
+	defer func() { _ = root.Close() }()
+
+	found := false
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(path, suffix) {
+			return err
+		}
+
+		content, err := root.ReadFile(path)
+		if err == nil && string(content) == "saved" {
+			found = true
+			err = root.WriteFile(path, []byte("spoiled"), 0o600)
+		}
+
+		return err
+	})
+
+	return err == nil && found
 }
 
 // play ends the process.

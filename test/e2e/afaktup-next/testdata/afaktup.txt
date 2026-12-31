@@ -51,11 +51,8 @@ stderr '\Aerror: usage: accepts 1 arg\(s\), received 0\n\z'
 ! stdout .
 stderr '\Aerror: usage: invalid argument "worker" for "afaktup service disable"\n\z'
 
-# Windows names the folder itself, so there the check would read the real list.
-[windows] stop
-
 # Without a home folder, a command stops before it reads the list.
-env HOME= XDG_DATA_HOME=
+env HOME= XDG_DATA_HOME= LOCALAPPDATA=
 ! afaktup check
 ! stdout .
 stderr '\Aerror: failure: no absolute home folder\n\z'
@@ -76,7 +73,7 @@ stderr '\Aerror: failure: unattended updates in afaktup-next wait for the switch
 ! stdout .
 stderr '\Aerror: failure: no absolute home folder\n\z'
 
-env HOME=$WORK XDG_DATA_HOME=$WORK
+env HOME=$WORK XDG_DATA_HOME=$WORK LOCALAPPDATA=$WORK
 ! afaktup update
 ! stdout .
 stderr '\Aerror: failure: update: afakt isn.t installed: run "afaktup install"\n\z'

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package store keeps the authority's certificate and the list of issued certificates in
-// the server's database, SQLite or PostgreSQL. It never gets a key.
+// Package store keeps the authority's certificate, the public halves of the token keys and
+// the list of issued certificates in the server's database, SQLite or PostgreSQL. It never
+// gets a private key.
 package store
 
 import (
