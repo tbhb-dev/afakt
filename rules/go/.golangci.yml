@@ -222,10 +222,22 @@ linters:
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/retry/**"
+            - "!**/internal/platform/spiffe/*.go"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd
             - go.tbhb.dev/afakt
+        # The libraries of the package that "outside libraries" leaves out for them.
+        "identity libraries":
+          list-mode: strict
+          files:
+            - "**/internal/platform/spiffe/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
+            - github.com/go-jose/go-jose/v4
+            - github.com/spiffe/go-spiffe/v2
         "database drivers":
           files:
             - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
