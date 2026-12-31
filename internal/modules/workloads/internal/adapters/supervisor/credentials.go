@@ -46,8 +46,9 @@ func credentials(
 	}
 
 	transport := localTransport(dialLink(socket))
-	transport.DisableKeepAlives = true
 	defer transport.CloseIdleConnections()
+
+	transport.DisableKeepAlives = true
 
 	client, err := workload.NewClient(
 		"http://afakt",
