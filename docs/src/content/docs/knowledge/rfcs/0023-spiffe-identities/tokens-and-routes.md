@@ -42,7 +42,7 @@ sidebar: {label: Tokens and routes, order: 4}
 - **On these two, the server shows its X.509-SVID.** The caller checks for the ID `spiffe://prod.example.com/server`, and not for the name in the address.
 - **On the REST API, the certificate depends on who ends the encryption.** If the server does it without a certificate of its own for the name, it's the X.509-SVID. Otherwise, it's an ordinary certificate for the name in the address. The server knows which from its configuration, and says so with each token for the API. The proxy accepts only that one.
 
-**The worker gives a supervisor the addresses of the workload API and the REST API.** They're in the server's answers to the claim and to `reissue`, and the supervisor passes them on to its proxy.
+**For now, the worker gives a supervisor only the address of the workload API.** It's in the server's answers to the claim and to `reissue`, and the supervisor passes it on to its proxy. The one of the REST API comes with the step in which a workload first gets a token for it, because nothing reads it before.
 
 A worker beside its server uses these addresses too, on the computer's own address `127.0.0.1`.
 
@@ -157,7 +157,7 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 | `POST /v1/token` | [Gives a new certificate](joining.md#renewal), with the trust bundle |
 | `GET /v1/whoami` | Answers with the `Worker` of the certificate |
 | `POST /v1/worker-reports` | As today |
-| `POST /v1/workload-instances/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [two addresses](#services-and-addresses) |
+| `POST /v1/workload-instances/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [the address of the workload API](#services-and-addresses) |
 | `POST /v1/workload-instances/{id}/reissue` | The same three with a new token, for an instance that this worker has claimed |
 | The other routes below `/v1/workload-instances/{id}/` | As today, below the new path |
 

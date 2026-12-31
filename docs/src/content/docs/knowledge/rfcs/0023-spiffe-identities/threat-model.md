@@ -94,7 +94,7 @@ The operator, their computers, and their accounts aren't actors ([A1](../../engi
 | AF17 | Token key | Restricted | Server. The private half in the secret store | Never | Signs for a day and checks for an hour more, or ends with a new authority |
 | AF18 | Lasting key of a worker | Restricted | Worker. In the keychain, or in a file | Never | When somebody removes the worker |
 | AF19 | Pasted string | Confidential | Server, and not stored | Terminal, clipboard, shell history, worker API | At its first use, or after 5 minutes |
-| AF20 | Keys of certificates | Confidential | The process that uses it, memory only. The supervisor makes the proxy's | Through a pipe to the proxy | After an hour |
+| AF20 | Keys of certificates | Confidential | The process that uses it, memory only. The supervisor makes the proxy's | Through a pipe to the proxy | The proxy's with its proxy, and any other after an hour |
 | AF21 | Tokens of a workload | Confidential | Server. Then in the memory of supervisor and proxy | TB6, TB14, and a pipe | After 5 or 15 minutes, or with the instance |
 
 ## Threats (phase 6)
@@ -244,16 +244,22 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 
 ## Code on main (phase 8)
 
-Nothing of this design is on `main`. Each control counts as not implemented. This is there:
+Parts of this design are on `main`, and no running program checks or issues an identity yet. Each control counts as not implemented until one does. This is there:
 
 | Part | Today | For this design |
 | --- | --- | --- |
-| [`supervisorlink`](https://github.com/tbhb-dev/afakt/tree/d6e2fe49e0f89df5947e985fc9998a2ccda848da/internal/adapter/inbound/supervisorlink) | Takes the worker's ID, its run, and the reservation from the request's body. Only programs of the server's user can connect | The ID goes. The checks of run and reservation stay |
-| The same, for models | Takes the workload's ID from `Afakt-Workload-Id` | A token replaces it |
-| [`records/claim.go`](https://github.com/tbhb-dev/afakt/blob/d6e2fe49e0f89df5947e985fc9998a2ccda848da/internal/adapter/outbound/store/records/claim.go) | Claims in a transaction, and stores the receipt. A repeated claim gets the same one | The token must stay out of the stored receipt |
-| [`secretstore`](https://github.com/tbhb-dev/afakt/tree/d6e2fe49e0f89df5947e985fc9998a2ccda848da/internal/adapter/outbound/secretstore) | The Keychain, and encrypted values in the database. Nothing for the Secret Service or the Credential Manager | A worker on Linux gets the file first. One on Windows waits for the adapter |
-| [`guestconn`](https://github.com/tbhb-dev/afakt/tree/d6e2fe49e0f89df5947e985fc9998a2ccda848da/internal/support/guestconn) | For each boot, a certificate for each end that signs itself, valid from 1970 to 9999 | Both go |
-| Tests | They cover the guest's connection. None has workers on different computers | The table of pairs, a test with a stolen key, and a real second computer |
+| [`platform/spiffe`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/platform/spiffe) | Names, the trust bundle, the checks of tokens, statements, and certificates, and the settings of Transport Layer Security (TLS) for the worker API and the workload API | The guest's check |
+| [`modules/identity`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/identity) | The authority with its key in the secret store, the token key, signing of certificates and tokens, and the list of workers' certificates. No program starts it | `afakt-server` starts it, and writes the [records](security.md#records) |
+| [`httpapi/worker`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/httpapi/worker) | `/v1/join`, `/v1/token`, and `/v1/whoami` with their proofs. The server doesn't add these routes, and has no address for workers | The worker API at its own address |
+| [Worker tokens](https://github.com/tbhb-dev/afakt/blob/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/httpapi/workers/tokens.go) | Their records with the join, their routes, and `afakt-next worker token`. The server doesn't add the routes, so the command can't work | The server adds them |
+| A worker's [join and renewal](https://github.com/tbhb-dev/afakt/blob/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/workloads/internal/app/worker_joiner.go) and its [lasting key](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/workloads/internal/adapters/workerkey) | Built, with the key in the Keychain, the Credential Manager, or on Linux a file. No program calls them, and there's no `worker join` command | The worker uses them |
+| [`instance_vouch.go`](https://github.com/tbhb-dev/afakt/blob/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/workloads/internal/app/instance_vouch.go) | Says whether a worker may get a token for an instance, and whether a token's instance is still the right one. No route asks | The claim, `reissue`, and the workload API ask |
+| [`supervisorlink`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/adapter/inbound/supervisorlink), and in the `-next` programs [`httpapi/worker`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/httpapi/worker) and [`httpapi/workload`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/httpapi/workload) | Reports, claims, and requests for credentials take the worker's ID from the request, with its run or its claim. Only programs of the server's user can connect | The ID goes. The checks of run and reservation stay |
+| Model requests | `supervisorlink` takes the workload's ID from `Afakt-Workload-Id` | A token replaces it |
+| [`records/claim.go`](https://github.com/tbhb-dev/afakt/blob/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/adapter/outbound/store/records/claim.go) and [`instance_claim.go`](https://github.com/tbhb-dev/afakt/blob/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/workloads/internal/app/instance_claim.go) | A repeated claim gets the same receipt | The token must stay out of the stored receipt |
+| [`secretstore`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/secrets/internal/adapters/secretstore) | The Keychain, the Credential Manager, and encrypted values in the database. Nothing for the Secret Service | A worker on Linux keeps its key in a file first |
+| [`guestconn`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/support/guestconn) and [`bootfiles`](https://github.com/tbhb-dev/afakt/tree/7a094a4abe725ec4baf0b2220b8122d6be61a5cf/internal/modules/workloads/internal/adapters/bootfiles) | For each boot, a certificate for each end that signs itself, valid from 1970 to 9999 | Both go |
+| Tests | The pairs of tokens and statements, certificates over TLS, a certificate that a copy of the authority's key signed, and a worker's join and renewal with stand-ins | The pairs at the running programs, and a real second computer |
 
 ## Remaining risk (phase 9)
 

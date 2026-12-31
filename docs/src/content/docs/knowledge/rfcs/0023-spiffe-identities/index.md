@@ -1,7 +1,7 @@
 ---
 type: RFC
 title: SPIFFE identities for workers, supervisors, and workloads
-description: Proposes identities from afakt's own authority. A worker joins with one pasted command and then shows a certificate, a supervisor shows a token, and the guest has no secret.
+description: Proposes identities from afakt's own authority. A worker joins with one pasted command and then shows a certificate, a supervisor shows a token, and the guest has no secret that proves who it is.
 x-afakt-id: 01mb43qh9vfyc9k8rkgzwgq5bp
 x-afakt-label: RFC-0023
 x-afakt-rfc-status: approved
@@ -37,7 +37,7 @@ This RFC gives each part of afakt an identity that it can prove, in the [SPIFFE]
 3. **A worker then shows a certificate,** which lasts an hour. With a lasting key in the keychain, it gets a new one after a long sleep, and nobody signs in.
 4. **A supervisor shows a token.** It has the workload's ID and the number of its instance, so an old instance can't pass for a new one.
 5. **The workload proxy gets less.** It has the certificate for the guest's connection, and one short token each for afakt's API, for the models, and, with `gitSigning`, for signatures. It can't renew anything.
-6. **The guest has no secret.** It checks that its host is the right one, and doesn't have to prove anything itself.
+6. **The guest has no secret that proves who it is.** It checks that its host is the right one, and doesn't have to prove anything itself.
 7. **The server looks up the launch and the agent.** No token names them.
 
 **An agent's ordinary day looks like this:** an agent runs `af`, which calls afakt's API with a token that the proxy adds. The laptop sleeps for three hours, and every certificate and token runs out. After it wakes up, [the worker proves its lasting key](lifecycle.md#three-hours-of-sleep), and the next `af` works.
@@ -58,7 +58,7 @@ The operator decided these points on 2026-12-30:
 - In the first version, [one key](authority.md#one-key-and-no-intermediate) in the server signs every certificate. The offline root and the intermediate of an earlier decision go.
 - `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
-**The operator approved the rest of the design on 2026-12-30, and nobody has built any of it.** [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
+**The operator also approved the rest of the design.** Some parts of it are [on `main`](threat-model.md#code-on-main-phase-8), and no running program checks or issues an identity yet. [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
 
 ## The join
 
@@ -90,7 +90,7 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 | Worker | `spiffe://prod.example.com/worker/ID` | X.509-SVID. After a long sleep, a statement signed with the lasting key | Certificate key in memory. Lasting key in [the keychain](joining.md#the-lasting-key) |
 | Supervisor, `afakt-workload` | `spiffe://prod.example.com/workload/ID` | JWT-SVID for the workload API | Memory |
 | Workload proxy, `afakt-workload-proxy` | The same as its supervisor | X.509-SVID toward the guest. JWT-SVIDs for the API, the models, and signatures toward the server | Memory |
-| Guest | None | Nothing | It has no secret |
+| Guest | None | Nothing | It has no secret that proves who it is |
 
 **The supervisor and its proxy have one name and different rights.** A token is for one service. The proxy doesn't get the one for the workload API. The separate name `workload/ID/supervisor` in [workload identity](../../engineering/architecture/workloads/identity.md#identities) goes.
 
