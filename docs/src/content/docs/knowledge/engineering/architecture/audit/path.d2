@@ -9,13 +9,17 @@ vars: {
 
 shape: sequence_diagram
 
+proxy: afakt-workload-proxy
 supervisor: afakt-workload
 file: File
 site: Internet
 server: "afakt server\nand database"
 
-supervisor -> file: "1. intent and\ncheckpoint"
-supervisor -> site: 2. connect
-supervisor -> server: "3. signed records,\nthrough the proxy"
-server -> supervisor: 4. signed receipt
-supervisor -> file: "later, the outcome\nand a checkpoint"
+proxy -> supervisor: "1. intent's content"
+supervisor -> file: "2. numbered intent\nand checkpoint"
+supervisor -> proxy: "3. written"
+proxy -> site: 4. connect
+supervisor -> server: "5. new records"
+server -> supervisor: "6. latest number\nand fingerprint"
+proxy -> supervisor: "later, the outcome"
+supervisor -> file: "the outcome\nand a checkpoint"

@@ -115,26 +115,27 @@ A workflow can run a step twice, for example after a crash.
 | `afakt server` | Everything that it decides or does | Its database |
 | `afakt-workload`, the supervisor | Name lookups, connections, violations, and a quarantine that it starts by itself | A file on its computer, then the server's database |
 
-**Nobody else does.** A worker reports results, and the server writes them. The [actor](record.md#the-actor) of such an outcome is the worker, so nobody takes its report for something that the server saw. A guest can't write a record or stop one. It can only cause thousands of them, and [limits](#limits) stop that.
+**Nobody else does.** A worker reports results, and the server writes them. The [actor](record.md#the-actor) of such an outcome is the worker, so nobody takes its report for something that the server saw. A guest can't write a record or stop one, unless it takes over its proxy, which gives the content of new ones. Without that, all it can do is cause thousands of records, and [limits](#limits) stop that.
 
 | Program | May do with a supervisor's records |
 | --- | --- |
-| Supervisor | Add to its own chain, and sign it |
-| `afakt-workload-proxy`, which a guest could control | Pass it on. It can hold records back, and can't change them |
+| Supervisor | Number them in its own chain, then store and send them. It doesn't sign anything |
+| `afakt-workload-proxy` | Give the content of a record. It never numbers, stores, or sends one |
 | Worker | Deliver the file, with its own certificate, and only for a workload that the server has placed on it |
-| Server | Check the signature, store the records, and confirm them |
+| Server | Check the numbers and fingerprints, store the records, and acknowledge them. A supervisor's chain has no signature, and [the server signs its own](../../../rfcs/0019-workload-trust-boundary/changes.md#other-architecture) |
 
 ## From a supervisor to the server
 
-![The supervisor writes the intent and a checkpoint into its file, and then connects. With the connection still open, it sends the signed records through the proxy to the server. A signed receipt comes back. The outcome takes the same way later.](./path.d2)
+![The proxy gives the supervisor the content of the intent. The supervisor writes it and a checkpoint into its file, and then answers. Only now does the proxy connect. The supervisor sends the new records to the server, which answers with the latest number that it has stored. The outcome takes the same way later.](./path.d2)
 
-1. **The supervisor writes the intent to its file,** and waits until it's on disk. This is the same for a worker beside the server and for one far away. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a signed line with the latest number and fingerprint, and the time. Even after a crash, the file has a signature for each complete write. Without new records, the supervisor writes a checkpoint once a minute.
-2. **It connects.** At the end, it writes the outcome.
-3. **Once a second, it sends what's new** over the [supervisor-server connection](../workloads/network-egress.md#supervisor-server-connection). It doesn't wait for a connection to close.
-4. **The server checks the signature and the numbers.** If they fit, it stores everything in one transaction. After the commit, it sends a receipt, signed like the [rules](../workloads/network-policies.md#rules-for-a-running-workload). It has the latest number that the server has stored, with all before it, and the fingerprint. For records that it has already, it only sends the receipt again.
-5. **Only a receipt lets the supervisor delete records.** An answer without a valid signature doesn't count.
+1. **The proxy sends the content of the intent** to the supervisor through the supervisor-proxy pipe.
+2. **The supervisor writes it to its file** with a number and the fingerprint of the record before. Then it waits until the line is on disk. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a line with the latest number and fingerprint, and the time. Without new records, the supervisor writes a checkpoint once a minute.
+3. **It answers the proxy, which only now connects.** At the end, the outcome takes the same way.
+4. **Once a second, the supervisor sends what's new** over the [supervisor-server connection](../../../terms/supervisor-server-connection.md). It doesn't wait for a connection to close. After an interruption, it sends the records again.
+5. **The server checks the numbers and fingerprints.** If they fit, it stores everything in one transaction. After the commit, it answers with the latest number that it has stored, with all before it, and the fingerprint. For records that it has already, it only answers again.
+6. **Only that answer lets the supervisor delete records.**
 
-**The file outlasts the workload's folder.** The worker keeps a folder of its own for the files of all workloads, and a `delete` leaves that alone. After the supervisor has ended, the worker sends what's left, and gets the receipt. The checkpoints in the file show that the worker hasn't changed anything.
+**The file outlasts the workload's folder.** The worker keeps a folder of its own for the files of all workloads, and a `delete` leaves that alone. After the supervisor has ended, the worker sends what's left, and gets the answer.
 
 **If a fire destroys a computer, nobody gets the records that it hasn't sent.** With a working connection, those are from about the last second. To avoid that, each connection would have to ask the server first. Then all traffic would stop whenever the server is away.
 
@@ -146,16 +147,16 @@ Nobody has measured the file on a Mac yet. An SQLite commit with one full sync [
 
 ### A worker without a connection
 
-The same times count if the connection works and only the receipts are missing:
+These times count from when the supervisor loses its connection to the server, not when the worker loses its own. A connection that stops answering HTTP/2's `PING` counts as lost. If the connection works and only the server's answers are missing, nothing closes, and the records stay in the file, within its [limits](#limits).
 
 | Time | What happens |
 | --- | --- |
-| At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the host can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
+| At once | Running workloads go on. Records collect in the file. Each answer from the log [says](reading.md#coverage) until when it knows this workload. If only the supervisor loses its connection, [taking a credential back](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back) waits, but model requests work, and the worker still takes orders to stop. If the server is away, model requests, signatures, and new names [fail](../../../rfcs/0019-workload-trust-boundary/processes.md#end-of-a-process), and a person can't order a stop |
 | After 5 minutes | The [rules expire](../workloads/network-policies.md#age-limit-of-the-rules). All external connections close, and new ones fail |
 | After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 7 MB an hour, and an empty file has room for about 9 hours |
 | The connection is back | The supervisor or the worker sends everything in order. Each record has the writer's time, and the server adds its own |
 | After 7 days (proposed), or once an operator removes the worker | The server writes an `audit.gap` for the chain, and calls the time since its last checkpoint `unknown` |
-| The file comes back after that | The server takes it like any other, because its numbers and signatures still fit. The time becomes `known`, and a second `audit.gap` closes the first one |
+| The file comes back after that | The server takes it like any other, because its numbers and fingerprints still fit. The time becomes `known`, and a second `audit.gap` closes the first one |
 
 ## Limits
 
@@ -190,8 +191,8 @@ Each fault becomes a [fault page](/knowledge/engineering/faults/) together with 
 | --- | --- | --- | --- |
 | `audit-log-not-writable`: the server can't write to its database, or a sync fails | New work fails with `audit-unavailable`, and an alarm | `stop`, `kill`, `delete` for the virtual machine, the egress block, the quarantine, refusals. Running connections, and new ones for up to 5 minutes | Free some space, or start the database. Repeat only what failed with `not-saved` |
 | `supervisor-audit-file-full`: the file is full, or the disk is | Its new connections fail, and an alarm | Open connections, stops, and their records in the reserve. If that's full too, a gap with a count follows later | Free the disk, or end the workload |
-| `audit-receipts-missing`: the supervisor waits 5 minutes for a receipt | The workload is `pending` in each answer. Its external connections close | Stops through the worker, if it still has a connection | Look at the connection. If other workloads on the computer have none either, look at the computer |
-| `audit-batch-refused`, when a number, fingerprint, or signature is wrong | An alarm with the workload and the first number that's wrong | The workload, until its rules expire | Quarantine the workload, and keep the file. Somebody may have changed it |
+| `audit-receipts-missing`: the supervisor waits 5 minutes for the server's answer | The workload is `pending` in each answer | The workload, until its file is full | Look at the connection. If other workloads on the computer have none either, look at the computer |
+| `audit-batch-refused`, when a number or fingerprint is wrong | An alarm with the workload and the first number that's wrong | The workload, until its file is full | Quarantine the workload, and keep the file. Somebody may have changed it |
 | `audit-file-left-behind`: a supervisor has ended, and its file is still there | `pending`, with the worker's name | Everything | Start the worker, which then sends the file by itself |
 | `audit-records-lost`: the worker doesn't come back | `pending`, and `unknown` after 7 days | Everything elsewhere | Bring back its disk, or remove the worker |
 | `audit-log-changed`: `verify` finds a change | An alarm with the first wrong record | The log goes on | Compare it with the last export, and check the disk. If the disk is fine, treat it as a break-in |
@@ -219,11 +220,10 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 
 - **The first one is `now`, because a guest may have taken over the server.** That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels). A damaged disk looks the same at first.
 - **No agent works on the second one.** The operator hears about the alarm at once, because no agent for it can start without a record. The server may still delete unused images by itself to free space, because [that doesn't need a record](actions.md#what-gets-in-and-what-doesnt).
-- **The third one is `now` because something may have got out of the virtual machine.** The supervisor signs its records outside the guest, so a guest can't alter them. That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels).
+- **The third one is `now` because something may have got out of the virtual machine.** The supervisor numbers and stores its records outside the guest, so a guest alone can't alter them. That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels).
 - **An agent that works on an alarm doesn't read the log.** It has the server save an export, which [only the operator can open](reading.md#who-may-read).
 
 ## Open questions
 
 - **Which actions fail without a record, and what can wait?** Recommendation: whatever gives something fails. An end, a refusal, and an outcome go ahead, and their records wait in the reserve or in memory. Beyond that, afakt only counts them. The softest choice is to let connections go on without a record too. Then a full disk wouldn't stop a build, but a workload that fills the disk could hide where it sends data.
-- **Does a workload lose its network if its records don't reach the server?** Recommendation: yes, after 5 minutes, the same time after which its rules expire. Otherwise, a guest that controls its proxy could send data and hide the records. A fault that only stops the records then also stops the workload's network.
 - **Does a connection wait for the disk?** Recommendation: yes, after a measurement on a Mac. The supervisor could also start the sync and the connection together, and hold back the guest's bytes until both have finished. That's more complex, and only makes sense if a sync takes more than 10 ms.
