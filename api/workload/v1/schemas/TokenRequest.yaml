@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a supervisor asks for. It has at least one audience or a certificate request.
+type: object
+additionalProperties: false
+properties:
+  audiences:
+    description: A token for each of these, and none twice.
+    type: array
+    maxItems: 3
+    items: {$ref: ./Audience.yaml}
+  certificateRequest: {$ref: ./CertificateRequest.yaml}

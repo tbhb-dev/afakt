@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
@@ -67,13 +68,15 @@ type serverConfig struct {
 	temporalAddress   string
 	temporalNamespace string
 
-	web web.Config
+	web    web.Config
+	server serverSettings
 }
 
 // configFile is what the server takes from the configuration files.
 type configFile struct {
-	GitHub github.Config `toml:"github"`
-	Web    web.Config    `toml:"web"`
+	GitHub github.Config  `toml:"github"`
+	Web    web.Config     `toml:"web"`
+	Server serverSettings `toml:"server"`
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
@@ -174,6 +177,7 @@ func newRootCommand(
 	flags.BoolVar(showVersion, "version", false, "Print the version")
 	addTemporalFlags(cmd)
 	addWebFlags(cmd)
+	addServerFlags(cmd)
 
 	return cmd
 }
@@ -209,7 +213,7 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
-	webUI, err := webSettings(file.Web, flags, lookup)
+	webUI, server, err := listenerSettings(file, flags, lookup)
 	if err != nil {
 		return serverConfig{}, err
 	}
@@ -224,7 +228,7 @@ func resolveConfig(
 		logFormat: format,
 		github:    file.GitHub,
 
-		temporalAddress: "", temporalNamespace: "", web: webUI,
+		temporalAddress: "", temporalNamespace: "", web: webUI, server: server,
 	}
 	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
@@ -237,6 +241,28 @@ func resolveConfig(
 	}
 
 	return cfg, nil
+}
+
+// listenerSettings returns the settings of the listeners that the files can set.
+func listenerSettings(
+	file configFile, flags *pflag.FlagSet, lookup func(string) (string, bool),
+) (web.Config, serverSettings, error) {
+	var (
+		noWeb    web.Config
+		noServer serverSettings
+	)
+
+	webUI, err := webSettings(file.Web, flags, lookup)
+	if err != nil {
+		return noWeb, noServer, err
+	}
+
+	server, err := resolveServerSettings(file.Server, flags, lookup)
+	if err != nil {
+		return noWeb, noServer, err
+	}
+
+	return webUI, server, nil
 }
 
 func resolveDataDir(
@@ -258,6 +284,7 @@ func loadConfigFile(lookup folders.Lookup) (configFile, error) {
 	file := configFile{
 		GitHub: github.DefaultConfig(),
 		Web:    web.DefaultConfig(),
+		Server: defaultServerSettings(),
 	}
 
 	loader := config.Loader{Folders: folders.Resolver{}}

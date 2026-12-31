@@ -68,9 +68,10 @@ const fault = z.looseObject({
 // The pages made from records, and the start page. docs/cue checks the records themselves.
 const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Object", "Object List", "Constraint List", "Fault List", "Schema", "Schema List", "System", "Rules", "Rule List", "Start Page", "API", "API Group"]) })
 
-// The groups of the API. The README of each group's folder, api/server/<group>/v1 or api/core/v1, has its title and its scope.
+// The groups of the API. The README of each group's folder, api/server/<group>/v1, api/core/v1, or one of the worker's
+// two folders, api/worker/v1 and api/workload/v1, has its title and its scope.
 const apiGroups = defineCollection({
-  loader: glob({ pattern: ["core/v1/README.md", "server/*/v1/README.md"], base: "../api", generateId: ({ entry }) => entry.split("/").at(-3)! }),
+  loader: glob({ pattern: ["core/v1/README.md", "server/*/v1/README.md", "{worker,workload}/v1/README.md"], base: "../api", generateId: ({ entry }) => entry.split("/").at(-3)! }),
   schema: z.strictObject({ title: z.string(), description: z.string() }),
 })
 

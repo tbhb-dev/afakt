@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvktxevcs426sqyqsms53
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a worker's connection is open
+  system: server
+  shall: check the certificate's end and the worker's record at each request
+x-afakt-reason: A connection can last for days, and a right that has ended has to end there too.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  open-connection:
+    method: test
+    level: part
+    shows: "In `TestWorkerAPIRightEnds` of `cmd/afakt-server-next`, the certificate ends, somebody removes the worker, or the certificate leaves the list of issued ones. Each time, the next request on the same connection fails."

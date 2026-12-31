@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+type: string
+maxLength: 4096

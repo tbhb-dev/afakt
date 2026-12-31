@@ -20,6 +20,8 @@ delete:
       description: 'WorkerTokenUsed: a worker has joined with it. To end that worker, remove it.'
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
-    records: []
-    why: >-
-      The server writes no audit record yet. Planned: worker-tokens.delete, with the token's ID and who ended it.
+    records: [worker-tokens.delete]
+    when: In the transaction that deletes the token.
+    holds: The token's ID, and who ended it.
+    never_holds: The token itself.
+    on_failure: The request fails, and the token stays.
