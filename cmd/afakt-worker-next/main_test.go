@@ -379,18 +379,24 @@ func joinedServer(t *testing.T, dataDir string) *admin.WorkerServer {
 		CheckPeer: func(conn *net.UnixConn) error { return sockets.CheckPeer(conn) },
 		Timeout:   10 * time.Second, MaxAnswer: 0,
 	})
-	if err != nil {
+	if err != nil || transport == nil {
 		t.Fatal(err)
+
+		return nil
 	}
 
 	client, err := admin.NewClientWithResponses(transport.URL(), admin.WithHTTPClient(transport))
-	if err != nil {
+	if err != nil || client == nil {
 		t.Fatal(err)
+
+		return nil
 	}
 
 	answer, err := client.GetWorkerServerWithResponse(t.Context())
-	if err != nil || answer.JSON200 == nil {
+	if err != nil || answer == nil || answer.JSON200 == nil {
 		t.Fatalf("the worker's own API: %v", err)
+
+		return nil
 	}
 
 	return answer.JSON200.Server
