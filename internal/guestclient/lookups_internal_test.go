@@ -68,7 +68,13 @@ func TestOnlyWholeQueriesOfAnAllowedSize(t *testing.T) {
 
 		if taken.count != want || errors.Is(taken.err, io.EOF) != clean ||
 			errors.Is(session.Err(), ErrViolation) == clean {
-			trial.Fatalf("got %d queries and %v, want %d and %t", taken.count, taken.err, want, clean)
+			trial.Fatalf(
+				"got %d queries and %v, want %d and %t",
+				taken.count,
+				taken.err,
+				want,
+				clean,
+			)
 		}
 	})
 }
@@ -100,17 +106,17 @@ func takeQueries(trial *rapid.T, lookups *Lookups, session *Session) queriesTake
 
 // wholeQueries is how many queries a reader of the first length bytes may take, and whether the stream ends cleanly.
 func wholeQueries(sizes []int, length int) (int, bool) {
-	count, at := 0, 0
+	count, taken := 0, 0
 
 	for _, size := range sizes {
 		switch {
-		case at == length:
+		case taken == length:
 			return count, true
-		case length-at < 2 || size < minQuery || size > maxQuery || length-at < 2+size:
+		case length-taken < 2 || size < minQuery || size > maxQuery || length-taken < 2+size:
 			return count, false
 		}
 
-		at += 2 + size
+		taken += 2 + size
 		count++
 	}
 
