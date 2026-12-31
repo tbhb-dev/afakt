@@ -43,8 +43,9 @@ const (
 )
 
 var (
-	errDown    = errors.New("nothing listens")
-	errStandIn = errors.New("the stand-in is broken")
+	errWorkerAway = errors.New("the worker is away")
+	errDown       = errors.New("nothing listens")
+	errStandIn    = errors.New("the stand-in is broken")
 )
 
 // How the server and the worker of a test behave.
@@ -54,6 +55,7 @@ const (
 	breaks          // 503.
 	holds           // Nothing until the test says so.
 	hasEnded        // The instance is over.
+	deaf            // Nothing, not even at the end of the call.
 )
 
 // issuedToken is what the server knows about a token that it signed.
@@ -323,12 +325,149 @@ func (w *wire) mend() {
 	w.down = false
 }
 
+// testWorker is the supervisor's worker.
+type testWorker struct {
+	world     *identityWorld
+	connected chan struct{}
+	how       atomic.Int32 //exhaustruct:optional
+	// returned counts the calls that hung and have their answer, and left is how long its tokens say that they work,
+	// if that isn't their lifetime.
+	returned atomic.Int32 //exhaustruct:optional
+	left     atomic.Int64 //exhaustruct:optional
+
+	mu    sync.Mutex //exhaustruct:optional
+	asked []string   //exhaustruct:optional
+	held  []heldCall //exhaustruct:optional
+}
+
+// heldCall is a call to the worker that hangs, with the grant that the worker had when the call came.
+type heldCall struct {
+	answer chan told
+	grant  Grant
+}
+
+// Reissue is as [Worker] says.
+func (w *testWorker) Reissue(ctx context.Context, question string) (Grant, error) {
+	var none Grant
+
+	answer, how := make(chan told, 1), w.how.Load()
+	w.note(question, answer, how)
+
+	switch how {
+	case refuses:
+		return none, fmt.Errorf(
+			"%w: %s %s",
+			errWorkerAway,
+			startText,
+			strings.Join(w.world.server.every(), " "),
+		)
+	case hasEnded:
+		return none, ErrInstanceEnded
+	case deaf:
+		select {}
+	case holds:
+		return w.wait(ctx, answer)
+	default:
+		return w.give(), nil
+	}
+}
+
+// Connected is as [Worker] says.
+func (w *testWorker) Connected() <-chan struct{} { return w.connected }
+
+// note records a call, and keeps one that hangs, with the grant that the worker has now.
+func (w *testWorker) note(question string, answer chan told, how int32) {
+	var made Grant
+	if how == holds {
+		made = w.world.grant()
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.asked = append(w.asked, question)
+
+	if how == holds {
+		w.held = append(w.held, heldCall{answer: answer, grant: made})
+	}
+}
+
+func (w *testWorker) wait(ctx context.Context, answer <-chan told) (Grant, error) {
+	var none Grant
+
+	select {
+	case got := <-answer:
+		defer w.returned.Add(1)
+
+		return got.grant, got.err
+	case <-ctx.Done():
+		return none, fmt.Errorf("a call that hangs: %w", context.Cause(ctx))
+	}
+}
+
+func (w *testWorker) give() Grant {
+	made := w.world.grant()
+	if left := w.left.Load(); left != 0 {
+		made.Token.Left = time.Duration(left)
+	}
+
+	return made
+}
+
+func (w *testWorker) questions() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return slices.Clone(w.asked)
+}
+
+// answer gives the call with this index, among those that hang, its answer.
+func (w *testWorker) answer(index int, got told) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.held[index].answer <- got
+}
+
+// deliver gives a call that hangs its answer, and waits until the identity has had the chance to take it. A call that
+// has its answer, or whose question is over, gets nothing.
+func (w *identityWorld) deliver(index int, answer told) {
+	before := w.worker.returned.Load()
+
+	select {
+	case w.worker.hanging()[index].answer <- answer:
+	default:
+		return
+	}
+
+	// A call whose question is over doesn't return an answer.
+	for range 20 {
+		if w.worker.returned.Load() > before {
+			break
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	time.Sleep(2 * time.Millisecond)
+	w.pass(time.Second)
+}
+
+// hanging returns the calls so far that hang or have been answered.
+func (w *testWorker) hanging() []heldCall {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return slices.Clone(w.held)
+}
+
 // glance is what an identity has, as seen between two of its steps.
 type glance struct {
-	now                        time.Duration //exhaustruct:optional
-	flight, dialing, connected bool          //exhaustruct:optional
-	until, renewAt, sent       time.Duration //exhaustruct:optional
-	token                      spiffe.Secret //exhaustruct:optional
+	now                               time.Duration //exhaustruct:optional
+	flight, dialing, connected, needs bool          //exhaustruct:optional
+	open                              int           //exhaustruct:optional
+	until, renewAt, sent              time.Duration //exhaustruct:optional
+	token                             spiffe.Secret //exhaustruct:optional
 }
 
 // watched is a clock that also looks at the identity each time it waits, which its own goroutine does between two
@@ -337,13 +476,23 @@ type watched struct {
 	*serverlinktest.Clock
 
 	subject atomic.Pointer[Identity]
+	// creeps makes the clock move on at each look, as a computer's does.
+	creeps atomic.Bool
 
 	mu      sync.Mutex
 	seen    glance
 	changed chan struct{}
 	// sends is when each request left the identity, and asks when each call to the worker did.
-	// sends is when each request left the identity.
-	sends []time.Duration
+	sends, asks []time.Duration
+}
+
+// Now is as [serverlink.Clock] says.
+func (w *watched) Now() time.Duration {
+	if w.creeps.Load() {
+		w.Advance(time.Microsecond)
+	}
+
+	return w.Clock.Now()
 }
 
 // After is as [serverlink.Clock] says. The timer comes before the look, so that a test that has seen the look can't
@@ -361,8 +510,11 @@ func (w *watched) After(wait time.Duration) <-chan time.Time {
 func (w *watched) look(subject *Identity) {
 	seen := glance{
 		now: w.Now(), flight: subject.flight != nil, dialing: subject.link.dialing != nil,
-		connected: subject.link.conn != nil, until: subject.until, renewAt: subject.renewAt,
-		token: subject.token,
+		connected: subject.link.conn != nil, needs: subject.needsWorker(w.Now()), open: 0,
+		until: subject.until, renewAt: subject.renewAt, token: subject.token,
+	}
+	if subject.question != nil {
+		seen.open = subject.question.open
 	}
 
 	if subject.flight != nil {
@@ -376,17 +528,21 @@ func (w *watched) look(subject *Identity) {
 		w.sends = append(w.sends, seen.sent)
 	}
 
+	for range seen.open - w.seen.open {
+		w.asks = append(w.asks, seen.now)
+	}
+
 	w.seen = seen
 	close(w.changed)
 	w.changed = make(chan struct{})
 }
 
-// tries is when each request left the identity.
-func (w *watched) tries() []time.Duration {
+// tries is when each request and each question left the identity.
+func (w *watched) tries() ([]time.Duration, []time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	return slices.Clone(w.sends)
+	return slices.Clone(w.sends), slices.Clone(w.asks)
 }
 
 func (w *watched) latest() (glance, <-chan struct{}) {
@@ -409,6 +565,7 @@ type identityWorld struct {
 	authority *spiffetest.Authority
 	server    *identityServer
 	wire      *wire
+	worker    *testWorker
 	log       record //exhaustruct:optional
 	origin    string
 	identity  *Identity
@@ -491,27 +648,31 @@ func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWo
 	clock := &watched{
 		Clock:   serverlinktest.NewClock(),
 		subject: atomic.Pointer[Identity]{},
+		creeps:  atomic.Bool{},
 		mu:      sync.Mutex{},
 		seen:    glance{},
 		changed: make(chan struct{}),
 		sends:   nil,
+		asks:    nil,
 	}
 	made := &identityWorld{
 		tb: tb, fail: fail, clock: clock, authority: spiffetest.NewAuthority(tb, serverDomain),
-		server: nil, wire: nil, origin: "", identity: nil, ran: make(chan error, 1),
+		server: nil, wire: nil, worker: nil, origin: "", identity: nil, ran: make(chan error, 1),
 		stop: nil, close: nil,
 	}
 	made.server = &identityServer{
 		tb: tb, clock: clock, authority: made.authority, release: make(chan struct{}),
 		issued: map[string]issuedToken{}, epoch: time.Now().Add(-clock.Now()),
 	}
+	made.worker = &testWorker{world: made, connected: make(chan struct{})}
+
 	serving, stopServing := context.WithCancel(context.Background())
 	address, served := made.serveWorkloadAPI(serving)
 	made.origin = "https://" + address
 	made.wire = &wire{clock: clock, address: address}
 
 	subject, err := NewIdentity(IdentityConfig{
-		Start: made.grant(), Dial: made.wire.dial,
+		Start: made.grant(), Worker: made.worker, Dial: made.wire.dial,
 		Connect: serverlink.StartHTTP2, Log: &made.log, Clock: clock,
 	})
 	if err != nil {
@@ -586,6 +747,8 @@ func (w *identityWorld) until(what string, done func(glance) bool) {
 func (w *identityWorld) idle(seen glance) bool {
 	switch {
 	case seen.now != w.clock.Now() || seen.dialing:
+		return false
+	case seen.open > 0 && w.worker.how.Load() != holds && w.worker.how.Load() != deaf:
 		return false
 	case !seen.flight:
 		return true

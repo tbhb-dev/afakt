@@ -137,7 +137,7 @@ func TestIdentityTriesAgainWithLongerWaits(t *testing.T) {
 			world.clock.Advance(9 * time.Minute)
 			world.elapse(4*time.Minute, time.Second)
 
-			sends := world.clock.tries()
+			sends, _ := world.clock.tries()
 			spaced(t, name, sends)
 
 			// At most 1+2+4+8+16+32 seconds, then a minute each, and 10 seconds for each try without an answer.
@@ -205,6 +205,10 @@ func TestIdentityStartsItsWaitsOver(t *testing.T) {
 			},
 			func(w *identityWorld) { w.wire.mend() },
 		},
+		"a new connection of the worker": {
+			func(w *identityWorld) { w.server.how.Store(answers) },
+			func(w *identityWorld) { w.worker.connected <- struct{}{} },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -235,4 +239,34 @@ func TestIdentityStartsItsWaitsOver(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The first 401 after a success is heard by the worker at once, however long the waits were. The next ones keep to
+// them.
+func TestIdentityStartsItsWaitsOverAtTheFirstRefusalOnly(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	world.server.how.Store(breaks)
+	world.clock.Advance(9 * time.Minute)
+	world.elapse(3*time.Minute, time.Second)
+	world.server.how.Store(refuses)
+
+	world.eventually(
+		"a question",
+		time.Second,
+		func() bool { return len(world.worker.questions()) > 0 },
+	)
+
+	sends, asks := world.clock.tries()
+	if after := asks[0] - sends[len(sends)-1]; after > time.Second {
+		t.Errorf("the worker heard of the refusal %s after it", after)
+	}
+
+	refused := len(sends) - 1
+
+	world.elapse(4*time.Minute, time.Second)
+	sends, asks = world.clock.tries()
+	spaced(t, "requests after a refusal", sends[refused+1:])
+	spaced(t, "questions after a refusal", asks[1:])
 }
