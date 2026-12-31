@@ -122,7 +122,7 @@ A service manager can refuse a request. It can also be too slow, because a run a
 
 A reply of the wrong form is one with a status other than 200, or without JSON that has a process number above 0 in its first 4 KiB. afakt's server doesn't send such a reply. Either another program has the port, or something broke the server.
 
-Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux has no driver for the service manager, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
+Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux had no driver for the service manager then, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
 
 ## Prevention
 

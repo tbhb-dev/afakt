@@ -20,7 +20,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktdistribtest"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktup"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/installation"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 func run(t *testing.T, site *afaktdistribtest.Site, code int, want string, args ...string) string {
@@ -72,8 +74,14 @@ func must(t *testing.T, errs ...error) {
 
 const afakt = "afakt"
 
-func command(home, name string) string {
-	return filepath.Join(home, "afaktup-next", "bin", name)
+// command returns the path of a command's link, which each system puts elsewhere.
+func command(t *testing.T, name string) string {
+	t.Helper()
+
+	folders, err := installation.NextDriver(programs.New()).Folders(os.LookupEnv)
+	must(t, err)
+
+	return filepath.Join(folders.Commands, name)
 }
 
 func setHome(t *testing.T, home string) {
@@ -97,11 +105,11 @@ func bundle(version string) map[string]string {
 	return files
 }
 
-func installs(t *testing.T, site *afaktdistribtest.Site, home, version string) (string, string) {
+func installs(t *testing.T, site *afaktdistribtest.Site, version string) (string, string) {
 	t.Helper()
 
 	told := run(t, site, 0, version+"\n", "install")
-	program, err := filepath.EvalSymlinks(command(home, afakt))
+	program, err := filepath.EvalSymlinks(command(t, afakt))
 	must(t, err)
 
 	for file, want := range bundle(version) {
@@ -206,20 +214,20 @@ func TestInstallAndUpdate(t *testing.T) {
 	home := emptyHome(t, site)
 	first := site.Publish(t, bundle(site.Next()), false).Version
 
-	folder, _ := installs(t, site, home, first)
+	folder, _ := installs(t, site, first)
 	must(t, os.WriteFile(filepath.Join(folder, afakt), nil, 0o600),
 		os.Remove(filepath.Join(folder, "afakt-server")))
-	installs(t, site, home, first)
+	installs(t, site, first)
 
 	second := site.Publish(t, bundle(site.Next()), false).Version
-	installs(t, site, home, second)
+	installs(t, site, second)
 
 	moved := filepath.Join(t.TempDir(), "moved")
-	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved),
-		os.RemoveAll(command(moved, "")))
+	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved))
 	setHome(t, moved)
+	must(t, os.RemoveAll(command(t, "")))
 
-	folder, told := installs(t, site, moved, second)
+	folder, told := installs(t, site, second)
 	for _, want := range []string{"downloading " + second, "warning: keep", "isn't on PATH"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("a person doesn't see %q: %q", want, told)
@@ -275,10 +283,10 @@ func updates(t *testing.T, site *afaktdistribtest.Site, folder string) {
 //nolint:paralleltest // It sets HOME.
 func TestInstallKeepsWhatWorks(t *testing.T) {
 	site := afaktdistribtest.New(t)
-	home := emptyHome(t, site)
+	emptyHome(t, site)
 	first := site.Publish(t, bundle(site.Next()), false).Version
 
-	installs(t, site, home, first)
+	installs(t, site, first)
 
 	forged := site.Publish(t, bundle(site.Next()), true)
 	run(t, site, 1, "wrong signature", "install")

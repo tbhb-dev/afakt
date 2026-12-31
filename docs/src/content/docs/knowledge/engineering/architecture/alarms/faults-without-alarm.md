@@ -92,7 +92,7 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 - [The model provider is down or doesn't answer](../../faults/provider-unreachable.md)
 - [afaktup can't read the record of its last update](../../faults/update-record-damaged.md)
 - [An account reaches its usage limit](../../faults/usage-limit-reached.md)
-- [The user isn't signed in at the Mac's screen](../../faults/user-not-signed-in.md)
+- [The user isn't signed in](../../faults/user-not-signed-in.md)
 
 ## Another alarm covers it
 
