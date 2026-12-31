@@ -28,19 +28,19 @@ const (
 
 var (
 	errMisfiled      = errors.New("its boot record names a workload that belongs in another folder")
-	errNoStart       = errors.New("it has no record of its start")
-	errBadStart      = errors.New("its records don't name one start")
+	errNoInstance    = errors.New("it has no record of its instance")
+	errBadInstance   = errors.New("its records don't name one instance")
 	errNoLock        = errors.New("it has no lock")
 	errNoAttempt     = errors.New("it has no record of a boot attempt")
 	errNoBootRecord  = errors.New("its boot record is gone, and no process holds its lock")
 	errContradiction = errors.New("it contradicts the other records")
 	errNotAFolder    = errors.New("it's neither a folder nor a file")
-	errOtherStart    = errors.New("the folder holds another start")
+	errOtherInstance = errors.New("the folder holds another instance")
 )
 
-// Starts looks at each folder of the workloads from the server, and changes
+// Instances looks at each folder of the workloads from the server, and changes
 // nothing.
-func (p Provider) Starts(ctx context.Context) workloads.Folders {
+func (p Provider) Instances(ctx context.Context) workloads.Folders {
 	var found workloads.Folders
 
 	entries, err := os.ReadDir(p.State)
@@ -49,14 +49,14 @@ func (p Provider) Starts(ctx context.Context) workloads.Folders {
 	}
 
 	for _, entry := range entries {
-		p.addStart(ctx, entry, &found)
+		p.addInstance(ctx, entry, &found)
 	}
 
 	return found
 }
 
-// addStart adds what one entry of the folder of the workloads says.
-func (p Provider) addStart(ctx context.Context, entry os.DirEntry, found *workloads.Folders) {
+// addInstance adds what one entry of the folder of the workloads says.
+func (p Provider) addInstance(ctx context.Context, entry os.DirEntry, found *workloads.Folders) {
 	dir := filepath.Join(p.State, entry.Name())
 
 	switch {
@@ -71,11 +71,11 @@ func (p Provider) addStart(ctx context.Context, entry os.DirEntry, found *worklo
 		return
 	}
 
-	start, err := p.look(ctx, dir)
+	instance, err := p.look(ctx, dir)
 
 	switch {
 	case err == nil:
-		found.Starts = append(found.Starts, start)
+		found.Instances = append(found.Instances, instance)
 	case !errors.Is(err, os.ErrNotExist):
 		found.Unread = append(found.Unread, fmt.Errorf("folder %s: %w", dir, err))
 	}
@@ -100,21 +100,21 @@ func (p Provider) look(ctx context.Context, dir string) (workloads.Folder, error
 
 	var record intent
 
-	found, err := readRecord(dir, startRecord, &record)
-	start := record.ManagedStart
+	found, err := readRecord(dir, instanceRecord, &record)
+	instance := record.ManagedInstance
 
 	switch {
 	case err != nil:
 		return folder, err
 	case !found:
-		return folder, withoutStart(dir)
+		return folder, withoutInstance(dir)
 	case lockErr != nil:
 		return folder, lockErr
 	case !record.valid():
-		return folder, errBadStart
+		return folder, errBadInstance
 	}
 
-	folder.StartID, folder.Reservation, folder.Held = start.Start, start.Reservation, held
+	folder.InstanceID, folder.Reservation, folder.Held = instance.Instance, instance.Reservation, held
 
 	var booted bool
 
@@ -135,8 +135,8 @@ func (p Provider) look(ctx context.Context, dir string) (workloads.Folder, error
 	return folder, err
 }
 
-// withoutStart is the error of a folder without the record of its start.
-func withoutStart(dir string) error {
+// withoutInstance is the error of a folder without the record of its instance.
+func withoutInstance(dir string) error {
 	info, err := os.Stat(dir)
 	if err != nil {
 		return errors.Join(err)
@@ -146,18 +146,18 @@ func withoutStart(dir string) error {
 		return os.ErrNotExist
 	}
 
-	return errNoStart
+	return errNoInstance
 }
 
 // kind returns the ID of the workload in dir, and whether it has a boot record,
 // which has to agree that the workload comes from the server. Without one, the
 // intent names the workload, and unborn says that nothing has booted.
-func (p Provider) kind(dir string, start intent, unborn bool) (string, bool, error) {
+func (p Provider) kind(dir string, instance intent, unborn bool) (string, bool, error) {
 	record, err := readBoot(dir)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist) && unborn:
-		return start.Workload, false, p.filed(dir, start.Workload)
+		return instance.Workload, false, p.filed(dir, instance.Workload)
 	case errors.Is(err, os.ErrNotExist):
 		return "", false, errNoBootRecord
 	case err != nil:

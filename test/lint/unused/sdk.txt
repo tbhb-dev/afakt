@@ -8,9 +8,9 @@ sdk/go/workload/client.go New
 
 # The workload supervisor will receive credentials that redact their values when logged.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
-sdk/go/workload/credentials.go GetStartCredentialsResponse.String
-sdk/go/workload/credentials.go GetStartCredentialsResponse.GoString
-sdk/go/workload/credentials.go GetStartCredentialsResponse.Format
-sdk/go/workload/credentials.go GetStartCredentialsResponse.LogValue
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.String
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.GoString
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.Format
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.LogValue
 sdk/go/workload/credentials.go formatCreds
 sdk/go/workload/credentials.go goFormatCreds
