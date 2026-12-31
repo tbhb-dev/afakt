@@ -13,7 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-var errUnreadableSpec = errors.New("read the current instance: the stored spec is invalid")
+var errUnreadableSpec = errors.New("the stored spec of the workload is invalid")
 
 // ReadCurrentInstance reads the instance with this number if its tokens still
 // count. It's one statement, which finds the instance by the key of its workload
@@ -26,6 +26,7 @@ func (s *Store) ReadCurrentInstance(
 		key, project, spec string
 		asked              workloads.JobSpec
 		stopped            bool
+		profile            sql.NullString
 	)
 
 	parent, err := s.db.ID("workload", workloadID)
@@ -33,8 +34,9 @@ func (s *Store) ReadCurrentInstance(
 		return none, workloads.ErrInstanceNotCurrent
 	}
 
-	err = s.scan(ctx, []any{&key, &project, &spec, &stopped}, `SELECT s.id, s.project_id, w.spec,
-		s.stop_requested_at IS NOT NULL FROM workload_instances s JOIN workers k ON k.id=s.worker_id
+	err = s.scan(ctx, []any{&key, &project, &spec, &stopped, &profile}, `SELECT s.id, s.project_id,
+		w.spec, s.stop_requested_at IS NOT NULL, s.llm_profile
+		FROM workload_instances s JOIN workers k ON k.id=s.worker_id
 		JOIN workloads w ON w.id=s.workload_id
 		WHERE s.workload_id=$1 AND s.number=$2 AND s.state='claimed' AND k.removed_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM workload_instances n
@@ -56,7 +58,7 @@ func (s *Store) ReadCurrentInstance(
 	projectID, projectErr := s.db.PublicID("project", project)
 
 	return workloads.CurrentInstance{
-		ID: instanceID, ProjectID: projectID, ModelAccount: asked.LLMProfile != "",
+		ID: instanceID, ProjectID: projectID, LLMProfile: profile.String,
 		Stopped: stopped, Credentials: asked.Credentials,
 	}, errors.Join(instanceErr, projectErr)
 }

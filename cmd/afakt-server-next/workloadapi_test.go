@@ -251,7 +251,6 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	for _, route := range []string{
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
-		"POST /v1/llm/requests",
 		"POST " + joinPath,
 		"GET " + whoamiPath,
 		"POST /v1/worker-reports",

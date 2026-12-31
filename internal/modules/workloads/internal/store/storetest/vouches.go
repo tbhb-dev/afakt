@@ -195,7 +195,7 @@ func (l reservations) wantCurrent(t *testing.T, workload string, number int64, i
 	got, err := l.records.Current(t.Context(), workload, number)
 
 	want := workloads.CurrentInstance{
-		ID: instance, ProjectID: defaultProject, ModelAccount: false, Stopped: false,
+		ID: instance, ProjectID: defaultProject, LLMProfile: "", Stopped: false,
 		Credentials: nil,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {

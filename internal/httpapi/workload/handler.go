@@ -77,6 +77,8 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		RequestErrorHandlerFunc:  h.problems.Request,
 		ResponseErrorHandlerFunc: h.problems.Response,
 	}
+	mux.HandleFunc(ModelRoute, h.serveModel)
+
 	routes := apiwire.Routes{ServeMux: mux, Keep: keeps}
 	_ = HandlerWithOptions(NewStrictHandlerWithOptions(h, nil, options), StdHTTPServerOptions{
 		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},

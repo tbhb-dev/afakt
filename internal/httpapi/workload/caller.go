@@ -30,6 +30,7 @@ func Routes() map[string]identity.Audience {
 		renewRoute:       identity.AudienceWorkloadAPI,
 		credentialsRoute: identity.AudienceWorkloadAPI,
 		workspaceRoute:   identity.AudienceWorkloadAPI,
+		ModelRoute:       identity.AudienceModels,
 	}
 }
 
@@ -76,6 +77,13 @@ type Instances interface {
 	) error
 }
 
+// Requests are those that are open for instances, which end with their instance.
+type Requests interface {
+	// EnterRequest adds a request of an instance to the open ones, under its ID. Its
+	// context ends when the instance ends. Call done when the request is over.
+	EnterRequest(ctx context.Context, instanceID string) (context.Context, func())
+}
+
 // Authority is what the authority does for the workload API.
 type Authority interface {
 	// WorkloadToken signs one token of a workload's instance.
@@ -94,13 +102,16 @@ type Authority interface {
 type API struct {
 	Proofs    Proofs
 	Instances Instances
+	Requests  Requests
+	Models    Models
 	Authority Authority
 	// VouchClock is the clock that says how long ago a worker vouched.
 	VouchClock func() time.Time
 }
 
 func (a *API) complete() bool {
-	return a.Proofs != nil && a.Instances != nil && a.Authority != nil && a.VouchClock != nil
+	return a.Proofs != nil && a.Instances != nil && a.Requests != nil && a.Models != nil &&
+		a.Authority != nil && a.VouchClock != nil
 }
 
 // instance is what Caller found out about the instance of a request's token.
@@ -108,15 +119,28 @@ type instance struct {
 	id, projectID string
 	number        int64
 	vouchedAt     time.Time
-	modelAccount  bool
+	// profile is the LLM profile that the instance started with, or empty.
+	profile string
 }
 
 // Caller says who makes a request on the workload API. It's the one check of a
 // caller: the server of the mux has it as its Options.Caller, so it runs at each
 // request, because an instance can end while a connection stays open. It checks the
-// token, and then the server's record of the instance that the token names. The ID
-// that it returns is the workload's. Nothing else in the request says who calls.
+// token, enters the request as one of the instance that the token names, and then
+// checks the server's record of that instance. So the end of the instance also ends
+// the request. The ID that it returns is the workload's. Nothing else in the request
+// says who calls.
 func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
+	caller, err := h.identify(request)
+	if err != nil && request.Pattern == ModelRoute {
+		return caller, h.asModelRefusal(err)
+	}
+
+	return caller, err
+}
+
+// identify is [Handler.Caller] with each refusal as a problem.
+func (h *Handler) identify(request *http.Request) (httpserver.Caller, error) {
 	var caller httpserver.Caller
 
 	audience, known := Routes()[request.Pattern]
@@ -143,22 +167,52 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 		return caller, invalidToken()
 	}
 
-	current, err := h.api.Instances.Current(ctx, proof.WorkloadID, int64(proof.Instance))
+	// A token names its instance by number, and requests count under its ID, which
+	// only the record has.
+	number := int64(proof.Instance)
 
-	switch {
-	case errors.Is(err, workloads.ErrInstanceNotCurrent):
-		return caller, notCurrent()
-	case err != nil:
-		return caller, unavailable(err)
+	named, err := h.current(ctx, proof.WorkloadID, number)
+	if err != nil {
+		return caller, err
+	}
+
+	// Enter first, and check the record after that. In the other order, the instance
+	// can end between the two, and the request stays open.
+	entered, done := h.api.Requests.EnterRequest(ctx, named.ID)
+
+	// Not with entered: an end right now has to read as one, and not as a failure.
+	current, err := h.current(ctx, proof.WorkloadID, number)
+	if err != nil {
+		done()
+
+		return caller, err
 	}
 
 	caller.ID, caller.Instance = proof.WorkloadID, proof.Instance
 	caller.Detail = instance{
-		id: current.ID, number: int64(proof.Instance), projectID: current.ProjectID,
-		vouchedAt: proof.VouchedAt, modelAccount: current.ModelAccount,
+		id: current.ID, number: number, projectID: current.ProjectID,
+		vouchedAt: proof.VouchedAt, profile: current.LLMProfile,
 	}
+	caller.Bound, caller.Release = request.WithContext(entered), done
 
 	return caller, nil
+}
+
+// current is the record of the instance that a token names, or the refusal.
+func (h *Handler) current(
+	ctx context.Context, workloadID string, number int64,
+) (workloads.CurrentInstance, error) {
+	current, err := h.api.Instances.Current(ctx, workloadID, number)
+
+	switch {
+	case errors.Is(err, workloads.ErrInstanceNotCurrent):
+		return current, problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
+			"the token's instance has ended, a newer one has its place, or no worker holds it")
+	case err != nil:
+		return current, unavailable(err)
+	}
+
+	return current, nil
 }
 
 func invalidToken() error {
