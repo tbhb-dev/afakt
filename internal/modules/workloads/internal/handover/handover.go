@@ -12,12 +12,6 @@ import (
 	"net/netip"
 )
 
-// The descriptors that the proxy inherits on Linux and macOS.
-const (
-	GuestDescriptor   = 3
-	ControlDescriptor = 4
-)
-
 // The errors have no part of the document, which holds secrets.
 var (
 	errDocument   = errors.New("the handover isn't a valid document")

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/windows/jobobject"
 )
 
 const helperVariable = "AFAKT_TEST_HOST_HELPER"
@@ -146,7 +146,7 @@ func TestLife(t *testing.T) {
 func TestStartError(t *testing.T) {
 	t.Parallel()
 
-	job, err := jobobject.NewLimited(jobobject.Limits{Memory: 0, Processes: 0})
+	job, err := host.NewLimited(host.Limits{Memory: 0, Processes: 0})
 	check(t, err)
 
 	t.Cleanup(func() { check(t, job.Close()) })

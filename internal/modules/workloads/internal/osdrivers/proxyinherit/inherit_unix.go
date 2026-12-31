@@ -10,19 +10,24 @@ import (
 	"fmt"
 	"net"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-// Inherit opens the guest's connection and the supervisor's socket, which the proxy got on the descriptors of
-// package handover. The handover says nothing about them here.
+// The descriptors that the proxy inherits, in the order of package proxyproc.
+const (
+	guestDescriptor   = 3
+	controlDescriptor = 4
+)
+
+// Inherit opens the guest's connection and the supervisor's socket, which the proxy got on its first two
+// descriptors after standard error. The handover says nothing about them here.
 func Inherit([]byte) (net.Conn, net.Conn, error) {
-	guest, err := sockets.Inherited(handover.GuestDescriptor, "guest")
+	guest, err := sockets.Inherited(guestDescriptor, "guest")
 	if err != nil {
 		return nil, nil, fmt.Errorf("the guest's connection: %w", err)
 	}
 
-	control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+	control, err := sockets.Inherited(controlDescriptor, "supervisor")
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("the supervisor's socket: %w", err), guest.Close())
 	}

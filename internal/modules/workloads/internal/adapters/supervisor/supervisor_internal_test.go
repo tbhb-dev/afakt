@@ -24,7 +24,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -313,8 +313,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	t.Helper()
 
 	// The server's socket has to say who listens, which Windows can't yet: tbhb-dev/afakt#2500.
-	if runtime.GOOS == "windows" {
-		t.Skip("the supervisor can't check the server's socket on Windows: tbhb-dev/afakt#2500")
+	if _, err := sockets.Peer(0); errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("the supervisor can't check the server's socket here: tbhb-dev/afakt#2500")
 	}
 
 	// Real Unix sockets and a subprocess require an external I/O deadline.

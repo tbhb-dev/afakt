@@ -47,7 +47,7 @@ func NewLinks(guest net.Conn) (*Links, net.Conn, error) {
 		return nil, nil, errors.Join(err, file.Close())
 	}
 
-	// The order gives the descriptors of package handover: the guest, then the control socket.
+	// Package proxyinherit reads them in this order: the guest, then the control socket.
 	return &Links{files: []*os.File{file, child}}, control, nil
 }
 

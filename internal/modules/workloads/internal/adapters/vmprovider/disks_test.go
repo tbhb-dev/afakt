@@ -157,7 +157,7 @@ func failingRecord(target string, step atomicfile.Step) atomicfile.Writer {
 }
 
 func TestPrepareDisksTogether(t *testing.T) {
-	notOnWindows(t, "the disks' files aren't made as Windows needs them")
+	needsUnix(t, "the disks' files aren't made as Windows needs them")
 
 	t.Parallel()
 
@@ -296,7 +296,7 @@ func TestFirstBootGate(t *testing.T) {
 }
 
 func TestCommandLinePrintable(t *testing.T) {
-	notOnWindows(t, "the first boot's script runs in a POSIX shell")
+	needsUnix(t, "the first boot's script runs in a POSIX shell")
 
 	t.Parallel()
 
@@ -847,7 +847,7 @@ func TestBootOrders(t *testing.T) {
 }
 
 func TestInputFile(t *testing.T) {
-	notOnWindows(t, "a file has no permission bits there")
+	needsUnix(t, "a file has no permission bits there")
 
 	t.Parallel()
 

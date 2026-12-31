@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // quiet is a Deps with a handover, and nothing of the world around the proxy.
@@ -259,8 +259,8 @@ func TestModelNameReachesOnlyTheModelRoute(t *testing.T) {
 	t.Parallel()
 
 	// The model route checks who listens on the server's socket.
-	if runtime.GOOS == "windows" {
-		t.Skip("the proxy can't check the server's socket on Windows: tbhb-dev/afakt#2500")
+	if _, err := sockets.Peer(0); errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("the proxy can't check the server's socket here: tbhb-dev/afakt#2500")
 	}
 
 	around := start(t, nil)

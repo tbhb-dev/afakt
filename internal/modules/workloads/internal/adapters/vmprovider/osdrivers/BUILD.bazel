@@ -65,8 +65,8 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":osdrivers",
+            "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/process",
-            "//internal/platform/osdrivers/windows/jobobject",
         ],
         "//conditions:default": [],
     }),

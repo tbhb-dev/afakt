@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -287,17 +286,28 @@ func TestSuperviseWaitsForTheExit(t *testing.T) {
 	}
 }
 
-// notOnWindows skips a test of what the provider doesn't do on Windows yet.
-func notOnWindows(t *testing.T, what string) {
+// needsUnix skips a test of what the provider doesn't do yet on a system whose
+// files have no permission bits, as on Windows.
+func needsUnix(t *testing.T, what string) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("not on Windows yet (tbhb-dev/afakt#3013): " + what)
+	probe := filepath.Join(t.TempDir(), "probe")
+	err := os.WriteFile(probe, nil, privateFile)
+	info, statErr := os.Stat(probe)
+
+	if errors.Join(err, statErr) != nil || info == nil {
+		t.Fatal(err, statErr)
+
+		return
+	}
+
+	if info.Mode().Perm() != privateFile {
+		t.Skip("not without Unix file modes yet (tbhb-dev/afakt#3013): " + what)
 	}
 }
 
 func TestMachineChecksScratch(t *testing.T) {
-	notOnWindows(t, "the disks' files aren't made as Windows needs them")
+	needsUnix(t, "the disks' files aren't made as Windows needs them")
 
 	var plan boot
 
@@ -641,7 +651,7 @@ func TestRunMainWithoutReading(t *testing.T) {
 }
 
 func TestStorageSizes(t *testing.T) {
-	notOnWindows(t, "the disks' files aren't sparse, and fill the drive")
+	needsUnix(t, "the disks' files aren't sparse, and fill the drive")
 
 	sizes := rapid.Int64Range(diskSize, 64<<30)
 	targets := rapid.SampledFrom([]int64{0, diskSize, 32 << 30, 64 << 30, 128 << 30})

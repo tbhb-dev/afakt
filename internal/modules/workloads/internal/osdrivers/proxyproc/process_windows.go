@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/windows/jobobject"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 )
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. The proxy does the
@@ -31,7 +31,7 @@ func KillWithParent(cmd *exec.Cmd) {
 
 // Limit is the job object of a started proxy.
 type Limit struct {
-	job    *jobobject.Limited
+	job    *host.Limited
 	closed chan struct{}
 }
 
@@ -40,7 +40,7 @@ type Limit struct {
 // before the proxy gets any secret. A supervisor that ends before this call ends the proxy too: the proxy then gets
 // no handover.
 func LimitMemory(proxy *os.Process) (*Limit, error) {
-	job, err := jobobject.NewLimited(jobobject.Limits{Memory: MemoryLimit, Processes: 1})
+	job, err := host.NewLimited(host.Limits{Memory: MemoryLimit, Processes: 1})
 	if err != nil {
 		return nil, err
 	}
