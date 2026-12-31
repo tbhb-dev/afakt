@@ -40,11 +40,11 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 	created, err := fixture.records.reports.CreateWorkload(ctx, request)
 	must(t, err)
 
+	checkInputStoredAgain(t, fixture, created)
+
 	_, err = fixture.database.ExecContext(ctx,
 		"UPDATE workers SET removed_at=NULL WHERE removed_at="+aside)
 	must(t, err)
-
-	checkInputStoredAgain(t, fixture, created)
 
 	member := life.worker(t)
 	life.reserve(ctx, t, created.InstanceID, member, claimNumber)
