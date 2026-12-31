@@ -337,11 +337,11 @@ With the service, the isolation level is `full`, because the system confines eac
 
 On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. The new programs do. `afakt-server-next` and a named `afakt-worker-next` on one computer ran a Claude Code agent and a command in workloads on Windows 11, with a made-up sign-in and GitHub token. The requests to the model and to GitHub left the guest through the proxy. A worker uses the driver at its start to check whether the computer can run virtual machines, and a supervisor uses it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
 
-What a run like this still needs:
+Such a run has limits:
 
 - **The private image with the agents has to be in the worker's cache.** The server can't send it to a worker yet.
 - **A launch with a repository needs a VM image with the guest programs of `main`.** The pinned image can be older.
-- **The data folder is best on a ReFS drive.** On NTFS, the [footer](#disks) makes Windows write all of both disks at each start, 96 GiB by default. On one computer, 8 GiB took 5.7 seconds. On ReFS, 64 GiB took no time that a stopwatch showed.
+- **The data folder is best on a ReFS drive.** On NTFS, the [footer](#disks) makes Windows write both disks in full at each start, 96 GiB by default. On one computer, 8 GiB took 5.7 seconds. On ReFS, 64 GiB took no time that a stopwatch showed.
 - **No command of `afakt-next` launches an agent.** A launch goes through the server's API.
 
 The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
