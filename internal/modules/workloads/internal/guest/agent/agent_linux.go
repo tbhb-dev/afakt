@@ -18,6 +18,7 @@ import (
 	httpguest "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 )
 
@@ -120,6 +121,7 @@ func serve(
 type guest struct {
 	*runtime.Workload
 	*connections
+	*dns.Relay // the programs' name lookups
 
 	config   Config
 	signedIn func()
@@ -133,6 +135,7 @@ type guest struct {
 func newGuest(ctx context.Context, config Config, signedIn func()) *guest {
 	made := new(guest)
 	made.Workload, made.connections = config.Workload, newConnections()
+	made.Relay = dns.NewRelay()
 	made.config, made.signedIn = config, signedIn
 	made.start = func(names []string) error {
 		set := config.Network
