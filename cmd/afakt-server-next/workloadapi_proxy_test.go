@@ -4,7 +4,9 @@
 package main
 
 import (
+	"context"
 	"io"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -41,6 +43,58 @@ func TestWorkloadAPIProxyAnswerOutlastsItsTokens(t *testing.T) {
 	rest, err := io.ReadAll(answer.body)
 	if err != nil || len(rest) != 0 {
 		t.Errorf("the end of the long answer: %q, %v", rest, err)
+	}
+
+	proxy.checkNoToken()
+}
+
+// Never: one agent that ends the others. Of three open answers, one agent hangs up, the provider breaks one off with an
+// error and refuses a new request, and the third one's answer arrives whole.
+func TestWorkloadAPIProxyOneAgentAloneEnds(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	proxy := rig.proxy()
+
+	ctx, hangUp := context.WithCancel(t.Context())
+	defer hangUp()
+
+	leaving := proxy.stream(ctx)
+	failing := proxy.stream(t.Context())
+	staying := proxy.stream(t.Context())
+
+	hangUp()
+
+	select {
+	case <-leaving.call.closed:
+	case <-time.After(startLimit):
+		t.Fatal("the provider's connection is still open after its agent hung up")
+	}
+
+	failing.call.pieces <- abort
+
+	rest, err := io.ReadAll(failing.body)
+	if err == nil {
+		t.Errorf("a broken answer looks whole: %q", rest)
+	}
+
+	overloaded := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(writer, "overloaded")
+	})
+	rig.provider.instead.Store(&overloaded)
+
+	if got := proxy.ask(); got.status != http.StatusServiceUnavailable || got.body != "overloaded" {
+		t.Errorf("the provider's error: %s", got)
+	}
+
+	rig.provider.instead.Store(nil)
+	staying.goesOn(t)
+	close(staying.call.pieces)
+
+	rest, err = io.ReadAll(staying.body)
+	if err != nil || len(rest) != 0 {
+		t.Errorf("the end of the third answer: %q, %v", rest, err)
 	}
 
 	proxy.checkNoToken()

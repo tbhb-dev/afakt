@@ -45,6 +45,8 @@ const (
 	// A request body that the provider answers at once, and in full.
 	whole       = "whole"
 	wholeAnswer = "data: OK"
+	// abort as a piece of an answer has the provider break it off.
+	abort = "abort"
 
 	// cutLimit is how long a request gets to end with its instance.
 	cutLimit = time.Second
@@ -152,6 +154,11 @@ func (p *modelProvider) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		case piece, more := <-call.pieces:
 			if !more {
 				return
+			}
+
+			// The provider breaks the answer off.
+			if piece == abort {
+				panic(http.ErrAbortHandler)
 			}
 
 			_, _ = io.WriteString(writer, piece)
