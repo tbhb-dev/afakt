@@ -62,6 +62,8 @@ type Module struct {
 	workers *app.Directory
 	project string
 	log     *slog.Logger
+	// requests are those that are open for instances.
+	requests *app.InstanceRequests
 	// stopped closes when [Module.Run] ends, and stop closes it.
 	stopped chan struct{}
 	stop    func()
@@ -81,7 +83,8 @@ func New(server Deps) (*Module, error) {
 
 	var deps app.Deps
 
-	saved := store.New(server.DB, deployments(server.DeploymentID))
+	requests := app.NewInstanceRequests()
+	saved := store.New(server.DB, deployments(server.DeploymentID), requests)
 	deps.Store = saved
 	deps.CredentialTokens = secretgrants.New(server.Secrets)
 	deps.Content = server.Content
@@ -91,17 +94,18 @@ func New(server Deps) (*Module, error) {
 	deps.Notify = reports.Notify
 
 	return &Module{
-		deps:    deps,
-		claims:  app.NewClaims(deps),
-		reports: reports,
-		workers: app.NewDirectory(deps, server.Version, reports),
-		records: app.NewWorkloadReader(deps),
-		lister:  saved,
-		content: app.NewContentService(deps, server.Project, time.Now),
-		project: server.Project,
-		log:     server.Log,
-		stopped: stopped,
-		stop:    sync.OnceFunc(func() { close(stopped) }),
+		deps:     deps,
+		claims:   app.NewClaims(deps),
+		reports:  reports,
+		workers:  app.NewDirectory(deps, server.Version, reports),
+		records:  app.NewWorkloadReader(deps),
+		lister:   saved,
+		content:  app.NewContentService(deps, server.Project, time.Now),
+		project:  server.Project,
+		log:      server.Log,
+		requests: requests,
+		stopped:  stopped,
+		stop:     sync.OnceFunc(func() { close(stopped) }),
 	}, nil
 }
 
