@@ -8,6 +8,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -416,6 +417,200 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	other.goesOn(t)
 	t.Logf("of %d requests, %d were refused and %d broke off", len(many.results), refused,
 		len(many.results)-refused)
+}
+
+// almostRunOut is a token of 5 minutes of which some seconds are left, with the
+// minute of difference between clocks that the check allows.
+func (r *modelRig) almostRunOut(good string) string {
+	r.t.Helper()
+
+	claims := claimsOf(r.t, good)
+	expiry := time.Now().Add(-30 * time.Second).Unix()
+	claims["exp"], claims["iat"] = expiry, expiry-300
+
+	return r.signed(good, claims)
+}
+
+// runsOut waits until the server refuses a new request with token.
+func (r *modelRig) runsOut(token string) {
+	r.t.Helper()
+
+	for deadline := time.Now().Add(startLimit); ; time.Sleep(200 * time.Millisecond) {
+		got := r.ask(token, harnessRequest(whole))
+		if got.is(http.StatusUnauthorized, tokenInvalid) {
+			return
+		}
+
+		if got.body != wholeAnswer || time.Now().After(deadline) {
+			r.t.Fatalf("a token that runs out: %s", got)
+		}
+
+		r.provider.next(r.t)
+	}
+}
+
+// upload is a request whose body is on its way.
+type upload struct {
+	writer *io.PipeWriter
+	rest   string
+	done   <-chan modelAnswer
+}
+
+// upload sends the head and the first half of a request.
+func (r *modelRig) upload(token, body string) upload {
+	r.t.Helper()
+
+	source, writer := io.Pipe()
+
+	r.t.Cleanup(func() { _ = writer.Close() })
+
+	done := r.later(token, source)
+
+	_, err := io.WriteString(writer, harnessHead(len(body))+body[:len(body)/2])
+	if err != nil {
+		r.t.Fatal(err)
+	}
+
+	return upload{writer: writer, rest: body[len(body)/2:], done: done}
+}
+
+func (u upload) finish(t *testing.T) {
+	t.Helper()
+
+	_, err := io.WriteString(u.writer, u.rest)
+
+	err = errors.Join(err, u.writer.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Never: an agent that breaks off for no reason. An answer outlasts its token and a
+// request to stop, by 20 minutes of the server's clock, and arrives complete. So does
+// an upload over the listener's limit of 64 KiB and its time limits.
+func TestWorkloadAPIModelLongAnswer(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	mine := rig.claims(primary)
+	short := rig.almostRunOut(rig.modelToken(mine))
+	answer := rig.stream(short)
+
+	long := strings.Repeat("a", 1<<20)
+	slow := rig.upload(short, long)
+
+	stopped := rig.adminWith(http.MethodPost,
+		workloadsPath+"/"+mine.workload+"/instances/"+mine.instance+"/stop", nil)
+	if stopped.status != http.StatusOK {
+		t.Fatalf("stop: %s %s", stopped, stopped.body)
+	}
+
+	rig.clock.set(20 * time.Minute)
+	rig.runsOut(short)
+	slow.finish(t)
+
+	uploaded := rig.provider.next(t)
+	if uploaded.body != long {
+		t.Errorf("the provider got %d bytes", len(uploaded.body))
+	}
+
+	uploaded.pieces <- "data: uploaded\n"
+
+	close(uploaded.pieces)
+
+	if got := answered(t, slow.done, startLimit); got.broke != nil ||
+		got.body != "data: uploaded\n" {
+		t.Errorf("the slow upload: %s", got)
+	}
+
+	answer.call.pieces <- "data: last\n"
+
+	close(answer.call.pieces)
+
+	rest, err := io.ReadAll(answer.body)
+	if err != nil || string(rest) != "data: last\n" {
+		t.Errorf("the end of the long answer: %q, %v", rest, err)
+	}
+
+	rig.checkNothingRecorded()
+}
+
+// Never: a provider's refusal that looks like the server's, or the other way round.
+// The provider sends the server's header by itself.
+func TestWorkloadAPIModelWhoRefused(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	token := rig.modelToken(rig.claims(primary))
+
+	for _, status := range []int{200, 401, 403, 500} {
+		lookalike := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			// As the provider writes it, and not in Go's form of the name.
+			writer.Header()["afakt-llm-gateway-error"] = []string{tokenInvalid}
+			writer.Header().Add(gatewayCode, otherInstance)
+			writer.Header().Set("Request-Id", "req_made_up")
+			writer.WriteHeader(status)
+			_, _ = io.WriteString(writer, "the provider's own words")
+		})
+		rig.provider.instead.Store(&lookalike)
+
+		got := rig.ask(token, harnessRequest(whole))
+		if got.broke != nil || got.status != status || got.body != "the provider's own words" ||
+			got.header.Get("Request-Id") != "req_made_up" ||
+			len(got.header.Values(gatewayCode)) != 0 {
+			t.Errorf("the provider's %d: %s %v", status, got, got.header)
+		}
+	}
+
+	ours := rig.ask("junk", harnessRequest(whole))
+	if !ours.is(http.StatusUnauthorized, tokenInvalid) ||
+		!strings.Contains(ours.body, `"authentication_error"`) {
+		t.Errorf("the server's 401: %s", ours)
+	}
+
+	rig.checkNothingRecorded()
+}
+
+// Never: a secret in a record, also when something fails.
+func TestWorkloadAPIModelNoSecretInARecord(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	mine := rig.claims(primary)
+	token := rig.modelToken(mine)
+
+	ask := func(token string, message io.Reader) {
+		t.Helper()
+		rig.ask(token, message)
+	}
+
+	ask(token, harnessRequest(whole))
+	ask(token+"x", harnessRequest(whole))
+	ask(token, strings.NewReader("no request "+token))
+	ask(token, harnessRequest(whole, "Content-Length: 1"))
+
+	echo := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusUnauthorized)
+	})
+	rig.provider.instead.Store(&echo)
+	ask(token, harnessRequest(whole))
+
+	// The provider goes away.
+	rig.provider.server.Close()
+	ask(token, harnessRequest(whole))
+
+	rig.execute("workloads", "ALTER TABLE workload_instances RENAME TO workload_instances_gone")
+
+	failed := rig.ask(token, harnessRequest(whole))
+	if failed.status != http.StatusServiceUnavailable {
+		t.Errorf("without the database: %s", failed)
+	}
+
+	rig.execute("workloads", "ALTER TABLE workload_instances_gone RENAME TO workload_instances")
+	mine.end()
+	ask(token, harnessRequest(whole))
+
+	rig.checkNothingRecorded()
 }
 
 // A stop of the server waits for an open model request, as on link.sock.
