@@ -3,7 +3,7 @@ type: Security Control
 title: "One connection for each boot (C5)"
 sidebar:
   order: 5
-description: "A boot takes one connection from its guest. After the handshake, the supervisor closes the port."
+description: "A boot has one connection to its guest. After the guest has signed in, no other one gets in."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-31"
@@ -26,8 +26,10 @@ x-afakt-code:
     names: [Read, Parse, ClientConfig]
   - file: internal/modules/workloads/internal/adapters/bootfiles/credentials.go
     names: [New]
-  - file: internal/modules/workloads/internal/adapters/supervisor/supervisor.go
-    names: [acceptFile]
+  - file: internal/modules/workloads/internal/adapters/supervisor/port.go
+    names: [openPort, accept, pass]
+  - file: internal/modules/workloads/afaktworkloadproxy/signin.go
+    names: [signIn]
 x-afakt-values:
   - text: one minute
     file: internal/adapter/supervisor/guest.go
@@ -65,9 +67,9 @@ x-afakt-requirements:
       - test: internal/modules/workloads/internal/guest/agent/link_linux_test.go#TestTheHostDrivesTheGuest
         shows: stand-in
   - id: one-connection-without-proof
-    text: In the new programs, the port takes one connection, also before the handshake has ended.
+    text: In the new programs, the first connection whose handshake completes is the only one of the boot, also while that handshake runs.
     evidence:
-      - test: internal/modules/workloads/internal/adapters/supervisor/connection_internal_test.go#TestASecondConnectionGetsNothing
+      - test: internal/modules/workloads/afaktworkloadproxy/signin_internal_test.go#TestASecondConnectionGetsNothing
         shows: stand-in
   - id: closes-without-guest
     text: The supervisor closes the port when no guest signs in within one minute.
@@ -113,7 +115,9 @@ x-afakt-requirements:
 
 ## How it works
 
-For each boot, the supervisor listens on a port of the virtual machine and takes one connection. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has connected, or signed in, the supervisor closes the port. After that, the session goes on, and it's the only one for this boot.
+For each boot, the supervisor listens on a port of the virtual machine. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has signed in, the supervisor closes the port. After that, the session goes on, and it's the only one for this boot.
+
+In `afakt-next`, the supervisor passes each connection unread to the workload proxy, which does one handshake at a time. The first connection whose handshake completes is the only one of the boot, also if its session then fails. While a handshake runs, no other connection gets a byte. A connection whose handshake fails, or takes longer than 4 seconds, doesn't cost the boot, because the guest dials again.
 
 Until the [new programs replace the present ones](../../../rfcs/0018-module-layout/index.md), the two differ in their proofs.
 
@@ -126,7 +130,7 @@ Until the [new programs replace the present ones](../../../rfcs/0018-module-layo
 
 A new supervisor drops the authority's key once that key has signed the one certificate. It works this way until the server signs the certificate of a workload, as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it. At that point, the guest's files keep their form.
 
-A boot fails if no guest connects within one minute, or if the handshake fails.
+A boot fails if no guest signs in within one minute. In `afakt`, it also fails if a guest shows another certificate.
 
 **In the present programs,** the guest's key is in a file with mode `0600` on the computer, in the workload's private folder. The supervisor empties and deletes that file at the sign-in. If the boot fails, it does so at the end. What if something kills it before that? Then the next command for the workload does it.
 
@@ -139,7 +143,7 @@ A boot fails if no guest connects within one minute, or if the handshake fails.
 | In the new programs, the guest refuses a host without the workload's ID from an authority of its boot files. | `TestOnlyTheHostOfTheWorkload` |
 | In the new programs, a wrong clock in the guest doesn't stop it from accepting its host. | `TestAWrongClock` |
 | In the new programs, what the guest boots from has no private key of the connection. | `TestNoPrivateKey`, `TestTheHostDrivesTheGuest` |
-| In the new programs, the port takes one connection, also before the handshake has ended. | `TestASecondConnectionGetsNothing` |
+| In the new programs, the first connection whose handshake completes is the only one of the boot, also while that handshake runs. | `TestASecondConnectionGetsNothing` |
 | The supervisor closes the port when no guest signs in within one minute. | `TestFailedSignIn` |
 | After the sign-in, the file with the guest's key doesn't exist. | `TestSignedInSupervisor`, `TestBootKey` |
 | After a save, the guest's disks don't hold the key. | `TestBootKey` |
@@ -150,7 +154,8 @@ A boot fails if no guest connects within one minute, or if the handshake fails.
 ## Limits
 
 - A sign-in doesn't show what runs in the guest. Whoever takes over the guest's program has its session.
-- In the new programs, the supervisor takes whatever connects first. Who can that be? On Linux, the port is a Unix socket in the workload's private folder, and so a program of the same user could connect there before the guest does. No such program reaches the port on macOS or Windows, because it belongs to the virtual machine.
+- In the new programs, the host takes whatever completes the handshake first. Who can that be? On Linux, the port is a Unix socket in the workload's private folder, and so a program of the same user could connect there before the guest does. No such program reaches the port on macOS or Windows, because it belongs to the virtual machine.
+- In the new programs, the handshakes run one at a time, so each connection that says nothing delays the guest by up to 4 seconds.
 - In the present programs, the key works only for its own boot. Once that boot's session exists, it's useless.
 - Deleting isn't erasing: the data can stay in the computer's storage.
 
@@ -158,4 +163,4 @@ A boot fails if no guest connects within one minute, or if the handshake fails.
 
 `Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).
 
-In the new programs, `acceptFile` in [`supervisor.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) takes the connection and closes the port. Then comes the check. `New` in [`credentials.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/credentials.go) makes the boot's certificates, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).
+In the new programs, [`port.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/port.go) passes the guest's connections on and closes the port, and `signIn` in [`signin.go`](../../../../../../../../internal/modules/workloads/afaktworkloadproxy/signin.go) takes the first one whose handshake completes. `New` in [`credentials.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/credentials.go) makes the boot's certificates, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).

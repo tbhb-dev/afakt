@@ -57,7 +57,7 @@ The start fails. The error has `pass the guest's socket to the workload proxy` i
 no guest signed in within a minute
 ```
 
-A connection that doesn't sign in doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in.
+A connection whose handshake doesn't complete doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in. Once a handshake has completed, no other connection counts.
 
 ## Handling
 
