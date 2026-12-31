@@ -64,6 +64,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
         "go.tbhb.dev/afakt/internal/platform/bytesize",
@@ -76,6 +77,9 @@ linked_test(
         "golang.org/x/sys/unix",
         "golang.org/x/term",
     ],
-    allowed_prefixes = ["github.com/oapi-codegen/runtime"],
+    allowed_prefixes = [
+        "codeberg.org/miekg/dns",
+        "github.com/oapi-codegen/runtime",
+    ],
     binary = ":afakt-workload-proxy-next",
 )

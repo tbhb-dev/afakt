@@ -34,7 +34,9 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 
 	proxy.RegisterModels(model)
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: proxy.Containers()})
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+		Containers: proxy.Containers(), NameServers: proxy.NameServers(),
+	})
 	if err != nil {
 		return nil, err
 	}

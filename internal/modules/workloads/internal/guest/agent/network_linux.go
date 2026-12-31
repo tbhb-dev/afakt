@@ -47,7 +47,9 @@ func (g *guest) CreateContainer(
 // process 1 brings it up before this. Nothing here can run a second time.
 //
 //coverage:ignore Needs root in a VM: it takes port 53, and changes the routes.
-func network(ctx context.Context, names []string, dial capture.DialFunc) error {
+func network(
+	ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc,
+) error {
 	table, err := dns.NewTable(names)
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_names", err)
@@ -58,7 +60,7 @@ func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 		return failure(workloads.GuestInternal, "network_dns", err)
 	}
 
-	server := dns.Serve(packets, listener, table)
+	server := dns.Serve(packets, listener, table, ask)
 
 	context.AfterFunc(ctx, server.Close)
 

@@ -49,6 +49,7 @@ go_library(
         "connections.go",
         "doc.go",
         "handler.go",
+        "lookups.go",
         "rules.go",
         "serve.go",
         "streams.go",

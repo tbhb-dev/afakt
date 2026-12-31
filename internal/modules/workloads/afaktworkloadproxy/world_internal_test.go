@@ -24,13 +24,17 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/miekg/dns"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
@@ -196,6 +200,7 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 			},
 			AllowPrivate: nil,
+			NameServers:  nil,
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
@@ -205,7 +210,20 @@ type fakeGuest struct {
 	guest.Operations
 
 	orders chan string // what the host asked of the guest
+	// queries are what the guest looks up, and answers what the host says.
+	queries, answers chan []byte
 }
+
+func (g fakeGuest) NextLookup(ctx context.Context) ([]byte, error) {
+	select {
+	case query := <-g.queries:
+		return query, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("no more queries: %w", ctx.Err())
+	}
+}
+
+func (g fakeGuest) AnswerLookup(answer []byte) { g.answers <- answer }
 
 func (fakeGuest) Hello(context.Context) error { return nil }
 
@@ -619,6 +637,8 @@ type world struct {
 	messages    *bufio.Scanner // what the proxy says
 	certificate string         // the workload's authority
 	orders      chan string    // what the guest was asked
+	queries     chan []byte    // what the guest's programs look up
+	answers     chan []byte    // what the proxy says about it
 	guestEnd    net.Conn
 	done        chan error // what Run returned
 	early       bool
@@ -645,6 +665,7 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 	)
 	around.github, around.server, around.done = new(asked), new(asked), make(chan error, 1)
 	around.orders, around.early = make(chan string, 8), early
+	around.queries, around.answers = make(chan []byte, 8), make(chan []byte, 8)
 
 	roots := newAuthority(t)
 	around.outside = new(outside)
@@ -717,7 +738,9 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: module.Containers()})
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+		Containers: module.Containers(), NameServers: module.NameServers(),
+	})
 	if err != nil || orders == nil {
 		t.Fatal(err)
 
@@ -825,7 +848,9 @@ func (w *world) serve(
 	t := w.t
 	t.Helper()
 
-	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil, orders: w.orders}})
+	handler, err := guest.New(guest.Deps{Guest: fakeGuest{
+		Operations: nil, orders: w.orders, queries: w.queries, answers: w.answers,
+	}})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -924,4 +949,133 @@ func (w *world) get(client *http.Client, url, host string) (int, http.Header, st
 	}
 
 	return response.StatusCode, response.Header, string(body)
+}
+
+// nameServer is a name server on loopback over UDP, with the A record of each name that it knows.
+type nameServer struct {
+	address netip.AddrPort
+	asked   chan string
+}
+
+func startNameServer(t *testing.T, names map[string]netip.Addr) *nameServer {
+	t.Helper()
+
+	var config net.ListenConfig
+
+	packets, err := config.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
+	if err != nil || packets == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	server := &nameServer{
+		address: netip.MustParseAddrPort(packets.LocalAddr().String()),
+		asked:   make(chan string, 64),
+	}
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		data := make([]byte, 512)
+
+		for {
+			count, from, err := packets.ReadFrom(data)
+			if err != nil {
+				return
+			}
+
+			if reply := server.reply(data[:count], names); reply != nil {
+				_, _ = packets.WriteTo(reply, from)
+			}
+		}
+	}()
+
+	t.Cleanup(func() {
+		_ = packets.Close()
+
+		<-done
+	})
+
+	return server
+}
+
+func (s *nameServer) reply(data []byte, names map[string]netip.Addr) []byte {
+	message := new(dns.Msg)
+	message.Data = append(make([]byte, dns.MsgPrefixSize), data...)
+
+	if message.Unpack() != nil || len(message.Question) != 1 {
+		return nil
+	}
+
+	asked := message.Question[0].Header().Name
+	kind := dns.RRToType(message.Question[0])
+	address, known := names[strings.TrimSuffix(asked, ".")]
+
+	select {
+	case s.asked <- asked:
+	default:
+	}
+
+	reply := new(dns.Msg)
+	reply.ID, reply.Response, reply.Question = message.ID, true, message.Question
+
+	if !known {
+		reply.Rcode = dns.RcodeNameError
+	} else if kind == dns.TypeA {
+		reply.Answer = []dns.RR{&dns.A{
+			Hdr: dns.Header{Name: asked, Class: dns.ClassINET, TTL: 60}, Addr: address,
+		}}
+	}
+
+	if reply.Pack() != nil {
+		return nil
+	}
+
+	return reply.Data[dns.MsgPrefixSize:]
+}
+
+// lookUp is a program's lookup in the guest: the code of the proxy's answer, and its address.
+func (w *world) lookUp(t *testing.T, name string) (uint16, string) {
+	t.Helper()
+
+	query := dns.NewMsg(name+".", dns.TypeA)
+	if query == nil {
+		panic("no such type") // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	query.ID = 7
+
+	err := query.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w.queries <- query.Data[dns.MsgPrefixSize:]
+
+	reply := new(dns.Msg)
+
+	select {
+	case answer := <-w.answers:
+		reply.Data = append(make([]byte, dns.MsgPrefixSize), answer...)
+	case <-time.After(time.Minute):
+		t.Fatal("no answer to the lookup")
+	}
+
+	err = reply.Unpack()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(reply.Answer) != 1 {
+		return reply.Rcode, ""
+	}
+
+	record, ok := reply.Answer[0].(*dns.A)
+	if !ok {
+		t.Fatalf("got %v", reply.Answer[0])
+
+		return 0, ""
+	}
+
+	return reply.Rcode, record.Addr.String()
 }

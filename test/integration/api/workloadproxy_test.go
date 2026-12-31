@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,10 +68,20 @@ func (c *containers) Health(context.Context) (workloads.GuestHealth, error) {
 
 func (c *containers) Save(context.Context) (bool, error) { return true, c.failure }
 
-func ordersClient(t *testing.T, guest *containers) (string, *api.Client) {
+// nameServers records the name servers that the proxy got.
+type nameServers struct{ got [][]netip.AddrPort }
+
+func (n *nameServers) SetServers(servers []netip.AddrPort) { n.got = append(n.got, servers) }
+
+func ordersClient(t *testing.T, guest *containers, servers ...*nameServers) (string, *api.Client) {
 	t.Helper()
 
-	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest})
+	names := new(nameServers)
+	if len(servers) > 0 {
+		names = servers[0]
+	}
+
+	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest, NameServers: names})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -233,8 +245,43 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 		}
 	}
 
-	_, err := workloadproxy.New(workloadproxy.Deps{Containers: nil})
+	_, err := workloadproxy.New(workloadproxy.Deps{Containers: nil, NameServers: new(nameServers)})
 	if err == nil {
 		t.Error("a handler without containers was made")
+	}
+
+	_, err = workloadproxy.New(workloadproxy.Deps{Containers: guest, NameServers: nil})
+	if err == nil {
+		t.Error("a handler without name servers was made")
+	}
+}
+
+// The supervisor's name servers reach the proxy whole, and an entry that isn't an address with a port refuses all.
+func TestWorkloadProxyNameServers(t *testing.T) {
+	t.Parallel()
+
+	servers := new(nameServers)
+	_, client := ordersClient(t, &containers{failure: nil, messages: nil, orders: nil}, servers)
+
+	for _, test := range []struct {
+		send []string
+		want string
+	}{
+		{[]string{"127.0.0.53:53", "[2606:4700::1111]:53"}, orderDone},
+		{[]string{"127.0.0.53:53", "resolver.test:53"}, "400 "},
+	} {
+		got := answerOf(t, func() (*http.Response, error) {
+			return client.SetNameServers(t.Context(), api.NameServers{Servers: test.send})
+		})
+		if got != test.want {
+			t.Errorf("%q: got %q", test.send, got)
+		}
+	}
+
+	want := []netip.AddrPort{
+		netip.MustParseAddrPort("127.0.0.53:53"), netip.MustParseAddrPort("[2606:4700::1111]:53"),
+	}
+	if len(servers.got) != 1 || !slices.Equal(servers.got[0], want) {
+		t.Errorf("the proxy got %v", servers.got)
 	}
 }

@@ -4,7 +4,9 @@
 package dns
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"io"
 	"net"
 	"sync"
@@ -15,6 +17,9 @@ import (
 
 // Address is where the guest's resolv.conf sends queries.
 const Address = "127.0.0.53:53"
+
+// Ask has the host answer a query. It returns a whole DNS message with the query's ID.
+type Ask func(ctx context.Context, query []byte) ([]byte, error)
 
 // The addresses don't change while the guest runs.
 const ttl = 60
@@ -29,9 +34,10 @@ type Server struct {
 	udp, tcp *dns.Server
 }
 
-// Serve answers queries on packets and listener until Close. It serves at most
-// 64 TCP connections at a time, and closes any more at once.
-func Serve(packets net.PacketConn, listener net.Listener, table *Table) *Server {
+// Serve answers queries on packets and listener until Close: for the names of
+// table itself, and for every other name with what ask returns. It serves at
+// most 64 TCP connections at a time, and closes any more at once.
+func Serve(packets net.PacketConn, listener net.Listener, table *Table, ask Ask) *Server {
 	server := &Server{address: packets.LocalAddr(), udp: dns.NewServer(), tcp: dns.NewServer()}
 	server.udp.PacketConn = packets
 	slots := make(chan struct{}, maxTCPConns)
@@ -39,7 +45,7 @@ func Serve(packets net.PacketConn, listener net.Listener, table *Table) *Server 
 
 	for _, transport := range []*dns.Server{server.udp, server.tcp} {
 		started := make(chan struct{})
-		transport.Handler = handler(table)
+		transport.Handler = handler(table, ask)
 		transport.NotifyStartedFunc = func(context.Context) { close(started) }
 
 		// With a socket already set, ListenAndServe returns only after Shutdown.
@@ -100,17 +106,15 @@ func (s *Server) Close() {
 	s.tcp.Shutdown(context.Background())
 }
 
-func handler(table *Table) dns.HandlerFunc {
-	return func(_ context.Context, writer dns.ResponseWriter, query *dns.Msg) {
+func handler(table *Table, ask Ask) dns.HandlerFunc {
+	return func(ctx context.Context, writer dns.ResponseWriter, query *dns.Msg) {
 		err := query.Unpack()
 		if err != nil {
 			return
 		}
 
-		reply := answer(table, query)
-
-		err = reply.Pack()
-		if err != nil {
+		reply := respond(ctx, table, ask, query)
+		if reply == nil {
 			return
 		}
 
@@ -119,42 +123,64 @@ func handler(table *Table) dns.HandlerFunc {
 	}
 }
 
-// answer assigns an address pair on the first address query for a public name.
-func answer(table *Table, query *dns.Msg) *dns.Msg {
-	reply := dnsutil.SetReply(query)
-	reply.RecursionAvailable = true
-
-	if len(reply.Question) != 1 {
-		reply.Rcode = dns.RcodeFormatError
-
-		return reply
+// respond answers a query from the table, or passes the whole of it to the host.
+func respond(ctx context.Context, table *Table, ask Ask, query *dns.Msg) *dns.Msg {
+	if len(query.Question) != 1 {
+		return packed(failed(query, dns.RcodeFormatError))
 	}
 
+	name := normalize(query.Question[0].Header().Name)
+	if table.own(name) {
+		return packed(answer(table, query))
+	}
+
+	// The reply takes the query's place in its buffer, so the host gets a copy.
+	answered, err := ask(ctx, bytes.Clone(query.Data[dns.MsgPrefixSize:]))
+	if err != nil {
+		return packed(failed(query, dns.RcodeServerFailure))
+	}
+
+	reply := new(dns.Msg)
+	reply.Data = binary.BigEndian.AppendUint16(nil, uint16(len(answered))) //nolint:gosec // A frame's own length.
+	reply.Data = append(reply.Data, answered...)
+
+	return reply
+}
+
+func packed(reply *dns.Msg) *dns.Msg {
+	err := reply.Pack()
+	if err != nil {
+		return nil
+	}
+
+	return reply
+}
+
+func failed(query *dns.Msg, rcode uint16) *dns.Msg {
+	reply := dnsutil.SetReply(query)
+	reply.RecursionAvailable = true
+	reply.Rcode = rcode
+
+	return reply
+}
+
+// answer gives a name of the table its addresses, and says that no other name
+// of the guest's own exists.
+func answer(table *Table, query *dns.Msg) *dns.Msg {
+	reply := failed(query, dns.RcodeSuccess)
 	question := reply.Question[0]
 	name := question.Header().Name
 
-	canonical := normalize(name)
-	if !table.queryable(canonical) {
+	addresses, known := table.Addresses(name)
+	if !known {
 		reply.Rcode = dns.RcodeNameError
-
-		return reply
-	}
-
-	kind := dns.RRToType(question)
-	if kind != dns.TypeA && kind != dns.TypeAAAA {
-		return reply
-	}
-
-	addresses, err := table.assign(canonical)
-	if err != nil {
-		reply.Rcode = dns.RcodeServerFailure
 
 		return reply
 	}
 
 	header := dns.Header{Name: name, Class: dns.ClassINET, TTL: ttl}
 
-	switch kind {
+	switch dns.RRToType(question) {
 	case dns.TypeA:
 		reply.Answer = []dns.RR{&dns.A{Hdr: header, Addr: addresses.IPv4}}
 	case dns.TypeAAAA:

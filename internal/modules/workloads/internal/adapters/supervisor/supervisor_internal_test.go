@@ -640,6 +640,13 @@ func (g *testGuest) ContainerExit(context.Context, string) (workloads.GuestExitW
 	}, nil
 }
 
+// The guest's programs look nothing up.
+func (*testGuest) NextLookup(ctx context.Context) ([]byte, error) {
+	<-ctx.Done()
+
+	return nil, fmt.Errorf("wait for a query: %w", context.Cause(ctx))
+}
+
 func (g *testGuest) NextConnection(ctx context.Context) (workloads.GuestConnection, error) {
 	select {
 	case connection := <-g.connections:
@@ -862,7 +869,9 @@ func githubProxy() error {
 
 	proxy.RegisterModels(model)
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: proxy.Containers()})
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+		Containers: proxy.Containers(), NameServers: proxy.NameServers(),
+	})
 	if err != nil {
 		return err
 	}

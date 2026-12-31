@@ -13,3 +13,4 @@ paths:
   /v1/container/signal: {$ref: ./paths/signal.yaml}
   /v1/health: {$ref: ./paths/health.yaml}
   /v1/save: {$ref: ./paths/save.yaml}
+  /v1/name-servers: {$ref: ./paths/name-servers.yaml}

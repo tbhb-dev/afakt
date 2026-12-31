@@ -23,6 +23,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/githubapi",
+        "//internal/modules/workloads/internal/adapters/lookups",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
@@ -32,6 +33,7 @@ go_library(
 go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
+        "lookups_internal_test.go",
         "module_internal_test.go",
         "world_internal_test.go",
     ],
@@ -46,5 +48,6 @@ go_test(
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//sdk/go/workloadproxy",
+        "//vendor/codeberg.org/miekg/dns",
     ],
 )

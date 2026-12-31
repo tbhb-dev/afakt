@@ -12,12 +12,16 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // RegisterModels gives the proxy the model proxy of the module models, which also ends the encryption for the hosts of
 // [Module.Hosts]. Call it before Run.
 func (m *Module) RegisterModels(models connections.Models) { m.models = models }
+
+// NameServers returns what takes the host's name servers from the supervisor.
+func (m *Module) NameServers() *lookups.Lookups { return m.lookups }
 
 // Containers returns what the supervisor's orders work on.
 func (m *Module) Containers() *Containers { return m.containers }

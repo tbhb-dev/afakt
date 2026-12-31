@@ -66,11 +66,15 @@ const (
 	// maxConnections is the most connections of the guest's programs that have their streams open at once. Each has
 	// two.
 	maxConnections = 64
+	// minQuery is the fixed part of a DNS message, and maxQuery the most bytes of one that a program looks a name
+	// up with.
+	minQuery = 12
+	maxQuery = 4096
 	// maxHostName is the most bytes of a name that a program connects to.
 	maxHostName = 253
 	// maxFrameBytes is the largest frame that the host asks for.
 	maxFrameBytes = 16 << 10
 	// What the guest can send ahead on one stream, and on all of them together.
 	streamWindow     = 64 << 10
-	connectionWindow = (maxStreams + 2*maxConnections) * streamWindow
+	connectionWindow = (maxStreams + 2*maxConnections + 1) * streamWindow
 )

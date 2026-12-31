@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -28,6 +29,7 @@ const (
 	startLimit  = 2 * time.Minute
 	signalLimit = 8 * time.Second
 	healthLimit = 4 * time.Second
+	serverLimit = 4 * time.Second
 	saveLimit   = 75 * time.Second // A save of 10 s, and the longest grace period of 60 s.
 )
 
@@ -292,4 +294,16 @@ func (o *orders) save(ctx context.Context) (bool, error) {
 	})
 
 	return said.Workspace, err
+}
+
+// nameServers gives the proxy the host's name servers.
+func (o *orders) nameServers(ctx context.Context, servers []netip.AddrPort) error {
+	listed := make([]string, len(servers))
+	for i, server := range servers {
+		listed[i] = server.String()
+	}
+
+	return o.give(ctx, serverLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SetNameServers(ctx, api.NameServers{Servers: listed})
+	})
 }

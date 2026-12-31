@@ -85,6 +85,14 @@ type Connections interface {
 	CloseConnection(id string)
 }
 
+// Lookups are the name lookups of the guest's programs, which the host answers.
+type Lookups interface {
+	// NextLookup waits for a query, a whole DNS message, that no caller has had yet.
+	NextLookup(ctx context.Context) ([]byte, error)
+	// AnswerLookup hands the host's answer to the query with its ID. Without one, it does nothing.
+	AnswerLookup(answer []byte)
+}
+
 // Workspace are the guest's operations on the workspace.
 type Workspace interface {
 	// Diff writes a patch from the commit to patch, and returns only once it has deleted its files, also after
@@ -98,6 +106,7 @@ type Operations interface {
 	Containers
 	Tasks
 	Connections
+	Lookups
 	Workspace
 }
 

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"time"
 
@@ -38,6 +39,12 @@ type Supervisor struct {
 	// DrainLimit bounds the wait for output after the exit. Zero uses 5 s.
 	//exhaustruct:optional
 	DrainLimit time.Duration
+	// NameServers returns the host's name servers. Nil looks them up as the host is set.
+	//exhaustruct:optional
+	NameServers func(context.Context) []netip.AddrPort
+	// LookEvery is how often the supervisor looks at them again. Zero uses 5 s.
+	//exhaustruct:optional
+	LookEvery time.Duration
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -83,6 +90,8 @@ func (s Supervisor) Supervise(
 		reported: false, drain: nil,
 	})
 
+	go s.tellNameServers(ctx, booted.orders, booted.nameServers)
+
 	return session, nil
 }
 
@@ -111,6 +120,8 @@ type booted struct {
 	// certificate is the workload's authority, which the main container has to trust.
 	certificate string
 	github      bool
+	// nameServers are the ones that the handover has.
+	nameServers []netip.AddrPort
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
@@ -124,6 +135,8 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	defer clear(document.Credentials)
 
 	made.github = len(document.Credentials) != 0
+	made.nameServers = s.nameServers(ctx)
+	document.NameServers = made.nameServers
 
 	conn, err := acceptFile(ctx, instance.Guest)
 	if err != nil {
@@ -231,6 +244,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		NameServers:      nil,
 	}, nil
 }
 

@@ -7,15 +7,20 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sync"
 )
 
-var errBroken = errors.New("the patch broke off")
+var (
+	errBroken = errors.New("the patch broke off")
+	errAnswer = errors.New("the answer to a name lookup is over the 65535 bytes of a DNS message")
+)
 
 // opened is the body of a stream that's open, which its owner closes.
 func opened(response *http.Response, err error) (io.ReadCloser, error) {
@@ -255,6 +260,62 @@ func (s *Session) ConnectionInput(ctx context.Context, connectionID string) (*Up
 
 	return made, nil
 }
+
+// Lookups is the stream of the name lookups of the guest's programs.
+type Lookups struct{ upload *Upload }
+
+// Lookups opens the one stream of the programs' name lookups, which lasts as long as the session, ctx, and until Close.
+func (s *Session) Lookups(ctx context.Context) (*Lookups, error) {
+	made, err := upload(ctx, func(ctx context.Context, body io.Reader) (*http.Response, error) {
+		return s.calls.LookupsWithBody(ctx, "application/octet-stream", body)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("lookups: %w", err)
+	}
+
+	return &Lookups{upload: made}, nil
+}
+
+// Next returns the next query, which is what the guest claims: a whole DNS message of at most 4096 bytes. It has one
+// caller at a time, and returns io.EOF once the guest has ended the stream.
+func (l *Lookups) Next() ([]byte, error) {
+	var head [2]byte
+
+	// The transport passes on only whole messages of an allowed size.
+	_, err := io.ReadFull(l.upload.answer, head[:])
+	if isEnd(err) {
+		return nil, io.EOF
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("lookups: %w", err)
+	}
+
+	query := make([]byte, binary.BigEndian.Uint16(head[:]))
+
+	_, err = io.ReadFull(l.upload.answer, query)
+	if err != nil {
+		return nil, fmt.Errorf("lookups: %w", err)
+	}
+
+	return query, nil
+}
+
+// Answer passes the answer to a query to the guest. Its methods are safe for concurrent use.
+func (l *Lookups) Answer(answer []byte) error {
+	if len(answer) > math.MaxUint16 {
+		return errAnswer
+	}
+
+	framed := binary.BigEndian.AppendUint16(nil, uint16(len(answer))) //nolint:gosec // Checked above.
+
+	_, err := l.upload.Write(append(framed, answer...))
+
+	return err
+}
+
+// Close gives the stream up.
+func (l *Lookups) Close() error { return l.upload.Close() }
 
 // Patch asks for a patch from the commit From to the workspace. Out has the guest's whole patch only if Diff returns
 // nil. After any error, what it has is no patch, and the caller discards it.

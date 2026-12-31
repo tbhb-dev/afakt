@@ -18,6 +18,7 @@ import (
 	httpguest "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 )
 
@@ -45,11 +46,11 @@ type Config struct {
 	// Nothing starts anymore when Run calls it, but what has started can still
 	// run, also what a canceled start left behind.
 	Save func(grace time.Duration) error
-	// Network gives programs the names, and sends their connections to dial. It
-	// runs once, before the container is made, and lasts until ctx ends. Nil is
-	// the guest's own network, which needs lo to be up already. Tests set it,
-	// because that one needs root.
-	Network func(ctx context.Context, names []string, dial capture.DialFunc) error
+	// Network gives programs the names, has ask answer their other lookups, and
+	// sends their connections to dial. It runs once, before the container is
+	// made, and lasts until ctx ends. Nil is the guest's own network, which
+	// needs lo to be up already. Tests set it, because that one needs root.
+	Network func(ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc) error
 }
 
 // Run signs in once, and serves the host's calls until the connection is over. It returns nil only after a
@@ -120,6 +121,7 @@ func serve(
 type guest struct {
 	*runtime.Workload
 	*connections
+	*dns.Relay // the programs' name lookups
 
 	config   Config
 	signedIn func()
@@ -133,6 +135,7 @@ type guest struct {
 func newGuest(ctx context.Context, config Config, signedIn func()) *guest {
 	made := new(guest)
 	made.Workload, made.connections = config.Workload, newConnections()
+	made.Relay = dns.NewRelay()
 	made.config, made.signedIn = config, signedIn
 	made.start = func(names []string) error {
 		set := config.Network
@@ -140,7 +143,7 @@ func newGuest(ctx context.Context, config Config, signedIn func()) *guest {
 			set = network
 		}
 
-		return set(ctx, names, made.dialer())
+		return set(ctx, names, made.Ask, made.dialer())
 	}
 
 	return made

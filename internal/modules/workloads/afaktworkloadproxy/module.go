@@ -5,8 +5,9 @@
 // connection of one boot of one workload's guest.
 //
 // The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
-// reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
-// each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
+// reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, looks up
+// the names of the workload's programs, and gives each connection that one makes its way. A request to api.github.com
+// gets the workload's token.
 // When the guest's connection ends, the proxy says so and stays: only the supervisor knows why it ended, and ends the
 // proxy. It ends by itself when the supervisor's socket does, or when it can't go on.
 package afaktworkloadproxy
@@ -21,6 +22,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -76,6 +79,8 @@ type Module struct {
 	// containers carries out the supervisor's orders, which supervisor serves.
 	containers *Containers
 	supervisor http.Handler
+	// lookups has the names of the guest's programs, and their real addresses.
+	lookups *lookups.Lookups
 	// programs supplies connection reports in tests. Run uses the guest session.
 	programs func(*guestclient.Session) connections.Programs
 }
@@ -109,12 +114,20 @@ func New(deps Deps) (*Module, error) {
 
 		containers: newContainers(),
 		supervisor: nil,
+		lookups:    nil,
 	}
+
+	policy := egress.NewPolicy(nil, document.AllowPrivate...)
+	module.lookups = lookups.New(lookups.Config{
+		Servers: document.NameServers,
+		Check:   checkAnswer(policy, document.AllowPrivate),
+		Log:     deps.Log,
+	})
 
 	if module.outside == nil {
 		module.outside = egress.New(egress.Config{
-			Policy:   egress.NewPolicy(nil, document.AllowPrivate...),
-			Resolver: nil,
+			Policy:   policy,
+			Resolver: module.lookups,
 			Timeout:  0,
 		})
 	}
@@ -134,6 +147,20 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	return module, nil
+}
+
+// checkAnswer checks an address of a name server's answer as a connection does. An answer has no port, so a
+// private address that the workload may reach on one port passes, and the connection checks the port.
+func checkAnswer(policy *egress.Policy, allowed []netip.AddrPort) func(netip.Addr) error {
+	return func(address netip.Addr) error {
+		for _, target := range allowed {
+			if target.Addr() == address && policy.Check(target) == nil {
+				return nil
+			}
+		}
+
+		return policy.Check(netip.AddrPortFrom(address, 0))
+	}
 }
 
 // Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
@@ -276,19 +303,28 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 		links = guestPrograms{session: session, reports: reports}
 	}
 
+	// Before the containers, so that the first program's lookup finds it.
+	queries, err := session.Lookups(ctx)
+	if err != nil {
+		return loss(session.Err(), fmt.Errorf("open the guest's name lookups: %w", err))
+	}
+
+	defer func() { _ = queries.Close() }()
+
 	m.containers.open(session, string(m.models.CertificatePEM()))
 
 	router := connections.New(connections.Config{
 		Log: m.log, Proxy: m.models, ModelHosts: m.models.ModelHosts(), Brokered: m.brokeredHosts(),
-		Outside: m.outside,
+		Outside: m.outside, Names: m.lookups,
 	})
 
 	var carrying sync.WaitGroup
 
-	served, routed := make(chan error, 1), make(chan error, 1)
+	served, routed, looked := make(chan error, 1), make(chan error, 1), make(chan error, 1)
 
 	carrying.Go(func() { served <- m.models.Run(ctx) })
 	carrying.Go(func() { routed <- router.Run(ctx, links) })
+	carrying.Go(func() { looked <- m.lookups.Serve(ctx, queries) })
 
 	defer carrying.Wait()
 	defer cancel()
@@ -299,6 +335,8 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 	case <-session.Done():
 		return loss(session.Err(), nil)
 	case err := <-routed: // The guest reports no more connections.
+		return loss(session.Err(), err)
+	case err := <-looked: // The guest sends no more lookups.
 		return loss(session.Err(), err)
 	case err := <-served:
 		return err

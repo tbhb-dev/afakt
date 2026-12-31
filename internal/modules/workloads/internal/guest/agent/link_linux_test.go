@@ -35,6 +35,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 )
 
@@ -266,6 +267,7 @@ type guestEnd struct {
 	saved    chan time.Duration
 	programs chan string // where the guest captures connections
 	names    chan []string
+	asks     chan dns.Ask // what answers the names that the guest doesn't know
 }
 
 // shortPath is a socket's path in a new folder. The system limits its length, which a test's own folder can pass.
@@ -343,6 +345,7 @@ func startGuest(t *testing.T) *guestEnd {
 	end := &guestEnd{
 		host: host, guestDER: guestDER, conn: nil, ran: make(chan error, 1),
 		folder: folder, saved: make(chan time.Duration, 1),
+		asks: make(chan dns.Ask, 1),
 		programs: make(chan string, 1), names: make(chan []string, 1),
 	}
 
@@ -367,7 +370,9 @@ func startGuest(t *testing.T) *guestEnd {
 }
 
 // network captures the connections to a local port, which stands for the guest's interception.
-func (g *guestEnd) network(ctx context.Context, names []string, dial capture.DialFunc) error {
+func (g *guestEnd) network(
+	ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc,
+) error {
 	var config net.ListenConfig
 
 	listener, err := config.Listen(ctx, "tcp", "127.0.0.1:0")
@@ -378,6 +383,8 @@ func (g *guestEnd) network(ctx context.Context, names []string, dial capture.Dia
 	go capture.Serve(ctx, listener, oneName(model), dial)
 
 	g.names <- names
+
+	g.asks <- ask
 
 	g.programs <- listener.Addr().String()
 
@@ -449,7 +456,12 @@ func TestTheHostDrivesTheGuest(t *testing.T) {
 		}
 
 		return <-guest.programs
-	}, dialProgram)
+	}, dialProgram, func(query []byte) ([]byte, error) {
+		ask := <-guest.asks
+		guest.asks <- ask
+
+		return ask(t.Context(), query)
+	})
 	gone(t, guest.folder)
 	guest.waitForShutdown(t)
 }

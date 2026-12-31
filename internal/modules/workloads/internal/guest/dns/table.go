@@ -13,10 +13,11 @@ import (
 	"sync"
 )
 
-// Names get host numbers in 100.127.0.0/16 and fd61:6661:6b74::/64, from 1. The
-// last IPv4 host number is the broadcast address, so no name gets it.
+// The guest's own names get host numbers in 100.127.0.0/16 and
+// fd61:6661:6b74::/64, from 1. The host's names get theirs from 256 on, in the
+// same blocks.
 const (
-	maxNames   = 0xfffe
+	maxNames   = 255
 	maxNameLen = 253
 )
 
@@ -37,8 +38,8 @@ type Addresses struct {
 	IPv4, IPv6 netip.Addr
 }
 
-// Table maps names to stable synthetic addresses and back. It is safe for
-// concurrent use.
+// Table maps the guest's own names to stable synthetic addresses and back. It
+// is safe for concurrent use.
 type Table struct {
 	mutex     sync.RWMutex
 	addresses map[string]Addresses
@@ -46,7 +47,7 @@ type Table struct {
 }
 
 // NewTable gives each name its addresses, in the order of the list. It ignores
-// case, a final dot and repeats.
+// case, a final dot and repeats. It takes at most 255 names.
 func NewTable(names []string) (*Table, error) {
 	//nolint:exhaustruct_v5 // The mutex starts unlocked.
 	table := &Table{addresses: map[string]Addresses{}, names: map[netip.Addr]string{}}
@@ -64,16 +65,6 @@ func NewTable(names []string) (*Table, error) {
 	}
 
 	return table, nil
-}
-
-// Lookup returns or assigns the synthetic addresses of a queryable name.
-func (t *Table) Lookup(name string) (Addresses, error) {
-	name = normalize(name)
-	if !t.queryable(name) {
-		return Addresses{}, ErrName
-	}
-
-	return t.assign(name)
 }
 
 // Addresses returns the addresses of an assigned name.
@@ -97,15 +88,12 @@ func (t *Table) Name(address netip.Addr) (string, bool) {
 	return name, ok
 }
 
-// queryable checks a normalized name without assigning it an address.
-func (t *Table) queryable(name string) bool {
-	if inZone(name, "afakt.internal") {
-		_, known := t.Addresses(name)
+// own reports whether the guest answers a normalized name itself: one of the
+// table, and any other name of afakt and of the guest itself, which don't exist.
+func (t *Table) own(name string) bool {
+	_, known := t.Addresses(name)
 
-		return known
-	}
-
-	return valid(name) && !inZone(name, "localhost")
+	return known || inZone(name, "afakt.internal") || inZone(name, "localhost")
 }
 
 func (t *Table) assign(name string) (Addresses, error) {

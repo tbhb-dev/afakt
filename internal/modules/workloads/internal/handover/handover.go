@@ -47,6 +47,8 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
+	// NameServers are the host's, which the proxy asks. It can't look for them itself.
+	NameServers []netip.AddrPort
 }
 
 // wire is a Document as JSON, with its secrets as they are.
@@ -59,6 +61,7 @@ type wire struct {
 	GuestCertificate []byte           `json:"guestCertificate"`
 	Credentials      []wireCredential `json:"credentials,omitempty"`
 	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers      []netip.AddrPort `json:"nameServers,omitempty"`
 }
 
 type wireCredential struct {
@@ -78,6 +81,7 @@ func (d Document) Encode(writer io.Writer) error {
 		GuestCertificate: d.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     d.AllowPrivate,
+		NameServers:      d.NameServers,
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
@@ -115,6 +119,7 @@ func Decode(from io.Reader) (Document, error) {
 		GuestCertificate: got.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
+		NameServers:      got.NameServers,
 	}
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
