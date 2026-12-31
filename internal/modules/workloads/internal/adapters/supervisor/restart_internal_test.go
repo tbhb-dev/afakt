@@ -351,6 +351,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: "demo-token",
 			},
+			Placeholder: nil,
 		}}
 	}
 
