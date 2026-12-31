@@ -30,7 +30,7 @@ get:
     '404': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'LaunchNotFound: the ID is malformed or
         there is no launch with this ID.'}
     '503':
-      description: 'TemporalUnavailable or Cancelled: the server could not get the result.'
+      description: 'Cancelled: the server could not get the result.'
       content:
         application/problem+json:
           schema: {$ref: ../../../common/v1/schemas/Error.yaml}
