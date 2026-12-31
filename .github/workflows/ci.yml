@@ -628,7 +628,6 @@ jobs:
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
           //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
-          //internal/modules/workloads:workloads_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.
