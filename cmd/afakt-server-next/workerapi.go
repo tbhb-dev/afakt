@@ -54,7 +54,7 @@ var errNoWorkerLock = errors.New(
 type workerAPI struct {
 	mux       *http.ServeMux
 	caller    func(*http.Request) (httpserver.Caller, error)
-	tls       *tls.Config
+	trust     authority // What TLS shows, and checks a caller's certificate with.
 	addresses []string
 }
 
@@ -63,7 +63,7 @@ func (w *workerAPI) listener(log *slog.Logger) *httpserver.Server {
 	return httpserver.New(log, w.mux, httpserver.Options{
 		Addresses:   w.addresses,
 		PortAdvice:  "choose another with --" + workerAPIPortFlag,
-		TLS:         w.tls,
+		TLS:         spiffe.WorkerAPIConfig(w.trust.current, w.trust.issuer.ServerCertificate),
 		Caller:      w.caller,
 		MaxUnproven: workerAPIUnproven,
 		BodyLimits: map[string]int64{
@@ -214,7 +214,7 @@ func newWorkerAPI(
 	return &workerAPI{
 		mux:       mux,
 		caller:    handler.Caller,
-		tls:       spiffe.WorkerAPIConfig(trust.current, trust.issuer.ServerCertificate),
+		trust:     trust,
 		addresses: addresses,
 	}, nil
 }
