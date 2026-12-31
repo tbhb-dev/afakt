@@ -91,9 +91,20 @@ func move(handle *windows.Handle, proxy *os.Process) (windows.Handle, error) {
 		failed error
 	)
 
-	err := proxy.WithHandle(func(target uintptr) {
+	err := proxy.WithHandle(func(known uintptr) {
+		var target windows.Handle
+
+		// A handle of os.FindProcess lacks the right to take handles, so this asks for it.
+		failed = windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(known), windows.CurrentProcess(),
+			&target, windows.PROCESS_DUP_HANDLE, false, 0)
+		if failed != nil {
+			return
+		}
+
+		defer func() { _ = windows.CloseHandle(target) }()
+
 		// This closes the supervisor's handle, also if the call fails.
-		failed = windows.DuplicateHandle(windows.CurrentProcess(), *handle, windows.Handle(target), &moved,
+		failed = windows.DuplicateHandle(windows.CurrentProcess(), *handle, target, &moved,
 			0, false, windows.DUPLICATE_SAME_ACCESS|windows.DUPLICATE_CLOSE_SOURCE)
 		*handle = 0
 	})

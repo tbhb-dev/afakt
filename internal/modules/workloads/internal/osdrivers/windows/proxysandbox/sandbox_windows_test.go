@@ -33,14 +33,16 @@ const (
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
 
-// tries are the files that the helper reads, and the program that it starts.
+// tries are the files that the helper reads, and the program that it starts. Shared is a file that every
+// AppContainer may read, but not a less privileged one.
 type tries struct {
-	Home, Instance, Program string
+	Home, Instance, Shared, Program string
 }
 
 // found is what the helper could do, and where it ran.
 type found struct {
-	Home, Instance, Program bool
+	Home, Instance, Shared, Program bool
+	Why                     string
 	Variables               []string
 	Folder                  string
 }
@@ -65,17 +67,29 @@ func try() error {
 		return err
 	}
 
-	said := found{Home: false, Instance: false, Program: false, Variables: nil, Folder: ""}
+	said := found{Home: false, Instance: false, Shared: false, Program: false, Why: "", Variables: nil, Folder: ""}
 	_, err = os.ReadFile(asked.Home)
 	said.Home = err == nil
 	_, err = os.ReadFile(asked.Instance)
 	said.Instance = err == nil
+	_, err = os.ReadFile(asked.Shared)
+	said.Shared = err == nil
 
 	ctx, cancel := context.WithTimeout(context.Background(), limited)
 	defer cancel()
 
-	// The program ends at once.
-	said.Program = exec.CommandContext(ctx, asked.Program, "/c", "exit").Run() == nil
+	// What counts is whether Windows makes the process, which ends at once. It gets the helper's own handles, because
+	// the sandbox refuses the null device, which would otherwise stop the start before Windows has judged it.
+	started := exec.CommandContext(ctx, asked.Program, "/c", "exit")
+	started.Stdin, started.Stdout, started.Stderr = os.Stdin, os.Stdout, os.Stderr
+	failed := started.Start()
+	said.Program = failed == nil
+
+	if failed != nil {
+		said.Why = failed.Error()
+	} else {
+		_ = started.Wait()
+	}
 
 	for _, variable := range os.Environ() {
 		name, _, _ := strings.Cut(variable, "=")
@@ -134,7 +148,42 @@ func files(t *testing.T) tries {
 	system, err := windows.GetSystemDirectory()
 	check(t, err)
 
-	return tries{Home: secret.Name(), Instance: instance, Program: filepath.Join(system, "cmd.exe")}
+	return tries{
+		Home: secret.Name(), Instance: instance, Shared: shared(t), Program: filepath.Join(system, "cmd.exe"),
+	}
+}
+
+// shared makes a file that every AppContainer may read.
+func shared(t *testing.T) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "shared")
+	check(t, os.WriteFile(path, []byte("x"), 0o600))
+
+	everyPackage, err := windows.StringToSid("S-1-15-2-1") // ALL APPLICATION PACKAGES
+	check(t, err)
+
+	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	check(t, err)
+
+	before, _, err := descriptor.DACL()
+	check(t, err)
+
+	after, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+		AccessPermissions: windows.FILE_GENERIC_READ,
+		AccessMode:        windows.GRANT_ACCESS,
+		Inheritance:       windows.NO_INHERITANCE,
+		Trustee: windows.TRUSTEE{
+			MultipleTrustee: nil, MultipleTrusteeOperation: windows.NO_MULTIPLE_TRUSTEE,
+			TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_WELL_KNOWN_GROUP,
+			TrusteeValue: windows.TrusteeValueFromSID(everyPackage),
+		},
+	}}, before)
+	check(t, err)
+	check(t, windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
+		nil, nil, after, nil))
+
+	return path
 }
 
 // asked is the helper's input, with what it gets to try.
@@ -217,7 +266,7 @@ func TestSandboxRefusesFilesAndPrograms(t *testing.T) {
 	output, err := io.ReadAll(said)
 	check(t, errors.Join(err, open.Wait()))
 
-	if free := answer(t, output); !free.Home || !free.Instance || !free.Program {
+	if free := answer(t, output); !free.Home || !free.Instance || !free.Shared || !free.Program {
 		t.Fatalf("without the sandbox, the helper got %+v", free)
 	}
 
@@ -231,7 +280,9 @@ func TestSandboxRefusesFilesAndPrograms(t *testing.T) {
 	got := started(t, sandbox, what)
 	check(t, sandbox.Delete())
 
-	if got.Home || got.Instance || got.Program {
+	t.Log("in the sandbox, the start of a program failed with:", got.Why)
+
+	if got.Home || got.Instance || got.Shared || got.Program {
 		t.Errorf("in the sandbox, the helper got %+v", got)
 	}
 
@@ -273,7 +324,7 @@ func TestSandboxSaysWhyItFails(t *testing.T) {
 	check(t, err)
 	t.Cleanup(func() { _ = log.Close() })
 
-	_, err = sandbox.Start(asked(t, tries{Home: "", Instance: "", Program: ""}), log)
+	_, err = sandbox.Start(asked(t, tries{Home: "", Instance: "", Shared: "", Program: ""}), log)
 	if err == nil || !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		t.Errorf("a program that's missing: %v", err)
 	}
