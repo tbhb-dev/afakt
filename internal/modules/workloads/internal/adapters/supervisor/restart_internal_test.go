@@ -83,6 +83,7 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
@@ -342,7 +343,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 				Name: containerCreate().Name, Image: "alpine@" + world.image(),
 				Command: []string{"agent"}, StdinContent: &input,
 			}},
-			LLMProfile: "", Credentials: nil,
+			LLMProfile: "", Credentials: nil, Workspace: nil,
 		},
 	}
 	if token {
@@ -728,6 +729,9 @@ func standInGuest(
 		input:       new(testInput),
 		connections: make(chan *testConnection),
 		accepted:    make(chan *testConnection, 1),
+		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+		refusal:     nil,
+		hydrated:    make(chan workloads.GuestHydration, 1),
 	}
 	fake.input.ended = make(chan struct{})
 

@@ -85,8 +85,21 @@ type Connections interface {
 	CloseConnection(id string)
 }
 
+// Lookups are the name lookups of the guest's programs, which the host answers.
+type Lookups interface {
+	// NextLookup waits for a query, a whole DNS message, that no caller has had yet.
+	NextLookup(ctx context.Context) ([]byte, error)
+	// AnswerLookup hands the host's answer to the query with its ID. Without one, it does nothing. It takes
+	// ownership of answer.
+	AnswerLookup(answer []byte)
+}
+
 // Workspace are the guest's operations on the workspace.
 type Workspace interface {
+	// Hydrate puts the files into the workspace before the first container, and
+	// says what it started with. On a workspace that has them, it changes nothing.
+	Hydrate(ctx context.Context, request workloads.GuestHydration) (
+		workloads.WorkspaceStatus, error)
 	// Diff writes a patch from the commit to patch, and returns only once it has deleted its files, also after
 	// its context ends.
 	Diff(ctx context.Context, from string, patch io.Writer) (workloads.GuestDiff, error)
@@ -98,6 +111,7 @@ type Operations interface {
 	Containers
 	Tasks
 	Connections
+	Lookups
 	Workspace
 }
 

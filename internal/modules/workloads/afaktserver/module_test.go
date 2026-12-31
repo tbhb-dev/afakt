@@ -23,6 +23,7 @@ import (
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
@@ -95,7 +96,7 @@ func start(t *testing.T) *server {
 	t.Helper()
 
 	if !filepath.IsAbs("/tmp") {
-		t.Skip("the test's socket folders are Unix paths")
+		t.Skip("the server's sockets here are Unix paths under /tmp")
 	}
 
 	log := slog.New(slog.DiscardHandler)
@@ -143,6 +144,7 @@ func run(
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: grants,
 		Content: objects{}, Signatures: signed, CacheDir: cache, Registry: registry,
 		Project: project, Version: testVersion, Log: log,
+		Audit: new(audittest.Logger),
 	})
 	if err != nil {
 		panic(err)
@@ -289,6 +291,7 @@ func spec() workloads.WorkloadSpec {
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 			Placeholder:               nil,
 		}}),
+		Workspace: nil,
 	}
 }
 

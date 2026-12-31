@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/errs"
 )
@@ -34,6 +35,8 @@ const (
 	privateFile = 0o600
 	privateDir  = 0o700
 	bootDir     = "boot"
+	// vmDir, in the boot folder, has the copies that only one VM gets.
+	vmDir       = "vm"
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
@@ -63,6 +66,8 @@ type boot struct {
 	records *recorder // The supervisor's, for a managed one.
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
+	//exhaustruct:optional
+	files vmfiles.Shape // What the hypervisor takes, as the supervisor's system has it.
 }
 
 // Client says what a supervisor owes the worker that started it.
@@ -272,7 +277,11 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 		return name + "@" + digest, nil
 	}
 
-	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)
+	fetcher := from.fetcher
+	// The newest base image's tag is there once afakt has published it.
+	fetcher.Published = builtIn && from.prefix == publicImages
+
+	digest, err := fetcher.Image(ctx, target, runtime.GOARCH, layout)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
@@ -445,7 +454,7 @@ func fetchVM(
 			return errors.Join(err)
 		}
 
-		reference = pinned
+		reference, fetcher.Published = pinned, true
 	}
 
 	manifest, layer, err := fetcher.Archive(ctx, reference, runtime.GOARCH, dir)

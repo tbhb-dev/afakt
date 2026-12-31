@@ -355,7 +355,7 @@ func TestCreateRepeated(t *testing.T) {
 				Name: "main", Image: private(server.index.Digest.String()), Command: []string{},
 				StdinContent: nil,
 			}},
-			LLMProfile: "", Credentials: nil,
+			LLMProfile: "", Credentials: nil, Workspace: nil,
 		},
 	}
 

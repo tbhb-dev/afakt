@@ -19,6 +19,7 @@ import (
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
@@ -418,6 +419,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 		Registry:     nil,
 		Project:      project,
 		Version:      version,
+		Audit:        new(audittest.Logger),
 		Log:          slog.New(slog.DiscardHandler),
 	})
 	if err != nil {

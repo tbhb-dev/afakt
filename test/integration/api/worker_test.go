@@ -165,6 +165,7 @@ func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) 
 			Stopped:    false,
 			Command:    workloads.WorkloadCommand{"make", "test"},
 			LlmProfile: profile,
+			Workspace:  nil,
 		},
 	}, nil
 }

@@ -262,19 +262,25 @@ func invalid() error {
 		"the request isn't valid")
 }
 
-// detailedRefusal answers an error about the image or a credential, or returns nil.
-func detailedRefusal(err error) error {
+// detailedFailure answers an error that carries the detail of its own answer. It
+// returns nil for any other error.
+func detailedFailure(err error) error {
 	if refused, ok := errors.AsType[*workloads.RefusedImageError](err); ok {
 		return imageRefusal(refused)
 	}
 
-	return credentialFailure(err)
+	answer := badField(err)
+	if answer == nil {
+		answer = credentialFailure(err)
+	}
+
+	return answer
 }
 
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
-	answer := detailedRefusal(err)
+	answer := detailedFailure(err)
 	if answer != nil {
 		return answer
 	}
@@ -343,6 +349,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
 		},
 		Containers: nil, LLMProfile: "", Credentials: nil,
+		Workspace: workspaceOf(spec.Workspace),
 	}
 	if spec.LlmProfile != nil {
 		job.LLMProfile = *spec.LlmProfile
@@ -381,6 +388,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	view.Id, view.FirstInstanceID = record.ID, record.FirstInstanceID
 	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
 	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
+	view.Status, view.Spec.Workspace = statusView(record), workspaceView(job.Workspace)
 	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
 	view.Spec.Resources = api.WorkloadResources{
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,

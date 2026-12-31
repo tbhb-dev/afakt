@@ -14,6 +14,7 @@ import (
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	distribserver "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -26,20 +27,25 @@ import (
 const imageCacheDir = "cache"
 
 func registerWorkloads(
-	deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks,
+	deps moduleDeps, grants secrets.WorkloadGrants, records audit.Logger, hooks *moduleHooks,
 ) (*workloadsserver.Module, error) {
 	log := deps.log.With("module", "workloads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
 	defer cancel()
 
-	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
+	server := workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
 		Signatures: distribserver.New(), Registry: nil,
 		CacheDir: filepath.Join(deps.folder, imageCacheDir),
-		Version:  deps.version, Log: log,
-	})
+		Version:  deps.version, Audit: records, Now: deps.now, Log: log,
+	}
+	if deps.standIn != nil {
+		deps.standIn(&server)
+	}
+
+	module, err := workloadsserver.NewWithContent(ctx, deps.bus, server)
 	if err != nil {
 		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
@@ -86,6 +92,10 @@ func registerPeopleRoutes(
 	var directory workersapi.Directory
 	if deps.hold.Sole {
 		directory = module.Directory()
+	}
+
+	if directory != nil {
+		directory = workerDirectory{Directory: directory, module: module}
 	}
 
 	workers, err := workersapi.New(workersapi.Deps{Workers: directory, Log: log})

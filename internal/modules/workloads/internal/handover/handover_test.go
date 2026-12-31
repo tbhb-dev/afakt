@@ -36,6 +36,7 @@ func document() handover.Document {
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
 		AllowPrivate: []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80")},
+		Inherited:    []byte("handles"),
 	}
 }
 

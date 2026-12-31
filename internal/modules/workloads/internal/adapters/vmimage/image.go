@@ -18,7 +18,6 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
-	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 const (
@@ -164,7 +163,7 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 		workloadfaults.ImageRegistryUnreachable(),
 	)
 
-	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+	err := p.retry(ctx, limits, true, func(ctx context.Context) error {
 		var err error
 
 		bundles, err = p.bundles(ctx, image)

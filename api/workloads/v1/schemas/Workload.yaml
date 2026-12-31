@@ -14,6 +14,7 @@ properties:
     maxLength: 63
     pattern: ^[a-z][a-z0-9-]*$
   spec: {$ref: ./WorkloadSpec.yaml, description: What the workload runs.}
+  status: {$ref: ./WorkloadStatus.yaml, description: What the server has learned since it created the workload.}
   firstInstanceID:
     description: >-
       The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.

@@ -312,6 +312,8 @@ func (s *session) follow(
 	// The provider stops the VM after recording the exit. Keep the proxy for the workspace save.
 	if !state.reported || s.err != nil {
 		s.cancel()
+		// The proxy's end says whether its memory was why.
+		s.err = s.proxy.why(s.err)
 	}
 }
 
@@ -367,6 +369,7 @@ func (f *follower) take(said workloads.ProxyMessage) error {
 	case workloads.ProxySignedIn:
 		return errUnknown // It came first, and comes once.
 	case workloads.ProxyDisconnected: // It ends [follower.run].
+	case workloads.ProxyConnect, workloads.ProxyRefused: // [inbox.read] keeps these back.
 	default:
 		return errUnknown
 	}

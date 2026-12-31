@@ -7,7 +7,9 @@ import (
 	"errors"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/actions"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
@@ -25,9 +27,41 @@ func loaded(t *testing.T) (*memory, *app.Directory) {
 		t.Fatal(err)
 	}
 
-	d := app.Deps{Store: store}
+	d := app.Deps{Store: store, Audit: new(audittest.Logger)}
 
 	return store, app.NewDirectory(d, "dev", app.NewReportService(d, "dev"))
+}
+
+var errNoRecord = errors.New("the audit log is full")
+
+// A removal and its record are one transaction, and the record says who asked.
+func TestRemoveIsRecorded(t *testing.T) {
+	t.Parallel()
+
+	store := oneInstance()
+	log := new(audittest.Logger)
+	d := app.Deps{Store: store, Audit: log}
+	directory := app.NewDirectory(d, "dev", app.NewReportService(d, "dev")).As("uid:501")
+
+	log.Err = errNoRecord
+
+	_, err := directory.Remove(t.Context(), "w", "w", 1, true)
+	if !errors.Is(err, errNoRecord) || store.rows["w"].Removed {
+		t.Fatalf("without its record: %v, removed %t", err, store.rows["w"].Removed)
+	}
+
+	log.Err = nil
+
+	_, err = directory.Remove(t.Context(), "w", "w", 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	records := log.Records()
+	if last := records[len(records)-1]; last.Action != actions.Removed() ||
+		last.WorkerID != "w" || last.Actor != "uid:501" {
+		t.Errorf("the record: %+v", last)
+	}
 }
 
 // Safety: a removal loses no workload unless somebody forces it.

@@ -68,6 +68,8 @@ Each path has its own file in `paths/`, and `index.yaml` points to it. A group a
 
 One `POST` can stream both ways. OpenAPI has no field for that, so the description of the operation says it.
 
+**The stream of a command between a client and the server is a WebSocket,** because one connection has the input, the window's size, and the output, and the web UI's terminal can use it too. OpenAPI can't describe the messages of a WebSocket, so [the stream](../../engineering/architecture/workloads/command-execution.md#the-stream), on the page on command execution, describes them. The other streams stay as the table says, and so do all links between the server, the supervisor, the proxy, and the guest.
+
 ## Handlers
 
 ```text

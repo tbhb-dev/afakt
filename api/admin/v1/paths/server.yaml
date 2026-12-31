@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getWorkerServer
+  summary: Say which server this worker has.
+  description: >-
+    Served by a worker, only to its own user on worker.sock in its folder. Others get NotAllowed.
+  responses:
+    "200":
+      description: The server, or nothing when the worker has none.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkerServerState.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.

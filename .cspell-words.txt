@@ -100,6 +100,7 @@ chgrp
 chrony
 chronyd
 cicd
+Claessen
 claudecode
 clipkg
 CLOEXEC
@@ -210,12 +211,15 @@ fakeoperator
 faultgen
 favail
 fchmod
+Featonby
+Felleisen
 fergusstrange
 fieldsets
 fifos
 filegroup
 fileobj
 filesize
+Findler
 finit
 fixturerepo
 fkey
@@ -225,6 +229,7 @@ fontconfig
 forc
 forcepathstyle
 forkpty
+Française
 frontmatter
 frsize
 fsfe
@@ -303,6 +308,7 @@ heredocs
 hermeticity
 HKLM
 hnsw
+Hofstede
 hookspath
 hostnames
 hostvars
@@ -318,9 +324,11 @@ importlinter
 importpath
 includeif
 inconshreveable
+INCOSE
 indentless
 Infotech
 infoplists
+Ingénierie
 inlines
 inmemory
 inodes
@@ -345,11 +353,13 @@ keyrings
 killall
 killpg
 knip
+Koen
 kvstore
 kwonlyargs
 kworker
 labelledby
 labop
+Lamport
 Landlock
 launchoperator
 ldconfig
@@ -423,6 +433,7 @@ mshv
 msvc
 MSYS
 multitenancy
+Mulyar
 mutmut
 nakedret
 nativetypes
@@ -547,6 +558,7 @@ pidtbsdinfo
 pipefail
 pkey
 pkeyopt
+Plotkin
 popd
 posonlyargs
 posttooluse
@@ -595,6 +607,7 @@ readsecurity
 readyz
 reconverge
 recvcheck
+Redex
 redirections
 refmap
 refspec
@@ -609,6 +622,7 @@ relkind
 relname
 relnamespace
 renovatebot
+Replayer
 repositoryformatversion
 rerequested
 resizefs
@@ -737,6 +751,7 @@ syscalls
 sysctls
 syslimits
 sysrq
+Système
 sysv
 tailnet
 tailscaled
@@ -784,6 +799,7 @@ topo
 TPROXY
 tracepoint
 traceql
+Tretmans
 tricolon
 trimpath
 tsan

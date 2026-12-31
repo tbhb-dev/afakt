@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -31,7 +33,7 @@ import (
 var errIncomplete = errors.New(
 	"workloads needs a database and its ID, the grants of secrets, a content store, " +
 		"a check of image signatures, a folder for the image cache, " +
-		"the server's project and version, and a log",
+		"the server's project and version, an audit log, and a log",
 )
 
 // ContentStore is the object store that holds the bytes of inputs and output.
@@ -56,7 +58,12 @@ type Deps struct {
 	Project string
 	// Version is the server's.
 	Version string
-	Log     *slog.Logger
+	// Audit takes the records of the actions of the actions package.
+	Audit audit.Logger
+	// Now is the clock of worker tokens and joins. Nil means [time.Now].
+	//exhaustruct:optional
+	Now func() time.Time
+	Log *slog.Logger
 }
 
 // Module is the module of workloads in the server.
@@ -69,6 +76,7 @@ type Module struct {
 	content *app.ContentService
 	images  *app.SignedImages
 	workers *app.Directory
+	joins   *app.AuditedJoins
 	project string
 	log     *slog.Logger
 	// requests are those that are open for instances.
@@ -86,7 +94,7 @@ func (d deployments) DeploymentID(ctx context.Context) (string, error) { return 
 func (d Deps) complete() bool {
 	return d.DB != nil && d.DeploymentID != nil && d.Secrets != nil && d.Content != nil &&
 		d.Signatures != nil && d.CacheDir != "" &&
-		d.Project != "" && d.Version != "" && d.Log != nil
+		d.Project != "" && d.Version != "" && d.Audit != nil && d.Log != nil
 }
 
 // New returns the module. The server makes the tables of [Migrations] before it calls
@@ -103,6 +111,12 @@ func New(server Deps) (*Module, error) {
 	deps.Store = saved
 	deps.CredentialTokens = secretgrants.New(server.Secrets)
 	deps.Content = server.Content
+	deps.Audit = server.Audit
+
+	now := server.Now
+	if now == nil {
+		now = time.Now
+	}
 
 	stopped := make(chan struct{})
 	reports := app.NewReportService(deps, server.Version)
@@ -112,6 +126,7 @@ func New(server Deps) (*Module, error) {
 		claims:   app.NewClaims(deps),
 		reports:  reports,
 		workers:  app.NewDirectory(deps, server.Version, reports),
+		joins:    app.NewAuditedJoins(saved, now, server.Audit),
 		records:  app.NewWorkloadReader(deps),
 		lister:   saved,
 		content:  app.NewContentService(deps, server.Project, time.Now),
@@ -150,6 +165,18 @@ func (m *Module) Reports() *app.ReportService { return m.reports }
 // Directory answers what people ask about workers. Only a server that holds the
 // lock on its database may call it.
 func (m *Module) Directory() *app.Directory { return m.workers }
+
+// Joins makes worker tokens and lets workers join with them. Only a server that holds
+// the lock on its database may call it.
+func (m *Module) Joins() *app.AuditedJoins { return m.joins }
+
+// RemoveWorker is the directory's Remove on behalf of actor, whom the audit record
+// names.
+func (m *Module) RemoveWorker(
+	ctx context.Context, actor, ref, id string, revision uint64, force bool,
+) (workloads.Removal, error) {
+	return m.workers.As(actor).Remove(ctx, ref, id, revision, force)
+}
 
 // Run takes back reservations of silent workers and deletes content that nothing
 // refers to, until ctx ends. It then ends the wait of every open report, and every

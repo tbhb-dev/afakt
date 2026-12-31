@@ -47,6 +47,7 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "audit_test.go",
         "fixture_test.go",
         "images_internal_test.go",
         "join_test.go",

@@ -54,6 +54,7 @@ go_test(
         "//api",
         "//internal/httpapi/apiwire",
         "//internal/modules/afaktdistrib",
+        "//internal/modules/audit/audittest",
         "//internal/modules/identity",
         "//internal/modules/secrets",
         "//internal/modules/secrets/secretstest",
