@@ -28,8 +28,9 @@ type halt struct {
 	// signal. It's nil until that process can get one, and mainSet closes then.
 	main    atomic.Pointer[func(signal string)]
 	mainSet chan struct{}
-	// graceOver ends once the shortest grace of the stops so far is over.
-	graceOver context.Context //nolint:containedctx // Signals one process's stop.
+	// graceOver closes at endGrace, once the shortest grace of the stops so far
+	// is over.
+	graceOver <-chan struct{}
 	endGrace  context.CancelFunc
 	asked     atomic.Bool // A stop from the server has begun.
 }
@@ -37,7 +38,8 @@ type halt struct {
 func newHalt() *halt {
 	state := new(halt)
 	state.settled, state.mainSet = make(chan struct{}), make(chan struct{})
-	state.graceOver, state.endGrace = context.WithCancel(context.Background())
+	grace, endGrace := context.WithCancel(context.Background())
+	state.graceOver, state.endGrace = grace.Done(), endGrace
 	state.stopped, state.stop = context.WithCancel(context.Background())
 	state.forced, state.force = context.WithCancel(context.Background())
 

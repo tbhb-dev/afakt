@@ -80,8 +80,12 @@ func (s *ReportService) WatchClients(ctx context.Context, log *slog.Logger) func
 				return
 			case err != nil && err.Error() != failure:
 				failure = err.Error()
-				log.WarnContext(ctx, "couldn't stop an instance without its client, and tries again",
-					"error", err)
+				log.WarnContext(
+					ctx,
+					"couldn't stop an instance without its client, and tries again",
+					"error",
+					err,
+				)
 			case err == nil && failure != "":
 				failure = ""
 

@@ -128,7 +128,7 @@ func (a attachment) endMain(stopping *halt, signal string, grace time.Duration) 
 			select {
 			case <-stopping.mainSet:
 			case <-stopping.stopped.Done():
-			case <-stopping.graceOver.Done():
+			case <-stopping.graceOver:
 			}
 		}
 
@@ -141,19 +141,38 @@ func (a attachment) endMain(stopping *halt, signal string, grace time.Duration) 
 	stopping.stop()
 }
 
-// endProcess sends signal, and KILL once graceOver ends. It returns when the
+// endProcess sends signal, and KILL once graceOver closes. It returns when the
 // process has ended, or a moment after the KILL.
 func endProcess(
-	graceOver context.Context, send sendFunc, ended <-chan struct{}, signal string,
+	graceOver <-chan struct{}, send sendFunc, ended <-chan struct{}, signal string,
 ) {
-	if graceOver.Err() == nil && insist(graceOver, send, ended, signal) {
-		return
+	select {
+	case <-graceOver:
+	default:
+		if insistUntil(graceOver, send, ended, signal) {
+			return
+		}
 	}
 
-	kill, cancel := context.WithTimeout(context.WithoutCancel(graceOver), killWait)
+	insistFor(send, ended, signalKill, killWait)
+}
+
+// insistUntil is [insist] until over closes.
+func insistUntil(
+	over <-chan struct{}, send sendFunc, ended <-chan struct{}, signal string,
+) bool {
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	insist(kill, send, ended, signalKill)
+	go func() {
+		select {
+		case <-over:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	return insist(ctx, send, ended, signal)
 }
 
 // attachClient watches life for the worker that waits for the main process.

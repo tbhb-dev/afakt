@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "gen.go",
         "handler.go",
+        "instances.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workloads",
