@@ -24,6 +24,7 @@ import (
 	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
+	workflowsapi "go.tbhb.dev/afakt/internal/httpapi/workflows"
 	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
@@ -322,6 +323,7 @@ func registerAPIRoutes(
 
 	secretsHandler.RegisterHTTP(mux)
 	modelsHandler.RegisterHTTP(mux)
+	workflowsapi.RegisterHTTP(mux, log.With("api", "workflows"))
 
 	return nil
 }

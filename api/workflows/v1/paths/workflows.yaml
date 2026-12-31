@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: listWorkflows
+  summary: List workflows.
+  description: Only the server's own user can list workflows on its Unix API socket. Other callers get NotAllowed.
+  responses:
+    "200":
+      description: The workflows available to the caller. The list is currently empty.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkflowList.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.

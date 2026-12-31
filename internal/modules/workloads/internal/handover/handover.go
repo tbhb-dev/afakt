@@ -42,7 +42,7 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
-	// Inherited says where the proxy's two connections are, where their descriptors don't: on Windows. Only the
+	// Inherited says where the proxy's connections are, where their descriptors don't: on Windows. Only the
 	// package proxyinherit reads it, and it's no secret.
 	Inherited []byte
 }

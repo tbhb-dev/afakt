@@ -78,6 +78,7 @@ go_library(
         "//internal/httpapi/system",
         "//internal/httpapi/worker",
         "//internal/httpapi/workers",
+        "//internal/httpapi/workflows",
         "//internal/httpapi/workload",
         "//internal/httpapi/workloads",
         "//internal/modules/agents/afaktserver",
