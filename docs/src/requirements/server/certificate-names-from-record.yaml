@@ -17,7 +17,7 @@ x-afakt-verification:
   asked-names:
     method: test
     level: part
-    shows: "In `TestWorkerAPIOrdinaryUse` of `cmd/afakt-server-next`, a request asks for the server's name and for the rights of an authority. It gets the ordinary certificate of a worker."
+    shows: "In `TestWorkerAPIOrdinaryUse` of `cmd/afakt-server-next`, the certificate request has the server's name and the rights of an authority. It gets the ordinary certificate of a worker."
   proof-decides:
     method: test
     level: part

@@ -138,19 +138,19 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 ## The worker API of afakt-server-next
 
-`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, and its flags and variables replace them. Today's `afakt server` doesn't read these keys.
+`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
 
 `trust_domain`
-: The name in each identity, such as `prod.example.com`, in lowercase and without a scheme or a path. Without it, the server makes one from the database's ID. A database never changes it, and with another name the server doesn't start. The flag is `--trust-domain`, and the variable `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
+: Which name each identity has, such as `prod.example.com`, in lowercase. A scheme or a path is an error. Without this key, the server makes a name from the database's ID. A database never changes its name, so with another one the server doesn't start. Flag: `--trust-domain`. Variable: `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
 
 `worker_api_origin`
-: The address that workers use, such as `https://worker-api.example.com:8443`. It has `https`, a host, and perhaps a port, and nothing else. It goes into the string that a person pastes on a worker's computer. Without it, which is the default, there's no worker API, and the server never starts its certificate authority. With it, the server doesn't start if the authority or the listener can't. The flag is `--worker-api-origin`, and the variable `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
+: Where workers reach the server, such as `https://worker-api.example.com:8443`. Write `https`, a host, and perhaps a port. A path, even only `/`, is an error. A person gets this address inside the string that they paste on a worker's computer. By default, the key is unset, so there's no worker API and no certificate authority. If you set it, a failing authority or listener stops the server's start. Flag: `--worker-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
 
 `worker_api_addresses`
-: The IP addresses that the worker API listens on, `["127.0.0.1", "::1"]` by default. Each request needs a proof, so an address that others can reach is allowed. The flag is `--worker-api-address`, once for each, and the variable `AFAKT_NEXT_SERVER_WORKER_API_ADDRESSES`, with commas between them.
+: Which IP addresses the worker API listens on, `["127.0.0.1", "::1"]` by default. You can use an address that others reach, because each request needs a proof. Flag: `--worker-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ADDRESSES`, with commas between them.
 
 `worker_api_port`
-: The port of those addresses, 9440 by default. With 0, the system picks a free port. The flag is `--worker-api-port`, and the variable `AFAKT_NEXT_SERVER_WORKER_API_PORT`.
+: Which port those addresses use, 9440 by default. With 0, the system picks a free one. Flag: `--worker-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_PORT`.
 
 ## The web UI
 

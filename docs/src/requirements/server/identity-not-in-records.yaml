@@ -16,7 +16,7 @@ x-afakt-verification:
   join-and-renewal:
     method: test
     level: part
-    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, lets each fail, and searches the log at its debug level, the audit records, and the answers."
+    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. It then searches the debug log, the audit records, and the answers."
   launch:
     method: test
     level: part

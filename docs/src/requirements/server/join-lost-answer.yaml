@@ -21,4 +21,4 @@ x-afakt-verification:
   failed-signing:
     method: test
     level: part
-    shows: "`TestJoinAgainAfterTheSigningFailed` of `internal/httpapi/worker` fails the signing of the first join, and the second try creates no other worker."
+    shows: "`TestJoinAgainAfterTheSigningFailed` of `internal/httpapi/worker` fails the signing of the first join, and the second try doesn't create another worker."

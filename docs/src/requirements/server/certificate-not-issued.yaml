@@ -18,8 +18,8 @@ x-afakt-verification:
   stolen-key:
     method: test
     level: part
-    shows: "`TestWorkerAPICertificateNotIssued` of `cmd/afakt-server-next` signs certificates with a copy of the authority's key, also with a listed serial number. The server refuses them, writes an audit record, and warns in the log."
+    shows: "`TestWorkerAPICertificateNotIssued` of `cmd/afakt-server-next` signs certificates with a copy of the authority's key, also with a listed serial number. The server refuses them and writes an audit record with a warning in the log."
   alarm:
     method: test
     level: part
-    shows: "The server raises an alarm for such a certificate. Nothing does that yet, because the module for alarms comes later."
+    shows: "The server raises an alarm for such a certificate. This part waits for the module for alarms."
