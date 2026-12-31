@@ -119,10 +119,7 @@ func agyInput(prompt string) []byte {
 
 	event.Event, event.Message.Content = "user", prompt
 
-	line, err := json.Marshal(event, jsontext.AllowInvalidUTF8(true))
-	if err != nil {
-		line = nil // Two strings always encode, and agy fails a run without input.
-	}
+	line, _ := json.Marshal(event, jsontext.AllowInvalidUTF8(true)) // Two strings encode.
 
 	return append(line, '\n')
 }

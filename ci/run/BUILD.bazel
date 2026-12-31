@@ -172,6 +172,7 @@ sh_test(
     args = [
         "$(rootpath //internal/adapter/outbound/store/postgres:postgres_test)",
         "$(rootpath //internal/bootstrap/server:server_test)",
+        "$(rootpath //internal/modules/agents/internal/store:store_test)",
         "$(rootpath //internal/modules/audit/internal/store:store_test)",
         "$(rootpath //internal/modules/forge/internal/store:store_test)",
         "$(rootpath //internal/modules/models/internal/store:store_test)",
@@ -186,6 +187,7 @@ sh_test(
     data = [
         "//internal/adapter/outbound/store/postgres:postgres_test",
         "//internal/bootstrap/server:server_test",
+        "//internal/modules/agents/internal/store:store_test",
         "//internal/modules/audit/internal/store:store_test",
         "//internal/modules/forge/internal/store:store_test",
         "//internal/modules/models/internal/store:store_test",

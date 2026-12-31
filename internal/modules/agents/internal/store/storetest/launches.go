@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package storetest has the contract of the module's store, which runs on SQLite and on
+// PostgreSQL.
+package storetest
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
+)
+
+const (
+	project      = "project_01kc000000e008000000000001"
+	otherProject = "project_01kc000000e008000000000002"
+	first        = "agent_launch_01kc000000e008000000000001"
+	second       = "agent_launch_01kc000000e008000000000002"
+	workloadID   = "workload_01kc000000e008000000000003"
+	startID      = "workload_start_01kc000000e008000000000004"
+	workerID     = "worker_01kc000000e008000000000005"
+)
+
+// Launches checks the store of launches. store and writer are on one empty database.
+func Launches(t *testing.T, store, writer app.Store) {
+	t.Helper()
+
+	older := record(first)
+	older.Launch.HarnessSettings.AllowedCommands = []agents.AllowedCommand{}
+	older.Launch.Prompt = "“quoted” — ✓\n\t\x01"
+	older.Launch.Model, older.Launch.Effort = "opus[1m]", "max"
+	newer := record(second)
+
+	must(t, store.InsertLaunch(t.Context(), newer))
+	must(t, store.InsertLaunch(t.Context(), older))
+
+	if store.InsertLaunch(t.Context(), older) == nil {
+		t.Error("a second launch of one ID")
+	}
+
+	check(t, writer, older)
+	check(t, writer, newer)
+	missing(t, writer)
+	unended(t, writer, project, first, second)
+	unended(t, writer, otherProject)
+
+	must(t, store.SetLaunchWorkload(t.Context(), first, workloadID, startID))
+
+	older.WorkloadID, older.StartID = workloadID, startID
+	check(t, writer, older)
+
+	older.Result = end(t, store, writer, older)
+	check(t, writer, older)
+	unended(t, writer, project, second)
+
+	// A launch can end without a workload, a worker, or an exit status.
+	var lost agents.Result
+
+	lost.LaunchID, lost.Outcome, lost.Reason = second, agents.Lost, "exit-unknown"
+
+	must(t, store.EndLaunch(t.Context(), lost))
+
+	newer.Result = lost
+	check(t, writer, newer)
+	unended(t, writer, project)
+}
+
+func record(launchID string) agents.LaunchRecord {
+	launch := agents.Launch{
+		LaunchID: launchID, Harness: agents.Claude, LLMProfile: "claude-code:primary",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go", TimeLimitSeconds: 60,
+	}
+
+	return agents.LaunchRecord{
+		ProjectID: project, Launch: launch,
+		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC),
+	}
+}
+
+// end ends a launch with a result, whose output has bytes that aren't text. The first
+// result stays, and the launch's workload too.
+func end(
+	t *testing.T, store, writer app.Store, ended agents.LaunchRecord,
+) agents.Result {
+	t.Helper()
+
+	result := agents.Result{
+		LaunchID: ended.Launch.LaunchID, Worker: workerID, WorkloadID: ended.WorkloadID,
+		Outcome: agents.Failed, ExitCode: new(3), Stdout: "a\x00b\xff", Stderr: "warned",
+		Reason: "harness-failed",
+	}
+	must(t, store.EndLaunch(t.Context(), result))
+
+	late := result
+	late.Outcome, late.Reason, late.Stdout = agents.Succeeded, "", "late"
+	must(t, writer.EndLaunch(t.Context(), late))
+	must(t, writer.SetLaunchWorkload(t.Context(), ended.Launch.LaunchID,
+		"workload_01kc000000e008000000000009", "workload_start_01kc000000e008000000000009"))
+
+	return result
+}
+
+func check(t *testing.T, store app.Store, want agents.LaunchRecord) {
+	t.Helper()
+
+	got, err := store.GetLaunch(t.Context(), project, want.Launch.LaunchID)
+	must(t, err)
+
+	if !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Errorf("created at %v, want %v", got.CreatedAt, want.CreatedAt)
+	}
+
+	got.CreatedAt = want.CreatedAt
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("read %+v, want %+v", got, want)
+	}
+}
+
+// Safety: a launch is read only by its own ID, in its own project.
+func missing(t *testing.T, store app.Store) {
+	t.Helper()
+
+	for name, read := range map[string]func(context.Context) error{
+		"another ID": func(ctx context.Context) error {
+			_, err := store.GetLaunch(ctx, project, "agent_launch_01kc000000e008000000000009")
+
+			return err
+		},
+		"another project": func(ctx context.Context) error {
+			_, err := store.GetLaunch(ctx, otherProject, first)
+
+			return err
+		},
+	} {
+		err := read(t.Context())
+		if !errors.Is(err, agents.ErrLaunchNotFound) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func unended(t *testing.T, store app.Store, projectID string, want ...string) {
+	t.Helper()
+
+	got, err := store.UnendedLaunches(t.Context(), projectID)
+	must(t, err)
+
+	if !slices.Equal(got, want) {
+		t.Errorf("unended %v, want %v", got, want)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}

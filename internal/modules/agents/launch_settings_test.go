@@ -216,6 +216,8 @@ func TestCommandPresence(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		decoded.LaunchID = launch.LaunchID // The request doesn't have it.
+
 		if strings.Contains(string(data), "allowedCommands") != (test.encoded != "") ||
 			!strings.Contains(string(data), test.encoded) || decoded.CommandList() != test.hook ||
 			!reflect.DeepEqual(

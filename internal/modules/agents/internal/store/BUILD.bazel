@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -22,5 +22,23 @@ go_library(
         "//internal/modules/agents",
         "//internal/modules/agents/internal/app",
         "//internal/platform/database",
+    ],
+)
+
+go_test(
+    name = "store_test",
+    srcs = ["store_test.go"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        ":store",
+        "//internal/modules/agents/internal/store/storetest",
+        "//internal/platform/database",
+        "//internal/platform/database/postgres",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
     ],
 )
