@@ -29,6 +29,9 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/platform/atomicfile",
         ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -42,10 +45,9 @@ go_test(
         "systemd_linux_test.go",
     ],
     data = glob(["testdata/**"]),
-    # A failure then prints its seed, and no file that ends with the test's folder. Only the
-    # tests for macOS and Linux have rapid's flag.
+    # A failure then prints its seed, and no file that ends with the test's folder.
     env = {"RAPID_NOFAILFILE": "1"},
-    # launchd takes no job from a sandbox.
+    # launchd takes no job from a sandbox, and TestSystemd needs the user manager's socket.
     tags = ["local"],
     deps = [
         ":service",
@@ -60,6 +62,10 @@ go_test(
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
             "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
