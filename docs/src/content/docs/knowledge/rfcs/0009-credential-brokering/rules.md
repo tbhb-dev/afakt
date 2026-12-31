@@ -94,7 +94,7 @@ credentials:
 - **`repositories` doesn't limit the API.** GraphQL has one address for everything, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number in their address. A list of names would promise more than it could keep.
 - **For fewer addresses of the API,** write an `http` entry in its place.
 - **A tool that needs a token to start,** such as `gh`, gets a [placeholder](#placeholders).
-- **The first version has only this part,** with `secretName`, and a `placeholder` with `envNames` and `generate: true`. The placeholder check, with `required`, and the field `value` come in [the next step](../0019-workload-trust-boundary/steps.md#the-steps).
+- **The first version has only this part,** with `secretName`, and a `placeholder` with `envNames` and `generate: true`. The placeholder check, with `required`, and the field `value` come in [a later step](../0019-workload-trust-boundary/steps.md#the-steps).
 
 ### Git over HTTPS
 
