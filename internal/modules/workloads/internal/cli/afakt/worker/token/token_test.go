@@ -712,7 +712,13 @@ func TestCreateForAnAgent(t *testing.T) {
 
 	var process cli.Process
 
-	process.LookupEnv = func(key string) (string, bool) { return "1", key == "CLAUDECODE" }
+	process.LookupEnv = func(key string) (string, bool) {
+		if key == "CLAUDECODE" {
+			return "1", true
+		}
+
+		return "", false
+	}
 
 	root := newRoot(t, server.address, process)
 
