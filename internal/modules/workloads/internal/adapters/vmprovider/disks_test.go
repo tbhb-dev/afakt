@@ -524,6 +524,24 @@ func TestImageCommandOfClaim(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, create, err)
 		}
 	}
+
+	// An image without a command isn't held open in its place.
+	var (
+		ready due
+		bare  imagedisk.Image
+	)
+
+	ready.intent.Memory = "2GiB"
+
+	spec, err := ready.spec()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = containerCreate(bare, spec)
+	if !errors.Is(err, errNoImageCommand) {
+		t.Errorf("an image without a command: %v", err)
+	}
 }
 
 func TestReceivedEnds(t *testing.T) {
