@@ -207,6 +207,7 @@ type RemovalStore interface {
 type ContentRecords interface {
 	SweptRecords
 	OutputRecords
+	InputRecords
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
@@ -218,6 +219,15 @@ type ContentRecords interface {
 	// DiscardContent marks content whose write failed, for the next sweep to
 	// delete. It leaves content that did become available alone.
 	DiscardContent(ctx context.Context, id string, now time.Time) error
+}
+
+// InputRecords is what sending a claimed instance's input reads.
+type InputRecords interface {
+	// ReadCredentials is that of [ClaimStore].
+	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// StoredInput returns the record of an available input. It fails with
+	// [workloads.ErrContentDamaged] without one.
+	StoredInput(ctx context.Context, id string) (workloads.Content, error)
 }
 
 // SweptRecords is what a sweep asks of the database.

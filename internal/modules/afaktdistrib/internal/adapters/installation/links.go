@@ -58,7 +58,7 @@ func (i Installation) LinkedHere(_ context.Context, link release.Program) (strin
 
 	err = errors.Join(targetErr, folderErr)
 	if err != nil || target == nil || !target.IsDir() || !os.SameFile(target, folder) {
-		return "", err
+		return "", i.driver.Explain(err)
 	}
 
 	return version, nil
@@ -85,10 +85,24 @@ func (i Installation) command(link release.Program) command {
 	return command{filepath.Join(i.Commands, file), filepath.Join(i.link(link), file)}
 }
 
+// inPlace reports whether the folder for the commands is the link to the current
+// version, so there's no link to make for a command. The driver decides that.
+func (i Installation) inPlace() bool { return i.Commands == i.link(release.Current) }
+
 // Foreign returns the paths of the commands where something else is in the way: a
-// file, a folder, or a link that leads elsewhere.
+// file, a folder, or a link that leads elsewhere. Where the commands are the
+// current version itself, that's its link's place with something else in it.
 func (i Installation) Foreign(context.Context) []string {
 	var found []string
+
+	if i.inPlace() {
+		_, err := os.Readlink(i.Commands)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			found = append(found, i.Commands)
+		}
+
+		return found
+	}
 
 	for _, command := range []command{i.command(release.Current), i.command(release.Updater)} {
 		target, err := os.Readlink(command.link)
@@ -101,13 +115,19 @@ func (i Installation) Foreign(context.Context) []string {
 }
 
 // Link adds the command that leads through a link. It refuses to replace a foreign
-// entry. Call it after the version there has passed its trial.
+// entry. Where the commands are the current version itself, it adds nothing, and
+// starts afakt as a person does. Call it after the version there has passed its
+// trial.
 func (i Installation) Link(ctx context.Context, link release.Program) error {
 	const shared = 0o755
 
 	command, foreign := i.command(link), i.Foreign(ctx)
 	if len(foreign) > 0 {
 		return fmt.Errorf("%w: %s", ErrForeign, strings.Join(foreign, ", "))
+	}
+
+	if i.inPlace() {
+		return i.startThroughLink(ctx, link)
 	}
 
 	//nolint:gosec // Other programs have their commands in this folder, too.
@@ -130,6 +150,24 @@ func (i Installation) Link(ctx context.Context, link release.Program) error {
 
 	if err != nil {
 		return fmt.Errorf("link %q: %w", command.link, err)
+	}
+
+	return nil
+}
+
+// startThroughLink starts afakt through the current version's link. A system can
+// refuse that to one session, although each program of the version passed its
+// trial: the trial starts them in the version's own folder.
+func (i Installation) startThroughLink(ctx context.Context, link release.Program) error {
+	if link != release.Current {
+		return nil
+	}
+
+	path := i.command(link).target
+
+	_, err := tryProgram(ctx, os.Environ(), path, "--version")
+	if err != nil {
+		return fmt.Errorf("start afakt through its link: %w", i.driver.Explain(err))
 	}
 
 	return nil

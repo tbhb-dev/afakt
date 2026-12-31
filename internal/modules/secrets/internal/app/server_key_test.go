@@ -6,6 +6,7 @@ package app_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,47 @@ func TestDeleteServerKey(t *testing.T) {
 	}
 }
 
+// The list has the names of the server's keys, and nothing of the values of secrets.
+func TestListServerKeys(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+	ctx := t.Context()
+
+	names, err := fix.service.ListServerKeys(ctx)
+	if err != nil || len(names) != 0 {
+		t.Errorf("a store without a key: %q, %v", names, err)
+	}
+
+	for _, name := range []string{"token-b", "authority"} {
+		err = fix.service.WriteServerKey(ctx, name, secrets.NewBytes([]byte(madeUpValue)))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, err = fix.values.Put(ctx, domain.Key("d1", "secret", 1), []byte("a secret's value"))
+	if err == nil {
+		_, err = fix.values.Put(ctx, domain.ServerKey("d2", "authority"), []byte("another's"))
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names, err = fix.service.ListServerKeys(ctx)
+	if err != nil || !slices.Equal(names, []string{"authority", "token-b"}) {
+		t.Errorf("ListServerKeys() = %q, %v", names, err)
+	}
+
+	fix.values.Fail(secrets.ErrSecretStoreLocked)
+
+	_, err = fix.service.ListServerKeys(ctx)
+	if !errors.Is(err, secrets.ErrSecretStoreLocked) {
+		t.Errorf("a locked store: %v", err)
+	}
+}
+
 // Recover deletes the value of a create that stopped before its record. The server's key
 // has no record either, and stays.
 func TestRecoverLeavesServerKeys(t *testing.T) {
@@ -133,7 +175,11 @@ func TestServerKeyNeedsTheLock(t *testing.T) {
 		write := fix.service.WriteServerKey(ctx, "authority", secrets.NewBytes([]byte("k")))
 		_, read := fix.service.ReadServerKey(ctx, "authority")
 
-		for _, err := range []error{write, read, fix.service.DeleteServerKey(ctx, "authority")} {
+		_, list := fix.service.ListServerKeys(ctx)
+
+		for _, err := range []error{
+			write, read, list, fix.service.DeleteServerKey(ctx, "authority"),
+		} {
 			if !errors.Is(err, state.want) {
 				t.Errorf("with %v: %v", state.held, err)
 			}

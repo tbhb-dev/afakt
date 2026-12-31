@@ -583,7 +583,7 @@ jobs:
           ${{ runner.os == 'macOS' &&
           '//internal/modules/watchdog/internal/adapters/serverprocess:serverprocess_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/modules/secrets/internal/adapters/vendortool:vendortool_test' || '' }}
+          //internal/modules/secrets/internal/adapters/vendortool:vendortool_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/watchdog/internal/adapters/watchdogrecord:watchdogrecord_test' || '' }}
@@ -620,6 +620,19 @@ jobs:
           //internal/modules/workloads/afaktserver:afaktserver_test
           //internal/modules/workloads/internal/app:app_test
           //internal/modules/workloads/internal/store:store_test
+      # Verbose, so that the log names each test of installing and updating that
+      # ran or skipped.
+      - name: Test installing and updating
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        shell: pwsh
+        run: >-
+          bazel test --config=ci --keep_going --test_output=all "--test_arg=-test.v"
+          //internal/platform/osdrivers/programs:programs_test
+          //internal/platform/osdrivers/files:files_test
+          //internal/platform/program:program_test
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //test/e2e/afaktup-next:afaktup-next_test
       # A passing test shows no log, so this one asks for it: the log has each new
       # program's answer and the archive's sizes. No shell is named, so Windows keeps
       # the one of the other steps.
