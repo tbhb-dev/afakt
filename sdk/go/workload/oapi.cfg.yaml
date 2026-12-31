@@ -17,5 +17,6 @@ output-options:
   exclude-schemas:
     - Credential
     - Credentials
+    - CertificateRequest
   # apigen writes it from the $ref lines that lead out of the group's folder.
   overlay: {path: overlay.yaml}

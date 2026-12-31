@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Never: a proof that works on another route of the worker API.
+// Never: a proof that works on another route of the worker API or the workload API.
 
 package main
 
@@ -22,6 +22,8 @@ const (
 	asJoinStatement
 	asRenewal
 	asRest
+	asReissue
+	workerColumns
 )
 
 const (
@@ -32,6 +34,9 @@ const (
 	refusedHeader    = "401 " + invalidToken
 	refusedStatement = "401 " + invalidStatement
 	refusedCert      = "401 " + invalidCertificate
+	noSuchInstance   = "404 NotFound"
+
+	testInstanceID = "workload_instance_01kc000000e00800000000000a"
 )
 
 // Never: a proof that works on another route. This is each cell of RFC 0023's table
@@ -41,7 +46,7 @@ func TestWorkerAPIEachPair(t *testing.T) {
 
 	server := startWorkerAPI(t)
 	pairs := new(pairs)
-	pairs.server, pairs.old = server, server.joined("old")
+	pairs.server, pairs.old, pairs.workload = server, server.joined("old"), testInstance
 
 	for _, row := range pairs.rows() {
 		for column, want := range row.want {
@@ -53,17 +58,68 @@ func TestWorkerAPIEachPair(t *testing.T) {
 	pairs.certificateBesideJoin()
 }
 
+// Never: a proof that works on another route. This is each cell of the column of the
+// workload API, where only a token for it works.
+func TestWorkloadAPIEachPair(t *testing.T) {
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	member := server.newHolder("old")
+	mine := member.claims("")
+	pairs := new(pairs)
+	pairs.server, pairs.old, pairs.workload = server, member.joiner, mine.workload
+
+	for _, row := range pairs.rows() {
+		pairs.atWorkloadAPI(row)
+	}
+}
+
+// atWorkloadAPI shows the proof of a row to the workload API.
+func (p *pairs) atWorkloadAPI(row pairRow) {
+	server := p.server
+	t := server.t
+	t.Helper()
+
+	member := p.next()
+	requested := 0
+	client := server.supervisor(member.token.bundle)
+
+	if row.certificate != nil {
+		client = server.showing(member.token.bundle, row.certificate(member), &requested)
+	}
+
+	var header []string
+	if proof := row.proof(member); proof != "" {
+		header = []string{"Bearer " + proof}
+	}
+
+	got, err := server.call(client, http.MethodPost, tokenPath, asking(forWorkload), header...)
+
+	want := row.atWorkload
+	if want == "" {
+		want = invalidProof
+	}
+
+	judge(t, row.name+" at the workload API", want, got, err)
+
+	if requested != 0 {
+		t.Errorf("%s: the workload API asked for a certificate", row.name)
+	}
+}
+
 func columns() []string {
 	return []string{
 		"the header of a join", "the statement of a join", "the proof of a renewal",
-		"the proof of another route",
+		"the proof of another route", "the proof of a reissue",
 	}
 }
 
 type pairs struct {
 	server *testServer
 	old    *joiner // A worker that has joined.
-	number int
+	// workload is the one that the tokens of workloads name.
+	workload string
+	number   int
 }
 
 // pairRow is something that somebody shows, and what each column answers to it.
@@ -74,7 +130,10 @@ type pairRow struct {
 	// certificate is what the connection shows, or nil.
 	//exhaustruct:optional
 	certificate func(member *joiner) *tls.Certificate
-	want        [4]string
+	want        [workerColumns]string
+	// atWorkload is what the workload API answers, or empty for a refused proof.
+	//exhaustruct:optional
+	atWorkload string
 	// oldKey has the join register the lasting key of the worker that has joined, so
 	// that the signature of its statement fits, and only the subject doesn't.
 	//exhaustruct:optional
@@ -87,7 +146,7 @@ func (p *pairs) workloadToken(audience identity.Audience) func(*joiner) string {
 	return func(*joiner) string {
 		var wanted identity.WorkloadToken
 
-		wanted.WorkloadID, wanted.Instance, wanted.Audience = testInstance, 1, audience
+		wanted.WorkloadID, wanted.Instance, wanted.Audience = p.workload, 1, audience
 		if audience == identity.AudienceWorkloadAPI {
 			wanted.VouchedAt = time.Now()
 		}
@@ -109,7 +168,9 @@ func (p *pairs) rows() []pairRow {
 func nothing(*joiner) string { return "" }
 
 func (p *pairs) proofRows() []pairRow {
-	refused := [4]string{refusedHeader, refusedStatement, refusedStatement, refusedCert}
+	refused := [workerColumns]string{
+		refusedHeader, refusedStatement, refusedStatement, refusedCert, refusedCert,
+	}
 	words := func(word string) func(*joiner) string {
 		return func(*joiner) string { return word }
 	}
@@ -118,12 +179,16 @@ func (p *pairs) proofRows() []pairRow {
 		{
 			name:  "a join token",
 			proof: func(member *joiner) string { return member.token.JoinToken },
-			want:  [4]string{createdCell, refusedStatement, refusedStatement, refusedCert},
+			want: [workerColumns]string{
+				createdCell, refusedStatement, refusedStatement, refusedCert, refusedCert,
+			},
 		},
 		{
 			name:  "the statement of a join",
 			proof: func(member *joiner) string { return member.joinStatement() },
-			want:  [4]string{refusedHeader, createdCell, refusedStatement, refusedCert},
+			want: [workerColumns]string{
+				refusedHeader, createdCell, refusedStatement, refusedCert, refusedCert,
+			},
 		},
 		{
 			name: "the statement of a renewal",
@@ -131,13 +196,16 @@ func (p *pairs) proofRows() []pairRow {
 				// Signed with the lasting key of the worker that it names.
 				return p.old.statement(p.old.workerSubject(), member.csr, time.Now())
 			},
-			want: [4]string{refusedHeader, refusedStatement, okCell, refusedCert},
+			want: [workerColumns]string{
+				refusedHeader, refusedStatement, okCell, refusedCert, refusedCert,
+			},
 			// Else the other lasting key would refuse it in a join too.
 			oldKey: true,
 		},
 		{
 			name:  "a token for the workload API",
 			proof: p.workloadToken(identity.AudienceWorkloadAPI), want: refused,
+			atWorkload: okCell,
 		},
 		{
 			name:  "a token for the models",
@@ -145,6 +213,7 @@ func (p *pairs) proofRows() []pairRow {
 			want:  refused,
 		},
 		{name: "a token for the API", proof: p.workloadToken(identity.AudienceAPI), want: refused},
+		{name: "a token with two audiences", proof: p.twoAudiences, want: refused},
 		{name: "a person's access token", proof: words("afakt_at_made0up"), want: refused},
 		{
 			name:  "a placeholder of a guest",
@@ -154,14 +223,35 @@ func (p *pairs) proofRows() []pairRow {
 	}
 }
 
+// twoAudiences is a token that would work at the workload API, but for its second
+// audience. No route of the server signs one.
+func (p *pairs) twoAudiences(member *joiner) string {
+	good := p.workloadToken(identity.AudienceWorkloadAPI)(member)
+	claims := claimsOf(p.server.t, good)
+
+	audiences, ok := claims["aud"].([]any)
+	if !ok {
+		p.server.t.Fatal("no audience")
+	}
+
+	domain := "spiffe://" + member.token.domain.String()
+	claims["aud"] = append(audiences, domain+"/service/llm")
+
+	return p.server.signed(good, claims)
+}
+
 func (p *pairs) certificateRows() []pairRow {
-	handshake := [4]string{noHandshake, noHandshake, noHandshake, noHandshake}
+	handshake := [workerColumns]string{
+		noHandshake, noHandshake, noHandshake, noHandshake, noHandshake,
+	}
 
 	return []pairRow{
 		{
 			name: "a worker's certificate", proof: nothing,
 			certificate: func(*joiner) *tls.Certificate { return p.old.certificate },
-			want:        [4]string{refusedHeader, refusedStatement, okCell, okCell},
+			want: [workerColumns]string{
+				refusedHeader, refusedStatement, okCell, okCell, noSuchInstance,
+			},
 		},
 		{
 			name: "a workload's certificate", proof: nothing,
@@ -242,6 +332,9 @@ func (p *pairs) cell(row pairRow, column int, want string) {
 	case asRenewal:
 		got, err = server.send(client, http.MethodPost, renewPath,
 			worker.RenewalRequest{CertificateRequest: member.csr}, header...)
+	case asReissue:
+		got, err = server.send(client, http.MethodPost, instancePath(testInstanceID, "reissue"),
+			worker.ReissueRequest{Run: 1}, header...)
 	default:
 		got, err = server.send(client, http.MethodGet, whoamiPath, nil, header...)
 	}

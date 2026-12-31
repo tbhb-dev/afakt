@@ -289,7 +289,12 @@ func checkIdentities(t *testing.T, env world) {
 		return env.log.Write(ctx, join)
 	}))
 
-	var issued, refused audit.Record
+	var issued, refused, reissued audit.Record
+
+	reissued.Action = audit.Action{Name: "workload-tokens.reissue", Kind: audit.HandOver}
+	reissued.WorkerID, reissued.Address = join.WorkerID, "2001:db8::2"
+	reissued.WorkloadInstanceID = newID("workload_instance")
+	reissued.TokenJTI = strings.TrimPrefix(newID("worker"), "worker_")
 
 	issued.Action = audit.Action{Name: "certificates.issue", Kind: audit.HandOver}
 	issued.WorkerID, issued.Serial, issued.Address = join.WorkerID, longestSerial, "127.0.0.1"
@@ -299,7 +304,8 @@ func checkIdentities(t *testing.T, env world) {
 
 	must(t, env.log.Write(t.Context(), issued))
 	must(t, env.log.Write(t.Context(), refused))
-	env.left(t, 0, join, issued, refused)
+	must(t, env.log.Write(t.Context(), reissued))
+	env.left(t, 0, join, issued, refused, reissued)
 
 	// The record of a change itself still needs its transaction.
 	if env.log.Write(t.Context(), joined()) == nil {
@@ -317,7 +323,11 @@ func checkIdentityValues(t *testing.T, env world) {
 		"address": func(r *audit.Record) *string { return &r.Address },
 		"key":     func(r *audit.Record) *string { return &r.KeySHA256 },
 		"serial":  func(r *audit.Record) *string { return &r.Serial },
-		"rule":    func(r *audit.Record) *string { return &r.Rule },
+		"instance": func(r *audit.Record) *string {
+			return &r.WorkloadInstanceID
+		},
+		"jti":  func(r *audit.Record) *string { return &r.TokenJTI },
+		"rule": func(r *audit.Record) *string { return &r.Rule },
 	} {
 		// A name can't hold anything with an uppercase letter, a dot, or an underscore,
 		// as a token, a key, a pasted string and a certificate request have.
