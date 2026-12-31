@@ -29,7 +29,6 @@ type Step = {
   summary: string
   waitFor?: string
   deadline?: string
-  remaining?: number
   x: number
   y: number
   h: number
@@ -38,6 +37,11 @@ type Selection = { kind: 'step'; id: string } | { kind: 'route'; to: string } | 
 type Wire = readonly [from: string, to: string, points: string, label: string, x: number, y: number, taken: boolean, unconfirmed?: boolean]
 
 const AS_OF = '2026-01-15T17:20:00Z'
+
+function secondsUntil(deadline?: string) {
+  if (!deadline) return 0
+  return Math.max(0, Math.round((Date.parse(deadline) - Date.parse(AS_OF)) / 1000))
+}
 
 // In the order that the run reached them. The last two weren't reached.
 const BASE_STEPS: Step[] = [
@@ -63,11 +67,9 @@ const WAITING_STEPS: Step[] = [
     kind: 'Wait',
     mark: '◷',
     state: 'WaitingTimer',
-    note: 'until 17:45 UTC',
     summary: 'Waits for a 15-minute timer before publishing.',
     waitFor: '15 min timer',
-    deadline: '2026-01-15T17:45:00Z',
-    remaining: 900,
+    deadline: '2026-01-15T17:35:00Z',
     x: 224,
     y: 528,
     h: 100,
@@ -77,11 +79,9 @@ const WAITING_STEPS: Step[] = [
     kind: 'Wait',
     mark: '◷',
     state: 'WaitingEvent',
-    note: 'until 18:00 UTC',
     summary: 'Waits for the signing service to emit release.signed.',
     waitFor: 'event release.signed',
     deadline: '2026-01-15T18:00:00Z',
-    remaining: 1800,
     x: 448,
     y: 528,
     h: 100,
@@ -101,6 +101,13 @@ const ROUTES = [
   { rule: 'else if a release tag', to: 'stable', result: 'Not taken', now: 'Not taken', why: 'The ref is a branch, not a tag.' },
   { rule: 'else if main', to: 'checks', result: 'Taken', now: 'Matched', why: 'The ref is the main branch.' },
   { rule: 'else', to: 'draft', result: 'Not evaluated', now: 'Not evaluated', why: 'Route 3 matched first.' },
+]
+
+const VISIT_1_ROUTES = [
+  { rule: 'if tests fail', to: 'fix', now: 'Matched', why: '2 tests failed, so the condition is true.' },
+  { rule: 'else if a release tag', to: 'stable', now: 'Not evaluated', why: 'Route 1 matched first.' },
+  { rule: 'else if main', to: 'checks', now: 'Not evaluated', why: 'Route 1 matched first.' },
+  { rule: 'else', to: 'draft', now: 'Not evaluated', why: 'Route 1 matched first.' },
 ]
 
 // Each wire: from, to, points, label, label position, taken, and optional unconfirmed flag.
@@ -128,10 +135,12 @@ const DISCONNECTED_WIRES: readonly Wire[] = BASE_WIRES.map((wire) =>
   wire[0] === 'checks' ? [wire[0], wire[1], wire[2], wire[3], wire[4], wire[5], false, true] : wire,
 )
 
-// Where a new target of route 3 would draw its wire.
+// Where a new target of a route would draw its preview wire from route.
 const PREVIEWS: Record<string, { points: string; x: number; y: number }> = {
+  checks: { points: '352,368 352,404', x: 388, y: 386 },
   draft: { points: '272,368 272,390 140,390 140,404', x: 206, y: 379 },
   stable: { points: '408,330 516,330 516,404', x: 462, y: 318 },
+  fix: { points: '224,240 140,240 140,208', x: 182, y: 228 },
 }
 
 const TARGET_OPTIONS = ['checks', 'draft', 'stable', 'fix']
@@ -150,14 +159,19 @@ const Rails = ({ points }: { points: string }) => (
   </>
 )
 
+function StepNote({ step }: { step: Step }) {
+  if (step.deadline) return <>until <Time iso={step.deadline} /></>
+  return <>{step.note}</>
+}
+
 function Status({ step }: { step: Step }) {
   if (step.state === 'Completed') return <StateChip state="Ended">Completed</StateChip>
   if (step.state === 'Failed') return <StateChip state="Watch">Failed</StateChip>
   if (step.state === 'Waiting') return <StateChip state="Decision">Approve or reject</StateChip>
-  if (step.state === 'WaitingTimer') return <span>◷ Waiting · 15 min timer</span>
-  if (step.state === 'WaitingEvent') return <span>◷ Waiting · release.signed</span>
+  if (step.state === 'WaitingTimer') return <span><span aria-hidden>◷</span> Waiting · 15 min timer</span>
+  if (step.state === 'WaitingEvent') return <span><span aria-hidden>◷</span> Waiting · release.signed</span>
   if (step.state === 'Unknown') return <StateChip state="Unknown" />
-  if (step.state === 'Running') return <span>● Running</span>
+  if (step.state === 'Running') return <span><span aria-hidden>●</span> Running</span>
   return <span className="quiet">Skipped</span>
 }
 
@@ -167,6 +181,7 @@ function Canvas({
   edit,
   waiting,
   selection,
+  onSelect,
   targets,
 }: {
   steps: Step[]
@@ -174,12 +189,14 @@ function Canvas({
   edit: boolean
   waiting: boolean
   selection: Selection
+  onSelect: (next: Selection) => void
   targets: Record<string, string>
 }) {
   const selectedStep = selection?.kind === 'step' ? selection.id : undefined
   const selectedRoute = selection?.kind === 'route' ? selection.to : !selection ? 'checks' : undefined
-  const target3 = targets.checks ?? 'checks'
-  const preview = edit ? PREVIEWS[target3] : undefined
+  const previewRoute = selectedRoute ?? 'checks'
+  const previewTarget = targets[previewRoute] ?? previewRoute
+  const preview = edit && previewTarget !== previewRoute ? PREVIEWS[previewTarget] : undefined
   // Where the canvas is short, it starts at the selection, as a fit to it would. In editing, at the change.
   // The callback stays the same, so a later render keeps the place that a reader scrolled to.
   const start = useCallback((box: HTMLDivElement | null) => {
@@ -212,7 +229,9 @@ function Canvas({
                 {label && (
                   <g className="route-connector" data-state={segmentState}>
                     {/* A longer label sits farther from its wire. A definition has no visits. */}
-                    <Annotation x={selected ? 406 : x} y={y}>{selected ? `✓ Selected · ${label}` : edit && from === 'fix' ? '↩ loop' : label}</Annotation>
+                    <Annotation x={selected && to === 'checks' ? 406 : x} y={y}>
+                      {selected ? `✓ Selected · ${label}` : edit && from === 'fix' ? '↩ loop' : label}
+                    </Annotation>
                   </g>
                 )}
               </g>
@@ -225,39 +244,76 @@ function Canvas({
             </g>
           )}
         </svg>
-        {steps.map((step) => (
-          <div
-            key={step.id}
-            className={`node${step.id === selectedStep ? ' selected' : ''}${!edit && step.state === 'Failed' ? ' failed' : ''}${!edit && step.state === 'Unknown' ? ' unknown' : ''}`}
-            style={{ left: step.x, top: step.y, minHeight: step.h }}
-          >
-            <span className="quiet">
-              <span aria-hidden>{step.mark}</span> {step.kind}{step.id === selectedStep && ' · ✓ Selected'}
-            </span>
-            <span className="pairing">
-              <strong>{step.id}</strong>
-              {!edit && step.note && <span className="quiet">{step.note}</span>}
-            </span>
-            {!edit && <Status step={step} />}
-            {step.id === 'route' && (
-              <ol>
-                {ROUTES.map((route) => {
-                  const next = targets[route.to] ?? route.to
-                  return (
-                    <li key={route.to}>
-                      {route.rule}
-                      <span className="quiet">
-                        {edit
-                          ? `→ ${route.to}${next !== route.to ? ` · Preview: ${next}` : ''}`
-                          : route.result}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ol>
-            )}
-          </div>
-        ))}
+        {steps.map((step) => {
+          const stepSelected = step.id === selectedStep
+          const nodeClass = `node${stepSelected ? ' selected' : ''}${!edit && step.state === 'Failed' ? ' failed' : ''}${!edit && step.state === 'Unknown' ? ' unknown' : ''}`
+          const nodeStyle = { left: step.x, top: step.y, minHeight: step.h }
+          const header = (
+            <>
+              <span className="quiet">
+                <span aria-hidden>{step.mark}</span> {step.kind}
+                {stepSelected && <> · <span aria-hidden>✓</span> Selected</>}
+              </span>
+              <span className="pairing">
+                <strong>{step.id}</strong>
+                {!edit && (step.note || step.deadline) && (
+                  <span className="quiet"><StepNote step={step} /></span>
+                )}
+              </span>
+              {!edit && <Status step={step} />}
+            </>
+          )
+          if (step.id === 'route') {
+            return (
+              <div key={step.id} className={nodeClass} style={nodeStyle}>
+                <button
+                  type="button"
+                  className="node-head"
+                  aria-pressed={stepSelected}
+                  onClick={() => onSelect({ kind: 'step', id: step.id })}
+                >
+                  {header}
+                </button>
+                <ol>
+                  {ROUTES.map((route) => {
+                    const routeSelected = selection?.kind === 'route' && selection.to === route.to
+                    const next = targets[route.to] ?? route.to
+                    return (
+                      <li key={route.to}>
+                        <button
+                          type="button"
+                          className="node-route"
+                          aria-pressed={routeSelected}
+                          onClick={() => onSelect({ kind: 'route', to: route.to })}
+                        >
+                          <span>{route.rule}</span>
+                          <span className="quiet">
+                            {edit
+                              ? `→ ${route.to}${next !== route.to ? ` · Preview: ${next}` : ''}`
+                              : route.result}
+                            {routeSelected && <> · <span aria-hidden>✓</span> Selected</>}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
+            )
+          }
+          return (
+            <button
+              key={step.id}
+              type="button"
+              className={nodeClass}
+              style={nodeStyle}
+              aria-pressed={stepSelected}
+              onClick={() => onSelect({ kind: 'step', id: step.id })}
+            >
+              {header}
+            </button>
+          )
+        })}
       </div>
     </div>
   )
@@ -319,9 +375,9 @@ function StepList({
                 <strong>{step.id}</strong>
                 <span className="quiet">
                   {step.kind}
-                  {!edit && step.note && ` · ${step.note}`}
+                  {!edit && (step.note || step.deadline) && <> · <StepNote step={step} /></>}
                   {edit && step.id === 'fix' && ' · ↩ Loop back to test'}
-                  {stepSelected && ' · ✓ Selected'}
+                  {stepSelected && <> · <span aria-hidden>✓</span> Selected</>}
                 </span>
               </span>
               {!edit && <Status step={step} />}
@@ -342,7 +398,7 @@ function StepList({
                         <span>
                           {route.rule} → {route.to}
                           {!edit && `: ${route.result}`}
-                          {routeSelected && ' · ✓ Selected'}
+                          {routeSelected && <> · <span aria-hidden>✓</span> Selected</>}
                           {edit && next !== route.to && ` · Preview: ${next}`}
                         </span>
                       </button>
@@ -358,42 +414,56 @@ function StepList({
   )
 }
 
+function RouteStepInspector() {
+  const [visit, setVisit] = useState<1 | 2>(2)
+  const routeList = visit === 2 ? ROUTES : VISIT_1_ROUTES
+  return (
+    <div className="inspector">
+      <h2>route · Decision</h2>
+      <h3>Visits</h3>
+      <StructuredList
+        label="Visits of route"
+        items={[
+          {
+            id: '2',
+            label: 'Visit 2',
+            value: visit === 2 ? '✓ Shown' : <Button onClick={() => setVisit(2)}>Show visit 2</Button>,
+            detail: 'Took else if main',
+          },
+          {
+            id: '1',
+            label: 'Visit 1',
+            value: visit === 1 ? '✓ Shown' : <Button onClick={() => setVisit(1)}>Show visit 1</Button>,
+            detail: 'Took if tests fail',
+          },
+        ]}
+      />
+      <h3>Routes on visit {visit}</h3>
+      <StructuredList
+        label="Why each route matched or didn’t"
+        items={routeList.map((route, i) => ({ id: route.to, label: `${i + 1}. ${route.rule}`, value: route.now, detail: route.why }))}
+      />
+      <h3>Values read</h3>
+      <StructuredList
+        label={`Values read on visit ${visit}`}
+        items={[
+          { id: 'failed', label: 'failed', value: visit === 2 ? '0' : '2', detail: `From test, visit ${visit}` },
+          { id: 'ref', label: 'ref', value: 'refs/heads/main', detail: 'From the trigger' },
+        ]}
+      />
+      <h3>Output of test</h3>
+      <CodeBlock code={visit === 2 ? '{\n  "passed": 412,\n  "failed": 0\n}' : '{\n  "passed": 410,\n  "failed": 2\n}'} />
+    </div>
+  )
+}
+
 function StepInspector({ step }: { step: Step }) {
-  if (step.id === 'route') {
-    return (
-      <div className="inspector">
-        <h2>route · Decision</h2>
-        <h3>Visits</h3>
-        <StructuredList
-          label="Visits of route"
-          items={[
-            { id: '2', label: 'Visit 2', value: '✓ Shown', detail: 'Took else if main' },
-            { id: '1', label: 'Visit 1', value: <Button>Show visit 1</Button>, detail: 'Took if tests fail' },
-          ]}
-        />
-        <h3>Routes on visit 2</h3>
-        <StructuredList
-          label="Why each route matched or didn’t"
-          items={ROUTES.map((route, i) => ({ id: route.to, label: `${i + 1}. ${route.rule}`, value: route.now, detail: route.why }))}
-        />
-        <h3>Values read</h3>
-        <StructuredList
-          label="Values read on visit 2"
-          items={[
-            { id: 'failed', label: 'failed', value: '0', detail: 'From test, visit 2' },
-            { id: 'ref', label: 'ref', value: 'refs/heads/main', detail: 'From the trigger' },
-          ]}
-        />
-        <h3>Output of test</h3>
-        <CodeBlock code={'{\n  "passed": 412,\n  "failed": 0\n}'} />
-      </div>
-    )
-  }
+  if (step.id === 'route') return <RouteStepInspector />
   if (step.state === 'WaitingTimer' || step.state === 'WaitingEvent') {
     return (
       <div className="inspector">
         <h2>{step.id} · {step.kind}</h2>
-        <Countdown remaining={step.remaining ?? 900} held={false}>
+        <Countdown remaining={secondsUntil(step.deadline)} held={false}>
           <p>{step.summary}</p>
         </Countdown>
         <h3>Wait details</h3>
@@ -549,6 +619,7 @@ export default function Run() {
   const disconnected = state === 'disconnected'
   const layoutFailed = state === 'layout-failed'
   const [selection, setSelection] = useState<Selection>(() => initialSelection(state))
+  const [announcement, setAnnouncement] = useState('')
   const [targets, setTargets] = useState<Record<string, string>>({ checks: 'draft' })
   const narrow = useNarrow()
   const workRef = useRef<HTMLDivElement>(null)
@@ -564,6 +635,18 @@ export default function Run() {
   const wires = waiting ? WAITING_WIRES : disconnected ? DISCONNECTED_WIRES : BASE_WIRES
   const panelOpen = selection !== null
   const setRouteTarget = (to: string, next: string) => setTargets((prev) => ({ ...prev, [to]: next }))
+  const selectItem = (next: Selection) => {
+    setSelection(next)
+    if (!next) {
+      setAnnouncement('')
+    } else if (next.kind === 'step') {
+      const step = steps.find((item) => item.id === next.id)
+      setAnnouncement(step ? `Selected ${step.id}, ${step.kind}.` : `Selected ${next.id}.`)
+    } else {
+      const index = ROUTES.findIndex((route) => route.to === next.to)
+      setAnnouncement(`Selected route ${index + 1} of route.`)
+    }
+  }
 
   const renderPanelContent = () => {
     if (!selection) return null
@@ -601,13 +684,13 @@ export default function Run() {
           <Button>Retry layout</Button>
         </div>
       </section>
-      <StepList steps={steps} edit={false} selection={selection} onSelect={setSelection} targets={targets} alwaysVisible />
+      <StepList steps={steps} edit={false} selection={selection} onSelect={selectItem} targets={targets} alwaysVisible />
     </div>
   ) : (
     <>
       <Key edit={edit} disconnected={disconnected} hasRouteSelection={selection === null || selection.kind === 'route'} />
-      <Canvas steps={steps} wires={wires} edit={edit} waiting={waiting} selection={selection} targets={targets} />
-      <StepList steps={steps} edit={edit} selection={selection} onSelect={setSelection} targets={targets} />
+      <Canvas steps={steps} wires={wires} edit={edit} waiting={waiting} selection={selection} onSelect={selectItem} targets={targets} />
+      <StepList steps={steps} edit={edit} selection={selection} onSelect={selectItem} targets={targets} />
     </>
   )
 
@@ -624,8 +707,13 @@ export default function Run() {
     <div key="main">{graphView}</div>
   )
 
+  const pendingCount = ROUTES.filter((route) => (targets[route.to] ?? route.to) !== route.to).length
   const headerLine = edit ? (
-    'Editing · 1 change to look at'
+    pendingCount === 0
+      ? 'Editing · no pending changes'
+      : pendingCount === 1
+        ? 'Editing · 1 change to look at'
+        : `Editing · ${pendingCount} changes to look at`
   ) : disconnected ? (
     <><QualityMark quality="Stale" /> · Disconnected · showing last known state</>
   ) : layoutFailed ? (
@@ -649,6 +737,7 @@ export default function Run() {
         >
           {headerLine}
         </PageHeader>
+        <div className="sr-only" aria-live="polite">{announcement}</div>
         <div ref={workRef} className={`work${panelOpen ? ' split' : ''}${edit ? ' edit' : ''}`}>
           {narrow ? [panel, main] : [main, panel]}
         </div>

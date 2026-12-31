@@ -149,7 +149,7 @@ React Flow doesn't give these. The design system builds them itself:
 - **Undo.** Its example is under a paid license.
 - **Connecting and reconnecting by keyboard.** Its handles answer a pointer or a tap.
 - **A pinch that starts on a step.** Pinch zoom that starts over a step needs handling of its own.
-- **A color for its credit link that has enough contrast.** The canvas keeps React Flow's credit link and styles it with a token that meets contrast in light and dark.
+- **A color for its credit link that has enough contrast.** The recommendation is to keep React Flow's credit link and style it with a token that meets contrast in light and dark.
 - **Reduced motion for animated edges.** A taken route doesn't animate.
 
 The canvas takes its color mode from the design system's theme. By itself, React Flow doesn't read the theme that a reader chose on these pages.
@@ -172,7 +172,7 @@ Before a build, each part has to work from the keyboard with a visible focus. It
 | Choice | Recommendation and reason |
 | --- | --- |
 | Two-set order and parts in each set | Build the read-only run view first and editing second, because viewing a run delivers value first and leaves time for the keyboard editing trial |
-| React Flow's credit link on the canvas | Keep the credit link and style it with a contrast-checked token, because removing it requires a paid license |
+| React Flow's credit link on the canvas | Keep the credit link and style it with a contrast-checked token, because React Flow has the MIT license and its makers [ask those who remove the link to subscribe](https://reactflow.dev/learn/troubleshooting/remove-attribution) |
 | Selecting a step or route on a phone | Make each step and route row a selectable button that opens its inspector or route editor above the list, because a phone has no room beside the list and placing the panel first keeps the details in view and first in keyboard order |
 | Graphs that outgrow the canvas | Use the ordered list now and add search later, because keeping every step in the page preserves keyboard and screen reader access at ordinary sizes without adding search to the first set |
 

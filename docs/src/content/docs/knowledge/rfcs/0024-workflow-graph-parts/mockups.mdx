@@ -38,13 +38,13 @@ The `delay` step waits for a timer, and `signed` waits for an event. Selecting e
 
 ## Disconnected
 
-When the live stream drops, the view marks the last known state as stale. Active routes switch to dashes, and unconfirmed steps show Unknown until the connection returns.
+When the live stream drops, the view marks the last known state as stale. Active routes switch to dashes, and unconfirmed steps show Unknown until the connection returns. The frame only draws `Reconnect`, which does nothing.
 
 <Mockup name="0024-workflow-graph-parts/run" state="disconnected" title="Connection lost, showing last known state" />
 
 ## Failed layout
 
-When automatic layout fails, a fault box explains what happened and offers a retry. The ordered list shows below it so a person can still read and inspect every step.
+When automatic layout fails, a fault box explains what happened and offers a retry. The frame only draws `Retry layout`, which does nothing. The ordered list shows below it so a person can still read and inspect every step.
 
 <Mockup name="0024-workflow-graph-parts/run" state="layout-failed" title="Layout failed, falling back to the ordered list" />
 
@@ -56,6 +56,6 @@ Tap or press any step or route button to select it and open its inspector above 
 
 ## Editing
 
-A person changes the target of a selected wire from a list, without dragging, and sees the change before it applies.
+A person changes the target of a selected wire from a list, without dragging, and sees the change before it applies. `Dismiss` clears the preview, and the frame only draws `Validate and apply`.
 
 <Mockup name="0024-workflow-graph-parts/run" state="edit" title="A new target for a route" />

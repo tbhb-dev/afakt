@@ -18,15 +18,52 @@
   border-radius: var(--afakt-shape-panel-corner);
   background: var(--afakt-color-surface-level-1);
   font: var(--afakt-text-label-medium);
+  text-align: start;
 }
+button.node:hover:not(:disabled) { background: var(--afakt-color-surface-level-1-hover); }
+button.node:active:not(:disabled) { background: var(--afakt-color-surface-level-1-pressed); }
+button.node[aria-pressed='true']:not(:focus-visible),
+.node-head[aria-pressed='true']:not(:focus-visible) { outline: none; }
 .node.selected {
-  outline: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-selection-mark);
-  outline-offset: calc(-2 * var(--afakt-stroke-selection-width));
+  box-shadow:
+    inset 0 0 0 var(--afakt-stroke-selection-width) var(--afakt-color-surface-level-1),
+    inset 0 0 0 calc(2 * var(--afakt-stroke-selection-width)) var(--afakt-color-border-selection-mark);
 }
 .node.failed { border: var(--afakt-stroke-emphasis-width) solid var(--afakt-color-border-emphasis); }
 .node.unknown { border-style: dashed; }
+.node-head {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--afakt-space-2);
+  width: 100%;
+  padding: 0;
+  text-align: start;
+  border-radius: var(--afakt-shape-control-corner);
+}
+.node-head:hover:not(:disabled), .node-route:hover:not(:disabled) { background: var(--afakt-color-surface-level-1-hover); }
+.node-head:active:not(:disabled), .node-route:active:not(:disabled) { background: var(--afakt-color-surface-level-1-pressed); }
 .node ol { list-style: none; margin: 0; padding: 0; width: 100%; font: var(--afakt-text-label-small); }
-.node li { display: grid; margin: 0; padding-block: var(--afakt-space-2); border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.node li { margin: 0; border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.node-route {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  padding: var(--afakt-space-2) var(--afakt-space-4);
+  text-align: start;
+  border-radius: var(--afakt-shape-control-corner);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .pairing { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--afakt-space-4) var(--afakt-space-8); }
 .quiet { color: var(--afakt-color-fg-muted); }
 .stack { display: grid; gap: var(--afakt-space-16); }
