@@ -5,6 +5,7 @@ package agents_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
@@ -20,6 +21,7 @@ func TestParseAllowedCommandsRefuses(t *testing.T) {
 		`null`,
 		`[{"command":"cat"},{"command":"cat"}]`,
 		`[{"command":"cat","refusedOptions":["n"]}]`,
+		`[{"command":"` + strings.Repeat("a", 8<<10) + `"}]`,
 	} {
 		list, err := agents.ParseAllowedCommands(text)
 		if err == nil || list != nil {
