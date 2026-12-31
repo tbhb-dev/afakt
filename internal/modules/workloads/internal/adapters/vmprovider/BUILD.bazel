@@ -91,6 +91,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files",
         "//internal/platform/testutil/vmimagetest",

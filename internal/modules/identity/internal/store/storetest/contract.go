@@ -8,6 +8,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"sync"
@@ -34,6 +35,7 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"keeps one of many at once":      checkAuthoritiesAtOnce,
 		"lets two servers start at once": checkTwoServers,
 		"lists certificates":             checkCertificates,
+		"keeps token keys":               checkTokenKeys,
 		"agrees with a model":            checkModel,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -161,8 +163,62 @@ func checkTwoServers(t *testing.T, checked world) {
 		certificates = append(certificates, authorityOf(t, server))
 	}
 
-	if len(slices.Compact(certificates)) != 1 || len(checked.keys.items) != 1 {
+	// Beside the authority's key, the store has the one that signs tokens.
+	if len(slices.Compact(certificates)) != 1 || len(checked.keys.items) != serverCount {
 		t.Errorf("two authorities, or %d keys", len(checked.keys.items))
+	}
+}
+
+// The rows of the token keys come back the newest first, whatever the order of writing.
+func checkTokenKeys(t *testing.T, checked world) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	keys, err := checked.first.ReadTokenKeys(ctx)
+	if err != nil || len(keys) != 0 {
+		t.Fatalf("a new database: %+v, %v", keys, err)
+	}
+
+	older := identity.TokenKey{ID: "older", PublicKey: []byte{0x30, 0, 0xff}, MadeAt: noon()}
+	newer := identity.TokenKey{
+		ID: "newer", PublicKey: []byte{1}, MadeAt: noon().Add(time.Microsecond),
+	}
+
+	for _, key := range []identity.TokenKey{newer, older} {
+		err = checked.first.InsertTokenKey(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	err = checked.second.InsertTokenKey(ctx, older)
+	if err == nil {
+		t.Error("two rows of one key ID")
+	}
+
+	checkRows(t, checked.second, newer, older)
+
+	for range 2 { // Deleting a row that's gone is no error.
+		err = checked.second.DeleteTokenKey(ctx, newer.ID)
+		if err != nil {
+			t.Error(err)
+		}
+	}
+
+	checkRows(t, checked.first, older)
+}
+
+func checkRows(t *testing.T, records *store.Store, want ...identity.TokenKey) {
+	t.Helper()
+
+	got, err := records.ReadTokenKeys(t.Context())
+	same := func(a, b identity.TokenKey) bool {
+		return a.ID == b.ID && slices.Equal(a.PublicKey, b.PublicKey) && a.MadeAt.Equal(b.MadeAt)
+	}
+
+	if err != nil || !slices.EqualFunc(got, want, same) {
+		t.Errorf("ReadTokenKeys() = %+v, %v, want %+v", got, err, want)
 	}
 }
 
@@ -254,6 +310,7 @@ func (checked world) issuer(records *store.Store, now *time.Time) *app.Issuer {
 		},
 		TrustDomain: "",
 		Now:         func() time.Time { return *now },
+		Log:         slog.New(slog.DiscardHandler),
 	})
 }
 

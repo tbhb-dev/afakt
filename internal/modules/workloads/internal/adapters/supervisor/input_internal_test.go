@@ -23,7 +23,8 @@ type testInput struct {
 	mu   sync.Mutex
 	got  bytes.Buffer
 	ends int
-	// refuse, if set, fails every write after it has been called.
+	// refuse, if set, has each write take only half of what it gets and fail,
+	// after it has been called.
 	refuse func()
 	// ended closes at the first end of the input, if it's set.
 	ended chan struct{}
@@ -36,7 +37,9 @@ func (i *testInput) write(data []byte) (int, error) {
 	if i.refuse != nil {
 		i.refuse()
 
-		return 0, errNoRead
+		count, err := i.got.Write(data[:len(data)/2])
+
+		return count, errors.Join(errNoRead, err)
 	}
 
 	count, err := i.got.Write(data)
@@ -133,9 +136,9 @@ func TestSuperviseNeverEndsACutInput(t *testing.T) {
 
 	<-state.Ended()
 
-	_, ends := fixture.guest.input.read()
-	if state.Err() == nil || ends != 0 {
-		t.Errorf("got the error %v, and %d ends", state.Err(), ends)
+	got, ends := fixture.guest.input.read()
+	if got != "a pr" || state.Err() == nil || ends != 0 {
+		t.Errorf("got %q, the error %v, and %d ends", got, state.Err(), ends)
 	}
 }
 

@@ -24,6 +24,7 @@ type recorder struct {
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
 	worker string
+	run    int64 // Of the worker's program that began this boot.
 	now    func() time.Time
 
 	ran chan struct{} // Closes once startedAt is set.
@@ -79,14 +80,14 @@ func openRecorder(dir string) (*recorder, error) {
 
 	r := new(recorder)
 	r.dir, r.worker, r.now = dir, record.Worker, time.Now
-	r.ran, r.boot = make(chan struct{}), attempt
+	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
 
 	return r, nil
 }
 
 // readAttempt reads the record of the boot of instance, which names that boot.
-func readAttempt(dir string, instance ManagedInstance) (marked, error) {
-	var attempt marked
+func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
+	var attempt attempted
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
 	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
@@ -96,7 +97,8 @@ func readAttempt(dir string, instance ManagedInstance) (marked, error) {
 	return attempt, err
 }
 
-// claim reads the worker's authority and the receipt from the same start record.
+// claim returns what names the sender to the server, with the run that boots, and
+// the receipt from the claim's record.
 func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	var (
 		claim   workloads.Claim
@@ -120,7 +122,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	claim = workloads.Claim{
 		InstanceID:  r.boot.Instance,
 		WorkerID:    r.worker,
-		Run:         received.Run,
+		Run:         r.run,
 		Reservation: r.boot.Reservation,
 	}
 	receipt = workloads.Receipt{

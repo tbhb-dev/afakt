@@ -76,6 +76,15 @@ type marked struct {
 	Boot string `json:"boot"`
 }
 
+// attempted is the record of a boot attempt: the boot that it begins, and the run
+// of the worker's program that began it. That run isn't the claim's if the worker
+// has started again since its claim.
+type attempted struct {
+	marked
+
+	Run int64 `json:"run"`
+}
+
 // startTime is the time of the start by the host's clock.
 type startTime struct {
 	marked

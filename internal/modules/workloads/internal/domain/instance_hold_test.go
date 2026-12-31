@@ -178,10 +178,10 @@ func TestHoldByRun(t *testing.T) {
 	t.Parallel()
 
 	checkHold(t, map[string]holdCase{
-		// An earlier run's claim gets its receipt in the next run.
+		// An earlier run's claim gets its receipt and its credentials in the next run.
 		"claimed by the run before": {
 			workloads.InstanceClaimed, func(s *situation) { s.instance.ClaimRun = 1 },
-			standings{repeats, refused, holds, holds, refused, holds, holds},
+			standings{repeats, refused, holds, holds, holds, holds, holds},
 		},
 		"claimed by a later run": {
 			workloads.InstanceClaimed, func(s *situation) { s.instance.ClaimRun = 3 },
