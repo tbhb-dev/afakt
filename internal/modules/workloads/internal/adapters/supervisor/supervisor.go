@@ -76,7 +76,8 @@ func (s Supervisor) Supervise(
 
 	session := &session{
 		orders: booted.orders, proxy: booted.proxy, container: instance.Create.Name, cancel: cancel,
-		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
+		ended: make(chan struct{}), outputDone: make(chan struct{}), exited: make(chan struct{}),
+		err: nil,
 	}
 
 	go session.follow(ctx, booted.messages, cmp.Or(s.OutputDir, "."), follower{
@@ -84,6 +85,10 @@ func (s Supervisor) Supervise(
 		limit: cmp.Or(s.DrainLimit, drainLimit), output: nil, closed: false, code: nil,
 		reported: false, drain: nil,
 	})
+
+	if instance.Receipt.StdinContent != nil {
+		go session.feed(ctx, instance.Input, s.Stderr)
+	}
 
 	return session, nil
 }
@@ -318,7 +323,7 @@ func container(
 	instance vmprovider.Boot, certificate string, github bool,
 ) workloads.GuestContainer {
 	create := instance.Create
-	create.Hold, create.TTY, create.Stdin = false, false, false
+	create.Hold, create.TTY, create.Stdin = false, false, instance.Receipt.StdinContent != nil
 	setEnvironment(&create, instance.Receipt.LLMProfile, certificate, github)
 
 	return create

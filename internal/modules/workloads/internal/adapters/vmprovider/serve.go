@@ -296,6 +296,11 @@ func (plan boot) runGuest(
 		return fmt.Errorf("open the claimed instance: %w", err)
 	}
 
+	input, err := plan.records.input(receipt.StdinContent)
+	if err != nil {
+		return err
+	}
+
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
 		Claim:        claim,
@@ -304,6 +309,7 @@ func (plan boot) runGuest(
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,
+		Input:        input,
 		AllowPrivate: plan.Spec.AllowPrivate,
 		Model:        plan.Model,
 		SignedIn:     func() { room.signedIn.Store(true); discardSigned() },

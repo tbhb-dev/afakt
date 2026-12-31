@@ -54,6 +54,12 @@ func (c *containers) Start(context.Context) error {
 	return c.failure
 }
 
+func (c *containers) Input(_ context.Context, data []byte) error {
+	c.orders = append(c.orders, "input "+string(data))
+
+	return c.failure
+}
+
 func (c *containers) Signal(_ context.Context, signal workloads.GuestSignal) error {
 	c.orders = append(c.orders, "signal "+string(signal))
 
@@ -119,7 +125,7 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 	ctx := t.Context()
 	container := api.Container{
 		Name: "main", Disk: "image", Digest: "sha256:ab", User: "0", Args: nil, Env: nil,
-		ImageEnv: nil, Names: nil, WorkingDir: nil, CaCertificate: nil,
+		ImageEnv: nil, Names: nil, WorkingDir: nil, CaCertificate: nil, Stdin: true,
 		ExecLandlock: api.ContainerExecLandlockNone,
 		MainLandlock: new(api.ContainerMainLandlockWide),
 	}
@@ -130,6 +136,11 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 			func() (*http.Response, error) { return client.CreateContainer(ctx, container) },
 		),
 		answerOf(t, func() (*http.Response, error) { return client.StartContainer(ctx) }),
+		answerOf(t, func() (*http.Response, error) {
+			return client.SendContainerInputWithBody(
+				ctx, "application/octet-stream", strings.NewReader("a prompt"),
+			)
+		}),
 		answerOf(t, func() (*http.Response, error) {
 			return client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalINT})
 		}),
@@ -151,7 +162,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	_, client := ordersClient(t, guest)
 
 	want := []string{
-		orderDone, orderDone, orderDone,
+		orderDone, orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
 		`200 {"workspace":true}`,
 	}
@@ -163,7 +174,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		}
 	}
 
-	if strings.Join(guest.orders, ",") != "create main wide,start,signal INT" {
+	if strings.Join(guest.orders, ",") != "create main wide,start,input a prompt,signal INT" {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
 
@@ -236,5 +247,50 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 	_, err := workloadproxy.New(workloadproxy.Deps{Containers: nil})
 	if err == nil {
 		t.Error("a handler without containers was made")
+	}
+}
+
+// Safety: an input that didn't arrive as long as it was announced, or that's over the limit, doesn't reach the guest,
+// so a process never sees the end of a cut one.
+func TestWorkloadProxyRefusesACutInput(t *testing.T) {
+	t.Parallel()
+
+	const whole = "a prompt"
+
+	for name, sent := range map[string]struct {
+		body      io.Reader
+		announced int64
+	}{
+		"cut off":              {strings.NewReader(whole[:4]), int64(len(whole))},
+		"of an unknown length": {strings.NewReader(whole), -1},
+		"over the limit": {
+			strings.NewReader(strings.Repeat("a", workloads.MaxInputSize+1)),
+			workloads.MaxInputSize + 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			guest := &containers{failure: nil, messages: nil, orders: nil}
+
+			handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest})
+			if err != nil || handler == nil {
+				t.Fatal(err)
+
+				return
+			}
+
+			request := httptest.NewRequestWithContext(
+				t.Context(), http.MethodPost, "/v1/container/input", sent.body,
+			)
+			request.ContentLength = sent.announced
+
+			answer := httptest.NewRecorder()
+			handler.SendContainerInput(answer, request)
+
+			if answer.Code != http.StatusBadRequest || len(guest.orders) != 0 {
+				t.Errorf("got %d, and the guest was asked %d times", answer.Code, len(guest.orders))
+			}
+		})
 	}
 }

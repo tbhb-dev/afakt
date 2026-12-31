@@ -41,6 +41,8 @@ const (
 	MaxProxyProblem = 1 << 10
 	// MaxProxyReason is the most bytes of the reason of a refused order.
 	MaxProxyReason = 256
+	// MaxInputSize is the most bytes of a workload's stored input, which the order for it has all of.
+	MaxInputSize = 8 << 20
 )
 
 // ProxyMessage is one message of the workload proxy.
@@ -59,6 +61,8 @@ type GuestContainers interface {
 	Messages() <-chan ProxyMessage
 	Create(ctx context.Context, container GuestContainer) error
 	Start(ctx context.Context) error
+	// Input gives the main process its whole standard input, and then its end.
+	Input(ctx context.Context, data []byte) error
 	Signal(ctx context.Context, signal GuestSignal) error
 	Health(ctx context.Context) (GuestHealth, error)
 	// Save shuts the guest down, and says whether it saved the workspace.

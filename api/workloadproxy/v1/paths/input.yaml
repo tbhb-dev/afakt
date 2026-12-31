@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: sendContainerInput
+  summary: Give the main process its whole standard input, and then its end.
+  description: >-
+    Only a body that arrives as long as it was announced gets to the guest, so a process never sees the end of a cut
+    input. The answer comes once the process has taken all of it, however long that is. Send it once, after
+    startContainer, for a container with stdin.
+  requestBody:
+    required: true
+    description: The raw bytes of the input.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary, maxLength: 8388608}
+  responses:
+    '204':
+      description: The process has its whole input, and its end.
+    '400':
+      description: The body is over 8 MiB, or not as long as it was announced.
+    default:
+      description: The guest didn't take it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The bytes go from one process of an instance to its own guest. The server records who stored them.

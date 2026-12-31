@@ -4,6 +4,7 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -156,6 +157,11 @@ func (o *orders) give(ctx context.Context, limit time.Duration, into any, send s
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
+	return o.ask(ctx, into, send)
+}
+
+// ask is [orders.give] for an order that only ctx bounds.
+func (o *orders) ask(ctx context.Context, into any, send sending) error {
 	response, err := send(ctx)
 	if err != nil || response == nil {
 		return lost(ctx, err)
@@ -283,12 +289,23 @@ func (o *orders) create(ctx context.Context, container workloads.GuestContainer)
 	})
 }
 
-// order is a container as the API has it. It has no terminal and no input.
+// input gives the main process its whole standard input, and then its end. The order lasts as long as the process
+// takes to read, so only ctx bounds it.
+func (o *orders) input(ctx context.Context, data []byte) error {
+	return o.ask(ctx, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SendContainerInputWithBody(
+			ctx, "application/octet-stream", bytes.NewReader(data),
+		)
+	})
+}
+
+// order is a container as the API has it. It has no terminal.
 func order(container workloads.GuestContainer) api.Container {
 	made := api.Container{
 		Name: container.Name, Disk: container.Disk, Digest: container.Digest, User: container.User,
 		ExecLandlock: api.ContainerExecLandlock(container.Security.Exec), MainLandlock: nil,
-		Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil, CaCertificate: nil,
+		Stdin: container.Stdin, Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil,
+		CaCertificate: nil,
 	}
 
 	if container.Security.Main != "" {

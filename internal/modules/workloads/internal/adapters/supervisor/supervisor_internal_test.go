@@ -64,6 +64,8 @@ func TestMain(m *testing.M) {
 		run = githubProxy
 	case supervisorFixture:
 		run = runFixtureParent
+	case restartFixture:
+		run = runRestartSupervisor
 	default:
 		how, broken := strings.CutPrefix(filepath.Base(os.Args[0]), brokenProxy)
 		if !broken {
@@ -349,6 +351,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			started:     make(chan struct{}, 2),
 			exited:      make(chan struct{}),
 			output:      new(testOutput),
+			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
@@ -386,6 +389,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
+		Input:        nil,
 		AllowPrivate: nil,
 		Model:        nil,
 		SignedIn:     nil,
@@ -402,6 +406,8 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+
+			StdinContent: nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}
@@ -566,6 +572,7 @@ type testGuest struct {
 	started     chan struct{} // has one value for each start
 	exited      chan struct{}
 	output      *testOutput
+	input       *testInput
 	connections chan *testConnection
 	accepted    chan *testConnection
 }
@@ -573,7 +580,7 @@ type testGuest struct {
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	var process testProcess
 
-	process.exited = g.exited
+	process.exited, process.input = g.exited, g.input
 
 	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
@@ -903,9 +910,21 @@ func (d fixtureDialer) Dial(
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 
-	public, key, err := ed25519.GenerateKey(rand.Reader)
+	identity, err := newCertificate(name, usage)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	return identity
+}
+
+// newCertificate is [certificate] for a fixture that runs as its own program.
+func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
+	var identity tls.Certificate
+
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return identity, fmt.Errorf("make a key: %w", err)
 	}
 
 	cert := new(x509.Certificate)
@@ -919,14 +938,12 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
 	if err != nil {
-		t.Fatal(err)
+		return identity, fmt.Errorf("sign a certificate: %w", err)
 	}
-
-	var identity tls.Certificate
 
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
-	return identity
+	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

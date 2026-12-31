@@ -17,6 +17,9 @@ type ServerInterface interface {
 	// CreateContainer Set the guest's clock, and create the main container.
 	// (POST /v1/container)
 	CreateContainer(w http.ResponseWriter, r *http.Request)
+	// SendContainerInput Give the main process its whole standard input, and then its end.
+	// (POST /v1/container/input)
+	SendContainerInput(w http.ResponseWriter, r *http.Request)
 	// SignalContainer Send a signal to the main container.
 	// (POST /v1/container/signal)
 	SignalContainer(w http.ResponseWriter, r *http.Request)
@@ -48,6 +51,20 @@ func (siw *ServerInterfaceWrapper) CreateContainer(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateContainer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendContainerInput operation middleware
+func (siw *ServerInterfaceWrapper) SendContainerInput(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendContainerInput(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -245,6 +262,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.GetMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container", wrapper.CreateContainer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/start", wrapper.StartContainer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/input", wrapper.SendContainerInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/signal", wrapper.SignalContainer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/save", wrapper.SaveWorkspace)

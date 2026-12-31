@@ -144,7 +144,8 @@ func run(sent []workloads.ProxyMessage, why error) followed {
 
 	session := &session{
 		orders: &orders{conn: nil, client: nil, broken: make(chan error)}, proxy: nil,
-		container: "main", cancel: nil, ended: nil, outputDone: make(chan struct{}), err: nil,
+		container: "main", cancel: nil, ended: nil, outputDone: make(chan struct{}),
+		exited: make(chan struct{}), err: nil,
 	}
 	state := follower{
 		session: session, log: &log, limit: time.Hour, output: nil, closed: false, code: nil,
