@@ -528,7 +528,6 @@ func TestServerEnvironment(t *testing.T) {
 		if err != nil || cfg.Server.API != test.wantAPI || cfg.Server.Socket != test.wantSocket {
 			t.Errorf("%s: got %+v, %v", test.name, cfg.Server, err)
 		}
-
 	}
 }
 
