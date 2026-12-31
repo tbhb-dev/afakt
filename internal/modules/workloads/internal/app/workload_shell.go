@@ -37,7 +37,7 @@ type Console interface {
 }
 
 // Shell opens a terminal in a live workload. stdin is that terminal. A signal on
-// signals ends the wait for the instance of the shell.
+// signals ends the wait for the start of the shell.
 func Shell(ctx context.Context, local Local, faults Faults, terminal Terminal,
 	workloadID, terminalType string,
 	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
