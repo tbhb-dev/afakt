@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-30"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -185,7 +185,7 @@ The supervisor of such a workload records what happens to its command, each reco
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each instance ran, from the folders alone:
 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the instance, because its virtual machine may still run.
-2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run. In the design, without a marker the worker prepares the same instance again under the same number, and with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, the command didn't run, so the worker boots the same instance again under the same number, [up to three boots](#boots-of-a-claimed-instance). In the design, with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the instance out of its reports. The files stay.
 
 The design goes further:
@@ -193,6 +193,15 @@ The design goes further:
 - **Worker or server restart.** Workload supervisors keep running. From the workload folders, the worker finds and adopts its running supervisors. It resumes output at the last position the server has. Its first report answer has both control lists. The server [restores missing Workload workflows](workloads/workflows/workload/faults.md#recovery) from the database.
 - **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest dials the proxy again. A dropped tunnel replays its task log from the last offset.
+
+### Boots of a claimed instance
+
+On `main`, a named worker boots a claimed instance again if a boot fails before the command could run. One instance gets at most three boots, and none once it has a marker.
+
+- **What the next boot reads.** Before each boot, the worker stores in the folder how many have begun and the identity of this one. A worker that starts again keeps that count. A boot that the worker's own stop or crash cut off counts as one of the three.
+- **What it waits for.** The next boot comes only once the old virtual machine is proven gone. The worker then deletes what the failed boot left, also the scratch and workspace disks, and the new boot makes them again. Its certificates and boot identity are new.
+- **Between two boots** the instance has no outcome. Reports show it as `starting`, and it keeps the worker's room. A stop, the deadline, or the time to live ends it at once.
+- **After the third failure** it ends once. The reason is that of the last failure if the worker knows it, such as `image-not-ready`, and `boot-failed` otherwise.
 
 ## Fault, response, and alarm
 

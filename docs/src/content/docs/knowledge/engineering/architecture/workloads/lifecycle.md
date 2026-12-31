@@ -50,7 +50,7 @@ A workload is the lasting place for a piece of work. Each of its boots is an ins
 Most of the design follows from these rules:
 
 - **The command sets how long it runs.** It runs as PID 1 of its container. When a workload's command has ended, its container and its virtual machine stop, and the files stay. No memory is in use then.
-- **A virtual machine boots once.** Each [instance](instances.md#workload-and-instance) gets a new one, with the disks of its workload.
+- **A virtual machine boots once.** Each [instance](instances.md#workload-and-instance) gets a new one, with the disks of its workload. If a boot fails before the command could run, the instance gets [up to two more](../06-runtime-view.md#boots-of-a-claimed-instance), each in another new virtual machine.
 - **Files stay with their workload** until somebody deletes it, or [their time runs out](storage.md#deletion-by-age). A [snapshot](snapshots.md) copies them.
 
 ## States

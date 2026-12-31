@@ -24,6 +24,7 @@ go_library(
         "managedrecords.go",
         "managedstop.go",
         "managedstreams.go",
+        "managedtries.go",
         "prepare.go",
         "provider.go",
         "recorder.go",
@@ -72,6 +73,7 @@ go_test(
         "images_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",
+        "managedtries_internal_test.go",
         "supervise_test.go",
     ],
     args = [

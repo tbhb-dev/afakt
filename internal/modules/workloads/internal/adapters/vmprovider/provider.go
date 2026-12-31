@@ -104,7 +104,8 @@ type guest struct {
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
-// due and the worker has the room.
+// due and the worker has the room. An instance whose boot fails before a command
+// could run stays due, up to maxBoots boots in all.
 func (p Provider) RunInstance(
 	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 ) error {

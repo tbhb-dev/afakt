@@ -88,8 +88,13 @@ func (p Provider) look(ctx context.Context, dir string) (workloads.Folder, error
 
 	folder.Dir = dir
 
-	// The lock comes first: once nobody holds it, no supervisor writes anymore.
-	held, lockErr := isHeld(dir)
+	// The lock comes first: once nobody holds it, no supervisor writes anymore. A
+	// reader keeps it for the whole look, so that no boot begins meanwhile: the
+	// records of a new boot would read as those of a failed one.
+	lock, held, lockErr := readLock(dir)
+	if lock != nil {
+		defer func() { _ = lock.Unlock() }()
+	}
 
 	// Then the supervisor's records, the last one first, so that none is read
 	// without the ones that it follows.

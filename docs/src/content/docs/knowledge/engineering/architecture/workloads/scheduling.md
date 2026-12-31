@@ -246,6 +246,8 @@ An instance that doesn't fit now stays on the list with the reason. The pass goe
 
 A reservation starts the two-minute timer. Reported progress resets it. After a withdrawal, claims with the old number fail. The instance is eligible on the next pass of the scheduler. A worker left out for it waits until its retry time.
 
+A boot that fails before the supervisor has written its [marker](#restart-of-a-worker) gets up to two more tries, so an instance has at most three boots.
+
 Each instance keeps the hypervisor it starts with. A later instance may use another hypervisor with the same CPU architecture.
 
 ### Restart of a worker

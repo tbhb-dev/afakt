@@ -304,6 +304,48 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 	}
 }
 
+// Between two boots the instance still starts and nothing about it goes to the
+// server. After the third failure it ends once.
+func TestWorkerEndsOnceAfterThreeBoots(t *testing.T) {
+	t.Parallel()
+
+	server, disk := new(workerServer), new(workerDisk)
+	server.dir = t.TempDir()
+	disk.dir, disk.failures = server.dir, 3
+	claim := loopClaim()
+
+	var record workerRecords
+
+	record.Folder.Dir = filepath.Join(disk.dir, claim.InstanceID)
+	record.Folder.InstanceID, record.Folder.Reservation = claim.InstanceID, claim.Reservation
+	record.Folder.Claimed, record.Folder.Unbooted, record.Folder.Gone = true, true, true
+	record.Receipt.Command = []string{startCommand}
+	saveWorkerRecords(t, record)
+
+	loop := workerLoop(disk, server)
+
+	for boot := 1; boot <= disk.failures; boot++ {
+		checkCompleteInstance(t, workerReport(t, loop, claim), workloads.PhaseStarting)
+		workerPass(t, loop, &claim)
+		// The next pass would wait out the pause after a failure.
+		clear(loop.work.entries)
+
+		if disk.boots != boot || server.ends != 0 {
+			t.Fatalf("after pass %d: %d boots, %d ends", boot, disk.boots, server.ends)
+		}
+	}
+
+	for range 3 {
+		workerPass(t, loop, &claim)
+		clear(loop.work.entries)
+	}
+
+	if disk.boots != disk.failures || server.ends != 1 || server.ended.CreationMarker ||
+		server.ended.Result.Reason != workloads.BootFailedReason {
+		t.Fatalf("%d boots, %d ends, last %+v", disk.boots, server.ends, server.ended)
+	}
+}
+
 func TestWorkerEnforcesDeadline(t *testing.T) {
 	t.Parallel()
 

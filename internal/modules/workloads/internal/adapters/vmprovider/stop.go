@@ -299,16 +299,28 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 
 			return errors.Join(ctx.Err())
 		case <-timeout.C:
-			_ = handle.Kill(context.WithoutCancel(ctx))
-
-			if handle.exited(0) {
-				return handle.failed(context.DeadlineExceeded)
-			}
-
-			return context.DeadlineExceeded
+			return handle.overdue(context.WithoutCancel(ctx))
 		case <-time.After(retryDelay):
 		}
 	}
+}
+
+// overdue ends a supervisor that didn't answer in time.
+func (handle *guest) overdue(ctx context.Context) error {
+	_ = handle.Kill(ctx)
+
+	// A supervisor of a workload from the server refuses a kill. It has to go, or
+	// no further boot can follow.
+	var stayed error
+	if handle.managed && !handle.exited(0) {
+		stayed = handle.end(ctx)
+	}
+
+	if handle.exited(0) {
+		return handle.failed(context.DeadlineExceeded)
+	}
+
+	return errors.Join(context.DeadlineExceeded, stayed)
 }
 
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {

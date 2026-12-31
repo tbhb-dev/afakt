@@ -84,14 +84,12 @@ func openRecorder(dir string) (*recorder, error) {
 
 // readAttempt reads the record of the boot of instance, which names that boot.
 func readAttempt(dir string, instance ManagedInstance) (marked, error) {
-	var attempt marked
-
-	found, err := readRecord(dir, attemptRecord, &attempt)
-	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
+	latest, found, err := readAttempted(dir, instance)
+	if err == nil && !found {
 		err = errNoAttempt
 	}
 
-	return attempt, err
+	return latest.marked, err
 }
 
 // claim reads the worker's authority and the receipt from the same start record.

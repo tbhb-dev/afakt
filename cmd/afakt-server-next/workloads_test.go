@@ -201,6 +201,104 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	checkWorkloadShutdown(t, done, logs, dir)
 }
 
+// A worker ends an instance whose boots have all failed with that reason, without
+// a marker. The server takes it, and the instance has failed.
+func TestServerTakesTheEndOfAFailedBoot(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
+	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	logs, done := startServerWithLogs(ctx, t, args, workloadTestModules())
+
+	api, err := sdk.New(workloadSocket(apiSocket))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	storeFixtureToken(t, api)
+
+	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	work, err := worker.New(workloadSocket(linkSocket))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	record := createTestWorkload(t, people)
+	endFailedBoot(t, work, record.FirstInstanceID, claimTestInstance(t, work, record.FirstInstanceID))
+	checkFailedBoot(t, people, record)
+	cancel()
+	checkWorkloadShutdown(t, done, logs, dir)
+}
+
+func endFailedBoot(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	instanceID string,
+	claim worker.InstanceClaimRequest,
+) {
+	t.Helper()
+
+	var result worker.InstanceResult
+
+	result.Reason = new("BootFailed")
+
+	end, err := client.ConfirmInstanceEndWithResponse(t.Context(), instanceID,
+		worker.InstanceEndReport{
+			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Result: result, CreationMarker: false,
+		})
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	checkWorkloadResponse(t, end.Body, end.StatusCode(), http.StatusOK)
+}
+
+func checkFailedBoot(
+	t *testing.T,
+	client *workloads.ClientWithResponses,
+	record workloads.Workload,
+) {
+	t.Helper()
+
+	instance, err := client.GetWorkloadInstanceWithResponse(
+		t.Context(),
+		record.Id,
+		record.FirstInstanceID,
+	)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	checkWorkloadResponse(t, instance.Body, instance.StatusCode(), http.StatusOK)
+
+	got := instance.JSON200
+	if got == nil || got.State != workloads.WorkloadInstanceStateEnded || got.Outcome == nil ||
+		*got.Outcome != workloads.WorkloadInstanceOutcomeFailed || got.ExitCode != nil ||
+		got.Reason == nil || *got.Reason != "BootFailed" {
+		t.Fatalf("unexpected instance after a failed boot: %s", instance.Body)
+	}
+}
+
 func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 	t.Helper()
 

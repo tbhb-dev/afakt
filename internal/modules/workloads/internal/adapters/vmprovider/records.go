@@ -18,7 +18,8 @@ import (
 )
 
 // The records of an instance from the server, in its workload's folder. They're the
-// host's: no guest can reach the folder. Each one is written only once.
+// host's: no guest can reach the folder. Each one is written only once, but the
+// attempt, which each boot replaces.
 const (
 	bootRecord     = "spec"     // The boot record, which every workload has.
 	instanceRecord = "instance" // The instance that the folder is for.
@@ -27,7 +28,7 @@ const (
 	finishedRecord = "finished" // How and when it ended.
 	causeRecord    = "cause"    // The host's reason to end the instance.
 	claimRecord    = "claim"    // The server's answer to the claim.
-	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
+	attemptRecord  = "attempt"  // The latest boot and its number.
 	answerRecord   = "answer"   // The server's last word about the instance.
 )
 

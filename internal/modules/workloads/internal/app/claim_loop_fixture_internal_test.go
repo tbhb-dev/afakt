@@ -30,6 +30,7 @@ type workerDisk struct {
 	dir                  string
 	outputDir            string
 	boots, stops, causes int
+	failures             int // How many of the first boots fail.
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -213,6 +214,14 @@ func (d *workerDisk) Boot(
 		return errWorkerFixture
 	}
 
+	// A failed boot leaves the instance due, until it has had all three.
+	if d.boots <= d.failures {
+		record.Folder.BootsSpent = d.boots == 3
+		record.Folder.Unbooted = !record.Folder.BootsSpent
+
+		return errors.Join(writeWorkerRecords(record), errWorkerFixture)
+	}
+
 	record.Folder.Unbooted, record.Folder.Gone, record.Folder.Held = false, false, true
 	record.Folder.Marker, record.Folder.StartedAt = true, time.Now()
 
@@ -279,6 +288,7 @@ type workerServer struct {
 	offer   workloads.Answer
 	receipt workloads.Receipt
 	ended   workloads.EndReport
+	ends    int
 	refusal workloads.Refusal
 	output  func(workloads.OutputPart, io.Reader) (workloads.OutputAnswer, error)
 }
@@ -350,6 +360,7 @@ func (*workerServer) Outcome(
 
 func (s *workerServer) End(_ context.Context, end workloads.EndReport) error {
 	s.ended = end
+	s.ends++
 
 	return nil
 }

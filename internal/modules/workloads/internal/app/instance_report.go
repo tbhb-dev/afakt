@@ -71,7 +71,8 @@ type Taking interface {
 	// command, and LLM profile. An ended or stopped answer forbids a boot.
 	Received(ctx context.Context, instance workloads.Folder, answer workloads.ClaimAnswer) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
-	// from a stored receipt and records the boot attempt before launching.
+	// from a stored receipt and counts the boot on disk before launching, so that
+	// no count of calls adds a boot.
 	// The supervisor's lifetime is bound to ctx.
 	Boot(ctx context.Context, instance workloads.Folder, room func(context.Context) bool) error
 }
