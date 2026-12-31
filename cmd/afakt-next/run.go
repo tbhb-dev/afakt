@@ -89,6 +89,7 @@ func newRoot(process cli.Process) (*cobra.Command, *cli.OutputFlags) {
 		return output.Mode(func(string) string { return "" }, false)
 	})
 	root.AddCommand(version)
+	root.AddCommand(cli.NewCmdConfig(process, output))
 
 	showVersion := root.Flags().Bool("version", false, "Print the afakt version")
 	root.RunE = func(command *cobra.Command, args []string) error {

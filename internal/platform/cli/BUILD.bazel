@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "cli",
     srcs = [
+        "config.go",
         "exit.go",
         "output.go",
         "process.go",
@@ -30,6 +31,7 @@ go_test(
     name = "cli_test",
     srcs = [
         "cmdutil_test.go",
+        "config_test.go",
         "exit_test.go",
         "process_test.go",
         "read_test.go",
