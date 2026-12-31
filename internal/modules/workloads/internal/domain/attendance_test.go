@@ -26,7 +26,7 @@ func waited(id string, reported time.Time) domain.StartRecord {
 }
 
 func ids(instances []domain.StartRecord) []string {
-	var list []string
+	list := make([]string, 0, len(instances))
 	for _, instance := range instances {
 		list = append(list, instance.ID)
 	}
@@ -89,7 +89,9 @@ func TestAttendanceProperties(t *testing.T) {
 			"the clock goes back": func(*rapid.T) { look(-time.Minute, false) },
 			"the client asks": func(*rapid.T) {
 				attendance.Heard("a")
+
 				model.silent = 0
+
 				look(time.Second, false)
 			},
 			"the worker's connection changes": func(*rapid.T) { model.connected = !model.connected },
@@ -102,38 +104,38 @@ func TestAttendanceStopsASilentClient(t *testing.T) {
 
 	var attendance domain.Attendance
 
-	at := now()
-	waiting := waited("waiting", time.Time{})
+	moment := now()
+	waiting := waited("queued", time.Time{})
 	waiting.State = workloads.StartWaiting
 
 	for range 30 {
-		got := attendance.Look(at, []domain.StartRecord{waited("claimed", at), waiting})
+		got := attendance.Look(moment, []domain.StartRecord{waited("running", moment), waiting})
 		if len(got) != 0 {
 			t.Fatalf("stopped early: %q", ids(got))
 		}
 
-		at = at.Add(time.Second)
+		moment = moment.Add(time.Second)
 	}
 
-	got := attendance.Look(at, []domain.StartRecord{waited("claimed", at), waiting})
-	if !slices.Equal(ids(got), []string{"claimed", "waiting"}) {
+	got := attendance.Look(moment, []domain.StartRecord{waited("running", moment), waiting})
+	if !slices.Equal(ids(got), []string{"running", "queued"}) {
 		t.Errorf("after 30 s: %q", ids(got))
 	}
 
 	// A server that has started again counts anew.
 	var again domain.Attendance
-	if got := again.Look(at, []domain.StartRecord{waited("claimed", at)}); len(got) != 0 {
+	if got := again.Look(moment, []domain.StartRecord{waited("running", moment)}); len(got) != 0 {
 		t.Errorf("after a restart: %q", ids(got))
 	}
 
 	// A reserved instance of a worker that's gone doesn't count.
-	gone := waited("reserved", at.Add(-time.Hour))
+	gone := waited("abandoned", moment.Add(-time.Hour))
 	gone.State = workloads.StartReserved
 
 	for range 40 {
-		at = at.Add(time.Second)
+		moment = moment.Add(time.Second)
 
-		if got := again.Look(at, []domain.StartRecord{gone}); len(got) != 0 {
+		if got := again.Look(moment, []domain.StartRecord{gone}); len(got) != 0 {
 			t.Fatalf("without a connection: %q", ids(got))
 		}
 	}

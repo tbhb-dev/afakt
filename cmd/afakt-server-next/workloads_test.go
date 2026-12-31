@@ -567,7 +567,12 @@ func checkFinishedWorkload(
 ) {
 	t.Helper()
 
-	start, err := client.GetWorkloadStartWithResponse(t.Context(), record.Id, record.FirstStartID, nil)
+	start, err := client.GetWorkloadStartWithResponse(
+		t.Context(),
+		record.Id,
+		record.FirstStartID,
+		nil,
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 

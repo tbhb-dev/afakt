@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -32,8 +32,8 @@ type attendance struct {
 	created chan instance // Gets the IDs once the server has created the workload.
 	done    chan ending
 
-	id       *instance       // Nil until created has given it.
-	signaled *signals.Signal // The first signal.
+	id       *instance      // Nil until created has given it.
+	signaled *module.Signal // The first signal.
 }
 
 // instance is the workload of a run and its first boot.
@@ -70,8 +70,8 @@ func (e *cutError) Hint() string { return e.hint }
 func (a *attendance) wait(ctx context.Context) error {
 	for {
 		select {
-		case id := <-a.created:
-			a.id = &id
+		case made := <-a.created:
+			a.id = &made
 			if a.signaled != nil {
 				a.stopSoon(ctx, *a.signaled)
 			}
@@ -88,8 +88,8 @@ func (a *attendance) wait(ctx context.Context) error {
 	}
 }
 
-func (a *attendance) interrupt(ctx context.Context, signal signals.Signal) error {
-	if signal == signals.Terminate && a.request.Signals.TerminateMeansGone {
+func (a *attendance) interrupt(ctx context.Context, signal module.Signal) error {
+	if signal == module.Terminate && a.request.Signals.TerminateMeansGone {
 		return &cutError{why: "the console is closing", hint: ""}
 	}
 
@@ -104,8 +104,8 @@ func (a *attendance) interrupt(ctx context.Context, signal signals.Signal) error
 
 	// The IDs can be there already, without the loop having taken them.
 	select {
-	case id := <-a.created:
-		a.id = &id
+	case made := <-a.created:
+		a.id = &made
 	default:
 	}
 
@@ -120,12 +120,12 @@ func (a *attendance) interrupt(ctx context.Context, signal signals.Signal) error
 }
 
 // stopSoon asks for the stop of a first signal, without holding up a second one.
-func (a *attendance) stopSoon(ctx context.Context, signal signals.Signal) {
+func (a *attendance) stopSoon(ctx context.Context, signal module.Signal) {
 	go stopWorkload(ctx, a.server, a.request.Ops, *a.id, stopBody(signal, terminationGrace),
 		stopTimeout, a.request.Errors)
 }
 
-func stopBody(signal signals.Signal, grace string) workloads.StopWorkloadStartJSONRequestBody {
+func stopBody(signal module.Signal, grace string) workloads.StopWorkloadStartJSONRequestBody {
 	return workloads.StopWorkloadStartJSONRequestBody{
 		Signal: new(workloads.WorkloadStopRequestSignal(signal)), TerminationGrace: &grace,
 	}
@@ -146,17 +146,17 @@ func (a *attendance) follow(ctx context.Context) ending {
 		return ended
 	}
 
-	id := instance{workload: created.Id, first: created.FirstStartID}
-	a.created <- id
+	made := instance{workload: created.Id, first: created.FirstStartID}
+	a.created <- made
 
 	// Also while the output waits for its reader.
-	go a.alive(ctx, id)
+	go a.alive(ctx, made)
 
 	out := &checked{out: a.request.Out, err: nil}
 	errOut := &checked{out: a.request.ErrOut, err: nil}
 
 	ended.follow = a.request.Ops.Follow(
-		ctx, a.server, id.workload, id.first, a.request.PollInterval, out, errOut,
+		ctx, a.server, made.workload, made.first, a.request.PollInterval, out, errOut,
 	)
 	ended.write = errors.Join(out.err, errOut.err)
 
@@ -170,14 +170,14 @@ func (a *attendance) follow(ctx context.Context) ending {
 	}
 
 	ended.start, ended.lost = waitEnded(
-		ctx, a.server, a.request.Ops, id.workload, id.first, a.request.PollInterval,
+		ctx, a.server, a.request.Ops, made.workload, made.first, a.request.PollInterval,
 	)
 
 	return ended
 }
 
 // alive tells the server again and again that the run still waits.
-func (a *attendance) alive(ctx context.Context, id instance) {
+func (a *attendance) alive(ctx context.Context, made instance) {
 	interval := a.request.AttendInterval
 	if interval <= 0 {
 		interval = attendInterval
@@ -188,7 +188,7 @@ func (a *attendance) alive(ctx context.Context, id instance) {
 	for {
 		request, cancel := context.WithTimeout(ctx, attendTimeout)
 		// A failure shows in the reads of the output and the state.
-		_, _ = a.server.GetWorkloadStartWithResponse(request, id.workload, id.first,
+		_, _ = a.server.GetWorkloadStartWithResponse(request, made.workload, made.first,
 			&workloads.GetWorkloadStartParams{Attend: &here})
 
 		cancel()
@@ -203,21 +203,11 @@ func (a *attendance) alive(ctx context.Context, id instance) {
 
 // finish returns what the run returns once the work is done.
 func (a *attendance) finish(ctx context.Context, ended ending) error {
-	// The work can end right after the IDs, before the loop has taken them.
-	select {
-	case id := <-a.created:
-		a.id = &id
-	default:
-	}
+	a.takeLate(ctx)
 
 	switch {
 	case ended.createErr != nil:
-		// Without an answer, there's no ID to stop the workload with.
-		if a.signaled != nil && unknownResult(ended.createErr) {
-			return &unansweredCreateError{interrupt: new(cli.CancelError)}
-		}
-
-		return tool(ended.createErr)
+		return a.uncreated(ended.createErr)
 	case ended.write != nil:
 		return a.unwritten(ctx, ended.write)
 	case ended.lost != nil:
@@ -231,6 +221,30 @@ func (a *attendance) finish(ctx context.Context, ended ending) error {
 	default:
 		return startResult(ended.start, ended.follow)
 	}
+}
+
+// takeLate takes IDs that arrived as the work ended, before the loop could. A
+// signal that came before them still asks for its stop.
+func (a *attendance) takeLate(ctx context.Context) {
+	select {
+	case made := <-a.created:
+		a.id = &made
+		if a.signaled != nil {
+			stopWorkload(ctx, a.server, a.request.Ops, made,
+				stopBody(*a.signaled, terminationGrace), stopTimeout, a.request.Errors)
+		}
+	default:
+	}
+}
+
+// uncreated ends a run whose create gave no workload.
+func (a *attendance) uncreated(why error) error {
+	// Without an answer, there's no ID to stop the workload with.
+	if a.signaled != nil && unknownResult(why) {
+		return &unansweredCreateError{interrupt: new(cli.CancelError)}
+	}
+
+	return tool(why)
 }
 
 // unknownResult says whether the server may have done what a request asked.

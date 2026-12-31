@@ -194,12 +194,17 @@ func TestShorterStop(t *testing.T) {
 
 	marked := domain.MarkStop(claimed(), 4, workloads.Interrupt, 10*time.Second, now())
 
-	for grace, want := range map[time.Duration]domain.StopAction{
-		0: domain.StopShortens, 9 * time.Second: domain.StopShortens,
-		10 * time.Second: domain.StopNothing, time.Minute: domain.StopNothing,
+	for _, row := range []struct {
+		grace time.Duration
+		want  domain.StopAction
+	}{
+		{0, domain.StopShortens},
+		{9 * time.Second, domain.StopShortens},
+		{10 * time.Second, domain.StopNothing},
+		{time.Minute, domain.StopNothing},
 	} {
-		if got := domain.StopOf(marked, grace); got != want {
-			t.Errorf("%s: %d", grace, got)
+		if got := domain.StopOf(marked, row.grace); got != row.want {
+			t.Errorf("%s: %d", row.grace, got)
 		}
 	}
 

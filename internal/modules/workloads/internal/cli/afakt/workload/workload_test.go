@@ -4,6 +4,7 @@
 package workload_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
@@ -51,6 +53,10 @@ func runWorkload(t *testing.T, serverURL string, args ...string) (int, string) {
 		},
 		Process: process,
 		Output:  output,
+		// Nothing signals these runs.
+		Subscribe: func(context.Context) (run.Signals, func()) {
+			return run.Signals{Interrupts: nil, Gone: nil, TerminateMeansGone: false}, func() {}
+		},
 	}))
 	root.SetArgs(args)
 	root.SetOut(&out)
@@ -141,6 +147,10 @@ func executeWithStreams(t *testing.T, serverURL string, stdout, stderr io.Writer
 		},
 		Process: process,
 		Output:  output,
+		// Nothing signals these runs.
+		Subscribe: func(context.Context) (run.Signals, func()) {
+			return run.Signals{Interrupts: nil, Gone: nil, TerminateMeansGone: false}, func() {}
+		},
 	}))
 	root.SetArgs(args)
 	root.SetOut(stdout)

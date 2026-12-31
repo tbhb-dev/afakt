@@ -64,6 +64,9 @@ type server struct {
 	shared *held // Nil if no other worker has this ID.
 	start  time.Time
 
+	// controls are the control numbers of the next answers without an error.
+	controls []int64
+
 	broken  int    // The reports for which the memory can't be read.
 	busy    []bool // Whether the slot is busy at each report. After the last, it's free.
 	reports []workloads.Report
@@ -94,6 +97,10 @@ func (s *server) Report(ctx context.Context, report workloads.Report) (workloads
 
 	select {
 	case <-time.After(next.after):
+		if next.err == nil && len(s.controls) > 0 {
+			none.Control, s.controls = s.controls[0], s.controls[1:]
+		}
+
 		return none, next.err
 	case <-woken:
 		return none, nil
@@ -292,6 +299,33 @@ func TestPace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Liveness: after an answer with something new, such as a stop, the next report
+// goes at once, so that the next one reaches the worker too. Safety: an answer
+// with nothing new doesn't speed up the reports.
+func TestPaceAfterNews(t *testing.T) {
+	t.Parallel()
+
+	const second = time.Second
+
+	synctest.Test(t, func(t *testing.T) {
+		stand := serving(answer{3 * second, nil}, answer{3 * second, nil}, answer{3 * second, nil})
+		stand.controls = []int64{1, 2, 2}
+		reportFor(t, stand, 25*second)
+
+		if want := []time.Duration{
+			0,
+			3 * second,
+			6 * second,
+			16 * second,
+		}; !slices.Equal(
+			stand.began,
+			want,
+		) {
+			t.Errorf("reports began at %v, want %v", stand.began, want)
+		}
+	})
 }
 
 // Safety: the log has a line for the first accepted report, one for each change

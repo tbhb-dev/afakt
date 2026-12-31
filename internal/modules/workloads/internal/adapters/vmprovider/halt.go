@@ -35,13 +35,13 @@ type halt struct {
 }
 
 func newHalt() *halt {
-	h := new(halt)
-	h.settled, h.mainSet = make(chan struct{}), make(chan struct{})
-	h.graceOver, h.endGrace = context.WithCancel(context.Background())
-	h.stopped, h.stop = context.WithCancel(context.Background())
-	h.forced, h.force = context.WithCancel(context.Background())
+	state := new(halt)
+	state.settled, state.mainSet = make(chan struct{}), make(chan struct{})
+	state.graceOver, state.endGrace = context.WithCancel(context.Background())
+	state.stopped, state.stop = context.WithCancel(context.Background())
+	state.forced, state.force = context.WithCancel(context.Background())
 
-	return h
+	return state
 }
 
 // request accepts before it stops, because stopping can end this process. A

@@ -81,7 +81,7 @@ type Request struct {
 	//exhaustruct:optional
 	Attend bool
 	Format string // Of the output.
-	Out         io.Writer
+	Out    io.Writer
 }
 
 // Runner creates a workload and writes its ID.

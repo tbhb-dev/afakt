@@ -29,7 +29,8 @@ func checkStopSignal(t *testing.T, fixture *lifecycle) {
 		{workloads.Terminate, 0, 0},
 	} {
 		must(t, fixture.records.Signal(
-			ctx, defaultProject, fixture.parents[start], start, stop.signal, stop.grace))
+			ctx, defaultProject, fixture.parents[start], start, stop.signal, stop.grace,
+		))
 
 		got := fixture.answer(ctx, t, mine).Stops
 		if len(got) != 1 || got[0].Signal != workloads.Interrupt || got[0].Grace != stop.want ||
@@ -46,8 +47,11 @@ func checkAttended(t *testing.T, fixture *lifecycle) {
 
 	ctx := t.Context()
 	start := fixture.start(ctx, t)
-	_, err := fixture.database.ExecContext(ctx,
-		"UPDATE workload_starts SET is_attended=TRUE WHERE id=$1", fixture.key("workload_start", start))
+	_, err := fixture.database.ExecContext(
+		ctx,
+		"UPDATE workload_starts SET is_attended=TRUE WHERE id=$1",
+		fixture.key("workload_start", start),
+	)
 	must(t, err)
 
 	if got := attended(t, fixture); !slices.Contains(got, start) {
@@ -69,7 +73,7 @@ func attended(t *testing.T, fixture *lifecycle) []string {
 	open, err := fixture.records.ListAttended(t.Context())
 	must(t, err)
 
-	var ids []string
+	ids := make([]string, 0, len(open))
 	for _, instance := range open {
 		ids = append(ids, instance.ID)
 	}

@@ -25,7 +25,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/attend_test.go#TestRunRestoresTerminal"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnInterruptWhileStreaming"
+  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/signals_test.go#TestRunTerminalGone"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunLostServerAsksNoStop"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/store/attendance_test.go#TestAbandonedInstanceStops"
     shows: stand-in
   - test: "cmd/afakt-next/process_test.go#TestClosedOutputStopsWorkload"
     shows: stand-in
@@ -38,8 +42,12 @@ x-afakt-code:
     names: [Run]
   - file: internal/app/workload/wait.go
     names: [wait]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
-    names: [execute, Run, stopWorkload]
+  - file: internal/modules/workloads/internal/cli/afakt/workload/run/attend.go
+    names: [wait, alive, unwritten]
+  - file: internal/modules/workloads/internal/app/attendance.go
+    names: [StopAbandoned, WatchClients]
+  - file: internal/modules/workloads/internal/domain/attendance.go
+    names: [Look]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]
@@ -53,19 +61,21 @@ x-afakt-relations:
 
 The terminal closes, something kills the caller, or its output pipe closes during `run`. The supervisor sees the end of the caller's lifetime pipe.
 
-After a terminal hangup, an interrupt, or a failed write to a closed pipe, [`afakt-next workload run`](../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) sends a stop request to the server.
+[`afakt-next workload run`](../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) sends a stop request only after a failed write of its output, for example into a closed pipe. When its terminal closes, something kills it, or it loses the server, the server stops the workload once it has heard nothing from it for 30 seconds. A `run` that's suspended, such as with Ctrl-Z, is silent too.
 
 ## Effect
 
 The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, the supervisor keeps the files once the command may have started, but the caller loses the remaining output and exit status.
 
-The server keeps the `afakt-next` workload record. A signal that ends the client outright can leave the workload running.
+The server keeps the `afakt-next` workload record and the files. It sends `TERM`, and `KILL` 10 seconds later, so without its client a command runs for up to 40 seconds more. A client that's only cut off or suspended for more than 30 seconds loses its command the same way.
 
 ## Cause
 
 A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before the start, during it, and after it. They also interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
-At `34d3ee340`, a stand-in test cancels `afakt-next` while it reads output and checks the stop request. Another test runs the built client with its output already closed, against a stand-in server, and checks the stop request. A closed pipe shows only at the next write, so a command that writes nothing more keeps running until it ends.
+One test runs the built client with its output already closed, against a stand-in server, and checks the stop request. The client learns of a closed pipe only at the next write, so a command that writes nothing more keeps running until it ends.
+
+On 2026-12-31, a real workload behind `afakt-server-next` ran `sleep 600`. After `kill -9` of the client, the server stopped it 30 seconds later, and the instance ended 13 seconds after that. After `kill -HUP`, the stop came 27 seconds later, 30 seconds after the client's last sign. A detached `create` was still running after 75 seconds. Nobody has tried a lost network, a suspended client, or a sleeping computer.
 
 ## Prevention
 
@@ -75,7 +85,7 @@ The supervisor starts the main process only when `run` asks for its output, and 
 
 When the calling process goes away, it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125 with `write the command's output` and the reason, and the supervisor stops the main process, while [`exec`](client-disconnects.md) would return 1 and leave its command running. A second interrupt returns 2 and gives the error `stopped waiting, so the workload stops its command`. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
-An interrupted `afakt-next` returns 2 when it can still report a status. A failed or unconfirmed stop gives `warning: could not stop workload`.
+The server's log says `the client of an instance is gone, so it stops`. A `run` that lost the server prints a warning with the workload's ID and the words `once it has heard nothing from run for 30 seconds`, and returns 125. A failed or unconfirmed stop gives `warning: could not stop workload`.
 
 ## Handling
 
@@ -89,7 +99,7 @@ A workload without `--rm` then loses everything that runs in it. If the guest co
 
 If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
-Once `afakt-next` has the workload ID and initial start ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request.
+A `run` of `afakt-next` asks the server for the state of its instance every 5 seconds, also while nobody reads its output. The server counts the silence only while it has a connection to the worker, and starts anew after a restart of the server and after its computer slept. The server never stops a `create` this way.
 
 ### What to do
 

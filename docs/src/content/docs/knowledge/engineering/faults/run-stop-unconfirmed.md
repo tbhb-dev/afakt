@@ -15,11 +15,13 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnInterruptAfterCreate"
+  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/signals_test.go#TestRunSecondSignal"
     shows: stand-in
 x-afakt-code:
   - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
-    names: [Run, stopWorkload]
+    names: [stopWorkload]
+  - file: internal/modules/workloads/internal/cli/afakt/workload/run/attend.go
+    names: [interrupt, unwritten]
   - file: internal/modules/workloads/internal/cli/afakt/workload/stop/stop.go
     names: [Start]
 x-afakt-relations:
@@ -33,15 +35,15 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Run command](../../../../../systems/run-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-`afakt-next workload run` tries to stop its workload after an interrupt or an error reading the output or start status. The server can refuse the stop or fail to answer.
+`afakt-next workload run` tries to stop its workload after an interrupt or a failed write of its output. The server can refuse the stop or fail to answer.
 
 ## Effect
 
-The workload might keep running after the client exits. A person has to check its state and take action if the command should end, so severity is 2.
+After a first interrupt, `run` goes on waiting, so a person sees that the command still runs. After a second one, or a failed write, the workload might keep running for up to 30 seconds after the client exits, until [the server stops it](run-client-disconnects.md). A person has to check its state and take action if the command should end, so severity is 2.
 
 ## Cause
 
-The server can go away or fail to answer within 10 seconds. At `34d3ee340` a stand-in refuses the stop and the test checks the warning. The time limit comes from reading the code. Probability is 2, a guess.
+The server can go away or fail to answer within 10 seconds, or 2 seconds for a second interrupt. A stand-in refuses the stop. The time limit comes from reading the code. Probability is 2, a guess.
 
 ## Prevention
 
@@ -55,7 +57,7 @@ The client prints `warning: could not stop workload` with the workload ID and th
 
 ### What afakt does
 
-It returns 2 for an interrupt or 125 for its own error. The exit status describes the run command's failure, and the warning describes the stop attempt.
+A first interrupt leaves it waiting. It returns 2 after a second one, or 125 for its own error. The exit status describes the run command's failure, and the warning describes the stop attempt.
 
 ### What to do
 
@@ -63,4 +65,4 @@ Once the server answers again, check `afakt-next workload view ID` using the ID 
 
 ### Not built yet
 
-The [plan](../architecture/workloads/command-execution.md#detach-from-a-command) has a server-side disconnect check for a foreground run.
+A worker that has lost its connection to the server doesn't get a stop until it has one again. `run` doesn't say so.

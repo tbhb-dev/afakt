@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestCommands"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/signals_test.go#TestRunSecondSignal"
+    shows: stand-in
 x-afakt-code:
   - file: internal/adapter/control/client.go
     names: [Copy]
@@ -73,7 +75,7 @@ It waits without a time limit for the output write. An interrupt goes to the com
 
 Both print a message at the end. If standard error has stalled too, such as with `2>&1`, afakt hangs there. More interrupts then have no effect.
 
-For `afakt-next workload run` at `34d3ee340`, a stalled write also holds up the command. Reading the code shows that the interrupt cancels requests to the server, while the client must wait for the local write to return before it can ask the server to stop.
+For `afakt-next workload run`, a stalled write also holds up the command, but it holds up no signal: a first Ctrl-C or `SIGTERM` still reaches the command, and a second one ends `run` with status 2. A stand-in test does that.
 
 ### What to do
 

@@ -16,8 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -86,7 +86,7 @@ type Operations struct {
 // Signals is what reaches a run from outside, from before its first request.
 type Signals struct {
 	// Interrupts gets each Ctrl-C and SIGTERM, also the second one.
-	Interrupts <-chan signals.Signal
+	Interrupts <-chan module.Signal
 	// Gone closes when the person's terminal is gone.
 	Gone <-chan struct{}
 	// TerminateMeansGone says that a SIGTERM is a closing console, as on Windows.
@@ -100,7 +100,7 @@ type Options struct {
 	Output  *cli.OutputFlags
 	Ops     Operations
 	// Subscribe starts to catch signals, until the caller calls what it returns.
-	Subscribe func() (Signals, func())
+	Subscribe func(context.Context) (Signals, func())
 }
 
 // Request is one workload run.
@@ -184,7 +184,7 @@ func (opts Options) execute(
 	}
 
 	// Before the first request, so that no signal is lost.
-	caught, release := opts.Subscribe()
+	caught, release := opts.Subscribe(context.WithoutCancel(command.Context()))
 	defer release()
 
 	request := Request{
@@ -335,16 +335,16 @@ func startResult(start *workloads.WorkloadStart, followErr error) error {
 
 // stopWorkload asks the server for a stop, and warns if it gets none within limit.
 func stopWorkload(
-	ctx context.Context, server Server, ops Operations, id instance,
+	ctx context.Context, server Server, ops Operations, made instance,
 	body workloads.StopWorkloadStartJSONRequestBody, limit time.Duration, errorsOut io.Writer,
 ) {
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 	defer cancel()
 
-	err := ops.StopStart(stopCtx, server, id.workload, id.first, body)
+	err := ops.StopStart(stopCtx, server, made.workload, made.first, body)
 	if err != nil && errorsOut != nil {
 		say(errorsOut, fmt.Sprintf("warning: could not stop workload %s: %s\n",
-			cli.Escape(id.workload), cli.Escape(err.Error())))
+			cli.Escape(made.workload), cli.Escape(err.Error())))
 	}
 }
 

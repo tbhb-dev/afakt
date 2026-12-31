@@ -11,12 +11,16 @@ go_library(
     srcs = [
         "module.go",
         "register.go",
+        "signals.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afakt",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/workloads",
         "//internal/modules/workloads/internal/cli/afakt/workload",
+        "//internal/modules/workloads/internal/cli/afakt/workload/run",
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/signals",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",
     ],

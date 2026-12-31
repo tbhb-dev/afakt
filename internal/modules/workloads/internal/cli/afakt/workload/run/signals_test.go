@@ -5,6 +5,7 @@ package run_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -12,14 +13,17 @@ import (
 	"testing"
 	"time"
 
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 // EIO, below, is an error of this type.
 var _ error = syscall.Errno(0)
+
+// What a stop after a Ctrl-C asks for.
+const interrupted = "INT 10s"
 
 // limit is how long a test waits for what has to happen at once.
 const limit = 5 * time.Second
@@ -31,13 +35,15 @@ type lines struct {
 	written chan struct{}
 }
 
-func newLines() *lines { return &lines{written: make(chan struct{}, 64)} }
+func newLines() *lines {
+	return &lines{Builder: strings.Builder{}, written: make(chan struct{}, 64)}
+}
 
 func (l *lines) Write(data []byte) (int, error) {
 	count, err := l.Builder.Write(data)
 	l.written <- struct{}{}
 
-	return count, err
+	return count, errors.Join(err)
 }
 
 // stalled is a destination that nobody reads.
@@ -50,6 +56,7 @@ func newStalled(t *testing.T) stalled {
 	t.Helper()
 
 	release := make(chan struct{})
+
 	t.Cleanup(func() { close(release) })
 
 	return stalled{entered: make(chan struct{}, 8), release: release}
@@ -57,6 +64,7 @@ func newStalled(t *testing.T) stalled {
 
 func (s stalled) Write(data []byte) (int, error) {
 	s.entered <- struct{}{}
+
 	<-s.release
 
 	return len(data), nil
@@ -68,7 +76,7 @@ func (f failsWith) Write([]byte) (int, error) { return 0, f.err }
 
 type running struct {
 	fake   *fakeServer
-	caught chan signals.Signal
+	caught chan module.Signal
 	gone   chan struct{}
 	done   chan int
 	errs   *strings.Builder
@@ -81,7 +89,7 @@ func begin(t *testing.T, fake *fakeServer, change func(*run.Request)) *running {
 	var stdout, stderr strings.Builder
 
 	started := &running{
-		fake: fake, caught: make(chan signals.Signal), gone: make(chan struct{}),
+		fake: fake, caught: make(chan module.Signal), gone: make(chan struct{}),
 		done: make(chan int, 1), errs: new(strings.Builder),
 	}
 	request := baseRequest(fake, &stdout, &stderr, started.errs)
@@ -100,7 +108,7 @@ func begin(t *testing.T, fake *fakeServer, change func(*run.Request)) *running {
 	return started
 }
 
-func (r *running) send(t *testing.T, signal signals.Signal) {
+func (r *running) send(t *testing.T, signal module.Signal) {
 	t.Helper()
 
 	select {
@@ -160,13 +168,13 @@ func TestRunFirstSignal(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		signal signals.Signal
+		signal module.Signal
 		status int
 		asks   string
 	}{
-		"Ctrl-C":            {signals.Interrupt, 130, "INT 10s"},
-		"SIGTERM":           {signals.Terminate, 143, "TERM 10s"},
-		"handled, and left": {signals.Interrupt, 0, "INT 10s"},
+		"Ctrl-C":            {module.Interrupt, 130, interrupted},
+		"SIGTERM":           {module.Terminate, 143, "TERM 10s"},
+		"handled, and left": {module.Interrupt, 0, interrupted},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -206,15 +214,16 @@ func TestRunSecondSignal(t *testing.T) {
 	started := begin(t, fake, func(request *run.Request) { request.Out = blocked })
 
 	wait(t, blocked.entered, "output")
-	started.send(t, signals.Interrupt)
+	started.send(t, module.Interrupt)
 	wait(t, fake.stopped, "stop")
 
 	began := time.Now()
-	started.send(t, signals.Interrupt)
+
+	started.send(t, module.Interrupt)
 
 	code := started.code(t)
 	if code != 2 || time.Since(began) > time.Second ||
-		!slices.Equal(fake.bodies(), []string{"INT 10s", "INT 0s"}) {
+		!slices.Equal(fake.bodies(), []string{interrupted, "INT 0s"}) {
 		t.Errorf("code %d after %v, stops %q, errs %q",
 			code, time.Since(began), fake.bodies(), started.errs.String())
 	}
@@ -240,9 +249,9 @@ func TestRunAttendsWhileItsOutputIsBlocked(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	started.send(t, signals.Terminate)
+	started.send(t, module.Terminate)
 	wait(t, fake.stopped, "stop")
-	started.send(t, signals.Terminate)
+	started.send(t, module.Terminate)
 
 	if code := started.code(t); code != 2 {
 		t.Errorf("code %d", code)
@@ -261,63 +270,70 @@ func TestRunSignalBeforeTheCommandStarted(t *testing.T) {
 	started := begin(t, fake, untilStopped(fake, reading))
 
 	wait(t, reading, "output")
-	started.send(t, signals.Interrupt)
+	started.send(t, module.Interrupt)
 
 	if code := started.code(t); code != 2 {
 		t.Errorf("code %d, errs %q", code, started.errs.String())
 	}
 }
 
+// heldCreate is a run whose create waits until answer closes.
+func heldCreate(t *testing.T) (*running, chan struct{}) {
+	t.Helper()
+
+	fake := newFakeServer()
+	fake.starts = []*workloads.WorkloadStart{
+		endedStart(workloads.WorkloadStartOutcomeStopped, -1, ""),
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	started := begin(t, fake, func(request *run.Request) {
+		create := request.Ops.Create
+		request.Ops.Create = func(
+			ctx context.Context, server run.Server, spec run.Spec,
+		) (*workloads.Workload, error) {
+			close(asked)
+			<-answer
+
+			return create(ctx, server, spec)
+		}
+	})
+
+	wait(t, asked, "create")
+
+	return started, answer
+}
+
 // A signal while the server hasn't answered the create waits for the answer, which
-// gives the ID to stop. A second one doesn't wait.
-func TestRunSignalsDuringCreate(t *testing.T) {
+// gives the ID to stop.
+func TestRunSignalDuringCreate(t *testing.T) {
 	t.Parallel()
 
-	for name, again := range map[string]bool{"once": false, "twice": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	started, answer := heldCreate(t)
+	started.send(t, module.Interrupt)
+	close(answer)
 
-			fake := newFakeServer()
-			fake.starts = []*workloads.WorkloadStart{
-				endedStart(workloads.WorkloadStartOutcomeStopped, -1, ""),
-			}
-			asked, answer := make(chan struct{}), make(chan struct{})
-			started := begin(t, fake, func(request *run.Request) {
-				create := request.Ops.Create
-				request.Ops.Create = func(
-					ctx context.Context, server run.Server, spec run.Spec,
-				) (*workloads.Workload, error) {
-					close(asked)
-					<-answer
+	code := started.code(t)
+	// The stop can still be on its way, although this command has ended.
+	wait(t, started.fake.stopped, "stop")
 
-					return create(ctx, server, spec)
-				}
-			})
+	if code != 2 || !slices.Equal(started.fake.bodies(), []string{interrupted}) {
+		t.Errorf("code %d, stops %q", code, started.fake.bodies())
+	}
+}
 
-			wait(t, asked, "create")
-			started.send(t, signals.Interrupt)
+// A second signal doesn't wait for the answer to the create.
+func TestRunSecondSignalDuringCreate(t *testing.T) {
+	t.Parallel()
 
-			if again {
-				started.send(t, signals.Interrupt)
-			} else {
-				close(answer)
-			}
+	started, answer := heldCreate(t)
+	defer close(answer)
 
-			code := started.code(t)
-			if again {
-				close(answer)
+	started.send(t, module.Interrupt)
+	started.send(t, module.Interrupt)
 
-				if code != 2 || !strings.Contains(started.errs.String(), "may have created") {
-					t.Errorf("code %d, errs %q", code, started.errs.String())
-				}
-
-				return
-			}
-
-			if code != 2 || !slices.Equal(fake.bodies(), []string{"INT 10s"}) {
-				t.Errorf("code %d, stops %q", code, fake.bodies())
-			}
-		})
+	if code := started.code(t); code != 2 ||
+		!strings.Contains(started.errs.String(), "may have created") {
+		t.Errorf("code %d, errs %q", code, started.errs.String())
 	}
 }
 
@@ -329,7 +345,7 @@ func TestRunTerminalGone(t *testing.T) {
 		"SIGHUP": func(_ *testing.T, r *running) { close(r.gone) },
 		"a console that closes": func(t *testing.T, r *running) {
 			t.Helper()
-			r.send(t, signals.Terminate)
+			r.send(t, module.Terminate)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -209,7 +209,9 @@ func TestStopStart(t *testing.T) {
 		store := oneStart()
 		store.fail = fails
 
-		err = reportService(store).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+		err = reportService(
+			store,
+		).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 		if !errors.Is(err, errDown) || store.start("s").State != workloads.StartReserved {
 			t.Errorf("failing %s: %v", fails, err)
 		}
@@ -241,7 +243,9 @@ func TestStopStartMoved(t *testing.T) {
 
 	store := &moved{oneStart(), 2}
 
-	err := reportService(store).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+	err := reportService(
+		store,
+	).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 	if err != nil || store.times != 0 || store.start("s").State != workloads.StartEnded {
 		t.Errorf("%v after %d more reads", err, store.times)
 	}

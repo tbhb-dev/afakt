@@ -35,13 +35,23 @@ afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [-
 
 The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes. The workload can't read input from this command.
 
-Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
+### Interrupts
 
-If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.
+Press Ctrl-C once, and the command gets `INT`. A `SIGTERM` to `run` reaches it as `TERM`. A command that still runs 10 seconds later gets `KILL`. `run` goes on printing the output, and returns the command's status, so a command that handles the signal can clean up and exit with its own status. As the first process in its container, the command ignores a signal that it doesn't handle, so a `sleep` ends only at the `KILL`, with status 137.
 
-If you press Ctrl-C while the server hasn't yet answered the request to create the workload, the command has no ID to stop it with. It says `the server may have created the workload; check afakt-next workload list` and returns 2.
+A second Ctrl-C or `SIGTERM` doesn't wait out the 10 seconds. The server ends the command at once, and `run` returns 2 with `stopped waiting, so the workload stops its command`. Both signals work while nobody reads the output. A signal before the command has started stops the workload, and `run` returns 2. The workload and its files stay.
 
-When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next workload list` before repeating a run if you lose the ID. The workload record stays on the server.
+If you press Ctrl-C while the server hasn't yet answered the request to create the workload, `run` waits for that answer, which gives it the ID to stop. A second Ctrl-C doesn't wait. It says `the server may have created the workload; check afakt-next workload list` and returns 2. `run` says the same, after one Ctrl-C, if the answer never comes.
+
+### A closed terminal or a lost client
+
+While it waits, `run` tells the server every 5 seconds that it's still there. When the server has heard nothing from it for 30 seconds, it stops the workload with `TERM`, and `KILL` 10 seconds later. That ends a command whose `run` you closed with its terminal, or killed with `SIGKILL`. The server counts the 30 seconds only while it has a connection to the worker, and starts anew after a restart of the server and after your computer slept. This never happens to a workload from `create`.
+
+`run` also ends, without a stop of its own, when it loses the server. It prints a warning with the workload's ID and returns 125. It doesn't connect again, so even a short break ends it. The server then stops the command 30 seconds later.
+
+If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. `run` then asks the server to stop the workload, and returns 125. A workload that writes nothing more to that stream keeps running until its command ends. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
+
+On Windows, a closing console arrives as `SIGTERM`, and `run` counts it as a closed terminal.
 
 ## Arguments
 
@@ -85,7 +95,7 @@ When the server reports a command exit status, `run` returns it. The command can
 : The command succeeded or you asked for help.
 
 `2`
-: The client stopped after an interrupt.
+: A second interrupt ended the wait, the terminal closed, or an interrupt came before the command started.
 
 `125`
 : afakt failed, for example because the server refused to start the workload or the client lost its connection to the output.

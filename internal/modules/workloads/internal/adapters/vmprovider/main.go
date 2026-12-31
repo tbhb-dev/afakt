@@ -144,13 +144,16 @@ func (a attachment) endMain(stopping *halt, signal string, grace time.Duration) 
 // endProcess sends signal, and KILL once graceOver ends. It returns when the
 // process has ended, or a moment after the KILL.
 func endProcess(
-	send sendFunc, ended <-chan struct{}, signal string, graceOver context.Context,
+	graceOver context.Context, send sendFunc, ended <-chan struct{}, signal string,
 ) {
 	if graceOver.Err() == nil && insist(graceOver, send, ended, signal) {
 		return
 	}
 
-	insistFor(send, ended, signalKill, killWait)
+	kill, cancel := context.WithTimeout(context.WithoutCancel(graceOver), killWait)
+	defer cancel()
+
+	insist(kill, send, ended, signalKill)
 }
 
 // attachClient watches life for the worker that waits for the main process.
@@ -250,7 +253,7 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 
 		if plan.Managed {
 			end := func(signal string) {
-				endProcess(sender(guest), exit.ended, signal, stopping.graceOver)
+				endProcess(stopping.graceOver, sender(guest), exit.ended, signal)
 			}
 			stopping.main.Store(&end)
 			close(stopping.mainSet)

@@ -11,7 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -168,5 +171,136 @@ func TestInterruptedCreate(t *testing.T) {
 
 	if status := wait(); status != 2 || read() != want {
 		t.Errorf("exit %d, output %q", status, read())
+	}
+}
+
+// runningWorkload stands in for a server with a workload whose command runs on, and
+// writes more than a pipe holds. It keeps the body of each stop.
+type runningWorkload struct {
+	mu     sync.Mutex
+	stops  []string
+	reads  chan struct{}
+	served *standInServer
+}
+
+func (w *runningWorkload) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	switch {
+	case strings.HasSuffix(request.URL.Path, "/stop"):
+		body, _ := io.ReadAll(request.Body)
+
+		w.mu.Lock()
+		w.stops = append(w.stops, string(body))
+		w.mu.Unlock()
+
+		writeJSONResp(writer, http.StatusOK, map[string]any{})
+	case strings.HasSuffix(request.URL.Path, "/output/Stdout"):
+		offset, _ := strconv.ParseInt(request.URL.Query().Get("offset"), 10, 64)
+		chunk := strings.Repeat("x", 1<<16)
+		writeChunk(writer, chunk, offset+int64(len(chunk)), "Open")
+
+		select {
+		case w.reads <- struct{}{}:
+		default:
+		}
+	case strings.HasSuffix(request.URL.Path, "/output/Stderr"):
+		writeChunk(writer, "", 0, "Open")
+	default:
+		w.served.ServeHTTP(writer, request)
+	}
+}
+
+func (w *runningWorkload) asked() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return slices.Clone(w.stops)
+}
+
+// Ctrl-C and SIGTERM to the program reach the server as INT and TERM, also while
+// nobody reads its output. A second signal ends the program at once with status 2.
+func TestSignalsStopWorkload(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		signal os.Signal
+		asks   string
+	}{
+		"Ctrl-C":  {os.Interrupt, `"signal":"INT"`},
+		"SIGTERM": {syscall.SIGTERM, `"signal":"TERM"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			checkSignalsStop(t, test.signal, test.asks)
+		})
+	}
+}
+
+// checkSignalsStop sends signal twice to the program while its output is unread.
+func checkSignalsStop(t *testing.T, signal os.Signal, asks string) {
+	t.Helper()
+
+	server := &runningWorkload{
+		mu: sync.Mutex{}, stops: nil, reads: make(chan struct{}, 1), served: new(standInServer),
+	}
+	socket := serve(t, shortName, server)
+
+	unread, stdout, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = unread.Close() })
+	t.Cleanup(func() { _ = stdout.Close() })
+
+	stderr, read := collect(t)
+	process, wait := startBuilt(t, socket, stdout, stderr)
+
+	arrived(t, server.reads)
+
+	err = process.Signal(signal)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, func() bool { return len(server.asked()) == 1 })
+
+	began := time.Now()
+
+	err = process.Signal(signal)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status := wait()
+	asked := server.asked()
+
+	if status != 2 || time.Since(began) > 5*time.Second || len(asked) != 2 ||
+		!strings.Contains(asked[0], asks) ||
+		!strings.Contains(asked[0], `"terminationGrace":"10s"`) ||
+		!strings.Contains(asked[1], `"terminationGrace":"0s"`) {
+		t.Errorf("exit %d after %s, stops %q, stderr %q", status, time.Since(began), asked, read())
+	}
+}
+
+func arrived(t *testing.T, ready <-chan struct{}) {
+	t.Helper()
+
+	select {
+	case <-ready:
+	case <-time.After(processLimit):
+		t.Fatal("no request arrived")
+	}
+}
+
+func eventually(t *testing.T, done func() bool) {
+	t.Helper()
+
+	for deadline := time.Now().Add(processLimit); !done(); {
+		if time.Now().After(deadline) {
+			t.Fatal("it never happened")
+		}
+
+		time.Sleep(time.Millisecond)
 	}
 }

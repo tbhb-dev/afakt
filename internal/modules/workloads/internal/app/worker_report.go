@@ -49,12 +49,12 @@ type saved struct {
 // server stops.
 func NewReportService(d Deps, version string) *ReportService {
 	return &ReportService{
-		store:    d.Store,
-		version:  version,
-		mu:       sync.Mutex{},
-		latest:   make(map[string]saved),
-		controls: make(map[string]int64),
-		told:     make(map[string]int64),
+		store:      d.Store,
+		version:    version,
+		mu:         sync.Mutex{},
+		latest:     make(map[string]saved),
+		controls:   make(map[string]int64),
+		told:       make(map[string]int64),
 		attendance: domain.Attendance{},
 	}
 }

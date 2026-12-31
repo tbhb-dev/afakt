@@ -129,7 +129,9 @@ type fakeServer struct {
 }
 
 func (f *fakeServer) CreateWorkloadWithResponse(
-	_ context.Context, _ *workloads.CreateWorkloadParams, body workloads.CreateWorkloadJSONRequestBody,
+	_ context.Context,
+	_ *workloads.CreateWorkloadParams,
+	body workloads.CreateWorkloadJSONRequestBody,
 	_ ...workloads.RequestEditorFn,
 ) (*workloads.CreateWorkloadResponse, error) {
 	f.got = append(f.got, body)

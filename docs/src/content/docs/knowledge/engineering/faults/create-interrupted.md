@@ -69,7 +69,7 @@ None.
 
 `create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. For `create --repo` killed during the copy, the workload is `running` and `git log` in `/workspace` has no commit. afakt doesn't report partial downloads or leftover temporary folders. This comes from reading the code.
 
-With `afakt-next`, a lost create reply can give the error code `unknown-result`. The server might have created the workload. After Ctrl-C, `SIGTERM` or a closed terminal while `run` waits for that reply, the message is:
+With `afakt-next`, a lost create reply can give the error code `unknown-result`. The server might have created the workload. After a second Ctrl-C or `SIGTERM` while `run` waits for that reply, or a first one when the reply never comes, the message is:
 
 ```text
 the server may have created the workload; check afakt-next workload list
@@ -83,7 +83,7 @@ afakt can't clean up before a supervisor starts. The next `run` or agent launch 
 
 A crash can leave a `.partial` folder. A test leaves one beside the image disks and checks that the cache keeps it while a build holds the lock and clears it on the next open after the build ends.
 
-`afakt-next workload run` returns without sending a stop if the create call fails before the client has the workload ID.
+`afakt-next workload run` returns without sending a stop if the create call fails before the client has the workload ID. If the server did create the workload, it [stops it 30 seconds later](run-client-disconnects.md) and keeps its files.
 
 ### What to do
 

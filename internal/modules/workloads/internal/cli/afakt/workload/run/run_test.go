@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -90,29 +90,6 @@ func newFakeServer() *fakeServer {
 	}
 }
 
-// bodies returns what each stop so far has asked for.
-func (f *fakeServer) bodies() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	var asked []string
-
-	for _, body := range f.stops {
-		signal, grace := "", ""
-		if body.Signal != nil {
-			signal = string(*body.Signal)
-		}
-
-		if body.TerminationGrace != nil {
-			grace = *body.TerminationGrace
-		}
-
-		asked = append(asked, signal+" "+grace)
-	}
-
-	return asked
-}
-
 func endedStart(
 	outcome workloads.WorkloadStartOutcome, exitCode int, reason string,
 ) *workloads.WorkloadStart {
@@ -135,7 +112,10 @@ func endedStart(
 }
 
 func (f *fakeServer) CreateWorkloadWithResponse(
-	_ context.Context, _ *workloads.CreateWorkloadParams, body workloads.CreateWorkloadJSONRequestBody, _ ...workloads.RequestEditorFn,
+	_ context.Context,
+	_ *workloads.CreateWorkloadParams,
+	body workloads.CreateWorkloadJSONRequestBody,
+	_ ...workloads.RequestEditorFn,
 ) (*workloads.CreateWorkloadResponse, error) {
 	if f.createErr != nil {
 		return nil, f.createErr
@@ -193,7 +173,7 @@ func (f *fakeServer) GetWorkloadStartWithResponse(
 }
 
 func (f *fakeServer) StopWorkloadStartWithResponse(
-	ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+	ctx context.Context, workload workloads.WorkloadID, start workloads.StartID,
 	body workloads.StopWorkloadStartJSONRequestBody, _ ...workloads.RequestEditorFn,
 ) (*workloads.StopWorkloadStartResponse, error) {
 	f.mu.Lock()
@@ -206,7 +186,7 @@ func (f *fakeServer) StopWorkloadStartWithResponse(
 
 	f.stopCalls++
 	f.stopCtxLive = ctx.Err() == nil
-	f.stoppedID = id
+	f.stoppedID = workload
 	f.stoppedRun = start
 
 	if f.stopErr != nil {
@@ -217,6 +197,29 @@ func (f *fakeServer) StopWorkloadStartWithResponse(
 	resp.JSON200 = endedStart(workloads.WorkloadStartOutcomeStopped, -1, "StoppedByUser")
 
 	return resp, nil
+}
+
+// bodies returns what each stop so far has asked for.
+func (f *fakeServer) bodies() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	asked := make([]string, 0, len(f.stops))
+
+	for _, body := range f.stops {
+		signal, grace := "", ""
+		if body.Signal != nil {
+			signal = string(*body.Signal)
+		}
+
+		if body.TerminationGrace != nil {
+			grace = *body.TerminationGrace
+		}
+
+		asked = append(asked, signal+" "+grace)
+	}
+
+	return asked
 }
 
 func fakeOps(fake *fakeServer) run.Operations {
@@ -514,7 +517,7 @@ func TestRunCreateWithoutAnswer(t *testing.T) {
 
 			var stdout, stderr, errs strings.Builder
 
-			caught := make(chan signals.Signal)
+			caught := make(chan module.Signal)
 			fake := newFakeServer()
 			request := baseRequest(fake, &stdout, &stderr, &errs)
 			request.Signals.Interrupts = caught
@@ -522,7 +525,7 @@ func TestRunCreateWithoutAnswer(t *testing.T) {
 				context.Context, run.Server, run.Spec,
 			) (*workloads.Workload, error) {
 				if test.interrupt {
-					caught <- signals.Interrupt // Returns once the run has taken it.
+					caught <- module.Interrupt // Returns once the run has taken it.
 				}
 
 				return nil, test.failure

@@ -14,6 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
+const interrupt = "INT"
+
 // deaf is a main process that gets signals, and ends only with KILL.
 type deaf struct {
 	mu    sync.Mutex
@@ -49,7 +51,7 @@ func startedMain() (attachment, *halt, *deaf, func()) {
 	stopping, process := newHalt(), &deaf{mu: sync.Mutex{}, got: nil, ended: make(chan struct{})}
 	ready := func() {
 		end := func(signal string) {
-			endProcess(process.send, process.ended, signal, stopping.graceOver)
+			endProcess(stopping.graceOver, process.send, process.ended, signal)
 		}
 		stopping.main.Store(&end)
 		close(stopping.mainSet)
@@ -78,7 +80,7 @@ func TestLaterStopOnlyShortens(t *testing.T) {
 	first := make(chan struct{})
 
 	go func() {
-		attached.endMain(stopping, "INT", time.Minute)
+		attached.endMain(stopping, interrupt, time.Minute)
 		close(first)
 	}()
 
@@ -90,7 +92,7 @@ func TestLaterStopOnlyShortens(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	attached.endMain(stopping, "INT", time.Minute)
+	attached.endMain(stopping, interrupt, time.Minute)
 
 	if stopping.stopped.Err() != nil {
 		t.Fatal("a repeated stop turned the machine off while the process runs")
@@ -99,7 +101,7 @@ func TestLaterStopOnlyShortens(t *testing.T) {
 	attached.endMain(stopping, "TERM", 0)
 	await(t, first, "end")
 
-	if got := process.signals(); !slices.Equal(got, []string{"INT", signalKill}) ||
+	if got := process.signals(); !slices.Equal(got, []string{interrupt, signalKill}) ||
 		stopping.stopped.Err() == nil {
 		t.Errorf("got the signals %q", got)
 	}
@@ -114,7 +116,7 @@ func TestStopWaitsForTheStartingProcess(t *testing.T) {
 	done := make(chan struct{})
 
 	go func() {
-		attached.endMain(stopping, "INT", 100*time.Millisecond)
+		attached.endMain(stopping, interrupt, 100*time.Millisecond)
 		close(done)
 	}()
 
@@ -127,7 +129,7 @@ func TestStopWaitsForTheStartingProcess(t *testing.T) {
 	ready()
 	await(t, done, "end")
 
-	if got := process.signals(); !slices.Equal(got, []string{"INT", signalKill}) {
+	if got := process.signals(); !slices.Equal(got, []string{interrupt, signalKill}) {
 		t.Errorf("got the signals %q", got)
 	}
 }
@@ -138,7 +140,7 @@ func TestStopGivesUpOnAStartingProcess(t *testing.T) {
 	t.Parallel()
 
 	attached, stopping, process, _ := startedMain()
-	attached.endMain(stopping, "INT", 0)
+	attached.endMain(stopping, interrupt, 0)
 
 	if got := process.signals(); len(got) != 0 || stopping.stopped.Err() == nil {
 		t.Errorf("got the signals %q", got)
@@ -153,9 +155,10 @@ func TestStopBeforeTheProcessStarts(t *testing.T) {
 	attached.claimed.Store(false)
 	ready()
 
-	attached.endMain(stopping, "INT", time.Minute)
+	attached.endMain(stopping, interrupt, time.Minute)
 
-	if got := process.signals(); len(got) != 0 || attached.start() || stopping.stopped.Err() == nil {
+	if got := process.signals(); len(got) != 0 || attached.start() ||
+		stopping.stopped.Err() == nil {
 		t.Errorf("got the signals %q", got)
 	}
 }
@@ -164,7 +167,7 @@ func TestStopBeforeTheProcessStarts(t *testing.T) {
 func TestSignalBytes(t *testing.T) {
 	t.Parallel()
 
-	for _, signal := range []string{"INT", "TERM", "HUP"} {
+	for _, signal := range []string{interrupt, signalTerminate, signalHangup} {
 		if got := byteSignal(signalByte(workloads.Signal(signal))); got != signal {
 			t.Errorf("%s became %s", signal, got)
 		}

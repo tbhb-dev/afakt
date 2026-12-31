@@ -203,9 +203,11 @@ func (r Reporter) send(
 
 		removed := errors.Is(err, workloads.ErrRemoved)
 		next := last.next(ctx, log, began, err)
+
 		if fresh {
 			next = began
 		}
+
 		claimAs(claim, report, err)
 
 		if removed {
