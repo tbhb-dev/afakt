@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
@@ -80,7 +79,7 @@ func (r workerRecords) LastingKey(ctx context.Context, id string) ([]byte, error
 func actor(ctx context.Context) string {
 	caller, _ := httpserver.CallerFrom(ctx)
 
-	return "uid:" + strconv.Itoa(caller.UID)
+	return caller.Actor
 }
 
 // workerTokens are the records of worker tokens as their routes call them.
