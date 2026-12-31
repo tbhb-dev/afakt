@@ -110,7 +110,11 @@ func shellRuns(t *testing.T, shell string, args []string) {
 	cmd.Path = shell
 	cmd.Args = append([]string{shell}, args...)
 
-	cmd.Env = append(os.Environ(), asProgram+"=1", variable+"="+folder, "HOME="+folder)
+	// On Windows, Bazel starts a test without PATHEXT, which a person's shell has. PowerShell
+	// then sets it to .CPL alone, takes an .exe for a document, and doesn't run it as a
+	// program. The other shells don't read it.
+	cmd.Env = append(os.Environ(), asProgram+"=1", variable+"="+folder, "HOME="+folder,
+		"PATHEXT=.COM;.EXE;.BAT;.CMD")
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	err := cmd.Run()
 
