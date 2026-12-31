@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/agents"
@@ -373,7 +374,7 @@ func aboutWorkload(invocation func() string, launch agents.AgentLaunchResult) (s
 		return " " + name + " " + said + ".", ""
 	}
 
-	next := invocation() + " workload view " + cli.ShellWord(launch.WorkloadID)
+	next := invocation() + " workload view " + shellword.Quote(launch.WorkloadID)
 
 	return " " + name + " " + said + ": " + next, next
 }
