@@ -39,8 +39,7 @@ func checkService(t *testing.T, path string, args ...string) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	//nolint:gosec // A program of the archive.
-	service := exec.CommandContext(ctx, path, append(args, "--port=0", "--no-user-config")...)
+	service := archived(ctx, path, append(args, "--port=0", "--no-user-config")...)
 	service.Env = []string{"HOME=" + t.TempDir()}
 
 	logs, logsErr := service.StderrPipe()
@@ -62,4 +61,10 @@ func checkService(t *testing.T, path string, args ...string) {
 	if err != nil {
 		t.Errorf("%s: %v", path, err)
 	}
+}
+
+// archived is the command of a program that a test unpacked from an archive.
+func archived(ctx context.Context, path string, args ...string) *exec.Cmd {
+	//nolint:gosec // A program of the archive.
+	return exec.CommandContext(ctx, path, args...)
 }
