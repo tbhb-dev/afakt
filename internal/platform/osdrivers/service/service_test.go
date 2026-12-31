@@ -98,7 +98,7 @@ func expectRuns(t *testing.T, first, last string) {
 	replaced := runs(first)
 
 	for start := time.Now(); runs(last) < 2 && time.Since(start) < patience; {
-		// ast-grep-ignore: go-testing-024 -- a service manager doesn't say when a program ran.
+		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a program ran.
 		time.Sleep(100 * time.Millisecond)
 	}
 
