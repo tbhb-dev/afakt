@@ -21,6 +21,9 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// JoinWorker Join a worker with a worker token.
+	// (POST /v1/join)
+	JoinWorker(w http.ResponseWriter, r *http.Request)
 	// ClaimStart Claim a reserved start.
 	// (POST /v1/starts/{id}/claim)
 	ClaimStart(w http.ResponseWriter, r *http.Request, id StartID)
@@ -39,6 +42,12 @@ type ServerInterface interface {
 	// RefuseStart Refuse a reserved start.
 	// (POST /v1/starts/{id}/refusal)
 	RefuseStart(w http.ResponseWriter, r *http.Request, id StartID)
+	// RenewWorkerCertificate Get a new certificate and the trust bundle.
+	// (POST /v1/token)
+	RenewWorkerCertificate(w http.ResponseWriter, r *http.Request)
+	// GetWhoami Show the worker of the certificate.
+	// (GET /v1/whoami)
+	GetWhoami(w http.ResponseWriter, r *http.Request)
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(w http.ResponseWriter, r *http.Request)
@@ -52,6 +61,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// JoinWorker operation middleware
+func (siw *ServerInterfaceWrapper) JoinWorker(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinWorker(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ClaimStart operation middleware
 func (siw *ServerInterfaceWrapper) ClaimStart(w http.ResponseWriter, r *http.Request) {
@@ -332,6 +355,34 @@ func (siw *ServerInterfaceWrapper) RefuseStart(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// RenewWorkerCertificate operation middleware
+func (siw *ServerInterfaceWrapper) RenewWorkerCertificate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenewWorkerCertificate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWhoami operation middleware
+func (siw *ServerInterfaceWrapper) GetWhoami(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWhoami(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReportWorker operation middleware
 func (siw *ServerInterfaceWrapper) ReportWorker(w http.ResponseWriter, r *http.Request) {
 
@@ -461,6 +512,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/join", wrapper.JoinWorker)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/token", wrapper.RenewWorkerCertificate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/whoami", wrapper.GetWhoami)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/worker-reports", wrapper.ReportWorker)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/starts/{id}/preparation", wrapper.GetStartPreparation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/claim", wrapper.ClaimStart)
@@ -473,6 +527,117 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Error
+
+type JoinWorkerRequestObject struct {
+	Body *JoinWorkerJSONRequestBody
+}
+
+type JoinWorkerResponseObject interface {
+	VisitJoinWorkerResponse(w http.ResponseWriter) error
+}
+
+type JoinWorker201JSONResponse JoinAnswer
+
+func (response JoinWorker201JSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorker400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response JoinWorker400ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorker401ApplicationProblemPlusJSONResponse Error
+
+func (response JoinWorker401ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorker403ApplicationProblemPlusJSONResponse Error
+
+func (response JoinWorker403ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorker409ApplicationProblemPlusJSONResponse Error
+
+func (response JoinWorker409ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorker503ApplicationProblemPlusJSONResponse Error
+
+func (response JoinWorker503ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinWorkerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response JoinWorkerdefaultApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ClaimStartRequestObject struct {
 	Id   StartID `json:"id"`
@@ -1143,6 +1308,171 @@ func (response RefuseStartdefaultApplicationProblemPlusJSONResponse) VisitRefuse
 	return err
 }
 
+type RenewWorkerCertificateRequestObject struct {
+	Body *RenewWorkerCertificateJSONRequestBody
+}
+
+type RenewWorkerCertificateResponseObject interface {
+	VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error
+}
+
+type RenewWorkerCertificate200JSONResponse RenewalAnswer
+
+func (response RenewWorkerCertificate200JSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificate400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RenewWorkerCertificate400ApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificate401ApplicationProblemPlusJSONResponse Error
+
+func (response RenewWorkerCertificate401ApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificate403ApplicationProblemPlusJSONResponse Error
+
+func (response RenewWorkerCertificate403ApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificate503ApplicationProblemPlusJSONResponse Error
+
+func (response RenewWorkerCertificate503ApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RenewWorkerCertificatedefaultApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWhoamiRequestObject struct {
+}
+
+type GetWhoamiResponseObject interface {
+	VisitGetWhoamiResponse(w http.ResponseWriter) error
+}
+
+type GetWhoami200JSONResponse Worker
+
+func (response GetWhoami200JSONResponse) VisitGetWhoamiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWhoami401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWhoami401ApplicationProblemPlusJSONResponse) VisitGetWhoamiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWhoami403ApplicationProblemPlusJSONResponse Error
+
+func (response GetWhoami403ApplicationProblemPlusJSONResponse) VisitGetWhoamiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWhoamidefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetWhoamidefaultApplicationProblemPlusJSONResponse) VisitGetWhoamiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportWorkerRequestObject struct {
 	Body *ReportWorkerJSONRequestBody
 }
@@ -1239,6 +1569,9 @@ func (response ReportWorkerdefaultApplicationProblemPlusJSONResponse) VisitRepor
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// JoinWorker Join a worker with a worker token.
+	// (POST /v1/join)
+	JoinWorker(ctx context.Context, request JoinWorkerRequestObject) (JoinWorkerResponseObject, error)
 	// ClaimStart Claim a reserved start.
 	// (POST /v1/starts/{id}/claim)
 	ClaimStart(ctx context.Context, request ClaimStartRequestObject) (ClaimStartResponseObject, error)
@@ -1257,6 +1590,12 @@ type StrictServerInterface interface {
 	// RefuseStart Refuse a reserved start.
 	// (POST /v1/starts/{id}/refusal)
 	RefuseStart(ctx context.Context, request RefuseStartRequestObject) (RefuseStartResponseObject, error)
+	// RenewWorkerCertificate Get a new certificate and the trust bundle.
+	// (POST /v1/token)
+	RenewWorkerCertificate(ctx context.Context, request RenewWorkerCertificateRequestObject) (RenewWorkerCertificateResponseObject, error)
+	// GetWhoami Show the worker of the certificate.
+	// (GET /v1/whoami)
+	GetWhoami(ctx context.Context, request GetWhoamiRequestObject) (GetWhoamiResponseObject, error)
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(ctx context.Context, request ReportWorkerRequestObject) (ReportWorkerResponseObject, error)
@@ -1302,6 +1641,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// JoinWorker operation middleware
+func (sh *strictHandler) JoinWorker(w http.ResponseWriter, r *http.Request) {
+	var request JoinWorkerRequestObject
+
+	var body JoinWorkerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinWorker(ctx, request.(JoinWorkerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinWorker")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinWorkerResponseObject); ok {
+		if err := validResponse.VisitJoinWorkerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ClaimStart operation middleware
@@ -1485,6 +1855,61 @@ func (sh *strictHandler) RefuseStart(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefuseStartResponseObject); ok {
 		if err := validResponse.VisitRefuseStartResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenewWorkerCertificate operation middleware
+func (sh *strictHandler) RenewWorkerCertificate(w http.ResponseWriter, r *http.Request) {
+	var request RenewWorkerCertificateRequestObject
+
+	var body RenewWorkerCertificateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenewWorkerCertificate(ctx, request.(RenewWorkerCertificateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenewWorkerCertificate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenewWorkerCertificateResponseObject); ok {
+		if err := validResponse.VisitRenewWorkerCertificateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWhoami operation middleware
+func (sh *strictHandler) GetWhoami(w http.ResponseWriter, r *http.Request) {
+	var request GetWhoamiRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWhoami(ctx, request.(GetWhoamiRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWhoami")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWhoamiResponseObject); ok {
+		if err := validResponse.VisitGetWhoamiResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

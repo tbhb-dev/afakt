@@ -142,6 +142,54 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// JoinAnswer The worker that joined, with what it needs from then on.
+type JoinAnswer struct {
+	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+	Certificate string `json:"certificate"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+
+	// Worker A worker's computer, as the server knows it from its reports.
+	Worker Worker `json:"worker"`
+}
+
+// JoinRequest What a worker sends to join.
+type JoinRequest struct {
+	// CertificateRequest A certificate request in PEM, for the key of the worker's first certificate.
+	CertificateRequest string `json:"certificateRequest"`
+
+	// Labels The labels the worker supplies about its computer.
+	Labels WorkerReportLabels `json:"labels"`
+
+	// LastingKey The public half of the lasting key, as a PEM block of the type PUBLIC KEY.
+	LastingKey string `json:"lastingKey"`
+
+	// Name The worker's name.
+	Name string `json:"name"`
+
+	// Statement A JWT that the worker signed with its lasting key, with the join token's ID.
+	Statement string `json:"statement"`
+
+	// Version The worker's version of afakt.
+	Version string `json:"version"`
+}
+
+// RenewalAnswer A new certificate of a worker.
+type RenewalAnswer struct {
+	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+	Certificate string `json:"certificate"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+}
+
+// RenewalRequest What a worker sends for a new certificate.
+type RenewalRequest struct {
+	// CertificateRequest A certificate request in PEM, for the key of the new certificate.
+	CertificateRequest string `json:"certificateRequest"`
+}
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
@@ -319,6 +367,18 @@ type StartStreamResult struct {
 	Size int `json:"size"`
 }
 
+// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+type TrustBundle = common.HiddenJSON
+
+// Worker A worker's computer, as the server knows it from its reports.
+type Worker = workers.Worker
+
+// WorkerCondition A condition as the server works it out at each read.
+type WorkerCondition = workers.WorkerCondition
+
+// WorkerLabels The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.
+type WorkerLabels = workers.WorkerLabels
+
 // WorkerMemory An amount of memory in B, KiB, MiB, GiB or TiB.
 type WorkerMemory = workers.WorkerMemory
 
@@ -445,6 +505,12 @@ type WorkerReservation struct {
 // WorkerResources The size of a worker.
 type WorkerResources = workers.WorkerResources
 
+// WorkerSpec What people want of the worker.
+type WorkerSpec = workers.WorkerSpec
+
+// WorkerStatus What the worker reported last, and whether it's ready now.
+type WorkerStatus = workers.WorkerStatus
+
 // WorkerStop A start that the worker has to stop.
 type WorkerStop struct {
 	// Reason Why the start has to stop, such as UserRequest.
@@ -462,6 +528,12 @@ type WorkerStop struct {
 	// Unknown Whether the server has no such current start and reservation. The worker then removes only this virtual machine.
 	Unknown bool `json:"unknown"`
 }
+
+// WorkerWorkload A workload that the server has on a worker.
+type WorkerWorkload = workers.WorkerWorkload
+
+// WorkerWorkloads The workloads that the server still has on a worker. Their disks are on its computer.
+type WorkerWorkloads = workers.WorkerWorkloads
 
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = workloads.WorkloadCommand
@@ -529,6 +601,9 @@ type GetStartPreparationParams struct {
 	Reservation Reservation `form:"reservation" json:"reservation"`
 }
 
+// JoinWorkerJSONRequestBody defines body for JoinWorker for application/json ContentType.
+type JoinWorkerJSONRequestBody = JoinRequest
+
 // ClaimStartJSONRequestBody defines body for ClaimStart for application/json ContentType.
 type ClaimStartJSONRequestBody = StartClaimRequest
 
@@ -540,6 +615,9 @@ type ReportStartOutcomeJSONRequestBody = StartOutcomeReport
 
 // RefuseStartJSONRequestBody defines body for RefuseStart for application/json ContentType.
 type RefuseStartJSONRequestBody = StartRefusal
+
+// RenewWorkerCertificateJSONRequestBody defines body for RenewWorkerCertificate for application/json ContentType.
+type RenewWorkerCertificateJSONRequestBody = RenewalRequest
 
 // ReportWorkerJSONRequestBody defines body for ReportWorker for application/json ContentType.
 type ReportWorkerJSONRequestBody = WorkerReport
@@ -617,6 +695,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// JoinWorkerWithBody Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// JoinWorker Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorker(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ClaimStartWithBody Claim a reserved start.
 	//
@@ -706,6 +802,31 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
 	RefuseStart(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RenewWorkerCertificateWithBody Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkerCertificate Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificate(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWhoami Show the worker of the certificate.
+	//
+	// The proof is the worker's certificate. The server ignores an Authorization header.
+	//
+	// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+	GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 	//
 	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
@@ -723,6 +844,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorker(ctx context.Context, body ReportWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// JoinWorkerWithBody Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *Client) JoinWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewJoinWorkerRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// JoinWorker Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *Client) JoinWorker(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewJoinWorkerRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ClaimStartWithBody Claim a reserved start.
@@ -913,6 +1072,61 @@ func (c *Client) RefuseStart(ctx context.Context, id StartID, body RefuseStartJS
 	return c.Client.Do(req)
 }
 
+// RenewWorkerCertificateWithBody Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *Client) RenewWorkerCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkerCertificateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewWorkerCertificate Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *Client) RenewWorkerCertificate(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkerCertificateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWhoami Show the worker of the certificate.
+//
+// The proof is the worker's certificate. The server ignores an Authorization header.
+//
+// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+func (c *Client) GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWhoamiRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 //
 // The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
@@ -949,6 +1163,46 @@ func (c *Client) ReportWorker(ctx context.Context, body ReportWorkerJSONRequestB
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewJoinWorkerRequest calls the generic JoinWorker builder with application/json body
+func NewJoinWorkerRequest(server string, body JoinWorkerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewJoinWorkerRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewJoinWorkerRequestWithBody constructs an http.Request for the JoinWorker method, with any body, and a specified content type
+func NewJoinWorkerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/join"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewClaimStartRequest calls the generic ClaimStart builder with application/json body
@@ -1311,6 +1565,73 @@ func NewRefuseStartRequestWithBody(server string, id StartID, contentType string
 	return req, nil
 }
 
+// NewRenewWorkerCertificateRequest calls the generic RenewWorkerCertificate builder with application/json body
+func NewRenewWorkerCertificateRequest(server string, body RenewWorkerCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewWorkerCertificateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRenewWorkerCertificateRequestWithBody constructs an http.Request for the RenewWorkerCertificate method, with any body, and a specified content type
+func NewRenewWorkerCertificateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWhoamiRequest constructs an http.Request for the GetWhoami method
+func NewGetWhoamiRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/whoami"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewReportWorkerRequest calls the generic ReportWorker builder with application/json body
 func NewReportWorkerRequest(server string, body ReportWorkerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1394,6 +1715,24 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+
+	// JoinWorkerWithBodyWithResponse Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error)
+
+	// JoinWorkerWithResponse Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithResponse(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error)
 
 	// ClaimStartWithBodyWithResponse Claim a reserved start.
 	//
@@ -1485,6 +1824,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
 	RefuseStartWithResponse(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseStartResponse, error)
 
+	// RenewWorkerCertificateWithBodyWithResponse Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error)
+
+	// RenewWorkerCertificateWithResponse Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithResponse(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error)
+
+	// GetWhoamiWithResponse Show the worker of the certificate.
+	//
+	// The proof is the worker's certificate. The server ignores an Authorization header.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+	GetWhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWhoamiResponse, error)
+
 	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 	//
 	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
@@ -1502,6 +1868,89 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorkerWithResponse(ctx context.Context, body ReportWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportWorkerResponse, error)
+}
+
+type JoinWorkerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *JoinAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r JoinWorkerResponse) GetJSON201() *JoinAnswer {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r JoinWorkerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r JoinWorkerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r JoinWorkerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r JoinWorkerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ClaimStartResponse struct {
@@ -1967,6 +2416,144 @@ func (r RefuseStartResponse) ContentType() string {
 	return ""
 }
 
+type RenewWorkerCertificateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RenewalAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenewWorkerCertificateResponse) GetJSON200() *RenewalAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RenewWorkerCertificateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewWorkerCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewWorkerCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenewWorkerCertificateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWhoamiResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Worker
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWhoamiResponse) GetJSON200() *Worker {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWhoamiResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWhoamiResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWhoamiResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWhoamiResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReportWorkerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2034,6 +2621,36 @@ func (r ReportWorkerResponse) ContentType() string {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
+}
+
+// JoinWorkerWithBodyWithResponse Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *ClientWithResponses) JoinWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error) {
+	rsp, err := c.JoinWorkerWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseJoinWorkerResponse(rsp)
+}
+
+// JoinWorkerWithResponse Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *ClientWithResponses) JoinWorkerWithResponse(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error) {
+	rsp, err := c.JoinWorker(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseJoinWorkerResponse(rsp)
 }
 
 // ClaimStartWithBodyWithResponse Claim a reserved start.
@@ -2186,6 +2803,51 @@ func (c *ClientWithResponses) RefuseStartWithResponse(ctx context.Context, id St
 	return ParseRefuseStartResponse(rsp)
 }
 
+// RenewWorkerCertificateWithBodyWithResponse Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *ClientWithResponses) RenewWorkerCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error) {
+	rsp, err := c.RenewWorkerCertificateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkerCertificateResponse(rsp)
+}
+
+// RenewWorkerCertificateWithResponse Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *ClientWithResponses) RenewWorkerCertificateWithResponse(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error) {
+	rsp, err := c.RenewWorkerCertificate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkerCertificateResponse(rsp)
+}
+
+// GetWhoamiWithResponse Show the worker of the certificate.
+//
+// The proof is the worker's certificate. The server ignores an Authorization header.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+func (c *ClientWithResponses) GetWhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWhoamiResponse, error) {
+	rsp, err := c.GetWhoami(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWhoamiResponse(rsp)
+}
+
 // ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 //
 // The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
@@ -2214,6 +2876,74 @@ func (c *ClientWithResponses) ReportWorkerWithResponse(ctx context.Context, body
 		return nil, err
 	}
 	return ParseReportWorkerResponse(rsp)
+}
+
+// ParseJoinWorkerResponse parses an HTTP response from a JoinWorkerWithResponse call
+func ParseJoinWorkerResponse(rsp *http.Response) (*JoinWorkerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &JoinWorkerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest JoinAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseClaimStartResponse parses an HTTP response from a ClaimStartWithResponse call
@@ -2601,6 +3331,114 @@ func ParseRefuseStartResponse(rsp *http.Response) (*RefuseStartResponse, error) 
 
 	case rsp.StatusCode == 503:
 		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewWorkerCertificateResponse parses an HTTP response from a RenewWorkerCertificateWithResponse call
+func ParseRenewWorkerCertificateResponse(rsp *http.Response) (*RenewWorkerCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewWorkerCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RenewalAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWhoamiResponse parses an HTTP response from a GetWhoamiWithResponse call
+func ParseGetWhoamiResponse(rsp *http.Response) (*GetWhoamiResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWhoamiResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Worker
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
 
 	}
 

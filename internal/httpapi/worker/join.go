@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package worker
+
+import (
+	"context"
+	"crypto"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	api "go.tbhb.dev/afakt/sdk/go/worker"
+	"go.tbhb.dev/afakt/sdk/go/workers"
+)
+
+var (
+	// ErrTokenUsed means that a worker with another lasting key has used the join
+	// token.
+	ErrTokenUsed = errors.New("worker token used")
+	// ErrTokenRefused means that no worker can join with this token: somebody
+	// deleted it, or the server has no record of it.
+	ErrTokenRefused = errors.New("worker token refused")
+)
+
+// Joining is what a join asks the records for, after its proofs.
+type Joining struct {
+	TokenID string
+	// LastingKey is the public half of the worker's lasting key, in PKIX form.
+	LastingKey []byte
+	Name       string
+	// What the worker says about itself, as in a report.
+	Version, OS, Architecture, Hypervisor string
+}
+
+// Records is what the records of workers do for the routes to join.
+type Records interface {
+	// Join uses the token up and creates the worker, in one transaction. A join
+	// again with the same token and lasting key returns the same worker. It fails
+	// with [ErrTokenUsed], [ErrTokenRefused], [workloads.ErrNameInUse], which
+	// leaves the token unused, or [workloads.ErrRemoved].
+	Join(ctx context.Context, joining Joining) (workloads.WorkerRecord, error)
+	// Worker returns a worker. It fails with [workloads.ErrRemoved] for a removed
+	// one, and with [workloads.ErrWorkerNotFound] for one that it never had.
+	Worker(ctx context.Context, id string) (workloads.WorkerRecord, error)
+	// LastingKey returns a worker's public key in PKIX form, and fails as Worker
+	// does.
+	LastingKey(ctx context.Context, id string) ([]byte, error)
+}
+
+// Authority is what the authority does for the routes to join.
+type Authority interface {
+	// WorkerCertificate signs a certificate with the ID of the worker for a
+	// public key. It returns the certificate, and any that lead from it to the
+	// trust bundle, each in DER.
+	WorkerCertificate(ctx context.Context, workerID string, key crypto.PublicKey) ([][]byte, error)
+	// TrustBundle returns the current trust bundle in the SPIFFE format.
+	TrustBundle(ctx context.Context) ([]byte, error)
+}
+
+// JoinWorker creates the worker of a join token, and signs its certificate.
+func (h *Handler) JoinWorker(
+	ctx context.Context, _ JoinWorkerRequestObject,
+) (JoinWorkerResponseObject, error) {
+	who, ok := ctx.Value(provenKey{}).(proven)
+	if !ok {
+		return nil, errNotProven
+	}
+
+	record, err := h.join.Records.Join(ctx, who.joining)
+	if err != nil {
+		return nil, recordFailure(err, invalidToken())
+	}
+
+	certificate, bundle, err := h.issue(ctx, record.ID, who.key)
+	if err != nil {
+		return nil, err
+	}
+
+	return JoinWorker201JSONResponse{
+		Worker: h.workerOf(record), Certificate: certificate, TrustBundle: bundle,
+	}, nil
+}
+
+// RenewWorkerCertificate signs a new certificate for the worker of the proof.
+func (h *Handler) RenewWorkerCertificate(
+	ctx context.Context, _ RenewWorkerCertificateRequestObject,
+) (RenewWorkerCertificateResponseObject, error) {
+	who, ok := ctx.Value(provenKey{}).(proven)
+	if !ok {
+		return nil, errNotProven
+	}
+
+	certificate, bundle, err := h.issue(ctx, who.worker.ID, who.key)
+	if err != nil {
+		return nil, err
+	}
+
+	return RenewWorkerCertificate200JSONResponse{
+		Certificate: certificate, TrustBundle: bundle,
+	}, nil
+}
+
+// GetWhoami shows the worker of the certificate.
+func (h *Handler) GetWhoami(
+	ctx context.Context, _ GetWhoamiRequestObject,
+) (GetWhoamiResponseObject, error) {
+	who, ok := ctx.Value(provenKey{}).(proven)
+	if !ok {
+		return nil, errNotProven
+	}
+
+	return GetWhoami200JSONResponse(h.workerOf(who.worker)), nil
+}
+
+// issue has the authority sign a certificate for a worker, in PEM. A failure
+// asks the worker to send the same request again.
+func (h *Handler) issue(
+	ctx context.Context, workerID string, key crypto.PublicKey,
+) (string, api.TrustBundle, error) {
+	var bundle []byte
+
+	chain, err := h.join.Authority.WorkerCertificate(ctx, workerID, key)
+	if err == nil {
+		bundle, err = h.join.Authority.TrustBundle(ctx)
+	}
+
+	if err != nil {
+		unsigned := problemdetails.New(http.StatusServiceUnavailable, "SigningFailed",
+			"the server has no certificate for now: send the same request again")
+
+		return "", nil, fmt.Errorf("%w: %w", unsigned, err)
+	}
+
+	var text strings.Builder
+
+	for _, der := range chain {
+		text.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: der}))
+	}
+
+	return text.String(), bundle, nil
+}
+
+// recordFailure answers an error of the records. unknown is the answer for a
+// worker or a token that they don't have.
+func recordFailure(err, unknown error) error {
+	switch {
+	case errors.Is(err, workloads.ErrRemoved):
+		return problemdetails.New(http.StatusForbidden, "WorkerRemoved", "somebody removed this worker")
+	case errors.Is(err, workloads.ErrWorkerNotFound), errors.Is(err, ErrTokenRefused):
+		return unknown
+	case errors.Is(err, ErrTokenUsed):
+		return problemdetails.New(http.StatusUnauthorized, "WorkerTokenUsed",
+			"a worker with another lasting key has used this token")
+	default:
+		return failure(err, "")
+	}
+}
+
+// workerOf is a worker as the API shows it. A worker that has just joined has
+// reported nothing yet.
+func (h *Handler) workerOf(record workloads.WorkerRecord) api.Worker {
+	var worker api.Worker
+
+	worker.Id, worker.Name = record.ID, record.Name
+	worker.Labels, worker.Spec.Unschedulable = record.Labels(), record.Unschedulable
+
+	status := &worker.Status
+	status.Version = record.Version
+	status.Capacity.Cpus, status.Capacity.Workloads = record.Capacity.CPUs, record.Capacity.Workloads
+	status.Capacity.Memory = bytesize.FormatBytes(record.Capacity.MemoryBytes)
+	status.Allocatable.Cpus = record.Allocatable.CPUs
+	status.Allocatable.Workloads = record.Allocatable.Workloads
+	status.Allocatable.Memory = bytesize.FormatBytes(record.Allocatable.MemoryBytes)
+	status.WorkloadOverhead.Memory = bytesize.FormatBytes(record.OverheadMemoryBytes)
+
+	if !record.ReportedAt.IsZero() {
+		status.ReportedAt = record.ReportedAt.UTC().Format(time.RFC3339Nano)
+	}
+
+	// The module writes true, false and unknown, and the API with a capital.
+	condition := record.ConditionAt(h.join.Now(), h.join.Version)
+	ready := workers.WorkerConditionStatus(apiwire.Code(condition.Status))
+	status.Conditions = []api.WorkerCondition{{
+		Type: workers.WorkerConditionTypeReady, Status: ready, Reason: optional(condition.Reason),
+	}}
+
+	return worker
+}

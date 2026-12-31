@@ -20,10 +20,13 @@ go_library(
     srcs = [
         "doc.go",
         "gen.go",
+        "tokens.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workers",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/httpapi/apiwire",
+        "//internal/platform/problemdetails",
         "//sdk/go/workers",
         "//vendor/github.com/oapi-codegen/runtime",
     ],

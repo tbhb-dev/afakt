@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"go.tbhb.dev/afakt/api"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
@@ -49,18 +50,39 @@ type Workloads interface {
 type Deps struct {
 	Workloads Workloads
 	Log       *slog.Logger
+	// Join is what the routes to join need. Without it, they don't exist.
+	Join *Join
+}
+
+// Join is what a worker needs to join, to renew its certificate, and to ask who
+// it is.
+type Join struct {
+	Records   Records
+	Authority Authority
+	Proofs    Proofs
+	// Now is the clock that each proof is checked by.
+	Now func() time.Time
+	// Version is the server's version of afakt, which a worker has to have to be
+	// ready.
+	Version string
+}
+
+func (j *Join) complete() bool {
+	return j.Records != nil && j.Authority != nil && j.Proofs != nil && j.Now != nil &&
+		j.Version != ""
 }
 
 // Handler serves the worker API.
 type Handler struct {
 	workloads Workloads
+	join      *Join
 	problems  problemdetails.Errors
 	guard     func(http.Handler) http.Handler
 }
 
 // NewHandler returns the handler.
 func NewHandler(deps Deps) (*Handler, error) {
-	if deps.Workloads == nil || deps.Log == nil {
+	if deps.Workloads == nil || deps.Log == nil || deps.Join != nil && !deps.Join.complete() {
 		return nil, errIncomplete
 	}
 
@@ -73,6 +95,8 @@ func NewHandler(deps Deps) (*Handler, error) {
 		"POST /v1/starts/{id}/refusal": "StartRefusal",
 		"POST /v1/starts/{id}/outcome": "StartOutcomeReport",
 		"POST /v1/starts/{id}/end":     "StartEndReport",
+		joinRoute:                      "JoinRequest",
+		renewalRoute:                   "RenewalRequest",
 	} {
 		routes[pattern] = apiwire.Route{
 			Schema: "worker/v1/schemas/" + schema + ".yaml", Limit: bodyLimit, Refusal: nil,
@@ -84,19 +108,26 @@ func NewHandler(deps Deps) (*Handler, error) {
 		return nil, fmt.Errorf("set up the worker API: %w", err)
 	}
 
-	return &Handler{workloads: deps.Workloads, problems: problems, guard: guard}, nil
+	return &Handler{
+		workloads: deps.Workloads, join: deps.Join, problems: problems, guard: guard,
+	}, nil
 }
 
-// RegisterHTTP adds the routes to mux. No route checks who calls, so the server
-// of mux has to refuse every caller but a worker.
+// RegisterHTTP adds the routes to mux. The routes to join check their caller's
+// proof themselves, so the server of mux has to let a caller without a
+// certificate through to them. No other route checks who calls, so the server has
+// to refuse every caller of those but a worker.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
-	strict := NewStrictHandlerWithOptions(h, nil, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(h, []StrictMiddlewareFunc{h.prove}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  h.problems.Request,
 		ResponseErrorHandlerFunc: h.problems.Response,
 	})
 
+	routes := apiwire.Routes{ServeMux: mux, Keep: func(pattern string) bool {
+		return h.join != nil || pattern != joinRoute && pattern != renewalRoute && pattern != whoamiRoute
+	}}
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
-		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
+		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},
 		ErrorHandlerFunc: h.problems.Request,
 	})
 }
