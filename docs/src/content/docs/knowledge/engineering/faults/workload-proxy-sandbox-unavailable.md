@@ -46,6 +46,7 @@ The workload doesn't start. Nobody loses work, because the container hasn't star
 - **The Linux kernel is older than 7.0.** The sandbox needs Landlock ABI 8, which can restrict every thread of a process at once. That's so on each such host, so probability is 4. A test refuses the Landlock call with a filter in place of an old kernel.
 - **Something around afakt refuses seccomp or Landlock,** such as a container runtime.
 - **macOS refuses the profile,** such as after an update that changes what a profile can say.
+- **The Mac already has the worker in a sandbox.** A process takes one sandbox, so the proxy can't add its own. Seen in CI, where Bazel sandboxed a test.
 
 ## Prevention
 

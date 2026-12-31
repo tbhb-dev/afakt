@@ -34,5 +34,7 @@ go_test(
     embed = [":proxysandbox"],
     # As the program is built.
     pure = "on",
+    # no-sandbox: the test starts a sandbox of its own, and sandboxes can't nest.
+    tags = ["no-sandbox"],
     target_compatible_with = ["@platforms//os:macos"],
 )
