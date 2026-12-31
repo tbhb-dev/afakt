@@ -20,7 +20,7 @@ A guest doesn't need to compromise the proxy. It's enough if the proxy misunders
 
 ## One place for each job
 
-![The guest session gets requests over HTTP/2 from the guest. DNS queries go to the name lookup, and unread bytes go to the dialer. The HTTPS handler gets the encrypted requests. The name lookup sends its query to the server and stores checked addresses for the dialer. The HTTPS handler sends model requests to the server. For any other request, it asks the request matcher for an entry, and gives a new request to the upstream client. That client takes one value from the credentials in memory, which came from the supervisor. It sends the request through the dialer to the Internet, and gives a redacted answer back.](./proxy.d2)
+![The guest session gets requests over HTTP/2 from the guest. DNS queries go to the name lookup, and unread bytes go to the dialer. The HTTPS handler gets the encrypted requests. The name lookup sends its query to the server and stores checked addresses for the dialer. The HTTPS handler sends model requests to the server. For any other request, it asks the request matcher for an entry, and gives a new request to the upstream client. That client takes one value from the credentials in memory, which came from the supervisor. It sends the request through the dialer to the Internet, and gives the answer back, with redacted headers.](./proxy.d2)
 
 **Nothing else may do the job of one of these.** With a second place that connects or compares, somebody forgets a check there.
 

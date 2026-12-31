@@ -129,12 +129,12 @@ func TestWorkerKeepsPartsForAChattyCommand(t *testing.T) {
 	})
 }
 
-// Safety: both streams of a running command together stay within a start's limit,
+// Safety: both streams of a running command together stay within an instance's limit,
 // whichever prints first.
 func TestWorkerSharesTheLimitBetweenLiveStreams(t *testing.T) {
 	t.Parallel()
 
-	const stream, start = 8 << 20, 12 << 20
+	const stream, limit = 8 << 20, 12 << 20
 
 	synctest.Test(t, func(t *testing.T) {
 		command := runCommand(t)
@@ -147,7 +147,7 @@ func TestWorkerSharesTheLimitBetweenLiveStreams(t *testing.T) {
 
 		result := command.server.ended.Result
 		if result.Stderr != (workloads.ResultStream{Size: stream, Missing: false}) ||
-			result.Stdout != (workloads.ResultStream{Size: start - stream, Missing: true}) {
+			result.Stdout != (workloads.ResultStream{Size: limit - stream, Missing: true}) {
 			t.Errorf("end %+v", result)
 		}
 	})
@@ -180,14 +180,14 @@ func TestWorkerEndWaitsForTheLivePart(t *testing.T) {
 		release := make(chan struct{})
 		command.server.hold = release
 		command.print(t, workloads.Stdout, []byte("first\n"))
-		command.loop.send(t.Context(), loopClaim(), command.start)
+		command.loop.send(t.Context(), loopClaim(), command.instance)
 		synctest.Wait()
 
-		command.start.Gone, command.start.ExitCode = true, new(0)
-		command.loop.send(t.Context(), loopClaim(), command.start)
+		command.instance.Gone, command.instance.ExitCode = true, new(0)
+		command.loop.send(t.Context(), loopClaim(), command.instance)
 		synctest.Wait()
 
-		if command.server.sends != 1 || command.server.ended.StartID != "" {
+		if command.server.sends != 1 || command.server.ended.InstanceID != "" {
 			t.Errorf("beside a part on its way: %d sends, end %+v",
 				command.server.sends, command.server.ended)
 		}
@@ -197,7 +197,7 @@ func TestWorkerEndWaitsForTheLivePart(t *testing.T) {
 	})
 }
 
-// Safety: a server that takes no more of a running start's output still gets its
+// Safety: a server that takes no more of a running instance's output still gets its
 // end, and isn't asked for that stream every second.
 func TestWorkerKeepsTheEndAfterALiveRefusal(t *testing.T) {
 	t.Parallel()
@@ -315,23 +315,23 @@ func (s *liveServer) take(part workloads.OutputPart, data []byte) error {
 	return nil
 }
 
-// runningCommand is one start whose command still runs, and its worker.
+// runningCommand is one instance whose command still runs, and its worker.
 type runningCommand struct {
-	disk   *workerDisk
-	start  workloads.Folder
-	server *liveServer
-	loop   *delivery
+	disk     *workerDisk
+	instance workloads.Folder
+	server   *liveServer
+	loop     *delivery
 }
 
 func runCommand(t *testing.T) *runningCommand {
 	t.Helper()
 
-	disk, start := outputFolder(t, nil)
-	start.Gone, start.Held, start.ExitCode = false, true, nil
+	disk, instance := outputFolder(t, nil)
+	instance.Gone, instance.Held, instance.ExitCode = false, true, nil
 
 	var record workerRecords
 
-	record.Folder = start
+	record.Folder = instance
 	saveWorkerRecords(t, record)
 
 	server := &liveServer{
@@ -343,7 +343,7 @@ func runCommand(t *testing.T) *runningCommand {
 	server.output = server.append
 
 	return &runningCommand{
-		disk: disk, start: start, server: server, loop: workerLoop(disk, server.workerServer),
+		disk: disk, instance: instance, server: server, loop: workerLoop(disk, server.workerServer),
 	}
 }
 
@@ -371,7 +371,7 @@ func (c *runningCommand) pass(t *testing.T) {
 	t.Helper()
 
 	c.loop.work.entries = nil
-	c.loop.send(t.Context(), loopClaim(), c.start)
+	c.loop.send(t.Context(), loopClaim(), c.instance)
 	c.loop.work.wait()
 }
 
@@ -379,15 +379,15 @@ func (c *runningCommand) pass(t *testing.T) {
 func (c *runningCommand) end(t *testing.T) {
 	t.Helper()
 
-	c.start.Gone, c.start.Held, c.start.ExitCode = true, false, new(0)
+	c.instance.Gone, c.instance.Held, c.instance.ExitCode = true, false, new(0)
 
 	var record workerRecords
 
-	record.Folder = c.start
+	record.Folder = c.instance
 	saveWorkerRecords(t, record)
 
 	for range 3 {
-		if c.server.ended.StartID == "" {
+		if c.server.ended.InstanceID == "" {
 			c.pass(t)
 		}
 	}

@@ -28,9 +28,9 @@ const maxCredentials = 8 << 20
 
 var (
 	errCredentialAnswer  = errors.New("the server returned an invalid credentials answer")
-	errLinkPath          = errors.New("the claimed start needs an absolute path to link.sock")
-	errCredentialLink    = errors.New("get the claimed start's credentials from link.sock")
-	errCredentialRefused = errors.New("the server refused the claimed start's credentials")
+	errLinkPath          = errors.New("the claimed instance needs an absolute path to link.sock")
+	errCredentialLink    = errors.New("get the claimed instance's credentials from link.sock")
+	errCredentialRefused = errors.New("the server refused the claimed instance's credentials")
 )
 
 func credentials(
@@ -58,10 +58,10 @@ func credentials(
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	answer, err := client.GetStartCredentials(
+	answer, err := client.GetInstanceCredentials(
 		ctx,
-		claim.StartID,
-		&workload.GetStartCredentialsParams{
+		claim.InstanceID,
+		&workload.GetInstanceCredentialsParams{
 			Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
 		},
 	)
@@ -69,7 +69,7 @@ func credentials(
 		// The transport error can contain the address or invalid response bytes.
 		cause := context.Cause(ctx)
 		if cause != nil {
-			return nil, fmt.Errorf("get the claimed start's credentials: %w", cause)
+			return nil, fmt.Errorf("get the claimed instance's credentials: %w", cause)
 		}
 
 		return nil, errCredentialLink

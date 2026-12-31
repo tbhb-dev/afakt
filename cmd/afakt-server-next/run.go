@@ -86,7 +86,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	}
 
 	if showVersion {
-		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
+		_, err = fmt.Fprintln(proc.Stdout, proc.Version)
 
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
@@ -243,6 +243,7 @@ func startListeners(
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
+			BodyLimits:    prog.apiLimits,
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),

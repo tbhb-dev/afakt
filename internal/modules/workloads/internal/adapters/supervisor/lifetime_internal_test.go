@@ -37,9 +37,9 @@ func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
+	instance := fixture.instance(ctx, http.StatusOK)
 
-	got, err := fixture.supervisor.Supervise(ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -276,11 +276,11 @@ func TestSuperviseImageCommand(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
-	start.Receipt.Command = []string{}
-	start.Create.Args = new([]string{"/usr/bin/image-default"})
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.Command = []string{}
+	instance.Create.Args = new([]string{"/usr/bin/image-default"})
 
-	booted, err := fixture.supervisor.Supervise(ctx, start)
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {
 		t.Fatal(err)
 
@@ -299,12 +299,12 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
-	start.Receipt.Deadline = time.Unix(1, 0)
-	listener := &observedListener{Listener: start.Guest, accepts: 0}
-	start.ServerSocket, start.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.Deadline = time.Unix(1, 0)
+	listener := &observedListener{Listener: instance.Guest, accepts: 0}
+	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
 
-	_, err := fixture.supervisor.Supervise(ctx, start)
+	_, err := fixture.supervisor.Supervise(ctx, instance)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
 		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
 	}
@@ -314,10 +314,10 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
-	start.Receipt.Deadline = time.Now().Add(3 * time.Second)
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.Deadline = time.Now().Add(3 * time.Second)
 
-	running, err := fixture.supervisor.Supervise(ctx, start)
+	running, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || running == nil {
 		t.Fatal(err)
 
@@ -328,7 +328,7 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 
 	// Credentials are already handed over. Only the supervisor can end this
 	// session now: the guest never reports an exit, and the link is gone.
-	err = os.Remove(start.ServerSocket)
+	err = os.Remove(instance.ServerSocket)
 	if err != nil {
 		t.Fatal(err)
 	}

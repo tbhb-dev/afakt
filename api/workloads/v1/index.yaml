@@ -7,7 +7,7 @@ info: {title: afakt workloads, version: v1}
 paths:
   /api/v1/workloads: {$ref: ./paths/workloads.yaml}
   /api/v1/workloads/{id}: {$ref: ./paths/workload.yaml}
-  /api/v1/workloads/{id}/starts/{start}: {$ref: ./paths/start.yaml}
-  /api/v1/workloads/{id}/starts/{start}/stop: {$ref: ./paths/stop.yaml}
+  /api/v1/workloads/{id}/instances/{instance}: {$ref: ./paths/instance.yaml}
+  /api/v1/workloads/{id}/instances/{instance}/stop: {$ref: ./paths/stop.yaml}
   /api/v1/workloads/inputs: {$ref: ./paths/inputs.yaml}
-  /api/v1/workloads/{id}/starts/{start}/output/{stream}: {$ref: ./paths/output.yaml}
+  /api/v1/workloads/{id}/instances/{instance}/output/{stream}: {$ref: ./paths/output.yaml}

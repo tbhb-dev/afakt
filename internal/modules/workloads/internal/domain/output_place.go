@@ -9,7 +9,7 @@ import "go.tbhb.dev/afakt/internal/modules/workloads"
 // for an output message. stored is the part at the same offset, if there is one,
 // and stream is how far the stream is stored. It's done with an answer if there's
 // nothing to write: the part is stored already, or the server takes no more of
-// the stream. An ended start takes nothing but a repetition.
+// the stream. An ended instance takes nothing but a repetition.
 func PlacePart(
 	part workloads.OutputPart, standing Standing, stored *workloads.StoredPart,
 	stream workloads.Output,
@@ -38,7 +38,7 @@ func PlacePart(
 	return answer, false, nil
 }
 
-// OutputUsage is what a start's output already takes.
+// OutputUsage is what an instance's output already takes.
 type OutputUsage struct {
 	// Parts counts the stored parts of the part's stream, and Stored the bytes of
 	// both streams. Writing is the size of the largest part that's being written
@@ -48,10 +48,10 @@ type OutputUsage struct {
 }
 
 // FitsOutput says whether a part at the end of a stream of this size stays within
-// the limits of its stream and its start.
+// the limits of its stream and its instance.
 func FitsOutput(part workloads.OutputPart, usage OutputUsage, size int64) bool {
 	return part.Size <= MaxOutputPartSize &&
 		usage.Parts < MaxOutputStreamParts &&
 		size+part.Size <= MaxOutputStreamSize &&
-		usage.Stored+usage.Writing+part.Size <= MaxOutputStartSize
+		usage.Stored+usage.Writing+part.Size <= MaxOutputInstanceSize
 }

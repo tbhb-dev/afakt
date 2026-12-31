@@ -185,9 +185,9 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	}
 
 	record := createTestWorkload(t, people)
-	claim := claimTestStart(t, work, record.FirstStartID)
-	checkStartToken(t, supervisor, record.FirstStartID, claim)
-	finishTestStart(t, work, record.FirstStartID, claim)
+	claim := claimTestInstance(t, work, record.FirstInstanceID)
+	checkInstanceToken(t, supervisor, record.FirstInstanceID, claim)
+	finishTestInstance(t, work, record.FirstInstanceID, claim)
 	checkFinishedWorkload(t, people, record)
 	cancel()
 	checkWorkloadShutdown(t, done, logs, dir)
@@ -312,14 +312,14 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 	return *created.JSON201
 }
 
-func offerTestStart(
+func offerTestInstance(
 	t *testing.T,
 	client *worker.ClientWithResponses,
-	startID string,
-) worker.StartClaimRequest {
+	instanceID string,
+) worker.InstanceClaimRequest {
 	t.Helper()
 
-	var missing worker.StartClaimRequest
+	var missing worker.InstanceClaimRequest
 
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	report := worker.WorkerReport{
@@ -342,8 +342,8 @@ func offerTestStart(
 				Status: worker.WorkerReportConditionStatusTrue, Reason: "",
 			},
 		},
-		Starts:   new([]worker.WorkerReportStart{}),
-		Complete: new(true), Control: nil,
+		Instances: new([]worker.WorkerReportInstance{}),
+		Complete:  new(true), Control: nil,
 	}
 
 	answer, err := client.ReportWorkerWithResponse(t.Context(), report)
@@ -362,31 +362,31 @@ func offerTestStart(
 	}
 
 	offers := answer.JSON200.Reservations
-	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != startID {
-		t.Fatalf("invalid offer for start %s", startID)
+	if offers == nil || len(*offers) != 1 || (*offers)[0].Instance != instanceID {
+		t.Fatalf("invalid offer for instance %s", instanceID)
 
 		return missing
 	}
 
-	return worker.StartClaimRequest{
+	return worker.InstanceClaimRequest{
 		Id:          report.Id,
 		Run:         report.Run,
 		Reservation: (*offers)[0].Reservation,
 	}
 }
 
-func claimTestStart(
+func claimTestInstance(
 	t *testing.T,
 	client *worker.ClientWithResponses,
-	startID string,
-) worker.StartClaimRequest {
+	instanceID string,
+) worker.InstanceClaimRequest {
 	t.Helper()
 
-	var missing worker.StartClaimRequest
+	var missing worker.InstanceClaimRequest
 
-	claim := offerTestStart(t, client, startID)
+	claim := offerTestInstance(t, client, instanceID)
 
-	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, claim)
+	claimed, err := client.ClaimInstanceWithResponse(t.Context(), instanceID, claim)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -413,17 +413,17 @@ func claimTestStart(
 func checkStaleReservation(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	startID string,
-	claim worker.StartClaimRequest,
+	instanceID string,
+	claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	params := workload.GetStartCredentialsParams{
+	params := workload.GetInstanceCredentialsParams{
 		Id:          claim.Id,
 		Run:         claim.Run,
 		Reservation: claim.Reservation + 1,
 	}
-	_, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+	_, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
 
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused == nil || refused.Problem.Code != "CredentialsNotAccepted" {
@@ -435,21 +435,21 @@ func checkStaleReservation(
 	checkWorkloadResponse(t, refused.Body, refused.Status, http.StatusConflict)
 }
 
-func checkStartToken(
+func checkInstanceToken(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	startID string,
-	claim worker.StartClaimRequest,
+	instanceID string,
+	claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	checkStaleReservation(t, client, startID, claim)
+	checkStaleReservation(t, client, instanceID, claim)
 
-	params := workload.GetStartCredentialsParams{
+	params := workload.GetInstanceCredentialsParams{
 		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
 	}
 
-	answer, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -457,7 +457,7 @@ func checkStartToken(
 	}
 
 	if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
-		t.Fatal("expected one credential for the claimed start")
+		t.Fatal("expected one credential for the claimed instance")
 
 		return
 	}
@@ -467,24 +467,24 @@ func checkStartToken(
 	tokenMatches := string(cred.Token) == fixtureValue
 	if cred.Kind != string(secrets.GitHubToken) || cred.Name != "forge" ||
 		!tokenMatches || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
-		t.Fatal("unexpected credential or cache policy for the claimed start")
+		t.Fatal("unexpected credential or cache policy for the claimed instance")
 	}
 }
 
 func sendTestOutput(
 	t *testing.T,
 	client *worker.ClientWithResponses,
-	startID string,
-	claim worker.StartClaimRequest,
+	instanceID string,
+	claim worker.InstanceClaimRequest,
 ) int {
 	t.Helper()
 
 	offset := 0
 	for _, part := range []string{"hello ", "world\n"} {
-		uploaded, err := client.AppendStartOutputWithBodyWithResponse(t.Context(), startID,
-			&worker.AppendStartOutputParams{
+		uploaded, err := client.AppendInstanceOutputWithBodyWithResponse(t.Context(), instanceID,
+			&worker.AppendInstanceOutputParams{
 				Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
-				Stream: worker.AppendStartOutputParamsStreamStdout, Offset: offset,
+				Stream: worker.AppendInstanceOutputParamsStreamStdout, Offset: offset,
 				Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(part))),
 			}, "application/octet-stream", strings.NewReader(part))
 		if err != nil {
@@ -505,27 +505,27 @@ func sendTestOutput(
 	return offset
 }
 
-func finishTestStart(
+func finishTestInstance(
 	t *testing.T,
 	client *worker.ClientWithResponses,
-	startID string,
-	claim worker.StartClaimRequest,
+	instanceID string,
+	claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	offset := sendTestOutput(t, client, startID, claim)
+	offset := sendTestOutput(t, client, instanceID, claim)
 	at := time.Now().UTC().Format(time.RFC3339)
-	result := worker.StartResult{
+	result := worker.InstanceResult{
 		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,
 		Reason: nil,
-		Stdout: worker.StartStreamResult{Size: offset, Missing: false},
-		Stderr: worker.StartStreamResult{Size: 0, Missing: false},
+		Stdout: worker.InstanceStreamResult{Size: offset, Missing: false},
+		Stderr: worker.InstanceStreamResult{Size: 0, Missing: false},
 	}
 
-	outcome, err := client.ReportStartOutcomeWithResponse(
+	outcome, err := client.ReportInstanceOutcomeWithResponse(
 		t.Context(),
-		startID,
-		worker.StartOutcomeReport{
+		instanceID,
+		worker.InstanceOutcomeReport{
 			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result,
 		},
 	)
@@ -537,13 +537,17 @@ func finishTestStart(
 
 	checkWorkloadResponse(t, outcome.Body, outcome.StatusCode(), http.StatusOK)
 
-	end, err := client.ConfirmStartEndWithResponse(t.Context(), startID, worker.StartEndReport{
-		Id:             claim.Id,
-		Run:            claim.Run,
-		Reservation:    claim.Reservation,
-		Result:         result,
-		CreationMarker: true,
-	})
+	end, err := client.ConfirmInstanceEndWithResponse(
+		t.Context(),
+		instanceID,
+		worker.InstanceEndReport{
+			Id:             claim.Id,
+			Run:            claim.Run,
+			Reservation:    claim.Reservation,
+			Result:         result,
+			CreationMarker: true,
+		},
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -560,24 +564,28 @@ func checkFinishedWorkload(
 ) {
 	t.Helper()
 
-	start, err := client.GetWorkloadStartWithResponse(t.Context(), record.Id, record.FirstStartID)
+	instance, err := client.GetWorkloadInstanceWithResponse(
+		t.Context(),
+		record.Id,
+		record.FirstInstanceID,
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
 		return
 	}
 
-	checkWorkloadResponse(t, start.Body, start.StatusCode(), http.StatusOK)
+	checkWorkloadResponse(t, instance.Body, instance.StatusCode(), http.StatusOK)
 
-	if got := start.JSON200; got == nil || got.State != workloads.WorkloadStartStateEnded ||
+	if got := instance.JSON200; got == nil || got.State != workloads.WorkloadInstanceStateEnded ||
 		got.ExitCode == nil || *got.ExitCode != 0 || got.Stdout != workloads.WorkloadOutputStateComplete {
-		t.Fatalf("unexpected ended start: %+v", got)
+		t.Fatalf("unexpected ended instance: %+v", got)
 	}
 
 	output, err := client.ReadWorkloadOutputWithResponse(
 		t.Context(),
 		record.Id,
-		record.FirstStartID,
+		record.FirstInstanceID,
 		workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"},
 	)
