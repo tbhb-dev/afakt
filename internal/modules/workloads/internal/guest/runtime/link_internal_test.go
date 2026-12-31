@@ -67,6 +67,36 @@ func TestLinkWorkspaceOverFolder(t *testing.T) {
 	linked(t, root, outside, parent)
 }
 
+// The container's user gets through the folders that the image didn't have.
+func TestLinkWorkspaceFolderIsAsOpenAsTheImage(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	err := linkWorkspace(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	top, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	made, err := os.Stat(filepath.Join(root, "mnt", "workload"))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if made.Mode().Perm() != top.Mode().Perm() {
+		t.Errorf("the folder to the link is %v, and the image's / is %v", made.Mode(), top.Mode())
+	}
+}
+
 // Safety: the link to the workspace stays inside the image's files, whatever
 // links the image has.
 func TestLinkWorkspaceOverLink(t *testing.T) {
