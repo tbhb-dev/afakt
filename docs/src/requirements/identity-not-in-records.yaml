@@ -22,3 +22,11 @@ x-afakt-verification:
     level: part
     platforms: [macOS, Linux, Windows]
     shows: "For the worker's side, `TestNoSecretInText` searches each log line and error of a join, a renewal, and their failures for the pasted string, the token, the statements, the keys, and the certificate requests, with a server that repeats what it gets. No program uses that side before W7, which switches all workers at once."
+  proxy-tokens:
+    method: test
+    level: part
+    shows: "`TestNoTokenCanBeFoundInALogAnErrorOrAMessage` and `TestTheProgramsKeepNoToken` in `internal/modules/workloads/internal/adapters/supervisor` search both processes of a workload for its proxy's tokens: their logs, errors, printed values, and the proxy's messages, and for the built proxy its arguments, variables, and the workload's files. The other three secrets, and each trace, crash report, and Temporal, still need their tests."
+  proxy-model-requests:
+    method: test
+    level: part
+    shows: "The `TestWorkloadAPIProxy` tests of `cmd/afakt-server-next` send model requests from the model proxy over its link to a running server. Some answers stream for longer than a token lasts. In other tests, the server restarts, or a request fails. At the end of each test, a search for every token and sign-in covers the answers to the workload's programs and the logs of both the proxy and the server. It also covers the server's database, and there's no file of the proxy to search, because it writes none. Test code takes the supervisor's part, so these tests don't search a real guest, traces, crash reports, or Temporal."

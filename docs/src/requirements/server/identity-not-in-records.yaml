@@ -24,7 +24,7 @@ x-afakt-verification:
   model-requests:
     method: test
     level: part
-    shows: "`TestWorkloadAPIModelNoSecretInARecord` of `cmd/afakt-server-next`, and each other test of model requests there, searches the debug log, the audit records, and the answers for each token and each sign-in, after requests that succeed, and after others that fail. The workload proxy doesn't send these requests yet, and the change that makes it do so needs the same test on the worker's computer."
+    shows: "`TestWorkloadAPIModelNoSecretInARecord` of `cmd/afakt-server-next`, and each other test of model requests there, searches the debug log, the audit records, and the answers for each token and each sign-in, after requests that succeed, and after others that fail. The `TestWorkloadAPIProxy` tests there search the same records after requests that the workload proxy sends, also across restarts, and search the proxy's log and what reached the workload's programs."
   launch:
     method: test
     level: part
