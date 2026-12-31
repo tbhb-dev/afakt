@@ -35,6 +35,7 @@ go_test(
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
+        "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/osdrivers/folders",
     ],

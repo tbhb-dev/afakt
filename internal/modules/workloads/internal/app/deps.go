@@ -79,6 +79,11 @@ type Faults interface {
 	MainProcessEndsFirst(err error) error
 	// DiskFull names a disk that has no room for a new workload.
 	DiskFull(err error) error
+	WorkerFaults
+}
+
+// WorkerFaults reports the faults that the named worker meets.
+type WorkerFaults interface {
 	// WorkerIdentity reports that a worker can't get its identity, or has it again.
 	WorkerIdentity(ctx context.Context, log *slog.Logger, report IdentityFault)
 }

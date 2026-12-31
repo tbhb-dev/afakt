@@ -9,12 +9,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
@@ -60,7 +62,7 @@ func TestServer(t *testing.T) {
 	}
 
 	found := server.Scan(t.Context())
-	locks, held := server.Held(t.Context())
+	locks, held := app.FolderSlot{Folders: server}.Held(t.Context())
 
 	if len(found.Starts) != 0 || len(found.Unread) != 1 || held != nil || locks.Unread == nil {
 		t.Errorf("scan %+v, held %+v, %v", found, locks, held)
@@ -93,6 +95,9 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
+// outputStart is the start of the tests of output.
+const outputStart = "workload_start_01kc000000e008000000000001"
+
 func TestOpenOutput(t *testing.T) {
 	t.Parallel()
 
@@ -101,12 +106,13 @@ func TestOpenOutput(t *testing.T) {
 
 	var intent workloads.Intent
 
-	intent.StartID = "workload_start_01kc000000e008000000000001"
+	intent.StartID = outputStart
 	intent.WorkerID = "worker_01kc000000e0080000000000"
 	intent.WorkloadID, intent.Reservation = "output-workload", 2
 	mustOK(t, server.Intend(t.Context(), intent))
 
 	start := server.Scan(t.Context()).Starts[0]
+	start.Gone, start.Held = false, true // Its supervisor may still write more.
 	mustOK(t, os.WriteFile(filepath.Join(start.Dir, "stdout"), []byte("from the guest"), 0o600))
 
 	file, err := server.OpenOutput(t.Context(), start, workloads.Stdout)
@@ -149,15 +155,72 @@ func checkUnavailableOutput(t *testing.T, server local.Server, start workloads.F
 		t.Errorf("directory in place of output: %v", err)
 	}
 
-	start.Gone = false
-
-	file, err = server.OpenOutput(t.Context(), start, workloads.Stdout)
+	file, err = server.OpenOutput(t.Context(), start, workloads.Stream("Other"))
 	if file != nil {
 		_ = file.Close()
 	}
 
 	if err == nil {
-		t.Error("opened output while the supervisor could still write it")
+		t.Error("opened a stream that doesn't exist")
+	}
+}
+
+// Safety: the sizes of the parts that went last, so that a later worker sends the
+// same ones, and a folder gives them only for its own start.
+func TestPartsLast(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	server := managedOnly(state, nil)
+
+	var intent workloads.Intent
+
+	intent.StartID = outputStart
+	intent.WorkerID = "worker_01kc000000e0080000000000"
+	intent.WorkloadID, intent.Reservation = "output-workload", 2
+	mustOK(t, server.Intend(t.Context(), intent))
+
+	start := server.Scan(t.Context()).Starts[0]
+
+	none, err := server.Parts(t.Context(), start, workloads.Stdout)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("parts before any: %v, %v", none, err)
+	}
+
+	mustOK(t, server.KeepParts(t.Context(), start, workloads.Stdout, []int64{3}))
+	mustOK(t, server.KeepParts(t.Context(), start, workloads.Stdout, []int64{3, 7}))
+
+	later := managedOnly(state, nil)
+	stdout, outErr := later.Parts(t.Context(), start, workloads.Stdout)
+	stderr, errErr := later.Parts(t.Context(), start, workloads.Stderr)
+	mustOK(t, errors.Join(outErr, errErr))
+
+	if !slices.Equal(stdout, []int64{3, 7}) || len(stderr) != 0 {
+		t.Errorf("parts = %v and %v", stdout, stderr)
+	}
+
+	other := start
+	other.Reservation++
+
+	_, err = later.Parts(t.Context(), other, workloads.Stdout)
+	keep := later.KeepParts(t.Context(), other, workloads.Stdout, []int64{1})
+
+	if err == nil || keep == nil {
+		t.Errorf("another start got the parts: %v, %v", err, keep)
+	}
+
+	mustOK(t, later.KeepParts(t.Context(), start, workloads.Stderr, []int64{1 << 30}))
+
+	_, err = later.Parts(t.Context(), start, workloads.Stderr)
+	if err == nil {
+		t.Error("read a part larger than any")
+	}
+
+	_, err = later.Parts(t.Context(), start, workloads.Stream("Other"))
+	keep = later.KeepParts(t.Context(), start, workloads.Stream("Other"), nil)
+
+	if err == nil || keep == nil {
+		t.Errorf("parts of a stream that doesn't exist: %v, %v", err, keep)
 	}
 }
 
@@ -169,7 +232,7 @@ func TestServerRoundTrip(t *testing.T) {
 
 	var intent workloads.Intent
 
-	intent.StartID = "workload_start_01kc000000e008000000000001"
+	intent.StartID = outputStart
 	intent.WorkerID = "worker_01kc000000e008000000000001"
 	intent.WorkloadID = "one"
 	intent.Reservation = 2
@@ -179,7 +242,9 @@ func TestServerRoundTrip(t *testing.T) {
 
 	mustOK(t, server.Intend(t.Context(), intent))
 
-	locks, err := server.Held(t.Context())
+	slot := app.FolderSlot{Folders: server}
+
+	locks, err := slot.Held(t.Context())
 	if err != nil || len(locks.Held) != 1 || locks.Held[0] != "one" {
 		t.Fatalf("held %+v, %v", locks, err)
 	}
@@ -208,7 +273,7 @@ func TestServerRoundTrip(t *testing.T) {
 	mustOK(t, server.Clean(t.Context(), start))
 	mustOK(t, server.Answered(t.Context(), start, domain.EndedAnswer))
 
-	locks, err = server.Held(t.Context())
+	locks, err = slot.Held(t.Context())
 	if err != nil || len(locks.Held) != 0 {
 		t.Fatalf("after answer: held %+v, %v", locks, err)
 	}

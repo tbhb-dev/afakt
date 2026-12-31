@@ -5,6 +5,7 @@ package workloads
 
 import (
 	"io"
+	"regexp"
 )
 
 // SignedImage is an image whose signature somebody has just checked.
@@ -22,3 +23,17 @@ type ImagePart struct {
 
 // PrivateImage is afakt's image with the agents. Only the server can sign in for it.
 const PrivateImage = "ghcr.io/tbhb-dev/afakt-workload-agents"
+
+// imageWithDigest is an image reference that names its content.
+var imageWithDigest = regexp.MustCompile(`^[^@\s]+@(sha256:[0-9a-f]{64})$`)
+
+// ImageDigest returns the digest of an image reference, such as
+// tools@sha256:..., and false for a reference without one.
+func ImageDigest(reference string) (string, bool) {
+	parts := imageWithDigest.FindStringSubmatch(reference)
+	if parts == nil {
+		return "", false
+	}
+
+	return parts[1], true
+}
