@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -40,7 +41,7 @@ func TestThreeReleases(t *testing.T) {
 	here := newWorld(t)
 	one := here.publish()
 	here.run(here.first(), 0, one)
-	here.started(firstStarts()...)
+	here.started(here.firstStarts()...)
 
 	// As each program of the first version does while it runs.
 	running := here.lock(filepath.Join(here.root, "versions", one, program.InUse), files.Shared)
@@ -168,28 +169,61 @@ func kill(path string, updater <-chan *os.Process, req *http.Request) {
 
 func silence(_ string, _ <-chan *os.Process, req *http.Request) { <-req.Context().Done() }
 
+// stoppedRun is a way for a run to stop before its end.
+type stoppedRun struct {
+	fault       string
+	stop        func(path string, updater <-chan *os.Process, req *http.Request) // In the download.
+	limit       string                                                           // For its commands.
+	full        bool                                                             // No room on the disk.
+	code        int
+	want        string
+	moved, left bool // The stopped run moved current, or left files in staging.
+}
+
+func stoppedRuns() map[string]stoppedRun {
+	windows := exe("x") != "x"
+
+	killed := -1 // The exit status after a signal.
+	if windows {
+		killed = 1 // It has no signals.
+	}
+
+	cases := map[string]stoppedRun{
+		"killed_in_the_download":       {"", kill, "", false, killed, "", false, true},
+		"killed_before_the_first_link": {"afakt kill", nil, "", false, killed, "", false, false},
+		"killed_between_the_links":     {"afaktup kill", nil, "", false, killed, "", true, true},
+		// The limit leaves the download alone. It has room for a busy machine to get there.
+		"a_silent_server": {"", silence, "10s", false, 1, "no data arrived", false, false},
+		"a_full_disk":     {"", nil, "", true, 1, "file too large", false, false},
+	}
+	// Windows has no limit on the size of the files that a process writes.
+	if windows {
+		delete(cases, "a_full_disk")
+	}
+
+	return cases
+}
+
+// stopping is the update that stops as test says.
+func (w *world) stopping(test stoppedRun) *exec.Cmd {
+	command := w.program(w.installed(), "update")
+	if test.full {
+		command = w.program("/bin/sh", "-c", `ulimit -f 2048; exec "$0" update`, w.installed())
+	}
+
+	if test.limit != "" {
+		command.Env = append(command.Env, "STANDIN_LIMIT="+test.limit)
+	}
+
+	return command
+}
+
 // Whatever stops a run, the next one waits. The same release installs after the
 // wait. If the release itself has the fault, a newer one installs at once.
 func TestStoppedRuns(t *testing.T) {
 	t.Parallel()
 
-	const killed = -1 // The exit status after a signal.
-
-	for name, test := range map[string]struct {
-		fault       string
-		stop        func(path string, updater <-chan *os.Process, req *http.Request) // In the download.
-		shell       string
-		code        int
-		want        string
-		moved, left bool // The stopped run moved current, or left files in staging.
-	}{
-		"killed_in_the_download":       {"", kill, "", killed, "", false, true},
-		"killed_before_the_first_link": {"afakt kill", nil, "", killed, "", false, false},
-		"killed_between_the_links":     {"afaktup kill", nil, "", killed, "", true, true},
-		// The limit leaves the download alone. It has room for a busy machine to get there.
-		"a_silent_server": {"", silence, "STANDIN_LIMIT=10s ", 1, "no data arrived", false, false},
-		"a_full_disk":     {"", nil, "ulimit -f 2048; ", 1, "file too large", false, false},
-	} {
+	for name, test := range stoppedRuns() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -209,8 +243,7 @@ func TestStoppedRuns(t *testing.T) {
 
 			stopNext.Store(test.stop != nil)
 
-			script := test.shell + `exec "$0" update`
-			command := here.program("/bin/sh", "-c", script, here.installed())
+			command := here.stopping(test)
 			out := here.start(command)
 
 			started <- command.Process

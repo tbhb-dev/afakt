@@ -600,6 +600,19 @@ jobs:
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+      # Verbose, so that the log names each test of installing and updating that
+      # ran or skipped.
+      - name: Test installing and updating
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        shell: pwsh
+        run: >-
+          bazel test --config=ci --keep_going --test_output=all "--test_arg=-test.v"
+          //internal/platform/osdrivers/programs:programs_test
+          //internal/platform/osdrivers/files:files_test
+          //internal/platform/program:program_test
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //test/e2e/afaktup-next:afaktup-next_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
