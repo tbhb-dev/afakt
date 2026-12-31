@@ -15,7 +15,7 @@ worker -> supervisor: "control key, token,\ntrust bundle, addresses"
 supervisor -> supervisor: make a key
 supervisor -> server: "certificate request,\nwith the token"
 server -> supervisor: "workload's certificate,\nproxy's tokens"
-supervisor -> proxy: "certificate with its key,\ntokens"
+supervisor -> proxy: "certificate with its key,\ntokens,\ntrust bundle, addresses"
 guest -> proxy: "connect, TLS 1.3"
 proxy -> guest: "workload's certificate"
 guest -> guest: "check the authority\nand the ID"
