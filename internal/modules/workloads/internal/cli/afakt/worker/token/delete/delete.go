@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workers"
@@ -199,7 +200,7 @@ func (e *usedError) Unwrap() error { return e.coded }
 func (e *usedError) Hint() string { return e.command }
 
 func used(invocation, workerID string) error {
-	command := invocation + " worker remove " + cli.ShellWord(cli.Escape(workerID))
+	command := invocation + " worker remove " + shellword.Quote(cli.Escape(workerID))
 
 	return &usedError{
 		coded: cli.NewCodeError(codeUsed, "the worker "+cli.Escape(workerID)+

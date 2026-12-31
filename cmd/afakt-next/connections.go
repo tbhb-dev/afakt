@@ -67,6 +67,6 @@ func serverFlags(flags *pflag.FlagSet) func() string {
 			return ""
 		}
 
-		return " --" + socketFlag + " " + cli.ShellWord(socket)
+		return " --" + socketFlag + " " + shellword.Quote(socket)
 	}
 }
