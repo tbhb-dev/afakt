@@ -24,6 +24,7 @@ go_library(
         "output.go",
         "proxy.go",
         "worker.go",
+        "worker_token.go",
         "workload.go",
         "workload_create.go",
         "workload_list.go",
