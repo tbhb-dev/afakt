@@ -25,6 +25,7 @@ func (s *Store) ReadCurrentInstance(
 		none               workloads.CurrentInstance
 		key, project, spec string
 		asked              workloads.JobSpec
+		stopped            bool
 	)
 
 	parent, err := s.db.ID("workload", workloadID)
@@ -32,8 +33,8 @@ func (s *Store) ReadCurrentInstance(
 		return none, workloads.ErrInstanceNotCurrent
 	}
 
-	err = s.scan(ctx, []any{&key, &project, &spec}, `SELECT s.id, s.project_id, w.spec
-		FROM workload_instances s JOIN workers k ON k.id=s.worker_id
+	err = s.scan(ctx, []any{&key, &project, &spec, &stopped}, `SELECT s.id, s.project_id, w.spec,
+		s.stop_requested_at IS NOT NULL FROM workload_instances s JOIN workers k ON k.id=s.worker_id
 		JOIN workloads w ON w.id=s.workload_id
 		WHERE s.workload_id=$1 AND s.number=$2 AND s.state='claimed' AND k.removed_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM workload_instances n
@@ -56,5 +57,6 @@ func (s *Store) ReadCurrentInstance(
 
 	return workloads.CurrentInstance{
 		ID: instanceID, ProjectID: projectID, ModelAccount: asked.LLMProfile != "",
+		Stopped: stopped, Credentials: asked.Credentials,
 	}, errors.Join(instanceErr, projectErr)
 }

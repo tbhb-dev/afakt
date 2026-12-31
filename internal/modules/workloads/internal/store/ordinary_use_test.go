@@ -212,7 +212,7 @@ func claimAndReadCredentials(
 		t.Fatalf("got preparation %+v", preparation)
 	}
 
-	_, err = claims.Credentials(ctx, claim)
+	_, err = claims.ClaimCredentials(ctx, claim)
 	if !errors.Is(err, workloads.ErrClaimRefused) {
 		t.Fatalf("a reservation without a claim got %v", err)
 	}
@@ -225,7 +225,7 @@ func claimAndReadCredentials(
 		t.Fatalf("unexpected claim receipt: %+v", answer.Receipt)
 	}
 
-	credentials, err := claims.Credentials(ctx, claim)
+	credentials, err := claims.ClaimCredentials(ctx, claim)
 	noError(t, err)
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||
