@@ -17,6 +17,10 @@ go_library(
 go_test(
     name = "atomicfile_test",
     srcs = ["atomicfile_test.go"],
+    tags = [
+        "ci-macos",
+        "ci-windows",
+    ],
     visibility = ["//:__pkg__"],
     deps = [":atomicfile"],
 )
