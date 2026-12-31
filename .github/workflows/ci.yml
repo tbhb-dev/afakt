@@ -607,8 +607,10 @@ jobs:
           //internal/modules/workloads/internal/cli/afakt/workload/create:create_test
           //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
           //internal/adapter/outbound/vmimage:vmimage_test
+          //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
