@@ -11,9 +11,15 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+)
+
+const (
+	restartLimit = 5 * time.Second
+	restartPause = 10 * time.Millisecond
 )
 
 // Request is a request that reached the server.
@@ -31,10 +37,11 @@ type Server struct {
 	tb          testing.TB
 	certificate spiffe.CertificateSource
 
-	mutex    sync.Mutex
-	web      *http.Server
-	requests []Request
-	answer   http.HandlerFunc
+	mutex     sync.Mutex
+	web       *http.Server
+	requests  []Request
+	answer    http.HandlerFunc
+	connected int
 }
 
 // NewServer starts a server that shows this certificate.
@@ -43,7 +50,7 @@ func NewServer(tb testing.TB, certificate *tls.Certificate) *Server {
 
 	made := &Server{
 		Address: "127.0.0.1:0", tb: tb, certificate: spiffetest.Source(certificate),
-		mutex: sync.Mutex{}, web: nil, requests: nil, answer: nil,
+		mutex: sync.Mutex{}, web: nil, requests: nil, answer: nil, connected: 0,
 	}
 	made.Start()
 	tb.Cleanup(made.Stop)
@@ -56,18 +63,40 @@ func (s *Server) Start() {
 	s.tb.Helper()
 
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", s.Address)
-	if err != nil {
+
+	// Linux can give a dial to this port the same port as its own end, while nothing listens. That lasts a moment.
+	for late := time.Now().Add(restartLimit); err != nil && time.Now().Before(late); {
+		time.Sleep(restartPause)
+
+		listener, err = new(net.ListenConfig).Listen(context.Background(), "tcp", s.Address)
+	}
+
+	if err != nil || listener == nil {
 		s.tb.Fatal(err)
+
+		return
 	}
 
 	var protocols http.Protocols
 
 	protocols.SetHTTP2(true)
 
-	//nolint:exhaustruct_v5,gosec // A test's server, on loopback.
-	web := &http.Server{
-		Handler: s, Protocols: &protocols, TLSConfig: spiffe.WorkloadAPIConfig(s.certificate),
+	config := spiffe.WorkloadAPIConfig(s.certificate)
+	check := config.VerifyConnection
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		err := check(state)
+		if err == nil {
+			s.mutex.Lock()
+			defer s.mutex.Unlock()
+
+			s.connected++
+		}
+
+		return err
 	}
+
+	web := new(http.Server)
+	web.Handler, web.Protocols, web.TLSConfig = s, &protocols, config
 
 	s.mutex.Lock()
 	s.Address, s.web = listener.Addr().String(), web
@@ -90,6 +119,14 @@ func (s *Server) Answer(answer http.HandlerFunc) {
 	defer s.mutex.Unlock()
 
 	s.answer = answer
+}
+
+// Connected returns how many connections have finished their handshake so far.
+func (s *Server) Connected() int {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	return s.connected
 }
 
 // Requests returns the requests so far, in order.

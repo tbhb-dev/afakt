@@ -171,7 +171,13 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, noSignIn(port, err)
 	}
 
-	defer func() { _ = first.Close() }()
+	// port.pass takes first over, and closes it once the proxy has it.
+	passing := false
+	defer func() {
+		if !passing {
+			_ = first.Close()
+		}
+	}()
 
 	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
@@ -195,6 +201,8 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	}
 
 	made.servers = servers
+
+	passing = true
 
 	port.pass(first, guests)
 
