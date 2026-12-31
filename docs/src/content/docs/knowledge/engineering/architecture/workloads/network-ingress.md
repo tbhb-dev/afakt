@@ -32,7 +32,7 @@ An agent has started a web server in its workload, and a person wants to look at
 
 **A port opens only through a published port.** That's a record on the server with one port of one workload, and the people who may use it. What the guest reports about its ports never opens anything.
 
-**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the supervisor-server connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
+**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the proxy-server connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
