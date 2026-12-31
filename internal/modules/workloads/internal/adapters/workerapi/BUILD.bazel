@@ -34,6 +34,7 @@ go_test(
         "client_test.go",
         "clock_test.go",
         "home_test.go",
+        "input_test.go",
         "join_test.go",
         "secrecy_test.go",
         "session_test.go",

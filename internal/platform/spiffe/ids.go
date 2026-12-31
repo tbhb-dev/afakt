@@ -8,6 +8,7 @@ package spiffe
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
@@ -32,6 +33,10 @@ func ParseTrustDomain(name string) (TrustDomain, error) {
 
 // String returns the name, or "" for the zero value.
 func (d TrustDomain) String() string { return d.domain.Name() }
+
+// URL returns the ID of the trust domain itself, as the authority's certificate has
+// it. It's empty for the zero value.
+func (d TrustDomain) URL() *url.URL { return d.domain.ID().URL() }
 
 func (d TrustDomain) zero() bool { return d.domain.IsZero() }
 
@@ -158,23 +163,29 @@ func (i ID) TrustDomain() TrustDomain { return i.domain }
 func (i ID) Part() string { return i.part }
 
 // String returns the ID as spiffe://DOMAIN/PATH, or "" for the zero value.
-func (i ID) String() string {
-	var path string
+func (i ID) String() string { return i.domain.domain.IDString() + i.path() }
 
+// URL returns the ID as a certificate has it. It's empty for the zero value.
+func (i ID) URL() *url.URL {
+	uri := i.domain.URL()
+	uri.Path = i.path()
+
+	return uri
+}
+
+func (i ID) path() string {
 	switch i.kind {
 	case KindServer:
-		path = serverPath
+		return serverPath
 	case KindWorker:
-		path = "/" + workerPrefix + "/" + i.part
+		return "/" + workerPrefix + "/" + i.part
 	case KindWorkload:
-		path = "/" + workloadPrefix + "/" + i.part
+		return "/" + workloadPrefix + "/" + i.part
 	case KindWorkerToken:
-		path = "/" + workerTokenPrefix + "/" + i.part
+		return "/" + workerTokenPrefix + "/" + i.part
 	case KindAudience:
-		path = "/" + servicePrefix + "/" + i.part
+		return "/" + servicePrefix + "/" + i.part
 	default:
 		return ""
 	}
-
-	return i.domain.domain.IDString() + path
 }
