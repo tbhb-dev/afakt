@@ -34,6 +34,9 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-worker-next",
     deps = [
+        "//internal/httpapi/admin",
+        "//internal/modules/secrets/afaktworker",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworker",
         "//internal/platform/atomicfile",
         "//internal/platform/cli",
@@ -43,13 +46,10 @@ go_library(
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/files",
         "//internal/platform/osdrivers/signals",
-        "//internal/platform/osdrivers/sockets",
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
         "//internal/platform/program",
         "//internal/platform/telemetry",
-        "//sdk/go",
-        "//sdk/go/worker",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -60,7 +60,11 @@ go_test(
     srcs = ["main_test.go"],
     embed = [":afakt-worker-next_lib"],
     deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/workloadstest",
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/sockets",
         "//sdk/go",
+        "//sdk/go/admin",
     ],
 )

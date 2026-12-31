@@ -19,6 +19,9 @@ const (
 	envPrefix = "AFAKT_NEXT_"
 	// socketVariable names the server's socket when --socket doesn't.
 	socketVariable = envPrefix + "SOCKET"
+	// workerFolderVariable names the folder of the worker on this computer, as
+	// afakt-worker-next reads it. Its local API is on a socket in that folder.
+	workerFolderVariable = envPrefix + "STORAGE_ASSETS"
 )
 
 type config struct {

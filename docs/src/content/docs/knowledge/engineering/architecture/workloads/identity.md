@@ -52,14 +52,14 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 | Party | ID | How it proves it |
 | --- | --- | --- |
 | Server | `spiffe://example.com/server/ID` | Certificate |
-| Worker | `spiffe://example.com/worker/HOST` | Certificate |
+| Worker | `spiffe://example.com/worker/ID` | Certificate |
 | Supervisor | `spiffe://example.com/workload/ID/supervisor` | Certificate, in memory only |
 | Workload | `spiffe://example.com/workload/ID` | Not at all. The supervisor speaks for it |
 
 - **The supervisor and its workload are different parties.** The supervisor's rights cover its own work, such as reporting the state. They don't extend to requests from the guest.
 - **afakt runs its own certificate authority.** An offline root signs an online intermediate, which signs the rest. This authority is part of the server, so a deployment doesn't need another service for it. It only serves afakt's own parties, and other programs can't get an identity from it.
 - **Certificates last about an hour.** Each party renews its own near the halfway point, at a slightly random time, over the connection it already has, with a new key.
-- **A worker joins with a grant** that works one time and expires soon. It's for one host only. It sends a certificate request with it. The server takes the worker's ID from the grant and its own records, and ignores the one in the request. A person creates the grant on the server and gives it to the worker. A worker on the server's own machine joins in the same way, and nothing depends on both being on one machine. afakt plans this grant, and `afakt-server` and `afakt-worker` as programs of their own. Today, workers don't join a server.
+- **A worker joins with a grant** that works one time and expires soon. It's for one host only. It sends a certificate request with it. The server takes the worker's ID from the grant and its own records, and ignores the one in the request. A person creates the grant on the server and gives it to the worker. A worker on the server's own machine joins in the same way, and nothing depends on both being on one machine. In the new programs, `afakt-worker-next` joins `afakt-server-next` with [the join of RFC-0023](../../../rfcs/0023-spiffe-identities/joining.md), where the grant is a worker token. From then on, the server takes the worker's ID from its certificate alone.
 
 ### Certificate of a supervisor
 
@@ -77,7 +77,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 
 **When a supervisor gets a new worker,** it keeps its key and certificate. If a second connection claims to be the supervisor of the same instance, the server closes the older one before the newer one may do anything. It refuses one from an instance with a lower [number](instances.md#counters).
 
-**After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system, which it registered when it joined. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.
+**After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system, or in a file where [there's none](../../../rfcs/0023-spiffe-identities/joining.md#the-lasting-key), which it registered when it joined. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.
 
 ## Keys
 
@@ -177,7 +177,8 @@ On `main`, the first iteration has these differences:
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initrd. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
-- **The supervisor of a local workload has no certificate.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor. Certificates come with the worker.
+- **The supervisor of a local workload has no certificate.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor.
+- **Workers of the new programs have certificates.** `afakt-worker-next` joins over TLS, and no worker route is on `link.sock` anymore. Its supervisors and their proxies still use that socket until they have tokens, so it runs workloads only on the server's computer.
 - **SPIFFE IDs and certificates** come with the server. Commands in a local workload don't need them.
 
 ## Open questions

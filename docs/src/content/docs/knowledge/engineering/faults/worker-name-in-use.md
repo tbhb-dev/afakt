@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A worker's name is in use
-description: The server refuses the reports of a worker whose name another worker has.
+description: The server refuses a worker whose name another worker has, at its join or in its reports.
 x-afakt-id: 01mb1g6exwfphvjr1nbdjmqxb6
 x-afakt-fault-status: draft
 generated:
@@ -38,7 +38,13 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-No two workers have the same name. The server refuses a report that would give a worker the name of another one.
+No two workers have the same name. In the new programs, only a [join](../../rfcs/0023-spiffe-identities/joining.md) gives a worker a name, and the server refuses a join with the name of another one. Today's `afakt worker` names itself in each report, and the server refuses a report that would give a worker the name of another one.
+
+## A join of the new programs
+
+`afakt-next worker join` ends with `name-in-use`: another worker has the name. The server changes neither record, and the token stays unused. Run the command again with another `--name`, or first remove the worker that has it with [`afakt worker remove NAME`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) if it won't come back. A renamed computer keeps the name that it joined with.
+
+The rest of this page is about today's `afakt worker`.
 
 ## Effect
 

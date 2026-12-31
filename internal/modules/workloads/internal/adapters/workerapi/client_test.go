@@ -37,7 +37,7 @@ func TestReport(t *testing.T) {
 		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 			checkRoute(t, req, http.MethodPost, reportPath)
 			checkJSON(t, req, `{
-			"id":"worker","name":"trial","version":"dev","run":2,"sequence":5,
+			"version":"dev","run":2,"sequence":5,
 			"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 			"capacity":{"cpus":4,"memory":"8GiB","workloads":1},
 			"allocatable":{"cpus":2,"memory":"7GiB","workloads":1},"workloadOverhead":{"memory":"512MiB"},
@@ -84,7 +84,7 @@ func TestReport(t *testing.T) {
 
 func testReport() workloads.Report {
 	return workloads.Report{
-		ID: workerID, Name: "trial", Version: "dev", Run: 2, Sequence: 5,
+		ID: workerID, Version: "dev", Run: 2, Sequence: 5,
 		OS: "macos", Architecture: "arm64", Hypervisor: "vz",
 		Capacity:            workloads.WorkerResources{CPUs: 4, MemoryBytes: 8 << 30, Workloads: 1},
 		Allocatable:         workloads.WorkerResources{CPUs: 2, MemoryBytes: 7 << 30, Workloads: 1},
@@ -162,7 +162,7 @@ func TestPreparation(t *testing.T) {
 
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodGet, instancePath+"/preparation")
-		checkQuery(t, req, map[string]string{"id": workerID, "run": "2", "reservation": "5"})
+		checkQuery(t, req, map[string]string{"run": "2", "reservation": "5"})
 		reply(t, writer, `{"workloadID":"workload","image":"alpine","imageDigest":"`+digest+`",
 			"resources":{"vcpus":2,"memory":"2GiB"},"disks":[{"name":"Scratch","size":"4GiB"},
 			{"name":"Workspace","size":"8GiB"}]}`)
@@ -183,7 +183,7 @@ func TestClaim(t *testing.T) {
 
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, instancePath+"/claim")
-		checkJSON(t, req, `{"id":"worker","run":2,"reservation":5}`)
+		checkJSON(t, req, `{"run":2,"reservation":5}`)
 		reply(
 			t,
 			writer,
@@ -215,10 +215,10 @@ func TestMessages(t *testing.T) {
 	lost := `{"reason":"Lost","startedAt":"` + stamp + `","finishedAt":"` + stamp + `",
 		"stdout":{"size":8,"missing":true},"stderr":{"size":0,"missing":false}}`
 	payloads := map[string]string{
-		instancePath + "/refusal": `{"id":"worker","run":2,"reservation":5,"reason":"ImageNotFound",` +
+		instancePath + "/refusal": `{"run":2,"reservation":5,"reason":"ImageNotFound",` +
 			`"message":"image missing"}`,
-		instancePath + "/outcome": `{"id":"worker","run":2,"reservation":5,"result":` + lost + `}`,
-		instancePath + "/end":     `{"id":"worker","run":2,"reservation":5,"creationMarker":true,"result":` + lost + `}`,
+		instancePath + "/outcome": `{"run":2,"reservation":5,"result":` + lost + `}`,
+		instancePath + "/end":     `{"run":2,"reservation":5,"creationMarker":true,"result":` + lost + `}`,
 	}
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, req.URL.Path)
@@ -253,7 +253,6 @@ func TestOutput(t *testing.T) {
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, instancePath+"/output")
 		checkQuery(t, req, map[string]string{
-			"id":          "worker",
 			"run":         "2",
 			"reservation": "5",
 			"stream":      "Stderr",
@@ -289,8 +288,11 @@ func TestReportRefusals(t *testing.T) {
 		want         error
 		wantReplaced bool
 	}{
-		{"removed", `{"removed":true}`, http.StatusOK, workloads.ErrRemoved, false},
-		{"name in use", `{"code":"NameInUse"}`, http.StatusConflict, workloads.ErrNameInUse, false},
+		{"removed", `{"code":"WorkerRemoved"}`, http.StatusForbidden, workloads.ErrRemoved, false},
+		{
+			"superseded", `{"code":"RunSuperseded"}`, http.StatusConflict,
+			workloads.ErrRunSuperseded, false,
+		},
 		{"replaced", "{}", http.StatusOK, nil, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

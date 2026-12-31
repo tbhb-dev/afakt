@@ -110,7 +110,7 @@ func serving(script ...answer) *server {
 	return stand
 }
 
-const workerID, workerName, devVersion = "mine", "alpha", "dev"
+const workerID, devVersion = "mine", "dev"
 
 const memory, reserved = 16 << 30, 6 << 30
 
@@ -140,25 +140,30 @@ func (s *server) Busy(context.Context) bool {
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name:       workerName,
 		Version:    devVersion,
 		Platform:   onMac,
 		Computer:   s,
 		Hypervisor: hypervisorOf(onMac),
 		Faults:     faultNames{},
+		Serve:      served,
 		Sender:     s,
 		Folders:    noFolders{Taking: nil},
 		Ends:       newStandIn(),
 		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
 		Busy:       s.Busy,
 		Open: func(context.Context) (*Identity, error) {
-			return &Identity{ID: workerID, Run: 7, Renew: nil, Close: func() error {
+			return &Identity{Run: 7, Close: func() error {
 				s.closed = append(s.closed, s.open)
 
 				return nil
 			}}, nil
 		},
 	}
+}
+
+// served is a station whose worker has one server, until ctx ends.
+func served(ctx context.Context, report func(context.Context, Attachment)) {
+	report(ctx, Attachment{WorkerID: workerID, Renewed: nil, Reached: nil})
 }
 
 // reportFor runs a worker against s for this long, and returns the lines of its
@@ -199,7 +204,7 @@ func TestRecovery(t *testing.T) {
 
 		open := func(context.Context) (*Identity, error) {
 			if len(failures) == 0 {
-				return &Identity{ID: workerID, Run: 1, Renew: nil, Close: nil}, nil
+				return &Identity{Run: 1, Close: nil}, nil
 			}
 
 			err := failures[0]
@@ -216,7 +221,7 @@ func TestRecovery(t *testing.T) {
 
 		if got == nil || time.Since(start) != 30*time.Second ||
 			strings.Count(text, "state=unresolved") != 2 ||
-			!strings.Contains(text, "id=mine run=1") || strings.Count(text, "state=ended") != 1 {
+			!strings.Contains(text, "run=1") || strings.Count(text, "state=ended") != 1 {
 			t.Fatalf("after %s: %s", time.Since(start), text)
 		}
 	})
@@ -230,9 +235,8 @@ func TestDescribe(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		var want workloads.Report
 
-		want.ID, want.Name, want.Version = workerID, workerName, devVersion
+		want.ID, want.Version = workerID, devVersion
 		want.Run = rapid.Int64Range(1, 1<<53-1).Draw(trial, "run")
-		identity := &Identity{ID: want.ID, Run: want.Run, Renew: nil, Close: nil}
 		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
 		want.OverheadMemoryBytes = 512 << 20
 
@@ -244,13 +248,13 @@ func TestDescribe(t *testing.T) {
 		} {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
 			reporter := Reporter{
-				Name: want.Name, Version: want.Version, Platform: test.platform,
+				Version: want.Version, Platform: test.platform, Serve: nil,
 				Open: nil, Computer: nil, Sender: nil, Folders: nil, Ends: nil, Busy: nil,
 				Hypervisor: hypervisorOf(test.platform), Faults: nil,
 				Reserve: workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 
-			if got := reporter.describe(identity); !reflect.DeepEqual(got, want) {
+			if got := reporter.describe(workerID, want.Run); !reflect.DeepEqual(got, want) {
 				trial.Fatalf("%s: got %+v, want %+v", test.platform, got, want)
 			}
 		}
@@ -295,9 +299,7 @@ func TestPace(t *testing.T) {
 }
 
 // Safety: the log has a line for the first accepted report, one for each change
-// of the error, and one for the recovery. A name in use says what to do. The name
-// is free only after somebody removes the other worker, or when that one reports
-// another name.
+// of the error, and one for the recovery. A newer run of the worker says what to do.
 func TestLines(t *testing.T) {
 	t.Parallel()
 
@@ -310,8 +312,8 @@ func TestLines(t *testing.T) {
 			{0, os.ErrPermission},
 			{0, os.ErrInvalid},
 			{0, nil},
-			{0, workloads.ErrNameInUse},
-			{0, workloads.ErrNameInUse},
+			{0, workloads.ErrRunSuperseded},
+			{0, workloads.ErrRunSuperseded},
 			{0, nil},
 			{0, nil},
 		}...)
@@ -324,8 +326,8 @@ func TestLines(t *testing.T) {
 			accepted, invalid,
 			`level=WARN msg="worker report failed" error="permission denied"`,
 			invalid, accepted,
-			`level=WARN msg="another worker has this name. Restart with a different --name, ` +
-				`or if that worker is gone for good, run: afakt worker remove NAME"`,
+			`level=WARN msg="another program of this worker has a newer run, so this one ` +
+				`takes no work. Stop one of the two"`,
 			accepted,
 		}
 
@@ -335,6 +337,8 @@ func TestLines(t *testing.T) {
 		}
 
 		for i, line := range lines {
+			// Each line of a session names the worker.
+			line = strings.Replace(line, " id="+workerID, "", 1)
 			if !strings.HasSuffix(line, want[i]) {
 				t.Errorf("line %d: %s, want %s", i, line, want[i])
 			}
@@ -427,7 +431,7 @@ func TestHistory(t *testing.T) {
 				rapid.Just(0), rapid.Just(10_000), rapid.IntRange(0, 20_000),
 			).Draw(draw, "ms")
 			err := rapid.SampledFrom([]error{
-				nil, nil, os.ErrInvalid, os.ErrPermission, workloads.ErrNameInUse,
+				nil, nil, os.ErrInvalid, os.ErrPermission, workloads.ErrRunSuperseded,
 			}).Draw(draw, "error")
 
 			return answer{time.Duration(after) * time.Millisecond, err}

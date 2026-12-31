@@ -22,8 +22,8 @@ import (
 	"io"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/http/httptrace"
 	"net/url"
 	"regexp"
@@ -82,6 +82,12 @@ type stand struct {
 	tokens     map[string]proofOf
 	statements map[string]proofOf
 	broken     error // What every check fails with.
+	unlisted   bool  // Whether the server lists no certificate.
+
+	// Audit.
+	issued    []string // The worker of each certificate that a lasting key got.
+	refusals  []string // Each refused proof, with its route and rule.
+	noRecords error    // What a record of an issue fails with.
 
 	logs   *logBuffer
 	seen   []string // Every answer: status line, headers and body.
@@ -187,12 +193,18 @@ func (s *stand) Certificate(
 
 	_, err := chain[0].Verify(*options)
 	if err != nil || len(chain[0].URIs) != 1 {
-		return "", worker.ErrProofRefused
+		return "", &worker.RefusalError{Rule: "chain", WorkerID: "", Serial: ""}
 	}
 
 	workerID, ok := strings.CutPrefix(chain[0].URIs[0].String(), trustDomain+"/worker/")
 	if !ok {
 		return "", worker.ErrProofRefused
+	}
+
+	if s.unlisted {
+		return "", &worker.RefusalError{
+			Rule: worker.RuleNotIssued, WorkerID: workerID, Serial: chain[0].SerialNumber.Text(16),
+		}
 	}
 
 	return workerID, nil
@@ -217,7 +229,8 @@ func (s *stand) JoinToken(_ context.Context, token string, now time.Time) (strin
 
 // JoinStatement implements worker.Proofs.
 func (s *stand) JoinStatement(
-	_ context.Context, statement, tokenID string, key crypto.PublicKey, csr []byte, now time.Time,
+	_ context.Context, statement, tokenID string, key crypto.PublicKey, csr secrets.Bytes,
+	now time.Time,
 ) error {
 	if s.broken != nil {
 		return s.broken
@@ -228,7 +241,7 @@ func (s *stand) JoinStatement(
 
 	known, ok := s.statements[statement]
 	if !ok || known.subject != tokenID || !now.Before(known.until) ||
-		known.csr != sha256.Sum256(csr) ||
+		known.csr != sha256.Sum256(csr.Reveal()) ||
 		!sameKey(known.key, key) {
 		return fmt.Errorf("%w: %s", worker.ErrProofRefused, statement)
 	}
@@ -238,7 +251,7 @@ func (s *stand) JoinStatement(
 
 // Statement implements worker.Proofs.
 func (s *stand) Statement(
-	_ context.Context, statement string, csr []byte, now time.Time,
+	_ context.Context, statement string, csr secrets.Bytes, now time.Time,
 	lastingKey func(string) (crypto.PublicKey, error),
 ) (string, error) {
 	if s.broken != nil {
@@ -249,7 +262,7 @@ func (s *stand) Statement(
 	known, ok := s.statements[statement]
 	s.mu.Unlock()
 
-	if !ok || !now.Before(known.until) || known.csr != sha256.Sum256(csr) {
+	if !ok || !now.Before(known.until) || known.csr != sha256.Sum256(csr.Reveal()) {
 		return "", fmt.Errorf("%w: %s", worker.ErrProofRefused, statement)
 	}
 
@@ -319,17 +332,45 @@ func (s *stand) Worker(_ context.Context, workerID string) (workloads.WorkerReco
 	}
 }
 
-// LastingKey implements worker.Records.
-func (s *stand) LastingKey(ctx context.Context, workerID string) ([]byte, error) {
-	_, err := s.Worker(ctx, workerID)
-	if err != nil {
-		return nil, err
-	}
-
+// LastingKey implements worker.Records, also for a removed worker.
+func (s *stand) LastingKey(_ context.Context, workerID string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.keys[workerID], nil
+	key, ok := s.keys[workerID]
+	if !ok {
+		return nil, workloads.ErrWorkerNotFound
+	}
+
+	return key, nil
+}
+
+// Issued implements worker.Audit.
+func (s *stand) Issued(
+	_ context.Context, workerID string, _ *x509.Certificate, address string,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.noRecords != nil {
+		return s.noRecords
+	}
+
+	s.issued = append(s.issued, workerID+" "+address)
+
+	return nil
+}
+
+// Refused implements worker.Audit.
+func (s *stand) Refused(
+	_ context.Context, route, address string, refusal worker.RefusalError,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.refusals = append(s.refusals, route+" "+refusal.Rule+" "+address)
+
+	return s.noRecords
 }
 
 // WorkerCertificate implements worker.Authority.
@@ -423,57 +464,132 @@ func (s *stand) identity(path string) *tls.Certificate {
 
 // deps are the dependencies of the routes to join.
 func (s *stand) deps() *worker.Join {
-	return &worker.Join{Records: s, Authority: s, Proofs: s, Now: s.clock, Version: serverVer}
+	return &worker.Join{
+		Records: s, Authority: s, Proofs: s, Audit: s, Now: s.clock, Version: serverVer,
+	}
 }
 
-// mux has the routes of a handler with these dependencies.
-func (s *stand) mux(deps worker.Deps) *http.ServeMux {
+// handler has the routes of these dependencies, with what says who calls them: the
+// handler's own check for the routes to join, and anybody otherwise.
+func (s *stand) handler(deps worker.Deps) (*http.ServeMux, httpserver.Options) {
 	s.t.Helper()
 
 	handler, err := worker.NewHandler(deps)
 	if err != nil || handler == nil {
 		s.t.Fatal(err)
 
-		return nil
+		return nil, httpserver.Options{}
 	}
 
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	return mux
+	var options httpserver.Options
+
+	options.Caller = handler.Caller
+	if deps.Join == nil {
+		options.Caller = func(*http.Request) (httpserver.Caller, error) {
+			var anybody httpserver.Caller
+
+			return anybody, nil
+		}
+	}
+
+	return mux, options
 }
 
-// serve starts the worker API over TLS. It asks for a client's certificate and
-// leaves its check to the handler.
-func (s *stand) serve(join *worker.Join) *httptest.Server {
+// listener is a running worker API.
+type listener struct {
+	URL   string
+	roots *x509.CertPool // Of the server's certificate.
+}
+
+// serve starts the worker API over TLS, with the server of the programs. It asks
+// for a client's certificate and leaves its check to the handler.
+func (s *stand) serve(join *worker.Join) *listener {
 	s.t.Helper()
 
-	server := httptest.NewUnstartedServer(s.mux(worker.Deps{
-		Workloads: unused{
-			Workloads: nil,
-		},
-		Log:  slog.New(slog.NewTextHandler(s.logs, nil)),
-		Join: join,
-	}))
-	server.TLS = new(tls.Config)
-	server.TLS.ClientAuth, server.TLS.MinVersion = tls.RequestClientCert, tls.VersionTLS13
-	server.TLS.SessionTicketsDisabled = true
-	server.StartTLS()
-	s.t.Cleanup(server.Close)
+	mux, options := s.handler(worker.Deps{
+		Workloads: unused{Workloads: nil},
+		Log:       slog.New(slog.NewTextHandler(s.logs, nil)),
+		Join:      join,
+	})
 
-	return server
+	key := newKey()
+	template := new(x509.Certificate)
+	template.SerialNumber, template.IPAddresses = big.NewInt(1), []net.IP{net.IPv4(127, 0, 0, 1)}
+	template.NotBefore = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	template.NotAfter = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	must(s.t, err)
+
+	certificate, err := x509.ParseCertificate(der)
+	must(s.t, err)
+
+	roots := x509.NewCertPool()
+	roots.AddCert(certificate)
+
+	var own tls.Certificate
+
+	own.Certificate, own.PrivateKey = [][]byte{der}, key
+
+	options.TLS = new(tls.Config)
+	options.TLS.MinVersion = tls.VersionTLS13
+	options.TLS.ClientAuth = tls.RequestClientCert
+	options.TLS.Certificates = []tls.Certificate{own}
+	options.Addresses = []string{"127.0.0.1:0"}
+
+	return &listener{URL: "https://" + run(s.t, mux, options, s.logs), roots: roots}
+}
+
+// run runs the server of the programs on mux, which logs to logs, and returns its
+// address.
+func run(
+	t *testing.T, mux *http.ServeMux, options httpserver.Options, logs *logBuffer,
+) string {
+	t.Helper()
+
+	server := httpserver.New(slog.New(slog.NewTextHandler(logs, nil)), mux, options)
+	must(t, server.Start(t.Context()))
+
+	done := make(chan error, 1)
+
+	go func() { done <- server.Run(t.Context()) }()
+
+	t.Cleanup(func() {
+		err := <-done
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	listening := regexp.MustCompile(`address=(127\.0\.0\.1:\d+)`)
+
+	var found []string
+
+	for deadline := time.After(10 * time.Second); len(found) < 2; {
+		select {
+		case <-deadline:
+			t.Fatal("the server doesn't listen")
+		default:
+			found = listening.FindStringSubmatch(logs.String())
+		}
+	}
+
+	return found[1]
 }
 
 // client keeps one connection open, with the certificate if it isn't nil.
-func client(t *testing.T, server *httptest.Server, identity *tls.Certificate) *http.Client {
+func client(t *testing.T, server *listener, identity *tls.Certificate) *http.Client {
 	t.Helper()
 
-	transport, ok := server.Client().Transport.(*http.Transport)
-	if !ok {
-		t.Fatal("the test server's client has another transport")
-	}
+	transport := new(http.Transport)
+	transport.ForceAttemptHTTP2 = true
+	transport.TLSClientConfig = new(tls.Config)
+	transport.TLSClientConfig.MinVersion = tls.VersionTLS13
+	transport.TLSClientConfig.RootCAs = server.roots
 
-	transport = transport.Clone()
 	if identity != nil {
 		transport.TLSClientConfig.Certificates = []tls.Certificate{*identity}
 	}
@@ -630,7 +746,7 @@ func (s *stand) statement(subject string, key lasting, csr request) string {
 	s.statements[text] = proofOf{
 		subject: subject,
 		key:     key.public,
-		csr:     sha256.Sum256(csr.der),
+		csr:     sha256.Sum256([]byte(csr.text)),
 		until:   s.now.Add(10 * time.Minute),
 	}
 	s.secret = append(s.secret, text)
@@ -704,42 +820,4 @@ func (s *stand) noSecrets() {
 // renewal is the body of a renewal for this certificate request.
 func renewal(csr string) api.RenewalRequest {
 	return api.RenewalRequest{CertificateRequest: csr}
-}
-
-// listen runs the program's server of mux, and returns its address.
-func listen(t *testing.T, mux *http.ServeMux) string {
-	t.Helper()
-
-	logs := new(logBuffer)
-	server := httpserver.New(slog.New(slog.NewTextHandler(logs, nil)), mux, httpserver.Options{
-		Addresses: []string{"127.0.0.1:0"},
-		Caller:    func(*http.Request) (httpserver.Caller, error) { return httpserver.Caller{}, nil },
-	})
-	must(t, server.Start(t.Context()))
-
-	done := make(chan error, 1)
-
-	go func() { done <- server.Run(t.Context()) }()
-
-	t.Cleanup(func() {
-		err := <-done
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
-	listening := regexp.MustCompile(`address=(127\.0\.0\.1:\d+)`)
-
-	var found []string
-
-	for deadline := time.After(10 * time.Second); len(found) < 2; {
-		select {
-		case <-deadline:
-			t.Fatal("the server doesn't listen")
-		default:
-			found = listening.FindStringSubmatch(logs.String())
-		}
-	}
-
-	return "http://" + found[1]
 }

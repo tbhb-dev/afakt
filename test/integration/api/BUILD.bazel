@@ -9,6 +9,7 @@ repo_files()
 go_test(
     name = "api_test",
     srcs = [
+        "admin_test.go",
         "agents_test.go",
         "join_test.go",
         "models_test.go",
@@ -23,6 +24,7 @@ go_test(
     ],
     deps = [
         "//api/secrets/v1/data",
+        "//internal/httpapi/admin",
         "//internal/httpapi/agents",
         "//internal/httpapi/models",
         "//internal/httpapi/secrets",
@@ -31,6 +33,7 @@ go_test(
         "//internal/httpapi/workload",
         "//internal/httpapi/workloads",
         "//sdk/go",
+        "//sdk/go/admin",
         "//sdk/go/agents",
         "//sdk/go/common",
         "//sdk/go/models",

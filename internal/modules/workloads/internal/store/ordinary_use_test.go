@@ -146,6 +146,8 @@ func TestOrdinaryUse(t *testing.T) {
 
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
+	noError(t, server.Enroll(ctx, useWorker, "studio"))
+
 	created, report := createOn(t, reports)
 	claim := workloads.Claim{
 		InstanceID:  created.InstanceID,
