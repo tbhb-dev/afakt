@@ -5,8 +5,10 @@ package web_test
 
 import (
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,7 +32,7 @@ func TestDefaultConfig(t *testing.T) {
 		path = testutil.Runfile(t, "internal/config/config.go")
 	}
 
-	source, err := os.ReadFile(path) // #nosec G304 G703 -- Bazel supplies this path.
+	source, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	if err != nil {
 		t.Fatal(err)
 	}
