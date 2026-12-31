@@ -55,6 +55,35 @@ func brokenAnswers() map[string]brokenAnswer {
 	}
 }
 
+// endings are what a proxy says after the start, and whether its messages end there.
+func endings() map[string]struct {
+	lines string
+	over  bool
+} {
+	const (
+		exited    = `{"type":"exited","code":3}` + "\n"
+		outputEnd = `{"type":"outputEnd"}` + "\n"
+		lost      = `{"type":"disconnected"}` + "\n"
+		noisy     = `{"type":"outputGap"}` + "\n" + `{"type":"outputEnd","problem":"again"}` + "\n"
+	)
+
+	return map[string]struct {
+		lines string
+		over  bool
+	}{
+		"drops":            {lost, false},
+		"violates":         {`{"type":"disconnected","problem":"\u001b[31mbad"}` + "\n", false},
+		"exits-then-drops": {exited + outputEnd + lost, false},
+		"ends":             {"", true},
+		"repeats":          {strings.Repeat(noisy, 20000) + lost, false},
+		"exits-twice":      {exited + exited, false},
+		"never-signed-in":  {`{"type":"disconnected","problem":"no guest"}` + "\n", false},
+	}
+}
+
+// floodBytes is more of the proxy's own lines than the supervisor's log keeps.
+const floodBytes = keptLog + 1<<20
+
 // broken is the API of a proxy that reports a sign-in and takes the create and start orders, and then breaks its API in
 // the way that how says.
 type broken struct {
@@ -71,6 +100,16 @@ func (b broken) messages(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
+	said := endings()[b.how]
+	if b.how == "never-signed-in" {
+		_, _ = io.WriteString(writer, said.lines)
+		_ = http.NewResponseController(writer).Flush()
+
+		<-request.Context().Done()
+
+		return
+	}
+
 	_, _ = writer.Write(append(b.signedIn, '\n'))
 	_ = http.NewResponseController(writer).Flush()
 
@@ -83,7 +122,17 @@ func (b broken) messages(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	<-request.Context().Done()
+	_, _ = io.WriteString(writer, said.lines)
+	_ = http.NewResponseController(writer).Flush()
+
+	if !said.over {
+		<-request.Context().Done()
+	}
+}
+
+func (broken) save(writer http.ResponseWriter, _ *http.Request) {
+	writer.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(writer, `{"workspace":true}`)
 }
 
 func (b broken) create(writer http.ResponseWriter, _ *http.Request) {
@@ -99,6 +148,14 @@ func (b broken) create(writer http.ResponseWriter, _ *http.Request) {
 }
 
 func (b broken) start(writer http.ResponseWriter, _ *http.Request) {
+	if b.how == "floods-log" {
+		// The answer waits until the supervisor has read it all.
+		line := []byte(strings.Repeat("flood ", 1<<10) + "\n")
+		for written := 0; written < floodBytes; written += len(line) {
+			_, _ = os.Stderr.Write(line)
+		}
+	}
+
 	writer.WriteHeader(http.StatusNoContent)
 	close(b.started)
 }
@@ -163,6 +220,7 @@ func serveBroken(how string) error {
 	routes.HandleFunc("/v1/container", api.create)
 	routes.HandleFunc("/v1/container/start", api.start)
 	routes.HandleFunc("/v1/health", api.health)
+	routes.HandleFunc("/v1/save", api.save)
 
 	serveOneUntilGone(conn, routes)
 

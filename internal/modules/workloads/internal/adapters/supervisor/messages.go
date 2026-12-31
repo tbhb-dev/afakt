@@ -107,7 +107,7 @@ func fit(kind api.MessageType, present int) bool {
 		return present == hasStream|hasData
 	case api.MessageTypeOutputGap:
 		return present == 0
-	case api.MessageTypeOutputEnd:
+	case api.MessageTypeOutputEnd, api.MessageTypeDisconnected:
 		return present&^hasProblem == 0
 	case api.MessageTypeExited:
 		return present == 0 || present == hasCode || present == hasProblem

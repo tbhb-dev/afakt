@@ -19,6 +19,9 @@ import (
 )
 
 var (
+	errProxyEnded = errors.New("the workload proxy ended")
+	errViolated   = errors.New("the guest broke the protocol of its connection")
+
 	errExitCode = errors.New("the guest lost the container's exit code")
 	errExit     = errors.New("read the container's exit")
 	errSave     = errors.New("the guest did not confirm the workspace save")
@@ -48,10 +51,13 @@ func (s *session) Err() error {
 	}
 }
 
+// Close ends the workload proxy, which stays after the end of its guest's connection.
 func (s *session) Close() {
 	s.cancel()
 	<-s.ended
 	<-s.outputDone
+	<-s.proxy.done
+	s.orders.close()
 }
 
 // Watch waits for the boot to end. Session loss and the receipt deadline already
@@ -257,13 +263,12 @@ type follower struct {
 	drain    <-chan time.Time
 }
 
-// follow writes the main container's output into its files and reports its exit, until the proxy ends. The exit is
-// reported only after the output.
+// follow writes the main container's output into its files and reports its exit, until the guest's connection or the
+// proxy ends. The exit is reported only after the output.
 func (s *session) follow(
 	ctx context.Context, received *inbox, dir string, state follower,
 ) {
 	defer close(s.ended)
-	defer s.orders.close()
 
 	output, err := openOutput(dir)
 	state.output = output
@@ -286,8 +291,6 @@ func (s *session) follow(
 	if !state.reported || s.err != nil {
 		s.cancel()
 	}
-
-	<-s.proxy.done
 }
 
 // run takes each message until no more come, and returns why the session failed, or nil.
@@ -297,6 +300,10 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 		case said, open := <-received.messages:
 			if !open {
 				return f.lost(ctx, received.err)
+			}
+
+			if said.Kind == workloads.ProxyDisconnected {
+				return f.disconnected(said.Problem)
 			}
 
 			err := f.take(said)
@@ -337,6 +344,7 @@ func (f *follower) take(said workloads.ProxyMessage) error {
 		return f.end(said)
 	case workloads.ProxySignedIn:
 		return errUnknown // It came first, and comes once.
+	case workloads.ProxyDisconnected: // It ends [follower.run].
 	default:
 		return errUnknown
 	}
@@ -376,6 +384,18 @@ func (f *follower) end(said workloads.ProxyMessage) error {
 	return nil
 }
 
+// disconnected is why the session failed once the guest's connection has ended, or nil after the exit.
+func (f *follower) disconnected(problem string) error {
+	switch {
+	case f.code != nil:
+		return nil
+	case problem != "":
+		return fmt.Errorf("%w: %q", errViolated, problem)
+	default:
+		return vmprovider.ErrDisconnected
+	}
+}
+
 // lost is why the session failed once no message can come anymore.
 func (f *follower) lost(ctx context.Context, why error) error {
 	switch {
@@ -386,7 +406,7 @@ func (f *follower) lost(ctx context.Context, why error) error {
 	case ctx.Err() != nil:
 		return fmt.Errorf("%w", context.Cause(ctx))
 	default:
-		return fmt.Errorf("%w: %w", errExit, why)
+		return fmt.Errorf("%w: %w", errProxyEnded, why)
 	}
 }
 

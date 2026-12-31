@@ -19,6 +19,35 @@ import (
 
 var errHandover = errors.New("send the workload proxy its handover")
 
+// keptLog is the most bytes of the proxy's own lines in the supervisor's log. The guest can make the proxy write them.
+const (
+	logMiB  = 8
+	keptLog = logMiB << 20
+)
+
+// cappedLog passes on what the proxy writes, up to keptLog. It takes all of it, so that the proxy never waits.
+type cappedLog struct {
+	log  io.Writer
+	left int
+}
+
+func (c *cappedLog) Write(data []byte) (int, error) {
+	if c.left < 0 {
+		return len(data), nil
+	}
+
+	_, _ = c.log.Write(data[:min(len(data), c.left)])
+	c.left -= len(data)
+
+	if c.left < 0 {
+		logLine(
+			c.log, "\nthe workload proxy's log is over", logMiB, "MiB: the rest is dropped",
+		)
+	}
+
+	return len(data), nil
+}
+
 type proxyProcess struct {
 	control net.Conn
 	done    chan struct{}
@@ -37,7 +66,12 @@ func startProxy(
 
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	cmd.ExtraFiles, cmd.Stderr = []*os.File{socket, child}, log
+	cmd.ExtraFiles = []*os.File{socket, child}
+
+	if log != nil {
+		cmd.Stderr = &cappedLog{log: log, left: keptLog}
+	}
+
 	proxyproc.KillWithParent(cmd)
 
 	proxy, err := launchProxy(cmd, control, document)

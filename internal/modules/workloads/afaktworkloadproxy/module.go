@@ -7,8 +7,9 @@
 // The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
 // reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
 // each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
-// The proxy ends when the guest's connection or the supervisor's socket ends. On Linux and macOS it shuts itself in
-// first, with the sandbox of its system.
+// When the guest's connection ends, the proxy says so and stays: only the supervisor knows why it ended, and ends the
+// proxy. It ends by itself when the supervisor's socket does, or when it can't go on. On Linux and macOS it shuts
+// itself in first, with the sandbox of its system.
 package afaktworkloadproxy
 
 import (
@@ -167,8 +168,9 @@ func sites(document handover.Document) (*egress.Dialer, error) {
 }
 
 // Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
-// It returns once the guest's connection or the supervisor's socket has ended, or ctx has. A proxy that takes its
-// connections from the descriptors that the supervisor left shuts itself in before it reads from either one.
+// It returns once the supervisor's socket has ended, or ctx has, or with the error of a proxy that can't go on. A
+// proxy that takes its connections from the descriptors that the supervisor left shuts itself in before it reads from
+// either one.
 func (m *Module) Run(ctx context.Context) error {
 	if m.models == nil {
 		return errModels
@@ -215,13 +217,64 @@ func (m *Module) Run(ctx context.Context) error {
 	}()
 
 	session, err := guestclient.Connect(ctx, m.guest, m.identity)
-	if err != nil {
-		return fmt.Errorf("connect to the guest: %w", err)
+	if err == nil {
+		defer func() { _ = session.Close() }()
+
+		err = m.serve(ctx, session)
+
+		if _, gone := errors.AsType[*lossError](err); gone {
+			_ = session.Close() // What still waits for the guest gets its answer.
+		}
+	} else {
+		// The supervisor gets the reason in place of the sign-in.
+		err = &lossError{why: fmt.Errorf("connect to the guest: %w", err), tell: true}
 	}
 
-	defer func() { _ = session.Close() }()
+	if gone, ok := errors.AsType[*lossError](err); ok {
+		m.lose(ctx, gone)
 
-	return m.serve(ctx, session)
+		return nil
+	}
+
+	return err
+}
+
+// lossError is the end of the guest's connection. It isn't a failure of the proxy.
+type lossError struct {
+	why  error
+	tell bool // The supervisor gets why, too.
+}
+
+func (l *lossError) Error() string { return l.why.Error() }
+
+// lose says that the guest's connection has ended, and waits for the supervisor to end the proxy.
+func (m *Module) lose(ctx context.Context, gone *lossError) {
+	if ctx.Err() != nil {
+		return
+	}
+
+	m.log.LogAttrs(
+		ctx,
+		slog.LevelInfo,
+		"the guest's connection ended",
+		slog.Any("reason", gone.why),
+	)
+
+	problem := ""
+	if gone.tell {
+		problem = gone.why.Error()
+	}
+
+	m.containers.disconnected(ctx, problem)
+	<-ctx.Done()
+}
+
+// loss is the end of a session whose guest has signed in, from the session and the reports of its connections. The
+// supervisor gets the reason if the guest broke the protocol.
+func loss(session, reports error) error {
+	why := lossOf(session, reports)
+
+	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
@@ -245,7 +298,8 @@ func (m *Module) inherit() error {
 	return nil
 }
 
-// serve does the proxy's work on the guest's session until one of the two connections ends.
+// serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,
+// another error if the proxy can't go on, and nil once ctx has ended.
 func (m *Module) serve(ctx context.Context, session *guestclient.Session) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -257,7 +311,7 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 	} else {
 		reports, err := session.Connections(ctx)
 		if err != nil {
-			return fmt.Errorf("open the guest's connection reports: %w", err)
+			return loss(session.Err(), fmt.Errorf("open the guest's connection reports: %w", err))
 		}
 
 		defer func() { _ = reports.Close() }()
@@ -274,37 +328,40 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 
 	var carrying sync.WaitGroup
 
-	const carriers = 2 // The model proxy, and the router of the connections.
+	served, routed := make(chan error, 1), make(chan error, 1)
 
-	stopped := make(chan error, carriers)
-
-	carrying.Go(func() { stopped <- m.models.Run(ctx) })
-	carrying.Go(func() { stopped <- router.Run(ctx, links) })
+	carrying.Go(func() { served <- m.models.Run(ctx) })
+	carrying.Go(func() { routed <- router.Run(ctx, links) })
 
 	defer carrying.Wait()
 	defer cancel()
 
-	var err error
-
 	select {
 	case <-ctx.Done():
+		return nil
 	case <-session.Done():
-	case err = <-stopped:
+		return loss(session.Err(), nil)
+	case err := <-routed: // The guest reports no more connections.
+		return loss(session.Err(), err)
+	case err := <-served:
+		return err
 	}
-
-	return outcome(session.Err(), err)
 }
 
-// outcome is what the proxy ends with, from why the guest's session ended and why the connections stopped. A guest
-// that broke the protocol is a failure. One that went away is the end of the workload.
-func outcome(session, connections error) error {
+// lossOf is why the guest's connection ended, from the session and from the reports of its connections. The one that
+// says that the guest broke the protocol counts.
+func lossOf(session, reports error) error {
 	switch {
 	case errors.Is(session, guestclient.ErrViolation):
-		return fmt.Errorf("the guest's session: %w", session)
-	case errors.Is(session, guestclient.ErrSessionEnded):
-		return nil
+		return session
+	case errors.Is(reports, guestclient.ErrViolation):
+		return reports
+	case session != nil:
+		return session
+	case reports != nil:
+		return reports
 	default:
-		return connections
+		return guestclient.ErrSessionEnded
 	}
 }
 

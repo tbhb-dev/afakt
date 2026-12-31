@@ -17,14 +17,19 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// mainTask names the main process of the workload's main container.
-const mainTask = "main"
+const (
+	// mainTask names the main process of the workload's main container.
+	mainTask = "main"
+	// lossLimit is how long a failed call may take to turn out as the end of the guest's connection.
+	lossLimit = time.Second
+)
 
 // Containers carries out the orders of the supervisor on the containers in the guest, and says what happens to the
 // main one. The supervisor reads none of the guest's words: what it gets of them is in a [workloads.ProxyMessage].
 type Containers struct {
 	ready     chan struct{} // closes once the guest has signed in
 	over      chan struct{} // closes once the proxy takes no more orders
+	lost      chan struct{} // closes once the guest's connection has ended
 	abandoned chan struct{} // closes once nobody takes messages anymore
 	abandon   func()
 	messages  chan workloads.ProxyMessage
@@ -32,16 +37,16 @@ type Containers struct {
 	guest *guestclient.Session // set before ready closes
 
 	mu       sync.Mutex
-	name     string // The main container's, once it's there.
-	ended    bool
+	name     string         // The main container's, once it's there.
+	quiet    bool           // Nothing new sends messages.
 	watching sync.WaitGroup // the goroutines that send messages
 }
 
 func newContainers() *Containers {
 	containers := &Containers{
-		ready: make(chan struct{}), over: make(chan struct{}), abandoned: make(chan struct{}),
-		abandon: nil, messages: make(chan workloads.ProxyMessage), guest: nil,
-		mu: sync.Mutex{}, name: "", ended: false, watching: sync.WaitGroup{},
+		ready: make(chan struct{}), over: make(chan struct{}), lost: make(chan struct{}),
+		abandoned: make(chan struct{}), abandon: nil, messages: make(chan workloads.ProxyMessage),
+		guest: nil, mu: sync.Mutex{}, name: "", quiet: false, watching: sync.WaitGroup{},
 	}
 	containers.abandon = sync.OnceFunc(func() { close(containers.abandoned) })
 
@@ -224,10 +229,7 @@ func (c *Containers) open(guest *guestclient.Session, certificate string) {
 
 // end waits for what still has to be said, for at most lastLimit, and then closes the messages.
 func (c *Containers) end() {
-	c.mu.Lock()
-	c.ended = true
-	c.mu.Unlock()
-
+	c.hush()
 	close(c.over)
 
 	timer := time.AfterFunc(lastLimit, c.abandon)
@@ -237,12 +239,38 @@ func (c *Containers) end() {
 	close(c.messages)
 }
 
-// watch runs send, which sends messages, unless the proxy is ending.
+// disconnected says that the guest's connection has ended, after everything that was still on its way. Orders for the
+// guest are refused from here on. ctx ends the wait for a supervisor that takes nothing.
+func (c *Containers) disconnected(ctx context.Context, problem string) {
+	c.hush()
+	close(c.lost)
+	c.watching.Wait()
+
+	said := message(workloads.ProxyDisconnected, func(m *workloads.ProxyMessage) {
+		m.Problem = cut(problem, workloads.MaxProxyProblem)
+	})
+
+	select {
+	case c.messages <- said:
+	case <-c.abandoned:
+	case <-ctx.Done():
+	}
+}
+
+// hush lets nothing new send messages.
+func (c *Containers) hush() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.quiet = true
+}
+
+// watch runs send, which sends messages, unless the proxy is ending or has lost the guest.
 func (c *Containers) watch(send func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.ended {
+	if !c.quiet {
 		c.watching.Go(send)
 	}
 }
@@ -259,6 +287,8 @@ func (c *Containers) session(ctx context.Context) (*guestclient.Session, error) 
 	select {
 	case <-c.ready:
 		return c.guest, nil
+	case <-c.lost:
+		return nil, refused(guestclient.ErrSessionEnded)
 	case <-c.over:
 		return nil, refused(guestclient.ErrSessionEnded)
 	case <-ctx.Done():
@@ -335,6 +365,13 @@ func (c *Containers) data(stream workloads.GuestStream, data []byte) {
 // exit sends the main container's end.
 func (c *Containers) exit(ctx context.Context, guest *guestclient.Session, name string) {
 	answer, err := guest.ContainerExitWithResponse(ctx, name)
+	if err != nil {
+		select {
+		case <-guest.Done():
+			return // The connection took the answer with it, and [Containers.disconnected] says so.
+		case <-time.After(lossLimit):
+		}
+	}
 
 	c.send(message(workloads.ProxyExited, func(m *workloads.ProxyMessage) {
 		switch {

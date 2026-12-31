@@ -35,6 +35,8 @@ const (
 	// powerLimit is how long a saved guest has to power off. The guest first waits
 	// a second, so that its answer to shutdown leaves, so this is clearly longer.
 	powerLimit = 5 * time.Second
+	// lastLimit is how long one of the hypervisor and the workload proxy may take to end after the other one.
+	lastLimit  = time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
@@ -371,7 +373,7 @@ func supervise(machine hypervisor.VM, guest Session, stopping *halt, log io.Writ
 
 	go guest.Watch(watching, pingEvery, log)
 
-	exit, ended, why := awaitReason(machine.Exited(), guest, stopping)
+	exit, ended, why := decide(machine.Exited(), guest, stopping)
 	if why != nil {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 
@@ -425,6 +427,40 @@ func saveGuest(ctx context.Context, guest Session, log io.Writer) bool {
 	}
 
 	return err == nil
+}
+
+// decide waits for a reason to end the VM, as [awaitReason] does, and then finds out what the end of a session was.
+func decide(
+	exited <-chan workloads.VMExit, guest Session, stopping *halt,
+) (workloads.VMExit, bool, error) {
+	exit, ended, why := awaitReason(exited, guest, stopping)
+
+	switch {
+	case ended:
+		// The proxy gets a moment to send the last that it has.
+		awaitLast(stopping.forced, guest.Ended())
+	case errors.Is(why, ErrDisconnected):
+		// The proxy can see the end of the hypervisor before the supervisor does.
+		exit, ended = awaitEnd(stopping.forced, exited, lastLimit)
+
+		switch {
+		case ended:
+			why = errVMEnded
+		case stopping.stopped.Err() != nil:
+			why = nil // The stop ends the connection.
+		}
+	}
+
+	return exit, ended, why
+}
+
+// awaitLast waits for the end of the session of a VM that has ended. A forced stop ends the wait.
+func awaitLast(forced context.Context, ended <-chan struct{}) {
+	select {
+	case <-ended:
+	case <-forced.Done():
+	case <-time.After(lastLimit):
+	}
 }
 
 // awaitReason waits for a reason to end the VM. It returns nil for a request,

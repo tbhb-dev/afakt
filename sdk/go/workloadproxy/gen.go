@@ -78,16 +78,19 @@ func (e MessageStream) Valid() bool {
 
 // Defines values for MessageType.
 const (
-	MessageTypeExited    MessageType = "exited"
-	MessageTypeOutput    MessageType = "output"
-	MessageTypeOutputEnd MessageType = "outputEnd"
-	MessageTypeOutputGap MessageType = "outputGap"
-	MessageTypeSignedIn  MessageType = "signedIn"
+	MessageTypeDisconnected MessageType = "disconnected"
+	MessageTypeExited       MessageType = "exited"
+	MessageTypeOutput       MessageType = "output"
+	MessageTypeOutputEnd    MessageType = "outputEnd"
+	MessageTypeOutputGap    MessageType = "outputGap"
+	MessageTypeSignedIn     MessageType = "signedIn"
 )
 
 // Valid indicates whether the value is a known member of the MessageType enum.
 func (e MessageType) Valid() bool {
 	switch e {
+	case MessageTypeDisconnected:
+		return true
 	case MessageTypeExited:
 		return true
 	case MessageTypeOutput:
@@ -223,7 +226,7 @@ type Health struct {
 	UptimeMs int `json:"uptimeMs"`
 }
 
-// Message One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, and exited may have code or problem.
+// Message One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may have problem.
 type Message struct {
 	// Certificate The certificate of the workload's own authority in PEM, which the main container has to trust.
 	Certificate *string `json:"certificate,omitempty"`
@@ -234,7 +237,7 @@ type Message struct {
 	// Data At most 32 KiB of output, in base64.
 	Data *string `json:"data,omitempty"`
 
-	// Problem Why the output or the exit code is lost. It can have the guest's words.
+	// Problem Why the output, the exit code, or the guest's connection is lost. It can have the guest's words.
 	Problem *string `json:"problem,omitempty"`
 
 	// Stream Which output of the main process the data is of.
@@ -412,7 +415,7 @@ type ClientInterface interface {
 
 	// GetMessages Get what the proxy has to say about its workload, as it happens.
 	//
-	// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+	// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. Once the guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
 	//
 	// Corresponds with GET /v1/messages (the `GetMessages` operationId).
 	GetMessages(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -537,7 +540,7 @@ func (c *Client) GetHealth(ctx context.Context, reqEditors ...RequestEditorFn) (
 
 // GetMessages Get what the proxy has to say about its workload, as it happens.
 //
-// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. Once the guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
 //
 // Corresponds with GET /v1/messages (the `GetMessages` operationId).
 func (c *Client) GetMessages(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -857,7 +860,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetMessagesWithResponse Get what the proxy has to say about its workload, as it happens.
 	//
-	// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+	// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. Once the guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1219,7 +1222,7 @@ func (c *ClientWithResponses) GetHealthWithResponse(ctx context.Context, reqEdit
 
 // GetMessagesWithResponse Get what the proxy has to say about its workload, as it happens.
 //
-// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+// One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. Once the guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -39,6 +39,7 @@ go_test(
     srcs = [
         "control_internal_test.go",
         "credentials_internal_test.go",
+        "disconnect_internal_test.go",
         "fakeproxy_internal_test.go",
         "lifetime_internal_test.go",
         "messages_internal_test.go",
