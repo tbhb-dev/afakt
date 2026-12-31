@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,6 +20,8 @@ const (
 	serverPingLimit = 4 * time.Second
 	// serverWriteLimit is how long a write may make no progress before the connection ends.
 	serverWriteLimit = 30 * time.Second
+	// lostPing is what Go's HTTP/2 counts when it ends a connection whose ping got no answer.
+	lostPing = "conn_close_lost_ping"
 )
 
 // NewTransport returns the transport of a proxy's link to the server, over which answers stream for a long time. A ping
@@ -42,13 +45,22 @@ func NewTransport(
 }
 
 // startHTTP2 starts HTTP/2 on conn, whose handshake with the server is done and checked. The connection has a
-// transport of its own, so it dials nothing, takes no proxy from the environment, and follows no redirect.
-func startHTTP2(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
+// transport of its own, so it dials nothing, takes no proxy from the environment, and follows no redirect. It sets
+// silent once it ends because the server didn't answer a ping.
+func startHTTP2(
+	ctx context.Context, conn *tls.Conn, silent *atomic.Bool,
+) (*http.ClientConn, error) {
 	var protocols http.Protocols
 
 	protocols.SetHTTP2(true)
 
 	transport := NewTransport(&protocols, serverPingAfter, serverPingLimit, serverWriteLimit)
+	// Go says it before it ends the connection's requests, so each of them sees it.
+	transport.HTTP2.CountError = func(kind string) {
+		if kind == lostPing {
+			silent.Store(true)
+		}
+	}
 	transport.DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
 		return conn, nil
 	}
