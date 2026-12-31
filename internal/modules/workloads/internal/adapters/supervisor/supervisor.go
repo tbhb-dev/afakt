@@ -115,22 +115,22 @@ type booted struct {
 	proxy    *proxyProcess
 	orders   *orders
 	messages *inbox
-	// certificate is the workload's authority, which the main container has to trust.
-	certificate string
-	github      bool
+	// environment is what the main container gets for its model and its credentials.
+	environment containerEnvironment
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
 	var made booted
 
-	document, err := prepare(ctx, instance)
+	document, placeholders, err := prepare(ctx, instance)
 	if err != nil {
 		return made, err
 	}
 
 	defer clear(document.Credentials)
 
-	made.github = len(document.Credentials) != 0
+	made.environment.github = len(document.Credentials) != 0
+	made.environment.placeholders = placeholders
 
 	// The port stays open until the guest has signed in.
 	limit := cmp.Or(s.SignInLimit, signInLimit)
@@ -169,7 +169,7 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, err
 	}
 
-	made.messages, made.certificate, err = signedIn(ctx, made.orders, late)
+	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
 	if err != nil {
 		// A proxy that says nothing anymore doesn't end with its socket.
 		_ = made.proxy.process.Kill()
@@ -229,34 +229,36 @@ func signedIn(
 	return received, said.Certificate, nil
 }
 
-func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, error) {
+func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, []string, error) {
 	var none handover.Document
 
 	if instance.Receipt.Stopped {
-		return none, errStopped
+		return none, nil, errStopped
 	}
 
 	err := ctx.Err()
 	if err != nil {
-		return none, fmt.Errorf("the claimed instance has ended: %w", err)
+		return none, nil, fmt.Errorf("the claimed instance has ended: %w", err)
 	}
 
 	err = proxyproc.DisableCoreDumps()
 	if err != nil {
-		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
+		return none, nil, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
 	document, err := describe(instance)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	document.Credentials, err = credentials(ctx, instance.ServerSocket, instance.Claim)
+	answer, err := credentials(ctx, instance.ServerSocket, instance.Claim)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	return document, nil
+	document.Credentials = answer.brokered
+
+	return document, answer.env, nil
 }
 
 func describe(instance vmprovider.Boot) (handover.Document, error) {
@@ -287,7 +289,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 }
 
 func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot) error {
-	err := proxy.orders.create(ctx, container(instance, proxy.certificate, proxy.github))
+	err := proxy.orders.create(ctx, container(instance, proxy.environment))
 	if err != nil {
 		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}
@@ -320,11 +322,11 @@ func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot)
 }
 
 func container(
-	instance vmprovider.Boot, certificate string, github bool,
+	instance vmprovider.Boot, environment containerEnvironment,
 ) workloads.GuestContainer {
 	create := instance.Create
 	create.Hold, create.TTY, create.Stdin = false, false, instance.Receipt.StdinContent != nil
-	setEnvironment(&create, instance.Receipt.LLMProfile, certificate, github)
+	environment.apply(&create, instance.Receipt.LLMProfile)
 
 	return create
 }
