@@ -21,7 +21,7 @@ x-afakt-verification:
   boot:
     method: test
     level: part
-    shows: After an interrupt while the virtual machine boots, `list` doesn't show the workload either.
+    shows: After an interrupt while the virtual machine boots, `list` doesn't show the workload, and none of its files stay on the computer.
   second-interrupt:
     method: test
     level: part

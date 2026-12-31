@@ -16,6 +16,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 x-afakt-paths:
@@ -205,7 +209,7 @@ A workload's main process can be any program, an agent included. An agent launch
 - **`stop` refuses while a launcher [uses the workload alone](launchers.md#exclusive-use),** as the agents layer does for each launch. With `--force`, it works, and the launcher finds out how the instance ended.
 - **The grace period** is `terminationGrace` from the spec, 10 seconds by default, or `-t`. Neither can be more than 60 seconds (proposed).
 - **`kill -s` takes** `INT`, `TERM`, `KILL`, `HUP`, and `WINCH`. With `--exec ID`, the signal goes to a command and not to a container.
-- **The API's stop has a `signal`:** `INT`, `TERM`, or `HUP`, and `TERM` without one. A later stop with a shorter `terminationGrace` shortens the first one. For a [Ctrl-C](../../../rfcs/0003-workload-commands/signals.md#events), `run` sends a stop with `INT`, and at a second one the same with `0s`.
+- **The API's stop has a `signal`:** `INT`, `TERM`, or `HUP`, and `TERM` without one. A later stop with a shorter `terminationGrace` shortens the first one. Without a terminal, `run` sends a stop with `INT` for a [Ctrl-C](../../../rfcs/0003-workload-commands/signals.md#events), and at a second one the same with `0s`.
 - **`KILL` ends the whole container,** commands from `exec` included, because the kernel ends everything in it with its first process.
 
 These actions sound alike, and differ in what's left:

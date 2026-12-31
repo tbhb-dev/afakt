@@ -16,6 +16,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
 x-afakt-relations:
@@ -136,13 +140,14 @@ The paths continue `/api/v1/workloads/{id}`:
 | `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `attach` | `GET /execs/{exec_id}/stream?role=&offset=` | `workloads.execs.attach` |
 | `logs` | `GET /execs/{exec_id}/logs?follow=&offset=`, as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) | `workloads.execs.read` |
-| `kill --exec`, and the signals of `exec`, `shell`, and `attach` | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
+| `kill --exec`, and the signals of `exec`, `shell`, and `attach` at a command | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
+| The writer's signals in `attach` at a main process without a terminal | `POST /instances/{instance}/stop` | The permission of [`stop`](lifecycle.md#stop-and-kill) |
 | Commands in `view` | `GET /execs`, `GET /execs/{exec_id}` | `workloads.execs.list`, `workloads.execs.get` |
 | Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
 
 - **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a debug container (`debug_container_…`) or of a main process (proposed). `view` shows these IDs. If a launcher keeps the input of the main process to itself, everybody else only reads.
-- **`exec`, `shell`, and `attach` send their signals** over the route of `kill --exec`, apart from the command's stream.
+- **`exec`, `shell`, and `attach` at a command send their signals** over the route of `kill --exec`, apart from the command's stream. At a main process without a terminal, the writer's Ctrl-C and `SIGTERM` stop the instance over the route of [`stop`](lifecycle.md#stop-and-kill).
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
 - **Each event of `logs`** has the [position](#position-and-replay) after its output as its ID. Its data has the stream and the output in Base64. A client that comes back continues with the last ID as its `offset`.
 

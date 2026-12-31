@@ -35,6 +35,10 @@ generated:
       harness: antigravity:1.6.7
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T19:50:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 1}
@@ -92,6 +96,6 @@ The behaviors promise a person what these requirements say. A requirement that n
 | `B12` | `copy-repository-in`, `failed-repository-copy` | No step here, until `create --repo` has its own design |
 | `B19` | `stop-command` | Step 12 |
 
-The operator has approved [run-new-workload](../../../../../requirements/command-line-tool/workload-commands/run-command/run-new-workload.yaml) and most other requirements here. [run-interrupt](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml) and [exec-interrupt](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml) are drafts for the Windows console exception, and [leave-keeps-shell](../../../../../requirements/command-line-tool/workload-commands/shell-command/leave-keeps-shell.yaml) is a draft that takes the place of the one that had `shell` end the shell.
+The operator has approved [run-new-workload](../../../../../requirements/command-line-tool/workload-commands/run-command/run-new-workload.yaml) and most other requirements here. [run-interrupt](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml), [exec-interrupt](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml), [interrupted-input](../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml), and [exec-second-interrupt](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-second-interrupt.yaml) are drafts for the terminal, session, and Windows console exceptions, and [leave-keeps-shell](../../../../../requirements/command-line-tool/workload-commands/shell-command/leave-keeps-shell.yaml) is a draft that takes the place of the one that had `shell` end the shell.
 
 One draft constraint comes with them, `linux-closed-terminal-read`: on Linux, a read of a closed terminal can fail with `EIO`. The command line counts every failed read as a terminal that's gone.

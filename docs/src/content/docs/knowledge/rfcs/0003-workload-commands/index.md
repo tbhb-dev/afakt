@@ -37,6 +37,10 @@ generated:
       harness: antigravity:1.6.7
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T19:50:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 tags: [workloads, signals]
 sidebar: {label: Overview, order: 0}
 ---
@@ -50,7 +54,7 @@ sidebar: {label: Overview, order: 0}
 
 You run `afakt workload run`, `exec`, or `shell` on your laptop. The workload can be on another computer, and every command goes through the afakt server. This RFC says what's in it for you:
 
-- **One Ctrl-C ends `run` within 15 seconds,** also when the command ignores it. After a second one, `run` returns within 2 seconds, also when the server doesn't answer.
+- **Without a terminal, one Ctrl-C ends `run` within 15 seconds,** also when the command ignores it. After a second one, `run` returns within 2 seconds, also when the server doesn't answer.
 - **Leaving a `shell` or an `exec` doesn't end it.** That goes for Ctrl-P and then Ctrl-Q, a closed terminal, and a lost network. `afakt workload attach` gets you back.
 - **`run` is different.** If you close its terminal or lose your network for 30 seconds, its command stops.
 - **Your terminal gets its mode back** after every end, and afakt never sends your input twice.
@@ -100,12 +104,12 @@ The other messages and exit statuses stay. The one that goes is `killed the comm
 
 ## What main has today
 
-The new tree at `d4338b986` has these parts. Apart from the trial of `run`, this comes from reading the code.
+The new tree at `4ea4d5a5d` has these parts. Apart from the trial of `run` at `d4338b986`, this comes from reading the code.
 
 - **The command line** has `create`, `list`, `view`, `logs`, `run`, and `stop`, in `afakt-next`. [Commands](commands.md#run-as-main-has-it) says what `run` does.
 - **The server**, `afakt-server-next`, serves routes that create, list, read, and stop workloads and give their output, and the routes of the workers. None deletes a workload.
 - **The worker**, `afakt-worker-next`, reports to the server. It starts a supervisor for each instance that it claims, and passes stops on.
-- **The use cases of `exec`, `shell`, and `run`** moved to `internal/modules/workloads`. They still reach a workload on their own computer, and no command of the new tree calls them, `run` included.
+- **The local `Exec` and `Attend` functions, and the terminal and leave-key helpers,** still sit in `internal/modules/workloads/internal/app`. The new tree no longer has the local `shell` and `run` start use cases. What remains still expects a workload on the same computer, and no command of the new tree calls it, `run` included.
 - **The supervisor** refuses `exec` and `attach`, and **the workload proxy** has no control stream or command tunnels on its connection to the server yet.
 
 The present `afakt`, with `--local`, keeps working until the switch.
