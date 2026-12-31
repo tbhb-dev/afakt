@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,11 +34,42 @@ const patience = 45 * time.Second
 func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
+	server := newTestServer(t)
+
+	// Something else can take a port between the look for a free one and the start.
+	for range portTries {
+		port := freePort(t)
+		server.launch(
+			"--secrets-key-file="+server.key,
+			"--worker-api-origin=https://127.0.0.1:"+port,
+			"--worker-api-address=127.0.0.1",
+			"--worker-api-port="+port,
+		)
+
+		if !server.lostItsPort() {
+			break
+		}
+
+		server.exit()
+	}
+
+	server.address = "https://" + server.await(workerAPIListener)
+
+	return server
+}
+
+// portTries is how often a server starts again on another port.
+const portTries = 5
+
+// freePort is a port of this computer that nothing has for now.
+func freePort(t *testing.T) string {
+	t.Helper()
+
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return new(testServer) // For the nil analyzer.
+		return "" // For the nil analyzer.
 	}
 
 	address, ok := listener.Addr().(*net.TCPAddr)
@@ -47,16 +79,29 @@ func startReachable(t *testing.T) *testServer {
 		t.Fatal("no free port", err)
 	}
 
-	port := strconv.Itoa(address.Port)
-	server := newTestServer(t)
-	server.start(
-		"--secrets-key-file="+server.key,
-		"--worker-api-origin=https://127.0.0.1:"+port,
-		"--worker-api-address=127.0.0.1",
-		"--worker-api-port="+port,
-	)
+	return strconv.Itoa(address.Port)
+}
 
-	return server
+// lostItsPort says whether the server that has just been launched ended because
+// something else has its port.
+func (s *testServer) lostItsPort() bool {
+	s.t.Helper()
+
+	for deadline := time.Now().Add(startLimit); time.Now().Before(deadline); {
+		if strings.Contains(s.log.String(), `"listener":"`+workerAPIListener+`"`) {
+			return false
+		}
+
+		select {
+		case code := <-s.done:
+			s.done <- code
+
+			return strings.Contains(s.log.String(), "choose another with --worker-api-port")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	return false
 }
 
 // restart stops the server, and starts it again with the same settings.
@@ -92,16 +137,30 @@ type workerProgram struct {
 
 	worker    *workloadstest.Worker
 	stopAdmin func()
+	unlinked  bool // Without the server's link.sock.
 }
 
 // workerProgram starts a worker's program that has joined no server.
 func (s *testServer) workerProgram() *workerProgram {
 	s.t.Helper()
 
+	return s.program(false)
+}
+
+// unlinkedProgram starts one without the server's link.sock.
+func (s *testServer) unlinkedProgram() *workerProgram {
+	s.t.Helper()
+
+	return s.program(true)
+}
+
+func (s *testServer) program(unlinked bool) *workerProgram {
+	s.t.Helper()
+
 	started := &workerProgram{
 		t: s.t, server: s, dir: workloadstest.Folder(s.t),
 		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
-		worker: nil, stopAdmin: nil,
+		worker: nil, stopAdmin: nil, unlinked: unlinked,
 	}
 	started.start()
 
@@ -117,6 +176,7 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
+		Unlinked: p.unlinked,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})

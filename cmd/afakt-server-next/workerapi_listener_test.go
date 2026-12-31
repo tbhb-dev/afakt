@@ -58,14 +58,29 @@ func TestWorkerAPIListener(t *testing.T) {
 	checkUnproven(t, member, address)
 }
 
+// Each route refuses a body over its limit before a handler reads it: 128 KiB for a
+// part of the output, and 64 KiB for a JSON message.
 func checkBodyLimit(t *testing.T, member *joiner) {
 	t.Helper()
 
-	body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", 64<<10)}
+	for _, route := range provenRoutes() {
+		method, address := target(route, testInstance, 1)
+		// A join reads its body only behind its token, which another test has.
+		if method != http.MethodPost || strings.HasSuffix(route, joinPath) {
+			continue
+		}
 
-	got := member.server.must(member.held(), http.MethodPost, renewPath, body)
-	if got.status != http.StatusRequestEntityTooLarge {
-		t.Errorf("a long body: %s", got)
+		limit := 64 << 10
+		if strings.HasSuffix(route, "/output") {
+			limit = 128 << 10
+		}
+
+		body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", limit)}
+
+		got := member.server.must(member.held(), method, address, body)
+		if got.status != http.StatusRequestEntityTooLarge {
+			t.Errorf("a long body for %s: %s", route, got)
+		}
 	}
 }
 

@@ -117,6 +117,7 @@ go_test(
         "worker_report_apply_test.go",
         "worker_report_test.go",
         "worker_reporter_internal_test.go",
+        "worker_station_internal_test.go",
         "worker_stops_test.go",
         "worker_test.go",
         "worker_watch_test.go",

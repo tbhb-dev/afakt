@@ -92,12 +92,12 @@ func provenRoutes() []string {
 
 // target is the address of a route for this instance, with every parameter that any
 // route has.
-func target(route, instance string, run, reservation int) (string, string) {
+func target(route, instance string, reservation int) (string, string) {
 	method, address, _ := strings.Cut(route, " ")
 	address = strings.Replace(address, "{id}", instance, 1)
 
 	if strings.Contains(route, "{id}") {
-		address += "?run=" + strconv.Itoa(run) + "&reservation=" + strconv.Itoa(reservation)
+		address += "?run=1&reservation=" + strconv.Itoa(reservation)
 	}
 
 	if strings.HasSuffix(route, "/output") {
@@ -153,7 +153,7 @@ func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 func (s *testServer) refusedCaller(client *http.Client, route, caller string) {
 	s.t.Helper()
 
-	method, address := target(route, testInstance, 1, 1)
+	method, address := target(route, testInstance, 1)
 
 	var body any
 	if method == http.MethodPost {
@@ -420,7 +420,7 @@ func (s *testServer) asUnknown(
 	var answers [2]string
 
 	for index, named := range []string{instance, unknownID} {
-		method, address := target(route, named, 1, reservation)
+		method, address := target(route, named, reservation)
 
 		var got answer
 		// A field that names the owner does nothing.
@@ -456,7 +456,7 @@ func (s *testServer) ownerInBody(
 		return
 	}
 
-	method, address := target(route, instance, 1, 1)
+	method, address := target(route, instance, 1)
 
 	got := s.must(client, method, address, withField(s.t, body, "id", owner))
 	if got.status != http.StatusBadRequest && got.status != http.StatusNotFound {
