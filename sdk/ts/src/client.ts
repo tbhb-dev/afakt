@@ -5,6 +5,7 @@ import type { Client } from 'openapi-fetch'
 import openapiFetch from 'openapi-fetch'
 import type { paths as SystemPaths } from './system/gen.js'
 import type { paths as WorkersPaths } from './workers/gen.js'
+import type { paths as WorkflowsPaths } from './workflows/gen.js'
 
 const LIMIT_MS = 10_000
 
@@ -97,6 +98,9 @@ async function send(request: Request, fetch: typeof globalThis.fetch): Promise<R
  * A read may retry a lost answer once within the deadline shared by both attempts.
  * Aborting a write in flight raises a `RequestError` with kind `unknown-result` because the server may have applied it.
  */
-export function createClient({ baseUrl, fetch = globalThis.fetch }: ClientOptions): Client<SystemPaths & WorkersPaths> {
+export function createClient({
+  baseUrl,
+  fetch = globalThis.fetch,
+}: ClientOptions): Client<SystemPaths & WorkersPaths & WorkflowsPaths> {
   return openapiFetch({ baseUrl, fetch: (request) => send(request, fetch) })
 }
