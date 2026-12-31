@@ -161,7 +161,12 @@ func checkSecondStop(t *testing.T, fixture *lifecycle, mine *testWorker, instanc
 	shorter, err := fixture.stop(ctx, instance, 0)
 	must(t, err)
 
-	if after := fixture.read(ctx, t, instance); !tells(shorter) || fixture.grace(ctx, t, instance) != 0 ||
+	if after := fixture.read(
+		ctx,
+		t,
+		instance,
+	); !tells(shorter) ||
+		fixture.grace(ctx, t, instance) != 0 ||
 		!after.StopRequestedAt.Equal(got.StopRequestedAt) {
 		t.Errorf("a shorter stop: %+v, grace %s", shorter, fixture.grace(ctx, t, instance))
 	}

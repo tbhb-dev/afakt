@@ -31,7 +31,8 @@ func StopOf(instance InstanceRecord, grace time.Duration) StopAction {
 	case instance.State == workloads.InstanceEnded:
 		return StopNothing
 	case !instance.StopRequestedAt.IsZero():
-		if instance.State == workloads.InstanceClaimed && instance.Grace != nil && grace < *instance.Grace {
+		if instance.State == workloads.InstanceClaimed && instance.Grace != nil &&
+			grace < *instance.Grace {
 			return StopShortens
 		}
 
@@ -46,7 +47,11 @@ func StopOf(instance InstanceRecord, grace time.Duration) StopAction {
 // MarkStop returns a claimed instance with a stop that begins with signal. control
 // is the worker's next control number, which the worker learns the stop with.
 func MarkStop(
-	instance InstanceRecord, control int64, signal workloads.Signal, grace time.Duration, now time.Time,
+	instance InstanceRecord,
+	control int64,
+	signal workloads.Signal,
+	grace time.Duration,
+	now time.Time,
 ) InstanceRecord {
 	instance.StopRequestedAt, instance.StopReason = now, RequestedStop
 	instance.StopControl, instance.Grace, instance.StopSignal = control, &grace, signal

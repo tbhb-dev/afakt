@@ -259,7 +259,10 @@ func TestRunSecondSignalServerDoesNotTakeTheStop(t *testing.T) {
 
 	code := started.code(t)
 	if code != 2 || time.Since(began) > 4*time.Second ||
-		!strings.Contains(started.errs.String(), "workload "+testWorkloadID+" may still be running") {
+		!strings.Contains(
+			started.errs.String(),
+			"workload "+testWorkloadID+" may still be running",
+		) {
 		t.Errorf("code %d after %v, errs %q", code, time.Since(began), started.errs.String())
 	}
 }

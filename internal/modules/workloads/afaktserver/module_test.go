@@ -651,8 +651,12 @@ func (srv *server) stopInstances(t *testing.T, stopped ...*workloads.Workload) {
 	t.Helper()
 
 	for _, one := range stopped {
-		_, err := srv.people.StopWorkloadInstanceWithResponse(t.Context(), one.Id, one.FirstInstanceID,
-			workloads.WorkloadStopRequest{Signal: nil, TerminationGrace: new("3s")})
+		_, err := srv.people.StopWorkloadInstanceWithResponse(
+			t.Context(),
+			one.Id,
+			one.FirstInstanceID,
+			workloads.WorkloadStopRequest{Signal: nil, TerminationGrace: new("3s")},
+		)
 		if err != nil {
 			panic(err)
 		}

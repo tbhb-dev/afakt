@@ -124,7 +124,12 @@ func TestAttendanceStopsASilentClient(t *testing.T) {
 
 	// A server that has started again counts anew.
 	var again domain.Attendance
-	if got := again.Look(moment, []domain.InstanceRecord{waited("running", moment)}); len(got) != 0 {
+	if got := again.Look(
+		moment,
+		[]domain.InstanceRecord{waited("running", moment)},
+	); len(
+		got,
+	) != 0 {
 		t.Errorf("after a restart: %q", ids(got))
 	}
 

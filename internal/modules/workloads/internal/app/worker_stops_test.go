@@ -91,7 +91,14 @@ func askStop(t *testing.T, service *app.ReportService, store *memory) {
 	store.instances[instance] = claimed
 	store.mu.Unlock()
 
-	err := service.StopInstance(t.Context(), projectID, workload, instance, workloads.Terminate, time.Second)
+	err := service.StopInstance(
+		t.Context(),
+		projectID,
+		workload,
+		instance,
+		workloads.Terminate,
+		time.Second,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

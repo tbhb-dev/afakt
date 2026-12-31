@@ -45,9 +45,20 @@ func (s *Store) CreateWorkload(
 			 created_at, queued_at, command, image_digest, is_attended, is_exclusive, state, revision)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'waiting',1)
 			ON CONFLICT (project_id,request_namespace,request_key) DO NOTHING RETURNING id`,
-			key, parent, project, instance.RequestNamespace, instance.RequestKey, instance.RequestDigest,
-			s.db.TimeValue(instance.CreatedAt), s.db.TimeValue(instance.Age), instance.Command, imageDigest,
-			instance.Attended)
+			key,
+			parent,
+			project,
+			instance.RequestNamespace,
+			instance.RequestKey,
+			instance.RequestDigest,
+			s.db.TimeValue(
+				instance.CreatedAt,
+			),
+			s.db.TimeValue(instance.Age),
+			instance.Command,
+			imageDigest,
+			instance.Attended,
+		)
 	})
 
 	switch {

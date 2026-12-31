@@ -89,8 +89,8 @@ type Operations struct {
 	Create       func(context.Context, Server, Spec) (*workloads.Workload, error)
 	Screen       func(io.Writer) (io.Writer, func() error)
 	Follow       func(context.Context, Server, string, string, time.Duration, io.Writer, io.Writer) error
-	ReadInstance    func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
-	StopInstance    func(context.Context, Server, string, string, workloads.StopWorkloadInstanceJSONRequestBody) error
+	ReadInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
+	StopInstance func(context.Context, Server, string, string, workloads.StopWorkloadInstanceJSONRequestBody) error
 	PollInterval time.Duration
 }
 
@@ -221,12 +221,7 @@ func (opts Options) execute(
 
 	err = opts.send(command.Context(), run, request)
 	if cut, ok := errors.AsType[*cutError](err); ok {
-		// Nothing waits for a reader: output that nobody reads must not hold up the end.
-		within(sayLimit, func() {
-			cli.Exit(cut, command.ErrOrStderr(), mode.OutputMode)
-		})
-
-		return cli.ChildExit(statusInterrupted, nil)
+		return endCut(cut, command.ErrOrStderr(), mode.OutputMode)
 	}
 
 	// What a terminal writer held back shows also after a failure or interrupt.
@@ -242,6 +237,16 @@ func (opts Options) execute(
 	}
 
 	return nil
+}
+
+// endCut says why the run ends at once. Nothing waits for a reader, so output
+// that nobody reads doesn't hold up the end.
+func endCut(cut *cutError, errOut io.Writer, mode cli.OutputMode) error {
+	within(sayLimit, func() {
+		cli.Exit(cut, errOut, mode)
+	})
+
+	return cli.ChildExit(statusInterrupted, nil)
 }
 
 func (opts Options) send(ctx context.Context, run Runner, request Request) error {
@@ -314,7 +319,7 @@ func prepare(ctx context.Context, server Server, request Request) (Spec, error) 
 	case <-request.Signals.Interrupts:
 		return request.Spec, tool(new(cli.CancelError))
 	case <-request.Signals.Gone:
-		return request.Spec, &cutError{why: "the terminal is gone", hint: ""}
+		return request.Spec, &cutError{why: terminalGone, hint: ""}
 	}
 }
 
@@ -458,20 +463,25 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 	// A command that handled the signal of a stop has its own status, also 0.
 	if instance.Outcome != nil && *instance.Outcome != workloads.WorkloadInstanceOutcomeSucceeded &&
 		(*instance.Outcome != workloads.WorkloadInstanceOutcomeStopped || instance.ExitCode == nil) {
-		message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
-		if instance.Reason != nil && *instance.Reason != "" {
-			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
-		}
-
-		// Why a worker refused the instance, in its own words.
-		if instance.Refusal != nil && instance.Refusal.Message != nil {
-			message += ": " + cli.Escape(*instance.Refusal.Message)
-		}
-
-		return tool(cli.NewCodeError("workload-failed", message))
+		return tool(cli.NewCodeError("workload-failed", failure(instance)))
 	}
 
 	return nil
+}
+
+// failure says how an instance that didn't succeed ended.
+func failure(instance *workloads.WorkloadInstance) string {
+	message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
+	if instance.Reason != nil && *instance.Reason != "" {
+		message += " (reason: " + cli.Escape(*instance.Reason) + ")"
+	}
+
+	// Why a worker refused the instance, in its own words.
+	if instance.Refusal != nil && instance.Refusal.Message != nil {
+		message += ": " + cli.Escape(*instance.Refusal.Message)
+	}
+
+	return message
 }
 
 // stopWorkload asks the server for a stop. It warns, and returns why, if the

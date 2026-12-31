@@ -24,6 +24,9 @@ var _ error = syscall.Errno(0)
 // terminal ended.
 const statusInterrupted = 2
 
+// terminalGone is why a run ends whose person can't be reached anymore.
+const terminalGone = "the terminal is gone"
+
 // attendance is one run that waits for its command. The requests of work never
 // hold up a signal, and neither does output that nobody reads.
 type attendance struct {
@@ -45,9 +48,9 @@ type ending struct {
 	// lost is a failure that left the server's last word about the command unread.
 	lost error
 	// write is why the output couldn't be written.
-	write  error
+	write    error
 	instance *workloads.WorkloadInstance
-	follow error // Some output was lost.
+	follow   error // Some output was lost.
 }
 
 // cutError ends a run while its output may still wait for a reader.
@@ -83,7 +86,7 @@ func (a *attendance) wait(ctx context.Context) error {
 				return err
 			}
 		case <-a.request.Signals.Gone:
-			return &cutError{why: "the terminal is gone", hint: ""}
+			return &cutError{why: terminalGone, hint: ""}
 		}
 	}
 }
@@ -271,7 +274,7 @@ func unknownResult(err error) bool {
 func (a *attendance) unwritten(ctx context.Context, why error) error {
 	// A closed terminal fails a write with EIO. The server then ends the command.
 	if errors.Is(why, syscall.EIO) {
-		return &cutError{why: "the terminal is gone", hint: ""}
+		return &cutError{why: terminalGone, hint: ""}
 	}
 
 	_ = stopWorkload(ctx, a.server, a.request.Ops, *a.id,

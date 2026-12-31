@@ -151,7 +151,9 @@ func (s *Server) Signal(
 	ctx context.Context, projectID, workloadID, instanceID string, signal workloads.Signal,
 	grace time.Duration,
 ) error {
-	return errors.Join(s.reports.StopInstance(ctx, projectID, workloadID, instanceID, signal, grace))
+	return errors.Join(
+		s.reports.StopInstance(ctx, projectID, workloadID, instanceID, signal, grace),
+	)
 }
 
 // RemoveWorker removes a worker by its ID.

@@ -66,7 +66,8 @@ func (s *ReportService) StopInstance(
 	grace time.Duration,
 ) error {
 	notice, err := stopInstance(
-		ctx, s.store, stopKeys{projectID, workloadID, instanceID}, signal, grace)
+		ctx, s.store, stopKeys{projectID, workloadID, instanceID}, signal, grace,
+	)
 	if err != nil {
 		return err
 	}

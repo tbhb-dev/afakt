@@ -72,6 +72,7 @@ func (a *Attendance) Look(now time.Time, open []InstanceRecord) []InstanceRecord
 // connected says whether the server has a connection to the worker of an
 // instance that has one.
 func connected(instance InstanceRecord, now time.Time) bool {
-	return instance.State != workloads.InstanceClaimed && instance.State != workloads.InstanceReserved ||
+	return instance.State != workloads.InstanceClaimed &&
+		instance.State != workloads.InstanceReserved ||
 		now.Sub(instance.WorkerReportedAt) <= connectedFor
 }

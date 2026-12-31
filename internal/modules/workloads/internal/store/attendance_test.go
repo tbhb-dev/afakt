@@ -46,7 +46,7 @@ func createAttended(
 			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
-				Command: []string{},
+				Command: []string{}, StdinContent: nil,
 			}},
 			LLMProfile: "", Credentials: nil,
 		},
@@ -69,7 +69,12 @@ func TestAbandonedInstanceStops(t *testing.T) {
 	alone := createAttended(t, reports, "alone", false)
 
 	state := func(created workloads.CreatedWorkload) workloads.Instance {
-		got, err := records.ReadInstance(t.Context(), useProject, created.WorkloadID, created.InstanceID)
+		got, err := records.ReadInstance(
+			t.Context(),
+			useProject,
+			created.WorkloadID,
+			created.InstanceID,
+		)
 		noError(t, err)
 
 		return got

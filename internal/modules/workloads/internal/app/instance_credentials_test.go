@@ -185,7 +185,9 @@ func TestCredentialStop(t *testing.T) {
 	service := credentialClaims(
 		store,
 		func(ctx context.Context, _, _ string) (workloads.CredentialToken, error) {
-			err := reportService(store).StopInstance(ctx, projectID, "a", "s", workloads.Terminate, time.Second)
+			err := reportService(
+				store,
+			).StopInstance(ctx, projectID, "a", "s", workloads.Terminate, time.Second)
 			if err != nil {
 				t.Fatal(err)
 			}

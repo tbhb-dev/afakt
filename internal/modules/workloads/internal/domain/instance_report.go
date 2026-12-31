@@ -103,9 +103,13 @@ func AnswerStops(open []InstanceRecord, entries []workloads.InstanceReport) []wo
 		}
 
 		stop := workloads.Stop{
-			InstanceID: instance.ID, Reservation: instance.Reservation, Number: instance.StopControl,
-			Reason: instance.StopReason, Signal: cmp.Or(instance.StopSignal, workloads.Terminate),
-			Grace: workloads.DefaultTerminationGrace, Unknown: false,
+			InstanceID:  instance.ID,
+			Reservation: instance.Reservation,
+			Number:      instance.StopControl,
+			Reason:      instance.StopReason,
+			Signal:      cmp.Or(instance.StopSignal, workloads.Terminate),
+			Grace:       workloads.DefaultTerminationGrace,
+			Unknown:     false,
 		}
 		if instance.Grace != nil {
 			stop.Grace = *instance.Grace

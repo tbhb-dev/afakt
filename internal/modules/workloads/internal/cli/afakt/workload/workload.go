@@ -73,12 +73,12 @@ func runOps() run.Operations {
 			ctx context.Context, server run.Server, spec run.Spec,
 		) (*workloads.Workload, error) {
 			return create.Create(ctx, server, create.Request{
-				Image:       spec.Image,
-				VCPUs:       spec.VCPUs,
-				Memory:      spec.Memory,
-				LLMProfile:  spec.LLMProfile,
-				GitHubToken: spec.GitHubToken,
-				Command:     spec.Command,
+				Image:        spec.Image,
+				VCPUs:        spec.VCPUs,
+				Memory:       spec.Memory,
+				LLMProfile:   spec.LLMProfile,
+				GitHubToken:  spec.GitHubToken,
+				Command:      spec.Command,
 				Attend:       true,
 				StdinContent: spec.StdinContent,
 				Format:       "",

@@ -210,7 +210,9 @@ func TestStopInstance(t *testing.T) {
 		store := oneInstance()
 		store.fail = fails
 
-		err = reportService(store).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+		err = reportService(
+			store,
+		).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 		if !errors.Is(err, errDown) || store.instance("s").State != workloads.InstanceReserved {
 			t.Errorf("failing %s: %v", fails, err)
 		}
@@ -242,7 +244,9 @@ func TestStopInstanceMoved(t *testing.T) {
 
 	store := &moved{oneInstance(), 2}
 
-	err := reportService(store).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+	err := reportService(
+		store,
+	).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
 	if err != nil || store.times != 0 || store.instance("s").State != workloads.InstanceEnded {
 		t.Errorf("%v after %d more reads", err, store.times)
 	}

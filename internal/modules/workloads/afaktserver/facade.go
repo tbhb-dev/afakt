@@ -67,7 +67,10 @@ func (m *Module) GetInstance(
 
 // StopInstance asks an instance to stop, with signal and then KILL after grace.
 func (m *Module) StopInstance(
-	ctx context.Context, workloadID, instanceID string, signal workloads.Signal, grace time.Duration,
+	ctx context.Context,
+	workloadID, instanceID string,
+	signal workloads.Signal,
+	grace time.Duration,
 ) error {
 	return m.reports.StopInstance(ctx, m.project, workloadID, instanceID, signal, grace)
 }

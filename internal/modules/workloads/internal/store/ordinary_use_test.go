@@ -125,6 +125,68 @@ func noError(t *testing.T, err error) {
 	}
 }
 
+// stopCreated stops the instance with TERM.
+func stopCreated(t *testing.T, reports *app.ReportService, created workloads.CreatedWorkload) {
+	t.Helper()
+
+	noError(t, reports.StopInstance(t.Context(), useProject, created.WorkloadID,
+		created.InstanceID, workloads.Terminate, time.Second))
+}
+
+// TestOrdinaryUse makes a workload, claims its instance, reads its output,
+// stops it, and confirms its end through the use cases.
+func TestOrdinaryUse(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	opened, err := sqlite.Open(ctx, sqlitetest.Path(t), store.Migrations())
+	noError(t, err)
+	t.Cleanup(func() { _ = opened.Close() })
+
+	server := storetest.NewServer(opened)
+
+	var deps app.Deps
+
+	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
+	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
+	created, report := createOn(t, reports)
+	claim := workloads.Claim{
+		InstanceID:  created.InstanceID,
+		WorkerID:    useWorker,
+		Run:         1,
+		Reservation: 1,
+	}
+	claimAndReadCredentials(t, claims, claim, created)
+
+	record, err := server.Record(ctx, useProject, created.WorkloadID)
+	noError(t, err)
+	t.Logf("claimed: workload %s is %s", record.Name, record.State)
+
+	size := writeAndRead(t, server, created)
+
+	stopCreated(t, reports, created)
+
+	answer, err := reports.Answer(ctx, report)
+	noError(t, err)
+
+	want := workloads.Offer{InstanceID: created.InstanceID, Reservation: 1, Number: 1}
+	if len(answer.Reserved) != 1 || answer.Reserved[0] != want {
+		t.Fatalf("got the reservations %+v", answer.Reserved)
+	}
+
+	t.Logf("reserved: worker received reservation %d at control %d", want.Reservation, want.Number)
+
+	return created, report
+}
+
+func noError(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestOrdinaryUse makes a workload, claims its instance, reads its output,
 // stops it, and confirms its end through the use cases.
 func TestOrdinaryUse(t *testing.T) {
@@ -158,7 +220,14 @@ func TestOrdinaryUse(t *testing.T) {
 
 	noError(
 		t,
-		reports.StopInstance(ctx, useProject, created.WorkloadID, created.InstanceID, workloads.Terminate, time.Second),
+		reports.StopInstance(
+			ctx,
+			useProject,
+			created.WorkloadID,
+			created.InstanceID,
+			workloads.Terminate,
+			time.Second,
+		),
 	)
 
 	answer, err := reports.Answer(ctx, report)
