@@ -77,7 +77,9 @@ type Request struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
-	Format      string // Of the output.
+	// StdinContent is the stored input of the command. Nil gives it none.
+	StdinContent *workloads.WorkloadContentRef
+	Format       string // Of the output.
 	Out         io.Writer
 }
 
@@ -231,9 +233,10 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Memory: request.Memory,
 		},
 		Containers: []workloads.WorkloadContainer{{
-			Name:    mainContainer,
-			Image:   request.Image,
-			Command: command,
+			Name:         mainContainer,
+			Image:        request.Image,
+			Command:      command,
+			StdinContent: request.StdinContent,
 		}},
 		LlmProfile:  nil,
 		Credentials: nil,

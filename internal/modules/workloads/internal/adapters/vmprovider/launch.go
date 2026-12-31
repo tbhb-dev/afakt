@@ -232,10 +232,11 @@ func checkImageConfig(image imagedisk.Image) error {
 		return nil
 	}
 
-	return fmt.Errorf(
-		"USER %q: afakt runs images only as user 1000 so far: %w",
-		image.User, workloads.ErrUnsupported,
-	)
+	// The person who started the workload reads this, so the image's text is cut short.
+	return &workloads.ImageError{Kind: workloads.ErrUnsupported, Reason: fmt.Sprintf(
+		"the image's USER is %.64q, and afakt runs images only as user 1000 or root so far",
+		image.User,
+	)}
 }
 
 // recordUses says what the workload in dir uses of the cache: the VM image that

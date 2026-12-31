@@ -25,6 +25,8 @@ type Receipt struct {
 	// Command is the argument vector of the start's main process.
 	Command    []string
 	LLMProfile string
+	// StdinContent is the stored input of the main process, or nil.
+	StdinContent *ContentRef
 }
 
 // Disposition is what stands for a start that has ended.

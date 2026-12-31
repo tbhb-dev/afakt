@@ -53,6 +53,12 @@ type fakeServer struct {
 	stopCtxLive bool
 	stoppedID   string
 	stoppedRun  string
+
+	inputErr    error
+	inputEmpty  bool
+	input       string
+	inputSize   string
+	inputDigest string
 }
 
 func newFakeServer() *fakeServer {
@@ -75,6 +81,11 @@ func newFakeServer() *fakeServer {
 		stopCtxLive:  false,
 		stoppedID:    "",
 		stoppedRun:   "",
+		inputErr:     nil,
+		inputEmpty:   false,
+		input:        "",
+		inputSize:    "",
+		inputDigest:  "",
 	}
 }
 
@@ -97,6 +108,31 @@ func endedStart(
 	}
 
 	return start
+}
+
+func (f *fakeServer) CreateWorkloadInputWithBodyWithResponse(
+	_ context.Context, params *workloads.CreateWorkloadInputParams, _ string, body io.Reader,
+	_ ...workloads.RequestEditorFn,
+) (*workloads.CreateWorkloadInputResponse, error) {
+	if f.inputErr != nil {
+		return nil, f.inputErr
+	}
+
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	f.input, f.inputSize, f.inputDigest = string(data), params.Size, params.Digest
+
+	response := new(workloads.CreateWorkloadInputResponse)
+	if !f.inputEmpty {
+		response.JSON201 = &workloads.WorkloadContentRef{
+			Id: "workload_content_1", Size: len(data), Digest: params.Digest,
+		}
+	}
+
+	return response, nil
 }
 
 func (f *fakeServer) CreateWorkloadWithResponse(

@@ -74,6 +74,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 
 	for _, start := range found.Starts {
 		d.clean(ctx, start)
+		d.drop(ctx, start)
 		d.limit(ctx, start)
 		d.halt(ctx, start)
 
@@ -83,6 +84,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 
 		if sender != nil && start.Answer == "" {
 			d.claim(ctx, *sender, start)
+			d.input(ctx, *sender, start)
 			d.send(ctx, *sender, start)
 		}
 	}

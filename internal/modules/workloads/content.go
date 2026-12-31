@@ -33,24 +33,11 @@ type Content struct {
 	WriteUntil time.Time
 }
 
-// InputRequest is a worker that asks for the input of a start that it has
-// claimed with this reservation, in its current run.
-type InputRequest struct {
-	StartID, WorkerID string
-	Run, Reservation  int64
-}
-
-// Input is the whole input of a start, checked against its digest.
-type Input struct {
-	Data   []byte
-	Digest string
-}
-
 // ContentRef names stored content.
 type ContentRef struct {
-	ID     string
-	Size   int64
-	Digest string
+	ID     string `json:"id"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"`
 }
 
 // Stream is one of the two output streams of a start.

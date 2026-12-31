@@ -44,6 +44,10 @@ func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error
 
 func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
 
+func (noFolders) Input(context.Context, workloads.Folder, []byte) error { return nil }
+
+func (noFolders) DropInput(context.Context, workloads.Folder) error { return nil }
+
 func (noFolders) OpenOutput(
 	context.Context,
 	workloads.Folder,

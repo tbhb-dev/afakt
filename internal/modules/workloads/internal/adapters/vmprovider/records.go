@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
@@ -113,6 +114,8 @@ type claimed struct {
 	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
 	Command    []string  `json:"command,omitempty"`
 	LLMProfile string    `json:"llmProfile,omitempty"`
+	// StdinContent is the stored input that the input file has to have.
+	StdinContent *workloads.ContentRef `json:"stdinContent,omitempty"`
 	Stopped    bool      `json:"stopped,omitempty"`
 	Ended      string    `json:"ended,omitempty"` // The outcome of a start that has ended.
 	Reason     string    `json:"reason,omitempty"`

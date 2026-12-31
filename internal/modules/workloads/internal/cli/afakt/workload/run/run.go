@@ -5,18 +5,23 @@
 package run
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -30,6 +35,10 @@ const (
 
 // Server is what the command asks the server. The client of the API group workloads has it.
 type Server interface {
+	CreateWorkloadInputWithBodyWithResponse(
+		ctx context.Context, params *workloads.CreateWorkloadInputParams, contentType string,
+		body io.Reader, editors ...workloads.RequestEditorFn,
+	) (*workloads.CreateWorkloadInputResponse, error)
 	CreateWorkloadWithResponse(
 		ctx context.Context, body workloads.CreateWorkloadJSONRequestBody,
 		editors ...workloads.RequestEditorFn,
@@ -57,6 +66,8 @@ type Spec struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
+	// StdinContent is the stored input, which [Run] sets.
+	StdinContent *workloads.WorkloadContentRef
 }
 
 // Operations holds the workload actions reused from create, logs, view, and stop.
@@ -82,7 +93,9 @@ type Options struct {
 
 // Request is one workload run.
 type Request struct {
-	Spec         Spec
+	Spec Spec
+	// Input is what the command gets as its standard input, or nil without -i.
+	Input        io.Reader
 	Ops          Operations
 	PollInterval time.Duration
 	Out          io.Writer
@@ -97,7 +110,7 @@ type Runner func(context.Context, Server, Request) error
 func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
-		"[--github-token SECRET] [-- COMMAND [ARG...]]"
+		"[--github-token SECRET] [-i] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +
@@ -106,7 +119,9 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		"stop the workload. A closed pipe shows only at the next write to it. " +
 		"A terminal shows control characters, control sequences and characters that turn the " +
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
-		"pipe gets the bytes as they are.\n\n" +
+		"pipe gets the bytes as they are. With -i, standard input is read to its end, at " +
+		"most 8 MiB, before the workload is created: the input is complete before the " +
+		"command starts.\n\n" +
 		"Exit status: the command's status when it runs, 2 on an interrupt, 125 for afakt's own failures."
 	cmd.Example = "  afakt workload run --image example.test/agent@sha256:0123... -- echo hello\n" +
 		"  afakt workload run --image example.test/agent@sha256:0123... " +
@@ -120,15 +135,17 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	})
 
 	readSpec := opts.Ops.BindFlags(cmd)
+	interactive := cmd.Flags().BoolP("interactive", "i", false,
+		"Pass standard input to the command, complete before it starts")
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		return opts.execute(command, args, readSpec, run)
+		return opts.execute(command, args, *interactive, readSpec, run)
 	}
 
 	return cmd
 }
 
 func (opts Options) execute(
-	command *cobra.Command, args []string,
+	command *cobra.Command, args []string, interactive bool,
 	readSpec func(*cobra.Command, []string) (Spec, error), run Runner,
 ) error {
 	// A write to a closed pipe then fails, so that the run can stop its workload, and
@@ -155,11 +172,16 @@ func (opts Options) execute(
 
 	request := Request{
 		Spec:         spec,
+		Input:        nil,
 		Ops:          opts.Ops,
 		PollInterval: interval,
 		Out:          out,
 		ErrOut:       errOut,
 		Errors:       command.ErrOrStderr(),
+	}
+
+	if interactive {
+		request.Input = command.InOrStdin()
 	}
 
 	err = opts.send(command.Context(), run, request)
@@ -196,6 +218,15 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 // Run creates the workload, streams its output, stops it if interrupted or disconnected,
 // and returns the command's exit status.
 func Run(ctx context.Context, server Server, request Request) error {
+	if request.Input != nil {
+		ref, err := storeInput(ctx, server, request.Input)
+		if err != nil {
+			return tool(err)
+		}
+
+		request.Spec.StdinContent = ref
+	}
+
 	created, err := request.Ops.Create(ctx, server, request.Spec)
 	if err != nil {
 		// Without an answer, there's no ID to stop the workload with.
@@ -240,6 +271,70 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	return startResult(start, followErr)
+}
+
+// maxInput is the most bytes that the server stores as one input.
+const maxInput = 8 << 20
+
+var errInputTooLarge = cli.NewCodeError("content-too-large",
+	"standard input is over 8 MiB, the most that a command can get")
+
+// storeInput reads in to its end, and stores it on the server.
+func storeInput(
+	ctx context.Context, server Server, in io.Reader,
+) (*workloads.WorkloadContentRef, error) {
+	data, err := readInput(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(data)
+	params := &workloads.CreateWorkloadInputParams{
+		Size: strconv.Itoa(len(data)), Digest: "sha256:" + hex.EncodeToString(sum[:]),
+	}
+
+	response, err := server.CreateWorkloadInputWithBodyWithResponse(
+		ctx, params, "application/octet-stream", bytes.NewReader(data),
+	)
+	if err != nil {
+		return nil, serverfailure.ServerError(err)
+	}
+
+	if response.JSON201 == nil {
+		return nil, serverfailure.AnswerError()
+	}
+
+	return response.JSON201, nil
+}
+
+// readInput reads all of in, unless ctx ends first. A read of a terminal or a
+// pipe can't be canceled, so it goes on until the program ends.
+func readInput(ctx context.Context, in io.Reader) ([]byte, error) {
+	type result struct {
+		data []byte
+		err  error
+	}
+
+	read := make(chan result, 1)
+
+	go func() {
+		data, err := io.ReadAll(io.LimitReader(in, maxInput+1))
+		read <- result{data, err}
+	}()
+
+	select {
+	case <-ctx.Done():
+		return nil, interruptError(ctx)
+	case got := <-read:
+		switch {
+		case got.err != nil:
+			return nil, fmt.Errorf("read standard input: %w", got.err)
+		case len(got.data) > maxInput:
+			return nil, errInputTooLarge
+		}
+
+		return got.data, nil
+	}
 }
 
 // unansweredCreateError is an interrupt while the create request waited for its answer.
@@ -304,6 +399,11 @@ func startResult(start *workloads.WorkloadStart, followErr error) error {
 		message := "workload ended with outcome " + cli.Escape(string(*start.Outcome))
 		if start.Reason != nil && *start.Reason != "" {
 			message += " (reason: " + cli.Escape(*start.Reason) + ")"
+		}
+
+		// Why a worker refused the start, in its own words.
+		if start.Refusal != nil && start.Refusal.Message != nil {
+			message += ": " + cli.Escape(*start.Refusal.Message)
 		}
 
 		return tool(cli.NewCodeError("workload-failed", message))

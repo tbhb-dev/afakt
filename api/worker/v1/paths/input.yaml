@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: readWorkloadInstanceInput
+  summary: Read the stored standard input of a claimed workload instance.
+  description: >-
+    Returns the whole stored input of the instance, after the server has checked its size and digest. Only the
+    worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+  parameters:
+    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/WorkerID.yaml}
+    - {$ref: ../parameters/Run.yaml}
+    - {$ref: ../parameters/Reservation.yaml}
+  responses:
+    '200':
+      description: The raw bytes of the input.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary, maxLength: 8388608}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the instance ID, worker ID, run, or reservation is missing or malformed.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InputNotAccepted: this worker and run don''t hold the claim, or somebody has stopped the instance.'
+    '410':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ContentDamaged: the instance has no input, or the stored bytes are gone or don't have the recorded size and
+        digest. The instance can't run.
+    '503':
+      description: 'ContentStoreUnavailable: the server can''t reach the store for workload content.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call returns stored bytes to the worker that runs them, reads no secret's value, and grants no credential.

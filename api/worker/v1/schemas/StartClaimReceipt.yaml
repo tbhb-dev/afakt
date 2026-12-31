@@ -40,6 +40,11 @@ properties:
   command:
     $ref: ../../../workloads/v1/schemas/WorkloadCommand.yaml
     description: The program and its arguments, without a shell or PID 1 wrapper. Empty runs the image's own command.
+  stdinContent:
+    $ref: ../../../workloads/v1/schemas/WorkloadContentRef.yaml
+    description: >-
+      The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it
+      boots. Missing if the main process gets none.
   llmProfile:
     description: The LLM profile for this start, as PROVIDER:NAME. Missing if the start has none.
     type: string

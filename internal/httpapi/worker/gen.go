@@ -42,6 +42,9 @@ type ServerInterface interface {
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(w http.ResponseWriter, r *http.Request)
+	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+	// (GET /v1/workload-instances/{id}/input)
+	ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id StartID, params ReadWorkloadInstanceInputParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -346,6 +349,74 @@ func (siw *ServerInterfaceWrapper) ReportWorker(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ReadWorkloadInstanceInput operation middleware
+func (siw *ServerInterfaceWrapper) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id StartID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReadWorkloadInstanceInputParams
+
+	// ------------- Required query parameter "id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "reservation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadWorkloadInstanceInput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -464,6 +535,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/worker-reports", wrapper.ReportWorker)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/starts/{id}/preparation", wrapper.GetStartPreparation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/claim", wrapper.ClaimStart)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/input", wrapper.ReadWorkloadInstanceInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/refusal", wrapper.RefuseStart)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/output", wrapper.AppendStartOutput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/outcome", wrapper.ReportStartOutcome)
@@ -1237,6 +1309,135 @@ func (response ReportWorkerdefaultApplicationProblemPlusJSONResponse) VisitRepor
 	return err
 }
 
+type ReadWorkloadInstanceInputRequestObject struct {
+	Id     StartID `json:"id"`
+	Params ReadWorkloadInstanceInputParams
+}
+
+type ReadWorkloadInstanceInputResponseObject interface {
+	VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error
+}
+
+type ReadWorkloadInstanceInput200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ReadWorkloadInstanceInput200ApplicationoctetStreamResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ReadWorkloadInstanceInput400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReadWorkloadInstanceInput400ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput404ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput404ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput409ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput409ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput410ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput410ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput503ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput503ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput503TextResponse ServerStopping
+
+func (response ReadWorkloadInstanceInput503TextResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type ReadWorkloadInstanceInputdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReadWorkloadInstanceInputdefaultApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ClaimStart Claim a reserved start.
@@ -1260,6 +1461,9 @@ type StrictServerInterface interface {
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(ctx context.Context, request ReportWorkerRequestObject) (ReportWorkerResponseObject, error)
+	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+	// (GET /v1/workload-instances/{id}/input)
+	ReadWorkloadInstanceInput(ctx context.Context, request ReadWorkloadInstanceInputRequestObject) (ReadWorkloadInstanceInputResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1516,6 +1720,33 @@ func (sh *strictHandler) ReportWorker(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReportWorkerResponseObject); ok {
 		if err := validResponse.VisitReportWorkerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadWorkloadInstanceInput operation middleware
+func (sh *strictHandler) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id StartID, params ReadWorkloadInstanceInputParams) {
+	var request ReadWorkloadInstanceInputRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadWorkloadInstanceInput(ctx, request.(ReadWorkloadInstanceInputRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadWorkloadInstanceInput")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadWorkloadInstanceInputResponseObject); ok {
+		if err := validResponse.VisitReadWorkloadInstanceInputResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -35,6 +36,8 @@ type Workloads interface {
 	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
 	StopStart(ctx context.Context, workloadID, startID string, grace time.Duration) error
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
+	StoreInput(ctx context.Context, size int64, digest string, body io.Reader) (
+		workloads.ContentRef, error)
 }
 
 // Deps is what the handler calls.

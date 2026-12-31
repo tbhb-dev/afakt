@@ -80,10 +80,15 @@ func (s Supervisor) Supervise(
 	session := &session{
 		guest: guest, proxy: proxy, container: start.Create.Name, cancel: cancel,
 		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
+		exited: make(chan struct{}),
 	}
 
 	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
 	go session.awaitExit(ctx, start.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
+
+	if start.Receipt.StdinContent != nil {
+		go session.feed(ctx, mainTaskID, start.Input, s.Stderr)
+	}
 
 	return session, nil
 }
@@ -268,7 +273,7 @@ func createAndStart(
 
 func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
 	create := start.Create
-	create.Hold, create.Tty, create.Stdin = false, false, false
+	create.Hold, create.Tty, create.Stdin = false, false, start.Receipt.StdinContent != nil
 	setEnvironment(&create, start.Receipt.LLMProfile, certificate, github)
 
 	return create

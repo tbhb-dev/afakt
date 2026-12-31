@@ -180,6 +180,10 @@ func writeStartStatus(row func(string, string), start *workloads.WorkloadStart) 
 	if start.ExitCode != nil {
 		row("Exit status", strconv.Itoa(*start.ExitCode))
 	}
+
+	if refusal := start.Refusal; refusal != nil && refusal.Message != nil {
+		row("Refused by "+cli.Escape(refusal.WorkerName), cli.Escape(*refusal.Message))
+	}
 }
 
 func writeSpec(row func(string, string), spec workloads.WorkloadSpec) {

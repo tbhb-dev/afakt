@@ -17,6 +17,7 @@ const (
 	OutputMessage
 	CredentialsMessage
 	PreparationMessage
+	InputMessage
 )
 
 // Standing says what the sender of a message can do with its start.
@@ -75,7 +76,7 @@ func holdNamed(message Message, start StartRecord, removed bool, run int64) Stan
 		return holdForOutput(start, removed)
 	}
 
-	if message == CredentialsMessage || message == PreparationMessage {
+	if message == CredentialsMessage || message == PreparationMessage || message == InputMessage {
 		return holdForWork(message, start, removed, run)
 	}
 
@@ -100,10 +101,11 @@ func holdForOutput(start StartRecord, removed bool) Standing {
 	return standing(sent && start.State == workloads.StartClaimed, sent)
 }
 
-// holdForWork authorizes preparation before or after a claim, and
-// credentials only after a claim. A stop ends both.
+// holdForWork authorizes preparation before or after a claim, and credentials
+// and the input only after a claim. A stop ends all three. A worker that has
+// started again reads the input of its claim again, but gets no credentials.
 func holdForWork(message Message, start StartRecord, removed bool, run int64) Standing {
-	authorizedRun := message == PreparationMessage || start.ClaimRun == run
+	authorizedRun := message != CredentialsMessage || start.ClaimRun == run
 	open := start.State == workloads.StartClaimed ||
 		message == PreparationMessage && start.State == workloads.StartReserved
 

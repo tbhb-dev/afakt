@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -129,7 +131,16 @@ func readReceipt(wire worker.StartClaimReceipt) (workloads.Receipt, error) {
 		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
+		StdinContent: readContent(wire.StdinContent),
 	}, nil
+}
+
+func readContent(ref *worker.WorkloadContentRef) *workloads.ContentRef {
+	if ref == nil {
+		return nil
+	}
+
+	return &workloads.ContentRef{ID: ref.Id, Size: int64(ref.Size), Digest: ref.Digest}
 }
 
 func value(text *string) string {
@@ -148,6 +159,31 @@ func readTime(text *string) (time.Time, error) {
 	at, err := time.Parse(time.RFC3339, *text)
 
 	return at, errors.Join(err)
+}
+
+// Input reads the whole input of a claimed start.
+func (c Client) Input(ctx context.Context, claim workloads.Claim) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, inputTimeout)
+	defer cancel()
+
+	params := worker.ReadWorkloadInstanceInputParams{
+		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+	}
+
+	reply, err := c.wire.ReadWorkloadInstanceInputWithResponse(ctx, claim.StartID, &params)
+	if problem, ok := errors.AsType[*sdk.Error](err); ok {
+		err = problemError(problem.Status, &problem.Problem)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("read the input: %w", err)
+	}
+
+	if reply == nil || reply.HTTPResponse == nil || reply.StatusCode() != http.StatusOK {
+		return nil, errUnexpectedResponse
+	}
+
+	return reply.Body, nil
 }
 
 // Refuse says why a worker cannot take a reserved start.

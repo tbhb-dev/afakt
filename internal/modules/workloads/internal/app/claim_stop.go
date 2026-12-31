@@ -118,6 +118,7 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, start work
 
 func dueToBoot(start workloads.Folder, now time.Time) bool {
 	return start.Claimed && start.Unbooted && !start.Held && start.Cause == nil &&
+		!start.NeedsInput() &&
 		start.Answer == "" && !start.RecordedEnd() && start.Overdue(now) == ""
 }
 
