@@ -17,8 +17,6 @@ type Deps struct {
 	//exhaustruct:optional
 	Content ContentStore
 	//exhaustruct:optional
-	Git Git
-	//exhaustruct:optional
 	Secrets Secrets
 	//exhaustruct:optional
 	CredentialTokens CredentialTokens
@@ -32,24 +30,6 @@ type Deps struct {
 	Computer Computer
 	//exhaustruct:optional
 	Cache Cache
-	//exhaustruct:optional
-	Models Models
-	//exhaustruct:optional
-	Faults Faults
-
-	// Local workloads.
-	//exhaustruct:optional
-	Host Host
-	//exhaustruct:optional
-	ModelSocket ModelSocket
-	//exhaustruct:optional
-	DiskSpace DiskSpace
-	//exhaustruct:optional
-	Signals Signals
-	//exhaustruct:optional
-	Terminal Terminal
-	//exhaustruct:optional
-	Repository Repository
 
 	// A named worker.
 	//exhaustruct:optional
@@ -77,8 +57,6 @@ type Faults interface {
 	// MainProcessEndsFirst names the end of a workload's main process, which ended
 	// every command in the workload.
 	MainProcessEndsFirst(err error) error
-	// DiskFull names a disk that has no room for a new workload.
-	DiskFull(err error) error
 	WorkerFaults
 }
 
