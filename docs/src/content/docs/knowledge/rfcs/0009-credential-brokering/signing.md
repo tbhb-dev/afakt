@@ -76,7 +76,7 @@ Git's options come from the guest agent too, in environment variables: `gpg.form
 | Sign | A signature, if the data is in OpenSSH's [format for signatures](https://github.com/openssh/openssh-portable/blob/114b584dd7f198fb36a0b7f52266109325a5570a/PROTOCOL.sshsig) with the namespace `git` and a SHA-512 hash |
 | Anything else, such as adding or removing a key, a login, or another namespace | A refusal |
 
-The package accepts a message of 16 MiB. The server reads the length first, and refuses more than 16 KiB (proposed).
+The package accepts a message of 16 MiB. The server reads the length first, and refuses more than 16 KiB.
 
 ### Meaning of a signature
 

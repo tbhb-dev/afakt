@@ -67,8 +67,8 @@ Suppose that an entry of the kind `githubAppInstallationToken` or an `http` entr
 | `POST /acme/widgets.git/git-receive-pac%6b` | No. Unusual, and the same ending once decoded |
 | `GET /acme/other.git/info/refs?service=git-upload-pack` | No. Another path |
 | `GET /acme/widgets.git/../other.git/info/refs?service=git-upload-pack` | No. Unusual |
-| `GET /acme/widgets/info/refs?service=git-upload-pack` | Yes. The same repository without `.git` |
-| `GET /ACME/widgets.git/info/refs?service=git-upload-pack` | Yes on GitHub, where it's the same repository. No for another forge |
+| `GET /acme/widgets/info/refs?service=git-upload-pack` | Yes with `githubAppInstallationToken`, for which it's the same repository. With `http`, only if a path covers it |
+| `GET /ACME/widgets.git/info/refs?service=git-upload-pack` | Yes with `githubAppInstallationToken`, because GitHub ignores the case. No with `http`, which [compares it](requests.md#matching-a-path) |
 | `POST /acme/widgets.git/info/lfs/objects/batch` | No. Another path |
 | `DELETE https://api.github.com/repos/acme/widgets` | No, unless the entry is a `githubPersonalAccessToken`, which covers the whole API |
 
