@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Why a worker didn't take an instance.
+type: object
+additionalProperties: false
+required: [workerName, reason, count]
+properties:
+  workerName: {description: The name that the worker had then., type: string, maxLength: 63}
+  reason:
+    description: The worker's reason, or NoProgress from the server.
+    type: string
+    maxLength: 63
+    pattern: ^[A-Z][A-Za-z]*$
+  message: {description: The worker's own text., type: string, maxLength: 200}
+  count:
+    description: How many tries have failed, which sets the delay.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991

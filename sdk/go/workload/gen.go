@@ -25,14 +25,14 @@ type FieldError = common.FieldError
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
+// InstanceID defines model for InstanceID.
+type InstanceID = string
+
 // Reservation defines model for Reservation.
 type Reservation = int
 
 // Run defines model for Run.
 type Run = int
-
-// StartID defines model for StartID.
-type StartID = string
 
 // WorkerID defines model for WorkerID.
 type WorkerID = string
@@ -40,8 +40,8 @@ type WorkerID = string
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
 
-// GetStartCredentialsParams defines parameters for GetStartCredentials.
-type GetStartCredentialsParams struct {
+// GetInstanceCredentialsParams defines parameters for GetInstanceCredentials.
+type GetInstanceCredentialsParams struct {
 	// Id The worker's ID.
 	Id WorkerID `form:"id" json:"id"`
 
@@ -126,21 +126,21 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// GetStartCredentials Get the credentials for a claimed start's workload.
+	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed start to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
-	// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
-	GetStartCredentials(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
+	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// GetStartCredentials Get the credentials for a claimed start's workload.
+// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed start to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
-// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
-func (c *Client) GetStartCredentials(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetStartCredentialsRequest(c.Server, id, params)
+// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
+func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInstanceCredentialsRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +151,8 @@ func (c *Client) GetStartCredentials(ctx context.Context, id StartID, params *Ge
 	return c.Client.Do(req)
 }
 
-// NewGetStartCredentialsRequest constructs an http.Request for the GetStartCredentials method
-func NewGetStartCredentialsRequest(server string, id StartID, params *GetStartCredentialsParams) (*http.Request, error) {
+// NewGetInstanceCredentialsRequest constructs an http.Request for the GetInstanceCredentials method
+func NewGetInstanceCredentialsRequest(server string, id InstanceID, params *GetInstanceCredentialsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -167,7 +167,7 @@ func NewGetStartCredentialsRequest(server string, id StartID, params *GetStartCr
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/credentials"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/credentials"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -268,22 +268,22 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// GetStartCredentialsWithResponse Get the credentials for a claimed start's workload.
+	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed start to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
-	GetStartCredentialsWithResponse(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*GetStartCredentialsResponse, error)
+	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
+	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
 }
 
-// GetStartCredentialsResponse200Headers the declared response headers of an HTTP 200 response for GetStartCredentials
-type GetStartCredentialsResponse200Headers struct {
+// GetInstanceCredentialsResponse200Headers the declared response headers of an HTTP 200 response for GetInstanceCredentials
+type GetInstanceCredentialsResponse200Headers struct {
 	CacheControl string
 }
 
-type GetStartCredentialsResponse struct {
+type GetInstanceCredentialsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -301,51 +301,51 @@ type GetStartCredentialsResponse struct {
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 	// Headers200 the parsed response headers for an HTTP 200 response
-	Headers200 *GetStartCredentialsResponse200Headers
+	Headers200 *GetInstanceCredentialsResponse200Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetStartCredentialsResponse) GetJSON200() *Credentials {
+func (r GetInstanceCredentialsResponse) GetJSON200() *Credentials {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSON400() *Problem {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSON403() *Problem {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSON404() *Problem {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSON409() *Problem {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON409() *Problem {
 	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSON503() *Error {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON503() *Error {
 	return r.ApplicationproblemJSON503
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r GetStartCredentialsResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r GetStartCredentialsResponse) GetBody() []byte {
+func (r GetInstanceCredentialsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r GetStartCredentialsResponse) Status() string {
+func (r GetInstanceCredentialsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -353,7 +353,7 @@ func (r GetStartCredentialsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r GetStartCredentialsResponse) StatusCode() int {
+func (r GetInstanceCredentialsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -361,37 +361,37 @@ func (r GetStartCredentialsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetStartCredentialsResponse) ContentType() string {
+func (r GetInstanceCredentialsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-// GetStartCredentialsWithResponse Get the credentials for a claimed start's workload.
+// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed start to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
-func (c *ClientWithResponses) GetStartCredentialsWithResponse(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*GetStartCredentialsResponse, error) {
-	rsp, err := c.GetStartCredentials(ctx, id, params, reqEditors...)
+// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
+func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error) {
+	rsp, err := c.GetInstanceCredentials(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetStartCredentialsResponse(rsp)
+	return ParseGetInstanceCredentialsResponse(rsp)
 }
 
-// ParseGetStartCredentialsResponse parses an HTTP response from a GetStartCredentialsWithResponse call
-func ParseGetStartCredentialsResponse(rsp *http.Response) (*GetStartCredentialsResponse, error) {
+// ParseGetInstanceCredentialsResponse parses an HTTP response from a GetInstanceCredentialsWithResponse call
+func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCredentialsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &GetStartCredentialsResponse{
+	response := &GetInstanceCredentialsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -453,7 +453,7 @@ func ParseGetStartCredentialsResponse(rsp *http.Response) (*GetStartCredentialsR
 
 	switch {
 	case rsp.StatusCode == 200:
-		var headers GetStartCredentialsResponse200Headers
+		var headers GetInstanceCredentialsResponse200Headers
 		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {

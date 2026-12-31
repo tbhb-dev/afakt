@@ -6,9 +6,9 @@ openapi: 3.2.0
 info: {title: afakt worker, version: v1}
 paths:
   /v1/worker-reports: {$ref: ./paths/worker-reports.yaml}
-  /v1/starts/{id}/preparation: {$ref: ./paths/preparation.yaml}
-  /v1/starts/{id}/claim: {$ref: ./paths/claim.yaml}
-  /v1/starts/{id}/refusal: {$ref: ./paths/refusal.yaml}
-  /v1/starts/{id}/output: {$ref: ./paths/output.yaml}
-  /v1/starts/{id}/outcome: {$ref: ./paths/outcome.yaml}
-  /v1/starts/{id}/end: {$ref: ./paths/end.yaml}
+  /v1/workload-instances/{id}/preparation: {$ref: ./paths/preparation.yaml}
+  /v1/workload-instances/{id}/claim: {$ref: ./paths/claim.yaml}
+  /v1/workload-instances/{id}/refusal: {$ref: ./paths/refusal.yaml}
+  /v1/workload-instances/{id}/output: {$ref: ./paths/output.yaml}
+  /v1/workload-instances/{id}/outcome: {$ref: ./paths/outcome.yaml}
+  /v1/workload-instances/{id}/end: {$ref: ./paths/end.yaml}
