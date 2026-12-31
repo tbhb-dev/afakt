@@ -117,7 +117,7 @@ x-afakt-requirements:
 
 For each boot, the supervisor listens on a port of the virtual machine. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has signed in, the supervisor closes the port. After that, the session goes on, and it's the only one for this boot.
 
-In `afakt-next`, the supervisor passes each connection unread to the workload proxy, which does one handshake at a time. The first connection whose handshake completes is the only one of the boot, also if its session then fails. While a handshake runs, every other connection waits for its turn. A connection whose handshake fails, or takes longer than 4 seconds, doesn't cost the boot, because the guest dials again.
+In `afakt-next`, the supervisor passes each connection unread to the workload proxy, which does one handshake at a time. The first connection whose handshake completes is the only one of the boot, also if its session then fails. While a handshake runs, every other connection waits for its turn. A connection whose handshake fails, or takes too long, doesn't cost the boot, because the guest dials again.
 
 Until the [new programs replace the present ones](../../../rfcs/0018-module-layout/index.md), the two differ in their proofs.
 
@@ -155,7 +155,7 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 
 - A sign-in doesn't show what runs in the guest. Whoever takes over the guest's program has its session.
 - In the new programs, the host takes whatever completes the handshake first. Who can that be? On Linux, the port is a Unix socket in the workload's private folder, and so a program of the same user could connect there before the guest does. No such program reaches the port on macOS or Windows, because it belongs to the virtual machine.
-- In the new programs, the handshakes run one at a time, so each connection that says nothing delays the guest by up to 4 seconds.
+- In the new programs, the handshakes run one at a time, so each connection that says nothing delays the guest until its handshake times out.
 - In the present programs, the key works only for its own boot. Once that boot's session exists, it's useless.
 - Deleting isn't erasing: the data can stay in the computer's storage.
 
