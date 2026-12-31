@@ -51,7 +51,7 @@ Some launches end without a result. Then the subject shows the failure. It still
 
 **Whatever isn't in this table, the server refuses** (proposed). The grants for the work follow from its kind. [A task's rights can only shrink](../agents/identity.md#rights-fixed-at-creation). A conversation's rights can change through a [recorded change of its profile](../agents/tasks-and-conversations.md#changes-of-a-conversations-profile), within the caller's authority. Every kind can ask questions and propose work items, and leave comments on its subject.
 
-**A later launch stays within the grants for its work.** It can take another kind of work only if its existing grants cover it, as with `Build` and `Fix`. No workflow changes the profile of a conversation, so if the work needs different grants, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
+**A later launch stays within the grants for its work.** It can take another kind of work only if its existing grants cover it, as with `Build` and `Fix`. Workflows don't change the profile of a conversation, so if the work needs different grants, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
 
 | Kind | Besides its own result |
 | --- | --- |
