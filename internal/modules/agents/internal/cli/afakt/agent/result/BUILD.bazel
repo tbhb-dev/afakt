@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -18,5 +18,15 @@ go_library(
         "//sdk/go",
         "//sdk/go/agents",
         "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "result_test",
+    srcs = ["result_test.go"],
+    deps = [
+        ":result",
+        "//internal/platform/cli",
+        "//sdk/go/agents",
     ],
 )
