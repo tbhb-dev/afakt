@@ -118,7 +118,6 @@ func (s *workerServer) getPreparation(
 		Image:        "example.test/tools:1",
 		ImageDigest:  digest,
 		Resources:    workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
-		ModelAccount: false,
 		Disks: []worker.InstanceDisk{
 			{Name: worker.InstanceDiskNameWorkspace, Size: "32GiB"},
 			{Name: worker.InstanceDiskNameScratch, Size: "64GiB"},

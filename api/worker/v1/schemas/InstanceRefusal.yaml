@@ -20,7 +20,7 @@ properties:
   reason:
     description: >-
       Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails.
-      DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, NoModelLink, and any other reason
+      DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason
       say that it doesn't work now, so the instance waits for another try.
     type: string
     maxLength: 63

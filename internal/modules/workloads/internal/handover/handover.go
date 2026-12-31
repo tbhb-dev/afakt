@@ -144,6 +144,5 @@ func Decode(from io.Reader) (Document, error) {
 }
 
 func (w wire) complete() bool {
-	return w.WorkloadID != "" && (w.LLMProfile == "" || w.ServerSocket != "") &&
-		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
+	return w.WorkloadID != "" && len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
 }

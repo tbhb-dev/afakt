@@ -20,9 +20,6 @@ const (
 	RegistryUnreachable = "registry-unreachable"
 	ImageElsewhere      = "image-in-another-cache"
 	PreparationFailed   = "preparation-failed"
-	// NoModelLink is for a workload with a model account on a worker without the
-	// server's link.sock.
-	NoModelLink = "no-model-link"
 	// NoProgress is what the server gives a preparation that got no further.
 	NoProgress = "no-progress"
 )

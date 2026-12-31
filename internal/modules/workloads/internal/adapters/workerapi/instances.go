@@ -55,7 +55,6 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 		ImageDigest:    reply.ImageDigest,
 		VCPUs:          reply.Resources.Vcpus,
 		Memory:         reply.Resources.Memory,
-		ModelAccount:   reply.ModelAccount,
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
 	}

@@ -137,7 +137,6 @@ type workerProgram struct {
 	machines *workloadstest.Machines
 	clock    *testClock
 	log      *serverLog
-	link     string // The server's link.sock, or empty for a worker without it.
 
 	worker    *workloadstest.Worker
 	stopAdmin func()
@@ -150,7 +149,7 @@ func (s *testServer) workerProgram() *workerProgram {
 	started := &workerProgram{
 		t: s.t, server: s, dir: workloadstest.Folder(s.t),
 		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
-		link: "", worker: nil, stopAdmin: nil,
+		worker: nil, stopAdmin: nil,
 	}
 	started.start()
 
@@ -166,7 +165,6 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
-		LinkPath: p.link,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})
@@ -332,34 +330,5 @@ func (s *testServer) forceRemove(workerID string) {
 		"If-Match", seen.header.Get("ETag"))
 	if got.status != http.StatusOK && got.status != http.StatusNoContent {
 		s.t.Fatalf("remove %s: %s %s", workerID, got, got.body)
-	}
-}
-
-// linkedWorkerProgram starts a worker's program with link.sock, as on the server's
-// computer, and joins it under name.
-func (s *testServer) linkedWorkerProgram(name string) *workerProgram {
-	s.t.Helper()
-
-	started := &workerProgram{
-		t: s.t, server: s, dir: workloadstest.Folder(s.t),
-		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
-		link: filepath.Join(s.dir, linkSocketFile), worker: nil, stopAdmin: nil,
-	}
-	started.start()
-	workloadstest.Join(s.t, s.apiSocket(), started.socket(), name)
-
-	return started
-}
-
-// cordon takes new work from a worker, as "afakt worker cordon" does.
-func (s *testServer) cordon(workerID string) {
-	s.t.Helper()
-
-	seen := s.admin(http.MethodGet, workersPath+"/"+workerID)
-
-	got := s.admin(http.MethodPost, workersPath+"/"+workerID+"/cordon",
-		"If-Match", seen.header.Get("ETag"))
-	if got.status != http.StatusOK {
-		s.t.Fatalf("cordon: %s %s", got, got.body)
 	}
 }
