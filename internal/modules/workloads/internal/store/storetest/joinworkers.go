@@ -154,9 +154,9 @@ func joinedReport(t *testing.T, suite *joining, workerID string) {
 	reported, err := suite.first.ReadWorker(ctx, workerID)
 	must(t, err)
 
-	const reservedStarts = "SELECT count(*) FROM workload_starts WHERE state='reserved'"
+	const reservedInstances = "SELECT count(*) FROM workload_instances WHERE state='reserved'"
 	if reported.Allocatable != report.Allocatable || suite.count(t, allWorkers) != 1 ||
-		suite.count(t, reservedStarts) != 1 {
+		suite.count(t, reservedInstances) != 1 {
 		t.Errorf("after its first report, got %+v", reported)
 	}
 

@@ -48,12 +48,12 @@ Each path has its own file in `paths/`, and `index.yaml` points to it. A group a
 | `workers/v1` | People and programs | List workers and change them |
 | `worker/v1` | A worker | Report its state, claim an instance, and send its result |
 | `workloads/v1` | People and programs | Create, list, and delete workloads |
-| `workload/v1` | A workload's supervisor and proxy | The supervisor gets the credentials of its own workload. The proxy sends model requests, then name lookups, requests for a signature, telemetry, and audit records. It also gets the network rules |
+| `workload/v1` | A workload's supervisor and proxy | The supervisor gets the credentials of its own workload and the network rules, and sends the audit records. The proxy sends model requests, then name lookups, requests for a signature, and telemetry |
 
 `internal/httpapi` and `sdk/go` have the same four names.
 
-- **The certificate of the connection decides who calls.** The handlers of `worker` accept only a worker, and those of `workload` only a workload's supervisor or proxy. Neither API is below `/api/v1`.
-- **Programs in a workload use the public API,** once that API can tell who calls. Until then, the proxy refuses `api.afakt.internal`. `af` calls [`api.afakt.internal`](../../engineering/architecture/workloads/network-egress.md#internal-names), which leads to the groups. Those requests use the proxy's connection too, and `workload/v1` doesn't repeat them. The certificate says only which workload such a request comes from, and never that a person sent it.
+- **Each caller [shows a proof](../0023-spiffe-identities/tokens-and-routes.md#the-proof-for-each-route).** The handlers of `workload` accept only a workload's token for the route's service. Those of `worker` accept a worker's certificate, with two exceptions. A join takes a join token and a [signed statement](../0023-spiffe-identities/joining.md#the-signed-statement), because the worker has no certificate yet. At a renewal, it shows the certificate, or a signed statement without one. In the first version, both APIs are on the server's Unix socket. Neither is below `/api/v1`.
+- **Programs in a workload use the public API,** if the workload's spec has an `afaktAPI` entry. Until that's [built](../0023-spiffe-identities/changes-and-plan.md#steps), the proxy refuses `api.afakt.internal`. `af` calls [`api.afakt.internal`](../../engineering/architecture/workloads/network-egress.md#internal-names), which leads to the groups. The proxy sends those requests with a token for that API, and `workload/v1` doesn't repeat them. The token says only which workload such a request comes from, and never that a person sent it.
 - **The proxy never passes a guest's request to `workload/v1` or `worker/v1`.** Whatever runs in the guest counts as hostile.
 - **An object has one definition.** `worker/v1` refers to the `Worker` schema in `workers/v1`, and `workload/v1` to `Workload` in `workloads/v1`.
 - **No request is there twice.** When a worker needs an ordinary object, it calls the public API with narrow rights. `worker/v1` has no copy of that request.

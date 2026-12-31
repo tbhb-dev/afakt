@@ -202,10 +202,10 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
-	start := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
+	instance := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
 	end := " workload create --image IMAGE --github-token work\n"
 
-	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
+	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, instance) ||
 		!strings.HasSuffix(stderr, end) {
 		t.Errorf("secret create: %q", stderr)
 	}
@@ -248,9 +248,9 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 		shortName,
 		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 			if req.Method == http.MethodGet &&
-				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/starts/"+e2eStartID {
+				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/instances/"+e2eInstanceID {
 				writeJSONResp(writer, http.StatusOK, map[string]any{
-					"id": e2eStartID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
+					"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
 					"command": []string{"/bin/agent"}, "exclusive": false, e2eStateKey: "Ended",
 					"outcome": "Failed", "exitCode": 7, "stdout": "Complete", "stderr": "Complete",
 					"outputMissing": false,

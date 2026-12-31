@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-description: How a start stops.
+description: How an instance stops.
 type: object
 additionalProperties: false
 properties:

@@ -21,7 +21,7 @@ import (
 var (
 	_ app.Store            = (*Store)(nil)
 	_ app.Transactor       = (*Store)(nil)
-	_ app.StartRows        = (*Store)(nil)
+	_ app.InstanceRows     = (*Store)(nil)
 	_ app.ControlNumbers   = (*Store)(nil)
 	_ app.ClaimStore       = (*Store)(nil)
 	_ app.StopStore        = (*Store)(nil)

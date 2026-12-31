@@ -3,7 +3,7 @@
 
 package workloads
 
-// Output is how far one output stream of a start is stored. A stream that
+// Output is how far one output stream of an instance is stored. A stream that
 // nothing has arrived for is the zero value.
 type Output struct {
 	// Size is up to where the stream is complete.
@@ -47,7 +47,7 @@ func (o Output) State() StreamState {
 // OutputPart is one part of an output stream, as a worker sends it, with the claim
 // that lets the worker send it.
 type OutputPart struct {
-	StartID, WorkerID string
+	InstanceID, WorkerID string
 	// Run is the current one of the worker's program.
 	Run, Reservation int64
 	Stream           Stream
@@ -64,11 +64,11 @@ type OutputAnswer struct {
 	Stop bool
 }
 
-// OutputQuery asks for the bytes of one stream of a start from Offset.
+// OutputQuery asks for the bytes of one stream of an instance from Offset.
 type OutputQuery struct {
-	ProjectID, WorkloadID, StartID string
-	Stream                         Stream
-	Offset, Size                   int64
+	ProjectID, WorkloadID, InstanceID string
+	Stream                            Stream
+	Offset, Size                      int64
 }
 
 // StoredPart is a stored part of a stream and the object that has its bytes.

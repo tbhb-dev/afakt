@@ -149,7 +149,7 @@ func (s *Store) workerRow(
 	return row.row(workerID), nil
 }
 
-// workerRowColumns are what a change of a start reads of its worker.
+// workerRowColumns are what a change of an instance reads of its worker.
 const workerRowColumns = `k.name, k.report_run, k.report_sequence, k.control_no, k.removed_at,
 	k.reported_at`
 

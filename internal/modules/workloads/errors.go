@@ -86,16 +86,16 @@ const (
 	ErrContentDamaged          Error = "content-damaged"
 	// ErrContentNotAvailable means that nothing can refer to the content.
 	ErrContentNotAvailable Error = "content-not-available"
-	// ErrInputRefused means that the sender doesn't hold the claim of a start
+	// ErrInputRefused means that the sender doesn't hold the claim of an instance
 	// that still runs.
 	ErrInputRefused Error = "input-not-accepted"
-	// ErrNoInput means that the start has no input.
+	// ErrNoInput means that the instance has no input.
 	ErrNoInput Error = "no-input"
 )
 
 // The errors of an output part.
 const (
-	// ErrOutputRefused means that the sender doesn't hold this start's claim.
+	// ErrOutputRefused means that the sender doesn't hold this instance's claim.
 	ErrOutputRefused Error = "output-not-accepted"
 	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
 	ErrOutputConflict Error = "output-conflict"
@@ -142,9 +142,9 @@ var ErrNoLabel = errors.New("no such label")
 // ErrTooManyLabels means that the changes leave more labels than a worker may have.
 var ErrTooManyLabels = errors.New("too many labels")
 
-// ErrImageNotResolved means that nobody has looked up the digest of the start's
+// ErrImageNotResolved means that nobody has looked up the digest of the instance's
 // image, so no worker may boot it.
-var ErrImageNotResolved = errors.New("the start's image has no digest")
+var ErrImageNotResolved = errors.New("the instance's image has no digest")
 
 // ErrHasWorkloads means that the server still has workloads on the worker.
 var ErrHasWorkloads = errors.New("the worker still has workloads")
@@ -160,8 +160,8 @@ func (e *HasWorkloadsError) Error() string {
 // Unwrap makes the error an [ErrHasWorkloads].
 func (e *HasWorkloadsError) Unwrap() error { return ErrHasWorkloads }
 
-// ErrClaimRefused means that the sender doesn't hold the claim of this start.
-var ErrClaimRefused = errors.New("the worker doesn't hold this start's claim")
+// ErrClaimRefused means that the sender doesn't hold the claim of this instance.
+var ErrClaimRefused = errors.New("the worker doesn't hold this instance's claim")
 
 // Errors that a caller can correct when creating a workload.
 const (
@@ -170,13 +170,13 @@ const (
 	ErrWorkloadRequestConflict Error = "workload request key already used with different values"
 )
 
-// ErrCredentialsUnavailable means that the server couldn't resolve a start's credentials.
+// ErrCredentialsUnavailable means that the server couldn't resolve an instance's credentials.
 var ErrCredentialsUnavailable = errors.New("workload credentials unavailable")
 
 // ErrNameInUse means that the report can't register this ID under this name.
 var ErrNameInUse = errors.New("worker name in use")
 
-// RefusalError is the server's final answer that it takes no message about a start
+// RefusalError is the server's final answer that it takes no message about an instance
 // from this worker.
 type RefusalError struct {
 	// Answer is the server's code for it, such as not-found.
@@ -185,7 +185,7 @@ type RefusalError struct {
 
 func (r RefusalError) Error() string { return "the server refused it for good: " + r.Answer }
 
-// PreparationError says why a worker couldn't prepare a start, as one of the
+// PreparationError says why a worker couldn't prepare an instance, as one of the
 // reasons of a [Refusal].
 type PreparationError struct {
 	Reason string

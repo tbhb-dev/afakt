@@ -52,8 +52,8 @@ func cliCases() []cliCase {
 	dir := testDataDirFlag
 
 	return []cliCase{
-		{"explicit version", "v1.2.3", []string{"--version"}, 0, "afakt-server-next v1.2.3\n", ""},
-		{"default version", "", []string{"--version"}, 0, "afakt-server-next dev\n", ""},
+		{"explicit version", "v1.2.3", []string{"--version"}, 0, "v1.2.3\n", ""},
+		{"default version", "", []string{"--version"}, 0, "dev\n", ""},
 		{"unknown flag", "", []string{"--bad"}, 1, "", "error: usage: unknown flag: --bad"},
 		{"missing data dir", "", nil, 1, "", "a data folder is required"},
 		{"relative data dir", "", []string{"--data-dir=rel"}, 1, "", "must be an absolute path"},
