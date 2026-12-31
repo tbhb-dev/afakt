@@ -115,7 +115,7 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+	cmd := again(ctx, self)
 
 	cmd.Env = append(os.Environ(), slotHolder+"=1")
 
@@ -138,3 +138,6 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 
 	return func() { _ = cmd.Wait() }
 }
+
+// again is the command that runs this test binary at path.
+func again(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }

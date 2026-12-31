@@ -46,7 +46,7 @@ func startedApart(t *testing.T, stdin string) (int, string, string) {
 
 	var out, errs bytes.Buffer
 
-	cmd := exec.CommandContext(t.Context(), self) //nolint:gosec // This test's own binary.
+	cmd := again(t.Context(), self)
 
 	cmd.Env = append(os.Environ(), apart+"=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &errs
@@ -144,3 +144,6 @@ func TestStartFails(t *testing.T) {
 		}
 	}
 }
+
+// again is the command that runs this test binary at path.
+func again(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }

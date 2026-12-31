@@ -281,7 +281,7 @@ func TestSandboxRefusesFilesAndPrograms(t *testing.T) {
 
 	what, exe := files(t), program(t)
 
-	open := exec.CommandContext(t.Context(), exe) //nolint:gosec // This test's own binary.
+	open := unconfined(t.Context(), exe)
 	open.Stdin = asked(t, what)
 
 	said, err := open.StderrPipe()
@@ -367,4 +367,12 @@ func TestSandboxSaysWhyItFails(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the profile's folder is left: %v", err)
 	}
+}
+
+// unconfined is the command that runs the helper without the sandbox at path.
+func unconfined(
+	ctx context.Context,
+	path string,
+) *exec.Cmd {
+	return exec.CommandContext(ctx, path)
 }

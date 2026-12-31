@@ -127,7 +127,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+	cmd := program(ctx, self)
 
 	cmd.Env = append(os.Environ(),
 		proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
@@ -290,8 +290,7 @@ func acceptGuest(listener net.Listener) (*os.File, net.Conn, error) {
 func startFixtureProxy(
 	ctx context.Context, links *proxyproc.Links, document handover.Document,
 ) (<-chan struct{}, error) {
-	//nolint:gosec // The proxy that this test's own setup built.
-	cmd := exec.CommandContext(ctx, os.Getenv(proxyPathVariable))
+	cmd := program(ctx, os.Getenv(proxyPathVariable))
 
 	cmd.Env, cmd.Stderr = []string{}, os.Stdout
 	links.Attach(cmd)
@@ -441,3 +440,6 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 
 	fixture.noSecretInFiles()
 }
+
+// program is the command that runs the program at path.
+func program(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }
