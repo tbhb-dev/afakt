@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayfstv6fv8b41xwrhmzn21j
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person presses Ctrl-P and then Ctrl-Q in `shell`, or ends `shell` with a `SIGTERM`
+  when: a person presses Ctrl-P and then Ctrl-Q in `shell`, or ends `shell` with a `SIGTERM` or a `SIGINT`
   system: shell command
   shall: return within a second
 x-afakt-reason: In `shell`, Ctrl-C is a key for the program in the workload. If the workload hangs, the person needs another way to get their terminal back. Leaving doesn't end the shell, so it doesn't need an answer from the workload.
@@ -25,7 +25,7 @@ x-afakt-verification:
   terminate:
     method: test
     level: part
-    shows: After a `SIGTERM`, `shell` returns as fast as after the keys.
+    shows: After a `SIGTERM` or a `SIGINT`, `shell` returns as fast as after the keys.
   one-key:
     method: test
     level: part

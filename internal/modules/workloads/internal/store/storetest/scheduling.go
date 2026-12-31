@@ -47,7 +47,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 			Type: "job", Resources: workloads.JobResources{VCPUs: jobCPUs, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
-				Command: []string{"claude", "--print", "hello"},
+				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary", Credentials: nil, Workspace: nil,
 		},

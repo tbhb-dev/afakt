@@ -827,11 +827,18 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "bazel build //images/vm-base:arm64 ",
+            "bazel build //images/vm-base:arm64 //images/vm-base:next-arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
     assert key < build < sign
+    # A failed signing keeps its key, so the trap comes before the first one.
+    trap = 'trap \'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"\' EXIT'
+    assert run.index(trap) < key
+    # Signing deletes its key, so each image needs a key folder of its own.
+    signed = re.findall(r'sign-test-vm-base\.sh sign \\\n *"([^"]+)" "([^"]+)"', run)
+    assert [Path(tar).name for _, tar in signed] == ["arm64.tar", "next-arm64.tar"]
+    assert len({key for key, _ in signed}) == len(signed)
 
 
 def test_only_main_image_publishers_can_sign() -> None:
@@ -872,21 +879,20 @@ def test_a_push_waits_for_the_images_before_it() -> None:
     assert workflow["concurrency"] == turns
 
 
-def test_pruning_images_only_lists_them() -> None:
+def test_pruning_images_deletes_what_it_lists() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
     assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
     assert workflow["permissions"] == {}
     (job,) = workflow["jobs"].values()
     assert job["if"] == "github.repository == 'tbhb-dev/afakt'"
     assert job["concurrency"] == "prune-images"
-    # A deleted signature can't be made again, so deleting waits for the operator's yes.
     assert job["permissions"] == {
         "contents": "read",
-        "packages": "read",
+        "packages": "write",
         "pull-requests": "read",
     }
     run = job["steps"][-1]["run"]
-    assert run.endswith("\npython3 ci/release/prune_bases.py --dry-run\n")
+    assert run.endswith("\npython3 ci/release/prune_bases.py\n")
     assert run.count("prune_bases.py") == 1
 
 

@@ -42,6 +42,7 @@ go_test(
     name = "workloads_test",
     srcs = [
         "handler_test.go",
+        "input_test.go",
         "workspace_test.go",
     ],
     deps = [

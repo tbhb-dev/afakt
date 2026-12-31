@@ -85,10 +85,7 @@ func standingAnswer(
 		return answer, nil
 	}
 
-	var spec struct {
-		LLMProfile string                  `json:"llmProfile"`
-		Workspace  *workloads.JobWorkspace `json:"workspace"`
-	}
+	var spec workloads.JobSpec
 
 	receipt := instance.Receipt()
 	if json.Unmarshal([]byte(instance.Command), &receipt.Command) != nil ||
@@ -97,6 +94,7 @@ func standingAnswer(
 	}
 
 	receipt.LLMProfile, receipt.Workspace = spec.LLMProfile, spec.Workspace
+	receipt.StdinContent = stdinContent(spec)
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -106,7 +104,16 @@ func standingAnswer(
 	return answer, nil
 }
 
-var errClaimSpec = errors.New("the stored workload command or spec is invalid")
+// stdinContent is the stored input of the main container, or nil.
+func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
+	if len(spec.Containers) == 0 {
+		return nil
+	}
+
+	return spec.Containers[0].StdinContent
+}
+
+var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")
 
 // RecordWorkspace keeps what the workspace of a claimed instance's workload
 // started with. The first answer stays, so a later instance changes nothing.

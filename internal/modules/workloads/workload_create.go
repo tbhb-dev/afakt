@@ -38,6 +38,9 @@ type JobContainer struct {
 	Name    string   `json:"name"`
 	Image   string   `json:"image"`
 	Command []string `json:"command"`
+	// StdinContent is the stored input that the main process gets as its whole
+	// standard input. Nil gives it none.
+	StdinContent *ContentRef `json:"stdinContent,omitempty"`
 }
 
 // CredentialReference names a credential and the saved secret that supplies it.

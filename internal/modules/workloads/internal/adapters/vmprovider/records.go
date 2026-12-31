@@ -76,6 +76,15 @@ type marked struct {
 	Boot string `json:"boot"`
 }
 
+// attempted is the record of a boot attempt: the boot that it begins, and the run
+// of the worker's program that began it. That run isn't the claim's if the worker
+// has started again since its claim.
+type attempted struct {
+	marked
+
+	Run int64 `json:"run"`
+}
+
 // startTime is the time of the start by the host's clock.
 type startTime struct {
 	marked
@@ -116,9 +125,11 @@ type claimed struct {
 	LLMProfile string    `json:"llmProfile,omitempty"`
 	// Workspace is where the workspace's files come from. Nil starts empty.
 	Workspace *workloads.JobWorkspace `json:"workspace,omitempty"`
-	Stopped   bool                    `json:"stopped,omitempty"`
-	Ended     string                  `json:"ended,omitempty"` // The outcome of an instance that has ended.
-	Reason    string                  `json:"reason,omitempty"`
+	// StdinContent is the stored input that the input file has to have.
+	StdinContent *workloads.ContentRef `json:"stdinContent,omitempty"`
+	Stopped      bool                  `json:"stopped,omitempty"`
+	Ended        string                `json:"ended,omitempty"` // The outcome of an instance that has ended.
+	Reason       string                `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about an instance.

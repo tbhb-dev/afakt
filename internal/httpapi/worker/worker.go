@@ -4,6 +4,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -105,6 +106,13 @@ func (h *Handler) ClaimInstance(
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
 		Workspace: workspaceOf(receipt.Workspace),
+		StdinContent: nil,
+	}
+
+	if ref := receipt.StdinContent; ref != nil {
+		answer.Receipt.StdinContent = &api.WorkloadContentRef{
+			Id: ref.ID, Size: int(ref.Size), Digest: ref.Digest,
+		}
 	}
 
 	return answer, nil
@@ -211,6 +219,32 @@ func (h *Handler) AppendInstanceOutput(
 
 	return AppendInstanceOutput200JSONResponse{
 		NextOffset: int(answer.NextOffset), Stop: answer.Stop,
+	}, nil
+}
+
+// ReadWorkloadInstanceInput sends the whole input of a claimed instance to the
+// worker that holds its claim.
+func (h *Handler) ReadWorkloadInstanceInput(
+	ctx context.Context, request ReadWorkloadInstanceInputRequestObject,
+) (ReadWorkloadInstanceInputResponseObject, error) {
+	claim, err := claimOf(request.Id, request.Params.Id, request.Params.Run,
+		request.Params.Reservation)
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := h.workloads.ReadInput(ctx, claim)
+
+	switch {
+	case errors.Is(err, workloads.ErrNoInput), errors.Is(err, workloads.ErrContentDamaged):
+		return nil, problemdetails.New(http.StatusGone, "ContentDamaged",
+			"the input is gone or damaged")
+	case err != nil:
+		return nil, failure(err, "InputNotAccepted")
+	}
+
+	return ReadWorkloadInstanceInput200ApplicationoctetStreamResponse{
+		Body: bytes.NewReader(data), ContentLength: int64(len(data)),
 	}, nil
 }
 

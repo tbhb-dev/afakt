@@ -203,6 +203,7 @@ func TestClaim(t *testing.T) {
 				Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
 				CreateBranch: true,
 			}},
+			StdinContent: nil,
 		},
 		Ended: nil,
 	}

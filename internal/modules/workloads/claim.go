@@ -27,6 +27,8 @@ type Receipt struct {
 	LLMProfile string
 	// Workspace is where the workspace's files come from. Nil starts empty.
 	Workspace *JobWorkspace
+	// StdinContent is the stored input of the main process, or nil.
+	StdinContent *ContentRef
 }
 
 // Disposition is what stands for an instance that has ended.
