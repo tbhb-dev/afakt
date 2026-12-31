@@ -20,9 +20,6 @@ var errNoAnswer = errors.New("connection reset")
 func TestSilenceSendsAgainOnlyWithoutAnAnswer(t *testing.T) {
 	t.Parallel()
 
-	ended, cancel := context.WithCancel(t.Context())
-	cancel()
-
 	refused := &sdk.Error{
 		Status: http.StatusNotFound,
 		//exhaustruct:ignore
@@ -31,21 +28,28 @@ func TestSilenceSendsAgainOnlyWithoutAnAnswer(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		limit time.Duration
-		ctx   context.Context
+		over  bool // The request's context has ended.
 		err   error
 		want  bool
 	}{
-		"no answer":           {time.Second, t.Context(), errNoAnswer, true},
-		"the server refused":  {time.Second, t.Context(), refused, false},
-		"an answer too large": {time.Second, t.Context(), sdk.ErrAnswerTooLarge, false},
-		"no patience":         {0, t.Context(), errNoAnswer, false},
-		"the request ended":   {time.Second, ended, errNoAnswer, false},
+		"no answer":           {time.Second, false, errNoAnswer, true},
+		"the server refused":  {time.Second, false, refused, false},
+		"an answer too large": {time.Second, false, sdk.ErrAnswerTooLarge, false},
+		"no patience":         {0, false, errNoAnswer, false},
+		"the request ended":   {time.Second, true, errNoAnswer, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			if test.over {
+				cancel()
+			}
+
 			silence := serverfailure.Silence{Limit: test.limit}
-			if got := silence.Again(test.ctx, time.Now(), test.err); got != test.want {
+			if got := silence.Again(ctx, time.Now(), test.err); got != test.want {
 				t.Errorf("Again = %t", got)
 			}
 		})

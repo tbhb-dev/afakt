@@ -233,6 +233,7 @@ func (s *afterSleep) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 			testInstanceID+`","state":"Waiting"}`)
 	case strings.HasSuffix(req.URL.Path, "/stop"):
 		s.stops++
+
 		writeState(writer, "Running")
 	case strings.HasSuffix(req.URL.Path, "/output/Stdout"):
 		s.stdout(writer, req.URL.Query().Get("offset"))
@@ -240,6 +241,7 @@ func (s *afterSleep) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 		writeOutput(writer, "", 0, "Complete")
 	case req.URL.Query().Get("attend") == "true":
 		s.attended++
+
 		writeState(writer, "Running")
 	case s.stateBreaks > 0:
 		s.stateBreaks--

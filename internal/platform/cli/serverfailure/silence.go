@@ -19,8 +19,10 @@ const (
 	// longestTry is the most that one try counts, so that a computer's sleep during
 	// a try doesn't use up the patience.
 	longestTry = 10 * time.Second
-	// longestPause is the longest wait between two tries.
+	// longestPause is the longest wait between two tries, and pauses is how many of
+	// them a shorter Limit still has room for.
 	longestPause = time.Second
+	pauses       = 10
 )
 
 // Silence counts how long a read has got no answer from the server. Its zero value
@@ -44,7 +46,7 @@ func (s *Silence) Again(ctx context.Context, began time.Time, err error) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case <-time.After(min(longestPause, s.Limit/10)):
+	case <-time.After(min(longestPause, s.Limit/pauses)):
 	}
 
 	s.spent += min(time.Since(began), longestTry)

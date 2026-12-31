@@ -340,7 +340,7 @@ type patient struct {
 }
 
 func (p patient) GetWorkloadInstanceWithResponse(
-	ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
+	ctx context.Context, workload workloads.WorkloadID, instance workloads.InstanceID,
 	params *workloads.GetWorkloadInstanceParams, editors ...workloads.RequestEditorFn,
 ) (*workloads.GetWorkloadInstanceResponse, error) {
 	silence := serverfailure.Silence{Limit: p.limit}
@@ -350,10 +350,11 @@ func (p patient) GetWorkloadInstanceWithResponse(
 
 		answer, err := p.Server.GetWorkloadInstanceWithResponse(
 			ctx,
-			id,
+			workload,
 			instance,
 			params,
-			editors...)
+			editors...,
+		)
 		if err == nil || !silence.Again(ctx, began, err) {
 			return answer, errors.Join(err)
 		}
