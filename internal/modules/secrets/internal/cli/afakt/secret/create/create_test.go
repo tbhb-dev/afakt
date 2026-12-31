@@ -32,6 +32,8 @@ const (
 	invoked        = "afakt-next --socket /run/server.sock"
 )
 
+var _ error = (*json.SyntaxError)(nil) // Tells errortype how encoding/json uses it.
+
 func options(env ...string) (create.Options, *cobra.Command) {
 	root := new(cobra.Command)
 	root.SilenceErrors, root.SilenceUsage = true, true
@@ -225,12 +227,30 @@ type fake struct {
 	limited  bool // Whether the request had a deadline.
 	err      error
 	noAnswer bool
+	asked    []string // The dry runs, each with whatever data it had.
+	refusal  error    // What a dry run gets.
 }
 
 func (f *fake) CreateSecretWithResponse(
-	ctx context.Context, _ *secrets.CreateSecretParams, body secrets.NewSecret,
+	ctx context.Context, params *secrets.CreateSecretParams, body secrets.NewSecret,
 	_ ...secrets.RequestEditorFn,
 ) (*secrets.CreateSecretResponse, error) {
+	if params != nil && params.DryRun != nil && *params.DryRun {
+		sent := body.Type + " " + body.Name
+		if body.Data != nil {
+			sent += " " + string(*body.Data)
+		}
+
+		f.asked = append(f.asked, sent)
+
+		response := new(secrets.CreateSecretResponse)
+		if f.refusal == nil {
+			response.JSON200 = new(secrets.NewSecretDryRun)
+		}
+
+		return response, f.refusal
+	}
+
 	_, f.limited = ctx.Deadline()
 
 	data := []byte(nil)
@@ -339,6 +359,49 @@ type broken struct{}
 
 func (broken) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
+// A server that can't save the secret gets no value, and nobody is asked for one.
+func TestAsksBeforeTheValue(t *testing.T) {
+	t.Parallel()
+
+	refused := new(sdk.Error)
+	refused.Status, refused.Problem.Code = 503, "SecretStoreLocked"
+	refused.Problem.Detail = "the keychain is locked"
+
+	for _, test := range []struct {
+		refusal error
+		status  int
+		output  string
+	}{
+		{refused, 1, "error: secret-store-locked: the keychain is locked\n"},
+		{sdk.ErrUnknownResult, 1, "error: server-unreachable: The server didn't get the value"},
+		{&json.SyntaxError{}, 1, "error: server-answer: "},
+		{context.Canceled, 2, "error: interrupted: "},
+	} {
+		for _, typed := range []bool{false, true} {
+			var out strings.Builder
+
+			input := strings.NewReader(marker)
+			user := &person{typed: marker, question: "", err: nil}
+			asked := request(github, input, &out)
+
+			if typed {
+				asked.Prompter = user
+			}
+
+			server := &fake{refusal: test.refusal}
+			status := cli.Exit(create.Run(t.Context(), server, asked), &out,
+				cli.OutputMode{Format: "", Agent: false})
+
+			if status != test.status || !strings.HasPrefix(out.String(), test.output) ||
+				input.Len() != len(marker) || user.question != "" || len(server.got) != 0 ||
+				!slices.Equal(server.asked, []string{github + " work"}) {
+				t.Errorf("%v: exit %d, out %q, asked %q, sent %d, read %d", test.refusal,
+					status, &out, server.asked, len(server.got), len(marker)-input.Len())
+			}
+		}
+	}
+}
+
 // A terminal would show what someone types, so it isn't read without a prompt.
 func TestTerminalWithoutPrompt(t *testing.T) {
 	t.Parallel()
@@ -445,13 +508,10 @@ func TestAnswers(t *testing.T) {
 				`"id":"secret_1","name":"work","revision":0,"state":"","type":"github-token","version":0}}`,
 		},
 		{
-			&fake{got: nil, limited: false, err: refused, noAnswer: true}, cli.ModePlain, 1,
+			&fake{err: refused, noAnswer: true}, cli.ModePlain, 1,
 			"error: secret-exists: another secret has this name\n",
 		},
-		{
-			&fake{got: nil, limited: false, err: nil, noAnswer: true}, cli.ModePlain, 1,
-			"error: server-answer: ",
-		},
+		{&fake{noAnswer: true}, cli.ModePlain, 1, "error: server-answer: "},
 	} {
 		var out strings.Builder
 

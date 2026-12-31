@@ -521,6 +521,7 @@ func moduleErrors() []moduleError {
 		{secrets.ErrNotFound, 404, "SecretNotFound", "no such secret"},
 		{secrets.ErrNameTaken, 409, taken, "another secret"},
 		{secrets.ErrSecretTooLarge, 413, "SecretTooLarge", "size limit"},
+		{secrets.ErrSignInTooLarge, 413, "SecretTooLarge", "can't hold a sign-in"},
 		{secrets.ErrInvalidName, unprocessable, "InvalidName", "1 to 63"},
 		{secrets.ErrUnknownType, unprocessable, unknown, "no such secret type"},
 		{secrets.ErrTypeUnavailable, unprocessable, "TypeUnavailable", "no provider"},
@@ -542,7 +543,7 @@ func moduleErrors() []moduleError {
 		{secrets.ErrSecretStoreDenied, unavailable, "SecretStoreDenied", "refused access"},
 		{wrapped, unavailable, cancelled, "cancelled"},
 		{context.DeadlineExceeded, http.StatusGatewayTimeout, "Timeout", "too long"},
-		{secrets.ErrNoSecretStore, unavailable, storeDown, "AFAKT_SECRET_KEY_FILE"},
+		{secrets.ErrNoSecretStore, unavailable, storeDown, "--secrets-key-file"},
 		{secrets.ErrPostgres, unavailable, storeDown, "PostgreSQL"},
 		{secrets.ErrSecretStoreUnavailable, unavailable, storeDown, "see the server's log"},
 	}

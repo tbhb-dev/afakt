@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 )
 
 type fakeHomes struct {
@@ -332,6 +333,42 @@ func TestCreatorPrepareStops(t *testing.T) {
 	rec.ID, rec.State = "o", secrets.Ready
 	fix.database.records[rec.ID] = rec
 	stops(fix, rec, true, secrets.ErrNameTaken)
+}
+
+// A store with a limit refuses a Codex sign-in before anybody signs in, and takes what
+// can fit.
+func TestCreatorSignInTooLarge(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		kind  secrets.Type
+		limit int
+		want  error
+	}{
+		{secrets.CodexLogin, 2560, secrets.ErrSignInTooLarge},
+		{secrets.CodexLogin, 0, nil},
+		{secrets.CodexLogin, 2561, nil},
+		{secrets.ClaudeCodeOAuthToken, 2560, nil},
+	} {
+		fix := newFixture()
+		service := app.New(
+			fix.database, secretstest.NewFake(test.limit), fix.database, fix.lock,
+			slog.New(slog.DiscardHandler), "d1",
+		)
+		creator := app.NewCreator(
+			service, map[secrets.Type]app.Provider{test.kind: new(fakeProvider)},
+			new(fakeHomes), nil,
+		)
+
+		var record secrets.Secret
+
+		record.Name, record.Type = "work", test.kind
+
+		_, err := creator.Prepare(t.Context(), record, false)
+		if !errors.Is(err, test.want) {
+			t.Errorf("%s, limit %d: got %v, want %v", test.kind, test.limit, err, test.want)
+		}
+	}
 }
 
 func checkRefusalOrder(t *testing.T, fix creatorFix, rec secrets.Secret) {

@@ -91,7 +91,7 @@ The adapter speaks the [Secret Service](https://specifications.freedesktop.org/s
 
 The adapter writes generic credentials with `CredWriteW` to the Credential Manager of the server's user, through a [Go library](https://github.com/danieljoos/wincred).
 
-- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows without a key file the server refuses to save one, with `secret-too-large`. It doesn't refuse before a sign-in yet. An API key fits. The server also renews no sign-in there, because a renewal needs room for 192 KiB.
+- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows without a key file the server answers `secret-too-large` when it's asked whether it can save one, before anybody gives it the sign-in. An API key fits. The server also renews no sign-in there, because a renewal needs room for 192 KiB.
 - **The limit counts the value alone.** An item repeats its key in front of the value, so a value near the limit doesn't fit in the credential's blob. The start of such an item goes into an attribute of the same credential.
 - **An item's target name is its key,** and its user name is `afakt`. The list reads only names that start with `afakt`, and keeps those with that user name.
 - **Windows has no call that only creates a credential.** The driver looks for the item first, under a lock of its process.
