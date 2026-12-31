@@ -81,8 +81,9 @@ func writeBoot(dir string, plan boot) error {
 }
 
 // fixturePrefix starts the image of a test that supplies its own complete offline
-// assets. No registry has a name that ends in .invalid, so no caller's image
-// reads as one of these.
+// assets. No registry has a name that ends in .invalid, but a caller can still
+// write such a reference with a digest, because that asks no registry. It reads
+// as a fixture too, so nothing is fetched for it.
 const fixturePrefix = "fixtures.invalid/alpine@sha256:"
 
 func (plan boot) offline() bool {
