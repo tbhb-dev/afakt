@@ -143,17 +143,9 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 	return cmd
 }
 
-// runE settles the output mode and where the string is, and then runs run.
+// runE finds where the string is, settles the output mode, and then runs run.
 func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []string) error {
 	return func(command *cobra.Command, args []string) error {
-		// Before anything is read or sent, so that wrong output flags stop the command.
-		// As for a terminal, so that only a format that somebody asked for isn't human:
-		// the question also comes while standard output goes to a file.
-		mode, err := opts.Output.Mode(opts.Process.Getenv, true)
-		if err != nil {
-			return cli.FlagErrorFunc(command, err)
-		}
-
 		request.FromStdin = len(args) == 1
 		ways := 0
 
@@ -166,8 +158,17 @@ func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []str
 			}
 		}
 
+		// Before the mode gets settled, because the program settles it for a usage error.
 		if ways != 1 {
 			return cli.FlagErrorFunc(command, errOneSource)
+		}
+
+		// Before anything is read or sent, so that wrong output flags stop the command.
+		// As for a terminal, so that only a format that somebody asked for isn't human:
+		// the question also comes while standard output goes to a file.
+		mode, err := opts.Output.Mode(opts.Process.Getenv, true)
+		if err != nil {
+			return cli.FlagErrorFunc(command, err)
 		}
 
 		request.Mode, request.Out = mode, command.OutOrStdout()

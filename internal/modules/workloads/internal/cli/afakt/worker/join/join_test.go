@@ -550,3 +550,53 @@ func TestJoinUsage(t *testing.T) {
 		})
 	}
 }
+
+// A run without one source settles the output mode once, for its error.
+func TestJoinSourceErrorSettlesModeOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, args := range map[string][]string{
+		"no source":   nil,
+		"two sources": {"-", byValue, "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// Each time that the mode gets settled, the variable for it is read once.
+			settled := 0
+
+			args = append([]string{"join"}, args...)
+			process := cli.Process{
+				Args: args, Stdin: nil, Stdout: nil, Stderr: nil, Version: "dev",
+				LookupEnv: func(variable string) (string, bool) {
+					if variable == "AFAKT_TEST_OUTPUT" {
+						settled++
+					}
+
+					return "", false
+				},
+			}
+			root := new(cobra.Command)
+			root.Use, root.SilenceErrors, root.SilenceUsage = "afakt", true, true
+			output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
+
+			var opts join.Options
+
+			opts.Process, opts.Output = process, output
+			root.AddCommand(join.NewCmdJoin(opts, join.Run))
+			root.SetArgs(args)
+
+			ran, err := root.ExecuteContextC(t.Context())
+			if _, usage := errors.AsType[*cli.FlagError](err); !usage {
+				t.Fatalf("got %v", err)
+			}
+
+			// As the program does for a usage error, to know how to write it.
+			output.UsageMode(ran, err, args, process.Getenv)
+
+			if settled != 1 {
+				t.Errorf("settled the mode %d times", settled)
+			}
+		})
+	}
+}
