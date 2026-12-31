@@ -172,7 +172,6 @@ func TestOrdinaryUse(t *testing.T) {
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
 	checkStatus(t, record)
-	t.Logf("claimed: workload %s is %s", record.Name, record.State)
 
 	size := writeAndRead(t, server, created)
 
@@ -188,7 +187,6 @@ func TestOrdinaryUse(t *testing.T) {
 		t.Fatalf("got the stops %+v and offers %+v", answer.Stops, answer.Reserved)
 	}
 
-	t.Logf("stopped: the worker is told %q", answer.Stops[0].Reason)
 	noError(t, claims.ConfirmEnd(ctx, workloads.EndReport{
 		Claim: claim, CreationMarker: true,
 		Result: workloads.Result{

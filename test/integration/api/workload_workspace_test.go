@@ -27,7 +27,8 @@ func recordWorkspace(
 		_ context.Context, _ http.ResponseWriter, _ *http.Request, request any,
 	) (any, error) {
 		req, ok := request.(workloadhttp.RecordInstanceWorkspaceRequestObject)
-		if !ok || req.Id != instanceID || req.Body == nil || req.Body.Branch == nil || *req.Body.Branch != "trunk" {
+		if !ok || req.Id != instanceID || req.Body == nil || req.Body.Branch == nil ||
+			*req.Body.Branch != "trunk" {
 			return nil, errWrongRequest
 		}
 

@@ -20,8 +20,8 @@ import (
 )
 
 var (
-	errOwner         = errors.New("the main process's user isn't a number")
-	errNoCommit      = errors.New("the guest cloned a repository and named no commit")
+	errOwner    = errors.New("the main process's user isn't a number")
+	errNoCommit = errors.New("the guest cloned a repository and named no commit")
 )
 
 // hydrate has the proxy have the guest clone the repository into the workspace,

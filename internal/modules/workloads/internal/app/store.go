@@ -77,7 +77,7 @@ type ClaimStore interface {
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
 	// ReadHeld takes one snapshot of the instance, its spec and the sender.
 	ReadHeld(ctx context.Context, claim workloads.Claim) (HeldRow, error)
-// SaveWorkspace writes what the workspace of a locked workload started with,
+	// SaveWorkspace writes what the workspace of a locked workload started with,
 	// and raises the workload's revision.
 	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
 	// ReadCurrentInstance reads, without a lock, the instance with this number if
