@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
@@ -191,11 +192,11 @@ func fakeCreate(
 		Credentials: nil,
 	})
 	if err != nil {
-		return nil, cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	if resp.JSON201 == nil {
-		return nil, cli.AnswerError()
+		return nil, serverfailure.AnswerError()
 	}
 
 	return resp.JSON201, nil
@@ -247,11 +248,11 @@ func fakeReadStart(
 ) (*workloads.WorkloadStart, error) {
 	resp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
 	if err != nil {
-		return nil, cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	if resp.JSON200 == nil {
-		return nil, cli.AnswerError()
+		return nil, serverfailure.AnswerError()
 	}
 
 	return resp.JSON200, nil
@@ -265,11 +266,11 @@ func fakeStopStart(
 		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
 	)
 	if err != nil {
-		return nil, cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	if resp.JSON200 == nil {
-		return nil, cli.AnswerError()
+		return nil, serverfailure.AnswerError()
 	}
 
 	return resp.JSON200, nil

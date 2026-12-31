@@ -71,7 +71,7 @@ func (s *Store) saveConnection(
 
 	return s.record(ctx, revision(forge.ConnectionKind, identifier, "", 1,
 		history.Field{Name: "forgeProviderID", Value: connection.ProviderID},
-		history.Field{Name: "externalID", Value: connection.ExternalID},
+		history.Field{Name: fieldExternalID, Value: connection.ExternalID},
 		history.Field{Name: "accountName", Value: connection.Account},
 		history.Field{Name: "state", Value: string(connection.State)}), attribution)
 }
@@ -174,7 +174,10 @@ func (s *Store) lockConnection(
 }
 
 // LockConnection reads the connection that the forge at this address knows
-// by this ID. No save changes it until the transaction ends.
+// by this ID, whichever of its providers has it. A forge gives each connection
+// an ID of its own, but no constraint holds it to that, so if more than one has
+// the ID, it returns forge.ErrInvalid. No save changes the connection until the
+// transaction ends.
 func (s *Store) LockConnection(
 	ctx context.Context, forgeAddress, externalID string,
 ) (forge.Connection, error) {
@@ -185,17 +188,28 @@ func (s *Store) LockConnection(
 		return connection, fmt.Errorf("reach the database: %w", err)
 	}
 
-	const query = "SELECT id FROM forge_providers WHERE address=$1"
+	// No connection moves to another provider, so this read needs no lock.
+	const query = `SELECT p.id, count(*) OVER () FROM forge_providers AS p
+		JOIN forge_connections AS c ON c.forge_provider_id=p.id
+		WHERE p.address=$1 AND c.external_id=$2`
 
-	var providerKey string
+	var (
+		providerKey string
+		matches     int
+	)
 
-	err = transaction.QueryRowContext(ctx, query, forgeAddress).Scan(&providerKey)
+	err = transaction.QueryRowContext(ctx, query, forgeAddress, externalID).
+		Scan(&providerKey, &matches)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return connection, forge.ErrConnectionUnknown
 	case err != nil:
-		return connection, fmt.Errorf("find provider: %w", err)
+		return connection, fmt.Errorf("find connection: %w", err)
+	case matches > 1:
+		return connection, fmt.Errorf(
+			"%w: connection ID at more than one provider", forge.ErrInvalid,
+		)
 	}
 
 	connection.ProviderID, connection.ExternalID = providerKey, externalID

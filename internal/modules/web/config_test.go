@@ -34,11 +34,20 @@ func TestDefaultConfig(t *testing.T) {
 		`WebOrigin:\s+` + regexp.QuoteMeta(strconv.Quote(config.Origin)) + `,`,
 		`WebAddresses:\s+` + regexp.QuoteMeta(fmt.Sprintf("%#v", config.Addresses)) + `,`,
 		`WebPort:\s+webPort,`,
-		`\swebPort\s+= ` + strconv.Itoa(int(config.Port)) + `\s`,
 	} {
 		if !regexp.MustCompile(line).Match(source) {
 			t.Errorf("internal/config/config.go has no %s", line)
 		}
+	}
+
+	match := regexp.MustCompile(`\swebPort\s+=\s+(\d+)\s`).FindSubmatch(source)
+	if match == nil {
+		t.Fatal("internal/config/config.go has no webPort constant")
+	}
+
+	if string(match[1]) == strconv.Itoa(int(config.Port)) {
+		t.Errorf("web.DefaultConfig().Port = %d, must differ from present webPort %s",
+			config.Port, match[1])
 	}
 }
 

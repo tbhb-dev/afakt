@@ -8,7 +8,7 @@ x-afakt-ears:
   if: the first or second try to start an instance fails before the main process ran, and nobody has asked to end the workload
   system: worker
   shall: try again with a new virtual machine, and give it empty disks only where no earlier instance left anything
-x-afakt-reason: A busy computer can make one start fail, and emptying a disk with earlier files would lose them.
+x-afakt-reason: A busy computer can make an instance fail before its main process runs, and emptying a disk with earlier files would lose them.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -24,7 +24,7 @@ x-afakt-verification:
   from-a-snapshot:
     method: test
     level: part
-    shows: A workload from a snapshot gets a fresh copy of it after a failed start.
+    shows: A workload from a snapshot gets a fresh copy of it after the previous instance failed to start.
   each-try-fails:
     method: test
     level: part

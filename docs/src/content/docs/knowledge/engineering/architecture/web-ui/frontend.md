@@ -66,7 +66,7 @@ A file can also import files of its own folder. **Modules don't import each othe
 1. **The route's loader gets the data** before the screen appears. It calls `ensureQueryData` with a query from the module's `api/`.
 2. **The component reads the same query** with `useSuspenseQuery`. It has no request of its own, and no effect that loads something.
 3. **The cache has one entry for each resource.** Every screen that shows a resource reads this entry, so two screens never disagree.
-4. **A person can refresh,** and the app does it by itself when its window gets the focus again. Events from the server replace that later.
+4. **A person can refresh,** and the app does it by itself when its window gets the focus again. A screen also asks on a timer while it's visible, if its [experience](../../../product/experiences/index.md) says so. Events from the server replace both later.
 
 **A loader is a function that gets the cache,** as in `llmProfilesRoute({ queries })`. Nothing outside `app/main.tsx` creates a client, a cache, or a router. A test can pass in its own.
 

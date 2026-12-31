@@ -25,6 +25,7 @@ func NormalizeProvider(provider forge.Provider) (forge.Provider, error) {
 			"forge kind",
 			len(provider.Kind) <= maxKind && kindPattern.MatchString(provider.Kind),
 		},
+		field{"provider's external ID", isExternalID(provider.ExternalID)},
 	)
 	if err != nil {
 		return forge.Provider{}, err

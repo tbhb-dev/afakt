@@ -25,6 +25,7 @@ go_test(
     deps = [
         ":run",
         "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
         "//sdk/go/workloads",
     ],
 )

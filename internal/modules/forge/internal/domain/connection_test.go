@@ -16,6 +16,7 @@ import (
 const (
 	suffix          = "01kc000000e008000000000001"
 	fieldConnection = "connection's external ID"
+	fieldProvider   = "provider's external ID"
 	fieldAccount    = "account"
 	fieldAddress    = "address"
 )

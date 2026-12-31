@@ -9,7 +9,7 @@ x-afakt-ears:
     - a workspace exists that started from a workspace image
   system: server
   shall: keep that image in its registry
-x-afakt-reason: The files on the workspace disk only make sense on top of the image that they started from, so without it the workspace can't resume.
+x-afakt-reason: A later instance needs the original workspace image to use the files on the stored workspace disk.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -17,4 +17,4 @@ x-afakt-verification:
   old-image:
     method: test
     level: part
-    shows: After ten newer builds of the repository, a suspended workspace from the first image still resumes on another worker.
+    shows: After ten newer builds of the repository, another worker boots a new instance from the stored disks and the original workspace image.

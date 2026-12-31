@@ -46,7 +46,7 @@ func checkAdd(t *testing.T, env world) {
 		}))
 	env.first.wantRevision(t, forge.RepositoryKind, added.ID, 1,
 		byOperator(project.ID, map[string]string{
-			"integrationID": added.IntegrationID, "externalID": "10",
+			"integrationID": added.IntegrationID, fieldExternalID: "10",
 			"name": repoName, "address": added.Address,
 		}))
 	env.first.wantEvents(t, project.ID, forge.IntegrationKind, added.IntegrationID, "1")

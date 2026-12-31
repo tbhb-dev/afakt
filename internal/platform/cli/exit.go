@@ -141,7 +141,8 @@ type hintedError interface {
 	Hint() string
 }
 
-func hint(err error) string {
+// Hint is the command that goes on from err, or "" if it names none.
+func Hint(err error) string {
 	if e, ok := errors.AsType[hintedError](err); ok {
 		return e.Hint()
 	}
@@ -179,7 +180,7 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 			_ = json.NewEncoder(stderr).Encode(diagnostic{
 				Code:          code,
 				ExitCode:      exitCode,
-				Hint:          hint(err),
+				Hint:          Hint(err),
 				Message:       message,
 				SchemaVersion: "v1",
 			})
@@ -199,7 +200,7 @@ func messageOf(err error) string {
 	switch {
 	case !ok:
 		return err.Error()
-	case interrupted(err):
+	case Interrupted(err):
 		return new(CancelError).Error()
 	default:
 		return coded.Message
@@ -246,7 +247,7 @@ func classify(err error) (int, string) {
 		return 1, "usage"
 	}
 
-	if interrupted(err) {
+	if Interrupted(err) {
 		return exitInterrupted, "interrupted"
 	}
 
@@ -278,7 +279,8 @@ func validCode(code string) string {
 	return code
 }
 
-func interrupted(err error) bool {
+// Interrupted says whether err is from an interrupt by the person.
+func Interrupted(err error) bool {
 	_, ok := errors.AsType[*CancelError](err)
 
 	return ok || errors.Is(err, context.Canceled)

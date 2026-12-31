@@ -16,6 +16,7 @@ go_library(
         "lock.go",
         "mixed.go",
         "model.go",
+        "providers.go",
         "query.go",
         "race.go",
         "save.go",

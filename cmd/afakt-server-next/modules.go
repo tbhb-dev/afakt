@@ -20,6 +20,7 @@ import (
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
+	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
@@ -87,6 +88,7 @@ func defaultModules() moduleSet {
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
 			workloadsserver.Migrations(),
+			forgeserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -94,9 +96,9 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server-next.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
-	projectsMod, err := projectsserver.New(deps.db.For("projects"))
+	projectsMod, err := buildProjectsAndForge(deps.db)
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return moduleHooks{}, err
 	}
 
 	secretsMod, err := buildSecretsModule(deps)
@@ -141,6 +143,22 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	}
 
 	return hooks, nil
+}
+
+// buildProjectsAndForge builds projects, and forge, which looks its projects up there.
+// Forge has no route or subscriber to register, so only the module of projects comes back.
+func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) {
+	projectsMod, err := projectsserver.New(server.For("projects"))
+	if err != nil {
+		return nil, fmt.Errorf("build projects module: %w", err)
+	}
+
+	_, err = forgeserver.New(forgeserver.Deps{DB: server.For("forge"), Projects: projectsMod})
+	if err != nil {
+		return nil, fmt.Errorf("build forge module: %w", err)
+	}
+
+	return projectsMod, nil
 }
 
 func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {

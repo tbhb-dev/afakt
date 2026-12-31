@@ -28,9 +28,9 @@ In the server, the [integration service](integration-service/index.md) does this
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| Outside system | Its kind and its address. For a forge, both come from one installation | 1 |
+| Outside system | Its kind and its address. For a forge, both come from the connection's provider | 1 |
 | Scope | What it covers there, such as a repository or a team. On a forge, that's at first only the repositories that the operator added. A whole organization could include one of another project | Any |
-| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events. For a forge, the connection has them | Any |
+| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events. For a forge, the provider has them | Any |
 | Accounts | The outside accounts that wrote something there, each with the forge's number for it and its name. A setting says which ones are the operator's. Once people sign in, afakt can link an account to a person | Any |
 | Synced records | A row for each kind of record, as in the next section | 1 or more |
 | Removed | A mark with the time when somebody [removed it](#open-questions) | 0 or 1 |
@@ -39,10 +39,10 @@ One GitHub App can cover the repositories of all projects, so it isn't part of a
 
 | Record | Parts |
 | --- | --- |
-| Forge connection | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
-| Installation | Its connection, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
+| Forge provider | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
+| Connection | Its provider, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
 
-afakt starts with one connection. The integration refers to one installation, so a project with repositories in two accounts has two integrations.
+afakt starts with one provider. The integration refers to one connection, so a project with repositories in two accounts has two integrations.
 
 ## What afakt syncs
 
@@ -113,6 +113,6 @@ The [faults](../work-management/faults.md#integration-service) of an integration
 
 ## Open questions
 
-1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project. Their integrations can refer to the same installation.
+1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project. Their integrations can refer to the same connection.
 2. **What if somebody removes an integration?** The proposal is that the row stays and gets the mark `removed`, so a repository always has an integration. afakt marks its external records as gone. Pulls keep their last state, and their workflows end.
 3. **Is chat an integration too?** A question could go there, and the answer could come back as an event.

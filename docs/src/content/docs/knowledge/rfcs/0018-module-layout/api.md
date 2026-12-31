@@ -46,7 +46,7 @@ Each path has its own file in `paths/`, and `index.yaml` points to it. A group a
 | Folder | Who calls | What for |
 | --- | --- | --- |
 | `workers/v1` | People and programs | List workers and change them |
-| `worker/v1` | A worker | Report its state, claim a start, and send the result |
+| `worker/v1` | A worker | Report its state, claim an instance, and send its result |
 | `workloads/v1` | People and programs | Create, list, and delete workloads |
 | `workload/v1` | A workload's supervisor and proxy | The supervisor gets the credentials of its own workload. The proxy sends model requests, then name lookups, requests for a signature, telemetry, and audit records. It also gets the network rules |
 

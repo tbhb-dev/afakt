@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/github"
+	"go.tbhb.dev/afakt/internal/modules/web"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
@@ -38,6 +39,9 @@ const (
 	logLevelEnv          = "AFAKT_NEXT_LOG_LEVEL"
 	logFormatEnv         = "AFAKT_NEXT_LOG_FORMAT"
 	webhookSecretFileEnv = "AFAKT_NEXT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
+
+	// The worker's table in the file that both programs read.
+	workerTable = "worker"
 )
 
 var (
@@ -62,12 +66,20 @@ type serverConfig struct {
 	// An outside Temporal. Without an address, the server runs its own.
 	temporalAddress   string
 	temporalNamespace string
+
+	web web.Config
+}
+
+// configFile is what the server takes from the configuration files.
+type configFile struct {
+	GitHub github.Config `toml:"github"`
+	Web    web.Config    `toml:"web"`
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
 func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, linkSocketFile) }
 
-// load reads configuration for afakt-server-next. It returns
+// load parses flags, environment variables, and configuration files. It returns
 // showVersion as true when --version was passed.
 //
 // The data folder has no default. Today's server uses the default folder on
@@ -161,6 +173,7 @@ func newRootCommand(
 	)
 	flags.BoolVar(showVersion, "version", false, "Print the version")
 	addTemporalFlags(cmd)
+	addWebFlags(cmd)
 
 	return cmd
 }
@@ -172,20 +185,16 @@ func resolveConfig(
 ) (serverConfig, error) {
 	flags := cmd.Flags()
 
-	dataDir := pickValue(flags.Changed("data-dir"), rawDataDir, dataDirEnv, lookup, "")
-	if dataDir == "" {
-		return serverConfig{}, errMissingDataDir
-	}
-
-	if !filepath.IsAbs(dataDir) {
-		return serverConfig{}, fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
+	dataDir, err := resolveDataDir(flags.Changed("data-dir"), rawDataDir, lookup)
+	if err != nil {
+		return serverConfig{}, err
 	}
 
 	healthAddress := pickValue(
 		flags.Changed("health-address"), rawHealth, healthAddressEnv, lookup, defaultHealthAddress,
 	)
 
-	err := validateHealthAddress(healthAddress)
+	err = validateHealthAddress(healthAddress)
 	if err != nil {
 		return serverConfig{}, err
 	}
@@ -195,22 +204,27 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
-	githubConfig, err := loadGitHubConfig(lookup)
+	file, err := loadConfigFile(lookup)
+	if err != nil {
+		return serverConfig{}, err
+	}
+
+	webUI, err := webSettings(file.Web, flags, lookup)
 	if err != nil {
 		return serverConfig{}, err
 	}
 
 	cfg := serverConfig{
-		dataDir:       filepath.Clean(dataDir),
+		dataDir:       dataDir,
 		healthAddress: healthAddress,
 		secretKeyFile: pickValue(
 			flags.Changed("secrets-key-file"), rawSecretKeyFile, secretKeyFileEnv, lookup, "",
 		),
 		logLevel:  level,
 		logFormat: format,
-		github:    githubConfig,
+		github:    file.GitHub,
 
-		temporalAddress: "", temporalNamespace: "",
+		temporalAddress: "", temporalNamespace: "", web: webUI,
 	}
 	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
@@ -225,20 +239,37 @@ func resolveConfig(
 	return cfg, nil
 }
 
-func loadGitHubConfig(lookup folders.Lookup) (github.Config, error) {
-	file := struct {
-		GitHub github.Config `toml:"github"`
-	}{GitHub: github.DefaultConfig()}
+func resolveDataDir(
+	changed bool, rawDataDir string, lookup func(string) (string, bool),
+) (string, error) {
+	dataDir := pickValue(changed, rawDataDir, dataDirEnv, lookup, "")
+	if dataDir == "" {
+		return "", errMissingDataDir
+	}
+
+	if !filepath.IsAbs(dataDir) {
+		return "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
+	}
+
+	return filepath.Clean(dataDir), nil
+}
+
+func loadConfigFile(lookup folders.Lookup) (configFile, error) {
+	file := configFile{
+		GitHub: github.DefaultConfig(),
+		Web:    web.DefaultConfig(),
+	}
+
 	loader := config.Loader{Folders: folders.Resolver{}}
 
-	err := loader.LoadNext(&file, lookup, "worker")
+	err := loader.LoadNext(&file, lookup, workerTable)
 	if err != nil {
-		return github.Config{}, fmt.Errorf("load server configuration: %w", err)
+		return configFile{}, fmt.Errorf("load server configuration: %w", err)
 	}
 
 	file.GitHub.WebhookSecretFile, _ = lookup(webhookSecretFileEnv)
 
-	return file.GitHub, nil
+	return file, nil
 }
 
 func resolveLogConfig(

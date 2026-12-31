@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	workloadapi "go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -122,12 +123,12 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 	response, err := server.ListWorkloadsWithResponse(ctx, params)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	page := response.JSON200
 	if page == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	now := time.Now()
@@ -136,7 +137,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 	for _, item := range page.Workloads {
 		created, err := time.Parse(time.RFC3339Nano, item.CreatedAt)
 		if err != nil {
-			return cli.AnswerError()
+			return serverfailure.AnswerError()
 		}
 
 		rows = append(

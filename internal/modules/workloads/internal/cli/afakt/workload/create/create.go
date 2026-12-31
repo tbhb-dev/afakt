@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -255,12 +256,12 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 
 	response, err := server.CreateWorkloadWithResponse(ctx, spec)
 	if err != nil {
-		return nil, cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	created := response.JSON201
 	if created == nil {
-		return nil, cli.AnswerError()
+		return nil, serverfailure.AnswerError()
 	}
 
 	return created, nil
