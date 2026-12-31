@@ -723,7 +723,7 @@ func standInGuest(
 		accepted:    make(chan *testConnection, 1),
 		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
 		refusal:     nil,
-		hydrated:    nil, // These workloads have no repository.
+		hydrated:    make(chan workloads.GuestHydration, 1),
 	}
 	fake.input.ended = make(chan struct{})
 
