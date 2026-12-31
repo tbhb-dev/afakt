@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -149,6 +150,14 @@ func (m *Module) Directory() *app.Directory { return m.workers }
 // Joins makes worker tokens and lets workers join with them. Only a server that holds
 // the lock on its database may call it.
 func (m *Module) Joins() *app.AuditedJoins { return m.joins }
+
+// RemoveWorker is the directory's Remove on behalf of actor, whom the audit record
+// names.
+func (m *Module) RemoveWorker(
+	ctx context.Context, actor, ref, id string, revision uint64, force bool,
+) (workloads.Removal, error) {
+	return m.workers.As(actor).Remove(ctx, ref, id, revision, force)
+}
 
 // Run takes back reservations of silent workers until ctx ends. It then ends the
 // wait of every open report.

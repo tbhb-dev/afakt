@@ -129,7 +129,8 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
 		cfg.temporalAddress != "" || cfg.temporalNamespace != "" ||
-		!reflect.DeepEqual(cfg.web, defaultWebConfig()) {
+		!reflect.DeepEqual(cfg.web, defaultWebConfig()) ||
+		!reflect.DeepEqual(cfg.server, defaultServerSettings()) {
 		t.Fatalf("old env leaked into config: %+v", cfg)
 	}
 }
@@ -209,6 +210,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		temporalAddress:   "127.0.0.1:17233",
 		temporalNamespace: "custom-next",
 		web:               defaultWebConfig(),
+		server:            defaultServerSettings(),
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("AFAKT_NEXT_* config = %+v, want %+v", cfg, want)

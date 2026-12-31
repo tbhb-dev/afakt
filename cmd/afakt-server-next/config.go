@@ -67,13 +67,15 @@ type serverConfig struct {
 	temporalAddress   string
 	temporalNamespace string
 
-	web web.Config
+	web    web.Config
+	server serverSettings
 }
 
 // configFile is what the server takes from the configuration files.
 type configFile struct {
-	GitHub github.Config `toml:"github"`
-	Web    web.Config    `toml:"web"`
+	GitHub github.Config  `toml:"github"`
+	Web    web.Config     `toml:"web"`
+	Server serverSettings `toml:"server"`
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
@@ -174,6 +176,7 @@ func newRootCommand(
 	flags.BoolVar(showVersion, "version", false, "Print the version")
 	addTemporalFlags(cmd)
 	addWebFlags(cmd)
+	addServerFlags(cmd)
 
 	return cmd
 }
@@ -214,6 +217,11 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
+	server, err := resolveServerSettings(file.Server, flags, lookup)
+	if err != nil {
+		return serverConfig{}, err
+	}
+
 	cfg := serverConfig{
 		dataDir:       dataDir,
 		healthAddress: healthAddress,
@@ -224,7 +232,7 @@ func resolveConfig(
 		logFormat: format,
 		github:    file.GitHub,
 
-		temporalAddress: "", temporalNamespace: "", web: webUI,
+		temporalAddress: "", temporalNamespace: "", web: webUI, server: server,
 	}
 	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
@@ -258,6 +266,7 @@ func loadConfigFile(lookup folders.Lookup) (configFile, error) {
 	file := configFile{
 		GitHub: github.DefaultConfig(),
 		Web:    web.DefaultConfig(),
+		Server: defaultServerSettings(),
 	}
 
 	loader := config.Loader{Folders: folders.Resolver{}}
