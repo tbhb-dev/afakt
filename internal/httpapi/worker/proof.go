@@ -75,10 +75,12 @@ const (
 // routeProofs has the proof of each route to join, by the name of its operation.
 // A route takes only its own proof and ignores any other, but a certificate that
 // isn't a worker's fails on each of them.
-var routeProofs = map[string]routeProof{
-	"JoinWorker":             tokenAndStatement,
-	"RenewWorkerCertificate": certificateOrStatement,
-	"GetWhoami":              certificateOnly,
+func routeProofs() map[string]routeProof {
+	return map[string]routeProof{
+		"JoinWorker":             tokenAndStatement,
+		"RenewWorkerCertificate": certificateOrStatement,
+		"GetWhoami":              certificateOnly,
+	}
 }
 
 // proven is what the proof of a request says. The methods take the identity of
@@ -98,7 +100,7 @@ type provenKey struct{}
 // request, because a certificate can end, and a worker can be removed, while a
 // connection stays open.
 func (h *Handler) prove(next StrictHandlerFunc, operation string) StrictHandlerFunc {
-	needed, known := routeProofs[operation]
+	needed, known := routeProofs()[operation]
 	if !known {
 		return next
 	}
@@ -193,8 +195,13 @@ func (h *Handler) checkJoin(
 
 	who.key = csr.PublicKey
 	who.joining = Joining{
-		TokenID: tokenID, LastingKey: der, Name: body.Name, Version: body.Version,
-		OS: body.Labels.Os, Architecture: body.Labels.Architecture, Hypervisor: body.Labels.Hypervisor,
+		TokenID:      tokenID,
+		LastingKey:   der,
+		Name:         body.Name,
+		Version:      body.Version,
+		OS:           body.Labels.Os,
+		Architecture: body.Labels.Architecture,
+		Hypervisor:   body.Labels.Hypervisor,
 	}
 
 	return who, nil
@@ -318,7 +325,8 @@ func compactJWT(token string) bool {
 // block reads text that is one PEM block of a type, without anything around it.
 func block(text, kind string) ([]byte, error) {
 	decoded, rest := pem.Decode([]byte(text))
-	if decoded == nil || decoded.Type != kind || len(rest) > 0 || !strings.HasPrefix(text, "-----BEGIN ") {
+	if decoded == nil || decoded.Type != kind || len(rest) > 0 ||
+		!strings.HasPrefix(text, "-----BEGIN ") {
 		return nil, invalid()
 	}
 
@@ -357,7 +365,7 @@ func publicKey(text string) (crypto.PublicKey, []byte, error) {
 
 // refusal answers an error of a check: refused for a proof that isn't accepted,
 // and otherwise a failure of the server.
-func refusal(err error, refused error) error {
+func refusal(err, refused error) error {
 	if errors.Is(err, ErrProofRefused) {
 		return refused
 	}

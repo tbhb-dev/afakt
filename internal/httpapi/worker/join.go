@@ -153,7 +153,11 @@ func (h *Handler) issue(
 func recordFailure(err, unknown error) error {
 	switch {
 	case errors.Is(err, workloads.ErrRemoved):
-		return problemdetails.New(http.StatusForbidden, "WorkerRemoved", "somebody removed this worker")
+		return problemdetails.New(
+			http.StatusForbidden,
+			"WorkerRemoved",
+			"somebody removed this worker",
+		)
 	case errors.Is(err, workloads.ErrWorkerNotFound), errors.Is(err, ErrTokenRefused):
 		return unknown
 	case errors.Is(err, ErrTokenUsed):

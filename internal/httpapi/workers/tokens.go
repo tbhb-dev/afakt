@@ -27,12 +27,6 @@ var (
 		"the authority, and the writer of the pasted string")
 	// The error of the writer can quote the join token, so it never reaches the log.
 	errNotPasted = errors.New("the string to paste couldn't be written")
-
-	tokenRoutes = []string{
-		"POST /api/v1/worker-tokens",
-		"GET /api/v1/worker-tokens",
-		"DELETE /api/v1/worker-tokens/{id}",
-	}
 )
 
 // Token is the record of a worker token. It never has the token itself.
@@ -97,7 +91,11 @@ func (h *TokenHandler) RegisterHTTP(mux *http.ServeMux) {
 		ResponseErrorHandlerFunc: h.problems.Response,
 	})
 	routes := apiwire.Routes{ServeMux: mux, Keep: func(pattern string) bool {
-		return slices.Contains(tokenRoutes, pattern)
+		return slices.Contains([]string{
+			"POST /api/v1/worker-tokens",
+			"GET /api/v1/worker-tokens",
+			"DELETE /api/v1/worker-tokens/{id}",
+		}, pattern)
 	}}
 
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
@@ -193,7 +191,11 @@ func failure(err error) error {
 		return problemdetails.New(http.StatusConflict, "WorkerTokenUsed",
 			"a worker has joined with this token: remove the worker to end it")
 	case errors.Is(err, context.Canceled):
-		return problemdetails.New(http.StatusServiceUnavailable, "Cancelled", "the request was cancelled")
+		return problemdetails.New(
+			http.StatusServiceUnavailable,
+			"Cancelled",
+			"the request was cancelled",
+		)
 	default:
 		return err
 	}

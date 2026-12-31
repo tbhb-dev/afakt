@@ -51,7 +51,7 @@ type Deps struct {
 	Workloads Workloads
 	Log       *slog.Logger
 	// Join is what the routes to join need. Without it, they don't exist.
-	Join *Join
+	Join *Join //exhaustruct:optional
 }
 
 // Join is what a worker needs to join, to renew its certificate, and to ask who
@@ -118,13 +118,18 @@ func NewHandler(deps Deps) (*Handler, error) {
 // certificate through to them. No other route checks who calls, so the server has
 // to refuse every caller of those but a worker.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
-	strict := NewStrictHandlerWithOptions(h, []StrictMiddlewareFunc{h.prove}, StrictHTTPServerOptions{
-		RequestErrorHandlerFunc:  h.problems.Request,
-		ResponseErrorHandlerFunc: h.problems.Response,
-	})
+	strict := NewStrictHandlerWithOptions(
+		h,
+		[]StrictMiddlewareFunc{h.prove},
+		StrictHTTPServerOptions{
+			RequestErrorHandlerFunc:  h.problems.Request,
+			ResponseErrorHandlerFunc: h.problems.Response,
+		},
+	)
 
 	routes := apiwire.Routes{ServeMux: mux, Keep: func(pattern string) bool {
-		return h.join != nil || pattern != joinRoute && pattern != renewalRoute && pattern != whoamiRoute
+		return h.join != nil ||
+			pattern != joinRoute && pattern != renewalRoute && pattern != whoamiRoute
 	}}
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
 		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},
