@@ -913,7 +913,7 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models and signatures** are ordinary HTTP requests on this connection, and not calls.
+- **Requests for models, signatures, and lookups of names** are ordinary HTTP requests on this connection, and not calls. The lookups go this way from the step for [the resolver in the server](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
 - **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up.
 - **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). The server is the one party that signs, and it signs its own chain.
 

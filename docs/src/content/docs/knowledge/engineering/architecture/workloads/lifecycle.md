@@ -344,13 +344,16 @@ An instance is `Lost` when afakt can't tell anymore what's in the virtual machin
 | The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing. This only counts once the containers exist. Before that, no command has run, and the worker prepares the workload again |
 | The connection to the guest broke | The guest hasn't come back for 30 seconds |
 | The guest rebooted (proposed) | It returns with another boot ID |
-| The proxy or the hypervisor process ended | The supervisor sees it |
+| The proxy ended, before the step for a [second session](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) | The supervisor sees it, and destroys the virtual machine |
+| The proxy ended, from that step on | A new proxy starts, and the guest doesn't come back to it within [30 seconds](../../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection) |
+| The hypervisor process ended | The supervisor sees it |
 | The host failed | Its worker finds the free lock after a restart. If the host doesn't come back, somebody [removes the worker with its workloads](scheduling.md#commands-for-workers) (proposed) |
 | A quarantine ended with a destroy | The supervisor did it |
 
 - **`Lost` is final for an instance, and not for its workload.** [Crashes](instances.md#crashes) says what comes next. After a quarantine that ends with a destroy, or the removal of a host, the workload is `Blocked`.
+- **A proxy that ends during a quarantine** leaves the machine paused, so that end doesn't make the instance `Lost`.
 - **A silent worker alone doesn't make an instance `Lost`.** It may still be working, and shows as unreachable. Only a person can end it, with [`delete --force`](scheduling.md#commands-for-workers) (proposed).
-- **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. Then it registers as a new one (proposed).
+- **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. It needs a new token to [join again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join) (proposed).
 - **[Deletion by age](storage.md#deletion-by-age)** says how long the disks and the output stay.
 
 ## Compared with Docker

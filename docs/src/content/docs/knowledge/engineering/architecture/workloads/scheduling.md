@@ -111,7 +111,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 
 | Part | Who sets it | Contents |
 | --- | --- | --- |
-| `id` | The worker, at its first start | Stays the same through restarts and a change of the name. It's in the worker's own folder, beside the workloads |
+| `id` | The server, at the [join](../../../rfcs/0023-spiffe-identities/joining.md) | Stays the same through restarts and a change of the name. It's in the worker's own folder, beside the workloads |
 | `labels` | The worker sets `os`, `architecture`, and `hypervisor`. A person adds others on the server, and can't change those three | What `workerSelector` compares with |
 | `spec` | A person | `unschedulable` stops new workloads on this worker, and leaves the running ones alone |
 | `status.capacity` | The worker | What the host has. `workloads` is the largest number at a time, like `pods` of a node |
@@ -123,7 +123,7 @@ On `main`, the condition values are still `true`, `false`, and `unknown`.
 
 ### Reports
 
-**The first report registers the worker.** Each report includes the worker's part of the object and an entry for each instance from preparation until the server confirms its end. Within 10 seconds the server answers, and the worker sends another report. After a failed request, it waits 10 seconds to retry.
+**A [join](../../../rfcs/0023-spiffe-identities/joining.md) creates the worker, and not its first report.** Because the join doesn't exist on `main` yet, a worker there makes its own ID, its first report registers it, and after a removal it does both again by itself. Each report includes the worker's part of the object and an entry for each instance from preparation until the server confirms its end. Within 10 seconds the server answers, and the worker sends another report. After a failed request, it waits 10 seconds to retry.
 
 - **Reports have an order.** Each has a number for the current run of the worker's program, which goes up at every start, and a number within that run. The server ignores a report that's older than the last one it took.
 - **A worker only gets work with the server's own version.** With another one, `Ready` is `False` with the reason `VersionMismatch`. After an update of the server, new instances wait until a worker has the update too. Running workloads go on.
@@ -168,7 +168,7 @@ Except for `remove`, these are the words of `kubectl`.
 
 **`remove` is for a host that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes finished ones, because their disks are there. With `--force`, it goes on: each instance there that hasn't ended becomes [`Lost`](lifecycle.md#lost), and its room is free. [Crashes](instances.md#crashes) says what becomes of the workloads. The server keeps the worker's ID as removed, and the name is free again.
 
-If the host comes back, the first answer tells it that somebody removed it and names the old instances on `stops`. The worker destroys those virtual machines and keeps their disks. After that, it makes itself a new ID and registers as a new worker, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a report with a name in use, both from a new worker and from a registered one that wants to change its name.
+If the host comes back, its worker gets 403 with `WorkerRemoved`. The worker then ends its virtual machines and keeps their disks. It needs a new token to [join again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join), and gets a new ID, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a join with a name in use, and also a report that renames a worker to such a name.
 
 ## A spec that fits nowhere
 
@@ -396,7 +396,7 @@ On a computer that somebody also works on, the number can stay at 1 until step 6
 - **The Workload workflow fails.** Its replacement follows the same workload, and the caller still gets the result of the same instance.
 - **An unreachable workload that a person ends:** after its return, the worker destroys only this virtual machine and deletes its disks. Its ID and labels are still the same.
 - **A worker with another version than the server** doesn't get a workload, and gets one after its update.
-- **A removed worker comes back** while its virtual machine still runs: the worker destroys the machine but keeps its disks, and registers anew.
+- **A removed worker comes back** while its virtual machine still runs: the worker destroys the machine but keeps its disks, and needs a new token to join again.
 - **A second scheduler on the same database:** the same room never goes to two workloads, and no workload goes to two workers.
 - **A restart of the worker** at each point between the claim and the end: the main process starts at most once, and its outcome arrives. Its room is free afterwards.
 - **A restart of the server** while workloads wait: they start in the same order as without it.

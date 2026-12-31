@@ -147,8 +147,10 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | --- | --- | --- | --- |
 | `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
 | `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
-| `workers.create-grant`, `workers.join` | Somebody lets a worker join, and it does | `change` | Worker, address, version |
-| `workers.delete` | Somebody removes a worker | `after` | Worker |
+| `worker-tokens.create` | Somebody creates a [worker token](../../../rfcs/0023-spiffe-identities/joining.md#the-worker-token) | `change` | Token's ID, and who did it |
+| `worker-tokens.delete` | Somebody ends a worker token | `after` | Token's ID, and who did it |
+| `workers.join` | A worker joins | `change` | Token's ID, worker, name, network address, and a hash of the lasting public key |
+| `workers.remove` | Somebody removes a worker | `after` | Worker, and who did it |
 
 ### GitHub
 
