@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/big"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,6 +35,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
+
+var errFull = errors.New("the disk is full")
 
 // The worker's program passes the module of secrets in as the store.
 var _ workerkey.Store = (*afaktworker.Module)(nil)
@@ -83,10 +86,10 @@ func folder(t *testing.T) workerrecord.Folder {
 	return workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
 }
 
-func join(t *testing.T, in workerrecord.Folder) {
+func join(t *testing.T, home workerrecord.Folder) {
 	t.Helper()
 
-	err := in.Write(workerrecord.Server{
+	err := home.Write(workerrecord.Server{
 		Address: "https://worker-api.example.com", TrustDomain: "prod.example.com",
 		TrustBundle: jsontext.Value(`{"keys":[]}`), WorkerID: "made-up-worker",
 	})
@@ -96,15 +99,15 @@ func join(t *testing.T, in workerrecord.Folder) {
 }
 
 // files returns the names in the folder.
-func files(t *testing.T, in workerrecord.Folder) []string {
+func files(t *testing.T, home workerrecord.Folder) []string {
 	t.Helper()
 
-	entries, err := os.ReadDir(in.Path)
+	entries, err := os.ReadDir(home.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	names := []string{}
+	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
@@ -165,17 +168,17 @@ func TestKeyStays(t *testing.T) {
 	each(t, func(t *testing.T, inFile bool) {
 		t.Helper()
 
-		ctx, in, kept := t.Context(), folder(t), newStore()
-		keeper := workerkey.New(in, kept).KeepInFile(inFile)
+		ctx, home, kept := t.Context(), folder(t), newStore()
+		keeper := workerkey.New(home, kept).KeepInFile(inFile)
 
 		first, err := keeper.Key(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		join(t, in)
+		join(t, home)
 
-		again, err := workerkey.New(in, kept).KeepInFile(inFile).Key(ctx)
+		again, err := workerkey.New(home, kept).KeepInFile(inFile).Key(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +198,7 @@ func TestKeyStays(t *testing.T) {
 
 		kept.fake.Fail(nil)
 
-		err = errors.Join(in.Remove(), keeper.Delete(ctx), keeper.Delete(ctx))
+		err = errors.Join(home.Remove(), keeper.Delete(ctx), keeper.Delete(ctx))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,18 +207,18 @@ func TestKeyStays(t *testing.T) {
 			t.Fatal("the deleted key is still there")
 		}
 
-		checkPlace(t, in, kept, inFile)
+		checkPlace(t, home, kept, inFile)
 	})
 }
 
 // checkPlace finds the key in its own place, and nothing in the other one.
-func checkPlace(t *testing.T, in workerrecord.Folder, kept *store, inFile bool) {
+func checkPlace(t *testing.T, home workerrecord.Folder, kept *store, inFile bool) {
 	t.Helper()
 
-	names, items := files(t, in), kept.items(t)
+	names, items := files(t, home), kept.items(t)
 
 	if inFile {
-		info, err := os.Lstat(filepath.Join(in.Path, "lasting.key"))
+		info, err := os.Lstat(filepath.Join(home.Path, "lasting.key"))
 		if err != nil || info.Mode() != 0o600 || len(items) != 0 || len(kept.names) != 0 {
 			t.Fatalf("the key in a file: %v, store %v, %v", info, items, err)
 		}
@@ -223,8 +226,8 @@ func checkPlace(t *testing.T, in workerrecord.Folder, kept *store, inFile bool) 
 		return
 	}
 
-	id, err := in.KeyID()
-	if err != nil || !slices.Equal(items, []string{"afakt-worker/" + id}) ||
+	keyID, err := home.KeyID()
+	if err != nil || !slices.Equal(items, []string{"afakt-worker/" + keyID}) ||
 		!slices.Equal(names, []string{"server.json"}) {
 		t.Fatalf("the key in the store: %v, folder %v, %v", items, names, err)
 	}
@@ -237,7 +240,9 @@ func TestTwoWorkers(t *testing.T) {
 	kept := newStore()
 
 	one := key(t, workerkey.New(folder(t), kept).KeepInFile(false))
-	if one.Equal(key(t, workerkey.New(folder(t), kept).KeepInFile(false))) || len(kept.items(t)) != 2 {
+	two := key(t, workerkey.New(folder(t), kept).KeepInFile(false))
+
+	if one.Equal(two) || len(kept.items(t)) != 2 {
 		t.Fatal("two workers share a key")
 	}
 }
@@ -268,35 +273,41 @@ func TestNoSecondKey(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			for _, joined := range []bool{false, true} {
-				in, kept := folder(t), newStore()
-				made := key(t, workerkey.New(in, kept).KeepInFile(false))
-
-				if joined {
-					join(t, in)
-				}
-
-				kept.fake.Fail(test.err)
-
-				keeper := workerkey.New(in, kept).KeepInFile(false)
-				got, err := keeper.Key(t.Context())
-				refused(t, got, err, test.err, test.advice)
-
-				gone := keeper.Delete(t.Context())
-				if !errors.Is(gone, test.err) {
-					t.Errorf("delete: %v", gone)
-				}
-
-				if len(kept.wrote) != 1 || len(kept.items(t)) != 1 ||
-					slices.Contains(files(t, in), "lasting.key") {
-					t.Fatalf("after a failure: %d writes, folder %v", len(kept.wrote), files(t, in))
-				}
-
-				if !made.Equal(key(t, keeper)) {
-					t.Fatal("another key after the failure")
-				}
-			}
+			checkNoSecondKey(t, false, test.err, test.advice)
+			checkNoSecondKey(t, true, test.err, test.advice)
 		})
+	}
+}
+
+// checkNoSecondKey makes a key, fails the store with failure, and starts again.
+func checkNoSecondKey(t *testing.T, joined bool, failure error, advice string) {
+	t.Helper()
+
+	home, kept := folder(t), newStore()
+	made := key(t, workerkey.New(home, kept).KeepInFile(false))
+
+	if joined {
+		join(t, home)
+	}
+
+	kept.fake.Fail(failure)
+
+	keeper := workerkey.New(home, kept).KeepInFile(false)
+	got, err := keeper.Key(t.Context())
+	refused(t, got, err, failure, advice)
+
+	gone := keeper.Delete(t.Context())
+	if !errors.Is(gone, failure) {
+		t.Errorf("delete: %v", gone)
+	}
+
+	if len(kept.wrote) != 1 || len(kept.items(t)) != 1 ||
+		slices.Contains(files(t, home), "lasting.key") {
+		t.Fatalf("after a failure: %d writes, folder %v", len(kept.wrote), files(t, home))
+	}
+
+	if !made.Equal(key(t, keeper)) {
+		t.Fatal("another key after the failure")
 	}
 }
 
@@ -325,13 +336,13 @@ func TestMissingKeyAfterAJoin(t *testing.T) {
 	each(t, func(t *testing.T, inFile bool) {
 		t.Helper()
 
-		in, kept := folder(t), newStore()
-		join(t, in)
+		home, kept := folder(t), newStore()
+		join(t, home)
 
-		got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+		got, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
 		refused(t, got, err, workerkey.ErrKeyLost, "join again")
 
-		if len(kept.wrote) != 0 || slices.Contains(files(t, in), "lasting.key") {
+		if len(kept.wrote) != 0 || slices.Contains(files(t, home), "lasting.key") {
 			t.Fatal("made a key for a worker that has joined")
 		}
 	})
@@ -368,25 +379,29 @@ func TestBrokenKey(t *testing.T) {
 func checkBroken(t *testing.T, inFile bool, content []byte) {
 	t.Helper()
 
-	in, kept := folder(t), newStore()
-	path := filepath.Join(in.Path, "lasting.key")
+	home, kept := folder(t), newStore()
+	path := filepath.Join(home.Path, "lasting.key")
 
-	id, err := in.KeyID()
+	keyID, err := home.KeyID()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, putErr := kept.fake.Put(t.Context(), "afakt-worker/"+id, content)
+	_, putErr := kept.fake.Put(t.Context(), "afakt-worker/"+keyID, content)
 
 	err = errors.Join(putErr, os.WriteFile(path, content, 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+	got, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
 	refused(t, got, err, workerkey.ErrKeyBroken, "P-256")
 
-	stored, storedErr := kept.fake.Get(t.Context(), "afakt-worker/"+id)
+	if len(content) > 0 && err != nil {
+		searchBytes(t, err.Error(), content)
+	}
+
+	stored, storedErr := kept.fake.Get(t.Context(), "afakt-worker/"+keyID)
 	left, leftErr := os.ReadFile(filepath.Clean(path))
 
 	if errors.Join(storedErr, leftErr) != nil || !bytes.Equal(stored, content) ||
@@ -402,19 +417,19 @@ func TestBrokenRecord(t *testing.T) {
 	each(t, func(t *testing.T, inFile bool) {
 		t.Helper()
 
-		in, kept := folder(t), newStore()
+		home, kept := folder(t), newStore()
 
-		err := os.WriteFile(filepath.Join(in.Path, "server.json"), []byte("{"), 0o600)
+		err := os.WriteFile(filepath.Join(home.Path, "server.json"), []byte("{"), 0o600)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		keeper := workerkey.New(in, kept).KeepInFile(inFile)
+		keeper := workerkey.New(home, kept).KeepInFile(inFile)
 		got, err := keeper.Key(t.Context())
 
 		if got != nil || err == nil || !strings.Contains(err.Error(), "server.json") ||
-			len(kept.wrote) != 0 || len(files(t, in)) != 1 {
-			t.Fatalf("a broken record: %v, folder %v", err, files(t, in))
+			len(kept.wrote) != 0 || len(files(t, home)) != 1 {
+			t.Fatalf("a broken record: %v, folder %v", err, files(t, home))
 		}
 
 		// Only the name of an item is in the record.
@@ -433,9 +448,9 @@ func TestKeyThatIsNotStored(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			in, kept := folder(t), newStore()
+			home, kept := folder(t), newStore()
 			kept.fake.FailAfter(1, test.err) // The read works, and the write fails.
-			keeper := workerkey.New(in, kept).KeepInFile(false)
+			keeper := workerkey.New(home, kept).KeepInFile(false)
 
 			got, err := keeper.Key(t.Context())
 			refused(t, got, err, test.err, test.advice)
@@ -443,7 +458,7 @@ func TestKeyThatIsNotStored(t *testing.T) {
 			got, err = keeper.Key(t.Context())
 			refused(t, got, err, test.err, test.advice)
 
-			if len(kept.items(t)) != 0 || slices.Contains(files(t, in), "lasting.key") {
+			if len(kept.items(t)) != 0 || slices.Contains(files(t, home), "lasting.key") {
 				t.Fatal("a failed store has a key")
 			}
 
@@ -456,7 +471,7 @@ func TestKeyThatIsNotStored(t *testing.T) {
 				t.Fatal("a second new key")
 			}
 
-			stored := key(t, workerkey.New(in, kept).KeepInFile(false))
+			stored := key(t, workerkey.New(home, kept).KeepInFile(false))
 			if !made.Equal(stored) {
 				t.Fatal("the key isn't the stored one")
 			}
@@ -468,9 +483,9 @@ func TestKeyThatIsNotStored(t *testing.T) {
 func TestLateWrite(t *testing.T) {
 	t.Parallel()
 
-	in, kept := folder(t), newStore()
+	home, kept := folder(t), newStore()
 	kept.fake.FailAfter(1, secrets.ErrSecretStoreUnanswered)
-	keeper := workerkey.New(in, kept).KeepInFile(false)
+	keeper := workerkey.New(home, kept).KeepInFile(false)
 
 	_, err := keeper.Key(t.Context())
 	if err == nil {
@@ -495,8 +510,8 @@ func TestLateWrite(t *testing.T) {
 func TestServerStartKeepsTheKey(t *testing.T) {
 	t.Parallel()
 
-	in, kept := folder(t), newStore()
-	made := key(t, workerkey.New(in, kept).KeepInFile(false))
+	home, kept := folder(t), newStore()
+	made := key(t, workerkey.New(home, kept).KeepInFile(false))
 	orphan := secretstest.Key("made-up", 1)
 
 	_, err := kept.fake.Put(t.Context(), orphan, []byte("made-up"))
@@ -513,7 +528,7 @@ func TestServerStartKeepsTheKey(t *testing.T) {
 		t.Fatal("the server's start deleted nothing, so this shows nothing")
 	}
 
-	after := key(t, workerkey.New(in, kept).KeepInFile(false))
+	after := key(t, workerkey.New(home, kept).KeepInFile(false))
 	if !made.Equal(after) || len(kept.wrote) != 1 {
 		t.Fatal("the server's start deleted the worker's key")
 	}
@@ -528,10 +543,10 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 	other := func(t *testing.T) []byte {
 		t.Helper()
 
-		in := folder(t)
-		key(t, workerkey.New(in, newStore()).KeepInFile(true))
+		home := folder(t)
+		key(t, workerkey.New(home, newStore()).KeepInFile(true))
 
-		der, err := atomicfile.Read(filepath.Join(in.Path, "lasting.key"))
+		der, err := atomicfile.Read(filepath.Join(home.Path, "lasting.key"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -541,12 +556,8 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 	valid := other(t)
 
 	for name, plant := range map[string]func(path, target string) error{
-		"the group can read it": func(path, _ string) error {
-			return errors.Join(os.WriteFile(path, valid, 0o600), os.Chmod(path, 0o640))
-		},
-		"all can write it": func(path, _ string) error {
-			return errors.Join(os.WriteFile(path, valid, 0o600), os.Chmod(path, 0o602))
-		},
+		"the group can read it": withMode(valid, 0o640),
+		"all can write it":      withMode(valid, 0o602),
 		"a link to a key": func(path, target string) error {
 			return errors.Join(os.WriteFile(target, valid, 0o600), os.Symlink(target, path))
 		},
@@ -556,8 +567,14 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			in := folder(t)
-			path, target := filepath.Join(in.Path, "lasting.key"), filepath.Join(in.Path, "target")
+			home := folder(t)
+			path, target := filepath.Join(
+				home.Path,
+				"lasting.key",
+			), filepath.Join(
+				home.Path,
+				"target",
+			)
 
 			err := plant(path, target)
 			if err != nil {
@@ -565,7 +582,7 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 			}
 
 			before, beforeErr := os.ReadFile(filepath.Clean(target))
-			got, err := workerkey.New(in, newStore()).KeepInFile(true).Key(t.Context())
+			got, err := workerkey.New(home, newStore()).KeepInFile(true).Key(t.Context())
 
 			if got != nil || err == nil || !strings.Contains(err.Error(), path) {
 				t.Fatalf("got a key: %t, %v", got != nil, err)
@@ -580,30 +597,37 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 	}
 }
 
+// withMode plants a key in a file with this mode.
+func withMode(valid []byte, mode fs.FileMode) func(path, target string) error {
+	return func(path, _ string) error {
+		return errors.Join(os.WriteFile(path, valid, 0o600), os.Chmod(path, mode))
+	}
+}
+
 // The program can stop at each step of the write. The next start then has no key,
 // or all of it.
 func TestStopAtEachStep(t *testing.T) {
 	t.Parallel()
 	onlyUnix(t)
 
-	in := folder(t)
+	home := folder(t)
 
 	var stops []string
 
-	in.Writer.Fail = func(step atomicfile.Step, path string) error {
+	home.Writer.Fail = func(step atomicfile.Step, path string) error {
 		if filepath.Base(path) != "lasting.key" {
 			return nil
 		}
 
-		stops = append(stops, copyFolder(t, in.Path, false))
+		stops = append(stops, copyFolder(t, home.Path, false))
 		if step == atomicfile.Sync {
-			stops = append(stops, copyFolder(t, in.Path, true))
+			stops = append(stops, copyFolder(t, home.Path, true))
 		}
 
 		return nil
 	}
 
-	made := key(t, workerkey.New(in, newStore()).KeepInFile(true))
+	made := key(t, workerkey.New(home, newStore()).KeepInFile(true))
 
 	if len(stops) != 5 {
 		t.Fatalf("%d places to stop at, want 5", len(stops))
@@ -611,21 +635,21 @@ func TestStopAtEachStep(t *testing.T) {
 
 	whole := 0
 
-	for i, stopped := range stops {
+	for stop, stopped := range stops {
 		next := workerrecord.Folder{Path: stopped, Writer: atomicfile.Writer{Fail: nil}}
 
 		if slices.Contains(files(t, next), "lasting.key") {
 			whole++
 
 			if !made.Equal(key(t, workerkey.New(next, newStore()).KeepInFile(true))) {
-				t.Errorf("stop %d left another key", i)
+				t.Errorf("stop %d left another key", stop)
 			}
 
 			continue
 		}
 
 		if made.Equal(key(t, workerkey.New(next, newStore()).KeepInFile(true))) {
-			t.Errorf("stop %d has the key without its file", i)
+			t.Errorf("stop %d has the key without its file", stop)
 		}
 	}
 
@@ -637,7 +661,7 @@ func TestStopAtEachStep(t *testing.T) {
 func copyFolder(t *testing.T, dir string, half bool) string {
 	t.Helper()
 
-	to := t.TempDir()
+	copied := t.TempDir()
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -650,13 +674,13 @@ func copyFolder(t *testing.T, dir string, half bool) string {
 			data = data[:len(data)/2]
 		}
 
-		err = errors.Join(err, os.WriteFile(filepath.Join(to, entry.Name()), data, 0o600))
+		err = errors.Join(err, os.WriteFile(filepath.Join(copied, entry.Name()), data, 0o600))
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	return to
+	return copied
 }
 
 // A failed step of the write leaves no file, so no later start takes a key that
@@ -665,27 +689,25 @@ func TestFailedWrite(t *testing.T) {
 	t.Parallel()
 	onlyUnix(t)
 
-	full := errors.New("the disk is full")
-
 	for _, step := range []atomicfile.Step{
 		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
 	} {
 		t.Run(string(step), func(t *testing.T) {
 			t.Parallel()
 
-			in := folder(t)
-			in.Writer.Fail = func(at atomicfile.Step, _ string) error {
+			home := folder(t)
+			home.Writer.Fail = func(at atomicfile.Step, _ string) error {
 				if at == step {
-					return full
+					return errFull
 				}
 
 				return nil
 			}
 
-			got, err := workerkey.New(in, newStore()).KeepInFile(true).Key(t.Context())
-			refused(t, got, err, full, "store the worker's lasting key")
+			got, err := workerkey.New(home, newStore()).KeepInFile(true).Key(t.Context())
+			refused(t, got, err, errFull, "store the worker's lasting key")
 
-			if left := files(t, in); len(left) != 0 {
+			if left := files(t, home); len(left) != 0 {
 				t.Errorf("left %v", left)
 			}
 		})
@@ -698,10 +720,10 @@ func TestMissingFolder(t *testing.T) {
 	each(t, func(t *testing.T, inFile bool) {
 		t.Helper()
 
-		in, kept := folder(t), newStore()
-		in.Path = filepath.Join(in.Path, "no")
+		home, kept := folder(t), newStore()
+		home.Path = filepath.Join(home.Path, "no")
 
-		got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+		got, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
 		if got != nil || err == nil || len(kept.wrote) != 0 {
 			t.Fatalf("a missing folder: %v", err)
 		}
@@ -712,7 +734,7 @@ func TestMissingFolder(t *testing.T) {
 func TestKeyIsNotInText(t *testing.T) {
 	t.Parallel()
 
-	in, kept := folder(t), newStore()
+	home, kept := folder(t), newStore()
 
 	var printed bytes.Buffer
 
@@ -728,7 +750,7 @@ func TestKeyIsNotInText(t *testing.T) {
 	for _, test := range failures() {
 		// The read works, and the write fails, so the keeper holds a new key.
 		kept.fake.FailAfter(1, test.err)
-		keeper := workerkey.New(in, kept).KeepInFile(false)
+		keeper := workerkey.New(home, kept).KeepInFile(false)
 		note(keeper)
 		printAll(t, &printed, keeper)
 		kept.fake.Fail(test.err)
@@ -737,7 +759,8 @@ func TestKeyIsNotInText(t *testing.T) {
 
 	kept.fake.Fail(nil)
 
-	keeper := workerkey.New(in, kept).KeepInFile(false)
+	keeper := workerkey.New(home, kept).KeepInFile(false)
+
 	made, err := keeper.Key(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -755,18 +778,18 @@ func TestKeyIsNotInText(t *testing.T) {
 	}
 }
 
-func printAll(t *testing.T, to *bytes.Buffer, values ...any) {
+func printAll(t *testing.T, printed *bytes.Buffer, values ...any) {
 	t.Helper()
 
 	for _, value := range values {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x", "%p", "%t"} {
-			fmt.Fprintf(to, verb+"\n", value)
+			fmt.Fprintf(printed, verb+"\n", value)
 		}
 
 		encoded, err := json.Marshal(value)
 		// A struct without a field to show has nothing to leak.
 		if err == nil {
-			to.Write(encoded)
+			printed.Write(encoded)
 		}
 	}
 }
@@ -787,18 +810,30 @@ func search(t *testing.T, text string, der []byte) {
 		t.Fatal(err)
 	}
 
-	// D is what fmt prints of an ecdsa.PrivateKey.
-	forms := []string{private.D.String(), private.D.Text(16)} //nolint:staticcheck
-	for _, secret := range [][]byte{der, scalar} {
-		forms = append(forms, string(secret), hex.EncodeToString(secret),
-			base64.StdEncoding.EncodeToString(secret),
-			base64.RawURLEncoding.EncodeToString(secret),
-			strings.Trim(fmt.Sprint(secret), "[]"))
-	}
+	// fmt prints an ecdsa.PrivateKey's secret number in digits.
+	number := new(big.Int).SetBytes(scalar)
 
-	for _, form := range forms {
+	for _, form := range []string{number.String(), number.Text(16)} {
 		if strings.Contains(text, form) {
 			t.Errorf("the key is in the text as %.12q…", form)
+		}
+	}
+
+	searchBytes(t, text, der)
+	searchBytes(t, text, scalar)
+}
+
+func searchBytes(t *testing.T, text string, secret []byte) {
+	t.Helper()
+
+	for _, form := range []string{
+		string(secret), hex.EncodeToString(secret),
+		base64.StdEncoding.EncodeToString(secret),
+		base64.RawURLEncoding.EncodeToString(secret),
+		strings.Trim(fmt.Sprintf("%d", secret), "[]"),
+	} {
+		if strings.Contains(text, form) {
+			t.Errorf("the secret is in the text as %.12q…", form)
 		}
 	}
 }

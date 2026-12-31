@@ -16,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
+var errFull = errors.New("the disk is full")
+
 func joined() workerrecord.Server {
 	return workerrecord.Server{
 		Address: "https://worker-api.example.com:8443", TrustDomain: "prod.example.com",
@@ -24,47 +26,73 @@ func joined() workerrecord.Server {
 	}
 }
 
+func newFolder(t *testing.T) workerrecord.Folder {
+	t.Helper()
+
+	return workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
+}
+
+// reads checks that the folder has this server.
+func reads(t *testing.T, folder workerrecord.Folder, want workerrecord.Server) {
+	t.Helper()
+
+	read, err := folder.Read()
+	if err != nil || !reflect.DeepEqual(read, want) {
+		t.Fatalf("read %+v, %v, want %+v", read, err, want)
+	}
+}
+
+func keyID(t *testing.T, folder workerrecord.Folder) string {
+	t.Helper()
+
+	name, err := folder.KeyID()
+	if err != nil || len(name) < 26 {
+		t.Fatalf("key %q, %v", name, err)
+	}
+
+	return name
+}
+
 func TestFolder(t *testing.T) {
 	t.Parallel()
 
-	folder := workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
+	folder := newFolder(t)
 
 	_, empty := folder.Read()
 	early := folder.SetTrustBundle(jsontext.Value(`{"keys":[]}`))
-	id, idErr := folder.KeyID()
+	first := keyID(t, folder)
 
-	if !errors.Is(empty, workerrecord.ErrNoServer) ||
-		!errors.Is(early, workerrecord.ErrNoServer) || idErr != nil || len(id) < 26 {
-		t.Fatalf("a new folder: %v, %v, key %q %v", empty, early, id, idErr)
+	if !errors.Is(empty, workerrecord.ErrNoServer) || !errors.Is(early, workerrecord.ErrNoServer) {
+		t.Fatalf("a new folder: %v, %v", empty, early)
 	}
 
-	other, err := workerrecord.Folder{Path: t.TempDir(), Writer: folder.Writer}.KeyID()
-	if err != nil || other == id {
-		t.Fatalf("two folders share a key's name: %q, %v", other, err)
+	if keyID(t, newFolder(t)) == first {
+		t.Fatal("two folders share a key's name")
 	}
 
 	server := joined()
-	err = folder.Write(server)
-	read, readErr := folder.Read()
 
-	if errors.Join(err, readErr) != nil || !reflect.DeepEqual(read, server) {
-		t.Fatalf("read %+v after write: %v", read, errors.Join(err, readErr))
+	err := folder.Write(server)
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	reads(t, folder, server)
 
 	server.TrustBundle = jsontext.Value(`{"spiffe_sequence":2,"keys":[]}`)
-	err = folder.SetTrustBundle(server.TrustBundle)
-	read, readErr = folder.Read()
 
-	if errors.Join(err, readErr) != nil || !reflect.DeepEqual(read, server) {
-		t.Fatalf("read %+v after a new bundle: %v", read, errors.Join(err, readErr))
+	err = folder.SetTrustBundle(server.TrustBundle)
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	reads(t, folder, server)
 
 	err = folder.Remove()
 	_, gone := folder.Read()
-	kept, idErr := folder.KeyID()
 
-	if errors.Join(err, idErr) != nil || !errors.Is(gone, workerrecord.ErrNoServer) || kept != id {
-		t.Fatalf("after remove: %v, %v, key %q, %q before", err, gone, kept, id)
+	if err != nil || !errors.Is(gone, workerrecord.ErrNoServer) || keyID(t, folder) != first {
+		t.Fatalf("after remove: %v, %v", err, gone)
 	}
 }
 
@@ -114,34 +142,38 @@ func TestBrokenFile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-
-			dir := t.TempDir()
-			path := filepath.Join(dir, "server.json")
-			folder := workerrecord.Folder{Path: dir, Writer: atomicfile.Writer{Fail: nil}}
-
-			err := os.WriteFile(path, []byte(content), 0o600)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			_, read := folder.Read()
-			id, idErr := folder.KeyID()
-
-			for _, failed := range []error{
-				read, idErr, folder.Write(joined()), folder.Remove(),
-				folder.SetTrustBundle(joined().TrustBundle),
-			} {
-				if failed == nil || errors.Is(failed, workerrecord.ErrNoServer) ||
-					!strings.Contains(failed.Error(), path) {
-					t.Errorf("a broken file: %v", failed)
-				}
-			}
-
-			left, err := os.ReadFile(filepath.Clean(path))
-			if id != "" || err != nil || string(left) != content {
-				t.Errorf("a broken file changed: %q, %q, %v", id, left, err)
-			}
+			checkBrokenFile(t, content)
 		})
+	}
+}
+
+func checkBrokenFile(t *testing.T, content string) {
+	t.Helper()
+
+	folder := newFolder(t)
+	path := filepath.Join(folder.Path, "server.json")
+
+	err := os.WriteFile(path, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, read := folder.Read()
+	name, keyErr := folder.KeyID()
+
+	for _, failed := range []error{
+		read, keyErr, folder.Write(joined()), folder.Remove(),
+		folder.SetTrustBundle(joined().TrustBundle),
+	} {
+		if failed == nil || errors.Is(failed, workerrecord.ErrNoServer) ||
+			!strings.Contains(failed.Error(), path) {
+			t.Errorf("a broken file: %v", failed)
+		}
+	}
+
+	left, err := os.ReadFile(filepath.Clean(path))
+	if name != "" || err != nil || string(left) != content {
+		t.Errorf("a broken file changed: %q, %q, %v", name, left, err)
 	}
 }
 
@@ -205,12 +237,13 @@ func checkStops(t *testing.T, write func(workerrecord.Folder) error) {
 		t.Fatalf("%d places to stop at, want 5", len(stops))
 	}
 
-	for i, stopped := range stops {
+	for stop, stopped := range stops {
 		got := contents(t, stopped)
 		_, err = workerrecord.Folder{Path: stopped, Writer: atomicfile.Writer{Fail: nil}}.Read()
 
-		if got != before && got != after || err != nil && !errors.Is(err, workerrecord.ErrNoServer) {
-			t.Errorf("stop %d left %q, %v", i, got, err)
+		if got != before && got != after ||
+			err != nil && !errors.Is(err, workerrecord.ErrNoServer) {
+			t.Errorf("stop %d left %q, %v", stop, got, err)
 		}
 	}
 }
@@ -230,7 +263,7 @@ func contents(t *testing.T, dir string) string {
 func copyFolder(t *testing.T, dir string, half bool) string {
 	t.Helper()
 
-	to := t.TempDir()
+	copied := t.TempDir()
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -243,20 +276,18 @@ func copyFolder(t *testing.T, dir string, half bool) string {
 			data = data[:len(data)/2]
 		}
 
-		err = errors.Join(err, os.WriteFile(filepath.Join(to, entry.Name()), data, 0o600))
+		err = errors.Join(err, os.WriteFile(filepath.Join(copied, entry.Name()), data, 0o600))
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	return to
+	return copied
 }
 
 // A step that fails leaves the old file, or the new one after the rename.
 func TestFailedStep(t *testing.T) {
 	t.Parallel()
-
-	full := errors.New("the disk is full")
 
 	for _, step := range []atomicfile.Step{
 		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
@@ -267,7 +298,7 @@ func TestFailedStep(t *testing.T) {
 			folder := workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
 			folder.Writer.Fail = func(at atomicfile.Step, _ string) error {
 				if at == step {
-					return full
+					return errFull
 				}
 
 				return nil
@@ -276,7 +307,7 @@ func TestFailedStep(t *testing.T) {
 			id, idErr := folder.KeyID()
 			err := folder.Write(joined())
 
-			if id != "" || !errors.Is(idErr, full) || !errors.Is(err, full) {
+			if id != "" || !errors.Is(idErr, errFull) || !errors.Is(err, errFull) {
 				t.Errorf("key %q %v, write %v", id, idErr, err)
 			}
 		})

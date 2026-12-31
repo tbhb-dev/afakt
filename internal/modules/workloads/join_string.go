@@ -16,6 +16,9 @@ import (
 	"strings"
 )
 
+// errortype can't tell how this type is used otherwise.
+var _ error = (*jsontext.SyntacticError)(nil)
+
 // JoinString is what the string that an operator pastes has: where a worker joins,
 // how it checks the server there, and the token that lets it in. All of it formats,
 // logs and encodes as [secret]. Only [JoinString.Encode] makes the string.
@@ -45,14 +48,14 @@ const (
 	joinTokenPart   = "joinToken"
 )
 
-var (
-	// An address has no user, path, query or fragment, and only ASCII, so that no
-	// character can disguise it where a person reads it.
-	joinAddress = regexp.MustCompile(
-		`^https://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$`)
-	// The characters that SPIFFE allows in a trust domain.
-	trustDomainName = regexp.MustCompile(`^[a-z0-9._-]{1,255}$`)
+// An address has no user, path, query or fragment, and only ASCII, so that no
+// character can disguise it where a person reads it.
+var joinAddress = regexp.MustCompile(
+	`^https://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$`,
 )
+
+// The characters that SPIFFE allows in a trust domain.
+var trustDomainName = regexp.MustCompile(`^[a-z0-9._-]{1,255}$`)
 
 // joinParts is the JSON in the string.
 type joinParts struct {
@@ -131,17 +134,9 @@ func joinStringParts(text string) (map[string]jsontext.Value, error) {
 
 	names := []string{addressPart, trustDomainPart, trustBundlePart, joinTokenPart}
 
-	var parts map[string]jsontext.Value
-
-	err = json.Unmarshal(data, &parts)
+	parts, err := joinStringObject(data, names)
 	if err != nil {
-		var syntax *jsontext.SyntacticError
-		if errors.As(err, &syntax) && errors.Is(syntax.Err, jsontext.ErrDuplicateName) &&
-			slices.Contains(names, syntax.JSONPointer.LastToken()) {
-			return nil, badJoinString(syntax.JSONPointer.LastToken() + " is there twice")
-		}
-
-		return nil, badJoinString("it isn't a JSON object with each name once")
+		return nil, err
 	}
 
 	for _, name := range names {
@@ -156,6 +151,40 @@ func joinStringParts(text string) (map[string]jsontext.Value, error) {
 
 	return parts, nil
 }
+
+// joinStringObject decodes the JSON. It names a part that's there twice only if
+// it's one of names.
+func joinStringObject(data []byte, names []string) (map[string]jsontext.Value, error) {
+	var parts map[string]jsontext.Value
+
+	err := json.Unmarshal(data, &parts)
+	if err == nil {
+		return parts, nil
+	}
+
+	syntax, ok := errors.AsType[*jsontext.SyntacticError](err)
+	if ok && errors.Is(syntax.Err, jsontext.ErrDuplicateName) &&
+		slices.Contains(names, syntax.JSONPointer.LastToken()) {
+		return nil, badJoinString(syntax.JSONPointer.LastToken() + " is there twice")
+	}
+
+	return nil, badJoinString("it isn't a JSON object with each name once")
+}
+
+func badJoinString(reason string) error {
+	return fmt.Errorf("%w: %s", ErrInvalidJoinString, reason)
+}
+
+// Format covers every verb of fmt.
+func (JoinString) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, credentialMask) }
+
+func (JoinString) String() string { return credentialMask }
+
+// MarshalText also masks all of it in structured encodings.
+func (JoinString) MarshalText() ([]byte, error) { return []byte(credentialMask), nil }
+
+// LogValue implements slog.LogValuer.
+func (JoinString) LogValue() slog.Value { return slog.StringValue(credentialMask) }
 
 func (j JoinString) check() error {
 	var bundle map[string]jsontext.Value
@@ -173,18 +202,3 @@ func (j JoinString) check() error {
 		return nil
 	}
 }
-
-func badJoinString(reason string) error {
-	return fmt.Errorf("%w: %s", ErrInvalidJoinString, reason)
-}
-
-// Format covers every verb of fmt.
-func (JoinString) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, credentialMask) }
-
-func (JoinString) String() string { return credentialMask }
-
-// MarshalText also masks all of it in structured encodings.
-func (JoinString) MarshalText() ([]byte, error) { return []byte(credentialMask), nil }
-
-// LogValue implements slog.LogValuer.
-func (JoinString) LogValue() slog.Value { return slog.StringValue(credentialMask) }

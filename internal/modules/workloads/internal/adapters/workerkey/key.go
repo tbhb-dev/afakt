@@ -162,15 +162,21 @@ func (k *Keeper) create(ctx context.Context, where place) (crypto.Signer, error)
 
 func (k *Keeper) place() (place, error) {
 	if k.inFile {
-		return keyFile{k.folder}, nil
+		file := keyFile{k.folder}
+
+		return place{file.read, file.write, file.remove}, nil
 	}
+
+	var none place
 
 	id, err := k.folder.KeyID()
 	if err != nil {
-		return nil, fmt.Errorf("name the worker's lasting key: %w", err)
+		return none, fmt.Errorf("name the worker's lasting key: %w", err)
 	}
 
-	return item{k.store, itemPrefix + id}, nil
+	named := item{k.store, itemPrefix + id}
+
+	return place{named.read, named.write, named.remove}, nil
 }
 
 // parse reads a stored key. The errors of the decoders could tell of its content,

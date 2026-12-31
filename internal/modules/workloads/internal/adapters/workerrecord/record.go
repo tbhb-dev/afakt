@@ -24,7 +24,8 @@ var (
 	ErrNoServer = errors.New("the worker has no server")
 
 	errIncomplete = errors.New(
-		"a server needs its address, its trust domain and its trust bundle")
+		"a server needs its address, its trust domain and its trust bundle",
+	)
 )
 
 // Server is what a worker keeps of its server after a join.

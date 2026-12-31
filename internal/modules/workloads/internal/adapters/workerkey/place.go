@@ -19,10 +19,10 @@ import (
 var errNoKey = errors.New("no key")
 
 // place is where a worker keeps its key.
-type place interface {
-	read(ctx context.Context) ([]byte, error)
-	write(ctx context.Context, der []byte) error
-	remove(ctx context.Context) error
+type place struct {
+	read   func(ctx context.Context) ([]byte, error)
+	write  func(ctx context.Context, der []byte) error
+	remove func(ctx context.Context) error
 }
 
 // item is the key in the system's store of secrets.

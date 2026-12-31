@@ -21,8 +21,14 @@ import (
 )
 
 const (
-	madeUpJoinToken = "made-up-join-token"
-	madeUpBundle    = `{"spiffe_sequence":1,"keys":["made-up"]}`
+	madeUpJoin   = "made-up-join-value"
+	madeUpBundle = `{"spiffe_sequence":1,"keys":["made-up"]}`
+
+	notAnObject  = "JSON object"
+	notADomain   = "trustDomain isn't the name"
+	notABundle   = "trustBundle isn't"
+	anotherParts = "a part that afakt doesn't know"
+	noPrefix     = "doesn't start with afakt_wt_"
 )
 
 func made(address, domain, bundle, token string) workloads.JoinString {
@@ -34,7 +40,7 @@ func made(address, domain, bundle, token string) workloads.JoinString {
 
 func validJoinString() workloads.JoinString {
 	return made("https://worker-api.example.com:8443", "prod.example.com",
-		madeUpBundle, madeUpJoinToken)
+		madeUpBundle, madeUpJoin)
 }
 
 // pasted is the string with this JSON in it.
@@ -57,64 +63,63 @@ func validMembers() [][2]string {
 		{"address", `"https://worker-api.example.com:8443"`},
 		{"trustDomain", `"prod.example.com"`},
 		{"trustBundle", madeUpBundle},
-		{"joinToken", `"` + madeUpJoinToken + `"`},
+		{"joinToken", `"` + madeUpJoin + `"`},
 	}
 }
 
 // refused reports a string that reads, and an error that doesn't say why or that
 // has some of the string.
-func refused(t interface {
-	Helper()
-	Errorf(format string, args ...any)
-}, text, why string,
-) {
-	t.Helper()
+func refused(reporter rapid.TB, text, why string) {
+	reporter.Helper()
 
 	read, err := workloads.ParseJoinString(text)
 
 	switch {
 	case !errors.Is(err, workloads.ErrInvalidJoinString) || !strings.Contains(err.Error(), why):
-		t.Errorf("want a refusal for %q, got %v", why, err)
+		reporter.Errorf("want a refusal for %q, got %v", why, err)
 	case read.Address != "" || read.TrustDomain != "" || read.TrustBundle != nil ||
 		read.JoinToken.Reveal() != "":
-		t.Errorf("a refused string gave parts")
-	case strings.Contains(err.Error(), madeUpJoinToken) ||
+		reporter.Errorf("a refused string gave parts")
+	case strings.Contains(err.Error(), madeUpJoin) ||
 		(len(text) > 20 && strings.Contains(err.Error(), text[9:20])):
-		t.Errorf("the error quotes the string: %v", err)
+		reporter.Errorf("the error quotes the string: %v", err)
 	}
 }
 
 func TestJoinStringRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(t *rapid.T) {
-		host := rapid.StringMatching(`[A-Za-z0-9._-]{1,40}|\[[0-9a-f:]{2,30}\]`).Draw(t, "host")
-		port := rapid.StringMatching(`(:[0-9]{1,5})?`).Draw(t, "port")
-		domain := rapid.StringMatching(`[a-z0-9._-]{1,255}`).Draw(t, "domain")
-		key := rapid.StringMatching(`[a-zA-Z0-9<>&é ]{0,40}`).Draw(t, "key")
-		token := rapid.StringN(1, 200, -1).Draw(t, "token")
-		bundle, err := json.Marshal(map[string][]string{"keys": {key}})
+	rapid.Check(t, roundTrip)
+}
 
-		sent := made("https://"+host+port, domain, string(bundle), token)
-		text, encodeErr := sent.Encode()
-		margin := rapid.SampledFrom([]string{"", " ", "\n", "\r\n\t "}).Draw(t, "margin")
-		read, parseErr := workloads.ParseJoinString(margin + text + margin)
+func roundTrip(draw *rapid.T) {
+	host := rapid.StringMatching(`[A-Za-z0-9._-]{1,40}|\[[0-9a-f:]{2,30}\]`).Draw(draw, "host")
+	port := rapid.StringMatching(`(:[0-9]{1,5})?`).Draw(draw, "port")
+	domain := rapid.StringMatching(`[a-z0-9._-]{1,255}`).Draw(draw, "domain")
+	key := rapid.StringMatching(`[a-zA-Z0-9<>&é ]{0,40}`).Draw(draw, "key")
+	token := rapid.StringN(1, 200, -1).Draw(draw, "token")
+	bundle, err := json.Marshal(map[string][]string{"keys": {key}})
 
-		if failed := errors.Join(err, encodeErr, parseErr); failed != nil {
-			t.Fatal(failed)
-		}
+	sent := made("https://"+host+port, domain, string(bundle), token)
+	text, encodeErr := sent.Encode()
+	margin := rapid.SampledFrom([]string{"", " ", "\n", "\r\n\t "}).Draw(draw, "margin")
+	read, parseErr := workloads.ParseJoinString(margin + text + margin)
 
-		var got, want any
+	failed := errors.Join(err, encodeErr, parseErr)
+	if failed != nil {
+		draw.Fatal(failed)
+	}
 
-		err = errors.Join(json.Unmarshal(read.TrustBundle, &got), json.Unmarshal(bundle, &want))
-		same := fmt.Sprint(got) == fmt.Sprint(want) && read.Address == sent.Address &&
-			read.TrustDomain == domain && read.JoinToken.Reveal() == token
+	var got, want any
 
-		if err != nil || !same || !strings.HasPrefix(text, "afakt_wt_") ||
-			strings.ContainsFunc(text[9:], notURLSafe) {
-			t.Fatalf("round trip of %d characters changed something: %v", len(text), err)
-		}
-	})
+	err = errors.Join(json.Unmarshal(read.TrustBundle, &got), json.Unmarshal(bundle, &want))
+	same := fmt.Sprint(got) == fmt.Sprint(want) && read.Address == sent.Address &&
+		read.TrustDomain == domain && read.JoinToken.Reveal() == token
+
+	if err != nil || !same || !strings.HasPrefix(text, "afakt_wt_") ||
+		strings.ContainsFunc(text[9:], notURLSafe) {
+		draw.Fatalf("round trip of %d characters changed something: %v", len(text), err)
+	}
 }
 
 func notURLSafe(r rune) bool {
@@ -130,36 +135,51 @@ func TestJoinStringNeedsEachPartOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rapid.Check(t, func(t *rapid.T) {
-		members := validMembers()
-		at := rapid.IntRange(0, len(members)-1).Draw(t, "part")
-		name := members[at][0]
+	rapid.Check(t, spoilOnePart)
+}
 
-		switch rapid.SampledFrom([]string{"missing", "doubled", "renamed", "added"}).Draw(t, "how") {
-		case "missing":
-			refused(t, pasted(document(slices.Delete(members, at, at+1))), "it has no "+name)
-		case "doubled":
-			refused(t, pasted(document(append(members, members[at]))), name+" is there twice")
-		case "renamed":
-			members[at][0] = rapid.String().Filter(func(other string) bool {
-				return !slices.ContainsFunc(validMembers(), func(m [2]string) bool {
-					return m[0] == other
-				})
-			}).Draw(t, "name")
-			encoded, err := json.Marshal(members[at][0])
-			renamed := strings.Replace(document(slices.Delete(slices.Clone(members), at, at+1)),
-				"{", "{"+string(encoded)+":"+members[at][1]+",", 1)
+func spoilOnePart(draw *rapid.T) {
+	members := validMembers()
+	index := rapid.IntRange(0, len(members)-1).Draw(draw, "part")
+	name := members[index][0]
 
-			if err != nil {
-				t.Fatal(err)
-			}
+	switch rapid.SampledFrom([]string{"missing", "doubled", "renamed", "added"}).Draw(draw, "how") {
+	case "missing":
+		refused(draw, pasted(document(slices.Delete(members, index, index+1))), "it has no "+name)
+	case "doubled":
+		refused(draw, pasted(document(append(members, members[index]))), name+" is there twice")
+	case "renamed":
+		members[index][0] = rapid.String().Filter(isNoPart).Draw(draw, "name")
 
-			refused(t, pasted(renamed), "it has no "+name)
-		default:
-			refused(t, pasted(document(append(members, [2]string{name + "2", `1`}))),
-				"a part that afakt doesn't know")
+		// The new name can have any character, so JSON writes it.
+		encoded, err := json.Marshal(members[index][0])
+		if err != nil {
+			draw.Fatal(err)
 		}
+
+		rest := document(slices.Delete(slices.Clone(members), index, index+1))
+		renamed := strings.Replace(rest, "{", "{"+string(encoded)+":"+members[index][1]+",", 1)
+		refused(draw, pasted(renamed), "it has no "+name)
+	default:
+		refused(draw, pasted(document(append(members, [2]string{name + "2", `1`}))), anotherParts)
+	}
+}
+
+func isNoPart(name string) bool {
+	return !slices.ContainsFunc(validMembers(), func(member [2]string) bool {
+		return member[0] == name
 	})
+}
+
+func badAddresses() []string {
+	return []string{
+		"", "http://example.com", "example.com:8443", "https://", "https://:8443",
+		"https://user@example.com", "https://user:pw@example.com", "https://example.com/",
+		"https://example.com/v1", "https://example.com?", "https://example.com?a=b",
+		"https://example.com#", "https://example.com#a", "https:example.com",
+		"https://exa mple.com", "https://ex\u202eample.com", "https://example.com:port",
+		"https://example.com:8443\n", "https://::1",
+	}
 }
 
 func TestJoinStringRefusals(t *testing.T) {
@@ -177,43 +197,39 @@ func TestJoinStringRefusals(t *testing.T) {
 	}
 	valid := pasted(document(validMembers()))
 	cases := map[string][2]string{
-		"empty":            {"", "doesn't start with afakt_wt_"},
-		"no prefix":        {strings.TrimPrefix(valid, "afakt_wt_"), "doesn't start with afakt_wt_"},
+		"empty":            {"", noPrefix},
+		"no prefix":        {strings.TrimPrefix(valid, "afakt_wt_"), noPrefix},
 		"padding":          {valid + "=", "base64url"},
 		"another alphabet": {"afakt_wt_+/+/", "base64url"},
-		"not JSON":         {pasted(madeUpJoinToken), "JSON object"},
-		"an array":         {pasted(`["` + madeUpJoinToken + `"]`), "JSON object"},
+		"not JSON":         {pasted(madeUpJoin), notAnObject},
+		"an array":         {pasted(`["` + madeUpJoin + `"]`), notAnObject},
 		"null":             {pasted(`null`), "it has no address"},
-		"more after it":    {pasted(document(validMembers()) + "{}"), "JSON object"},
-		"unknown twice":    {pasted(`{"x":1,"x":2}`), "JSON object"},
-		"doubled below":    {with("trustBundle", `{"a":1,"a":2}`), "JSON object"},
+		"more after it":    {pasted(document(validMembers()) + "{}"), notAnObject},
+		"unknown twice":    {pasted(`{"x":1,"x":2}`), notAnObject},
+		"doubled below":    {with("trustBundle", `{"a":1,"a":2}`), notAnObject},
 		"too long":         {"afakt_wt_" + strings.Repeat("A", 16<<10), "longer than 16 KiB"},
 		"number":           {with("address", `8443`), "address isn't text"},
-		"null domain":      {with("trustDomain", `null`), "trustDomain isn't the name"},
-		"capital domain":   {with("trustDomain", `"Prod.example.com"`), "trustDomain isn't the name"},
-		"escape in domain": {with("trustDomain", `"a\u001b[2K"`), "trustDomain isn't the name"},
+		"null domain":      {with("trustDomain", `null`), notADomain},
+		"capital domain":   {with("trustDomain", `"Prod.example.com"`), notADomain},
+		"escape in domain": {with("trustDomain", `"a\u001b[2K"`), notADomain},
 		"token object":     {with("joinToken", `{}`), "joinToken isn't text"},
 		"empty token":      {with("joinToken", `""`), "joinToken is empty"},
 		"null token":       {with("joinToken", `null`), "joinToken is empty"},
-		"null bundle":      {with("trustBundle", `null`), "trustBundle isn't"},
-		"empty bundle":     {with("trustBundle", `{}`), "trustBundle isn't"},
-		"bundle of text":   {with("trustBundle", `"made-up"`), "trustBundle isn't"},
+		"null bundle":      {with("trustBundle", `null`), notABundle},
+		"empty bundle":     {with("trustBundle", `{}`), notABundle},
+		"bundle of text":   {with("trustBundle", `"made-up"`), notABundle},
 	}
 
-	for _, address := range []string{
-		"", "http://example.com", "example.com:8443", "https://", "https://:8443",
-		"https://user@example.com", "https://user:pw@example.com", "https://example.com/",
-		"https://example.com/v1", "https://example.com?", "https://example.com?a=b",
-		"https://example.com#", "https://example.com#a", "https:example.com",
-		"https://exa mple.com", "https://ex‮ample.com", "https://example.com:port",
-		"https://example.com:8443\n", "https://::1",
-	} {
+	for _, address := range badAddresses() {
 		quoted, err := json.Marshal(address)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		cases["address "+address] = [2]string{with("address", string(quoted)), "address isn't https"}
+		cases["address "+address] = [2]string{
+			with("address", string(quoted)),
+			"address isn't https",
+		}
 	}
 
 	for name, test := range cases {
@@ -256,19 +272,18 @@ func TestJoinStringSize(t *testing.T) {
 		t.Fatalf("longest string has %d characters, then %v", longest, err)
 	}
 
-	_, err = made("http://example.com", "d", madeUpBundle, madeUpJoinToken).Encode()
+	_, err = made("http://example.com", "d", madeUpBundle, madeUpJoin).Encode()
 	if !errors.Is(err, workloads.ErrInvalidJoinString) ||
-		strings.Contains(err.Error(), madeUpJoinToken) {
+		strings.Contains(err.Error(), madeUpJoin) {
 		t.Fatalf("made a string that doesn't read: %v", err)
 	}
 }
 
+// The string's parts print as [secret] in each form, and Encode alone gives them out.
 func TestJoinStringMasks(t *testing.T) {
 	t.Parallel()
 
-	sent := validJoinString()
-
-	text, err := sent.Encode()
+	text, err := validJoinString().Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,31 +293,49 @@ func TestJoinStringMasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for _, verb := range verbs() {
+		for _, value := range []any{read, &read, read.JoinToken} {
+			printed := fmt.Sprintf(verb, value)
+			if printed != "[secret]" && printed != "&[secret]" {
+				t.Errorf("%s printed %s", verb, printed)
+			}
+		}
+	}
+
+	encoded, err := json.Marshal([]any{read, &read, read.JoinToken})
+	if err != nil || string(encoded) != `["[secret]","[secret]","[secret]"]` {
+		t.Errorf("JSON is %s, %v", encoded, err)
+	}
+
+	checkNothingShows(t, text, read)
+}
+
+// verbs are those of fmt, without %p and %T, which call no method of a value.
+func verbs() []string {
+	return []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x", "%X", "%c", "%t", "%f"}
+}
+
+// checkNothingShows looks for the string and its token in what holds them.
+func checkNothingShows(t *testing.T, text string, read workloads.JoinString) {
+	t.Helper()
+
 	held := struct {
 		Read   workloads.JoinString
 		hidden workloads.JoinString
 	}{read, read}
-	verbs := []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x", "%X", "%p", "%c", "%t", "%f"}
 
 	var printed bytes.Buffer
 
-	for _, verb := range verbs {
-		for _, value := range []any{read, &read, held, &held, []workloads.JoinString{read}} {
-			fmt.Fprintf(&printed, verb+"\n", value)
-		}
+	for _, verb := range append(verbs(), "%p") {
+		fmt.Fprintf(&printed, verb+"\n", read)
+		fmt.Fprintf(&printed, verb+"\n", held)
+		fmt.Fprintf(&printed, verb+"\n", []workloads.JoinString{read})
 	}
 
 	slog.New(slog.NewJSONHandler(&printed, nil)).Info("made", "join", read, "held", held)
 	slog.New(slog.NewTextHandler(&printed, nil)).Info("made", "join", &read, "held", held)
 
-	encoded, err := json.Marshal([]any{read, &read, read.JoinToken})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	printed.Write(encoded)
-
-	for _, secret := range []string{text, text[9:40], madeUpJoinToken} {
+	for _, secret := range []string{text, text[9:40], madeUpJoin} {
 		for _, form := range []string{
 			secret, fmt.Sprintf("%x", secret), fmt.Sprintf("%X", secret),
 			base64.StdEncoding.EncodeToString([]byte(secret)),
@@ -313,8 +346,7 @@ func TestJoinStringMasks(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(string(encoded), `"[secret]"`) ||
-		!strings.Contains(printed.String(), "join=[secret]") || read.String() != "[secret]" {
-		t.Errorf("not masked: %s", encoded)
+	if !strings.Contains(printed.String(), "join=[secret]") {
+		t.Errorf("not masked in the log")
 	}
 }

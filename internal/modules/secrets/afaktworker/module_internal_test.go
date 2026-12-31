@@ -58,7 +58,9 @@ func TestModule(t *testing.T) {
 
 	const name, value = "afakt-worker/made-up", "made-up-value"
 
-	ctx, driver := t.Context(), &memory{items: map[string][]byte{}, err: nil}
+	ctx, driver := t.Context(), &memory{
+		Unavailable: secret.Unavailable{}, items: map[string][]byte{}, err: nil,
+	}
 	module := &Module{secretstore.New(driver)}
 
 	written := module.Write(ctx, name, []byte(value))
@@ -81,8 +83,8 @@ func TestModule(t *testing.T) {
 	_, read1 := module.Read(ctx, name)
 
 	for call, failed := range map[string]error{
-		"Write": module.Write(ctx, name, []byte(value)),
-		"Read":  read1,
+		"Write":  module.Write(ctx, name, []byte(value)),
+		"Read":   read1,
 		"Delete": module.Delete(ctx, name),
 	} {
 		if !errors.Is(failed, secrets.ErrSecretStoreLocked) {

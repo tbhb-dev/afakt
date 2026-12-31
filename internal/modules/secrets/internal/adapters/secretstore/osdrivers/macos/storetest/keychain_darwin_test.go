@@ -333,8 +333,16 @@ func runWithEmptyHome(t *testing.T) {
 
 // A server and a worker of one user can share a keychain. At its start, the server
 // deletes its values without a record, and the worker's key has to stay.
-func TestRecoverKeepsAWorkersKey(t *testing.T) { //nolint:paralleltest // One keychain.
-	ctx, store := t.Context(), secretstore.New(macos.NewKeychain(testKeychain))
+func TestRecoverKeepsAWorkersKey(t *testing.T) {
+	t.Parallel()
+
+	// A keychain of its own, because the other tests lock theirs. It's in the
+	// temporary home that TestMain made.
+	keychain := filepath.Join(os.Getenv("HOME"), "worker.keychain")
+	manage(t, "create-keychain", "-p", password, keychain)
+	t.Cleanup(func() { manage(t, "delete-keychain", keychain) })
+
+	ctx, store := t.Context(), secretstore.New(macos.NewKeychain(keychain))
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -354,21 +362,13 @@ func TestRecoverKeepsAWorkersKey(t *testing.T) { //nolint:paralleltest // One ke
 	_, putWorker := store.Put(ctx, worker, stored)
 	_, putOrphan := store.Put(ctx, orphan, []byte("made-up"))
 
-	t.Cleanup(func() {
-		// The test's context has ended here.
-		err := store.Delete(context.WithoutCancel(t.Context()), worker)
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
 	err = errors.Join(putWorker, putOrphan, secretstest.Recover(ctx, store))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, gone := store.Get(ctx, orphan)
-	kept, err := secretstore.New(macos.NewKeychain(testKeychain)).Get(ctx, worker)
+	kept, err := secretstore.New(macos.NewKeychain(keychain)).Get(ctx, worker)
 
 	if !errors.Is(gone, secrets.ErrSecretNotFound) || err != nil || !bytes.Equal(kept, stored) {
 		t.Fatalf("after the server's start: its value %v, the worker's key %v", gone, err)
