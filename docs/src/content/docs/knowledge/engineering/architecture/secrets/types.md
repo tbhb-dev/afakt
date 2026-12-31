@@ -92,7 +92,7 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase | `unknown` | No | Unknown | Nothing yet |
 | `github-app` | `appID`, a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet |
-| `github-token` | `token`, a personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `afakt-next` starts with `--github-token`, only for `api.github.com` and `github.com` |
+| `github-token` | `token`, a personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `afakt-next` starts with `--github-token`, only in its requests to `api.github.com` |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
 No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).
