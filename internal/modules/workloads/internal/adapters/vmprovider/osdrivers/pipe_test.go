@@ -22,8 +22,13 @@ import (
 const pipeVariable = "AFAKT_TEST_PIPE"
 
 // TestMain is also the program that gets the pipe: it answers the first line that
-// comes over it, and says when the pipe has ended.
+// comes over it, and says when the pipe has ended. And it's the program of the
+// tests of each system's host.
 func TestMain(m *testing.M) {
+	if code, acted := actAsHost(); acted {
+		os.Exit(code)
+	}
+
 	number, err := strconv.ParseUint(os.Getenv(pipeVariable), 10, 64)
 	if err != nil {
 		os.Exit(m.Run())

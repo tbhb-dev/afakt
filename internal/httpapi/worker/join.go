@@ -39,20 +39,25 @@ type Joining struct {
 	Name       string
 	// What the worker says about itself, as in a report.
 	Version, OS, Architecture, Hypervisor string
+	// Address is the caller's IP address, for the audit record.
+	Address string
 }
 
 // Records is what the records of workers do for the routes to join.
 type Records interface {
-	// Join uses the token up and creates the worker, in one transaction. A join
-	// again with the same token and lasting key returns the same worker. It fails
-	// with [ErrTokenUsed], [ErrTokenRefused], [workloads.ErrNameInUse], which
-	// leaves the token unused, or [workloads.ErrRemoved].
+	// Join uses the token up and creates the worker, in one transaction with the
+	// join's audit record. A join again with the same token and lasting key
+	// returns the same worker. It fails with [ErrTokenUsed], [ErrTokenRefused],
+	// [workloads.ErrNameInUse], which leaves the token unused, or
+	// [workloads.ErrRemoved].
 	Join(ctx context.Context, joining Joining) (workloads.WorkerRecord, error)
 	// Worker returns a worker. It fails with [workloads.ErrRemoved] for a removed
 	// one, and with [workloads.ErrWorkerNotFound] for one that it never had.
 	Worker(ctx context.Context, id string) (workloads.WorkerRecord, error)
-	// LastingKey returns a worker's public key in PKIX form, and fails as Worker
-	// does.
+	// LastingKey returns a worker's public key in PKIX form, also of a removed
+	// one, so that a statement's signature is checked before anything says that
+	// somebody removed the worker. It fails with [workloads.ErrWorkerNotFound]
+	// for one that it never had.
 	LastingKey(ctx context.Context, id string) ([]byte, error)
 }
 
@@ -80,7 +85,7 @@ func (h *Handler) JoinWorker(
 
 	record, err := h.join.Records.Join(ctx, who.joining)
 	if err != nil {
-		return nil, recordFailure(err, invalidToken())
+		return nil, h.record(ctx, joinRoute, who.address, recordFailure(err, invalidToken()))
 	}
 
 	certificate, bundle, err := h.issue(ctx, record.ID, who.request)
@@ -89,7 +94,7 @@ func (h *Handler) JoinWorker(
 	}
 
 	return JoinWorker201JSONResponse{
-		Worker: h.workerOf(record), Certificate: certificate, TrustBundle: bundle,
+		Worker: h.workerOf(record), Certificate: inPEM(certificate), TrustBundle: bundle,
 	}, nil
 }
 
@@ -102,13 +107,21 @@ func (h *Handler) RenewWorkerCertificate(
 		return nil, errNotProven
 	}
 
-	certificate, bundle, err := h.issue(ctx, who.worker.ID, who.request)
+	certificate, bundle, err := h.issue(ctx, who.workerID, who.request)
 	if err != nil {
 		return nil, err
 	}
 
+	// A use of the lasting key has its record before the certificate leaves.
+	if who.byKey {
+		err = h.join.Audit.Issued(ctx, who.workerID, certificate, who.address)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", unrecorded(), err)
+		}
+	}
+
 	return RenewWorkerCertificate200JSONResponse{
-		Certificate: certificate, TrustBundle: bundle,
+		Certificate: inPEM(certificate), TrustBundle: bundle,
 	}, nil
 }
 
@@ -124,11 +137,11 @@ func (h *Handler) GetWhoami(
 	return GetWhoami200JSONResponse(h.workerOf(who.worker)), nil
 }
 
-// issue has the authority sign a certificate for a worker, in PEM. A failure
-// asks the worker to send the same request again.
+// issue has the authority sign a certificate for a worker. A failure asks the
+// worker to send the same request again.
 func (h *Handler) issue(
 	ctx context.Context, workerID string, request secrets.Bytes,
-) (string, api.TrustBundle, error) {
+) (*x509.Certificate, api.TrustBundle, error) {
 	var bundle []byte
 
 	certificate, err := h.join.Authority.WorkerCertificate(ctx, workerID, request)
@@ -138,34 +151,38 @@ func (h *Handler) issue(
 
 	switch {
 	case errors.Is(err, identity.ErrRequest):
-		return "", nil, invalid()
+		return nil, nil, invalid()
 	case err != nil:
 		unsigned := problemdetails.New(http.StatusServiceUnavailable, "SigningFailed",
 			"the server has no certificate for now: send the same request again")
 
-		return "", nil, fmt.Errorf("%w: %w", unsigned, err)
+		return nil, nil, fmt.Errorf("%w: %w", unsigned, err)
 	}
 
+	return certificate, bundle, nil
+}
+
+func inPEM(certificate *x509.Certificate) string {
 	block := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: certificate.Raw}
 
-	return string(pem.EncodeToMemory(block)), bundle, nil
+	return string(pem.EncodeToMemory(block))
 }
 
 // recordFailure answers an error of the records. unknown is the answer for a
-// worker or a token that they don't have.
+// worker or a token that they don't have. The answers that refuse a proof have
+// their audit record.
 func recordFailure(err, unknown error) error {
 	switch {
 	case errors.Is(err, workloads.ErrRemoved):
-		return problemdetails.New(
-			http.StatusForbidden,
-			"WorkerRemoved",
-			"somebody removed this worker",
-		)
-	case errors.Is(err, workloads.ErrWorkerNotFound), errors.Is(err, ErrTokenRefused):
-		return unknown
+		return refuse(problemdetails.New(http.StatusForbidden, "WorkerRemoved",
+			"somebody removed this worker"), "worker-removed")
+	case errors.Is(err, workloads.ErrWorkerNotFound):
+		return refuse(unknown, "unknown-worker")
+	case errors.Is(err, ErrTokenRefused):
+		return refuse(unknown, "token-refused")
 	case errors.Is(err, ErrTokenUsed):
-		return problemdetails.New(http.StatusUnauthorized, "WorkerTokenUsed",
-			"a worker with another lasting key has used this token")
+		return refuse(problemdetails.New(http.StatusUnauthorized, "WorkerTokenUsed",
+			"a worker with another lasting key has used this token"), "token-used")
 	default:
 		return failure(err, "")
 	}

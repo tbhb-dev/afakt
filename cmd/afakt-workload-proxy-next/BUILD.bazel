@@ -88,6 +88,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
         "go.tbhb.dev/afakt/internal/platform/bytesize",
         "go.tbhb.dev/afakt/internal/platform/cli",
         "go.tbhb.dev/afakt/internal/platform/egress",

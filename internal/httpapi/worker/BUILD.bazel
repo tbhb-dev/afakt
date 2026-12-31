@@ -34,6 +34,7 @@ go_library(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/platform/bytesize",
+        "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//internal/platform/typeid",
         "//sdk/go/worker",
@@ -45,6 +46,7 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "audit_test.go",
         "fixture_test.go",
         "join_test.go",
         "proof_test.go",

@@ -108,7 +108,7 @@ func TestRecommendedCommands(t *testing.T) {
 	_, rest, ran := strings.Cut(stderr, "no such secret, run ")
 	again, _, ends := strings.Cut(rest, " once more.")
 
-	if status != 1 || !found || !ran || !ends || len(standIn.secrets) != 1 {
+	if status != 1 || !found || !ran || !ends || standIn.secretCount() != 1 {
 		t.Fatalf("exit %d, %q", status, stderr)
 	}
 

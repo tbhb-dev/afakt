@@ -26,6 +26,11 @@ properties:
     type: string
     enum: [Waiting, Provisioning, Created, Running, Exited, Terminating, Terminated, Quarantined, Lost]
     maxLength: 12
+  weakerIsolationLevel:
+    $ref: ./IsolationLevel.yaml
+    description: >-
+      Only in the answer to a create: the weaker isolation level that a worker has reported. Without it, no worker
+      has reported one.
   reason:
     description: Why the server ended the workload without a plan, such as Unconfirmed.
     type: string

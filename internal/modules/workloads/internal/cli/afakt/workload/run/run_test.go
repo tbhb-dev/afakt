@@ -53,6 +53,7 @@ type fakeServer struct {
 	stopCtxLive bool
 	stoppedID   string
 	stoppedRun  string
+	warning     string // What Warn writes before the ID, or nothing.
 
 	inputErr    error
 	inputEmpty  bool
@@ -65,6 +66,7 @@ func newFakeServer() *fakeServer {
 	return &fakeServer{
 		createErr:   nil,
 		createEmpty: false,
+		warning:     "",
 		onCreate:    nil,
 		stdout:      "",
 		stderr:      "",
@@ -213,6 +215,15 @@ func fakeOps(fake *fakeServer) run.Operations {
 		Follow:       fakeFollow(fake),
 		ReadInstance: fakeReadInstance,
 		StopInstance: fakeStopInstance,
+		Warn: func(out io.Writer, created *workloads.Workload) error {
+			if fake.warning == "" {
+				return nil
+			}
+
+			_, err := io.WriteString(out, fake.warning+created.Id+"\n")
+
+			return errors.Join(err)
+		},
 		PollInterval: time.Millisecond,
 	}
 }
@@ -624,5 +635,24 @@ func TestRunStopOnReadInstanceError(t *testing.T) {
 	if code != 125 || fake.stopCalls != 1 || !fake.stopCtxLive {
 		t.Errorf("code %d, stops %d, live %t, errs %q",
 			code, fake.stopCalls, fake.stopCtxLive, errs.String())
+	}
+}
+
+// The warning about a new workload reaches the person before its output does.
+func TestRunWarnsBeforeOutput(t *testing.T) {
+	t.Parallel()
+
+	var both strings.Builder
+
+	fake := newFakeServer()
+	fake.warning, fake.stdout = "weaker: ", "output\n"
+	fake.instances = []*workloads.WorkloadInstance{
+		endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
+	}
+
+	err := run.Run(t.Context(), fake, baseRequest(fake, &both, &both, &both))
+	if err != nil || !strings.HasPrefix(both.String(), "weaker: workload_") ||
+		!strings.HasSuffix(both.String(), "\noutput\n") {
+		t.Errorf("got %q", both.String())
 	}
 }

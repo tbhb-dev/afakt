@@ -83,7 +83,13 @@ func TestKilledFirstStart(t *testing.T) {
 func shortFolder(t *testing.T) string {
 	t.Helper()
 
-	folder, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
+	// On Windows, /tmp has no drive, and the server needs an absolute folder.
+	root, err := filepath.Abs("/tmp")
+	if err != nil {
+		return t.TempDir()
+	}
+
+	folder, err := os.MkdirTemp(root, "afakt") //nolint:usetesting // See above.
 	if err != nil {
 		return t.TempDir()
 	}

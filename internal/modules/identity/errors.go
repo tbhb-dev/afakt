@@ -41,7 +41,7 @@ type TrustDomainError struct{ Configured, Kept string }
 
 // Error names both.
 func (e TrustDomainError) Error() string {
-	return fmt.Sprintf("identity.trust_domain is %q, and the database has %q: %v",
+	return fmt.Sprintf("server.trust_domain is %q, and the database has %q: %v",
 		e.Configured, e.Kept, ErrTrustDomain)
 }
 
