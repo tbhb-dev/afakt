@@ -193,7 +193,7 @@ function Canvas({
   targets: Record<string, string>
 }) {
   const selectedStep = selection?.kind === 'step' ? selection.id : undefined
-  const selectedRoute = selection?.kind === 'route' ? selection.to : !selection ? 'checks' : undefined
+  const selectedRoute = selection?.kind === 'route' ? selection.to : undefined
   const previewRoute = selectedRoute ?? 'checks'
   const previewTarget = targets[previewRoute] ?? previewRoute
   const preview = edit && previewTarget !== previewRoute ? PREVIEWS[previewTarget] : undefined
@@ -276,7 +276,7 @@ function Canvas({
                 </button>
                 <ol>
                   {ROUTES.map((route) => {
-                    const routeSelected = selection?.kind === 'route' && selection.to === route.to
+                    const routeSelected = route.to === selectedRoute
                     const next = targets[route.to] ?? route.to
                     return (
                       <li key={route.to}>
@@ -607,8 +607,9 @@ function useNarrow() {
 
 function initialSelection(state: string | null): Selection {
   if (state === 'inspect') return { kind: 'step', id: 'route' }
-  if (state === 'edit') return { kind: 'route', to: 'checks' }
   if (state === 'waiting') return { kind: 'step', id: 'delay' }
+  // The frame without a state shows a selected route, and editing starts with a change to that route.
+  if (state === null || state === 'edit') return { kind: 'route', to: 'checks' }
   return null
 }
 
@@ -688,7 +689,7 @@ export default function Run() {
     </div>
   ) : (
     <>
-      <Key edit={edit} disconnected={disconnected} hasRouteSelection={selection === null || selection.kind === 'route'} />
+      <Key edit={edit} disconnected={disconnected} hasRouteSelection={selection?.kind === 'route'} />
       <Canvas steps={steps} wires={wires} edit={edit} waiting={waiting} selection={selection} onSelect={selectItem} targets={targets} />
       <StepList steps={steps} edit={edit} selection={selection} onSelect={selectItem} targets={targets} />
     </>
