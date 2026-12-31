@@ -1,0 +1,11 @@
+[
+  {"phase":"open","receipt":9,"deadline":10,"timer":true,"sealed":true,"expected":"answered"},
+  {"phase":"open","receipt":9,"deadline":10,"timer":false,"sealed":false,"expected":"answered"},
+  {"phase":"open","receipt":10,"deadline":10,"timer":true,"sealed":true,"expected":"expired"},
+  {"phase":"open","receipt":11,"deadline":10,"timer":true,"sealed":true,"expected":"expired"},
+  {"phase":"open","receipt":null,"deadline":10,"timer":true,"sealed":false,"expected":"stay"},
+  {"phase":"open","receipt":null,"deadline":10,"timer":false,"sealed":true,"expected":"stay"},
+  {"phase":"open","receipt":null,"deadline":10,"timer":true,"sealed":true,"expected":"expired"},
+  {"phase":"answered","receipt":null,"deadline":10,"timer":true,"sealed":true,"expected":"stay"},
+  {"phase":"expired","receipt":9,"deadline":10,"timer":true,"sealed":true,"expected":"stay"}
+]
