@@ -89,6 +89,13 @@ func (Windows) Point(link, target string) error {
 	return nil
 }
 
+// IsLink accepts a junction, and no symbolic link.
+func (Windows) IsLink(name string) (bool, error) { return isJunction(name) }
+
+// LocksHoldFolders returns true: Windows renames no folder with an open file
+// below it.
+func (Windows) LocksHoldFolders() bool { return true }
+
 // Explain adds the way out to the error about a junction that this process doesn't
 // follow.
 func (Windows) Explain(err error) error {
@@ -97,8 +104,8 @@ func (Windows) Explain(err error) error {
 	}
 
 	return fmt.Errorf("%w: this session follows no junction that was made without "+
-		"administrator's rights, so delete the junction, and run \"afaktup install\" "+
-		"from an administrator's session", err)
+		"administrator's rights, so delete the junctions \"current\" and \"updater\", "+
+		"and run \"afaktup install\" from an administrator's session", err)
 }
 
 // Sync does nothing: Windows flushes no folder through a handle that an ordinary

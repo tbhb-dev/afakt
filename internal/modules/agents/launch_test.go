@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -30,17 +31,42 @@ func validLaunch() agents.Launch {
 	}
 }
 
-// A launch can name a commit by its whole ID, in either format.
-func TestLaunchCommit(t *testing.T) {
+// Safety: a launch's workspace passes the check of a workload's workspace, and a refusal
+// names the field and never repeats the value.
+func TestLaunchWorkspace(t *testing.T) {
 	t.Parallel()
 
-	for _, digits := range []int{40, 64} {
-		named := validLaunch()
-		named.RepositoryCommit = strings.Repeat("a", digits)
+	named := validLaunch()
+	named.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
+		CreateBranch: true,
+	}}
 
-		err := named.Validate()
-		if err != nil {
-			t.Errorf("a commit with %d digits: %v", digits, err)
+	err := named.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secret := "hidden"
+
+	for field, git := range map[string]*workloads.JobGit{
+		"workspace.git": nil,
+		"workspace.git.repository": {
+			Repository: "https://someone:" + secret + "@example.test/widgets.git",
+			Ref:        "", Branch: "", CreateBranch: false,
+		},
+		"workspace.git.ref": {
+			Repository: "https://example.test/widgets.git",
+			Ref:        "--" + secret, Branch: "", CreateBranch: false,
+		},
+	} {
+		named.Workspace = &workloads.JobWorkspace{Git: git}
+		got := named.Validate()
+
+		refused, found := errors.AsType[*agents.FieldError](got)
+		if !found || refused.Field != field || refused.Detail == "" ||
+			strings.Contains(fmt.Sprint(got)+refused.Detail, "hidden") {
+			t.Errorf("%s: %v", field, got)
 		}
 	}
 }
@@ -84,10 +110,6 @@ func TestLaunchValidate(t *testing.T) {
 		"imageDigest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
-		},
-		"repositoryCommit": {
-			&changed.RepositoryCommit,
-			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
 		modelField: {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
 		"effort":   {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},

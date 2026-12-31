@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  A repository that the guest clones into the empty workspace, before the first container of the first instance. A
+  later instance leaves the files alone.
+type: object
+additionalProperties: false
+required: [repository]
+properties:
+  repository:
+    description: 'The address, with https. It has no user name, password, query, or fragment.'
+    type: string
+    minLength: 9
+    maxLength: 2048
+  ref:
+    description: >-
+      A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+    type: string
+    minLength: 1
+    maxLength: 255
+  branch:
+    description: The branch to work on. If the repository has it, ref doesn't matter.
+    type: string
+    minLength: 1
+    maxLength: 255
+  createBranch:
+    description: Create branch at ref, if the repository doesn't have it. It needs branch.
+    type: boolean

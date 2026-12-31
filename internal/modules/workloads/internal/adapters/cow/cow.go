@@ -2,8 +2,10 @@
 // Copyright Tony Burns
 
 // Package cow makes private copies of disk images, and tells whether one is empty.
-// A copy takes little room: it either uses the same storage as its source until one
-// of them changes, or gets only the parts of the source that hold data.
+// A clone uses the same storage as its source until one of them changes. Without a
+// clone, the copy has the source's size and gets the parts that hold data. That
+// takes little room on Linux and macOS, where the rest are holes. On Windows, the
+// copy takes all of its size, because HCS attaches no disk with holes.
 package cow
 
 import (
@@ -62,11 +64,6 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 	defer func() { err = finish(target, err) }()
 
 	info, err := source.Stat()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = files.MarkSparse(target)
 	if err != nil {
 		return errors.Join(err)
 	}

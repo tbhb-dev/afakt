@@ -342,7 +342,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 				Name: containerCreate().Name, Image: "alpine@" + world.image(),
 				Command: []string{"agent"}, StdinContent: &input,
 			}},
-			LLMProfile: "", Credentials: nil,
+			LLMProfile: "", Credentials: nil, Workspace: nil,
 		},
 	}
 	if token {
@@ -729,6 +729,9 @@ func standInGuest(
 		input:       new(testInput),
 		connections: make(chan *testConnection),
 		accepted:    make(chan *testConnection, 1),
+		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+		refusal:     nil,
+		hydrated:    make(chan workloads.GuestHydration, 1),
 	}
 	fake.input.ended = make(chan struct{})
 

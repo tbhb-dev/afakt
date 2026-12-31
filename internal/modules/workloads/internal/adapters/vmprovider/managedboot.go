@@ -274,7 +274,17 @@ func (p Provider) launchInstance(
 		return errors.Join(err, lifeEnd.Close())
 	}
 
-	return handle.ready(ctx, cmp.Or(p.launch, launchLimit))
+	return handle.ready(ctx, cmp.Or(p.launch, launchLimit)+cloneTime(ready.claim.Workspace))
+}
+
+// cloneTime is what a clone of a repository adds to the time of a launch: the
+// container is ready only after it.
+func cloneTime(workspace *workloads.JobWorkspace) time.Duration {
+	if workspace == nil {
+		return 0
+	}
+
+	return workloads.HydrateLimit
 }
 
 // lastCheck refuses a supervisor whose instance has a reason to end by now.

@@ -26,11 +26,12 @@ const maxAnswer = 16 << 10
 // The most time that the supervisor gives each order. Each is a little over the proxy's own limit on the guest, so
 // that the proxy's answer comes first.
 const (
-	createLimit = time.Hour + time.Minute // The call waits for a paused guest.
-	startLimit  = 2 * time.Minute
-	signalLimit = 8 * time.Second
-	healthLimit = 4 * time.Second
-	saveLimit   = 75 * time.Second // A save of 10 s, and the longest grace period of 60 s.
+	createLimit  = time.Hour + time.Minute // The call waits for a paused guest.
+	hydrateLimit = 12 * time.Minute        // A clone of 10 minutes, which the guest ends.
+	startLimit   = 2 * time.Minute
+	signalLimit  = 8 * time.Second
+	healthLimit  = 4 * time.Second
+	saveLimit    = 75 * time.Second // A save of 10 s, and the longest grace period of 60 s.
 )
 
 var errDialed = errors.New("the workload proxy has one connection")
@@ -208,6 +209,8 @@ func fits(said api.Refusal) bool {
 // required are the fields that each answer of the proxy has to have.
 func required(into any) []string {
 	switch into.(type) {
+	case *api.Hydrated:
+		return []string{"commit"}
 	case *api.Health:
 		return []string{"uptimeMs", "containerdReady"}
 	case *api.Saved:
@@ -287,6 +290,59 @@ func (o *orders) create(ctx context.Context, container workloads.GuestContainer)
 	return o.give(ctx, createLimit, nil, func(ctx context.Context) (*http.Response, error) {
 		return o.client.CreateContainer(ctx, order(container))
 	})
+}
+
+// hydrate has the guest put the files of wanted's repository into the workspace, and says what it started with.
+func (o *orders) hydrate(
+	ctx context.Context, wanted workloads.GuestHydration,
+) (workloads.WorkspaceStatus, error) {
+	var (
+		said api.Hydrated
+		none workloads.WorkspaceStatus
+	)
+
+	err := o.give(ctx, hydrateLimit, &said, func(ctx context.Context) (*http.Response, error) {
+		return o.client.HydrateWorkspace(ctx, hydration(wanted))
+	})
+	if err != nil {
+		return none, err
+	}
+
+	status := workloads.WorkspaceStatus{Commit: said.Commit, Branch: ""}
+	if said.Branch != nil {
+		status.Branch = *said.Branch
+	}
+
+	if len(status.Commit) > workloads.MaxProxyCommit ||
+		len(status.Branch) > workloads.MaxProxyBranch {
+		return none, o.breaks(errOversized)
+	}
+
+	return status, nil
+}
+
+// hydration is a repository for the workspace as the API has it. wanted has one.
+func hydration(wanted workloads.GuestHydration) api.Hydrate {
+	git := api.HydrateGit{
+		Repository:   wanted.Git.Repository,
+		CreateBranch: wanted.Git.CreateBranch,
+		Ref:          nil,
+		Branch:       nil,
+	}
+	if wanted.Git.Ref != "" {
+		git.Ref = &wanted.Git.Ref
+	}
+
+	if wanted.Git.Branch != "" {
+		git.Branch = &wanted.Git.Branch
+	}
+
+	made := api.Hydrate{Uid: wanted.UID, Gid: wanted.GID, Git: git, Names: nil}
+	if len(wanted.Names) > 0 {
+		made.Names = &wanted.Names
+	}
+
+	return made
 }
 
 // input gives the main process its whole standard input, and then the end of it. The answer comes once the process
