@@ -5,8 +5,8 @@ description: Open questions about the workflow language, its interpreter and how
 x-afakt-id: 01mb6k6zabe81az9wwvgfcv6sc
 x-afakt-architecture-status: wip
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-31T22:36:26Z"
+  by: codex/gpt-6.3-astra
+  at: "2026-12-31T23:33:59Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -44,12 +44,22 @@ Start with the [design principles](principles.md). Use the [open questions](open
 | [Failure and cancellation](failure-and-cancellation.md) | How a failure or a request to stop affects work in progress. |
 | [Child workflows](child-workflows.md) | How a workflow starts another workflow and who can act on a child's behalf when its parent finishes. |
 
+## Programs and instances
+
+Start with the [abstract syntax](abstract-syntax.md) of a definition. Suppose two checks finish and a third branch waits for an answer. What happens if the workflow continues as new?
+
+| Design area | Question |
+| --- | --- |
+| [Program representation](intermediate-representation.md) | What can the interpreter derive once for every instance of the same definition? |
+| [Instance identity and lifecycle](instance-lifecycle.md) | Which work belongs to this instance across Temporal runs? |
+| [Configuration](configuration.md) | What can happen next? |
+| [Instance history](instance-history.md) | What happened and what evidence can each observer see? |
+| [Persistence and recovery](replay.md) | What must a replacement worker recover to continue? |
+
 ## Interpreter and runtime
 
 | Concept | Scope |
 | --- | --- |
-| [Durability and replay](replay.md) | What the engine must keep across worker restarts and which choices replay must reproduce. |
-| [Intermediate representation](intermediate-representation.md) | What the interpreter needs from a checked definition and what it can derive for itself. |
 | [Execution model](execution-model.md) | How the interpreter and the Temporal workflow divide the work of running a definition. |
 
 ## Writing and checking programs
