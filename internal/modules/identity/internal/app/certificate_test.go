@@ -136,7 +136,7 @@ func TestNameFromARequest(t *testing.T) {
 	certificate = must(t, certificate, err)
 	ordinary(t, certificate, authority, "spiffe://"+trustDomain+"/worker/"+worker, key)
 
-	certificate, err = issuer.WorkloadCertificate(workload, hostileRequest(t, key))
+	certificate, err = issuer.WorkloadCertificate(t.Context(), workload, hostileRequest(t, key))
 	certificate = must(t, certificate, err)
 	ordinary(t, certificate, authority, "spiffe://"+trustDomain+"/workload/"+workload, key)
 
@@ -190,9 +190,10 @@ func TestPartyIDs(t *testing.T) {
 		string(make([]byte, 129)), strings.Repeat("w", 129),
 	} {
 		_, workerErr := issuer.WorkerCertificate(t.Context(), bad, plainRequest(t))
-		_, workloadErr := issuer.WorkloadCertificate(bad, plainRequest(t))
-		_, join := issuer.JoinToken(bad)
-		_, token := issuer.WorkloadToken(wanted(bad, 1, identity.AudienceAPI, noZeroTime))
+		_, workloadErr := issuer.WorkloadCertificate(t.Context(), bad, plainRequest(t))
+		_, join := issuer.JoinToken(t.Context(), bad)
+		_, token := issuer.WorkloadToken(t.Context(),
+			wanted(bad, 1, identity.AudienceAPI, noZeroTime))
 
 		for _, err := range []error{workerErr, workloadErr, join, token} {
 			if !errors.Is(err, identity.ErrInvalid) {
@@ -209,11 +210,11 @@ func TestIDs(t *testing.T) {
 	server := newServer(t)
 	issuer := server.start(t)
 
-	own, err := issuer.ServerCertificate()
+	own, err := issuer.ServerCertificate(t.Context())
 	own = must(t, own, err)
 	worker, err := issuer.WorkerCertificate(t.Context(), "w_1", plainRequest(t))
 	worker = must(t, worker, err)
-	workload, err := issuer.WorkloadCertificate("W-2.x", plainRequest(t))
+	workload, err := issuer.WorkloadCertificate(t.Context(), "W-2.x", plainRequest(t))
 	workload = must(t, workload, err)
 
 	base := "spiffe://" + trustDomain
@@ -230,7 +231,7 @@ func TestIDs(t *testing.T) {
 	}
 
 	// An ID of the longest length still gets one.
-	_, err = issuer.WorkloadCertificate(strings.Repeat("w", 128), plainRequest(t))
+	_, err = issuer.WorkloadCertificate(t.Context(), strings.Repeat("w", 128), plainRequest(t))
 	if err != nil {
 		t.Error(err)
 	}
@@ -282,7 +283,7 @@ func TestRefusedRequests(t *testing.T) {
 
 	for name, refused := range refusedRequests(t) {
 		_, workerErr := issuer.WorkerCertificate(t.Context(), worker, refused)
-		_, workloadErr := issuer.WorkloadCertificate(workload, refused)
+		_, workloadErr := issuer.WorkloadCertificate(t.Context(), workload, refused)
 
 		for _, err := range []error{workerErr, workloadErr} {
 			if !errors.Is(err, identity.ErrRequest) {
@@ -314,7 +315,7 @@ func TestWorkerCertificateIsListed(t *testing.T) {
 	}
 
 	// A workload's certificate isn't on the list.
-	other, err := issuer.WorkloadCertificate(workload, plainRequest(t))
+	other, err := issuer.WorkloadCertificate(t.Context(), workload, plainRequest(t))
 	other = must(t, other, err)
 
 	err = issuer.CheckWorkerCertificate(ctx, workload, other)
@@ -428,7 +429,7 @@ func TestServerCertificate(t *testing.T) {
 	issuer := server.start(t)
 	authority := server.authority(t)
 
-	first, err := issuer.ServerCertificate()
+	first, err := issuer.ServerCertificate(t.Context())
 	first = must(t, first, err)
 	leaf := must(t, first.Leaf, nil)
 
@@ -438,14 +439,14 @@ func TestServerCertificate(t *testing.T) {
 
 	server.advance(30*time.Minute - time.Second)
 
-	same, err := issuer.ServerCertificate()
+	same, err := issuer.ServerCertificate(t.Context())
 	if err != nil || same != first {
 		t.Error("renewed in the first half:", err)
 	}
 
 	server.advance(time.Second)
 
-	second, err := issuer.ServerCertificate()
+	second, err := issuer.ServerCertificate(t.Context())
 	second = must(t, second, err)
 	renewed := must(t, second.Leaf, nil)
 
@@ -458,7 +459,9 @@ func TestServerCertificate(t *testing.T) {
 		t.Error("the new certificate has the old key")
 	}
 
-	handshake(t, issuer.ServerCertificate, authority, *server.now)
+	handshake(t, func() (*tls.Certificate, error) {
+		return issuer.ServerCertificate(t.Context())
+	}, authority, *server.now)
 }
 
 // handshake has crypto/tls sign with the key that prints nothing, and a peer verify the

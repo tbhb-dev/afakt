@@ -70,7 +70,7 @@ func TestJoinTokenPassesTheChecks(t *testing.T) {
 	t.Parallel()
 
 	issuer, domain := startNow(t)
-	made, err := issuer.JoinToken("token-1")
+	made, err := issuer.JoinToken(t.Context(), "token-1")
 	join := bearer(t, made, err)
 	find := tokenKeyFinder(t, issuer)
 
@@ -101,15 +101,17 @@ func TestWorkloadTokensPassTheChecks(t *testing.T) {
 		{identity.AudienceModels, noZeroTime, spiffe.ServiceLLM},
 		{identity.AudienceAPI, noZeroTime, spiffe.ServiceAPI},
 	} {
-		made, err := issuer.WorkloadToken(wanted(workload, 7, one.audience, one.vouched))
-		checkOnlyFor(t, bearer(t, made, err), domain, one.service, tokenKeyFinder(t, issuer))
+		asked := wanted(workload, 7, one.audience, one.vouched)
+		made, err := issuer.WorkloadToken(t.Context(), asked)
+		checkOnlyFor(t, bearer(t, made, err), asked, domain, one.service,
+			tokenKeyFinder(t, issuer))
 	}
 }
 
 // checkOnlyFor expects a workload's token to pass for its own service and nothing else.
 func checkOnlyFor(
-	t *testing.T, token spiffe.Secret, domain spiffe.TrustDomain, own spiffe.Service,
-	find spiffe.TokenKeys,
+	t *testing.T, token spiffe.Secret, asked identity.WorkloadToken, domain spiffe.TrustDomain,
+	own spiffe.Service, find spiffe.TokenKeys,
 ) {
 	t.Helper()
 
@@ -119,7 +121,8 @@ func checkOnlyFor(
 			t.Errorf("the token for %s at %s: %v", own, service, err)
 		}
 
-		if err == nil && (got.Subject.Part() != workload || got.Instance != 7) {
+		if err == nil && (got.Subject.Part() != asked.WorkloadID ||
+			got.Instance != asked.Instance || !got.VouchedAt.Equal(asked.VouchedAt)) {
 			t.Errorf("the token for %s says %+v", own, got)
 		}
 	}
@@ -167,13 +170,14 @@ func TestCertificatesPassTheChecks(t *testing.T) {
 	issuer, domain := startNow(t)
 	trust := trustOf(t, issuer, domain)
 	key := newKey(t)
+	ofServer := func() (*tls.Certificate, error) { return issuer.ServerCertificate(t.Context()) }
 
 	var empty x509.CertificateRequest
 
 	wish := request(t, empty, key)
 	certificate, err := issuer.WorkerCertificate(t.Context(), worker, wish)
 	ofWorker := presented(t, key, certificate, err)
-	certificate, err = issuer.WorkloadCertificate(workload, wish)
+	certificate, err = issuer.WorkloadCertificate(t.Context(), workload, wish)
 	ofWorkload := presented(t, key, certificate, err)
 
 	named, err := spiffe.WorkerID(domain, worker)
@@ -185,8 +189,8 @@ func TestCertificatesPassTheChecks(t *testing.T) {
 		server, client spiffe.CertificateSource
 		passes         bool
 	}{
-		"a worker at the server":   {issuer.ServerCertificate, ofWorker, true},
-		"a workload as a worker":   {issuer.ServerCertificate, ofWorkload, false},
+		"a worker at the server":   {ofServer, ofWorker, true},
+		"a workload as a worker":   {ofServer, ofWorkload, false},
 		"a worker as the server":   {ofWorker, ofWorker, false},
 		"a workload as the server": {ofWorkload, ofWorker, false},
 	} {
