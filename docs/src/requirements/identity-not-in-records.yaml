@@ -25,3 +25,8 @@ x-afakt-verification:
     level: part
     platforms: [macOS, Linux, Windows]
     shows: "`TestWorkerAPINoSecretOfAProgramInARecord` of `cmd/afakt-server-next` searches what a running worker and server write during a join, a renewal, a leave, and a removal."
+  supervisor:
+    method: test
+    level: part
+    platforms: [macOS, Linux]
+    shows: "`TestNoHostKeyIsFound` searches the worker's folders after a start, a stop, and a failed start for the key of the workload's certificate, as bytes, text, and the text form of a key file."

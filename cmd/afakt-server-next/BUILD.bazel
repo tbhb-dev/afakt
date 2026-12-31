@@ -135,6 +135,7 @@ go_test(
     srcs = [
         "agents_test.go",
         "events_test.go",
+        "linksocket_test.go",
         "main_test.go",
         "modules_test.go",
         "platform_test.go",

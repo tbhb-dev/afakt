@@ -64,8 +64,8 @@ const (
 	restartFixture = "restart-test-supervisor"
 	// restartProxy is the file beside the fixture that names the proxy's program,
 	// and restartSeen the one where its guest writes what each boot got.
-	restartProxy   = "proxy"
-	restartSeen    = "seen"
+	restartProxy = "proxy"
+	restartSeen  = "seen"
 
 	// restartStarted is what the stand-in writes when a machine starts, restartKey the
 	// key that its supervisor got, and restartKept says that the supervisor kept it.

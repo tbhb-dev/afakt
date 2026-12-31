@@ -27,6 +27,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the one route of the workload API, and a token with two audiences. Only a token for the workload API works there, and the server doesn't request a certificate. The routes for models and signatures come with later changes."
+  workloads-certificate:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestCertificateOpensNoDoor` of `internal/modules/workloads/internal/adapters/workloadapi` takes a certificate the way a supervisor does. The worker API's end of the handshake refuses it, and the workload API gives nothing for it without a token. `TestWorkloadAPICertificateOnLinkSocket` of `cmd/afakt-server-next` shows that `link.sock` takes part in no handshake."
   rest-api:
     method: test
     level: part

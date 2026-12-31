@@ -656,13 +656,9 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktserver:afaktserver_test' || '' }}
           //internal/platform/spiffe/guestcheck:guestcheck_test //internal/guestclient:guestclient_test
           //internal/modules/workloads/internal/adapters/bootfiles:bootfiles_test
-          //internal/modules/workloads/internal/handover:handover_test
           ${{ runner.os == 'macOS' && '//internal/httpapi/guest:guest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktworkloadproxy:afaktworkloadproxy_test' || '' }}
-          ${{ runner.os == 'macOS' &&
-          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
-          ${{ runner.os == 'macOS' &&
-          '//internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test' || '' }}
+          //cmd/afakt-workload-next:afakt-workload-next_test
           //internal/platform/testutil/cli:cli_test
           //internal/httpapi/workload:workload_test //sdk/go/common:common_test
           //sdk/go/worker:worker_test //sdk/go/workload:workload_test
