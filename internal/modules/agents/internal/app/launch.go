@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
@@ -59,7 +58,6 @@ type Service struct {
 	Store     Store
 	Profiles  Profiles
 	Workflows Workflows
-	Log       *slog.Logger
 }
 
 // Submit gives the launch an ID, and records and starts it if its LLM profile is ready.
@@ -153,29 +151,24 @@ func stillWaiting(ctx context.Context) error {
 }
 
 // Sweep starts a workflow for each launch that has no result and no workflow that runs,
-// such as one that the server recorded just before it stopped.
-func (s Service) Sweep(ctx context.Context) {
+// such as one that the server recorded just before it stopped. A launch whose workflow
+// it can't start waits for the next sweep, and the others go on.
+func (s Service) Sweep(ctx context.Context) error {
 	launches, err := s.Store.UnendedLaunches(ctx, s.ProjectID)
 	if err != nil {
-		s.Log.WarnContext(ctx, "couldn't list the agent launches without a result",
-			"error", err)
-
-		return
+		return fmt.Errorf("list the launches without a result: %w", err)
 	}
 
-	var failed error
+	var failed []error
 
 	for _, launchID := range launches {
 		limited, cancel := context.WithTimeout(ctx, startLimit)
-		failed = errors.Join(failed, s.Workflows.Ensure(limited, launchID))
+		failed = append(failed, s.Workflows.Ensure(limited, launchID))
 
 		cancel()
 	}
 
-	if failed != nil {
-		s.Log.WarnContext(ctx, "couldn't start the workflows of agent launches",
-			"error", failed)
-	}
+	return errors.Join(failed...)
 }
 
 func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {

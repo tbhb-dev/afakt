@@ -52,6 +52,7 @@ type Deps struct {
 type Module struct {
 	service app.Service
 	runner  app.Runner
+	log     *slog.Logger
 }
 
 // New returns the module. The server makes the tables of [Migrations] before it calls
@@ -65,10 +66,10 @@ func New(deps Deps) (*Module, error) {
 	saved := store.New(deps.DB)
 
 	return &Module{
+		log: deps.Log,
 		service: app.Service{
 			ProjectID: deps.ProjectID, Store: saved, Profiles: deps.Profiles,
 			Workflows: temporal.Launches{Client: deps.Temporal, Queue: deps.TaskQueue},
-			Log:       deps.Log,
 		},
 		runner: app.Runner{
 			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Log: deps.Log,
@@ -101,8 +102,10 @@ func (m *Module) Run(ctx context.Context) error {
 	ticker := time.NewTicker(sweepPause)
 	defer ticker.Stop()
 
+	said := ""
+
 	for {
-		m.service.Sweep(ctx)
+		said = m.noteSweep(ctx, said, m.service.Sweep(ctx))
 
 		select {
 		case <-ctx.Done():
@@ -110,4 +113,20 @@ func (m *Module) Run(ctx context.Context) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// noteSweep logs one line for each new failure of a sweep, and none for the end of the
+// server. It returns what the last sweep said.
+func (m *Module) noteSweep(ctx context.Context, said string, err error) string {
+	switch {
+	case ctx.Err() != nil:
+		return said
+	case err == nil:
+		return ""
+	case err.Error() != said:
+		m.log.WarnContext(ctx, "couldn't start the workflows of agent launches, and tries again",
+			"error", err)
+	}
+
+	return err.Error()
 }
