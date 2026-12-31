@@ -57,7 +57,10 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/shell/shelltest",
+        "//internal/platform/osdrivers/shortfolder",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
         "//vendor/github.com/spf13/pflag",

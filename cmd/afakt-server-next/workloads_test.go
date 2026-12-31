@@ -22,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -145,7 +146,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
 	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
 

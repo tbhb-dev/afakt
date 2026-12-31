@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
@@ -34,7 +35,7 @@ func TestProgramListsWorkloads(t *testing.T) {
 
 	server := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	stop := startProcess(t, dir, server, "workload-list.log", os.DevNull)
 
 	defer stop()

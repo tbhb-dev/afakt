@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
@@ -195,14 +195,12 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-const onWindows = runtime.GOOS == "windows"
-
 // skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
 // client can't name the user at the other end of a socket yet, so it sends nothing.
 func skipWhileCallersAreRefused(t *testing.T) {
 	t.Helper()
 
-	if onWindows {
+	if !callerstest.Named {
 		t.Skip("tbhb-dev/afakt#2500: the client refuses every server on Windows")
 	}
 }

@@ -16,6 +16,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
 )
 
@@ -118,7 +120,7 @@ func TestTemporalHistorySurvivesRestart(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	var runID string
 
@@ -127,7 +129,7 @@ func TestTemporalHistorySurvivesRestart(t *testing.T) {
 	})
 
 	info, err := os.Stat(filepath.Join(dir, temporalDirName))
-	if err != nil || !onWindows && info.Mode().Perm() != 0o700 {
+	if err != nil || !filestest.HasMode(info, 0o700) {
 		t.Fatalf("Temporal's folder = %v, %v; want mode 700", info, err)
 	}
 
@@ -141,7 +143,7 @@ func TestOutsideTemporal(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
 	outside, err := temporalserver.Start(
-		t.Context(), "test", dataFolder(t), slog.New(slog.DiscardHandler),
+		t.Context(), "test", shortfoldertest.Data(t), slog.New(slog.DiscardHandler),
 	)
 	if err != nil || outside == nil {
 		t.Fatal(err)
@@ -151,7 +153,7 @@ func TestOutsideTemporal(t *testing.T) {
 
 	t.Cleanup(outside.Stop)
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	var deps moduleDeps
 
@@ -186,7 +188,7 @@ func TestNoStartWithoutTheOutsideTemporal(t *testing.T) {
 
 	// Nothing listens on the port 1 of the loopback address.
 	args := []string{
-		"--data-dir=" + dataFolder(t), testHealthFlag, "--temporal-address=127.0.0.1:1",
+		"--data-dir=" + shortfoldertest.Data(t), testHealthFlag, "--temporal-address=127.0.0.1:1",
 	}
 
 	status := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"), defaultModules())

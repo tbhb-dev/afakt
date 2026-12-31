@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +15,8 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell/shelltest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
 )
 
 const e2eProgram = "afakt-next"
@@ -46,18 +47,7 @@ func invoke(t *testing.T, stdin string, args ...string) (int, string, string) {
 func pasted(t *testing.T, line string) []string {
 	t.Helper()
 
-	shell := exec.CommandContext(t.Context(), "/bin/sh")
-	shell.Stdin = strings.NewReader(`printf '%s\0' ` + line)
-
-	if onWindows {
-		// PowerShell has no program to name the words, so a function of that name does.
-		shell = exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", "-")
-		shell.Stdin = strings.NewReader("function " + e2eProgram +
-			" { foreach ($word in @('" + e2eProgram + "') + $args) " +
-			"{ [Console]::Out.Write($word + [char]0) } }\n" + line + "\n")
-	}
-
-	out, err := shell.Output()
+	out, err := shelltest.Read(t.Context(), e2eProgram, line).Output()
 	if err != nil {
 		t.Fatalf("a shell can't read %q: %v", line, err)
 	}
@@ -246,13 +236,9 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
 
-	// The socket's folder is in /tmp. On Windows, it's on the temporary folder's drive,
-	// and a shell may need its path quoted.
-	folder := "/tmp/"
-	if onWindows {
-		folder = filepath.VolumeName(os.TempDir())
-		stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
-	}
+	// A shell may need the path of the socket's folder quoted.
+	folder := filepath.Join(shortfolder.Parent(os.TempDir(), shortName), shortName)
+	stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
 
 	start := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
 	end := " workload create --image IMAGE --github-token work\n"

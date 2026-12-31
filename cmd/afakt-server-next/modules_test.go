@@ -18,6 +18,8 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
 
 var (
@@ -87,7 +89,7 @@ func TestDefaultModulesStartAndRestart(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	dbPath := filepath.Join(dir, "server.db")
 
 	for range 2 {
@@ -146,7 +148,7 @@ func TestFailedModuleStartStopsStarted(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	var (
 		order  []string
@@ -198,7 +200,9 @@ func TestFailedListenerStartStopsStarted(t *testing.T) {
 		stderr bytes.Buffer
 	)
 
-	args := []string{"--data-dir=" + dataFolder(t), "--health-address=" + busy.Addr().String()}
+	args := []string{
+		"--data-dir=" + shortfoldertest.Data(t), "--health-address=" + busy.Addr().String(),
+	}
 	code := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"),
 		recordingStarts(&order, -1))
 
@@ -216,7 +220,7 @@ func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -231,7 +235,7 @@ func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
 	}
 
 	// tbhb-dev/afakt#2500: on Windows, both sockets refuse every caller.
-	if !onWindows {
+	if callerstest.Named {
 		assertStatusOnSockets(t, dir)
 	}
 

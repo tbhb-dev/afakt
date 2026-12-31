@@ -29,6 +29,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
 
 const (
@@ -498,13 +501,13 @@ func assertPrivatePaths(t *testing.T, dataDir, apiSocket, linkSocket string) {
 			return
 		}
 
-		if !onWindows && info.Mode().Perm() != 0o600 {
+		if !filestest.HasMode(info, 0o600) {
 			t.Errorf("%s mode = %o, want 600", socket, info.Mode().Perm())
 		}
 	}
 
 	info, err := os.Stat(dataDir)
-	if err != nil || !onWindows && info.Mode().Perm() != 0o700 {
+	if err != nil || !filestest.HasMode(info, 0o700) {
 		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
 	}
 
@@ -544,7 +547,7 @@ func assertReady(t *testing.T, client *http.Client, healthAddr string) {
 func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 	t.Helper()
 
-	if onWindows {
+	if !callerstest.Named {
 		return // tbhb-dev/afakt#2500: these are protected routes.
 	}
 
@@ -563,7 +566,7 @@ func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 func saveNote(t *testing.T, apiSocket, linkSocket string) {
 	t.Helper()
 
-	if onWindows {
+	if !callerstest.Named {
 		return // tbhb-dev/afakt#2500: this is a protected route.
 	}
 
@@ -581,7 +584,7 @@ func TestServerLifecycle(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
 	linkSocket := filepath.Join(dir, linkSocketFile)
 
@@ -697,7 +700,7 @@ func TestShutdownOrder(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
 	slowGate := make(chan struct{})
 	entered := make(chan struct{})

@@ -21,14 +21,14 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/testutil",
     visibility = ["//:__subpackages__"],
-    deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
+    deps = [
+        "//internal/platform/osdrivers/shortfolder",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
 )
 
 go_test(
     name = "testutil_test",
-    srcs = [
-        "folders_internal_test.go",
-        "service_test.go",
-    ],
-    embed = [":testutil"],
+    srcs = ["service_test.go"],
+    deps = [":testutil"],
 )

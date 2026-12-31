@@ -5,11 +5,11 @@ package cli_test
 
 import (
 	"os"
-	"runtime"
 	"slices"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell"
 )
 
 // environment returns a process that has only these variables.
@@ -51,41 +51,17 @@ func TestGetenvUnset(t *testing.T) {
 	}
 }
 
-// The program of a pasted command has the call operator only where PowerShell needs it.
-func TestShellProgramWithSpace(t *testing.T) {
+// A printed command is written for the system's shell.
+func TestShellWordAndProgram(t *testing.T) {
 	t.Parallel()
 
-	want := "'/a folder/afakt-next'"
-	if runtime.GOOS == "windows" {
-		want = "& " + want
+	const path = "/a folder/afakt-next"
+
+	if got, want := cli.ShellWord(path), shell.Word(path); got != want {
+		t.Errorf("word: got %s, want %s", got, want)
 	}
 
-	if got := cli.ShellProgram("/a folder/afakt-next"); got != want {
-		t.Errorf("got %s, want %s", got, want)
-	}
-}
-
-// A shell reads each word back as it was.
-func TestShellWord(t *testing.T) {
-	t.Parallel()
-
-	words := map[string]string{
-		"afakt-next":         "afakt-next",
-		"/run/a.b/s_1.sock":  "/run/a.b/s_1.sock",
-		"":                   "''",
-		"/Application Sup/s": "'/Application Sup/s'",
-		"it's $HOME;`x`":     "'it'\\''s $HOME;`x`'",
-		"~/s":                "'~/s'",
-	}
-	if runtime.GOOS == "windows" {
-		words["it's $HOME;`x`"] = "'it''s $HOME;`x`'"
-		words[`C:\a.b\s.sock`] = `C:\a.b\s.sock`
-		words["a,@b"] = "'a,@b'"
-	}
-
-	for word, want := range words {
-		if got := cli.ShellWord(word); got != want {
-			t.Errorf("%q: got %s, want %s", word, got, want)
-		}
+	if got, want := cli.ShellProgram(path), shell.Program(path); got != want {
+		t.Errorf("program: got %s, want %s", got, want)
 	}
 }

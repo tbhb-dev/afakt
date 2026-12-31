@@ -24,6 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/webapp/webapptest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
@@ -317,7 +318,7 @@ func browse(t *testing.T, method, address, target string) webAnswer {
 func TestWebListenerAnswersHealthAndVersionOnly(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -410,7 +411,7 @@ func TestNoWebListenerWithoutOrigin(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	args := []string{"--data-dir=" + dataFolder(t), testHealthFlag}
+	args := []string{"--data-dir=" + shortfoldertest.Data(t), testHealthFlag}
 	logs, done := startServerWithLogs(ctx, t, args, defaultModules())
 
 	cancel()
@@ -445,7 +446,7 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	args := []string{"--data-dir=" + dir, testHealthFlag, "--web-origin=" + testOrigin}
 
 	for _, test := range []struct {
@@ -491,7 +492,7 @@ func TestProgramServesTheWebApp(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	config := writeConfig(t,
 		"[web]\norigin = '"+testOrigin+"'\naddresses = ['127.0.0.1']\nport = 0\n")
 	stop := startProcess(t, dir, binary, "web.log", config)

@@ -13,7 +13,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
@@ -31,7 +34,7 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	for _, logName := range []string{"first.log", "restart.log"} {
 		stop := startProcess(t, dir, binary, logName, os.DevNull)
@@ -86,7 +89,7 @@ func TestProgramStartsAfterKill(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	cmd, finished, _ := launchProcess(t, dir, binary, "killed.log", os.DevNull)
 
 	// A fresh database passes the health check too, so only a row written before the kill
@@ -178,7 +181,7 @@ func startProcess(t *testing.T, dir, binary, logName, configFile string) func() 
 	return func() {
 		t.Helper()
 
-		askToStop(t, cmd)
+		processtest.Stop(t, cmd.Process)
 
 		select {
 		case <-finished:
@@ -210,7 +213,7 @@ func awaitProcess(
 
 	awaitHealthy(ctx, t, system, finished)
 
-	if onWindows {
+	if !callerstest.Named {
 		return // tbhb-dev/afakt#2500: the status is a protected route.
 	}
 

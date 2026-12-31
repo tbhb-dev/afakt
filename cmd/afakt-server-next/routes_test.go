@@ -18,7 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/models"
@@ -61,7 +64,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -114,7 +117,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := dataFolder(t)
+	dir := shortfoldertest.Data(t)
 	keyFile := writeTestKeyFile(t, dir)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -141,7 +144,7 @@ func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 
 	// tbhb-dev/afakt#2500: on Windows, the link refuses every caller before it looks for
 	// a route.
-	if !onWindows {
+	if callerstest.Named {
 		status, body := doRequest(
 			t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
 			testAPI+"/api/v1/secrets",
@@ -242,7 +245,7 @@ func stopRouteProcess(
 ) {
 	t.Helper()
 
-	askToStop(t, cmd)
+	processtest.Stop(t, cmd.Process)
 
 	select {
 	case <-finished:
