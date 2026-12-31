@@ -498,6 +498,34 @@ func (response RecordInstanceWorkspace400ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type RecordInstanceWorkspace401ApplicationProblemPlusJSONResponse Error
+
+func (response RecordInstanceWorkspace401ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordInstanceWorkspace403ApplicationProblemPlusJSONResponse Error
+
+func (response RecordInstanceWorkspace403ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RecordInstanceWorkspace404ApplicationProblemPlusJSONResponse Error
 
 func (response RecordInstanceWorkspace404ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
@@ -537,17 +565,6 @@ func (response RecordInstanceWorkspace503ApplicationProblemPlusJSONResponse) Vis
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RecordInstanceWorkspace503TextResponse ServerStopping
-
-func (response RecordInstanceWorkspace503TextResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
 	return err
 }
 

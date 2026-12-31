@@ -29,6 +29,7 @@ func Routes() map[string]identity.Audience {
 	return map[string]identity.Audience{
 		renewRoute:       identity.AudienceWorkloadAPI,
 		credentialsRoute: identity.AudienceWorkloadAPI,
+		workspaceRoute:   identity.AudienceWorkloadAPI,
 	}
 }
 
@@ -67,6 +68,12 @@ type Instances interface {
 	// with [workloads.ErrClaimRefused] for one with a stop.
 	Credentials(ctx context.Context, workloadID string, number int64) (
 		[]workloads.Credential, error)
+	// RecordWorkspace keeps what the workspace of the workload of that instance
+	// started with. The first answer stays. It fails as Credentials does.
+	RecordWorkspace(
+		ctx context.Context, workloadID string, number int64,
+		status workloads.WorkspaceStatus,
+	) error
 }
 
 // Authority is what the authority does for the workload API.

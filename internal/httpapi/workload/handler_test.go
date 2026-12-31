@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -22,7 +21,6 @@ import (
 
 const (
 	instanceID = "workload_instance_01kc000000e008000000000002"
-	workerID   = "worker_01kc000000e008000000000004"
 	madeUp     = "made-up-token-of-this-test"
 	secretName = "name-of-the-secret"
 )
@@ -133,6 +131,11 @@ func TestCredentialsOfTheOwnInstanceAlone(t *testing.T) {
 		if status != http.StatusNotFound || !strings.Contains(body, "no such instance") {
 			t.Errorf("%s: got %d %s", other, status, body)
 		}
+
+		recorded := record(t, base, other, `{"commit":"`+strings.Repeat("a", 40)+`"}`)
+		if recorded != http.StatusNotFound || len(stand.recorded) != 0 {
+			t.Errorf("%s: recorded %v with status %d", other, stand.recorded, recorded)
+		}
 	}
 
 	status, _, body := get(t, base, instanceID, true)
@@ -197,27 +200,12 @@ func TestNewNeedsItsDependencies(t *testing.T) {
 	for _, deps := range []workload.Deps{
 		{Log: slog.Default(), API: nil},
 		{Log: nil, API: whole},
-		{Claims: &claims{recorded: nil, err: nil}, Log: nil},
 	} {
 		handler, err := workload.New(deps)
 		if err == nil || handler != nil {
 			t.Errorf("New(%+v) = %v, %v", deps, handler, err)
 		}
 	}
-}
-
-// claims is what the route for a workspace asks the module of workloads.
-type claims struct {
-	recorded []workloads.WorkspaceStatus
-	err      error
-}
-
-func (c *claims) RecordWorkspace(
-	_ context.Context, _ workloads.Claim, status workloads.WorkspaceStatus,
-) error {
-	c.recorded = append(c.recorded, status)
-
-	return c.err
 }
 
 // The handler keeps what a supervisor says about a workspace, and refuses what
@@ -227,8 +215,7 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 
 	commit := strings.Repeat("a", 40)
 	body := func(commit, branch string) string {
-		return `{"id":"` + workerID + `","run":1,"reservation":1,"commit":"` + commit + `"` +
-			branch + `}`
+		return `{"commit":"` + commit + `"` + branch + `}`
 	}
 
 	for name, row := range map[string]struct {
@@ -247,9 +234,14 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 		},
 		"no commit":     {body("main", ""), nil, http.StatusBadRequest, nil},
 		"an empty name": {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
+		"a claim":       {body(commit, `,"run":1`), nil, http.StatusBadRequest, nil},
 		"not JSON":      {"{", nil, http.StatusBadRequest, nil},
-		"not its claim": {
+		"a stop": {
 			body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict,
+			[]workloads.WorkspaceStatus{{Commit: commit, Branch: ""}},
+		},
+		"an old instance": {
+			body(commit, ""), workloads.ErrInstanceNotCurrent, http.StatusForbidden,
 			[]workloads.WorkspaceStatus{{Commit: commit, Branch: ""}},
 		},
 		"the database fails": {
@@ -260,29 +252,43 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			module := &claims{recorded: nil, err: row.err}
+			stand := working()
+			stand.refusal = row.err
 
-			handler, err := workload.New(workload.Deps{
-				Claims: module, Log: slog.New(slog.DiscardHandler),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			status := record(t, serve(t, stand, new(lines)), instanceID, row.body)
 
-			mux := http.NewServeMux()
-			handler.RegisterHTTP(mux)
-
-			answer := httptest.NewRecorder()
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-				"/v1/workload-instances/"+instanceID+"/workspace", strings.NewReader(row.body))
-			request.Header.Set("Content-Type", "application/json")
-			mux.ServeHTTP(answer, request)
-
-			if answer.Code != row.status || !slices.Equal(module.recorded, row.recorded) {
-				t.Errorf("status %d, recorded %v", answer.Code, module.recorded)
+			if status != row.status || !slices.Equal(stand.recorded, row.recorded) {
+				t.Errorf("status %d, recorded %v", status, stand.recorded)
 			}
 		})
 	}
+}
+
+// record sends what a workspace started with, with a token, and returns the status.
+func record(t *testing.T, base, instance, body string) int {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		base+"/v1/workload-instances/"+instance+"/workspace", strings.NewReader(body))
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+madeUp+".of.caller")
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	_ = response.Body.Close()
+
+	return response.StatusCode
 }
 
 // The Go syntax of a credentials answer names its own type and never has a token.

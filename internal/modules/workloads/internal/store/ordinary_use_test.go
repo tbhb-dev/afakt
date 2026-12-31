@@ -167,7 +167,7 @@ func TestOrdinaryUse(t *testing.T) {
 		Reservation: 1,
 	}
 	claimAndReadCredentials(t, claims, claim, created)
-	recordWorkspace(t, claims, claim)
+	recordWorkspace(t, claims, created.WorkloadID)
 
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
@@ -286,20 +286,19 @@ func firstStatus() workloads.WorkspaceStatus {
 }
 
 // recordWorkspace says twice what the workspace started with, as a later instance
-// would, and only the first answer stays. Another run of the worker is refused.
-func recordWorkspace(t *testing.T, claims app.Claims, claim workloads.Claim) {
+// would, and only the first answer stays. A number that isn't the instance's is
+// refused.
+func recordWorkspace(t *testing.T, claims app.Claims, workloadID string) {
 	t.Helper()
 
-	noError(t, claims.RecordWorkspace(t.Context(), claim, firstStatus()))
-	noError(t, claims.RecordWorkspace(t.Context(), claim, workloads.WorkspaceStatus{
+	noError(t, claims.RecordWorkspace(t.Context(), workloadID, 1, firstStatus()))
+	noError(t, claims.RecordWorkspace(t.Context(), workloadID, 1, workloads.WorkspaceStatus{
 		Commit: strings.Repeat("b", 40), Branch: "",
 	}))
 
-	claim.Run++
-
-	err := claims.RecordWorkspace(t.Context(), claim, firstStatus())
-	if !errors.Is(err, workloads.ErrClaimRefused) {
-		t.Errorf("another run recorded a workspace: %v", err)
+	err := claims.RecordWorkspace(t.Context(), workloadID, 2, firstStatus())
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
+		t.Errorf("another instance recorded a workspace: %v", err)
 	}
 }
 

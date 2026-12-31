@@ -7,9 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,15 +14,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 var (
 	errOwner         = errors.New("the main process's user isn't a number")
-	errLinkPath      = errors.New("the claimed instance needs an absolute path to link.sock")
-	errWorkspaceLink = errors.New("record the workspace through link.sock")
-	errNotRecorded   = errors.New("the server didn't record the workspace")
 	errNoCommit      = errors.New("the guest cloned a repository and named no commit")
 )
 
@@ -58,7 +53,7 @@ func hydrate(
 		return errNoCommit
 	}
 
-	return recordWorkspace(ctx, instance.ServerSocket, instance.Claim, status)
+	return recordWorkspace(ctx, instance.Access, instance.InstanceID, status)
 }
 
 // owner reads the user and the group of the main process, as USER or
@@ -101,87 +96,32 @@ func workspaceFailure(err error) error {
 	return &workloads.WorkspaceError{Reason: reason, Err: err}
 }
 
-// recordWorkspace tells the server what the workspace started with.
+// recordWorkspace tells the server what the workspace started with, with the token
+// that the worker gave.
 func recordWorkspace(
-	ctx context.Context, socket string, claim workloads.Claim, status workloads.WorkspaceStatus,
+	ctx context.Context, access handover.Access, instanceID string,
+	status workloads.WorkspaceStatus,
 ) error {
 	const requestLimit = 10 * time.Second
 
-	if !filepath.IsAbs(socket) {
-		return errLinkPath
-	}
-
-	transport := linkTransport(socket)
-	defer transport.CloseIdleConnections()
-
-	client, err := workload.NewClient(
-		"http://afakt", workload.WithHTTPClient(socketRequest{transport}),
-	)
+	client, err := workloadapi.New(access, nil)
 	if err != nil {
-		return fmt.Errorf("make the workspace's client: %w", err)
+		return fmt.Errorf("record the workspace: %w", err)
 	}
+	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	body := workload.InstanceWorkspace{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
-		Commit: status.Commit, Branch: nil,
-	}
+	body := workload.InstanceWorkspace{Commit: status.Commit, Branch: nil}
 	if status.Branch != "" {
 		body.Branch = &status.Branch
 	}
 
-	answer, err := client.RecordInstanceWorkspace(ctx, claim.InstanceID, body)
+	err = client.RecordWorkspace(ctx, instanceID, body)
 	if err != nil {
-		return errors.Join(errWorkspaceLink, context.Cause(ctx))
-	}
-
-	defer func() { _ = answer.Body.Close() }()
-
-	if answer.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("%w (HTTP %d)", errNotRecorded, answer.StatusCode)
+		return fmt.Errorf("record the workspace: %w", err)
 	}
 
 	return nil
-}
-
-//nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
-func linkTransport(socket string) *http.Transport {
-	transport := new(http.Transport)
-	transport.Protocols = new(http.Protocols)
-	transport.Protocols.SetUnencryptedHTTP2(true)
-	transport.DisableKeepAlives = true
-	transport.DisableCompression = true
-
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		conn, err := sockets.Dial(ctx, socket)
-		if err != nil {
-			return nil, fmt.Errorf("connect to link.sock: %w", err)
-		}
-
-		err = sockets.CheckPeer(conn)
-		if err != nil {
-			_ = conn.Close()
-
-			return nil, err
-		}
-
-		return conn, nil
-	}
-
-	return transport
-}
-
-// socketRequest uses the generated client's request without following redirects
-// or buffering another copy of the answer.
-type socketRequest struct{ http.RoundTripper }
-
-func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
-	answer, err := r.RoundTrip(request)
-	if err != nil {
-		return nil, fmt.Errorf("send the request on link.sock: %w", err)
-	}
-
-	return answer, nil
 }

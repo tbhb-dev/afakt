@@ -4,7 +4,6 @@
 package workload
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +11,6 @@ import (
 
 	"go.tbhb.dev/afakt/api"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
@@ -28,32 +26,18 @@ const workspaceRoute = "POST /v1/workload-instances/{id}/workspace"
 var (
 	_ StrictServerInterface = (*Handler)(nil)
 
-	errIncomplete = errors.New(
-		"the workload API needs a log, and either the claims of workloads or what its tokens need",
-	)
+	errIncomplete = errors.New("the workload API needs a log, and what its tokens need")
 )
-
-// Claims is what the module of workloads says about a claimed instance.
-type Claims interface {
-	// RecordWorkspace keeps what the workspace of the claimed instance's workload
-	// started with. The first answer stays.
-	RecordWorkspace(
-		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
-	) error
-}
 
 // Deps is what the handler calls.
 type Deps struct {
-	Claims Claims //exhaustruct:optional
-	Log    *slog.Logger
-	// API is what the workload API needs. A handler has either it or Claims,
-	// because each caller has one way at any time.
-	API *API //exhaustruct:optional
+	Log *slog.Logger
+	// API is what the workload API needs.
+	API *API
 }
 
 // Handler serves the API that the host's side of a workload calls.
 type Handler struct {
-	claims   Claims
 	api      *API
 	log      *slog.Logger
 	problems problemdetails.Errors
@@ -62,8 +46,7 @@ type Handler struct {
 
 // New returns the handler.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.API == nil && deps.Claims == nil ||
-		deps.API != nil && !deps.API.complete() {
+	if deps.Log == nil || deps.API == nil || !deps.API.complete() {
 		return nil, errIncomplete
 	}
 
@@ -73,49 +56,36 @@ func New(deps Deps) (*Handler, error) {
 		renewRoute: {
 			Schema: "workload/v1/schemas/TokenRequest.yaml", Limit: bodyLimit, Refusal: nil,
 		},
+		workspaceRoute: {
+			Schema: "workload/v1/schemas/InstanceWorkspace.yaml", Limit: bodyLimit,
+			Refusal: nil,
+		},
 	}, problems)
 	if err != nil {
 		return nil, fmt.Errorf("set up the workload API: %w", err)
 	}
 
-	return &Handler{
-		claims: deps.Claims, api: deps.API, log: deps.Log, problems: problems, guard: guard,
-	}, nil
+	return &Handler{api: deps.API, log: deps.Log, problems: problems, guard: guard}, nil
 }
 
-// RegisterHTTP adds the routes to mux: with an [API] those of [Routes], and
-// otherwise the route for a workspace. The server of a mux with the routes of the
-// workload API has to ask [Handler.Caller] about each request. The route for a
-// workspace checks no caller, so the server of its mux has to refuse every caller
-// but a workload's supervisor.
+// RegisterHTTP adds the routes of [Routes] to mux. The server of the mux has to ask
+// [Handler.Caller] about each request.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
-	// Each error of the generated code can quote the request or the answer, so none of
-	// them goes into an answer or the log.
+	// No error of the generated code goes into an answer, because it can quote the
+	// request or the answer.
 	options := StrictHTTPServerOptions{
-		RequestErrorHandlerFunc:  h.undecoded,
-		ResponseErrorHandlerFunc: h.unsent,
+		RequestErrorHandlerFunc:  h.problems.Request,
+		ResponseErrorHandlerFunc: h.problems.Response,
 	}
-	undecoded := h.undecoded
-
-	if h.api != nil {
-		options.RequestErrorHandlerFunc = h.problems.Request
-		options.ResponseErrorHandlerFunc = h.problems.Response
-		undecoded = h.problems.Request
-	}
-
-	routes := apiwire.Routes{ServeMux: mux, Keep: h.keeps}
+	routes := apiwire.Routes{ServeMux: mux, Keep: keeps}
 	_ = HandlerWithOptions(NewStrictHandlerWithOptions(h, nil, options), StdHTTPServerOptions{
 		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},
-		ErrorHandlerFunc: undecoded,
+		ErrorHandlerFunc: h.problems.Request,
 	})
 }
 
-// keeps says whether this handler's mux takes a route.
-func (h *Handler) keeps(pattern string) bool {
-	if h.api == nil {
-		return pattern == workspaceRoute
-	}
-
+// keeps says whether the mux takes a route: only one that has an audience.
+func keeps(pattern string) bool {
 	_, listed := Routes()[pattern]
 
 	return listed

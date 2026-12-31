@@ -421,12 +421,12 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
-	api := workloadapitest.Serve(fixture.t, credentialsAPI(status))
+	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI(status))
 
 	return vmprovider.Boot{
 		ID:           "wl_1",
 		InstanceID:   "instance-1",
-		Access:       api.Access,
+		Access:       api,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -472,17 +472,18 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-// credentialsAPI is the workload API's route for credentials, which answers only the
-// supervisor's own token.
-func credentialsAPI(status int) http.Handler {
+// workloadAPI is the server's routes for the supervisor of an instance, which answer
+// only its own token.
+func (fixture *world) workloadAPI(status int) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/v1/workload-instances/instance-1/credentials" {
+		switch request.URL.Path {
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
+		default:
 			writer.WriteHeader(http.StatusNotFound)
-
-			return
 		}
-
-		refuseOrSendCredentials(writer, request, status)
 	})
 }
 
@@ -498,8 +499,6 @@ func (fixture *world) serveLink(server net.Listener) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/workspace":
-			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:

@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/workers"
-	people "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 // The codes of the two refusals that say much the same.
