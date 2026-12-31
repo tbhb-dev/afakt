@@ -30,10 +30,12 @@ go_test(
     srcs = [
         "managed_internal_test.go",
         "managed_test.go",
+        "storage_internal_test.go",
     ],
     embed = [":local"],
     deps = [
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/osdrivers/folders",
