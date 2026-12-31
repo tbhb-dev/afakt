@@ -214,3 +214,15 @@ func (e PreparationError) Error() string { return e.Reason + ": " + e.Cause.Erro
 
 // Unwrap returns what went wrong.
 func (e PreparationError) Unwrap() error { return e.Cause }
+
+// The errors of the server's answers about the tokens of an instance.
+var (
+	// ErrRunSuperseded means that a newer run of this worker has reported.
+	ErrRunSuperseded = errors.New("a newer run of the worker has reported")
+	// ErrInstanceEnded means that an instance that this worker had claimed has
+	// ended, so the worker has to end its machine.
+	ErrInstanceEnded = errors.New("the instance has ended")
+	// ErrInstanceNotCurrent means that a workload and a number name no instance
+	// whose tokens still count.
+	ErrInstanceNotCurrent = errors.New("this isn't the workload's current instance")
+)

@@ -43,6 +43,8 @@ func Contract(t *testing.T, fresh Database) {
 	OutputParts(t, store, database, postgres)
 	Lifecycle(t, store, database, postgres)
 	Claims(t, store, fresh.Open(t), database, postgres)
+	Numbering(t, store, fresh.Open(t), database, postgres)
+	Vouching(t, store, fresh.Open(t), database, postgres)
 	Deployment(t, store, fresh.Open(t))
 	BlockedReport(t, fresh.Open(t), fresh.Driver, fresh.Path)
 }
