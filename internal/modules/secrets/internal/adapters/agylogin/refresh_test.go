@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,11 +21,11 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/agylogin"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
-	signInFile = ".gemini/antigravity-cli/antigravity-oauth-token"
 	// Each token has the marker, so a search for it finds any part that names a token.
 	marker              = "made-up-7f3a"
 	oldToken, newToken  = marker + "-old", marker + "-new"
@@ -196,30 +195,49 @@ func TestRefreshRun(t *testing.T) {
 	_, err := fakeProvider(t).Refresh(t.Context(), home, secrets.TextData("signIn", old))
 	requireCode(t, err, secrets.ToolFailed)
 
-	var names []string
-
-	env, shells := read(home, "env"), []string{"PWD", "OLDPWD", "SHLVL", "_"}
-	for line := range strings.Lines(env) {
-		if name, _, _ := strings.Cut(line, "="); !slices.Contains(shells, name) {
-			names = append(names, name)
-		}
+	want, _, err := programs.HomeEnvironment(home, filepath.Join(home, "tmp"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	slices.Sort(names)
+	want = append(want,
+		"AGY_CLI_DISABLE_AUTO_UPDATE=true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true")
+	got := strings.Split(strings.TrimSuffix(read(home, "env"), "\n"), "\n")
 
-	if !slices.Equal(names, []string{
-		"AGY_CLI_DISABLE_AUTO_UPDATE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
-		"HOME", "LANG", "PATH", "TMPDIR",
-	}) || !strings.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true\n") ||
-		!strings.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n") ||
-		!strings.Contains(env, "HOME="+home+"\n") {
-		t.Fatalf("environment: %q", env)
+	slices.Sort(want)
+	slices.Sort(got)
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("environment: %q, want %q", got, want)
 	}
 
-	modes := regexp.MustCompile(`^(drwx------.*\n){2}(-rw-------.*\n){1,2}$`)
-	if !modes.MatchString(read(home, "modes")) {
+	if read(home, "modes") != privateModes(t) {
 		t.Fatalf("modes: %q", read(home, "modes"))
 	}
+}
+
+// privateModes are the modes that this system gives agy's two folders and a private file
+// in them. Windows has no such modes.
+func privateModes(t *testing.T) string {
+	t.Helper()
+
+	folder := filepath.Join(t.TempDir(), "private")
+	err := os.Mkdir(folder, 0o700)
+	write(t, folder, "file", "")
+
+	private, folderErr := os.Stat(folder)
+	file, fileErr := os.Stat(filepath.Join(folder, "file"))
+
+	err = errors.Join(err, folderErr, fileErr)
+	if err != nil || private == nil || file == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	dir := private.Mode().String() + "\n"
+
+	return dir + dir + file.Mode().String() + "\n"
 }
 
 //nolint:paralleltest // Captures slog default logger.
@@ -262,48 +280,58 @@ func TestRefreshEnds(t *testing.T) {
 		{kindKeep, "", 0, false, time.Time{}},
 		{kindNew, signIn(newToken, fresh, 0), 0, false, fresh},
 	} {
-		home := t.TempDir()
-		write(t, home, "sleep", "1")
-		leave(t, home, left)
+		t.Run(left.kind, func(t *testing.T) {
+			t.Parallel()
 
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		defer cancel()
+			home := t.TempDir()
+			write(t, home, "sleep", "1")
+			leave(t, home, left)
 
-		result, err := provider.Refresh(ctx, home, secrets.TextData("signIn", old))
+			// A new program can be slow to start for the first time, as on Windows.
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
 
-		if ctx.Err() != nil || read(home, "args") == "" {
-			t.Fatalf("%s: agy didn't run, or Refresh took all the time", left.kind)
-		}
+			result, err := provider.Refresh(ctx, home, secrets.TextData("signIn", old))
 
-		verify(t, left, result, err)
+			if ctx.Err() != nil || read(home, "args") == "" {
+				t.Fatal("agy didn't run, or Refresh took all the time")
+			}
+
+			verify(t, left, result, err)
+		})
 	}
 }
 
+// The search has the folder where this system's installer of agy puts it.
 func TestAgy(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"/home/person/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
-	if got := agylogin.Agy("/home/person").Folders; !slices.Equal(got, want) {
+	if unixPaths() {
+		want := []string{
+			"/home/person/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin",
+		}
+		if got := agylogin.Agy("/home/person").Folders; !slices.Equal(got, want) {
+			t.Fatalf("folders: %q", got)
+		}
+
+		return
+	}
+
+	const want = `C:\Users\person\AppData\Local\agy\bin`
+	if got := agylogin.Agy(`C:\Users\person`).Folders; !slices.Contains(got, want) {
 		t.Fatalf("folders: %q", got)
 	}
 }
 
-// fakeProvider uses testdata/agy.sh, which reads what to do from its home and records
-// there what it got.
+// fakeProvider uses the stand-in for agy that TestMain plays.
 func fakeProvider(t *testing.T) *agylogin.Provider {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "agy")
-
-	script, err := os.ReadFile("testdata/agy.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	testkit.WriteProgram(t, path, script)
+	dir := t.TempDir()
+	testkit.CopyTestProgram(t, filepath.Join(dir, programs.New().Executable(standIn)))
 
 	vendor := agylogin.Agy("")
-	vendor.Folders = []string{filepath.Dir(path)}
+	vendor.Folders = []string{dir}
 
 	return agylogin.New(vendor)
 }
