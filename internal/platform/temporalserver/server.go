@@ -14,7 +14,6 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/server/common/authorization"
 	"go.temporal.io/server/common/config"
-	"go.temporal.io/server/common/dynamicconfig"
 	"go.temporal.io/server/temporal"
 
 	sdklog "go.temporal.io/sdk/log"
@@ -35,6 +34,8 @@ type Server struct {
 
 	service temporal.Server
 	address string
+	// history names the database of the history, and is empty for one in memory.
+	history string
 }
 
 // Start runs Temporal on loopback, with its history in folder, or in memory without one.
@@ -57,7 +58,11 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 		return nil, fmt.Errorf("ports: %w", err)
 	}
 
-	server := &Server{Client: nil, service: nil, address: ""}
+	server := &Server{Client: nil, service: nil, address: "", history: ""}
+	if folder != "" {
+		server.history = database.DatabaseName
+	}
+
 	cfg, hosts := serverConfig(database, ports)
 	server.address = cfg.PublicClient.HostPort
 
@@ -71,9 +76,6 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 		temporal.WithAuthorizer(authorization.NewNoopAuthorizer()),
 		temporal.WithClaimMapper(func(*config.Config) authorization.ClaimMapper {
 			return authorization.NewNoopClaimMapper()
-		}),
-		temporal.WithDynamicConfigClient(dynamicconfig.StaticClient{
-			dynamicconfig.ForceSearchAttributesCacheRefreshOnRead.Key(): true,
 		}),
 	)
 	if err != nil {
@@ -107,8 +109,21 @@ func (*Server) GetDefaultNamespace() string { return namespace }
 // GetFrontendHostPort returns where the frontend listens.
 func (s *Server) GetFrontendHostPort() string { return s.address }
 
-// Stop closes the client and then the service, which takes a second or more.
-func (s *Server) Stop() {
+// Stop closes the client and then the service, which takes a second or more. It fails if
+// a history in a folder isn't whole in its database file after that. Nothing of the
+// history is lost then, because the rest is in the log beside the file.
+func (s *Server) Stop() error {
 	s.Client.Close()
 	_ = s.service.Stop() // Temporal has no error to give here, and the process ends next.
+
+	if s.history == "" {
+		return nil
+	}
+
+	err := checkpoint(context.Background(), s.history)
+	if err != nil {
+		return fmt.Errorf("move Temporal's log into %s: %w", historyFile, err)
+	}
+
+	return nil
 }

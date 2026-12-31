@@ -89,7 +89,7 @@ func (c connections) close() error {
 	var err error
 
 	if c.workflows.worker != nil {
-		c.workflows.close()
+		err = c.workflows.close()
 	}
 
 	if c.db != nil {
