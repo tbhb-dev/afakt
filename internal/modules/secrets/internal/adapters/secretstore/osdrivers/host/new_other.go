@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build !darwin || !cgo
+//go:build (!darwin || !cgo) && !windows
 
 package host
 
