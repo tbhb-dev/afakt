@@ -43,13 +43,19 @@
 .change > div { display: grid; align-content: start; justify-items: start; gap: var(--afakt-space-8); }
 .work, .work > * { min-width: 0; }
 .split { display: grid; gap: var(--afakt-space-16); align-items: start; }
-.split .scroll { max-height: var(--afakt-layout-height-stream); }
+/* Tall enough for the decision and the steps that it routes to. In editing, short enough to leave the change in view. */
+.split .scroll { max-height: 24rem; }
+.edit .scroll { max-height: var(--afakt-layout-height-stream); }
+@media (max-height: 40rem) {
+  .scroll { max-height: 24rem; }
+}
 @media (min-width: 66rem) {
   .split { grid-template-columns: minmax(0, 1fr) var(--afakt-layout-width-lane); }
   .split .scroll { max-height: none; }
 }
-/* Narrower than the canvas, a run shows as a list. */
+/* Narrower than the canvas, the steps show as a list, after the side panel. */
 @media (max-width: 40rem) {
-  .work:not(.edit) :is(.scroll, .key) { display: none; }
-  .work:not(.edit) .list { display: block; }
+  .work :is(.scroll, .key) { display: none; }
+  .work .list { display: block; }
+  .split > :last-child { order: -1; }
 }

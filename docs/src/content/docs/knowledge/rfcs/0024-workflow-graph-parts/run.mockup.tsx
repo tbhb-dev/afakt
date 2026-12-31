@@ -44,7 +44,7 @@ const WIRES = [
   ['route', 'fix', '224,164 184,164', 'if', 204, 152, true],
   ['fix', 'test', '92,120 92,52 224,52', '↩ visit 2 of 3', 154, 40, true],
   ['route', 'stable', '408,196 540,196 540,404', 'else if', 474, 184, false],
-  ['route', 'checks', '316,368 316,404', 'else if', 406, 386, true],
+  ['route', 'checks', '316,368 316,404', 'else if', 350, 386, true],
   ['route', 'draft', '224,276 92,276 92,404', 'else', 158, 264, false],
   ['checks', 'scan', '272,492 272,510 92,510 92,528', '', 0, 0, true],
   ['checks', 'notes', '316,492 316,528', '', 0, 0, true],
@@ -53,7 +53,7 @@ const WIRES = [
 
 // Where a new target of route 3 would draw its wire.
 const PREVIEWS: Record<string, { points: string; x: number; y: number }> = {
-  draft: { points: '272,368 272,386 140,386 140,404', x: 206, y: 377 },
+  draft: { points: '272,368 272,390 140,390 140,404', x: 206, y: 379 },
   stable: { points: '408,330 516,330 516,404', x: 462, y: 318 },
 }
 
@@ -80,16 +80,16 @@ function Status({ step }: { step: Step }) {
 }
 
 function Canvas({ edit, node, target }: { edit: boolean; node?: string | undefined; target: string }) {
-  // Where the canvas is short, it starts at the selection, as a fit to it would.
-  const start = edit ? 220 : node ? 108 : 0
   const preview = edit ? PREVIEWS[target] : undefined
+  // Where the canvas is short, it starts at the selection, as a fit to it would. In editing, at the change.
   return (
-    <div className="scroll" role="region" aria-label="Run graph" tabIndex={0} ref={(box) => box?.scrollTo((box.scrollWidth - box.clientWidth) / 2, start)}>
+    <div className="scroll" role="region" aria-label="Run graph" tabIndex={0} ref={(box) => box?.scrollTo((box.scrollWidth - box.clientWidth) / 2, edit ? 280 : 112)}>
       <div className="canvas">
         <svg width="632" height="636">
           <defs>
             <Arrow id="strong" color="var(--afakt-color-fg-default)" />
             <Arrow id="muted" color="var(--afakt-color-fg-muted)" />
+            <Arrow id="preview" color="var(--afakt-color-border-focus)" />
           </defs>
           {WIRES.map(([from, to, points, label, x, y, taken]) => {
             const selected = !node && from === 'route' && to === 'checks'
@@ -99,14 +99,15 @@ function Canvas({ edit, node, target }: { edit: boolean; node?: string | undefin
                 {selected && <Rails points={points} />}
                 <ConnectorSegment geometry={{ points, x, y }} state={heavy ? 'Traversed' : 'Possible'} label="" marker={heavy ? 'strong' : 'muted'} />
                 <g className="route-connector" data-state={heavy ? 'Traversed' : 'Possible'}>
-                  <Annotation x={x} y={y}>{selected ? `✓ Selected · ${label}` : label}</Annotation>
+                  {/* A longer label sits farther from its wire. A definition has no visits. */}
+                  <Annotation x={selected ? 406 : x} y={y}>{selected ? `✓ Selected · ${label}` : edit && from === 'fix' ? '↩ loop' : label}</Annotation>
                 </g>
               </g>
             )
           })}
           {preview && (
             <g className="preview">
-              <polyline points={preview.points} />
+              <polyline points={preview.points} markerEnd="url(#preview)" />
               <text x={preview.x} y={preview.y} textAnchor="middle" dominantBaseline="central">Preview</text>
             </g>
           )}
@@ -157,21 +158,25 @@ const Key = () => (
   </ul>
 )
 
-// What a phone shows in place of the canvas.
-const RunList = () => (
-  <ol className="list" aria-label="Steps of the run, in order" tabIndex={0}>
+// What a phone shows in place of the canvas. A definition has no state of a run.
+const StepList = ({ edit, node, target }: { edit: boolean; node?: string | undefined; target: string }) => (
+  <ol className="list" aria-label={edit ? 'Steps of the definition, in order' : 'Steps of the run, in order'} tabIndex={0}>
     {STEPS.map((step) => (
       <li key={step.id}>
         <span className="pairing">
           <strong>{step.id}</strong>
-          <span className="quiet">{step.kind}{step.note && ` · ${step.note}`}</span>
+          <span className="quiet">
+            {step.kind}{!edit && step.note && ` · ${step.note}`}{edit && step.id === 'fix' && ' · ↩ test'}{step.id === node && ' · ✓ Selected'}
+          </span>
         </span>
-        <Status step={step} />
+        {!edit && <Status step={step} />}
         {step.id === 'route' && (
           <ul>
             {ROUTES.map((route) => (
               <li key={route.to}>
-                {route.rule} → {route.to}: {route.result}{route.to === 'checks' && ' · ✓ Selected'}
+                {route.rule} → {route.to}{!edit && `: ${route.result}`}
+                {!node && route.to === 'checks' && ' · ✓ Selected'}
+                {edit && route.to === 'checks' && target !== 'checks' && ` · Preview: ${target}`}
               </li>
             ))}
           </ul>
@@ -206,7 +211,7 @@ const Inspector = () => (
       ]}
     />
     <h3>Output of test</h3>
-    <CodeBlock code={'{ "passed": 412, "failed": 0 }'} />
+    <CodeBlock code={'{\n  "passed": 412,\n  "failed": 0\n}'} />
   </div>
 )
 
@@ -251,7 +256,7 @@ export default function Run() {
           <div>
             {!edit && <Key />}
             <Canvas edit={edit} node={inspect ? 'route' : undefined} target={target} />
-            {!edit && <RunList />}
+            <StepList edit={edit} node={inspect ? 'route' : undefined} target={target} />
           </div>
           {(edit || inspect) && (
             <SidePanel>
