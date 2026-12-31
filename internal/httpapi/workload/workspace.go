@@ -39,7 +39,9 @@ func (h *Handler) RecordInstanceWorkspace(
 func (h *Handler) refuseWorkspace(
 	ctx context.Context, claim workloads.Claim, why problem,
 ) RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse {
-	return RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse(h.refuse(ctx, claim, why))
+	return RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse(
+		h.refuse(ctx, claim, why),
+	)
 }
 
 // workspaceRefusal says how to answer an error of the claims.

@@ -164,11 +164,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
-
-	if record.Workspace != firstStatus() {
-		t.Errorf("the workload's workspace = %+v", record.Workspace)
-	}
-
+	checkStatus(t, record)
 	t.Logf("claimed: workload %s is %s", record.Name, record.State)
 
 	size := writeAndRead(t, server, created)
@@ -307,5 +303,14 @@ func checkRepository(t *testing.T, receipt workloads.Receipt) {
 	workspace := receipt.Workspace
 	if workspace == nil || workspace.Git == nil || *workspace.Git != useGit() {
 		t.Fatalf("the receipt has the workspace %+v", workspace)
+	}
+}
+
+// checkStatus checks that the workload has the first answer about its workspace.
+func checkStatus(t *testing.T, record workloads.WorkloadRecord) {
+	t.Helper()
+
+	if record.Workspace != firstStatus() {
+		t.Errorf("the workload's workspace = %+v", record.Workspace)
 	}
 }
