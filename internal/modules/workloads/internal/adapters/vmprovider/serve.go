@@ -40,9 +40,6 @@ const (
 	lastLimit  = time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
-	// exitWait is how long an end of the guest's connection waits for the VM's
-	// exit, which would explain it.
-	exitWait = time.Second
 )
 
 // signedMachine is the machine to boot, with the certificates of this boot, in
@@ -443,8 +440,9 @@ func decide(
 	case ended:
 		// The proxy gets a moment to send the last that it has.
 		awaitLast(stopping.forced, guest.Ended())
-	case errors.Is(why, ErrDisconnected):
+	case errors.Is(why, ErrDisconnected) && !errors.Is(why, ErrProxyMemory):
 		// The proxy can see the end of the hypervisor before the supervisor does.
+		// A proxy that the supervisor ended for its memory needs no other explanation.
 		exit, ended = awaitEnd(stopping.forced, exited, lastLimit)
 
 		switch {
@@ -468,8 +466,7 @@ func awaitLast(forced context.Context, ended <-chan struct{}) {
 }
 
 // awaitReason waits for a reason to end the VM. It returns nil for a request,
-// and keeps the VM's exit value if the VM ended by itself. A VM that ends takes
-// its guest's connection along, so a lost connection first waits for the exit.
+// and keeps the VM's exit value if the VM ended by itself.
 func awaitReason(
 	exited <-chan workloads.VMExit, guest Session, stopping *halt,
 ) (workloads.VMExit, bool, error) {
@@ -478,25 +475,11 @@ func awaitReason(
 	select {
 	case <-stopping.stopped.Done():
 		return none, false, nil
-	case exit := <-exited:
-		return exit, true, errVMEnded
 	case <-guest.Ended():
-	}
-
-	why := errors.Join(guest.Err())
-	// The supervisor ended the proxy itself, so that needs no other explanation.
-	if why == nil || errors.Is(why, ErrProxyMemory) {
-		return none, false, why
-	}
-
-	select {
+		return none, false, errors.Join(guest.Err())
 	case exit := <-exited:
 		return exit, true, errVMEnded
-	case <-stopping.stopped.Done():
-	case <-time.After(exitWait):
 	}
-
-	return none, false, why
 }
 
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.

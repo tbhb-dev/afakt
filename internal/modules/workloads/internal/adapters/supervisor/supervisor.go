@@ -68,7 +68,7 @@ func (s Supervisor) Supervise(
 		}
 
 		if booted.proxy != nil {
-			<-booted.proxy.done
+			err = booted.proxy.why(err)
 		}
 
 		return nil, err
@@ -147,16 +147,10 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 	defer func() { _ = first.Close() }()
 
-	guests, child, err := proxyproc.SocketPair()
-	if err != nil {
-		return made, err
-	}
+	var guests *proxyproc.Guests
 
-	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
+	made.proxy, guests, err = startProxy(ctx, s.Proxy, s.Stderr, document)
 	if err != nil {
-		_ = guests.Close()
-		_ = child.Close()
-
 		return made, err
 	}
 
@@ -285,6 +279,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		Inherited:        nil,
 	}, nil
 }
 

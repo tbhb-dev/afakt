@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ import (
 func quiet(sent io.Reader) Deps {
 	return Deps{
 		Handover: sent, Log: slog.New(slog.DiscardHandler),
-		Guests: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil, Shield: nil,
 	}
 }
 
@@ -843,6 +844,42 @@ func TestNewRefuses(t *testing.T) {
 		_, err := New(quiet(strings.NewReader(text)))
 		if err == nil || strings.Contains(err.Error(), madeUp) {
 			t.Errorf("got %v", err)
+		}
+	}
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(data []byte) (int, error) { return f(data) }
+
+// Safety: the proxy keeps its memory out of crash reports before it reads any of the handover, which has the
+// credentials. If the system refuses that, it reads none of it.
+func TestShieldsBeforeTheHandover(t *testing.T) {
+	t.Parallel()
+
+	for _, refusal := range []error{nil, os.ErrPermission} {
+		var steps []string
+
+		deps := quiet(readFunc(func([]byte) (int, error) {
+			steps = append(steps, "read")
+
+			return 0, io.EOF
+		}))
+		deps.Shield = func() error {
+			steps = append(steps, "shield")
+
+			return refusal
+		}
+
+		_, err := New(deps)
+
+		want := []string{"shield", "read"}
+		if refusal != nil {
+			want = want[:1]
+		}
+
+		if !slices.Equal(steps, want) || refusal != nil && !errors.Is(err, refusal) {
+			t.Errorf("refusal %v: got %v after %q, want %q", refusal, err, steps, want)
 		}
 	}
 }

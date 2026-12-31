@@ -16,7 +16,7 @@ import (
 )
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. The proxy does the
-// same for itself in [proxyinherit.Inherit].
+// same for itself, with [proxyinherit.DisableCoreDumps], before it reads its handover.
 func DisableCoreDumps() error { return proxyinherit.DisableCoreDumps() }
 
 // KillWithParent keeps the proxy from opening a console window: the supervisor has none for it to share. What ends

@@ -87,9 +87,11 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets the guest's socket with `WSADuplicateSocket`, and a pipe without a name to the supervisor, so it inherits neither.
+The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open.
 
-The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open. With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets two pipes without a name from the supervisor, so it inherits neither. Each connection of the guest goes over one of them with `WSADuplicateSocket`, and the supervisor's orders go over the other. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
+
+With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |
@@ -307,7 +309,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | Failure | Result |
 | --- | --- |
 | The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
-| The proxy goes over its memory limit | The job object refuses more memory. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
+| The proxy goes over its memory limit | The job object refuses more memory, and the proxy may hang. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
@@ -328,7 +330,7 @@ With the service, the isolation level is `full`, because the system confines eac
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
-- name lookups in the proxy's sandbox
+- the handover of the guest's connection to the proxy in a sandbox, and ordinary sockets and name lookups there
 - a supervisor that a real service of Windows started
 - any edition other than Windows 11 Pro
 - the proxy's own test of its sandbox
@@ -356,7 +358,7 @@ The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as a
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
 - **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
-- **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
+- **What may run on Windows before the proxy has its sandbox?** Recommendation: only code that the person trusts. A guest that takes over the proxy controls the whole computer until then.
 - **Can two accounts use one service?** For example, two workers or an account for administration could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: after the first iteration. By the operator's decision, the worker uses the group in the first iteration, and the service replaces it later.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.

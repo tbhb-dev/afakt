@@ -37,6 +37,7 @@ const (
 	project        = "project_01kc000000e008000000000001"
 	workerID       = "worker_01kc000000e008000000000004"
 	testVersion    = "test"
+	mainContainer  = "main"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something

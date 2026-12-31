@@ -196,6 +196,7 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 			},
 			AllowPrivate: nil,
+			Inherited:    nil,
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
@@ -331,7 +332,14 @@ func socketPair(ctx context.Context, t *testing.T) (net.Conn, net.Conn) {
 
 // shortFolder is a new folder. The system limits the length of a socket's path, which a test's own folder can pass.
 func shortFolder() (string, error) {
-	folder, err := os.MkdirTemp("/tmp", "proxy")
+	short := "/tmp"
+
+	_, err := os.Stat(short)
+	if err != nil {
+		short = "" // Windows has no /tmp, and its own temporary folder is short enough.
+	}
+
+	folder, err := os.MkdirTemp(short, "proxy")
 	if err != nil {
 		return "", fmt.Errorf("a short folder: %w", err)
 	}
@@ -689,6 +697,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module, err := New(Deps{
 		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
 		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Shield: nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
