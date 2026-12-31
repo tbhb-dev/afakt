@@ -106,10 +106,10 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
-	start.Receipt.LLMProfile = ""
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.LLMProfile = ""
 
-	booted, err := fixture.supervisor.Supervise(ctx, start)
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {
 		t.Fatal(err)
 
@@ -125,7 +125,7 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 		return
 	}
 
-	if !slices.Equal(create.Args, start.Receipt.Command) {
+	if !slices.Equal(create.Args, instance.Receipt.Command) {
 		t.Fatal("the guest did not receive the claimed command")
 	}
 
@@ -138,11 +138,11 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	t.Helper()
 
 	ctx, fixture := newWorld(t, proxy)
-	start := fixture.start(ctx, http.StatusOK)
+	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
-	start.Exited = func(code int) { exits <- code }
+	instance.Exited = func(code int) { exits <- code }
 
-	got, err := fixture.supervisor.Supervise(ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -163,7 +163,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 		return
 	}
 
-	verifyContainer(t, *create, start.Receipt)
+	verifyContainer(t, *create, instance.Receipt)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -233,19 +233,19 @@ func TestSuperviseRefusesStart(t *testing.T) {
 		want    string
 	}{
 		{"stop in the server", http.StatusConflict, false, "HTTP 409"},
-		{"stop in the receipt", http.StatusOK, true, "claimed start has a stop"},
+		{"stop in the receipt", http.StatusOK, true, "claimed instance has a stop"},
 		{"incomplete credentials", http.StatusCreated, false, "HTTP 201"},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
 
 			ctx, fixture := newWorld(t, realProxy)
-			start := fixture.start(ctx, variant.status)
-			start.Receipt.Stopped = variant.stopped
-			listener := &observedListener{Listener: start.Guest, accepts: 0}
-			start.Guest = listener
+			instance := fixture.instance(ctx, variant.status)
+			instance.Receipt.Stopped = variant.stopped
+			listener := &observedListener{Listener: instance.Guest, accepts: 0}
+			instance.Guest = listener
 
-			sessionState, err := fixture.supervisor.Supervise(ctx, start)
+			sessionState, err := fixture.supervisor.Supervise(ctx, instance)
 			if sessionState != nil {
 				t.Cleanup(sessionState.Close)
 			}
@@ -354,7 +354,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	}
 }
 
-func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
+func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot {
 	fixture.t.Helper()
 
 	guest := localSocket(ctx, fixture.t, "guest")
@@ -374,7 +374,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	return vmprovider.Boot{
 		ID: "wl_1",
 		Claim: workloads.Claim{
-			StartID:     "start-1",
+			InstanceID:  "instance-1",
 			WorkerID:    "worker-1",
 			Run:         13,
 			Reservation: 31,
@@ -431,7 +431,7 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/starts/start-1/credentials":
+		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/llm/requests":
 			answerModel(writer, request)

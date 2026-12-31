@@ -255,7 +255,7 @@ func TestABadMessageEndsTheInstance(t *testing.T) {
 
 			ctx, fixture := newBrokenWorld(t, how)
 
-			session, err := fixture.supervisor.Supervise(ctx, fixture.start(ctx, http.StatusOK))
+			session, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
 			if session != nil || !errors.Is(err, broken) || ctx.Err() != nil {
 				t.Fatalf("got %v", err)
 			}
@@ -265,10 +265,10 @@ func TestABadMessageEndsTheInstance(t *testing.T) {
 			t.Parallel()
 
 			ctx, fixture := newBrokenWorld(t, afterStart+how)
-			start := fixture.start(ctx, http.StatusOK)
-			start.Exited = func(int) { t.Error("an exit was reported") }
+			instance := fixture.instance(ctx, http.StatusOK)
+			instance.Exited = func(int) { t.Error("an exit was reported") }
 
-			session, err := fixture.supervisor.Supervise(ctx, start)
+			session, err := fixture.supervisor.Supervise(ctx, instance)
 			if err != nil || session == nil {
 				t.Fatal(err)
 
@@ -295,7 +295,7 @@ func TestABadAnswerEndsTheInstance(t *testing.T) {
 
 			ctx, fixture := newBrokenWorld(t, how)
 
-			session, err := fixture.supervisor.Supervise(ctx, fixture.start(ctx, http.StatusOK))
+			session, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
 			if err != nil || session == nil {
 				t.Fatal(err)
 
@@ -324,7 +324,7 @@ func TestAnOrderWithoutAnAnswerEnds(t *testing.T) {
 
 	ctx, fixture := newBrokenWorld(t, "health-hangs")
 
-	session, err := fixture.supervisor.Supervise(ctx, fixture.start(ctx, http.StatusOK))
+	session, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
 	if err != nil || session == nil {
 		t.Fatal(err)
 
@@ -345,7 +345,7 @@ func TestARefusedCreateQuotesTheGuest(t *testing.T) {
 
 	ctx, fixture := newBrokenWorld(t, "refuses")
 
-	_, err := fixture.supervisor.Supervise(ctx, fixture.start(ctx, http.StatusOK))
+	_, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
 	if err == nil || !strings.Contains(err.Error(), `\x1b[31mwords`) ||
 		strings.ContainsAny(err.Error(), "\x1b\n") {
 		t.Errorf("got %q", err)
@@ -359,24 +359,24 @@ func TestAStopBetweenCreateAndStartWins(t *testing.T) {
 
 	for _, stopped := range []bool{false, true} {
 		ctx, fixture := newWorld(t, realProxy)
-		start := fixture.start(ctx, http.StatusOK)
+		instance := fixture.instance(ctx, http.StatusOK)
 
 		var called []string
 
 		note := func(name string) func() { return func() { called = append(called, name) } }
-		start.SignedIn, start.Ran = note("signed in"), note("ran")
-		start.Created = func() error {
+		instance.SignedIn, instance.Ran = note("signed in"), note("ran")
+		instance.Created = func() error {
 			note("created " + strconv.Itoa(len(fixture.guest.started)))()
 
 			return nil
 		}
-		start.OnAttach = func() bool {
+		instance.OnAttach = func() bool {
 			note("attached " + strconv.Itoa(len(fixture.guest.started)))()
 
 			return !stopped
 		}
 
-		session, err := fixture.supervisor.Supervise(ctx, start)
+		session, err := fixture.supervisor.Supervise(ctx, instance)
 		if session != nil {
 			t.Cleanup(session.Close)
 		}

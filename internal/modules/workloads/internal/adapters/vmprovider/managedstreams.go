@@ -4,7 +4,7 @@
 package vmprovider
 
 // The supervisor of a workload from the server starts its main process itself,
-// gives it the input of the start, and keeps what it writes. Nobody else
+// gives it the input of the instance, and keeps what it writes. Nobody else
 // attaches to it.
 
 import (
@@ -25,7 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// The files of a start's streams, in its folder.
+// The files of an instance's streams, in its folder.
 const (
 	inputFile  = "input"
 	stdoutFile = "stdout"
@@ -38,13 +38,13 @@ const keptOutput = 64 << 20
 
 var errOutputStream = errors.New("unknown output stream")
 
-// OpenOutput opens the kept stream of a start. It grows while the start's
+// OpenOutput opens the kept stream of an instance. It grows while the instance's
 // supervisor runs.
 func (p Provider) OpenOutput(
-	start workloads.Folder,
+	instance workloads.Folder,
 	stream workloads.Stream,
 ) (io.ReadSeekCloser, error) {
-	err := p.filed(start.Dir, start.WorkloadID)
+	err := p.filed(instance.Dir, instance.WorkloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func (p Provider) OpenOutput(
 		return nil, err
 	}
 
-	folder, err := os.OpenRoot(start.Dir)
+	folder, err := os.OpenRoot(instance.Dir)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -81,7 +81,7 @@ func (p Provider) OpenOutput(
 // sentParts is the record of the parts of a stream that the worker has set out to
 // send.
 type sentParts struct {
-	ManagedStart
+	ManagedInstance
 
 	Sizes []int64 `json:"sizes"`
 }
@@ -91,28 +91,33 @@ const partsRecord = "-parts"
 
 // Parts reads the sizes of the parts of a stream that the worker has set out to
 // send. A stream without any has none.
-func (p Provider) Parts(start workloads.Folder, stream workloads.Stream) ([]int64, error) {
+func (p Provider) Parts(instance workloads.Folder, stream workloads.Stream) ([]int64, error) {
 	name, err := streamFile(stream)
 	if err != nil {
 		return nil, err
 	}
 
-	owner, err := startOf(start)
+	owner, err := instanceOf(instance)
 	if err != nil {
 		return nil, err
 	}
 
 	var record sentParts
 
-	found, err := readRecord(start.Dir, name+partsRecord, &record)
+	found, err := readRecord(instance.Dir, name+partsRecord, &record)
 	if err != nil {
 		return nil, err
 	}
 
 	// The worker cuts its buffer by these sizes.
 	unfit := func(size int64) bool { return size < 1 || size > domain.MaxOutputPartSize }
-	if found && (record.ManagedStart != owner || slices.ContainsFunc(record.Sizes, unfit)) {
-		return nil, fmt.Errorf("record %s of %s: %w", name+partsRecord, start.Dir, errContradiction)
+	if found && (record.ManagedInstance != owner || slices.ContainsFunc(record.Sizes, unfit)) {
+		return nil, fmt.Errorf(
+			"record %s of %s: %w",
+			name+partsRecord,
+			instance.Dir,
+			errContradiction,
+		)
 	}
 
 	return record.Sizes, nil
@@ -121,25 +126,25 @@ func (p Provider) Parts(start workloads.Folder, stream workloads.Stream) ([]int6
 // KeepParts replaces the sizes of a stream's parts, so that they last. After a
 // failure, the old sizes may stand, or the new ones.
 func (p Provider) KeepParts(
-	start workloads.Folder, stream workloads.Stream, sizes []int64,
+	instance workloads.Folder, stream workloads.Stream, sizes []int64,
 ) error {
 	name, err := streamFile(stream)
 	if err != nil {
 		return err
 	}
 
-	owner, err := startOf(start)
+	owner, err := instanceOf(instance)
 	if err != nil {
 		return err
 	}
 
-	data, err := json.Marshal(sentParts{ManagedStart: owner, Sizes: sizes})
+	data, err := json.Marshal(sentParts{ManagedInstance: owner, Sizes: sizes})
 	if err != nil {
 		return errors.Join(err)
 	}
 
 	// Replace and not Record, which would take the old sizes with it on a failure.
-	return errors.Join(p.records.Replace(filepath.Join(start.Dir, name+partsRecord), data))
+	return errors.Join(p.records.Replace(filepath.Join(instance.Dir, name+partsRecord), data))
 }
 
 func streamFile(stream workloads.Stream) (string, error) {
@@ -213,7 +218,7 @@ func runMain(ctx context.Context, attach attachMain, dir string, limit int64) er
 	return keepOutput(tunnel, stdout, stderr)
 }
 
-// openInput returns the input of a start. A start without one has an empty one.
+// openInput returns the input of an instance. An instance without one has an empty one.
 func openInput(folder *os.Root) (io.ReadCloser, error) {
 	file, err := folder.Open(inputFile)
 

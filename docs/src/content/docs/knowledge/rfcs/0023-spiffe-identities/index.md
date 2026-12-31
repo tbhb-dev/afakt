@@ -27,7 +27,7 @@ This RFC gives each part of afakt an identity that it can prove, in the [SPIFFE]
 2. **A worker joins with one pasted command.** The operator creates a worker token on the server and runs the printed command on the worker's computer. The token works once, for five minutes.
 3. **A worker then shows a certificate,** which lasts an hour. With a lasting key in the keychain, it gets a new one after a long sleep, and nobody signs in.
 4. **A supervisor shows a token.** It has the workload's ID and the number of its instance, so an old instance can't pass for a new one.
-5. **The workload proxy gets less.** It has the certificate for the guest's connection, and one short token each for afakt's API and for the models. It can't renew anything.
+5. **The workload proxy gets less.** It has the certificate for the guest's connection, and one short token each for afakt's API, for the models, and, with `gitSigning`, for signatures. It can't renew anything.
 6. **The guest has no secret.** It checks that its host is the right one, and doesn't have to prove anything itself.
 7. **The server looks up the launch and the agent.** No token names them.
 
@@ -36,7 +36,7 @@ This RFC gives each part of afakt an identity that it can prove, in the [SPIFFE]
 The operator decided these points on 2026-12-30:
 
 - A workload's token has the number of its instance.
-- The proxy gets only the X.509-SVID with its key, and the tokens for the API and the models. The token for the workload API stays with the supervisor.
+- The proxy gets only the X.509-SVID with its key, and [tokens](tokens-and-routes.md#audiences) for what it sends itself. The token for the workload API stays with the supervisor.
 - The supervisor makes its own key, and sends a certificate request.
 - The worker has a lasting key for new identities after a long sleep or a restart.
 - Each deployment has a trust domain of its own, and nobody renames it.
@@ -80,7 +80,7 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 | Worker token | `spiffe://prod.example.com/worker-token/ID` | JWT-SVID, once | In the pasted command |
 | Worker | `spiffe://prod.example.com/worker/ID` | X.509-SVID. After a long sleep, a statement signed with the lasting key | Certificate key in memory. Lasting key in [the keychain](joining.md#the-lasting-key) |
 | Supervisor, `afakt-workload` | `spiffe://prod.example.com/workload/ID` | JWT-SVID for the workload API | Memory |
-| Workload proxy, `afakt-workload-proxy` | The same as its supervisor | X.509-SVID toward the guest. JWT-SVIDs for the API and the models toward the server | Memory |
+| Workload proxy, `afakt-workload-proxy` | The same as its supervisor | X.509-SVID toward the guest. JWT-SVIDs for the API, the models, and signatures toward the server | Memory |
 | Guest | None | Nothing | It has no secret |
 
 **The supervisor and its proxy have one name and different rights.** A token is for one service. The proxy doesn't get the one for the workload API. The separate name `workload/ID/supervisor` in [workload identity](../../engineering/architecture/workloads/identity.md#identities) goes.

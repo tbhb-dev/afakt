@@ -11,11 +11,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
-// Safety: a read gives a project only its own workloads and their starts.
+// Safety: a read gives a project only its own workloads and their instances.
 func TestWorkloadReader(t *testing.T) {
 	t.Parallel()
 
-	store := oneStart()
+	store := oneInstance()
 	reader := app.NewWorkloadReader(app.Deps{Store: store})
 
 	got, err := reader.GetWorkload(t.Context(), projectID, "a")
@@ -31,7 +31,7 @@ func TestWorkloadReader(t *testing.T) {
 	wantMany(t, reader, store)
 }
 
-// wantMany reads many at once, a start, and what fails.
+// wantMany reads many at once, an instance, and what fails.
 func wantMany(t *testing.T, reader app.WorkloadReader, store *memory) {
 	t.Helper()
 
@@ -42,9 +42,9 @@ func wantMany(t *testing.T, reader app.WorkloadReader, store *memory) {
 		t.Errorf("got %+v, %v", many, err)
 	}
 
-	start, err := reader.GetStart(t.Context(), projectID, "a", "s")
-	if err != nil || start.ID != "s" {
-		t.Errorf("got %+v, %v", start, err)
+	instance, err := reader.GetInstance(t.Context(), projectID, "a", "s")
+	if err != nil || instance.ID != "s" {
+		t.Errorf("got %+v, %v", instance, err)
 	}
 
 	wantFailure(t, reader, store)
