@@ -53,6 +53,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [afakt doesn't get an absolute home folder](../../faults/no-absolute-home.md)
 - [The run command loses its connection](../../faults/run-client-disconnects.md)
 - [The reader of a command's output stalls](../../faults/run-output-blocked.md)
+- [The server doesn't confirm a workload stop](../../faults/run-stop-unconfirmed.md)
 - [A change to the schedule is cut short](../../faults/schedule-change-cut-short.md)
 - [The check of a new secret panics](../../faults/secret-check-panics.md)
 - [Something ends the creation of a secret partway](../../faults/secret-create-interrupted.md)

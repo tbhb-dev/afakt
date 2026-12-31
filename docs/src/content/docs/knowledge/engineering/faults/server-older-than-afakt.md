@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afakt/afakt/afakt_test.go#TestOlderServer"
     shows: stand-in
+  - test: "cmd/afakt-next/server_test.go#TestOtherVersionWorkloadRun"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
   can-cause: [agent-result-lost.md]
@@ -31,6 +33,8 @@ x-afakt-code:
     names: [otherVersion]
   - file: internal/adapter/outbound/installation/installation.go
     names: [Clean, remove]
+  - file: internal/platform/cli/otherversion.go
+    names: [ExplainVersion]
 ---
 
 # The running server is older than afakt
@@ -67,6 +71,8 @@ error: version-mismatch: The running afakt server (v0.1.0-dev.3839+34fcbfc) is o
 ```
 
 A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, for an answer `that this command can't read`, and the log that it mentions doesn't help.
+
+For `afakt-next workload run` at `34d3ee340`, a stand-in test returns `not-found` for the workload route and reports an older version. `run` prints the error and restart advice and exits with 125.
 
 `GET /api/v1/server` on the server's socket shows its version. `afakt version` shows the version of the commands.
 
