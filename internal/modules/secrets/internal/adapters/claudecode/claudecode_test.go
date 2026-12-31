@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 )
 
 const testPrefix = "sk-ant-"
@@ -66,16 +67,17 @@ func noLeak(t *testing.T, text string, private ...string) {
 func TestClaudeSpec(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"/home/person/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
+	home := t.TempDir()
+	want, system := vendortool.InstallFolders(home), vendortool.InstallFolders("")
 
-	spec := claudecode.Claude("/home/person")
+	spec := claudecode.Claude(home)
 	if !slices.Equal(spec.Folders, want) || spec.Name != "claude" ||
 		spec.Oldest != "v2.1.346" || spec.Before != "v2.2.0" {
 		t.Fatalf("bad spec: %+v", spec)
 	}
 
 	empty, rel := claudecode.Claude("").Folders, claudecode.Claude("rel").Folders
-	if !slices.Equal(empty, want[1:]) || !slices.Equal(rel, want[1:]) {
+	if !slices.Equal(empty, system) || !slices.Equal(rel, system) || slices.Equal(want, system) {
 		t.Fatal("invalid home kept")
 	}
 }
