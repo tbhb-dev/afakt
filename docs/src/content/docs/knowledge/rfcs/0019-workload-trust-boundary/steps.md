@@ -33,7 +33,7 @@ This start is the operator's decision.
 5. **One destination with a credential,** `api.github.com`. The proxy ends the encrypted session there and writes `Authorization: Bearer` with the token. Every other connection goes through unread, apart from the one for the model.
 6. **Model requests,** which the proxy passes on to the server.
 7. **The workload's certificate** in the image's list, and the variables for it, as the page on images [describes](../../engineering/architecture/workloads/container-images.md#certificates). On `main`, only the agents' own programs get it, each through a variable. That's Claude Code with Node.js, Codex, and `agy`. Without this part, `curl` and `gh` refuse the proxy's certificate for `api.github.com`.
-8. **A generated placeholder,** because `gh` doesn't start without a token. The entry can have a [`placeholder`](../0009-credential-brokering/rules.md#placeholders) with `envNames` and `generate: true`. The supervisor sets those names to the placeholder for the main container, together with the variables for the model and for the certificate. A matching request gets the token with or without it. The placeholder check, with `required`, and the field `value` come in [the next step](#the-steps).
+8. **A generated placeholder,** because `gh` doesn't start without a token. The entry can have a [`placeholder`](../0009-credential-brokering/rules.md#placeholders) with `envNames` and `generate: true`. The supervisor sets those names to the placeholder for the main container, together with the variables for the model and for the certificate. A matching request gets the token with or without it. The placeholder check, with `required`, and the field `value` come in [a later step](#the-steps).
 
 ### Order of the start
 
@@ -71,33 +71,34 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 **Every container can use everything that the token may do,** and not only the agent's own. That includes writing and deleting, because [the entry can't narrow it](../0009-credential-brokering/rules.md#githubs-api). That stays so for this kind. Take a token with fewer rights to limit it.
 
-**Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted connections, a request also needs the instance's certificate.
+**Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted connections, a request also needs a [token](../0023-spiffe-identities/tokens-and-routes.md#claims) of the instance.
 
 **The supervisor still reads answers from the guest.** It starts the containers through the proxy, which passes its calls and their answers on. While neither process has a sandbox, that doesn't make a compromise worse. Before the proxy gets one, it has to [start the containers itself](processes.md).
 
 ## The steps
 
-Each later step replaces the old way in one change, and removes the old code. **The placeholder check, limits, and redaction come right after the first version, in this order.** After them, only the column Needs fixes an order, and the operator picks what comes next.
+Each later step replaces the old way in one change, and removes the old code. **The encrypted connections, the proxy that starts the containers, and the sandbox come right after the first version, in this order.** After them, only the column Needs fixes an order, and the operator picks what comes next.
 
 | Step | Needs | Done when |
 | --- | --- | --- |
 | **The first version** | | [As above](#the-first-version) |
+| **The encrypted connections,** as [steps 1 to 3 of RFC-0023](../0023-spiffe-identities/changes-and-plan.md#steps) have them. With those, the supervisor and the proxy don't use the server's Unix socket anymore | The first version. Step 1 there can start beside it | Each of those steps passes its own test there, and neither process uses the server's Unix socket |
+| **The proxy starts and watches the containers,** and the supervisor [reads nothing from the guest](processes.md#who-does-what) anymore | Both processes of the first version | The proxy starts each container and reports the end of a main one. The supervisor doesn't read a byte from the guest |
+| **The sandbox** for Linux and macOS, with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The proxy that starts the containers, and the sandbox's trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **The [placeholder check](../0009-credential-brokering/rules.md#placeholders)** of a request, with `required`, and the field `value` | The first version | A request without the placeholder gets `403` with `PlaceholderMissing`. `gh` works with a generated placeholder, and with one from `value` |
 | **[Limits that people can set](denial-of-service.md#limits-of-a-workload),** in the spec and in the server's configuration | The first version | A value in the spec replaces the default for that one workload |
 | **[Redaction](../0009-credential-brokering/requests.md#answers)** in the headers of answers | The first version | Attack 12 fails for a hostile guest |
-| **The sandbox** for Linux and macOS, with the hostile program in CI. The proxy starts and watches the containers, and the supervisor reads nothing from the guest anymore. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **Protection against denial of service,** with a hostile guest in CI and the [frame counter](denial-of-service.md#the-frame-counter) | The limits. The counter also waits for the [guest's HTTP API](processes.md#needs-of-the-guests-http-api) | [The test](denial-of-service.md#test) passes on macOS and Linux |
 | **Refused addresses,** checked in the proxy, with [attacks](confused-deputy.md#the-attacks) 1 to 3 in the test | The first version | No private listener sees a connection |
 | **A second session** after [a broken guest-proxy connection](processes.md#a-broken-guest-proxy-connection), also with a new proxy | The first version | The connection breaks during a build, once by itself and once with the end of the proxy. Within 30 seconds, the workload goes on |
 | **Renewal and withdrawal** of a value, with the limit of 5 minutes without the server, and an audit record for each value | The first version | A removed entry ends a running request within 1 second |
 | **More kinds:** `http`, reading with Git, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | Renewal, and the trials of a clone and of sites | Attacks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
-| **The encrypted connections.** The server signs the certificates of each instance. The ID in the header goes | The first version, and a record of each instance in the server | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
 | **Name lookups through the proxy.** The guest passes on whole DNS messages, and the proxy sends them to the host's name servers | The first version | A name that doesn't exist fails at the lookup, and no longer at the connection. Attack 15 fails |
 | **The resolver in the server** | The encrypted connections and the lookups | The host doesn't send a DNS query |
 | **Network rules** in the proxy | The encrypted connections, and a design of their own | A list of allowed destinations refuses everything else, also at a destination with a credential |
 | **Windows,** with the split, the sandbox, and the same tests | The sandbox, and its trial | As on the other systems |
 
-- **The sandbox comes after these three** (proposed), because without it a compromise costs the user's whole account, and not only one token.
+- **The sandbox comes after the proxy that starts the containers.** Until then, answers from the guest go through the proxy to the supervisor, so a compromised proxy could still attack a process without a sandbox. The sandbox comes before the other steps, because without it a compromise costs the user's whole account, and not only one token.
 - **The sandbox fulfills the [new text of `confined-reader`](compromised-proxy.md#the-new-requirement).** The approval of this RFC includes that text.
 - **Protection in code that moves over stays.** `main`'s check of addresses is an example, and an [approved requirement](../../../../../requirements/supervisor/refused-connection.yaml) has it. More such checks come in later steps.
 - **`gitPush` and `gitSigning`** wait for [snapshots](../0009-credential-brokering/signing.md#in-a-workflow), as before.

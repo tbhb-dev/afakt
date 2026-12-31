@@ -75,7 +75,7 @@ This follows [RFC-0018](../0018-module-layout/index.md#the-folders).
 
 ## Steps
 
-RFC-0019's first version comes first. Each step is useful without the next one. Step 1 is the largest, with three pull requests. They're the authority with every check, the worker API with the join, and last the change of the old routes.
+Step 1 can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version), because the two don't share code. The other steps come after that version. Steps 1 to 3 are RFC-0019's [encrypted connections](../0019-workload-trust-boundary/steps.md#the-steps), which come right after it. Each step is useful without the next one. Step 1 is the largest, with three pull requests. They're the authority with every check, the worker API with the join, and last the change of the old routes.
 
 | Step | Contains | Replaces | Done when |
 | --- | --- | --- | --- |
