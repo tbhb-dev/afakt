@@ -32,51 +32,58 @@ type modelWorker struct {
 }
 
 type joinModel struct {
-	j       *joining
+	suite   *joining
 	keys    []crypto.PublicKey
 	tokens  []*modelToken
 	workers []*modelWorker
 }
 
 // joinSequences creates, deletes, joins, removes and joins again in any order.
-func joinSequences(t *testing.T, j *joining) {
+func joinSequences(t *testing.T, suite *joining) {
 	t.Helper()
 
-	keys := []crypto.PublicKey{j.newKey(t), j.newKey(t), j.newKey(t)}
+	keys := []crypto.PublicKey{suite.newKey(t), suite.newKey(t), suite.newKey(t)}
 
 	rapid.Check(t, func(run *rapid.T) {
-		j.empty(run.Context(), run.Fatal)
+		suite.empty(run.Context(), run.Fatal)
 
-		m := &joinModel{j: j, keys: keys, tokens: nil, workers: nil}
+		model := &joinModel{suite: suite, keys: keys, tokens: nil, workers: nil}
 		// An ID that no token has.
-		m.tokens = append(m.tokens, &modelToken{
-			id: typeid.New("worker_token", j.clock.now(), [10]byte{}), ends: j.clock.now(),
+		model.tokens = append(model.tokens, &modelToken{
+			id: typeid.New("worker_token", suite.clock.now(), [10]byte{}), ends: suite.clock.now(),
 			used: false, deleted: true, key: nil, worker: nil,
 		})
 
 		run.Repeat(actions{
-			"create": m.create, "delete": m.deleteToken, "join": m.join, "remove worker": m.removeWorker,
+			"create":        model.create,
+			"delete":        model.deleteToken,
+			"join":          model.join,
+			"remove worker": model.removeWorker,
 			"wait": func(run *rapid.T) {
-				minutes := rapid.SampledFrom([]time.Duration{1, 4, 5}).Draw(run, "minutes")
-				j.clock.advance(minutes * time.Minute)
+				steps := []time.Duration{
+					time.Minute,
+					4 * time.Minute,
+					workloads.WorkerTokenLifetime,
+				}
+				suite.clock.advance(rapid.SampledFrom(steps).Draw(run, "wait"))
 			},
-			"": m.check,
+			"": model.check,
 		})
 	})
 }
 
-func (m *joinModel) create(run *rapid.T) {
-	token, err := m.j.joins.CreateToken(run.Context())
+func (model *joinModel) create(run *rapid.T) {
+	token, err := model.suite.joins.CreateToken(run.Context())
 	expect(run, "create", err, nil)
 
-	m.tokens = append(m.tokens, &modelToken{
-		id: token.ID, ends: m.j.clock.now().Add(workloads.WorkerTokenLifetime),
+	model.tokens = append(model.tokens, &modelToken{
+		id: token.ID, ends: model.suite.clock.now().Add(workloads.WorkerTokenLifetime),
 		used: false, deleted: false, key: nil, worker: nil,
 	})
 }
 
-func (m *joinModel) deleteToken(run *rapid.T) {
-	token := rapid.SampledFrom(m.tokens).Draw(run, "token")
+func (model *joinModel) deleteToken(run *rapid.T) {
+	token := rapid.SampledFrom(model.tokens).Draw(run, "token")
 
 	var want error
 
@@ -89,12 +96,12 @@ func (m *joinModel) deleteToken(run *rapid.T) {
 		token.deleted = true
 	}
 
-	expect(run, "delete", m.j.joins.DeleteToken(run.Context(), token.id), want)
+	expect(run, "delete", model.suite.joins.DeleteToken(run.Context(), token.id), want)
 }
 
 // live returns the worker that nobody has removed and that fits.
-func (m *joinModel) live(fits func(*modelWorker) bool) *modelWorker {
-	for _, worker := range m.workers {
+func (model *joinModel) live(fits func(*modelWorker) bool) *modelWorker {
+	for _, worker := range model.workers {
 		if !worker.removed && fits(worker) {
 			return worker
 		}
@@ -105,7 +112,7 @@ func (m *joinModel) live(fits func(*modelWorker) bool) *modelWorker {
 
 // wantJoin says what a join gets, and changes the model as the join does. A nil
 // worker without an error is a new one.
-func (m *joinModel) wantJoin(
+func (model *joinModel) wantJoin(
 	token *modelToken, key crypto.PublicKey, name string,
 ) (*modelWorker, error) {
 	switch {
@@ -113,7 +120,7 @@ func (m *joinModel) wantJoin(
 		return nil, workloads.ErrWorkerTokenRefused
 	case token.used && token.key != key:
 		return nil, workloads.ErrWorkerTokenUsed
-	case !m.j.clock.now().Before(token.ends):
+	case !model.suite.clock.now().Before(token.ends):
 		return nil, workloads.ErrWorkerTokenRefused
 	case token.used && token.worker.removed:
 		return nil, workloads.ErrRemoved
@@ -121,21 +128,21 @@ func (m *joinModel) wantJoin(
 		return token.worker, nil
 	}
 
-	mine := m.live(func(w *modelWorker) bool { return w.key == key })
-	if m.live(func(w *modelWorker) bool { return w.name == name && w != mine }) != nil {
+	mine := model.live(func(w *modelWorker) bool { return w.key == key })
+	if model.live(func(w *modelWorker) bool { return w.name == name && w != mine }) != nil {
 		return nil, workloads.ErrNameInUse
 	}
 
 	return mine, nil
 }
 
-func (m *joinModel) join(run *rapid.T) {
-	token := rapid.SampledFrom(m.tokens).Draw(run, "token")
-	key := rapid.SampledFrom(m.keys).Draw(run, "key")
+func (model *joinModel) join(run *rapid.T) {
+	token := rapid.SampledFrom(model.tokens).Draw(run, "token")
+	key := rapid.SampledFrom(model.keys).Draw(run, "key")
 	name := rapid.SampledFrom([]string{"a", "b", "c"}).Draw(run, "name")
-	worker, want := m.wantJoin(token, key, name)
+	worker, want := model.wantJoin(token, key, name)
 
-	got, err := m.j.joins.Join(run.Context(), joinRequest(token.id, key, name))
+	got, err := model.suite.joins.Join(run.Context(), joinRequest(token.id, key, name))
 	expect(run, "join", err, want)
 
 	if want != nil {
@@ -143,12 +150,12 @@ func (m *joinModel) join(run *rapid.T) {
 	}
 
 	if worker == nil {
-		for _, old := range m.workers {
+		for _, old := range model.workers {
 			expectSame(run, "a new ID", got.ID != old.id, got.ID, "another")
 		}
 
 		worker = &modelWorker{id: got.ID, name: name, key: key, removed: false}
-		m.workers = append(m.workers, worker)
+		model.workers = append(model.workers, worker)
 	}
 
 	if !token.used {
@@ -159,12 +166,12 @@ func (m *joinModel) join(run *rapid.T) {
 	expectSame(run, "worker", got.ID == worker.id && got.Name == worker.name, got, *worker)
 }
 
-func (m *joinModel) removeWorker(run *rapid.T) {
-	if len(m.workers) == 0 {
+func (model *joinModel) removeWorker(run *rapid.T) {
+	if len(model.workers) == 0 {
 		return
 	}
 
-	worker := rapid.SampledFrom(m.workers).Draw(run, "worker")
+	worker := rapid.SampledFrom(model.workers).Draw(run, "worker")
 
 	var want error
 	if worker.removed {
@@ -172,13 +179,13 @@ func (m *joinModel) removeWorker(run *rapid.T) {
 	}
 
 	worker.removed = true
-	_, err := m.j.first.RemoveWorker(run.Context(), worker.id, 1, false)
+	_, err := model.suite.first.RemoveWorker(run.Context(), worker.id, 1, false)
 	expect(run, "remove", err, want)
 }
 
 // check compares every worker's row and key with the model.
-func (m *joinModel) check(run *rapid.T) {
-	live, err := m.j.first.ListWorkers(run.Context())
+func (model *joinModel) check(run *rapid.T) {
+	live, err := model.suite.first.ListWorkers(run.Context())
 	expect(run, "list", err, nil)
 
 	names := map[string]string{}
@@ -188,10 +195,16 @@ func (m *joinModel) check(run *rapid.T) {
 
 	want := 0
 
-	for _, worker := range m.workers {
-		key, err := m.j.joins.Key(run.Context(), worker.id)
+	for _, worker := range model.workers {
+		key, err := model.suite.joins.Key(run.Context(), worker.id)
 		if worker.removed {
-			expectSame(run, "removed", errors.Is(err, workloads.ErrRemoved), err, workloads.ErrRemoved)
+			expectSame(
+				run,
+				"removed",
+				errors.Is(err, workloads.ErrRemoved),
+				err,
+				workloads.ErrRemoved,
+			)
 
 			continue
 		}
@@ -204,12 +217,12 @@ func (m *joinModel) check(run *rapid.T) {
 	}
 
 	expectSame(run, "workers", len(live) == want, len(live), want)
-	expectSame(run, "tokens", m.listed(run.Context()), "the database's", "the model's")
+	expectSame(run, "tokens", model.listed(run.Context()), "the database's", "the model's")
 }
 
 // listed says whether the database has the tokens of the model, with their workers.
-func (m *joinModel) listed(ctx context.Context) bool {
-	listed, err := m.j.joins.ListTokens(ctx)
+func (model *joinModel) listed(ctx context.Context) bool {
+	listed, err := model.suite.joins.ListTokens(ctx)
 	if err != nil {
 		return false
 	}
@@ -221,7 +234,7 @@ func (m *joinModel) listed(ctx context.Context) bool {
 
 	want := 0
 
-	for _, token := range m.tokens {
+	for _, token := range model.tokens {
 		if token.deleted {
 			continue
 		}

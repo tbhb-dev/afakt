@@ -93,7 +93,7 @@ func (j *Joins) joinLocked(
 func (j *Joins) enroll(
 	ctx context.Context, join workloads.Join, key []byte, now time.Time,
 ) (string, error) {
-	id, err := j.store.LockWorkerByKey(ctx, key)
+	workerID, err := j.store.LockWorkerByKey(ctx, key)
 	if errors.Is(err, workloads.ErrWorkerNotFound) {
 		var report workloads.Report
 
@@ -111,7 +111,7 @@ func (j *Joins) enroll(
 		}
 
 		// Another join has written this key, or another worker has the name.
-		id, err = j.store.LockWorkerByKey(ctx, key)
+		workerID, err = j.store.LockWorkerByKey(ctx, key)
 		if errors.Is(err, workloads.ErrWorkerNotFound) {
 			return "", workloads.ErrNameInUse
 		}
@@ -121,7 +121,7 @@ func (j *Joins) enroll(
 		return "", err
 	}
 
-	return id, j.store.RenameWorker(ctx, id, join.Name)
+	return workerID, j.store.RenameWorker(ctx, workerID, join.Name)
 }
 
 // Key returns the lasting key of a worker that nobody has removed, for a renewal.

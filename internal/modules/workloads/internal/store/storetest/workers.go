@@ -39,10 +39,10 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 
 	identifier, flag, count, labels, instant, now := "uuid", "bool", "int8", "jsonb", "timestamptz", "now()"
 	binary := "bytea"
+
 	if query == SQLiteWorkerColumns {
 		identifier, flag, count, labels, instant = text, "integer", "integer", text, text
-		binary = "blob"
-		now = "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')"
+		now, binary = "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')", "blob"
 	}
 
 	want := map[string]string{
@@ -69,7 +69,8 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 			kind += "=" + value
 		}
 
-		if kind != want[name] || nullable != (name == "removed_at" || name == "lasting_public_key") {
+		if kind != want[name] ||
+			nullable != (name == "removed_at" || name == "lasting_public_key") {
 			t.Errorf("%s: got %s (nullable %t), want %s", name, kind, nullable, want[name])
 		}
 

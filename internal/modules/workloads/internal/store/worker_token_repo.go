@@ -13,7 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-const workerTokenQuery = `SELECT id, created_at, expires_at, used_at, worker_id, lasting_public_key
+const recordQuery = `SELECT id, created_at, expires_at, used_at, worker_id, lasting_public_key
 	FROM worker_tokens`
 
 // CreateWorkerToken writes a token that nobody has used.
@@ -43,7 +43,7 @@ func (s *Store) ListWorkerTokens(ctx context.Context) ([]workloads.WorkerToken, 
 		found = append(found, token)
 
 		return err
-	}, workerTokenQuery+" ORDER BY created_at, id")
+	}, recordQuery+" ORDER BY created_at, id")
 	if err != nil {
 		return nil, fmt.Errorf("list the worker tokens: %w", err)
 	}
@@ -68,7 +68,7 @@ func (s *Store) LockWorkerToken(
 		return none, fmt.Errorf("reach the database: %w", err)
 	}
 
-	row := querier.QueryRowContext(ctx, workerTokenQuery+" WHERE id=$1"+s.db.ForUpdate(), key)
+	row := querier.QueryRowContext(ctx, recordQuery+" WHERE id=$1"+s.db.ForUpdate(), key)
 
 	token, err := s.scanWorkerToken(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {

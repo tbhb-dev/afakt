@@ -13,8 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// JoinStore is what worker tokens, the join and renewal read and write.
-type JoinStore interface {
+// WorkerTokenStore holds the records of worker tokens.
+type WorkerTokenStore interface {
 	Transactor
 
 	CreateWorkerToken(ctx context.Context, token workloads.WorkerToken) error
@@ -27,6 +27,11 @@ type JoinStore interface {
 	UseWorkerToken(ctx context.Context, token workloads.WorkerToken) error
 	// DeleteWorkerToken deletes a locked token.
 	DeleteWorkerToken(ctx context.Context, tokenID string) error
+}
+
+// JoinStore is what worker tokens, the join and renewal read and write.
+type JoinStore interface {
+	WorkerTokenStore
 
 	// LockWorkerByKey locks the worker that nobody has removed and that has this
 	// lasting key, and returns its ID. It fails with [workloads.ErrWorkerNotFound].
