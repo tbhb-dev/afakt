@@ -15,6 +15,12 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
     visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -59,6 +65,8 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":osdrivers",
+            "//internal/platform/osdrivers/jobobject/host",
+            "//internal/platform/osdrivers/process",
         ],
         "//conditions:default": [],
     }),

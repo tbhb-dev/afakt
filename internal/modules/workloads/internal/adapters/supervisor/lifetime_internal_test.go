@@ -16,9 +16,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -26,12 +28,11 @@ import (
 )
 
 const (
-	supervisorFixture = "supervisor-test-parent"
-	proxyFixtureName  = "supervisor-proxy"
 	proxyLifetimeMode = "AFAKT_TEST_PROXY_LIFETIME"
+	proxyPathVariable = "AFAKT_TEST_PROXY_PATH"
 )
 
-var errFixtureSocket = errors.New("the supervisor fixture needs a guest socket")
+var errControlLost = errors.New("the control connection ended")
 
 func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()
@@ -79,19 +80,19 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 	}
 }
 
+// verifyParentDeath starts a supervisor that takes a guest's connection and hands it to the built proxy, sends a
+// request across, and then kills it.
 func verifyParentDeath(t *testing.T, mode string) {
 	t.Helper()
 
-	ctx, fixture := newWorld(t, realProxy)
+	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
+	t.Cleanup(cancel)
 
-	parent, machine := testGuestSocket(ctx, fixture)
-	defer func() { _ = parent.Close() }()
+	host, peer := linkIdentities(t)
 
 	boot := new(vmprovider.Boot)
-	boot.ID, boot.Identity, boot.ServerSocket = "wl_death", fixture.host, filepath.Join(
-		fixture.dir,
-		"unused.sock",
-	)
+	boot.ID, boot.Identity = "wl_death", host
+	boot.ServerSocket = filepath.Join(t.TempDir(), "unused.sock")
 
 	document, err := describe(*boot)
 	if err != nil {
@@ -105,13 +106,17 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	fixtureParent(t, fixture.dir, fixture.supervisor.Proxy)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	cmd := exec.CommandContext(ctx, "./"+supervisorFixture)
-	cmd.Dir = fixture.dir
-	cmd.Env = []string{proxyLifetimeMode + "=" + mode}
-	cmd.ExtraFiles = []*os.File{parent}
-	cmd.Stdin, cmd.Stderr = &config, fixture.supervisor.Stderr
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = self, []string{self}
+
+	cmd.Env = append(os.Environ(),
+		proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
+	cmd.Stdin, cmd.Stderr = &config, os.Stderr
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -129,69 +134,37 @@ func verifyParentDeath(t *testing.T, mode string) {
 		_ = cmd.Wait()
 	}()
 
-	_ = parent.Close()
-
-	proveProxyEnds(ctx, t, stdout, cmd.Process)
-	receive(ctx, t, machine)
-}
-
-func proveProxyEnds(ctx context.Context, t *testing.T, stdout io.ReadCloser, parent *os.Process) {
-	t.Helper()
-
 	stop := context.AfterFunc(ctx, func() { _ = stdout.Close() })
 	defer stop()
 
 	lines := bufio.NewReader(stdout)
+	machine := dialAsGuest(ctx, t, lines, peer)
 
-	line, err := lines.ReadString('\n')
-	if err != nil || line != "ready\n" {
-		t.Fatal("the proxy did not get ready")
+	proveProxyEnds(ctx, t, lines, cmd.Process)
+	receive(ctx, t, machine)
+}
+
+// dialAsGuest connects to the address on the supervisor's first line, and serves the guest's API there.
+func dialAsGuest(
+	ctx context.Context, t *testing.T, lines *bufio.Reader, peer guest.Identity,
+) <-chan struct{} {
+	t.Helper()
+
+	address, err := lines.ReadString('\n')
+	if err != nil {
+		t.Fatal("the supervisor did not listen:", err)
 	}
 
-	err = parent.Kill()
+	conn, err := new(net.Dialer).DialContext(ctx, "tcp", strings.TrimSpace(address))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// The proxy inherited this pipe for stderr. EOF proves that it
-	// closed its copy following the supervisor's SIGKILL.
-	_, err = io.Copy(io.Discard, lines)
-	if err != nil || ctx.Err() != nil {
-		t.Fatal("the proxy kept the supervisor's pipe open after SIGKILL")
-	}
-}
+	t.Cleanup(func() { _ = conn.Close() })
 
-func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan struct{}) {
-	fixture.t.Helper()
-
-	listener := localSocket(ctx, fixture.t, "death")
-	if listener == nil {
-		fixture.t.Fatal("no test listener")
-
-		return nil, nil
-	}
-
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", listener.Addr().String())
+	handler, err := guest.New(guest.Deps{Guest: newTestGuest()})
 	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	fixture.t.Cleanup(func() { _ = conn.Close() })
-
-	accepted, err := listener.Accept()
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-	defer func() { _ = accepted.Close() }()
-
-	parent, err := proxyproc.GuestFile(accepted)
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	handler, err := guest.New(guest.Deps{Guest: fixture.guest})
-	if err != nil {
-		fixture.t.Fatal(err)
+		t.Fatal(err)
 	}
 
 	mux := http.NewServeMux()
@@ -201,63 +174,83 @@ func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan stru
 	go func() {
 		defer close(machine)
 
-		_ = handler.Serve(ctx, conn, fixture.peer, mux)
+		_ = handler.Serve(ctx, conn, peer, mux)
 	}()
 
-	return parent, machine
+	return machine
 }
 
-func fixtureParent(t *testing.T, dir, proxy string) {
+func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, parent *os.Process) {
 	t.Helper()
 
-	self, err := os.Executable()
+	line, err := lines.ReadString('\n')
+	if err != nil || line != "ready\n" {
+		t.Fatal("no request crossed the proxy:", line, err)
+	}
+
+	err = parent.Kill()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	path := filepath.Join(dir, supervisorFixture)
-
-	err = os.Symlink(self, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = os.Symlink(proxy, filepath.Join(dir, proxyFixtureName))
-	if err != nil {
-		t.Fatal(err)
+	// The proxy got this pipe for stderr. EOF proves that it
+	// closed its copy after the supervisor was killed.
+	_, err = io.Copy(io.Discard, lines)
+	if err != nil || ctx.Err() != nil {
+		t.Fatal("the proxy kept the supervisor's pipe open after its death")
 	}
 }
 
+// runFixtureParent is a supervisor as far as the handover: it takes the guest's connection, starts the proxy, and
+// sends one request across it.
 func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
-
-	socket := os.NewFile(handover.GuestDescriptor, "guest")
-	if socket == nil {
-		return errFixtureSocket
-	}
-	defer func() { _ = socket.Close() }()
 
 	document, err := handover.Decode(os.Stdin)
 	if err != nil {
 		return err
 	}
 
-	control, child, err := proxyproc.SocketPair()
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
+
+	_, err = fmt.Fprintln(os.Stdout, listener.Addr())
+	if err != nil {
+		return err
+	}
+
+	socket, err := accept(ctx, listener)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = socket.Close() }()
+
+	links, control, err := proxyproc.NewLinks(socket)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = links.Close() }()
 	defer func() { _ = control.Close() }()
-	defer func() { _ = child.Close() }()
 
-	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
+	path := os.Getenv(proxyPathVariable)
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = path, []string{path}
+	cmd.Env, cmd.Stderr = []string{}, os.Stdout
+	links.Attach(cmd)
 
-	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, _, err := launchProxy(cmd, control, document)
+	proxy, _, err := launchProxy(cmd, links, control, document)
+	if err != nil {
+		return err
+	}
+
+	err = sendAcross(ctx, control)
 	if err != nil {
 		return err
 	}
@@ -268,6 +261,36 @@ func runFixtureParent() error {
 	}
 
 	return err
+}
+
+// sendAcross sends one request to the guest through the proxy.
+func sendAcross(ctx context.Context, control net.Conn) error {
+	session, err := guestclient.ConnectPlain(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	now := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
+	_, err = session.SyncClockWithResponse(ctx, now)
+
+	return err
+}
+
+// A proxy that went over its memory limit is the session's reason, and another one's end isn't.
+func TestProxyEndNamesMemory(t *testing.T) {
+	t.Parallel()
+
+	ended := make(chan struct{})
+	close(ended)
+
+	for over, want := range map[bool]bool{true: true, false: false} {
+		proxy := &proxyProcess{control: nil, done: ended, process: nil, overMemory: over}
+
+		err := proxy.why(errControlLost)
+		if !errors.Is(err, errControlLost) || errors.Is(err, vmprovider.ErrProxyMemory) != want {
+			t.Errorf("over its limit %v: got %v", over, err)
+		}
+	}
 }
 
 // A claim without a command boots the container that the host made from the

@@ -3,14 +3,14 @@
 
 //go:build unix
 
-// Package proxyproc sets up the private descriptors and process limits of the
-// workload proxy.
 package proxyproc
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -26,8 +26,54 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// SocketPair returns the supervisor's connection and the descriptor for the proxy.
-func SocketPair() (net.Conn, *os.File, error) {
+// Links are the supervisor's copies of the two descriptors that the proxy inherits.
+type Links struct{ files []*os.File }
+
+// NewLinks duplicates the accepted guest socket without reading it, and makes the control connection. It returns the
+// supervisor's end of that. The caller still closes guest.
+func NewLinks(guest net.Conn) (*Links, net.Conn, error) {
+	socket, ok := guest.(interface{ File() (*os.File, error) })
+	if !ok {
+		return nil, nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
+	}
+
+	file, err := socket.File()
+	if err != nil {
+		return nil, nil, fmt.Errorf("export the guest's socket: %w", err)
+	}
+
+	control, child, err := socketPair()
+	if err != nil {
+		return nil, nil, errors.Join(err, file.Close())
+	}
+
+	// Package proxyinherit reads them in this order: the guest, then the control socket.
+	return &Links{files: []*os.File{file, child}}, control, nil
+}
+
+// Attach gives cmd what the proxy inherits. Call it before the start.
+func (l *Links) Attach(cmd *exec.Cmd) { cmd.ExtraFiles = l.files }
+
+// Describe returns what the handover has to say about the links, which is nothing here. Call it once the proxy runs.
+// It closes the supervisor's copies: the guest's socket belongs to the proxy, and the peer of the control connection
+// must see the proxy's death.
+func (l *Links) Describe(*os.Process) ([]byte, error) { return nil, l.Close() }
+
+// Close closes what the supervisor still holds for the proxy.
+func (l *Links) Close() error {
+	var failed error
+
+	for _, file := range l.files {
+		failed = errors.Join(failed, file.Close())
+	}
+
+	l.files = nil
+
+	return failed
+}
+
+// socketPair returns the supervisor's connection and the descriptor for the proxy.
+func socketPair() (net.Conn, *os.File, error) {
 	// Darwin's socketpair can't set close-on-exec atomically. Exclude fork until
 	// both descriptors are closed on exec.
 	syscall.ForkLock.RLock()
@@ -59,11 +105,11 @@ func SocketPair() (net.Conn, *os.File, error) {
 	return conn, child, nil
 }
 
-// GuestFile duplicates the accepted guest socket without reading it.
-func GuestFile(conn net.Conn) (*os.File, error) {
-	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
-		return socket.File()
-	}
+// Limit is what bounds a started proxy, which nothing does here yet.
+type Limit struct{}
 
-	return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
-}
+// LimitMemory limits nothing here.
+func LimitMemory(*os.Process) (*Limit, error) { return new(Limit), nil }
+
+// Close reports that the proxy didn't go over a limit, as it has none here.
+func (*Limit) Close() (bool, error) { return false, nil }

@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
@@ -57,7 +56,7 @@ func (s Supervisor) Supervise(
 		cancel()
 
 		if proxy != nil {
-			<-proxy.done
+			err = proxy.why(err)
 		}
 
 		return nil, err
@@ -71,9 +70,7 @@ func (s Supervisor) Supervise(
 
 		_ = guest.Close()
 
-		<-proxy.done
-
-		return nil, err
+		return nil, proxy.why(err)
 	}
 
 	drain, cutOutput := context.WithCancel(ctx)
@@ -120,7 +117,7 @@ func (s Supervisor) connect(
 
 	defer clear(document.Credentials)
 
-	conn, err := acceptFile(ctx, instance.Guest)
+	conn, err := accept(ctx, instance.Guest)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
@@ -196,10 +193,12 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		Inherited:        nil,
 	}, nil
 }
 
-func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
+// accept takes the boot's one guest connection, which nothing reads here.
+func accept(ctx context.Context, listener net.Listener) (net.Conn, error) {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
 
@@ -210,14 +209,7 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(context.Cause(ctx), err))
 	}
 
-	defer func() { _ = guest.Close() }()
-
-	descriptor, err := proxyproc.GuestFile(guest)
-	if err != nil {
-		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
-	}
-
-	return descriptor, nil
+	return guest, nil
 }
 
 func createAndStart(

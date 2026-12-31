@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -38,6 +39,9 @@ const (
 	powerLimit = 5 * time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
+	// exitWait is how long an end of the guest's connection waits for the VM's
+	// exit, which would explain it.
+	exitWait = time.Second
 )
 
 // machine clones the workload's disks and describes the VM to boot.
@@ -121,8 +125,9 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	var attached attachment
 
+	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
-		attached = attachClient(os.NewFile(clientLifeFD, "life"), *plan.Client, stopping)
+		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
 	}
 
 	err = openRecords(&plan, ".")
@@ -435,7 +440,8 @@ func saveGuest(ctx context.Context, guest Session, log io.Writer) bool {
 }
 
 // awaitReason waits for a reason to end the VM. It returns nil for a request,
-// and keeps the VM's exit value if the VM ended by itself.
+// and keeps the VM's exit value if the VM ended by itself. A VM that ends takes
+// its guest's connection along, so a lost connection first waits for the exit.
 func awaitReason(
 	exited <-chan workloads.VMExit, guest Session, stopping *halt,
 ) (workloads.VMExit, bool, error) {
@@ -444,11 +450,25 @@ func awaitReason(
 	select {
 	case <-stopping.stopped.Done():
 		return none, false, nil
-	case <-guest.Ended():
-		return none, false, errors.Join(guest.Err())
 	case exit := <-exited:
 		return exit, true, errVMEnded
+	case <-guest.Ended():
 	}
+
+	why := errors.Join(guest.Err())
+	// The supervisor ended the proxy itself, so that needs no other explanation.
+	if why == nil || errors.Is(why, ErrProxyMemory) {
+		return none, false, why
+	}
+
+	select {
+	case exit := <-exited:
+		return exit, true, errVMEnded
+	case <-stopping.stopped.Done():
+	case <-time.After(exitWait):
+	}
+
+	return none, false, why
 }
 
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.

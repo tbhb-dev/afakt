@@ -37,10 +37,19 @@ type standIn struct {
 
 	ended chan struct{}
 	save  func(context.Context) error
+	err   error // Nil is errGone.
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
-func (standIn) Err() error               { return errGone }
+
+func (s standIn) Err() error {
+	if s.err != nil {
+		return s.err
+	}
+
+	return errGone
+}
+
 func (s standIn) Save(ctx context.Context) error {
 	return s.save(ctx)
 }
@@ -50,7 +59,7 @@ func (standIn) MainOutputDone() <-chan struct{}                         { return
 func (standIn) Close()                                                  {}
 
 func guestThat(save func(context.Context) error) standIn {
-	return standIn{Backend: nil, ended: make(chan struct{}), save: save}
+	return standIn{Backend: nil, ended: make(chan struct{}), save: save, err: nil}
 }
 
 func saves(context.Context) error { return nil }
@@ -226,7 +235,76 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 	}
 }
 
+// Safety: a connection that breaks because the VM ended is the VM's end, not the
+// guest's. Liveness: without an exit, the connection's reason stands after
+// exitWait. An end that the supervisor made itself waits for nothing.
+func TestSuperviseWaitsForTheExit(t *testing.T) {
+	t.Parallel()
+
+	const late = exitWait - 100*time.Millisecond
+
+	for name, test := range map[string]struct {
+		exit       time.Duration // Zero for a VM that runs on.
+		err        error
+		want       error
+		took       time.Duration
+		keepsCause bool
+	}{
+		"the VM's exit comes late": {late, nil, errVMFailed, late, false},
+		"the VM runs on":           {0, nil, errGone, exitWait, true},
+		"the proxy's memory":       {0, errors.Join(ErrProxyMemory, errGone), ErrProxyMemory, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, guest := newEndingVM(), guestThat(fails)
+				guest.err = test.err
+
+				if test.exit != 0 {
+					time.AfterFunc(test.exit, func() {
+						machine.exited <- workloads.VMExit{Status: -1, Reason: workloads.VMFailed}
+					})
+				}
+
+				close(guest.ended)
+
+				began := time.Now()
+				err := supervise(machine, guest, newHalt(), io.Discard)
+				took := time.Since(began)
+
+				kept := errors.Is(err, errGone)
+				if !errors.Is(err, test.want) || kept != test.keepsCause || took != test.took {
+					t.Fatalf("after %v: %v", took, err)
+				}
+			})
+		})
+	}
+}
+
+// needsUnix skips a test of what the provider doesn't do yet on a system whose
+// files have no permission bits, as on Windows.
+func needsUnix(t *testing.T, what string) {
+	t.Helper()
+
+	probe := filepath.Join(t.TempDir(), "probe")
+	err := os.WriteFile(probe, nil, privateFile)
+	info, statErr := os.Stat(probe)
+
+	if errors.Join(err, statErr) != nil || info == nil {
+		t.Fatal(err, statErr)
+
+		return
+	}
+
+	if info.Mode().Perm() != privateFile {
+		t.Skip("not without Unix file modes yet (tbhb-dev/afakt#3013): " + what)
+	}
+}
+
 func TestMachineChecksScratch(t *testing.T) {
+	needsUnix(t, "the disks' files aren't made as Windows needs them")
+
 	var plan boot
 
 	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
@@ -445,6 +523,8 @@ func TestTakeGraceful(t *testing.T) {
 }
 
 func TestStorageSizes(t *testing.T) {
+	needsUnix(t, "the disks' files aren't sparse, and fill the drive")
+
 	sizes := rapid.Int64Range(diskSize, 64<<30)
 	targets := rapid.SampledFrom([]int64{0, diskSize, 32 << 30, 64 << 30, 128 << 30})
 

@@ -4,8 +4,9 @@
 // Package handover is the contract between the supervisor of a workload and its afakt-workload-proxy, the process that
 // the supervisor starts. The supervisor gives the proxy:
 //
-//   - the guest's accepted connection, before TLS, on the descriptor [GuestDescriptor],
-//   - one end of a socket pair on the descriptor [ControlDescriptor], and
+//   - the guest's accepted connection, before TLS,
+//   - one end of a socket pair. Package proxyinherit says on which descriptors the two are. On Windows, they're the
+//     guest's socket and a pipe without a name, both given once the proxy runs, which [Document.Inherited] names. And
 //   - one [Document] in JSON on standard input, which [Document.Encode] writes.
 //
 // The proxy writes one [Ready] line on standard output when it's ready. The supervisor then calls the guest on its end

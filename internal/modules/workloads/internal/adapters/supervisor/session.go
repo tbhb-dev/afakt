@@ -391,13 +391,13 @@ func (s *session) awaitExit(
 
 		// The provider stops the VM after recording the exit. Keep its
 		// control session available during the workspace save.
-		<-s.proxy.done
+		s.err = s.proxy.why(nil)
 
 		return
 	}
 
 	s.cancel()
-	<-s.proxy.done
+	s.err = s.proxy.why(s.err)
 }
 
 func controlError(err error) error {
