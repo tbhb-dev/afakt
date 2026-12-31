@@ -33,6 +33,8 @@ Guest memory and the scratch disk. The command given to `create` or `run` is als
 
 For an agent that a worker started, Temporal keeps [the prompt and the result](agent-run-history.md) too.
 
+A worker keeps the claim receipt of a workload from the server in the workload's folder, also after the start has ended. That receipt has the command and its arguments, which can hold a prompt.
+
 ## When it's destroyed
 
 With the workload. After a crash, the disk and the folder stay until the user runs `delete`. If `run --rm` made the workload, that command deletes them while it still waits, and otherwise the next `run` does.

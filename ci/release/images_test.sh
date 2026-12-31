@@ -278,7 +278,8 @@ for pair_image in vm-base-amd64 vm-base-arm64; do
   if select_image "$pair_image" 2>notice; then exit 1; fi
 done
 
-# next-arm64 and next-amd64 select from their own packages and their own next tags.
+# The next images select by their own next tags: next-arm64 and next-amd64 as a
+# pair, and next-hyperv-amd64 by itself.
 publish_next_commit() {
   local commit
   commit=$(git rev-parse --short "$1")
@@ -288,35 +289,44 @@ case_name="first next image publication"
 list_versions 404
 first_next=$(select_image vm-base-next-arm64)
 [[ $first_next == *image=next-v0.1.0-dev.* ]]
+# check_next_change PATH EXPECTED: a change to PATH republishes all the next
+# images, only the pair, only the Hyper-V one, or none.
 check_next_change() {
   publish_next_commit HEAD
-  local image actual want=$2
-  local images=(vm-base-next-arm64 vm-base-next-amd64)
+  local image actual want
+  local images=(vm-base-next-arm64 vm-base-next-amd64 vm-base-next-hyperv-amd64)
   mkdir -p "$(dirname "$1")"
   echo change >>"$1"
   git add .
   git commit -qm "next change"
   for image in "${images[@]}"; do
     case_name="next selection after changing $1 ($image)"
+    want=$2
+    case "$want $image" in
+    "pair vm-base-next-hyperv-amd64" | "hyperv vm-base-next-a"*) want=none ;;
+    esac
     actual=$(select_image "$image")
-    if [[ $want == publish ]]; then
-      [[ $actual == *image=next-v0.1.0-dev.* ]]
-    else
+    if [[ $want == none ]]; then
       [[ -z $actual ]]
+    else
+      [[ $actual == *image=next-v0.1.0-dev.* ]]
     fi
   done
 }
 [[ -s $next_packages ]]
 while IFS= read -r package; do
-  check_next_change "$package/code.go" publish
+  check_next_change "$package/code.go" all
 done <"$next_packages"
-check_next_change cmd/afakt-guest/BUILD.bazel publish
-check_next_change images/kernel/virtio-amd64.config publish
-check_next_change images/kernel/vz-arm64.config publish
-check_next_change images/kernel/hyperv-amd64.config skip
-check_next_change internal/modules/workloads/internal/store/store.go skip
-check_next_change cmd/afakt-guest-init/main_linux.go skip
-check_next_change cmd/afakt-guest-init-next/main_test.go skip
+check_next_change cmd/afakt-guest/BUILD.bazel all
+check_next_change images/vm-base/init all
+check_next_change images/kernel/amd64.config all
+check_next_change images/kernel/virtio-amd64.config pair
+check_next_change images/kernel/vz-arm64.config pair
+check_next_change images/kernel/gpu-virtio.modules pair
+check_next_change images/kernel/hyperv-amd64.config hyperv
+check_next_change internal/modules/workloads/internal/store/store.go none
+check_next_change cmd/afakt-guest-init/main_linux.go none
+check_next_change cmd/afakt-guest-init-next/main_test.go none
 case_name="next-only guest change leaves today's VM images alone"
 publish_commit HEAD
 echo change >>cmd/afakt-guest-init-next/main_linux.go
@@ -345,6 +355,20 @@ actual=$(select_image vm-base-next-amd64)
 [[ $actual == *image=next-v0.1.0-dev.* ]]
 actual=$(select_image vm-base-next-arm64)
 [[ $actual == *image=next-v0.1.0-dev.* ]]
+case_name="next Hyper-V image selects by its own next tag, apart from the pair"
+# The pair's tags still disagree here.
+list_image_versions vm-base-hyperv-amd64 "latest v0.1.0-dev.12_$commit_a" "next next-v0.1.0-dev.11_$commit_next"
+actual=$(select_image vm-base-next-hyperv-amd64)
+[[ -z $actual ]]
+list_image_versions vm-base-hyperv-amd64 "latest next-v0.1.0-dev.12_$commit_next" "next next-v0.1.0-dev.11_$commit_b"
+actual=$(select_image vm-base-next-hyperv-amd64)
+[[ $actual == *image=next-v0.1.0-dev.* ]]
+# Its package has today's image before it has a next one.
+list_image_versions vm-base-hyperv-amd64 "latest v0.1.0-dev.12_$commit_next"
+actual=$(select_image vm-base-next-hyperv-amd64)
+[[ $actual == *image=next-v0.1.0-dev.* ]]
+list_image_versions vm-base-hyperv-amd64 500
+if select_image vm-base-next-hyperv-amd64 2>notice; then exit 1; fi
 case_name="today's images ignore a newer next tag"
 write_raw_page vm-base-amd64 \
   "[{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.99_$commit_next\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.11_$commit_a\"]}}}]"
