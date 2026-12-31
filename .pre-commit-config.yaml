@@ -96,6 +96,13 @@ repos:
         entry: mise exec -- bazelisk test //design:raw_values_test
         pass_filenames: false
         files: ^design/
+      # The openapi.yaml files under api/ are in Git, so a change to what they come from has to update them.
+      - id: joined-openapi
+        name: joined openapi.yaml files
+        language: system
+        entry: mise exec -- bazelisk test //api:joined_test
+        pass_filenames: false
+        files: ^(api|internal/apigen|internal/cmd/apigen|cmd/apigen)/
       - id: tombi-format
         name: tombi format
         language: system
