@@ -208,7 +208,6 @@ func TestProgramsHoldTheirVersion(t *testing.T) {
 func checkRefusal(t *testing.T, name, command string) {
 	t.Helper()
 
-	//nolint:gosec // The test's own copy.
 	out, err := exec.CommandContext(t.Context(), command, "--version").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), refusal) {
 		t.Errorf("%s doesn't hold its version: %q, %v", name, out, err)

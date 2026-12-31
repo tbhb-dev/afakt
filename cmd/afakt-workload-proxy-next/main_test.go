@@ -5,11 +5,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,6 +22,25 @@ import (
 )
 
 const madeUp = "a-made-up-value"
+
+// played makes a copy of this test stand for the proxy.
+const played = "PROXY_TEST_PLAYED"
+
+// A copy never runs the tests again. The tests set the variable for themselves too, so
+// a copy that wrongly gets their environment also ends here.
+func TestMain(m *testing.M) {
+	_, copied := os.LookupEnv(played)
+	if copied {
+		os.Exit(run(context.Background(), cli.Current("v1.2.3")))
+	}
+
+	err := os.Setenv(played, "tests")
+	if err != nil {
+		os.Exit(1)
+	}
+
+	os.Exit(m.Run())
+}
 
 func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
@@ -29,6 +53,40 @@ func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	})
 
 	return status, out.String(), errs.String()
+}
+
+// startedAlone is started in a process of its own, with descriptors 3 and 4 taken, as
+// the supervisor leaves them. The proxy closes them, and in the test's own process they
+// can belong to the Go runtime, which then ends the tests.
+func startedAlone(t *testing.T, stdin string) (int, string, string) {
+	t.Helper()
+
+	self, selfErr := os.Executable()
+	null, openErr := os.Open(os.DevNull)
+
+	err := errors.Join(selfErr, openErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = null.Close() }()
+
+	var out, errs bytes.Buffer
+
+	command := exec.CommandContext(t.Context(), self) //nolint:gosec // The test's own copy.
+	command.Env = []string{played + "=proxy"}
+	command.Stdin, command.Stdout, command.Stderr = strings.NewReader(stdin), &out, &errs
+
+	if runtime.GOOS != "windows" { // Windows hands down no descriptors.
+		command.ExtraFiles = []*os.File{null, null}
+	}
+
+	err = command.Run()
+	if command.ProcessState == nil {
+		t.Fatal(err)
+	}
+
+	return command.ProcessState.ExitCode(), out.String(), errs.String()
 }
 
 // handover is a document as the supervisor writes it.
@@ -79,7 +137,7 @@ func TestStartFails(t *testing.T) {
 		"not a document": "the handover isn't a valid document",
 		handover(t):      "the guest's connection",
 	} {
-		status, out, errs := started(t, stdin)
+		status, out, errs := startedAlone(t, stdin)
 		if status != 1 || out != "" || !strings.Contains(errs, want) ||
 			strings.Contains(errs, madeUp) {
 			t.Errorf("want %q, got %d, %q and %q", want, status, out, errs)
