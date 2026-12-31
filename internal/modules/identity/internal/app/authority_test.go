@@ -390,3 +390,16 @@ func TestAnotherServerInBetween(t *testing.T) {
 
 	raced.start(t) // The winner's key is still there, and fits.
 }
+
+// A name that no ID can have is refused before the store gets a key.
+func TestRefusedTrustDomain(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	server.domain = "Prod.example.com"
+
+	err := server.issuer().Start(t.Context())
+	if !errors.Is(err, identity.ErrInvalid) || server.keys.writes != 0 {
+		t.Errorf("after %d writes: %v", server.keys.writes, err)
+	}
+}

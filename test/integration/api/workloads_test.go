@@ -109,7 +109,7 @@ func (s workloadServer) createWorkloadInput(
 
 	_, err := io.ReadFull(request.Body, first[:])
 	if err != nil {
-		return nil, fmt.Errorf("read the instance of the upload: %w", err)
+		return nil, fmt.Errorf("read the start of the upload: %w", err)
 	}
 
 	close(s.inputStarted)

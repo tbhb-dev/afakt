@@ -17,13 +17,13 @@ internal/modules/workloads/internal/osdrivers/hypervisor/host/host_linux.go New
 internal/modules/workloads/internal/osdrivers/hypervisor/host/host_linux.go pick
 internal/modules/workloads/internal/osdrivers/hypervisor/hypervisor.go None.CheckHost
 internal/modules/workloads/internal/osdrivers/hypervisor/hypervisor.go None.Name
-internal/modules/workloads/internal/osdrivers/hypervisor/hypervisor.go None.Instance
+internal/modules/workloads/internal/osdrivers/hypervisor/hypervisor.go None.Start
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/commands_linux.go Commands
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/commands_linux.go confineHypervisor
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/commands_linux.go launchHypervisor
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go Driver.CheckHost
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go Driver.Name
-internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go Driver.Instance
+internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go Driver.Start
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go Driver.launch
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go New
 internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/driver_linux.go awaitExit
@@ -343,7 +343,7 @@ internal/modules/workloads/internal/app/content_output.go ContentService.commit
 internal/modules/workloads/internal/app/content_output.go ContentService.place
 internal/modules/workloads/internal/app/content_output.go ContentService.readPart
 internal/modules/workloads/internal/app/content_sweep.go ContentService.Run
-internal/modules/workloads/internal/app/content_sweep.go ContentService.Instance
+internal/modules/workloads/internal/app/content_sweep.go ContentService.Start
 internal/modules/workloads/internal/app/content_sweep.go ContentService.Sweep
 internal/modules/workloads/internal/app/content_sweep.go ContentService.leftovers
 internal/modules/workloads/internal/app/content_sweep.go ContentService.mark
@@ -433,7 +433,7 @@ internal/modules/workloads/internal/app/claim_ends.go Reporter.deliver
 internal/modules/workloads/internal/app/claim_ends.go delivery.clean
 internal/modules/workloads/internal/app/claim_ends.go delivery.refused
 internal/modules/workloads/internal/app/claim_ends.go delivery.send
-internal/modules/workloads/internal/app/instance_report.go attempts.instance
+internal/modules/workloads/internal/app/instance_report.go attempts.start
 internal/modules/workloads/internal/app/instance_report.go attempts.wait
 internal/modules/workloads/internal/app/instance_report.go entries
 internal/modules/workloads/internal/app/instance_report.go marks.add
@@ -533,7 +533,7 @@ internal/modules/workloads/internal/app/workload_wait.go wait
 # them: tbhb-dev/afakt#2758.
 internal/modules/workloads/internal/app/workload_dial.go ModelDialer.Dial
 internal/modules/workloads/internal/app/workload_dial.go ModelDialer.record
-internal/modules/workloads/internal/app/workload_dial.go ModelDialer.instance
+internal/modules/workloads/internal/app/workload_dial.go ModelDialer.start
 internal/modules/workloads/internal/app/workload_dial.go NewModelDialer
 internal/modules/workloads/internal/app/workload_dial.go NewPublicDialer
 internal/modules/workloads/internal/app/workload_dial.go PublicDialer.Dial
