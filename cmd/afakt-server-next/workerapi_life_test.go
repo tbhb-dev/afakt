@@ -68,6 +68,26 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 	server.forceRemove(second)
 	worker.start()
 	checkRemoval(t, worker, next)
+	// Two starts of the program, and nothing else counts.
+	checkRun(t, worker, 2)
+}
+
+// checkRun wants the number of the worker's run, which only a start of its program
+// raises, and no join, leave or removal sets back.
+func checkRun(t *testing.T, worker *workerProgram, want int) {
+	t.Helper()
+
+	root, err := os.OpenRoot(worker.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	got, err := root.ReadFile("worker.json")
+	if err != nil || string(got) != `{"run":`+strconv.Itoa(want)+`}` {
+		t.Errorf("worker.json has %s, want run %d: %v", got, want, err)
+	}
 }
 
 // checkRemoval wants the machine gone, its disk kept, and no server.
@@ -260,6 +280,9 @@ func TestWorkerAPIWithoutAServer(t *testing.T) {
 			t.Fatalf("after leave %d, the server is %+v", round, got)
 		}
 	}
+
+	// The first start and two more, whatever the worker did in them.
+	checkRun(t, worker, 3)
 
 	// The one program still joins, reports and takes work.
 	worker.join()
