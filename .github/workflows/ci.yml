@@ -560,6 +560,7 @@ jobs:
           //internal/app/watchdog:watchdog_test
           //internal/modules/watchdog/internal/app:app_test
           //internal/bootstrap/localworkload:localworkload_test
+          //internal/platform/cliprompt:cliprompt_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
