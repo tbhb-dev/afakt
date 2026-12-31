@@ -30,7 +30,7 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 	request.Spec.Containers[0].StdinContent = &ref
 
 	// Other checks leave rows that can't be read, and a create reads every worker first.
-	// So they're out of the way until it's done.
+	// So they're out of the way until the creates are done.
 	const aside = "'2026-01-01T00:00:00.000000Z'"
 
 	_, err := fixture.database.ExecContext(ctx,
@@ -40,11 +40,11 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 	created, err := fixture.records.reports.CreateWorkload(ctx, request)
 	must(t, err)
 
+	checkInputStoredAgain(t, fixture, created)
+
 	_, err = fixture.database.ExecContext(ctx,
 		"UPDATE workers SET removed_at=NULL WHERE removed_at="+aside)
 	must(t, err)
-
-	checkInputStoredAgain(t, fixture, created)
 
 	member := life.worker(t)
 	life.reserve(ctx, t, created.InstanceID, member, claimNumber)
