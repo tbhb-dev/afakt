@@ -27,7 +27,7 @@ x-afakt-relations:
 
 # Audited actions
 
-This page lists what gets into the audit log, area by area. It's for people and agents who build a part of afakt and want to know what it has to record. The page is a proposal, except for the two actions for secrets that [exist today](index.md#today).
+This page lists what gets into the audit log, area by area. It's for people and agents who build a part of afakt and want to know what it has to record. The page is a proposal, except for the actions that [exist today](index.md#today).
 
 ## What gets in, and what doesn't
 
@@ -145,8 +145,10 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | --- | --- | --- | --- |
 | `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
 | `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
-| `workers.create-grant`, `workers.join` | Somebody lets a worker join, and it does | `change` | Worker, address, version |
-| `workers.delete` | Somebody removes a worker | `after` | Worker |
+| `worker-tokens.create`, `workers.join` | Somebody lets a worker join, and it does | `change` | Token, and for the join the worker, its name, address, and a hash of its lasting key |
+| `worker-tokens.delete`, `workers.remove` | Somebody ends an unused token, or removes a worker | `after` | Token or worker |
+| `certificates.issue` | A worker proves its lasting key | `hand-over` | Worker, serial number, and address |
+| `certificates.check` | A certificate that the server didn't issue shows up | `after` | Worker, serial number, and address |
 
 ### GitHub
 
