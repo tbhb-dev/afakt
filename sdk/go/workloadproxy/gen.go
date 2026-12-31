@@ -204,8 +204,8 @@ type Container struct {
 	// Names Names to give synthetic addresses before the container starts.
 	Names *[]string `json:"names,omitempty"`
 
-	// Stdin Whether the main process gets an input.
-	Stdin *bool `json:"stdin,omitempty"`
+	// Stdin Whether sendInput gives the main process a standard input.
+	Stdin bool `json:"stdin"`
 
 	// User USER or USER:GROUP for the main process.
 	User string `json:"user"`
@@ -384,9 +384,9 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/container (the `CreateContainer` operationId).
 	CreateContainer(ctx context.Context, body CreateContainerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SendInputWithBody Give the main process its input.
+	// SendInputWithBody Give the main process its whole standard input, and then the end of it.
 	//
-	// Sends the whole standard input of the main process, and then its end. A body that breaks off gets no end.
+	// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -478,9 +478,9 @@ func (c *Client) CreateContainer(ctx context.Context, body CreateContainerJSONRe
 	return c.Client.Do(req)
 }
 
-// SendInputWithBody Give the main process its input.
+// SendInputWithBody Give the main process its whole standard input, and then the end of it.
 //
-// Sends the whole standard input of the main process, and then its end. A body that breaks off gets no end.
+// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 //
 // Takes any type of body and a specified content type.
 //
@@ -882,9 +882,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/container (the `CreateContainer` operationId).
 	CreateContainerWithResponse(ctx context.Context, body CreateContainerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateContainerResponse, error)
 
-	// SendInputWithBodyWithResponse Give the main process its input.
+	// SendInputWithBodyWithResponse Give the main process its whole standard input, and then the end of it.
 	//
-	// Sends the whole standard input of the main process, and then its end. A body that breaks off gets no end.
+	// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1270,9 +1270,9 @@ func (c *ClientWithResponses) CreateContainerWithResponse(ctx context.Context, b
 	return ParseCreateContainerResponse(rsp)
 }
 
-// SendInputWithBodyWithResponse Give the main process its input.
+// SendInputWithBodyWithResponse Give the main process its whole standard input, and then the end of it.
 //
-// Sends the whole standard input of the main process, and then its end. A body that breaks off gets no end.
+// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //

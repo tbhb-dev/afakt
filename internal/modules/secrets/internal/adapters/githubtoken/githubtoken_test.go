@@ -5,6 +5,7 @@ package githubtoken_test
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -70,6 +71,20 @@ func TestRefusals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Safety: each placeholder is a new text in the exact form of a classic token,
+// without a marker of afakt's own.
+func TestPlaceholderHasTheFormOfAToken(t *testing.T) {
+	t.Parallel()
+
+	form := regexp.MustCompile(`^ghp_[A-Za-z0-9]{36}$`)
+	provider := githubtoken.New()
+	first, second := provider.Placeholder(), provider.Placeholder()
+
+	if !form.MatchString(first) || !form.MatchString(second) || first == second {
+		t.Errorf("the placeholders %q and %q aren't two new texts of the form", first, second)
 	}
 }
 

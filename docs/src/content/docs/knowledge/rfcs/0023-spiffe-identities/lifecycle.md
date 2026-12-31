@@ -47,6 +47,9 @@ A repeated claim gets the same receipt with a new token. The server never stores
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
 - **With its new tokens, the proxy also gets the current trust bundle.** Otherwise, it couldn't check the server after a change of the authority.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
+- **A worker's new certificate needs a new connection,** because the two ends exchange certificates when a connection opens. After a renewal, new requests use a new connection, and the old one closes after its last answer. A supervisor or a proxy needs none for a new token, because the server checks a token at each request.
+- **A long request keeps its old proof in use.** For that reason, the supervisor opens its long request again with each new token, and a worker does so after its renewal. The server also [checks the end of a certificate at each request](tokens-and-routes.md#checks-of-a-certificate).
+- **An outage longer than a proof's life doesn't heal by itself.** For a supervisor and its proxy, the way is [through the worker](#three-hours-of-sleep), with `reissue`. A worker uses its lasting key. No person has to do anything.
 - **A stop never waits for a renewal.**
 
 ## Resume from saved memory

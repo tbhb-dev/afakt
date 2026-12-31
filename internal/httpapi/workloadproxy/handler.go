@@ -4,7 +4,6 @@
 package workloadproxy
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -22,18 +21,7 @@ const maxOrder = 8 << 20
 var errContainers = errors.New("workload proxy: Deps.Containers is nil")
 
 // Containers is what the orders of the supervisor work on: the containers in the guest of one boot.
-type Containers interface {
-	// Messages gives each message once, and closes once no more come.
-	Messages() <-chan workloads.ProxyMessage
-	Create(ctx context.Context, container workloads.GuestContainer) error
-	Start(ctx context.Context) error
-	// Input gives the main process data as its whole input, and ends the input only if data does.
-	Input(ctx context.Context, data io.Reader) error
-	Signal(ctx context.Context, signal workloads.GuestSignal) error
-	Health(ctx context.Context) (workloads.GuestHealth, error)
-	// Save shuts the guest down, and says whether it saved the workspace.
-	Save(ctx context.Context) (bool, error)
-}
+type Containers interface{ workloads.GuestContainers }
 
 // Deps is what a Handler needs.
 type Deps struct{ Containers Containers }
@@ -144,7 +132,7 @@ func container(order api.Container) workloads.GuestContainer {
 		Env:   list(order.Env),
 		User:  order.User,
 		TTY:   false,
-		Stdin: order.Stdin != nil && *order.Stdin,
+		Stdin: order.Stdin,
 		Security: workloads.GuestSecurity{
 			Main: main, Exec: workloads.GuestLandlock(order.ExecLandlock),
 		},
@@ -173,12 +161,17 @@ func (h *Handler) StartContainer(writer http.ResponseWriter, request *http.Reque
 	done(writer, h.containers.Start(request.Context()))
 }
 
-// SendInput gives the main process its input. A body that breaks off gets no end.
+// SendInput gives the main process its whole standard input. It takes the whole body first, so that the guest gets
+// nothing of one that's cut short or over the limit.
 func (h *Handler) SendInput(writer http.ResponseWriter, request *http.Request) {
-	done(
-		writer,
-		h.containers.Input(request.Context(), http.MaxBytesReader(writer, request.Body, maxOrder)),
-	)
+	data, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, workloads.MaxProxyInput))
+	if err != nil || int64(len(data)) != request.ContentLength {
+		writer.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+
+	done(writer, h.containers.SendInput(request.Context(), data))
 }
 
 // SignalContainer sends the main container a signal.

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,7 +29,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -36,7 +36,7 @@ import (
 func quiet(sent io.Reader) Deps {
 	return Deps{
 		Handover: sent, Log: slog.New(slog.DiscardHandler),
-		Guests: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil, Shield: nil,
 	}
 }
 
@@ -263,12 +263,6 @@ func TestGitHubOutOfReach(t *testing.T) {
 func TestModelNameReachesOnlyTheModelRoute(t *testing.T) {
 	t.Parallel()
 
-	// The model route checks who listens on the server's socket.
-	_, err := sockets.Peer(0)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("the proxy can't check the server's socket here: tbhb-dev/afakt#2500")
-	}
-
 	around := start(t, nil)
 
 	status, _, body := around.get(
@@ -428,11 +422,19 @@ func (w *world) createAndStart(t *testing.T) {
 
 	created := sent(t, func() (*http.Response, error) {
 		return w.supervisor.CreateContainer(t.Context(), api.Container{
-			Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-			Args: new([]string{"true"}), ExecLandlock: api.ContainerExecLandlockNone,
-			MainLandlock: new(api.ContainerMainLandlockLaunch), Names: nil,
-			Env: new([]string{"A=b"}), ImageEnv: nil, WorkingDir: new("/workspace"),
-			CaCertificate: &w.certificate, Stdin: nil,
+			Name:          "main",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"true"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			Names:         nil,
+			Env:           new([]string{"A=b"}),
+			ImageEnv:      nil,
+			WorkingDir:    new("/workspace"),
+			CaCertificate: &w.certificate,
 		})
 	})
 	started := sent(
@@ -668,10 +670,19 @@ func createHeld(t *testing.T, around *world) {
 
 	created := sent(t, func() (*http.Response, error) {
 		return around.supervisor.CreateContainer(t.Context(), api.Container{
-			Name: "held", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-			Args: new([]string{"sleep"}), ExecLandlock: api.ContainerExecLandlockNone,
-			MainLandlock: new(api.ContainerMainLandlockLaunch), WorkingDir: new("/workspace"),
-			Env: nil, ImageEnv: nil, CaCertificate: nil, Names: nil, Stdin: nil,
+			Name:          "held",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"sleep"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			WorkingDir:    new("/workspace"),
+			Env:           nil,
+			ImageEnv:      nil,
+			CaCertificate: nil,
+			Names:         nil,
 		})
 	})
 	started := sent(
@@ -833,6 +844,42 @@ func TestNewRefuses(t *testing.T) {
 		_, err := New(quiet(strings.NewReader(text)))
 		if err == nil || strings.Contains(err.Error(), madeUp) {
 			t.Errorf("got %v", err)
+		}
+	}
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(data []byte) (int, error) { return f(data) }
+
+// Safety: the proxy keeps its memory out of crash reports before it reads any of the handover, which has the
+// credentials. If the system refuses that, it reads none of it.
+func TestShieldsBeforeTheHandover(t *testing.T) {
+	t.Parallel()
+
+	for _, refusal := range []error{nil, os.ErrPermission} {
+		var steps []string
+
+		deps := quiet(readFunc(func([]byte) (int, error) {
+			steps = append(steps, "read")
+
+			return 0, io.EOF
+		}))
+		deps.Shield = func() error {
+			steps = append(steps, "shield")
+
+			return refusal
+		}
+
+		_, err := New(deps)
+
+		want := []string{"shield", "read"}
+		if refusal != nil {
+			want = want[:1]
+		}
+
+		if !slices.Equal(steps, want) || refusal != nil && !errors.Is(err, refusal) {
+			t.Errorf("refusal %v: got %v after %q, want %q", refusal, err, steps, want)
 		}
 	}
 }

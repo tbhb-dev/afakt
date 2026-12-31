@@ -6,6 +6,7 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -90,10 +91,38 @@ func (d doer) Do(request *http.Request) (*http.Response, error) {
 
 func (o *orders) close() { _ = o.conn.Close() }
 
-// messages asks for what the proxy has to say, until ctx ends.
-func (o *orders) messages(ctx context.Context) (*inbox, error) {
-	response, err := o.client.GetMessages(ctx)
+// messages asks for what the proxy has to say, until ctx ends. The answer has to start before late fires.
+func (o *orders) messages(ctx context.Context, late <-chan time.Time) (*inbox, error) {
+	// The request's context holds for the whole answer, so a time limit on it would cut the messages off.
+	asking, stop := context.WithCancelCause(ctx)
+	answered, waited := make(chan struct{}), make(chan struct{})
+
+	go func() {
+		defer close(waited)
+
+		select {
+		case <-late:
+			stop(errSilent)
+		case <-answered:
+		}
+	}()
+
+	response, err := o.client.GetMessages(asking)
+
+	close(answered)
+	<-waited
+
+	if errors.Is(context.Cause(asking), errSilent) {
+		if err == nil && response != nil {
+			_ = response.Body.Close()
+		}
+
+		return nil, errSilent
+	}
+
 	if err != nil || response == nil {
+		stop(nil)
+
 		return nil, fmt.Errorf("ask for the workload proxy's messages: %w", err)
 	}
 
@@ -122,19 +151,17 @@ func lost(ctx context.Context, err error) error {
 // sending sends one order.
 type sending func(context.Context) (*http.Response, error)
 
-// noLimit is for an order that may take as long as the workload runs.
-const noLimit time.Duration = 0
-
 // give gives the proxy one order, within limit, and reads its answer. into is nil for an order whose answer has no
 // body.
 func (o *orders) give(ctx context.Context, limit time.Duration, into any, send sending) error {
-	if limit != noLimit {
-		var cancel context.CancelFunc
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 
-		ctx, cancel = context.WithTimeout(ctx, limit)
-		defer cancel()
-	}
+	return o.carry(ctx, into, send)
+}
 
+// carry is [orders.give] for as long as ctx lasts.
+func (o *orders) carry(ctx context.Context, into any, send sending) error {
 	response, err := send(ctx)
 	if err != nil || response == nil {
 		return lost(ctx, err)
@@ -178,7 +205,35 @@ func fits(said api.Refusal) bool {
 		len(said.Message) <= workloads.MaxProxyProblem
 }
 
+// required are the fields that each answer of the proxy has to have.
+func required(into any) []string {
+	switch into.(type) {
+	case *api.Health:
+		return []string{"uptimeMs", "containerdReady"}
+	case *api.Saved:
+		return []string{"workspace"}
+	case *api.Refusal:
+		return []string{"kind", "reason", "message"}
+	default:
+		return nil
+	}
+}
+
+// decodes reads body into into, and says whether it has each required field and no unknown one. A null field is a
+// missing one.
 func decodes(body []byte, into any) bool {
+	var sent map[string]jsontext.Value
+
+	if json.Unmarshal(body, &sent) != nil {
+		return false
+	}
+
+	for _, field := range required(into) {
+		if kind := sent[field].Kind(); kind == 0 || kind == 'n' {
+			return false
+		}
+	}
+
 	return json.Unmarshal(body, into, json.RejectUnknownMembers(true)) == nil
 }
 
@@ -234,26 +289,21 @@ func (o *orders) create(ctx context.Context, container workloads.GuestContainer)
 	})
 }
 
+// input gives the main process its whole standard input, and then the end of it. The answer comes once the process
+// has taken it all, however slowly it reads, so only ctx, which is the boot's, limits the order.
+func (o *orders) input(ctx context.Context, data []byte) error {
+	return o.carry(ctx, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SendInputWithBody(ctx, "application/octet-stream", bytes.NewReader(data))
+	})
+}
+
 // order is a container as the API has it. It has no terminal.
 func order(container workloads.GuestContainer) api.Container {
 	made := api.Container{
-		Name:          container.Name,
-		Disk:          container.Disk,
-		Digest:        container.Digest,
-		User:          container.User,
-		ExecLandlock:  api.ContainerExecLandlock(container.Security.Exec),
-		MainLandlock:  nil,
-		Names:         nil,
-		Args:          nil,
-		Env:           nil,
-		ImageEnv:      nil,
-		WorkingDir:    nil,
-		CaCertificate: nil,
-		Stdin:         nil,
-	}
-
-	if container.Stdin {
-		made.Stdin = &container.Stdin
+		Name: container.Name, Disk: container.Disk, Digest: container.Digest, User: container.User,
+		Stdin:        container.Stdin,
+		ExecLandlock: api.ContainerExecLandlock(container.Security.Exec), MainLandlock: nil,
+		Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil, CaCertificate: nil,
 	}
 
 	if container.Security.Main != "" {
@@ -283,14 +333,6 @@ func order(container workloads.GuestContainer) api.Container {
 func (o *orders) start(ctx context.Context) error {
 	return o.give(ctx, startLimit, nil, func(ctx context.Context) (*http.Response, error) {
 		return o.client.StartContainer(ctx)
-	})
-}
-
-// input gives the main process its whole standard input, and then the end of it. It has no limit of its own, because
-// a command may read its input for as long as it runs.
-func (o *orders) input(ctx context.Context, data []byte) error {
-	return o.give(ctx, noLimit, nil, func(ctx context.Context) (*http.Response, error) {
-		return o.client.SendInputWithBody(ctx, "application/octet-stream", bytes.NewReader(data))
 	})
 }
 

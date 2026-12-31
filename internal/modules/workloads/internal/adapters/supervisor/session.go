@@ -35,7 +35,7 @@ type session struct {
 	ended      chan struct{}
 	outputDone chan struct{}
 	err        error         // published by closing ended
-	exited     chan struct{} // closes once the main container's exit is known
+	exited     chan struct{} // closes once the container has ended
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -252,9 +252,8 @@ func logLine(log io.Writer, line ...any) {
 	}
 }
 
-// feed gives the main process its whole standard input, and then the end of it.
-// A process that can't get all of it never sees that end, and the boot ends,
-// unless the command has ended without reading the rest.
+// feed has the workload proxy give the main process its whole standard input, and then the end of it. A process that
+// can't get all of it never sees that end, and the boot ends, unless the command has ended without reading the rest.
 func (s *session) feed(ctx context.Context, data []byte, log io.Writer) {
 	err := s.orders.input(ctx, data)
 	if err == nil {
@@ -265,7 +264,8 @@ func (s *session) feed(ctx context.Context, data []byte, log io.Writer) {
 	case <-s.exited:
 	case <-ctx.Done():
 	case <-time.After(inputGrace):
-		logLine(log, "the main process didn't get its whole input:", err)
+		// The text can have the guest's words.
+		logLine(log, "the main process didn't get its whole input:", strconv.Quote(err.Error()))
 		s.cancel()
 	}
 }
@@ -312,9 +312,7 @@ func (s *session) follow(
 	// The provider stops the VM after recording the exit. Keep the proxy for the workspace save.
 	if !state.reported || s.err != nil {
 		s.cancel()
-	}
-
-	if s.err != nil {
+		// The proxy's end says whether its memory was why.
 		s.err = s.proxy.why(s.err)
 	}
 }

@@ -17,7 +17,7 @@ type ServerInterface interface {
 	// CreateContainer Set the guest's clock, and create the main container.
 	// (POST /v1/container)
 	CreateContainer(w http.ResponseWriter, r *http.Request)
-	// SendInput Give the main process its input.
+	// SendInput Give the main process its whole standard input, and then the end of it.
 	// (POST /v1/container/input)
 	SendInput(w http.ResponseWriter, r *http.Request)
 	// SignalContainer Send a signal to the main container.

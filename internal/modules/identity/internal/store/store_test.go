@@ -47,7 +47,8 @@ func TestSQLite(t *testing.T) {
 	storetest.Run(t, func(tb testing.TB) (*database.DB, *database.DB) {
 		tb.Helper()
 
-		path := sqlitetest.Path(tb)
+		// Nothing here has to survive a failure of the machine.
+		path := sqlitetest.FastPath(tb)
 
 		return twice(tb, func() (*database.DB, error) {
 			return sqlite.Open(tb.Context(), path, store.Migrations())

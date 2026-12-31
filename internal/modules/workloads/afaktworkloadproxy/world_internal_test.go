@@ -725,19 +725,28 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: module.Containers()})
-	if err != nil || orders == nil {
+	err = module.RegisterSupervisor(serveOrders)
+	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	routes := http.NewServeMux()
-	orders.RegisterHTTP(routes)
-	module.RegisterSupervisor(routes)
-
 	w.serve(module, guestEnd, guestIdentity)
 	w.supervise()
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest.
+func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
+	if err != nil {
+		return nil, err
+	}
+
+	routes := http.NewServeMux()
+	orders.RegisterHTTP(routes)
+
+	return routes, nil
 }
 
 // supervise connects as the supervisor, and reads the first message.
