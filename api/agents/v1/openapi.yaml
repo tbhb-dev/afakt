@@ -1,0 +1,387 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt agents
+  version: v1
+paths:
+  /api/v1/agent-launch-requests:
+    post:
+      operationId: submitAgentLaunch
+      summary: Launch an agent in a workload.
+      description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
+      requestBody:
+        description: The agent to run and what it should do. The entire request body is limited to 1,600 KiB.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentLaunchRequest'
+      responses:
+        '202':
+          description: The launch was acknowledged.
+          headers:
+            Location:
+              description: The path where the caller reads the result of the launch.
+              required: true
+              schema:
+                type: string
+                maxLength: 70
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchAccepted'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the launch request is invalid.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'ProfileNotFound: the LLM profile does not exist.'
+        '413':
+          $ref: '#/components/responses/Problem'
+          description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
+        '422':
+          $ref: '#/components/responses/Problem'
+          description: 'ProfileNotReady: the profile is unavailable.'
+        '503':
+          description: TemporalUnavailable, SecretStoreUnavailable, or Cancelled. If Location is present, the server has recorded the launch, so look up the result there before submitting again.
+          headers:
+            Location:
+              description: The path where the caller reads the result of the launch.
+              required: false
+              schema:
+                type: string
+                maxLength: 70
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: a lookup or check took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server logs the accepted launch and writes no audit record for it.
+  /api/v1/agent-launches/{id}/result:
+    get:
+      operationId: getAgentLaunchResult
+      summary: Read the result of an agent launch.
+      description: The server waits up to two seconds for a result. If the launch still runs, it returns 202 with its current outcome.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The full launch ID.
+          schema:
+            type: string
+            maxLength: 39
+            pattern: ^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$
+      responses:
+        '200':
+          description: The launch ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchResult'
+        '202':
+          description: The launch is still Running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchPending'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'LaunchNotFound: the ID is malformed or there is no launch with this ID.'
+        '503':
+          description: 'Cancelled: the server could not get the result.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: the request took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing and writes no audit record.
+components:
+  schemas:
+    AgentAllowedCommand:
+      description: One program and the words that must follow its name.
+      type: object
+      additionalProperties: false
+      required:
+        - command
+      properties:
+        command:
+          description: The program and any required words, separated by single spaces.
+          type: string
+          maxLength: 65536
+        refusedOptions:
+          description: Options that the command may not have.
+          type: array
+          maxItems: 8192
+          items:
+            description: One forbidden option.
+            type: string
+            maxLength: 65536
+    AgentHarnessSettings:
+      description: Settings for the harness of one launch.
+      type: object
+      additionalProperties: false
+      properties:
+        allowedCommands:
+          description: Shell commands the harness may start. An empty list allows none. Without the list, the harness may start any command. agy takes no list.
+          type: array
+          maxItems: 8192
+          items:
+            $ref: '#/components/schemas/AgentAllowedCommand'
+    WorkloadWorkspaceGit:
+      description: A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+      type: object
+      additionalProperties: false
+      required:
+        - repository
+      properties:
+        repository:
+          description: The address, with https. It has no user name, password, query, or fragment.
+          type: string
+          minLength: 9
+          maxLength: 2048
+        ref:
+          description: A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+          type: string
+          minLength: 1
+          maxLength: 255
+        branch:
+          description: The branch to work on. If the repository has it, ref doesn't matter.
+          type: string
+          minLength: 1
+          maxLength: 255
+        createBranch:
+          description: Create branch at ref, if the repository doesn't have it. It needs branch.
+          type: boolean
+    WorkloadWorkspace:
+      description: Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+      type: object
+      additionalProperties: false
+      required:
+        - git
+      properties:
+        git:
+          description: A clone of a repository over HTTPS.
+          $ref: '#/components/schemas/WorkloadWorkspaceGit'
+    AgentLaunchRequest:
+      description: A request to run an agent. The server picks the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - harness
+        - llmProfile
+        - imageDigest
+        - prompt
+      properties:
+        harness:
+          description: 'The harness to run: claude for Claude Code, codex for Codex, or agy for Antigravity.'
+          type: string
+          maxLength: 6
+        llmProfile:
+          description: The LLM profile as PROVIDER:NAME.
+          type: string
+          maxLength: 75
+        imageDigest:
+          description: The digest of the private image.
+          type: string
+          maxLength: 71
+        model:
+          description: 'The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit. Without it, the harness''s default.'
+          type: string
+          maxLength: 256
+        effort:
+          description: 'How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness''s default.'
+          type: string
+          maxLength: 64
+        harnessSettings:
+          $ref: '#/components/schemas/AgentHarnessSettings'
+          description: Settings to use for this launch.
+        prompt:
+          description: The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.
+          type: string
+          maxLength: 1048576
+        timeLimitSeconds:
+          description: The longest that the run may take, in seconds. The default is 1800.
+          type: integer
+          minimum: 60
+          maximum: 7200
+        workspace:
+          $ref: '#/components/schemas/WorkloadWorkspace'
+          description: Where the files that the agent starts in come from, as in a workload's spec. Without it, the workspace starts empty.
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    AgentLaunchAccepted:
+      description: The launch that the server recorded and started.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+    ServerStopping:
+      description: The server refused the request before dispatching it because it is stopping.
+      type: string
+      maxLength: 51
+      pattern: ^the server is about to stop, so try again shortly\n$
+    AgentLaunchResult:
+      description: How a launch ended.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+        - worker
+        - workloadID
+        - outcome
+        - exitCode
+        - stdout
+        - stderr
+        - reason
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+        worker:
+          description: The ID of the worker that ran it, empty if none claimed it.
+          type: string
+          maxLength: 63
+        workloadID:
+          description: The ID of the workload, empty if unknown.
+          type: string
+          maxLength: 35
+        outcome:
+          description: How the launch ended.
+          type: string
+          enum:
+            - Succeeded
+            - Failed
+            - TimedOut
+            - Lost
+          maxLength: 9
+        exitCode:
+          description: The agent's exit status. It's null if nobody knows it.
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 255
+        stdout:
+          description: The captured standard output.
+          type: string
+          maxLength: 262144
+        stderr:
+          description: The captured standard error.
+          type: string
+          maxLength: 16384
+        reason:
+          description: A CamelCase reason code, empty after success.
+          type: string
+          maxLength: 63
+          pattern: ^([A-Z][A-Za-z]*)?$
+    AgentLaunchPending:
+      description: A launch that hasn't ended.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+        - outcome
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+        outcome:
+          description: That the launch is still running.
+          type: string
+          enum:
+            - Running
+          maxLength: 7
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'

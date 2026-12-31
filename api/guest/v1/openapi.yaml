@@ -1,0 +1,1564 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+{
+  "components": {
+    "schemas": {
+      "Checksum": {
+        "description": "A SHA-256 in hexadecimal digits.",
+        "maxLength": 64,
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "Clock": {
+        "additionalProperties": false,
+        "description": "The host's time, which the guest sets its clock to.",
+        "properties": {
+          "now": {
+            "description": "The host's time when it writes the request, in RFC 3339 with up to nanoseconds.",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "now"
+        ],
+        "type": "object"
+      },
+      "Command": {
+        "additionalProperties": false,
+        "description": "What to run.",
+        "properties": {
+          "args": {
+            "description": "The program and its arguments.",
+            "items": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "maxItems": 4096,
+            "minItems": 1,
+            "type": "array"
+          },
+          "dir": {
+            "$ref": "#/components/schemas/Path"
+          },
+          "env": {
+            "description": "More variables, which override the container's.",
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "maxItems": 256,
+            "type": "array"
+          }
+        },
+        "required": [
+          "args"
+        ],
+        "type": "object"
+      },
+      "Connection": {
+        "additionalProperties": false,
+        "description": "One line of the guest's reports: a program has made a connection, which waits for its streams.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ConnectionId"
+          },
+          "name": {
+            "description": "The name that the program connects to, or its IP address. The host resolves it.",
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "description": "The port that the program connects to.",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "port"
+        ],
+        "type": "object"
+      },
+      "ConnectionId": {
+        "description": "The id that the guest gave a connection of one of its programs.",
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "ContainerCreate": {
+        "additionalProperties": false,
+        "description": "One container, with each setting resolved by the host, so the guest never reads the image's configuration. It creates the container and starts nothing.",
+        "properties": {
+          "args": {
+            "description": "The main process's whole argument list, merged with the image's Entrypoint and Cmd.",
+            "items": {
+              "maxLength": 65536,
+              "type": "string"
+            },
+            "maxItems": 4096,
+            "minItems": 1,
+            "type": "array"
+          },
+          "ca_certificate": {
+            "description": "The certificate of the workload's own authority in PEM, without its key. The container has it as /.afakt/ca/afakt.pem.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "disk": {
+            "description": "The name of the attached disk that holds the image.",
+            "maxLength": 14,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "env": {
+            "description": "The workload's variables, for each task. They override image_env and the guest's own.",
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "hold": {
+            "description": "True: catatonit keeps the container open for commands, and there's no main process.",
+            "type": "boolean"
+          },
+          "image_env": {
+            "description": "The image's variables. Each task starts from them.",
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/ContainerName"
+          },
+          "names": {
+            "description": "Names to give synthetic addresses before the container starts, also those of afakt's own services. The guest assigns addresses for public names as programs look them up.",
+            "items": {
+              "maxLength": 253,
+              "pattern": "^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "security": {
+            "$ref": "#/components/schemas/Security"
+          },
+          "stdin": {
+            "description": "Keep the main process's input open. False gives it /dev/null.",
+            "type": "boolean"
+          },
+          "tty": {
+            "description": "Give the main process a terminal. Requires stdin to be true.",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "USER or USER:GROUP, for the main process. Only digits mean a number. The guest looks names up in the image.",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$",
+            "type": "string"
+          },
+          "working_dir": {
+            "$ref": "#/components/schemas/Path"
+          }
+        },
+        "required": [
+          "name",
+          "disk",
+          "digest",
+          "hold",
+          "user",
+          "tty",
+          "stdin",
+          "security"
+        ],
+        "type": "object"
+      },
+      "ContainerCreated": {
+        "additionalProperties": false,
+        "description": "The container exists.",
+        "properties": {
+          "applied": {
+            "$ref": "#/components/schemas/Security"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "type": "object"
+      },
+      "ContainerExit": {
+        "additionalProperties": false,
+        "description": "A container's first process ended.",
+        "properties": {
+          "code": {
+            "description": "The exit code. After a signal, 128 plus its number. Absent for lost.",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "finished_at_ms": {
+            "description": "When it ended, or when the guest noticed, in Unix milliseconds by the guest's clock.",
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ExitReason"
+          },
+          "started_at_ms": {
+            "description": "Unix milliseconds by the guest's clock. Absent if the guest doesn't know.",
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "finished_at_ms"
+        ],
+        "type": "object"
+      },
+      "ContainerName": {
+        "description": "A container's name, unique in the workload. A DNS label.",
+        "maxLength": 63,
+        "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+        "type": "string"
+      },
+      "ContainerStart": {
+        "additionalProperties": false,
+        "description": "Starts a created container. A container with hold takes no task_id and no tty_size.",
+        "properties": {
+          "task_id": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "tty_size": {
+            "$ref": "#/components/schemas/TtySize"
+          }
+        },
+        "type": "object"
+      },
+      "Diff": {
+        "additionalProperties": false,
+        "description": "Asks for one patch from a commit to the files of the workspace, with commits and uncommitted changes alike. It works once every container has ended.",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "id": {
+            "$ref": "#/components/schemas/TaskId"
+          }
+        },
+        "required": [
+          "id",
+          "from"
+        ],
+        "type": "object"
+      },
+      "Digest": {
+        "description": "The content digest of an image.",
+        "maxLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "EnvVar": {
+        "description": "One environment variable, NAME=value.",
+        "maxLength": 32768,
+        "pattern": "^[^=]+=",
+        "type": "string"
+      },
+      "Error": {
+        "additionalProperties": false,
+        "description": "Why a call failed. A host acts on the status and the reason, never on the message.",
+        "properties": {
+          "message": {
+            "description": "Text for people.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "reason": {
+            "description": "A stable name for the cause.",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Exec": {
+        "additionalProperties": false,
+        "description": "Starts a command in a running container, never as root and under the container's rules for commands.",
+        "properties": {
+          "command": {
+            "$ref": "#/components/schemas/Command"
+          },
+          "container": {
+            "$ref": "#/components/schemas/ContainerName"
+          },
+          "id": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "tty": {
+            "description": "Give the command a terminal.",
+            "type": "boolean"
+          },
+          "tty_size": {
+            "$ref": "#/components/schemas/TtySize"
+          }
+        },
+        "required": [
+          "id",
+          "command"
+        ],
+        "type": "object"
+      },
+      "ExitReason": {
+        "description": "exited, oom_killed when memory ran out, or lost when the guest can't say how it ended.",
+        "enum": [
+          "exited",
+          "oom_killed",
+          "lost"
+        ],
+        "type": "string"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "description": "The guest's agent answers.",
+        "properties": {
+          "containerd_ready": {
+            "description": "containerd answers.",
+            "type": "boolean"
+          },
+          "uptime_ms": {
+            "description": "The time since the guest booted.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uptime_ms"
+        ],
+        "type": "object"
+      },
+      "Hello": {
+        "additionalProperties": false,
+        "description": "The guest took the host's first call. It has no fields.",
+        "properties": {},
+        "type": "object",
+        "x-go-type": "struct{}"
+      },
+      "Hydrate": {
+        "additionalProperties": false,
+        "description": "What the workspace gets, and whose it is. Without git, it starts empty. The guest does this once for the disk, and marks the workspace outside it when the files are complete. Without the mark, it empties the workspace first.",
+        "properties": {
+          "gid": {
+            "description": "The group of the main process. It doesn't count for root.",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "git": {
+            "$ref": "#/components/schemas/HydrateGit"
+          },
+          "names": {
+            "description": "The names of createContainer. Git needs the network before the first container, and the first of the two calls sets it up with these names.",
+            "items": {
+              "maxLength": 253,
+              "pattern": "^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "uid": {
+            "description": "The user of the main process. Root's workspace belongs to user 1000.",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "gid"
+        ],
+        "type": "object"
+      },
+      "HydrateGit": {
+        "additionalProperties": false,
+        "description": "A repository to clone over HTTPS, as the user of the workspace, with hooks and core.fsmonitor off. The guest's own Git does it, and its connections go the way of the workload's other traffic.",
+        "properties": {
+          "branch": {
+            "description": "The branch to work on.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "create_branch": {
+            "description": "Create the branch at ref, if the repository doesn't have it.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "A branch, a tag, or a whole commit ID. Missing is the default branch.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "repository": {
+            "description": "The address, with https, without a user name or password.",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
+        "type": "object"
+      },
+      "Hydrated": {
+        "additionalProperties": false,
+        "description": "What the workspace started with. A workspace without a repository has neither field.",
+        "properties": {
+          "branch": {
+            "description": "The branch that the workspace is on. It's missing with a detached HEAD.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/ObjectId"
+          }
+        },
+        "type": "object"
+      },
+      "LandlockRules": {
+        "description": "The file rules. none is no rules at all. launch is the narrow list of paths. wide is each top-level folder but /.afakt, /dev, /proc and /sys. With rules, the ports are those of the list common.",
+        "enum": [
+          "none",
+          "launch",
+          "wide"
+        ],
+        "type": "string"
+      },
+      "ObjectId": {
+        "description": "A whole object ID: 40 hexadecimal digits for sha1, and 64 for sha256.",
+        "maxLength": 64,
+        "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+        "type": "string"
+      },
+      "Path": {
+        "description": "An absolute path in the container.",
+        "maxLength": 4096,
+        "pattern": "^/",
+        "type": "string"
+      },
+      "SavedDisk": {
+        "description": "The role of a disk.",
+        "enum": [
+          "workspace",
+          "home",
+          "scratch"
+        ],
+        "type": "string"
+      },
+      "Security": {
+        "additionalProperties": false,
+        "description": "The limits on a container's tasks: main is the main process, and exec is each command.",
+        "properties": {
+          "exec": {
+            "$ref": "#/components/schemas/TaskSecurity"
+          },
+          "main": {
+            "$ref": "#/components/schemas/TaskSecurity"
+          }
+        },
+        "required": [
+          "exec"
+        ],
+        "type": "object"
+      },
+      "Shutdown": {
+        "additionalProperties": false,
+        "description": "Ends the containers, saves the disks and powers the guest off.",
+        "properties": {
+          "grace_ms": {
+            "description": "The time between TERM and KILL. 0 or absent means none.",
+            "maximum": 60000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShutdownResult": {
+        "additionalProperties": false,
+        "description": "Sent after the save and before the power goes off. A failed save is an error.",
+        "properties": {
+          "saved": {
+            "description": "The disks that are saved, and that nothing can write to anymore.",
+            "items": {
+              "$ref": "#/components/schemas/SavedDisk"
+            },
+            "maxItems": 3,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "saved"
+        ],
+        "type": "object"
+      },
+      "Signal": {
+        "additionalProperties": false,
+        "description": "A signal for a container or a command. A command gets it with the programs that it started, unless they left its process group, and WINCH goes to its first process alone. A container's first process gets it alone, but INT goes to its whole process group. Once the first process has ended, nothing gets the signal.",
+        "properties": {
+          "signal": {
+            "$ref": "#/components/schemas/SignalName"
+          }
+        },
+        "required": [
+          "signal"
+        ],
+        "type": "object"
+      },
+      "SignalName": {
+        "description": "A signal's name, without SIG.",
+        "enum": [
+          "HUP",
+          "INT",
+          "KILL",
+          "TERM",
+          "WINCH"
+        ],
+        "type": "string"
+      },
+      "Started": {
+        "additionalProperties": false,
+        "description": "The process runs. A missing program is no error here: it exits with 127.",
+        "properties": {
+          "started": {
+            "description": "False: the same request had started it already.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "started"
+        ],
+        "type": "object"
+      },
+      "TaskEvent": {
+        "additionalProperties": false,
+        "description": "One line of a task's output. A stream that ends without an exit event has lost output, and says nothing about the exit code.",
+        "properties": {
+          "code": {
+            "description": "For exit: the exit code. After a signal, 128 plus its number.",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "data": {
+            "description": "For stdout and stderr: at most 32 KiB of output, in base64.",
+            "maxLength": 43692,
+            "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+            "type": "string"
+          },
+          "lost": {
+            "description": "For exit: nobody knows how the task ended, and there's no code.",
+            "type": "boolean"
+          },
+          "missed_bytes": {
+            "description": "For truncated: how much output from the asked position is gone.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TaskEventType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "TaskEventType": {
+        "description": "stdout and stderr are output, truncated says that old output is gone, and exit is the last event of a task.",
+        "enum": [
+          "stdout",
+          "stderr",
+          "truncated",
+          "exit"
+        ],
+        "type": "string"
+      },
+      "TaskExit": {
+        "additionalProperties": false,
+        "description": "How a task ended: a code, or lost.",
+        "properties": {
+          "code": {
+            "description": "The exit code. After a signal, 128 plus its number.",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lost": {
+            "description": "Nobody knows how the task ended, and there's no code.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TaskId": {
+        "description": "The id that the host gave a command or a diff.",
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "TaskSecurity": {
+        "additionalProperties": false,
+        "description": "The limits on one kind of task.",
+        "properties": {
+          "landlock": {
+            "$ref": "#/components/schemas/LandlockRules"
+          }
+        },
+        "required": [
+          "landlock"
+        ],
+        "type": "object"
+      },
+      "TransferStatus": {
+        "additionalProperties": false,
+        "description": "What a whole transfer carried, and what isn't in it. A transfer without it isn't whole.",
+        "properties": {
+          "bytes": {
+            "description": "The number of bytes that the guest sent.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ignored_new_files": {
+            "description": "The number of new files that a .gitignore excludes.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nested_repositories": {
+            "description": "The folders of the repositories in the workspace that the commit doesn't have, below the workspace.",
+            "items": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "sha256": {
+            "$ref": "#/components/schemas/Checksum"
+          }
+        },
+        "required": [
+          "bytes",
+          "sha256",
+          "nested_repositories",
+          "ignored_new_files"
+        ],
+        "type": "object"
+      },
+      "TtySize": {
+        "additionalProperties": false,
+        "description": "The size of a terminal.",
+        "properties": {
+          "height": {
+            "description": "Rows.",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "description": "Columns.",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "What a workload's guest serves to its host, on the connection that the guest opens.",
+    "title": "afakt guest API",
+    "version": "v1"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/calls/{id}/cancel": {
+      "post": {
+        "operationId": "cancelCall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Cancels an exec whose answer the host doesn't have, so its command never starts or ends, or a diff."
+      }
+    },
+    "/v1/clock": {
+      "put": {
+        "operationId": "syncClock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Clock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Sets the guest's clock."
+      }
+    },
+    "/v1/connections": {
+      "get": {
+        "operationId": "connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "One Connection on each line."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Reports each connection that a program makes, as it's made. The host keeps the call open for as long as the session lasts, and opens the streams of each connection, or closes it."
+      }
+    },
+    "/v1/connections/{id}": {
+      "delete": {
+        "operationId": "closeConnection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectionId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Refuses a connection that has no streams yet, or ends one that has. The program gets a reset. It does nothing without such a connection."
+      },
+      "get": {
+        "operationId": "connectionOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectionId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The program's bytes."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Streams what the program of a connection sends. The body ends once the program has ended its sending side, and a reset means that the connection broke."
+      },
+      "put": {
+        "operationId": "connectionInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectionId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Passes the request's body to the program of a connection, as what it receives. The end of the body ends that direction, and a reset breaks the connection."
+      }
+    },
+    "/v1/containers": {
+      "post": {
+        "operationId": "createContainer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerCreated"
+                }
+              }
+            },
+            "description": "The container exists."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Creates a container and starts nothing."
+      }
+    },
+    "/v1/containers/{name}/exit": {
+      "get": {
+        "operationId": "containerExit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContainerName"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerExit"
+                }
+              }
+            },
+            "description": "How it ended. The headers arrive at once, and the body once it has ended."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Waits for a container's first process to end."
+      }
+    },
+    "/v1/containers/{name}/signal": {
+      "post": {
+        "operationId": "signalContainer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContainerName"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Sends a signal to a container's first process."
+      }
+    },
+    "/v1/containers/{name}/start": {
+      "post": {
+        "operationId": "startContainer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContainerName"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "The container runs."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Starts a created container."
+      }
+    },
+    "/v1/execs": {
+      "post": {
+        "operationId": "exec",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Exec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "The command has started."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Starts a command."
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "The agent answers."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Asks whether the guest's agent works."
+      }
+    },
+    "/v1/hello": {
+      "post": {
+        "operationId": "hello",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hello"
+                }
+              }
+            },
+            "description": "The guest is there."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "The host's first call on a connection."
+      }
+    },
+    "/v1/shutdown": {
+      "post": {
+        "operationId": "shutdown",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Shutdown"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShutdownResult"
+                }
+              }
+            },
+            "description": "The disks are saved."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Ends the containers, saves the disks and powers the guest off."
+      }
+    },
+    "/v1/tasks/{id}/exit": {
+      "get": {
+        "operationId": "taskExit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskExit"
+                }
+              }
+            },
+            "description": "How it ended. The headers arrive at once, and the body once it has ended."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Waits for a task to end."
+      }
+    },
+    "/v1/tasks/{id}/input": {
+      "post": {
+        "operationId": "taskInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Writes the request's body to a task's input as it arrives. The end of the body doesn't end the input. The guest ends the call when the task ends."
+      }
+    },
+    "/v1/tasks/{id}/input/end": {
+      "post": {
+        "operationId": "endTaskInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Ends a task's input."
+      }
+    },
+    "/v1/tasks/{id}/output": {
+      "get": {
+        "operationId": "taskOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskEvent"
+                }
+              }
+            },
+            "description": "One TaskEvent on each line."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Streams a task's output, and then its exit. Ending the call detaches, and leaves the task alone."
+      }
+    },
+    "/v1/tasks/{id}/signal": {
+      "post": {
+        "operationId": "signalTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Sends a signal to a command."
+      }
+    },
+    "/v1/tasks/{id}/tty-size": {
+      "put": {
+        "operationId": "resizeTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TtySize"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Sets the size of a task's terminal."
+      }
+    },
+    "/v1/transfers/{id}": {
+      "get": {
+        "operationId": "transferStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferStatus"
+                }
+              }
+            },
+            "description": "The transfer is whole."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Says what the diff with this id carried, or why it failed. The guest answers once."
+      }
+    },
+    "/v1/workspace/diff": {
+      "post": {
+        "operationId": "diff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Diff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The patch."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed."
+          }
+        },
+        "summary": "Streams a patch of the workspace. It's whole only if the call ends well and matches its transfer status."
+      }
+    },
+    "/v1/workspace/hydrate": {
+      "post": {
+        "operationId": "hydrateWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Hydrate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hydrated"
+                }
+              }
+            },
+            "description": "The workspace has its files."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The call failed. The reasons of a repository are repository_refused, ref_not_found, branch_not_found, commit_not_found, and workspace_full. After any of them, no container starts."
+          }
+        },
+        "summary": "Puts the files into the workspace before the first container. A workspace that has them already stays as it is, and the answer repeats what it started with."
+      }
+    }
+  }
+}

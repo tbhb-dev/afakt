@@ -1,0 +1,2550 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt
+  version: v1
+tags:
+  - name: openapi_other
+    summary: other
+paths:
+  /api/v1/agent-launch-requests:
+    servers: []
+    post:
+      operationId: submitAgentLaunch
+      summary: Launch an agent in a workload.
+      description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding the request. Set a request context deadline that allows for these limits when using the Go SDK.
+      requestBody:
+        description: The agent to run and what it should do. The entire request body is limited to 1,600 KiB.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentLaunchRequest'
+      responses:
+        '202':
+          description: The launch was acknowledged.
+          headers:
+            Location:
+              description: The path where the caller reads the result of the launch.
+              required: true
+              schema:
+                type: string
+                maxLength: 70
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchAccepted'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the launch request is invalid.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'ProfileNotFound: the LLM profile does not exist.'
+        '413':
+          $ref: '#/components/responses/Problem'
+          description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
+        '422':
+          $ref: '#/components/responses/Problem'
+          description: 'ProfileNotReady: the profile is unavailable.'
+        '503':
+          description: TemporalUnavailable, SecretStoreUnavailable, or Cancelled. If Location is present, the server has recorded the launch, so look up the result there before submitting again.
+          headers:
+            Location:
+              description: The path where the caller reads the result of the launch.
+              required: false
+              schema:
+                type: string
+                maxLength: 70
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: a lookup or check took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server logs the accepted launch and writes no audit record for it.
+      tags:
+        - openapi_other
+  /api/v1/agent-launches/{id}/result:
+    servers: []
+    get:
+      operationId: getAgentLaunchResult
+      summary: Read the result of an agent launch.
+      description: The server waits up to two seconds for a result. If the launch still runs, it returns 202 with its current outcome.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The full launch ID.
+          schema:
+            type: string
+            maxLength: 39
+            pattern: ^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$
+      responses:
+        '200':
+          description: The launch ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchResult'
+        '202':
+          description: The launch is still Running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentLaunchPending'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'LaunchNotFound: the ID is malformed or there is no launch with this ID.'
+        '503':
+          description: 'Cancelled: the server could not get the result.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: the request took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing and writes no audit record.
+      tags:
+        - openapi_other
+  /api/v1/models/llm-profiles:
+    servers: []
+    get:
+      operationId: listLLMProfiles
+      summary: List the LLM profiles, newest first.
+      description: It loads no secret, so it never waits for a person. Only for the server's own user on its Unix socket, like each operation on LLM profiles. Others get NotAllowed. A query that doesn't parse or has another name gets InvalidRequest, and so does a secretID that isn't one secret's ID. A read that takes too long gets Timeout, a request that ends during it gets Cancelled, and a failure of the server gets InternalError.
+      parameters:
+        - name: secretID
+          in: query
+          required: false
+          description: Only the profiles of this secret. Without it, or empty, all of them.
+          schema:
+            type: string
+            maxLength: 33
+      responses:
+        '200':
+          description: The profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfileList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+    post:
+      operationId: createLLMProfile
+      summary: Save a profile that pairs an LLM provider with a secret.
+      description: It doesn't read the secret's value. A query, a body that isn't a new profile, a bad name, and a secretID that isn't a secret's ID get InvalidRequest, and a body over 64 KiB gets RequestTooLarge. It refuses a provider with UnknownProvider, a secret with SecretNotFound or SecretTypeMismatch, and a name that the provider has a profile for with ProfileExists. A request can also end with Cancelled, Timeout or InternalError.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLLMProfileRequest'
+      responses:
+        '201':
+          description: The new profile.
+          headers:
+            Location:
+              description: The path of the new profile, by its provider and name.
+              required: true
+              schema:
+                type: string
+                maxLength: 160
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to an LLM profile.
+      tags:
+        - openapi_other
+  /api/v1/models/llm-profiles/{ref}:
+    servers: []
+    parameters:
+      - $ref: '#/components/parameters/LLMProfileRef'
+    get:
+      operationId: getLLMProfile
+      summary: Show one LLM profile, and whether its secret can be used.
+      description: The server loads the profile's secret unless memory has it, which can wait for a person at a prompt. It waits 35 seconds at most, so a client gives the request a deadline of 45 seconds. A load that fails is a state of the profile, and no error. A ref with a colon that isn't PROVIDER:NAME gets InvalidRequest, other text that isn't a profile's ID gets IDPrefixMismatch, and a profile that doesn't exist gets ProfileNotFound. A request can also end with Cancelled, Timeout or InternalError.
+      responses:
+        '200':
+          description: The profile.
+          headers:
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records:
+          - granted
+        when: Before the server reads the secret's value from its store, which it doesn't do while memory has it.
+        holds: The secret's ID and version, an ID of the grant, and that the LLM gateway loads the secret for a profile.
+        never_holds: The value, or anything about it.
+        on_failure: The server reads no value, and the profile is Unavailable with the reason AuditUnavailable.
+      tags:
+        - openapi_other
+    patch:
+      operationId: updateLLMProfile
+      summary: Point an LLM profile to another secret.
+      description: It doesn't read the secret's value. A request without If-Match gets PreconditionRequired, and one whose If-Match isn't a tag that the server wrote gets InvalidRequest. A profile that changed since the read gets RevisionMismatch. A query and a patch other than the one replace of /secretID get InvalidRequest, and a body over 64 KiB gets RequestTooLarge. It refuses a secret with SecretNotFound or SecretTypeMismatch. The ref gets the errors of getLLMProfile. A request can also end with Cancelled, Timeout or InternalError.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateLLMProfileRequest'
+      responses:
+        '200':
+          description: The profile as it is then.
+          headers:
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to an LLM profile.
+      tags:
+        - openapi_other
+    delete:
+      operationId: deleteLLMProfile
+      summary: Delete an LLM profile.
+      description: The secret stays. A request without If-Match gets PreconditionRequired, and one whose If-Match isn't a tag that the server wrote gets InvalidRequest, as does a query. A profile that changed since the read gets RevisionMismatch. The ref gets the errors of getLLMProfile. A request can also end with Cancelled, Timeout or InternalError.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: The profile is gone.
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for the removal of an LLM profile.
+      tags:
+        - openapi_other
+  /api/v1/secrets:
+    servers: []
+    get:
+      operationId: listSecrets
+      summary: List the secrets that aren't deleted, by name.
+      description: Only for the server's own user on its Unix socket, like each operation on secrets. Others get NotAllowed. No answer holds a value, and no cache may keep an answer. A read that takes too long gets Timeout, a request that ends during it gets Cancelled, and a failure of the server gets InternalError.
+      responses:
+        '200':
+          description: The records.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+    post:
+      operationId: createSecret
+      summary: Check a new secret with its vendor, and store it.
+      description: |-
+        The server never returns data. With dryRun=true, the server only says whether it could create the secret, and stores nothing. A dry run has no data, and every other request has it, or the answer is InvalidRequest. Any other query gets InvalidRequest, because it could be a mistyped dry run. A body over 64 KiB gets RequestTooLarge, and data that encodes to more than 32 KiB gets SecretTooLarge.
+        The server refuses a name with InvalidName or SecretExists, a type with UnknownType or TypeUnavailable, and data with ValueInvalid or ValueRefused. ValueInvalid also refuses skipCheck for a type that needs a check. A check can end with ToolMissing, ToolUntested, ToolFailed or CheckFailed. The server's store can answer SecretStoreLocked, SecretStoreUnanswered, SecretStoreDenied or SecretStoreUnavailable, and its audit log AuditUnavailable. A request can also end with Cancelled, Timeout or InternalError.
+        A vendor's check takes up to 2 minutes. The server cancels the request after 3 minutes, so a client gives it a deadline of 3 minutes and 15 seconds.
+      parameters:
+        - name: dryRun
+          in: query
+          required: false
+          description: Set it only to true, to ask whether the server could create the secret. Leave it out to create the secret. The server answers InvalidRequest to dryRun=false.
+          schema:
+            type: boolean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSecret'
+      responses:
+        '200':
+          description: A dry run, after which the server has stored nothing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewSecretDryRun'
+        '201':
+          description: The record of the new secret, without its value.
+          headers:
+            Location:
+              description: The path of the new secret.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records:
+          - created
+        when: Before the server puts the value into its store. A dry run records nothing.
+        holds: The secret's ID, its version, and who asked for it, as the caller's user ID.
+        never_holds: The value, or anything about it.
+        on_failure: The request gets AuditUnavailable, and the server stores nothing.
+      tags:
+        - openapi_other
+  /api/v1/secrets/{id}:
+    servers: []
+    parameters:
+      - $ref: '#/components/parameters/SecretID'
+    get:
+      operationId: getSecret
+      summary: Show the record of one secret, without its value.
+      description: An unknown ID, text that isn't a secret's ID, and the ID of a deleted secret get SecretNotFound. Only for the server's own user on its Unix socket. Others get NotAllowed. A read that takes too long gets Timeout, a request that ends during it gets Cancelled, and a failure of the server gets InternalError.
+      responses:
+        '200':
+          description: The record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/system/health:
+    servers: []
+    get:
+      operationId: getHealth
+      summary: Whether the server can answer requests.
+      description: Open to anybody.
+      responses:
+        '200':
+          description: The server's health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/system/status:
+    servers: []
+    get:
+      operationId: getStatus
+      summary: Which server answers, and how busy it is.
+      description: Only for the server's own user on its Unix socket. Others get NotAllowed. This request doesn't count in the answer.
+      responses:
+        '200':
+          description: The server's status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/system/version:
+    servers: []
+    get:
+      operationId: getVersion
+      summary: The version of the server's afakt.
+      description: Open to anybody, so the answer has nothing about the computer.
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/workers:
+    servers: []
+    get:
+      operationId: listWorkers
+      summary: List the workers that nobody has removed, by name.
+      description: Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed. A server without the lock on its database answers WorkersUnavailable.
+      responses:
+        '200':
+          description: The workers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/workers/{ref}:
+    servers: []
+    parameters:
+      - $ref: '#/components/parameters/WorkerRef'
+    get:
+      operationId: getWorker
+      summary: Show one worker, with what the server has on it.
+      description: The ETag stays the same when the worker reports. An unknown name or ID gets WorkerNotFound.
+      responses:
+        '200':
+          description: The worker.
+          headers:
+            ETag:
+              description: The tag that a change to the worker needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+    patch:
+      operationId: updateWorker
+      summary: Change the labels that people set on a worker.
+      description: All of the patch applies, or none of it. A worker that changed since the read gets RevisionMismatch, and a request without If-Match gets PreconditionRequired.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkerRequest'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+      tags:
+        - openapi_other
+    delete:
+      operationId: removeWorker
+      summary: Remove a worker.
+      description: While the server has workloads on the worker, it removes nothing without force, and answers with them. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - name: force
+          in: query
+          required: false
+          description: Remove the worker also while it has workloads, and mark them as lost.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: The removed worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerRemoval'
+        '409':
+          description: WorkerHasWorkloads, so the server removed nothing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/WorkerHasWorkloads'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for the removal of a worker.
+      tags:
+        - openapi_other
+  /api/v1/workers/{ref}/cordon:
+    servers: []
+    post:
+      operationId: cordonWorker
+      summary: Close a worker to new workloads.
+      description: The request has no body. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/WorkerRef'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+      tags:
+        - openapi_other
+  /api/v1/workers/{ref}/uncordon:
+    servers: []
+    post:
+      operationId: uncordonWorker
+      summary: Open a worker to new workloads.
+      description: The request has no body. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/WorkerRef'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+      tags:
+        - openapi_other
+  /api/v1/worker-tokens:
+    servers: []
+    post:
+      operationId: createWorkerToken
+      summary: Create a token that joins one worker.
+      description: The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      responses:
+        '201':
+          description: The new token, with the string to paste on the worker's computer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkerToken'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. Planned: worker-tokens.create, with the token''s ID and who created it.'
+      tags:
+        - openapi_other
+    get:
+      operationId: listWorkerTokens
+      summary: List the worker tokens.
+      description: No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      responses:
+        '200':
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerTokenList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+      tags:
+        - openapi_other
+  /api/v1/worker-tokens/{id}:
+    servers: []
+    delete:
+      operationId: deleteWorkerToken
+      summary: End a worker token that nobody has used.
+      description: Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      parameters:
+        - $ref: '#/components/parameters/WorkerTokenID'
+      responses:
+        '204':
+          description: The token works no longer.
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no worker token has this ID.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkerTokenUsed: a worker has joined with it. To end that worker, remove it.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. Planned: worker-tokens.delete, with the token''s ID and who ended it.'
+      tags:
+        - openapi_other
+  /api/v1/workloads:
+    servers: []
+    post:
+      operationId: createWorkload
+      summary: Create a workload and record its first instance.
+      description: The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+      requestBody:
+        required: true
+        description: What the workload runs and which named credentials it needs.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkloadSpec'
+      responses:
+        '201':
+          description: The workload and its first instance are Waiting. The firstInstanceID identifies that instance.
+          headers:
+            Location:
+              description: The path of the new workload.
+              required: true
+              schema:
+                type: string
+                maxLength: 44
+                pattern: ^/api/v1/workloads/[0-7][0-9a-hjkmnp-tv-z]{25}$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workload'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the body is invalid, including duplicate credential names. ImageDigestRequired: the image reference has no digest. SecretTypeMismatch: a named secret is not of type github-token, and the problem names the field. For the other codes, the problem identifies the field when known.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'ProfileNotFound: the named LLM profile does not exist. SecretNotFound: a named secret does not exist.'
+        '422':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentNotAvailable: the server has no stored input with the ID, size and digest of stdinContent. ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload''s requirements after accounting for worker overhead. The problem says what is missing. The server refuses the request without creating a workload or an instance.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'InternalError: the server failed, such as on a write to its database.'
+        '503':
+          description: 'Cancelled: the request ended during the call. The workload may have been recorded.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: a lookup or write took too long. The workload may have been recorded.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call records names for later credential brokering. The audit record comes with the handler.
+      tags:
+        - openapi_other
+    get:
+      operationId: listWorkloads
+      summary: List the workloads in the server's project.
+      description: Includes finished workloads, in descending order by ID.
+      parameters:
+        - name: limit
+          in: query
+          description: The maximum number of workloads to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - name: after
+          in: query
+          description: Pass nextAfter from the previous page.
+          schema:
+            type: string
+            maxLength: 35
+            pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+      responses:
+        '200':
+          description: A page of workloads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the limit or continuation ID is invalid.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: This read returns workload summaries.
+      tags:
+        - openapi_other
+  /api/v1/workloads/{id}:
+    servers: []
+    get:
+      operationId: getWorkload
+      summary: Read one workload in the server's project.
+      parameters:
+        - $ref: '#/components/parameters/WorkloadID'
+      responses:
+        '200':
+          description: The workload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workload'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the ID isn''t a workload ID.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no workload in the project has this ID.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'InternalError: the server failed, such as on a read of its database.'
+        '503':
+          description: 'Cancelled: the request ended during the read.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: a read of the database took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record. The server writes no audit entry for it either, also not when it refuses the caller.
+      tags:
+        - openapi_other
+  /api/v1/workloads/{id}/instances/{instance}:
+    servers: []
+    get:
+      operationId: getWorkloadInstance
+      summary: 'Read one instance of a workload: what it runs, its state and what became of it.'
+      parameters:
+        - $ref: '#/components/parameters/WorkloadID'
+        - $ref: '#/components/parameters/InstanceID'
+      responses:
+        '200':
+          description: The instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadInstance'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the workload ID or instance ID is invalid.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance of this workload in the project.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'InternalError: the server failed, such as on a read of its database.'
+        '503':
+          description: 'Cancelled: the request ended during the read.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: a read of the database took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record. The server writes no audit entry for it either, also not when it refuses the caller.
+      tags:
+        - openapi_other
+  /api/v1/workloads/{id}/instances/{instance}/stop:
+    servers: []
+    post:
+      operationId: stopWorkloadInstance
+      summary: Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+      parameters:
+        - $ref: '#/components/parameters/WorkloadID'
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: false
+        description: How the instance stops. An empty body takes the defaults. The entire request body is limited to 1 KiB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkloadStopRequest'
+      responses:
+        '200':
+          description: The instance as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadInstance'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: an ID or the body is invalid.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance of this workload in the project.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'InternalError: the server failed, such as on a write to its database.'
+        '503':
+          description: 'Cancelled: the request ended during the call.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: the database took too long. The stop may have been recorded.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call reads no secret's value and grants no credential. It only ends work, and afakt has no ledger record for that yet.
+      tags:
+        - openapi_other
+  /api/v1/workloads/inputs:
+    servers: []
+    post:
+      operationId: createWorkloadInput
+      summary: Store an input of a workload, and get a reference to it.
+      parameters:
+        - name: size
+          in: query
+          required: true
+          description: The number of bytes in the body, at most 8388608.
+          schema:
+            type: string
+            maxLength: 20
+            pattern: ^[0-9]+$
+        - name: digest
+          in: query
+          required: true
+          description: 'The SHA-256 digest of the body, as sha256: and 64 hexadecimal digits.'
+          schema:
+            type: string
+            maxLength: 71
+            pattern: ^sha256:[0-9a-f]{64}$
+      requestBody:
+        required: true
+        description: The raw bytes of the input.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 8388608
+      responses:
+        '201':
+          description: The input is stored. Content that nothing refers to is deleted after 24 hours.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadContentRef'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: size or digest is missing or malformed. ContentSizeMismatch or ContentDigestMismatch: the body doesn''t have that length or digest.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '413':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentTooLarge: an input has at most 8 MiB.'
+        '429':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentWritesBusy: the server is storing four inputs already, so try again.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'InternalError: the server failed, such as on a read or write of its database.'
+        '503':
+          description: 'Cancelled: the request ended early, or ContentStoreUnavailable: the server can''t reach the store for workload content.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: the database or the store took too long.'
+        '507':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentStoreFull: the store for workload content has no room.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call stores bytes that nothing runs or reads until a workload refers to them, reads no secret's value, and grants no credential, so it has no ledger record.
+      tags:
+        - openapi_other
+  /api/v1/workloads/{id}/instances/{instance}/output/{stream}:
+    servers: []
+    get:
+      operationId: readWorkloadOutput
+      summary: Read one output stream of a workload instance from an offset.
+      parameters:
+        - $ref: '#/components/parameters/WorkloadID'
+        - $ref: '#/components/parameters/InstanceID'
+        - name: stream
+          in: path
+          required: true
+          description: The output stream.
+          schema:
+            type: string
+            enum:
+              - Stdout
+              - Stderr
+            maxLength: 6
+        - name: offset
+          in: query
+          required: true
+          description: The offset of the first byte to read.
+          schema:
+            type: string
+            maxLength: 20
+            pattern: ^[0-9]+$
+        - name: size
+          in: query
+          required: true
+          description: How many bytes to read at most, from 1 to 1048576.
+          schema:
+            type: string
+            maxLength: 20
+            pattern: ^[0-9]+$
+      responses:
+        '200':
+          description: The stored bytes from the offset. Every part of them has its recorded size and digest. The body is empty at the end of what's stored. If the server fails after sending the headers, it aborts the response.
+          headers:
+            Content-Length:
+              description: The number of bytes in this answer, including zero for an empty body.
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+                maximum: 1048576
+              required: true
+            Afakt-Output-End:
+              description: The offset after the last byte of this answer, which the next read starts at.
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+                maximum: 8388608
+              required: true
+            Afakt-Output-State:
+              description: Open means more can arrive. Complete or Empty means it is whole. Missing means data was lost.
+              schema:
+                $ref: '#/components/schemas/WorkloadOutputState'
+              required: true
+          content:
+            application/octet-stream:
+              schema:
+                $ref: '#/components/schemas/WorkloadOutputBytes'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: an ID, the stream, offset or size is missing or malformed.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance of this workload in the project.'
+        '416':
+          $ref: '#/components/responses/Problem'
+          description: 'OutputOffsetPastEnd: the offset is past the last byte stored for the stream.'
+        '500':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentDamaged: a part that the answer needs is damaged or gone. InternalError: the server failed, such as on a read of its database.'
+        '503':
+          description: 'Cancelled: the request ended early, or ContentStoreUnavailable: the server can''t reach the store for workload content.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '504':
+          $ref: '#/components/responses/Problem'
+          description: 'Timeout: the database or the store took too long.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record.
+      description: The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
+      tags:
+        - openapi_other
+components:
+  schemas:
+    AgentAllowedCommand:
+      description: One program and the words that must follow its name.
+      type: object
+      additionalProperties: false
+      required:
+        - command
+      properties:
+        command:
+          description: The program and any required words, separated by single spaces.
+          type: string
+          maxLength: 65536
+        refusedOptions:
+          description: Options that the command may not have.
+          type: array
+          maxItems: 8192
+          items:
+            description: One forbidden option.
+            type: string
+            maxLength: 65536
+    AgentHarnessSettings:
+      description: Settings for the harness of one launch.
+      type: object
+      additionalProperties: false
+      properties:
+        allowedCommands:
+          description: Shell commands the harness may start. An empty list allows none. Without the list, the harness may start any command. agy takes no list.
+          type: array
+          maxItems: 8192
+          items:
+            $ref: '#/components/schemas/AgentAllowedCommand'
+    WorkloadWorkspaceGit:
+      description: A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+      type: object
+      additionalProperties: false
+      required:
+        - repository
+      properties:
+        repository:
+          description: The address, with https. It has no user name, password, query, or fragment.
+          type: string
+          minLength: 9
+          maxLength: 2048
+        ref:
+          description: A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+          type: string
+          minLength: 1
+          maxLength: 255
+        branch:
+          description: The branch to work on. If the repository has it, ref doesn't matter.
+          type: string
+          minLength: 1
+          maxLength: 255
+        createBranch:
+          description: Create branch at ref, if the repository doesn't have it. It needs branch.
+          type: boolean
+    WorkloadWorkspace:
+      description: Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+      type: object
+      additionalProperties: false
+      required:
+        - git
+      properties:
+        git:
+          description: A clone of a repository over HTTPS.
+          $ref: '#/components/schemas/WorkloadWorkspaceGit'
+    AgentLaunchRequest:
+      description: A request to run an agent. The server picks the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - harness
+        - llmProfile
+        - imageDigest
+        - prompt
+      properties:
+        harness:
+          description: 'The harness to run: claude for Claude Code, codex for Codex, or agy for Antigravity.'
+          type: string
+          maxLength: 6
+        llmProfile:
+          description: The LLM profile as PROVIDER:NAME.
+          type: string
+          maxLength: 75
+        imageDigest:
+          description: The digest of the private image.
+          type: string
+          maxLength: 71
+        model:
+          description: 'The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit. Without it, the harness''s default.'
+          type: string
+          maxLength: 256
+        effort:
+          description: 'How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness''s default.'
+          type: string
+          maxLength: 64
+        harnessSettings:
+          $ref: '#/components/schemas/AgentHarnessSettings'
+          description: Settings to use for this launch.
+        prompt:
+          description: The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.
+          type: string
+          maxLength: 1048576
+        timeLimitSeconds:
+          description: The longest that the run may take, in seconds. The default is 1800.
+          type: integer
+          minimum: 60
+          maximum: 7200
+        workspace:
+          $ref: '#/components/schemas/WorkloadWorkspace'
+          description: Where the files that the agent starts in come from, as in a workload's spec. Without it, the workspace starts empty.
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    AgentLaunchAccepted:
+      description: The launch that the server recorded and started.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+    ServerStopping:
+      description: The server refused the request before dispatching it because it is stopping.
+      type: string
+      maxLength: 51
+      pattern: ^the server is about to stop, so try again shortly\n$
+    AgentLaunchResult:
+      description: How a launch ended.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+        - worker
+        - workloadID
+        - outcome
+        - exitCode
+        - stdout
+        - stderr
+        - reason
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+        worker:
+          description: The ID of the worker that ran it, empty if none claimed it.
+          type: string
+          maxLength: 63
+        workloadID:
+          description: The ID of the workload, empty if unknown.
+          type: string
+          maxLength: 35
+        outcome:
+          description: How the launch ended.
+          type: string
+          enum:
+            - Succeeded
+            - Failed
+            - TimedOut
+            - Lost
+          maxLength: 9
+        exitCode:
+          description: The agent's exit status. It's null if nobody knows it.
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 255
+        stdout:
+          description: The captured standard output.
+          type: string
+          maxLength: 262144
+        stderr:
+          description: The captured standard error.
+          type: string
+          maxLength: 16384
+        reason:
+          description: A CamelCase reason code, empty after success.
+          type: string
+          maxLength: 63
+          pattern: ^([A-Z][A-Za-z]*)?$
+    AgentLaunchPending:
+      description: A launch that hasn't ended.
+      type: object
+      additionalProperties: false
+      required:
+        - launchID
+        - outcome
+      properties:
+        launchID:
+          description: The ID of the launch.
+          type: string
+          maxLength: 39
+        outcome:
+          description: That the launch is still running.
+          type: string
+          enum:
+            - Running
+          maxLength: 7
+    LLMProfileState:
+      description: Whether the LLM gateway can use the profile's secret.
+      type: string
+      enum:
+        - Ready
+        - NotLoaded
+        - Unavailable
+        - NeedsRotation
+        - SecretDeleted
+    LLMProfileStateReason:
+      description: Why the profile isn't ready. With SecretRefused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.
+      type: string
+      enum:
+        - SecretStoreLocked
+        - SecretStoreDenied
+        - SecretStoreUnanswered
+        - SecretStoreUnavailable
+        - AuditUnavailable
+        - SecretNeedsRotation
+        - SecretMissing
+        - SecretDeleted
+        - SecretRefused
+    LLMProfile:
+      description: A name for one secret of an LLM provider. No field holds the secret's value.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - provider
+        - name
+        - ref
+        - secretID
+        - secretName
+        - revision
+        - state
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          description: The permanent ID.
+          type: string
+          maxLength: 38
+        provider:
+          description: 'The LLM provider: agy, anthropic-api, claude-code, codex, gemini-api or openai-api.'
+          type: string
+          maxLength: 64
+        name:
+          description: The name, unique for its provider and project.
+          type: string
+          maxLength: 63
+        ref:
+          description: The provider and the name, as in claude-code:primary.
+          type: string
+          maxLength: 128
+        secretID:
+          description: The secret's permanent ID.
+          type: string
+          maxLength: 33
+        secretName:
+          description: The secret's name.
+          type: string
+          maxLength: 63
+        revision:
+          description: Grows with each change to the profile.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        state:
+          $ref: '#/components/schemas/LLMProfileState'
+        stateReason:
+          $ref: '#/components/schemas/LLMProfileStateReason'
+        createdAt:
+          description: When the profile was created, in RFC 3339.
+          type: string
+          maxLength: 32
+        updatedAt:
+          description: When the profile last changed, in RFC 3339.
+          type: string
+          maxLength: 32
+    LLMProfileList:
+      description: The LLM profiles, newest first.
+      type: object
+      additionalProperties: false
+      required:
+        - profiles
+      properties:
+        profiles:
+          description: The profiles.
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/LLMProfile'
+    CreateLLMProfileRequest:
+      description: A new LLM profile. The server checks the provider and the name itself, so that an unknown provider has an error code of its own.
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - name
+        - secretID
+      properties:
+        provider:
+          description: The LLM provider.
+          type: string
+          maxLength: 64
+        name:
+          description: The name, unique for its provider and project.
+          type: string
+          maxLength: 256
+        secretID:
+          description: The secret's ID.
+          type: string
+          maxLength: 64
+    LLMProfilePatch:
+      description: The only change that an LLM profile takes.
+      type: object
+      additionalProperties: false
+      required:
+        - op
+        - path
+        - value
+      properties:
+        op:
+          description: What to do with the field.
+          type: string
+          enum:
+            - replace
+        path:
+          description: The field, always /secretID.
+          type: string
+          pattern: ^/secretID$
+          maxLength: 9
+        value:
+          description: The other secret's ID.
+          type: string
+          maxLength: 64
+    UpdateLLMProfileRequest:
+      description: A JSON Patch that points an LLM profile to another secret.
+      type: array
+      minItems: 1
+      maxItems: 1
+      items:
+        $ref: '#/components/schemas/LLMProfilePatch'
+    Secret:
+      description: Everything about a secret except its value. No field holds the value or anything about it.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - type
+        - state
+        - version
+        - revision
+        - expiry
+        - createdAt
+      properties:
+        id:
+          description: The permanent ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The name, unique in its project.
+          type: string
+          maxLength: 63
+        type:
+          description: The kind of secret, in lowercase with dashes, such as github-app or github-token.
+          type: string
+          maxLength: 64
+        state:
+          description: Ready, Unchecked while nothing has checked or used the value, NeedsRotation, or Missing when the store has no value for the record.
+          type: string
+          enum:
+            - Ready
+            - Unchecked
+            - NeedsRotation
+            - Missing
+        stateReason:
+          description: An error code that explains the state, such as SecretMissing.
+          type: string
+          maxLength: 64
+        version:
+          description: The number of the current value.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        revision:
+          description: Grows with each change to the record.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        expiry:
+          description: How sure the server is about expiresAt. Only Exact and Estimated come with it.
+          type: string
+          enum:
+            - Exact
+            - Estimated
+            - Unknown
+            - None
+        expiresAt:
+          description: When a person has to act, in RFC 3339.
+          type: string
+          maxLength: 32
+        createdAt:
+          description: When the secret was created, in RFC 3339.
+          type: string
+          maxLength: 32
+        rotatedAt:
+          description: When the value was last rotated, in RFC 3339.
+          type: string
+          maxLength: 32
+    SecretList:
+      description: The secrets that aren't deleted, sorted by name.
+      type: object
+      additionalProperties: false
+      required:
+        - secrets
+      properties:
+        secrets:
+          description: The records.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/Secret'
+    NewSecret:
+      description: A new secret. Only a dry run, which stores nothing, has no data. The server checks the name, the type, and the data itself, so that each has an error code of its own.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - type
+      properties:
+        name:
+          description: The name, unique in its project.
+          type: string
+          maxLength: 256
+        type:
+          description: The kind of secret, as the type field of a record names it, such as github-app or github-token.
+          type: string
+          maxLength: 256
+        data:
+          description: The secret value, as the fields of the type's schema in api/secrets/v1/data. Encoded, at most 32 KiB. The server never returns it.
+          type: object
+          additionalProperties: true
+          maxProperties: 16
+        skipCheck:
+          description: Stores the value without asking the vendor about it.
+          type: boolean
+    NewSecretDryRun:
+      description: The answer when the server could check and store the secret.
+      type: object
+      additionalProperties: false
+      required:
+        - tool
+      properties:
+        tool:
+          description: The absolute path of the vendor's program for the sign-in, or nothing if the request needs none.
+          type: string
+          maxLength: 4096
+    Health:
+      description: Whether the server can answer requests.
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          description: Failing when a service that the server needs doesn't answer, or while the server stops.
+          type: string
+          enum:
+            - Ok
+            - Failing
+    ServerStatus:
+      description: The server that answers on this socket.
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - pid
+        - requests
+      properties:
+        version:
+          description: The version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+        pid:
+          description: The number of the server's process.
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+        requests:
+          description: How many API requests and model requests the server is working on, without this one.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Version:
+      description: The version of the server's afakt.
+      type: object
+      additionalProperties: false
+      required:
+        - version
+      properties:
+        version:
+          description: The version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+    WorkerLabels:
+      description: The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.
+      type: object
+      maxProperties: 67
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_.-]{0,62}$
+      additionalProperties:
+        type: string
+        maxLength: 63
+    WorkerSpec:
+      description: What people want of the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - unschedulable
+      properties:
+        unschedulable:
+          description: The worker takes no new workloads.
+          type: boolean
+    WorkerMemory:
+      description: An amount of memory in B, KiB, MiB, GiB or TiB.
+      type: string
+      maxLength: 24
+      pattern: ^[0-9]+(B|KiB|MiB|GiB|TiB)$
+    WorkerResources:
+      description: The size of a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - cpus
+        - memory
+        - workloads
+      properties:
+        cpus:
+          description: The number of processors.
+          type: integer
+          minimum: 0
+          maximum: 65535
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+        workloads:
+          description: How many workloads can run at once.
+          type: integer
+          minimum: 0
+          maximum: 65535
+    WorkerOverhead:
+      description: What each workload uses besides the resources of its guest.
+      type: object
+      additionalProperties: false
+      required:
+        - memory
+      properties:
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+    WorkerCondition:
+      description: A condition as the server works it out at each read.
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - status
+      properties:
+        type:
+          description: The condition.
+          type: string
+          enum:
+            - Ready
+        status:
+          description: Unknown after 30 seconds without a report.
+          type: string
+          enum:
+            - 'True'
+            - 'False'
+            - Unknown
+        reason:
+          description: Why the worker isn't ready, missing when it is.
+          type: string
+          maxLength: 128
+    WorkerStatus:
+      description: What the worker reported last, and whether it's ready now.
+      type: object
+      additionalProperties: false
+      required:
+        - capacity
+        - allocatable
+        - workloadOverhead
+        - conditions
+        - version
+        - reportedAt
+      properties:
+        capacity:
+          description: What the computer has.
+          $ref: '#/components/schemas/WorkerResources'
+        allocatable:
+          description: What remains for workloads after the owner's reserve.
+          $ref: '#/components/schemas/WorkerResources'
+        workloadOverhead:
+          $ref: '#/components/schemas/WorkerOverhead'
+        conditions:
+          description: Whether the worker can take a workload.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/WorkerCondition'
+        version:
+          description: The worker's version of afakt.
+          type: string
+          maxLength: 128
+        reportedAt:
+          description: When the last report arrived, in RFC 3339.
+          type: string
+          maxLength: 32
+    WorkerWorkload:
+      description: A workload that the server has on a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - state
+      properties:
+        id:
+          description: The workload's ID.
+          type: string
+          maxLength: 35
+        name:
+          description: The workload's name, if it has one.
+          type: string
+          maxLength: 63
+        state:
+          description: The workload's state.
+          type: string
+          enum:
+            - Waiting
+            - Provisioning
+            - Created
+            - Running
+            - Exited
+            - Terminating
+            - Quarantined
+    WorkerWorkloads:
+      description: The workloads that the server still has on a worker. Their disks are on its computer.
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - items
+      properties:
+        total:
+          description: How many there are.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        items:
+          description: All of these workloads, by ID.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerWorkload'
+    Worker:
+      description: A worker's computer, as the server knows it from its reports.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - labels
+        - spec
+        - status
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The worker's name, which no other worker has.
+          type: string
+          maxLength: 63
+        labels:
+          $ref: '#/components/schemas/WorkerLabels'
+        spec:
+          $ref: '#/components/schemas/WorkerSpec'
+        status:
+          $ref: '#/components/schemas/WorkerStatus'
+        workloads:
+          description: What the server has on the worker. Only the view of one worker has it.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerList:
+      description: The workers that nobody has removed, by name.
+      type: object
+      additionalProperties: false
+      required:
+        - workers
+      properties:
+        workers:
+          description: The workers.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/Worker'
+    WorkerRemoval:
+      description: A worker that the server has removed. The server deletes no file, so the disks of its workloads are still on this worker's computer.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - workloads
+      properties:
+        id:
+          description: The removed worker's ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The removed worker's name, which is free again.
+          type: string
+          maxLength: 63
+        workloads:
+          description: The workloads that the removal marked as lost, with the state that each had before.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerHasWorkloads:
+      description: The RFC 9457 problem document of a removal that the server refused, because it still has workloads on the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+        - workloads
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        workloads:
+          description: What the server has on the worker.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerPatch:
+      description: One change to one label. replace and remove fail if the worker lacks the label.
+      type: object
+      additionalProperties: false
+      required:
+        - op
+        - path
+      properties:
+        op:
+          description: What to do with the label.
+          type: string
+          enum:
+            - add
+            - replace
+            - remove
+        path:
+          description: The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.
+          type: string
+          pattern: ^/labels/[a-z][a-z0-9_.-]{0,62}$
+          maxLength: 71
+        value:
+          description: The new value, which can be empty. add and replace need it, and remove has none.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Za-z0-9_.-]{0,63}$
+    UpdateWorkerRequest:
+      description: A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.
+      type: array
+      minItems: 1
+      maxItems: 64
+      items:
+        $ref: '#/components/schemas/WorkerPatch'
+    WorkerToken:
+      description: A worker token, without the token itself.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          description: The token's ID.
+          type: string
+          maxLength: 64
+        createdAt:
+          description: When somebody created it, in RFC 3339.
+          type: string
+          maxLength: 32
+        expiresAt:
+          description: When it ends, in RFC 3339.
+          type: string
+          maxLength: 32
+        usedBy:
+          description: The ID of the worker that joined with it, missing while nobody has.
+          type: string
+          maxLength: 33
+    WorkerTokenList:
+      description: The worker tokens.
+      type: object
+      additionalProperties: false
+      required:
+        - tokens
+      properties:
+        tokens:
+          description: The tokens.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerToken'
+    NewWorkerToken:
+      description: A new worker token.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - expiresAt
+        - token
+      properties:
+        id:
+          description: The token's ID.
+          type: string
+          maxLength: 64
+        createdAt:
+          description: When somebody created it, in RFC 3339.
+          type: string
+          maxLength: 32
+        expiresAt:
+          description: When it ends, in RFC 3339.
+          type: string
+          maxLength: 32
+        token:
+          description: The string to paste on the worker's computer. It's a secret, and no other answer has it.
+          type: string
+          maxLength: 16384
+    WorkloadSummary:
+      description: The fields needed to find a workload in a list.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - phase
+        - image
+        - createdAt
+      properties:
+        id:
+          description: The permanent workload ID.
+          type: string
+          maxLength: 35
+          pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        phase:
+          description: Whether the workload is waiting for its main process, active, or finished.
+          type: string
+          enum:
+            - Waiting
+            - Active
+            - Finished
+          maxLength: 8
+        image:
+          description: The image reference of the main container.
+          type: string
+          maxLength: 512
+        createdAt:
+          description: When the server created the workload, in RFC 3339.
+          type: string
+          maxLength: 32
+    WorkloadPage:
+      description: A page of workloads in the server's project.
+      type: object
+      additionalProperties: false
+      required:
+        - workloads
+        - total
+      properties:
+        workloads:
+          description: The workloads in this page, in descending order by ID.
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/WorkloadSummary'
+        total:
+          description: The number of workloads across all pages when the server read this page.
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        nextAfter:
+          description: Pass this value as after to read the next page. Absent on the last page.
+          type: string
+          maxLength: 35
+          pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    WorkloadResources:
+      description: The size of the virtual machine.
+      type: object
+      additionalProperties: false
+      required:
+        - vcpus
+        - memory
+      properties:
+        vcpus:
+          description: Virtual processors.
+          type: integer
+          minimum: 1
+          maximum: 1024
+        memory:
+          description: Memory with its unit, as in 8GiB.
+          type: string
+          maxLength: 14
+          pattern: ^[1-9][0-9]*([KMGT]i)?B$
+    WorkloadCommand:
+      description: The program and its arguments, without a shell.
+      type: array
+      maxItems: 128
+      items:
+        description: The executable or one argument.
+        type: string
+        maxLength: 65536
+    WorkloadContentRef:
+      description: A reference to stored content of a workload.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - size
+        - digest
+      properties:
+        id:
+          description: The content's ID.
+          type: string
+          maxLength: 43
+          pattern: ^workload_content_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        size:
+          description: The number of bytes.
+          type: integer
+          minimum: 0
+          maximum: 8388608
+        digest:
+          description: The SHA-256 digest of the bytes.
+          type: string
+          maxLength: 71
+          pattern: ^sha256:[0-9a-f]{64}$
+    WorkloadContainer:
+      description: The image and main process of a container.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - image
+        - command
+      properties:
+        name:
+          description: The container's name.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z0-9-]+$
+        image:
+          description: An image reference with its digest.
+          type: string
+          maxLength: 512
+          pattern: ^[^@\s]+@sha256:[0-9a-f]{64}$
+        command:
+          $ref: '#/components/schemas/WorkloadCommand'
+          description: The main process and its arguments.
+        stdinContent:
+          $ref: '#/components/schemas/WorkloadContentRef'
+          description: A stored input that the main process gets as its whole standard input, complete before it starts. Without it, the main process has no standard input.
+    GitHubPersonalAccessToken:
+      description: A GitHub personal access token reference.
+      type: object
+      additionalProperties: false
+      required:
+        - secretName
+      properties:
+        secretName:
+          description: The name of an existing secret of type github-token.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z][a-z0-9-]*$
+    PlaceholderEnvNames:
+      description: The names of the main container's variables for a credential placeholder.
+      type: array
+      minItems: 1
+      maxItems: 4
+      uniqueItems: true
+      items:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+    CredentialPlaceholder:
+      description: A generated placeholder and the variables that receive it in the main container.
+      type: object
+      additionalProperties: false
+      required:
+        - envNames
+        - generate
+      properties:
+        envNames:
+          description: Environment variable names that receive the same placeholder.
+          $ref: '#/components/schemas/PlaceholderEnvNames'
+        generate:
+          description: Generate a fresh placeholder when the workload starts. Must be true.
+          type: boolean
+    WorkloadCredential:
+      description: A named reference to exactly one kind of credential for a workload.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - githubPersonalAccessToken
+      properties:
+        name:
+          description: The name of this credential within the workload.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z][a-z0-9-]*$
+        githubPersonalAccessToken:
+          $ref: '#/components/schemas/GitHubPersonalAccessToken'
+          description: A reference to a stored GitHub personal access token.
+        placeholder:
+          $ref: '#/components/schemas/CredentialPlaceholder'
+          description: A generated token substitute for programs in the main container.
+    WorkloadSpec:
+      description: What the workload runs.
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - resources
+        - containers
+      properties:
+        type:
+          description: The purpose of the workload.
+          type: string
+          enum:
+            - Job
+          maxLength: 3
+        resources:
+          description: The size of the virtual machine.
+          $ref: '#/components/schemas/WorkloadResources'
+        containers:
+          description: The one main container.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/WorkloadContainer'
+        workspace:
+          description: Where the files at /workspace come from. Without it, the workspace starts empty.
+          $ref: '#/components/schemas/WorkloadWorkspace'
+        llmProfile:
+          description: The name of an existing LLM profile, in the form PROVIDER:NAME.
+          type: string
+          maxLength: 75
+          pattern: ^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,62}$
+        credentials:
+          description: Credential references for the workload. Each name must be unique in this list.
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/WorkloadCredential'
+    WorkloadWorkspaceStatus:
+      description: 'What a workspace from a repository started with: the commit, and the branch if there is one.'
+      type: object
+      additionalProperties: false
+      required:
+        - commit
+      properties:
+        commit:
+          description: The whole ID of the commit that the workspace started with.
+          type: string
+          maxLength: 64
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+        branch:
+          description: The branch that the workspace started on. It's missing with a detached HEAD.
+          type: string
+          maxLength: 255
+    WorkloadStatus:
+      description: What the server has learned about the workload since it created it.
+      type: object
+      additionalProperties: false
+      properties:
+        workspace:
+          description: What the workspace started with.
+          $ref: '#/components/schemas/WorkloadWorkspaceStatus'
+    Workload:
+      description: One workload in the server's project, including one that has ended.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - spec
+        - state
+        - firstInstanceID
+      properties:
+        id:
+          description: The permanent ID.
+          type: string
+          maxLength: 35
+          pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        name:
+          description: Unique in the project until the workload ends.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z][a-z0-9-]*$
+        spec:
+          $ref: '#/components/schemas/WorkloadSpec'
+          description: What the workload runs.
+        status:
+          $ref: '#/components/schemas/WorkloadStatus'
+          description: What the server has learned since it created the workload.
+        firstInstanceID:
+          description: The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.
+          type: string
+          maxLength: 44
+          pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        state:
+          description: The current state. Only Terminated and Lost are final.
+          type: string
+          enum:
+            - Waiting
+            - Provisioning
+            - Created
+            - Running
+            - Exited
+            - Terminating
+            - Terminated
+            - Quarantined
+            - Lost
+          maxLength: 12
+        reason:
+          description: Why the server ended the workload without a plan, such as Unconfirmed.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+    WorkloadOutputState:
+      description: Whether the output can grow, is whole, or has lost data.
+      type: string
+      enum:
+        - Open
+        - Complete
+        - Empty
+        - Missing
+      maxLength: 8
+    WorkloadInstanceRefusal:
+      description: Why a worker didn't take an instance.
+      type: object
+      additionalProperties: false
+      required:
+        - workerName
+        - reason
+        - count
+      properties:
+        workerName:
+          description: The name that the worker had then.
+          type: string
+          maxLength: 63
+        reason:
+          description: The worker's reason, or NoProgress from the server.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        message:
+          description: The worker's own text.
+          type: string
+          maxLength: 200
+        count:
+          description: How many tries have failed, which sets the delay.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    WorkloadInstance:
+      description: 'One instance of a workload: what it runs, its state and what became of it.'
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - workloadID
+        - createdAt
+        - command
+        - exclusive
+        - state
+        - stdout
+        - stderr
+        - outputMissing
+      properties:
+        id:
+          description: The ID of this instance.
+          type: string
+          maxLength: 44
+          pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        workloadID:
+          description: The ID of its workload.
+          type: string
+          maxLength: 35
+          pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        createdAt:
+          description: When the server recorded the instance, in RFC 3339.
+          type: string
+          maxLength: 32
+        command:
+          $ref: '#/components/schemas/WorkloadCommand'
+          description: The program and arguments for this instance.
+        activeDeadline:
+          description: How long the command may run from the worker's claim, for example 1h30m.
+          type: string
+          maxLength: 32
+        exclusive:
+          description: Whether one launcher uses the workload alone.
+          type: boolean
+        state:
+          description: Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
+          type: string
+          enum:
+            - Held
+            - Waiting
+            - Reserved
+            - Claimed
+            - Ended
+          maxLength: 8
+        workerID:
+          description: The worker of the reservation, once there is one.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        reservation:
+          description: The number of the reservation, once there is one.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservedAt:
+          description: When the worker got the reservation in RFC 3339.
+          type: string
+          maxLength: 32
+        claimedAt:
+          description: When the worker claimed the instance in RFC 3339.
+          type: string
+          maxLength: 32
+        startedAt:
+          description: When the main process started, in RFC 3339, once it has.
+          type: string
+          maxLength: 32
+        finishedAt:
+          description: When the main process ended, in RFC 3339, once it has.
+          type: string
+          maxLength: 32
+        endedAt:
+          description: When the instance ended, in RFC 3339, on an ended instance.
+          type: string
+          maxLength: 32
+        stopRequestedAt:
+          description: When someone asked to stop the instance, in RFC 3339, after such a request.
+          type: string
+          maxLength: 32
+        stopReason:
+          description: Why the instance has to stop, after a request to stop it.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        outcome:
+          description: How the instance ended, once that's known.
+          type: string
+          enum:
+            - Succeeded
+            - Failed
+            - Stopped
+            - Lost
+          maxLength: 9
+        reason:
+          description: Why the outcome is what it is, when a reason came with it.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        exitCode:
+          description: The exit status of the main process, when it came with the outcome.
+          type: integer
+          minimum: 0
+          maximum: 255
+        stdout:
+          description: What became of the output that the main process wrote to standard output.
+          $ref: '#/components/schemas/WorkloadOutputState'
+        stderr:
+          description: What became of the output that the main process wrote to standard error.
+          $ref: '#/components/schemas/WorkloadOutputState'
+        outputMissing:
+          description: Whether some output of the instance is gone for good.
+          type: boolean
+        exclusiveText:
+          description: Why the launcher needs the workload to itself.
+          type: string
+          maxLength: 1024
+        refusal:
+          $ref: '#/components/schemas/WorkloadInstanceRefusal'
+          description: The last time that a worker didn't take the instance.
+        unreachable:
+          description: 'The worker has claimed the instance and hasn''t reported for a minute. Nothing else changes: the instance keeps its room.'
+          type: boolean
+        retryAfter:
+          description: When the next try is due, in RFC 3339, while an instance waits after a failed one.
+          type: string
+          maxLength: 35
+    WorkloadStopRequest:
+      description: How an instance stops.
+      type: object
+      additionalProperties: false
+      properties:
+        terminationGrace:
+          description: The time between TERM and KILL, in whole seconds from 0s to 60s. Without it, 10s.
+          type: string
+          maxLength: 3
+          pattern: ^([0-9]|[1-5][0-9]|60)s$
+    WorkloadOutputBytes:
+      description: Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
+      type: string
+      maxLength: 1048576
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    LLMProfileRef:
+      name: ref
+      in: path
+      required: true
+      description: The profile's ID, or its provider and name as in claude-code:primary.
+      schema:
+        type: string
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag from a read of the object that the request changes.
+      schema:
+        type: string
+        maxLength: 128
+    SecretID:
+      name: id
+      in: path
+      required: true
+      description: The secret's ID.
+      schema:
+        type: string
+        maxLength: 64
+    WorkerRef:
+      name: ref
+      in: path
+      required: true
+      description: The worker's name or ID.
+      schema:
+        type: string
+        maxLength: 63
+    WorkerTokenID:
+      name: id
+      in: path
+      required: true
+      description: The worker token's ID.
+      schema:
+        type: string
+        maxLength: 64
+    WorkloadID:
+      name: id
+      in: path
+      required: true
+      description: The workload ID, with or without workload_.
+      schema:
+        type: string
+        maxLength: 35
+        pattern: ^(workload_)?[0-7][0-9a-hjkmnp-tv-z]{25}$
+    InstanceID:
+      name: instance
+      in: path
+      required: true
+      description: The instance ID, with or without workload_instance_.
+      schema:
+        type: string
+        maxLength: 44
+        pattern: ^(workload_instance_)?[0-7][0-9a-hjkmnp-tv-z]{25}$

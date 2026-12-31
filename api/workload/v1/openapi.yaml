@@ -1,0 +1,304 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt workload
+  version: v1
+paths:
+  /v1/workload-instances/{id}/credentials:
+    get:
+      operationId: getInstanceCredentials
+      summary: Get the credentials for a claimed instance's workload.
+      description: Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+        - $ref: '#/components/parameters/WorkerID'
+        - $ref: '#/components/parameters/Run'
+        - $ref: '#/components/parameters/Reservation'
+      responses:
+        '200':
+          description: The credentials for the instance's workload, or an empty list if it has none.
+          headers:
+            Cache-Control:
+              description: Always no-store so caches never store a token.
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+                maxLength: 8
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credentials'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the instance ID, worker ID, run, or reservation is missing or malformed.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'NotAllowed: the caller isn''t the supervisor of this workload.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'CredentialsNotAccepted: this worker and run don''t hold this instance''s claim with this reservation, or the instance has ended or has a stop.'
+        '503':
+          description: CredentialsUnavailable, WorkersUnavailable, DatabaseUnavailable, or Cancelled.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records:
+          - audit
+        when: before returning the value
+        why: The operation returns credential values, so the server records every call, allowed or denied, without any token value, before it answers.
+  /v1/workload-instances/{id}/workspace:
+    post:
+      operationId: recordInstanceWorkspace
+      summary: Record what the workspace of a claimed instance's workload started with.
+      description: The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceWorkspace'
+      responses:
+        '204':
+          description: The server has the record.
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the instance ID, worker ID, run, reservation, commit, or branch is missing or malformed.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkspaceNotAccepted: this worker and run don''t hold this instance''s claim with this reservation, or the instance has ended or has a stop.'
+        '503':
+          description: DatabaseUnavailable or Cancelled.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  parameters:
+    InstanceID:
+      name: id
+      in: path
+      required: true
+      description: The instance's ID.
+      schema:
+        type: string
+        maxLength: 44
+        pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    WorkerID:
+      name: id
+      in: query
+      required: true
+      description: The worker's ID.
+      schema:
+        type: string
+        maxLength: 33
+        pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    Run:
+      name: run
+      in: query
+      required: true
+      description: The current run of the worker's program.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 9007199254740991
+    Reservation:
+      name: reservation
+      in: query
+      required: true
+      description: The number of the reservation.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 9007199254740991
+  schemas:
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    PlaceholderEnvNames:
+      description: The names of the main container's variables for a credential placeholder.
+      type: array
+      minItems: 1
+      maxItems: 4
+      uniqueItems: true
+      items:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+    IssuedPlaceholder:
+      description: The generated substitute and the names that the supervisor sets in the main container.
+      type: object
+      additionalProperties: false
+      required:
+        - envNames
+        - value
+      properties:
+        envNames:
+          $ref: '#/components/schemas/PlaceholderEnvNames'
+        value:
+          description: The substitute to put in each variable.
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_]+$
+    Credential:
+      description: One credential issued to a workload supervisor for its own workload. Never written to a log or a disk.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - kind
+        - token
+      properties:
+        name:
+          description: The name of the credential in the server.
+          type: string
+          minLength: 1
+          maxLength: 63
+        kind:
+          description: The type of the secret, such as github-token. A supervisor skips credentials with unfamiliar kinds and reports only the kind. It never reports the token.
+          type: string
+          maxLength: 64
+        token:
+          description: The credential's token value. Nobody writes it to a log or a disk, and printing or logging the answer never shows it.
+          type: string
+          minLength: 1
+          maxLength: 32768
+        placeholder:
+          $ref: '#/components/schemas/IssuedPlaceholder'
+    Credentials:
+      description: The credentials issued to a workload supervisor for its own workload. Empty when the workload has none.
+      type: object
+      additionalProperties: false
+      required:
+        - credentials
+      properties:
+        credentials:
+          description: The credentials for the workload. Empty when the workload has none.
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/Credential'
+    ServerStopping:
+      description: The server refused the request before dispatching it because it is stopping.
+      type: string
+      maxLength: 51
+      pattern: ^the server is about to stop, so try again shortly\n$
+    InstanceWorkspace:
+      description: What the workspace of a claimed instance's workload started with, and who holds the claim.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - run
+        - reservation
+        - commit
+      properties:
+        id:
+          description: The worker's permanent ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        run:
+          description: The run of the worker's program that claimed.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservation:
+          description: The number of the claimed reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        commit:
+          description: The whole ID of the commit in the workspace.
+          type: string
+          maxLength: 64
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+        branch:
+          description: The branch that the workspace is on. It's missing with a detached HEAD.
+          type: string
+          minLength: 1
+          maxLength: 255
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -1,0 +1,450 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt workload proxy
+  version: v1
+paths:
+  /v1/messages:
+    get:
+      operationId: getMessages
+      summary: Get what the proxy has to say about its workload, as it happens.
+      description: One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is signedIn. After the start of the main container come its output, the end of its output, and its end. Once the guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+      responses:
+        '200':
+          description: The messages, one to a line.
+          content:
+            application/jsonl:
+              itemSchema:
+                $ref: '#/components/schemas/Message'
+      x-afakt-audit:
+        records: []
+        why: The messages stay between the two processes of one instance.
+  /v1/workspace/hydrate:
+    post:
+      operationId: hydrateWorkspace
+      summary: Set the guest's clock, and put a repository's files into the workspace.
+      description: The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+      requestBody:
+        required: true
+        description: The repository, and the user that the files belong to.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Hydrate'
+      responses:
+        '200':
+          description: The workspace has its files.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hydrated'
+        default:
+          description: The guest didn't do it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: The worker records with the server what the workspace started with.
+  /v1/container:
+    post:
+      operationId: createContainer
+      summary: Set the guest's clock, and create the main container.
+      description: The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container is there.
+      requestBody:
+        required: true
+        description: The main container, with each setting resolved by the supervisor.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Container'
+      responses:
+        '204':
+          description: The container is created.
+        default:
+          description: The guest didn't create it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: The worker's own record says that the container was created.
+  /v1/container/start:
+    post:
+      operationId: startContainer
+      summary: Start the main container.
+      description: Starts the container that createContainer made. From then on, the messages have its output and its end.
+      responses:
+        '204':
+          description: The container has started.
+        default:
+          description: The guest didn't start it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: The worker's own record says that the main process started.
+  /v1/container/input:
+    post:
+      operationId: sendInput
+      summary: Give the main process its whole standard input, and then the end of it.
+      description: Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
+      requestBody:
+        required: true
+        description: The bytes of the input.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 8388608
+      responses:
+        '204':
+          description: The process has all of its input, and its end.
+        default:
+          description: The process didn't get all of it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: The server's record of the workload names the input, whose bytes stay between the processes of one instance.
+  /v1/container/signal:
+    post:
+      operationId: signalContainer
+      summary: Send a signal to the main container.
+      description: Sends the signal to the main container's first process.
+      requestBody:
+        required: true
+        description: The signal.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Signal'
+      responses:
+        '204':
+          description: The guest has the signal.
+        default:
+          description: The guest didn't take it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: A signal grants no credential and changes no record.
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Ask the guest for its health.
+      description: Asks the guest, and returns what it says.
+      responses:
+        '200':
+          description: What the guest says about itself.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          description: The guest didn't answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: A read that changes nothing.
+  /v1/save:
+    post:
+      operationId: saveWorkspace
+      summary: End the containers, save the disks, and power the guest off.
+      description: Asks the guest to shut down, and says whether it saved the workspace.
+      responses:
+        '200':
+          description: The guest's answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Saved'
+        default:
+          description: The guest didn't answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refusal'
+      x-afakt-audit:
+        records: []
+        why: The end of a workload has its own records on the worker and the server.
+components:
+  schemas:
+    Message:
+      description: 'One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may have problem.'
+      type: object
+      additionalProperties: false
+      required:
+        - type
+      properties:
+        type:
+          description: What happened.
+          type: string
+          enum:
+            - signedIn
+            - output
+            - outputGap
+            - outputEnd
+            - exited
+            - disconnected
+        certificate:
+          description: The certificate of the workload's own authority in PEM, which the main container has to trust.
+          type: string
+          maxLength: 8192
+        stream:
+          description: Which output of the main process the data is of.
+          type: string
+          enum:
+            - stdout
+            - stderr
+        data:
+          description: At most 32 KiB of output, in base64.
+          type: string
+          maxLength: 43692
+        code:
+          description: The exit code of the main process.
+          type: integer
+          minimum: 0
+          maximum: 255
+        problem:
+          description: Why the output, the exit code, or the guest's connection is lost. It can have the guest's words.
+          type: string
+          maxLength: 1024
+    HydrateGit:
+      description: A repository to clone over HTTPS.
+      type: object
+      additionalProperties: false
+      required:
+        - repository
+        - createBranch
+      properties:
+        repository:
+          description: Its address.
+          type: string
+          maxLength: 2048
+        ref:
+          description: A branch, a tag, or a whole commit ID. Missing is the default branch.
+          type: string
+          maxLength: 255
+        branch:
+          description: The branch to work on.
+          type: string
+          maxLength: 255
+        createBranch:
+          description: Whether to create the branch at ref, if the repository doesn't have it.
+          type: boolean
+    Hydrate:
+      description: What the workspace gets from a repository, and whose it is.
+      type: object
+      additionalProperties: false
+      required:
+        - uid
+        - gid
+        - git
+      properties:
+        uid:
+          description: The user of the main process.
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        gid:
+          description: The group of the main process.
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        names:
+          description: The names of the container's order. Git needs the network before the first container.
+          type: array
+          maxItems: 64
+          items:
+            description: A host name.
+            type: string
+            maxLength: 253
+        git:
+          $ref: '#/components/schemas/HydrateGit'
+    Refusal:
+      description: Why an order didn't get done. The reason and the message can be the guest's words.
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - reason
+        - message
+      properties:
+        kind:
+          description: What the supervisor can act on.
+          type: string
+          enum:
+            - internal
+            - invalid
+            - notFound
+            - alreadyExists
+            - failedPrecondition
+            - resourceExhausted
+            - deadlineExceeded
+            - unavailable
+            - canceled
+        reason:
+          description: A stable name for the cause.
+          type: string
+          maxLength: 256
+        message:
+          description: Text for people.
+          type: string
+          maxLength: 1024
+    Hydrated:
+      description: What the workspace started with. Both are the guest's words.
+      type: object
+      additionalProperties: false
+      required:
+        - commit
+      properties:
+        commit:
+          description: The ID of the commit in the workspace.
+          type: string
+          maxLength: 64
+        branch:
+          description: The branch that the workspace is on. It's missing with a detached HEAD.
+          type: string
+          maxLength: 255
+    Container:
+      description: The main container of a workload. It has no terminal, and it ends with its command.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - disk
+        - digest
+        - user
+        - stdin
+        - execLandlock
+      properties:
+        name:
+          description: The container's name.
+          type: string
+          maxLength: 63
+        disk:
+          description: The name of the attached disk that holds the image.
+          type: string
+          maxLength: 14
+        digest:
+          description: The content digest of the image.
+          type: string
+          maxLength: 71
+        names:
+          description: Names to give synthetic addresses before the container starts.
+          type: array
+          maxItems: 64
+          items:
+            description: A host name.
+            type: string
+            maxLength: 253
+        args:
+          description: The main process's whole argument list.
+          type: array
+          maxItems: 4096
+          items:
+            description: One argument.
+            type: string
+            maxLength: 65536
+        workingDir:
+          description: The folder that the process starts in.
+          type: string
+          maxLength: 4096
+        imageEnv:
+          description: The image's variables.
+          type: array
+          maxItems: 256
+          items:
+            description: NAME=value.
+            type: string
+            maxLength: 32768
+        env:
+          description: The workload's variables.
+          type: array
+          maxItems: 256
+          items:
+            description: NAME=value.
+            type: string
+            maxLength: 32768
+        user:
+          description: USER or USER:GROUP for the main process.
+          type: string
+          maxLength: 128
+        stdin:
+          description: Whether sendInput gives the main process a standard input.
+          type: boolean
+        mainLandlock:
+          description: The file rules of the main process.
+          type: string
+          enum:
+            - none
+            - launch
+            - wide
+        execLandlock:
+          description: The file rules of each command.
+          type: string
+          enum:
+            - none
+            - launch
+            - wide
+        caCertificate:
+          description: The certificate of the workload's own authority in PEM.
+          type: string
+          maxLength: 8192
+    Signal:
+      description: A signal for the main container.
+      type: object
+      additionalProperties: false
+      required:
+        - signal
+      properties:
+        signal:
+          description: The signal's name without SIG.
+          type: string
+          enum:
+            - HUP
+            - INT
+            - KILL
+            - TERM
+            - WINCH
+    Health:
+      description: What the guest says about itself.
+      type: object
+      additionalProperties: false
+      required:
+        - uptimeMs
+        - containerdReady
+      properties:
+        uptimeMs:
+          description: How long the guest has run, in milliseconds.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        containerdReady:
+          description: Whether containerd answers.
+          type: boolean
+    Saved:
+      description: What the guest saved as it shut down.
+      type: object
+      additionalProperties: false
+      required:
+        - workspace
+      properties:
+        workspace:
+          description: Whether the guest confirmed the save of the workspace disk.
+          type: boolean

@@ -1,0 +1,368 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt models
+  version: v1
+paths:
+  /api/v1/models/llm-profiles:
+    get:
+      operationId: listLLMProfiles
+      summary: List the LLM profiles, newest first.
+      description: It loads no secret, so it never waits for a person. Only for the server's own user on its Unix socket, like each operation on LLM profiles. Others get NotAllowed. A query that doesn't parse or has another name gets InvalidRequest, and so does a secretID that isn't one secret's ID. A read that takes too long gets Timeout, a request that ends during it gets Cancelled, and a failure of the server gets InternalError.
+      parameters:
+        - name: secretID
+          in: query
+          required: false
+          description: Only the profiles of this secret. Without it, or empty, all of them.
+          schema:
+            type: string
+            maxLength: 33
+      responses:
+        '200':
+          description: The profiles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfileList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+    post:
+      operationId: createLLMProfile
+      summary: Save a profile that pairs an LLM provider with a secret.
+      description: It doesn't read the secret's value. A query, a body that isn't a new profile, a bad name, and a secretID that isn't a secret's ID get InvalidRequest, and a body over 64 KiB gets RequestTooLarge. It refuses a provider with UnknownProvider, a secret with SecretNotFound or SecretTypeMismatch, and a name that the provider has a profile for with ProfileExists. A request can also end with Cancelled, Timeout or InternalError.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLLMProfileRequest'
+      responses:
+        '201':
+          description: The new profile.
+          headers:
+            Location:
+              description: The path of the new profile, by its provider and name.
+              required: true
+              schema:
+                type: string
+                maxLength: 160
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to an LLM profile.
+  /api/v1/models/llm-profiles/{ref}:
+    parameters:
+      - $ref: '#/components/parameters/LLMProfileRef'
+    get:
+      operationId: getLLMProfile
+      summary: Show one LLM profile, and whether its secret can be used.
+      description: The server loads the profile's secret unless memory has it, which can wait for a person at a prompt. It waits 35 seconds at most, so a client gives the request a deadline of 45 seconds. A load that fails is a state of the profile, and no error. A ref with a colon that isn't PROVIDER:NAME gets InvalidRequest, other text that isn't a profile's ID gets IDPrefixMismatch, and a profile that doesn't exist gets ProfileNotFound. A request can also end with Cancelled, Timeout or InternalError.
+      responses:
+        '200':
+          description: The profile.
+          headers:
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records:
+          - granted
+        when: Before the server reads the secret's value from its store, which it doesn't do while memory has it.
+        holds: The secret's ID and version, an ID of the grant, and that the LLM gateway loads the secret for a profile.
+        never_holds: The value, or anything about it.
+        on_failure: The server reads no value, and the profile is Unavailable with the reason AuditUnavailable.
+    patch:
+      operationId: updateLLMProfile
+      summary: Point an LLM profile to another secret.
+      description: It doesn't read the secret's value. A request without If-Match gets PreconditionRequired, and one whose If-Match isn't a tag that the server wrote gets InvalidRequest. A profile that changed since the read gets RevisionMismatch. A query and a patch other than the one replace of /secretID get InvalidRequest, and a body over 64 KiB gets RequestTooLarge. It refuses a secret with SecretNotFound or SecretTypeMismatch. The ref gets the errors of getLLMProfile. A request can also end with Cancelled, Timeout or InternalError.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateLLMProfileRequest'
+      responses:
+        '200':
+          description: The profile as it is then.
+          headers:
+            ETag:
+              description: The profile's ID and revision, which a change or a delete needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMProfile'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to an LLM profile.
+    delete:
+      operationId: deleteLLMProfile
+      summary: Delete an LLM profile.
+      description: The secret stays. A request without If-Match gets PreconditionRequired, and one whose If-Match isn't a tag that the server wrote gets InvalidRequest, as does a query. A profile that changed since the read gets RevisionMismatch. The ref gets the errors of getLLMProfile. A request can also end with Cancelled, Timeout or InternalError.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: The profile is gone.
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for the removal of an LLM profile.
+components:
+  schemas:
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    LLMProfileState:
+      description: Whether the LLM gateway can use the profile's secret.
+      type: string
+      enum:
+        - Ready
+        - NotLoaded
+        - Unavailable
+        - NeedsRotation
+        - SecretDeleted
+    LLMProfileStateReason:
+      description: Why the profile isn't ready. With SecretRefused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.
+      type: string
+      enum:
+        - SecretStoreLocked
+        - SecretStoreDenied
+        - SecretStoreUnanswered
+        - SecretStoreUnavailable
+        - AuditUnavailable
+        - SecretNeedsRotation
+        - SecretMissing
+        - SecretDeleted
+        - SecretRefused
+    LLMProfile:
+      description: A name for one secret of an LLM provider. No field holds the secret's value.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - provider
+        - name
+        - ref
+        - secretID
+        - secretName
+        - revision
+        - state
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          description: The permanent ID.
+          type: string
+          maxLength: 38
+        provider:
+          description: 'The LLM provider: agy, anthropic-api, claude-code, codex, gemini-api or openai-api.'
+          type: string
+          maxLength: 64
+        name:
+          description: The name, unique for its provider and project.
+          type: string
+          maxLength: 63
+        ref:
+          description: The provider and the name, as in claude-code:primary.
+          type: string
+          maxLength: 128
+        secretID:
+          description: The secret's permanent ID.
+          type: string
+          maxLength: 33
+        secretName:
+          description: The secret's name.
+          type: string
+          maxLength: 63
+        revision:
+          description: Grows with each change to the profile.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        state:
+          $ref: '#/components/schemas/LLMProfileState'
+        stateReason:
+          $ref: '#/components/schemas/LLMProfileStateReason'
+        createdAt:
+          description: When the profile was created, in RFC 3339.
+          type: string
+          maxLength: 32
+        updatedAt:
+          description: When the profile last changed, in RFC 3339.
+          type: string
+          maxLength: 32
+    LLMProfileList:
+      description: The LLM profiles, newest first.
+      type: object
+      additionalProperties: false
+      required:
+        - profiles
+      properties:
+        profiles:
+          description: The profiles.
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/LLMProfile'
+    CreateLLMProfileRequest:
+      description: A new LLM profile. The server checks the provider and the name itself, so that an unknown provider has an error code of its own.
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - name
+        - secretID
+      properties:
+        provider:
+          description: The LLM provider.
+          type: string
+          maxLength: 64
+        name:
+          description: The name, unique for its provider and project.
+          type: string
+          maxLength: 256
+        secretID:
+          description: The secret's ID.
+          type: string
+          maxLength: 64
+    LLMProfilePatch:
+      description: The only change that an LLM profile takes.
+      type: object
+      additionalProperties: false
+      required:
+        - op
+        - path
+        - value
+      properties:
+        op:
+          description: What to do with the field.
+          type: string
+          enum:
+            - replace
+        path:
+          description: The field, always /secretID.
+          type: string
+          pattern: ^/secretID$
+          maxLength: 9
+        value:
+          description: The other secret's ID.
+          type: string
+          maxLength: 64
+    UpdateLLMProfileRequest:
+      description: A JSON Patch that points an LLM profile to another secret.
+      type: array
+      minItems: 1
+      maxItems: 1
+      items:
+        $ref: '#/components/schemas/LLMProfilePatch'
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    LLMProfileRef:
+      name: ref
+      in: path
+      required: true
+      description: The profile's ID, or its provider and name as in claude-code:primary.
+      schema:
+        type: string
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag from a read of the object that the request changes.
+      schema:
+        type: string
+        maxLength: 128

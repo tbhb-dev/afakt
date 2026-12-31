@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt system
+  version: v1
+paths:
+  /api/v1/system/health:
+    get:
+      operationId: getHealth
+      summary: Whether the server can answer requests.
+      description: Open to anybody.
+      responses:
+        '200':
+          description: The server's health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+  /api/v1/system/status:
+    get:
+      operationId: getStatus
+      summary: Which server answers, and how busy it is.
+      description: Only for the server's own user on its Unix socket. Others get NotAllowed. This request doesn't count in the answer.
+      responses:
+        '200':
+          description: The server's status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+  /api/v1/system/version:
+    get:
+      operationId: getVersion
+      summary: The version of the server's afakt.
+      description: Open to anybody, so the answer has nothing about the computer.
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+components:
+  schemas:
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    Health:
+      description: Whether the server can answer requests.
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          description: Failing when a service that the server needs doesn't answer, or while the server stops.
+          type: string
+          enum:
+            - Ok
+            - Failing
+    ServerStatus:
+      description: The server that answers on this socket.
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - pid
+        - requests
+      properties:
+        version:
+          description: The version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+        pid:
+          description: The number of the server's process.
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+        requests:
+          description: How many API requests and model requests the server is working on, without this one.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Version:
+      description: The version of the server's afakt.
+      type: object
+      additionalProperties: false
+      required:
+        - version
+      properties:
+        version:
+          description: The version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'

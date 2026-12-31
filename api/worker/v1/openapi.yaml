@@ -1,0 +1,1496 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt worker
+  version: v1
+paths:
+  /v1/join:
+    post:
+      operationId: joinWorker
+      summary: Join a worker with a worker token.
+      description: The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+      requestBody:
+        required: true
+        description: The worker's keys, its statement, its name, and what it says about itself.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinRequest'
+      responses:
+        '201':
+          description: The worker, its certificate, and the trust bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+        '401':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidToken, InvalidStatement or InvalidCertificate: the proof isn''t accepted. WorkerTokenUsed: a worker with another lasting key has used the token.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkerRemoved: somebody removed this worker.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'NameInUse: another worker has this name. The token still works.'
+        '503':
+          $ref: '#/components/responses/Problem'
+          description: 'SigningFailed: the server has no certificate for now. Send the same request again.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. Planned: workers.join, with the token''s ID, the worker, its name, the network address and a hash of the lasting public key.'
+  /v1/token:
+    post:
+      operationId: renewWorkerCertificate
+      summary: Get a new certificate and the trust bundle.
+      description: The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+      requestBody:
+        required: true
+        description: A certificate request for the new key.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewalRequest'
+      responses:
+        '200':
+          description: The new certificate and the trust bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenewalAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+        '401':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidStatement, InvalidCertificate or TooManyProofs: the proof isn''t accepted.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkerRemoved: somebody removed this worker.'
+        '503':
+          $ref: '#/components/responses/Problem'
+          description: 'SigningFailed: the server has no certificate for now. Send the same request again.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. An ordinary renewal gets none. Planned: a record of each use of a lasting key, with the network address.'
+  /v1/whoami:
+    get:
+      operationId: getWhoami
+      summary: Show the worker of the certificate.
+      description: The proof is the worker's certificate. The server ignores an Authorization header.
+      responses:
+        '200':
+          description: The worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidCertificate: the connection has no certificate of a worker that works now.'
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkerRemoved: somebody removed this worker.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+  /v1/worker-reports:
+    post:
+      operationId: reportWorker
+      summary: Report a worker's state and wait for reservations or stops.
+      description: The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+      requestBody:
+        required: true
+        description: The worker's current state and instances.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerReport'
+      responses:
+        '200':
+          description: The worker's reservations, stops, and newest control number, or removed if the worker was removed. Empty only if a newer report replaced this one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerReportAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the report is malformed or exceeds 64 KiB.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'NameInUse: another worker already has this name.'
+        '503':
+          description: 'WorkersUnavailable: worker reports aren''t available on this server. DatabaseUnavailable: the server couldn''t save or answer the report.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: Reports update the worker's live state and return no secret value or credential, so they write no ledger record.
+  /v1/workload-instances/{id}/preparation:
+    get:
+      operationId: getInstancePreparation
+      summary: Read what a worker needs to prepare a reserved instance before claiming it.
+      description: Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved instance. It contains no command, environment, repository folder, or credential.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+        - $ref: '#/components/parameters/WorkerID'
+        - $ref: '#/components/parameters/Run'
+        - $ref: '#/components/parameters/Reservation'
+      responses:
+        '200':
+          description: What the worker needs to prepare the instance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstancePreparation'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the instance ID, worker ID, run, or reservation is missing or malformed.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'ImageNotResolved: the server has no digest for the image. PreparationNotAccepted: this worker and run don''t hold this instance''s reservation.'
+        '503':
+          description: 'WorkersUnavailable: instance routes aren''t available on this server. DatabaseUnavailable: the server couldn''t read the instance.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call returns only preparation metadata, no secret value, and no credential, so it writes no ledger record.
+  /v1/workload-instances/{id}/claim:
+    post:
+      operationId: claimInstance
+      summary: Claim a reserved instance.
+      description: Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: true
+        description: The worker, its run, and the reservation number.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceClaimRequest'
+      responses:
+        '200':
+          description: Either the stored receipt or the disposition if the instance already ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceClaimAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the claim message is malformed or exceeds 64 KiB.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'ClaimNotAccepted: this worker and run don''t hold this instance''s reservation.'
+        '503':
+          description: WorkersUnavailable or DatabaseUnavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: Claiming an instance records the worker's claim in its own state and returns no secret value or credential.
+  /v1/workload-instances/{id}/input:
+    get:
+      operationId: readWorkloadInstanceInput
+      summary: Read the stored standard input of a claimed workload instance.
+      description: Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+        - $ref: '#/components/parameters/WorkerID'
+        - $ref: '#/components/parameters/Run'
+        - $ref: '#/components/parameters/Reservation'
+      responses:
+        '200':
+          description: The raw bytes of the input.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+                maxLength: 8388608
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the instance ID, worker ID, run, or reservation is missing or malformed.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'InputNotAccepted: this worker and run don''t hold the claim, or somebody has stopped the instance.'
+        '410':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentDamaged: the instance has no input, or the stored bytes are gone or don''t have the recorded size and digest. The instance can''t run.'
+        '503':
+          description: 'ContentStoreUnavailable: the server can''t reach the store for workload content.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call returns stored bytes to the worker that runs them, reads no secret's value, and grants no credential.
+  /v1/workload-instances/{id}/refusal:
+    post:
+      operationId: refuseInstance
+      summary: Refuse a reserved instance.
+      description: Reports that the worker won't take a reserved instance and says why.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: true
+        description: The refusal and its reason.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceRefusal'
+      responses:
+        '200':
+          description: The refusal is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceReportAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the refusal message is malformed or exceeds 64 KiB.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'RefusalNotAccepted: this worker and run don''t hold this instance''s reservation.'
+        '503':
+          description: WorkersUnavailable or DatabaseUnavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: Refusing a reservation updates the instance's own state and returns no secret value or credential.
+  /v1/workload-instances/{id}/output:
+    post:
+      operationId: appendInstanceOutput
+      summary: Send one part of an output stream for a claimed instance.
+      description: Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+        - $ref: '#/components/parameters/WorkerID'
+        - $ref: '#/components/parameters/Run'
+        - $ref: '#/components/parameters/Reservation'
+        - name: stream
+          in: query
+          required: true
+          description: The output stream.
+          schema:
+            type: string
+            enum:
+              - Stdout
+              - Stderr
+            maxLength: 6
+        - name: offset
+          in: query
+          required: true
+          description: The offset of the first byte in this part.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        - name: digest
+          in: query
+          required: true
+          description: 'The SHA-256 digest of the part, as sha256: and 64 hexadecimal digits.'
+          schema:
+            type: string
+            maxLength: 71
+            pattern: ^sha256:[0-9a-f]{64}$
+      requestBody:
+        required: true
+        description: The raw bytes of this output part, at most 128 KiB.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 131072
+      responses:
+        '200':
+          description: How many bytes the server has stored for this stream and whether it takes no more.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkloadOutputAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: a parameter is missing or malformed. ContentSizeMismatch: the part is empty or broke off. ContentDigestMismatch: the part doesn''t match digest.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'OutputNotAccepted: this worker and run don''t hold this instance''s claim with this reservation, or the instance has ended. OutputConflict: the offset leaves a gap or has other bytes.'
+        '503':
+          description: WorkersUnavailable, ContentStoreUnavailable, or DatabaseUnavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        '507':
+          $ref: '#/components/responses/Problem'
+          description: 'ContentStoreFull: the store is full.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: Output bytes belong to the instance's content store and grant no credential, so this writes no ledger record.
+  /v1/workload-instances/{id}/outcome:
+    post:
+      operationId: reportInstanceOutcome
+      summary: Report how the main process of a claimed instance ended.
+      description: Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: true
+        description: The outcome of the main process.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceOutcomeReport'
+      responses:
+        '200':
+          description: The outcome is acknowledged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceReportAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the outcome message is malformed or exceeds 64 KiB.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'OutcomeNotAccepted: this worker and run don''t hold this instance''s claim with this reservation.'
+        '503':
+          description: WorkersUnavailable or DatabaseUnavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call updates the instance's outcome state and returns no secret value or credential.
+  /v1/workload-instances/{id}/end:
+    post:
+      operationId: confirmInstanceEnd
+      summary: Confirm the end of a claimed instance after its virtual machine is gone.
+      description: Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+      parameters:
+        - $ref: '#/components/parameters/InstanceID'
+      requestBody:
+        required: true
+        description: The end report, including whether the creation marker existed.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceEndReport'
+      responses:
+        '200':
+          description: The end is acknowledged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceReportAnswer'
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: 'InvalidRequest: the end message is malformed or exceeds 64 KiB.'
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no such instance.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'EndNotAccepted: this worker and run don''t hold this instance''s claim with this reservation.'
+        '503':
+          description: WorkersUnavailable or DatabaseUnavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ServerStopping'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call updates the instance's end state and returns no secret value or credential.
+components:
+  schemas:
+    WorkerReportLabels:
+      description: The labels the worker supplies about its computer.
+      type: object
+      additionalProperties: false
+      required:
+        - os
+        - architecture
+        - hypervisor
+      properties:
+        os:
+          description: The operating system.
+          type: string
+          minLength: 1
+          maxLength: 63
+        architecture:
+          description: The processor architecture.
+          type: string
+          minLength: 1
+          maxLength: 63
+        hypervisor:
+          description: The hypervisor, empty if the worker has none.
+          type: string
+          maxLength: 63
+    JoinRequest:
+      description: What a worker sends to join.
+      type: object
+      additionalProperties: false
+      required:
+        - certificateRequest
+        - lastingKey
+        - statement
+        - name
+        - version
+        - labels
+      properties:
+        certificateRequest:
+          description: A certificate request in PEM, for the key of the worker's first certificate.
+          type: string
+          maxLength: 16384
+        lastingKey:
+          description: The public half of the lasting key, as a PEM block of the type PUBLIC KEY.
+          type: string
+          maxLength: 1024
+        statement:
+          description: A JWT that the worker signed with its lasting key, with the join token's ID.
+          type: string
+          maxLength: 4096
+        name:
+          description: The worker's name.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z][a-z0-9-]{0,62}$
+        version:
+          description: The worker's version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+        labels:
+          $ref: '#/components/schemas/WorkerReportLabels'
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    WorkerLabels:
+      description: The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.
+      type: object
+      maxProperties: 67
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_.-]{0,62}$
+      additionalProperties:
+        type: string
+        maxLength: 63
+    WorkerSpec:
+      description: What people want of the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - unschedulable
+      properties:
+        unschedulable:
+          description: The worker takes no new workloads.
+          type: boolean
+    WorkerMemory:
+      description: An amount of memory in B, KiB, MiB, GiB or TiB.
+      type: string
+      maxLength: 24
+      pattern: ^[0-9]+(B|KiB|MiB|GiB|TiB)$
+    WorkerResources:
+      description: The size of a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - cpus
+        - memory
+        - workloads
+      properties:
+        cpus:
+          description: The number of processors.
+          type: integer
+          minimum: 0
+          maximum: 65535
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+        workloads:
+          description: How many workloads can run at once.
+          type: integer
+          minimum: 0
+          maximum: 65535
+    WorkerOverhead:
+      description: What each workload uses besides the resources of its guest.
+      type: object
+      additionalProperties: false
+      required:
+        - memory
+      properties:
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+    WorkerCondition:
+      description: A condition as the server works it out at each read.
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - status
+      properties:
+        type:
+          description: The condition.
+          type: string
+          enum:
+            - Ready
+        status:
+          description: Unknown after 30 seconds without a report.
+          type: string
+          enum:
+            - 'True'
+            - 'False'
+            - Unknown
+        reason:
+          description: Why the worker isn't ready, missing when it is.
+          type: string
+          maxLength: 128
+    WorkerStatus:
+      description: What the worker reported last, and whether it's ready now.
+      type: object
+      additionalProperties: false
+      required:
+        - capacity
+        - allocatable
+        - workloadOverhead
+        - conditions
+        - version
+        - reportedAt
+      properties:
+        capacity:
+          description: What the computer has.
+          $ref: '#/components/schemas/WorkerResources'
+        allocatable:
+          description: What remains for workloads after the owner's reserve.
+          $ref: '#/components/schemas/WorkerResources'
+        workloadOverhead:
+          $ref: '#/components/schemas/WorkerOverhead'
+        conditions:
+          description: Whether the worker can take a workload.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/WorkerCondition'
+        version:
+          description: The worker's version of afakt.
+          type: string
+          maxLength: 128
+        reportedAt:
+          description: When the last report arrived, in RFC 3339.
+          type: string
+          maxLength: 32
+    WorkerWorkload:
+      description: A workload that the server has on a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - state
+      properties:
+        id:
+          description: The workload's ID.
+          type: string
+          maxLength: 35
+        name:
+          description: The workload's name, if it has one.
+          type: string
+          maxLength: 63
+        state:
+          description: The workload's state.
+          type: string
+          enum:
+            - Waiting
+            - Provisioning
+            - Created
+            - Running
+            - Exited
+            - Terminating
+            - Quarantined
+    WorkerWorkloads:
+      description: The workloads that the server still has on a worker. Their disks are on its computer.
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - items
+      properties:
+        total:
+          description: How many there are.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        items:
+          description: All of these workloads, by ID.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerWorkload'
+    Worker:
+      description: A worker's computer, as the server knows it from its reports.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - labels
+        - spec
+        - status
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The worker's name, which no other worker has.
+          type: string
+          maxLength: 63
+        labels:
+          $ref: '#/components/schemas/WorkerLabels'
+        spec:
+          $ref: '#/components/schemas/WorkerSpec'
+        status:
+          $ref: '#/components/schemas/WorkerStatus'
+        workloads:
+          description: What the server has on the worker. Only the view of one worker has it.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    TrustBundle:
+      description: The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+      type: object
+      additionalProperties: true
+      maxProperties: 8
+    JoinAnswer:
+      description: The worker that joined, with what it needs from then on.
+      type: object
+      additionalProperties: false
+      required:
+        - worker
+        - certificate
+        - trustBundle
+      properties:
+        worker:
+          $ref: '#/components/schemas/Worker'
+        certificate:
+          description: The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+          type: string
+          maxLength: 16384
+        trustBundle:
+          $ref: '#/components/schemas/TrustBundle'
+    RenewalRequest:
+      description: What a worker sends for a new certificate.
+      type: object
+      additionalProperties: false
+      required:
+        - certificateRequest
+      properties:
+        certificateRequest:
+          description: A certificate request in PEM, for the key of the new certificate.
+          type: string
+          maxLength: 16384
+    RenewalAnswer:
+      description: A new certificate of a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - certificate
+        - trustBundle
+      properties:
+        certificate:
+          description: The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+          type: string
+          maxLength: 16384
+        trustBundle:
+          $ref: '#/components/schemas/TrustBundle'
+    WorkerReportCondition:
+      description: The worker's own assessment of its readiness.
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - status
+        - reason
+      properties:
+        type:
+          description: The condition the worker reports.
+          type: string
+          enum:
+            - Ready
+          maxLength: 5
+        status:
+          description: Whether the worker is ready.
+          type: string
+          enum:
+            - 'True'
+            - 'False'
+          maxLength: 5
+        reason:
+          description: Why the worker isn't ready, empty when ready.
+          type: string
+          maxLength: 128
+    WorkerReportInstance:
+      description: One instance on the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - reservation
+        - phase
+      properties:
+        id:
+          description: The instance's ID.
+          type: string
+          maxLength: 44
+          pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        phase:
+          description: How far the instance is on the worker.
+          type: string
+          enum:
+            - Preparing
+            - Starting
+            - Running
+            - Ending
+          maxLength: 9
+        progress:
+          description: 'How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a repeated one doesn''t. After two minutes without progress, the server takes the reservation back.'
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        startedAt:
+          description: When the main process started, in RFC 3339, once that's known.
+          type: string
+          maxLength: 35
+    WorkerReport:
+      description: The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - run
+        - sequence
+        - version
+        - labels
+        - capacity
+        - allocatable
+        - workloadOverhead
+        - conditions
+      properties:
+        id:
+          description: The worker's permanent ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        name:
+          description: The worker's name.
+          type: string
+          maxLength: 63
+          pattern: ^[a-z][a-z0-9-]{0,62}$
+        run:
+          description: Increases each time the worker starts.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        sequence:
+          description: The number of this report within the run.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        version:
+          description: The worker's version of afakt.
+          type: string
+          minLength: 1
+          maxLength: 128
+        labels:
+          $ref: '#/components/schemas/WorkerReportLabels'
+        capacity:
+          $ref: '#/components/schemas/WorkerResources'
+          description: What the computer has.
+        allocatable:
+          $ref: '#/components/schemas/WorkerResources'
+          description: What remains for workloads after the owner's reserve.
+        workloadOverhead:
+          $ref: '#/components/schemas/WorkerOverhead'
+        conditions:
+          description: Whether the worker can take a workload.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/WorkerReportCondition'
+        instances:
+          description: An entry for each instance on this worker, from its preparation until the server has confirmed its end.
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/WorkerReportInstance'
+        complete:
+          description: Whether instances has every instance that the worker has.
+          type: boolean
+        control:
+          description: The last control number that the worker has stored. The server hands them out for each worker, for reservations, claims, and stops.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    WorkerReservation:
+      description: An instance that the worker has to prepare and claim.
+      type: object
+      additionalProperties: false
+      required:
+        - instance
+        - reservation
+      properties:
+        instance:
+          description: The instance's ID.
+          type: string
+          maxLength: 44
+          pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    WorkerStop:
+      description: An instance that the worker has to stop.
+      type: object
+      additionalProperties: false
+      required:
+        - instance
+        - reservation
+        - reason
+        - terminationGrace
+        - unknown
+      properties:
+        instance:
+          description: The instance's ID.
+          type: string
+          maxLength: 44
+          pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        reservation:
+          description: The number of the reservation to stop.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          description: Why the instance has to stop, such as UserRequest.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        terminationGrace:
+          description: The time between TERM and KILL, in whole seconds.
+          type: string
+          maxLength: 3
+          pattern: ^([0-9]|[1-5][0-9]|60)s$
+        unknown:
+          description: Whether the server has no such current instance and reservation. The worker then removes only this virtual machine.
+          type: boolean
+    WorkerReportAnswer:
+      description: The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
+      type: object
+      additionalProperties: false
+      properties:
+        removed:
+          description: Somebody removed the worker with this ID. It registers again only with a new one.
+          type: boolean
+        control:
+          description: The worker's newest control number, covering both reservations and stops, for its next report to repeat. It's 0 before the first reservation or stop.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        reservations:
+          description: Every instance that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer until then. Without the list, there's none.
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/WorkerReservation'
+        stops:
+          description: Every instance that the worker has to stop. A stop stays in each answer until the server has confirmed the end.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerStop'
+    ServerStopping:
+      description: The server refused the request before dispatching it because it is stopping.
+      type: string
+      maxLength: 51
+      pattern: ^the server is about to stop, so try again shortly\n$
+    WorkloadResources:
+      description: The size of the virtual machine.
+      type: object
+      additionalProperties: false
+      required:
+        - vcpus
+        - memory
+      properties:
+        vcpus:
+          description: Virtual processors.
+          type: integer
+          minimum: 1
+          maximum: 1024
+        memory:
+          description: Memory with its unit, as in 8GiB.
+          type: string
+          maxLength: 14
+          pattern: ^[1-9][0-9]*([KMGT]i)?B$
+    InstanceDisk:
+      description: One writable disk.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - size
+      properties:
+        name:
+          description: The disk's name.
+          type: string
+          enum:
+            - Workspace
+            - Scratch
+          maxLength: 9
+        size:
+          description: The logical size with its unit, as in 32GiB.
+          type: string
+          maxLength: 24
+          pattern: ^[0-9]+(B|KiB|MiB|GiB|TiB)$
+    InstancePreparation:
+      description: What a worker needs to prepare an instance before it claims it. It has no command, environment, repository folder, or credential.
+      type: object
+      additionalProperties: false
+      required:
+        - workloadID
+        - image
+        - imageDigest
+        - resources
+        - disks
+      properties:
+        workloadID:
+          description: The ID of the instance's workload.
+          type: string
+          maxLength: 35
+          pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        image:
+          description: The image reference, as the workload's caller wrote it.
+          type: string
+          maxLength: 512
+        imageDigest:
+          description: The digest of the image that the server recorded for this instance.
+          type: string
+          maxLength: 71
+          pattern: ^sha256:[0-9a-f]{64}$
+        resources:
+          $ref: '#/components/schemas/WorkloadResources'
+        disks:
+          description: The writable disks that the instance needs.
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/InstanceDisk'
+    InstanceClaimRequest:
+      description: A worker claims a reserved instance. Only the receipt lets it boot.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - run
+        - reservation
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        run:
+          description: The current run of the worker's program.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    WorkloadCommand:
+      description: The program and its arguments, without a shell.
+      type: array
+      maxItems: 128
+      items:
+        description: The executable or one argument.
+        type: string
+        maxLength: 65536
+    WorkloadWorkspaceGit:
+      description: A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+      type: object
+      additionalProperties: false
+      required:
+        - repository
+      properties:
+        repository:
+          description: The address, with https. It has no user name, password, query, or fragment.
+          type: string
+          minLength: 9
+          maxLength: 2048
+        ref:
+          description: A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+          type: string
+          minLength: 1
+          maxLength: 255
+        branch:
+          description: The branch to work on. If the repository has it, ref doesn't matter.
+          type: string
+          minLength: 1
+          maxLength: 255
+        createBranch:
+          description: Create branch at ref, if the repository doesn't have it. It needs branch.
+          type: boolean
+    WorkloadWorkspace:
+      description: Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+      type: object
+      additionalProperties: false
+      required:
+        - git
+      properties:
+        git:
+          description: A clone of a repository over HTTPS.
+          $ref: '#/components/schemas/WorkloadWorkspaceGit'
+    WorkloadContentRef:
+      description: A reference to stored content of a workload.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - size
+        - digest
+      properties:
+        id:
+          description: The content's ID.
+          type: string
+          maxLength: 43
+          pattern: ^workload_content_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        size:
+          description: The number of bytes.
+          type: integer
+          minimum: 0
+          maximum: 8388608
+        digest:
+          description: The SHA-256 digest of the bytes.
+          type: string
+          maxLength: 71
+          pattern: ^sha256:[0-9a-f]{64}$
+    InstanceClaimReceipt:
+      description: The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.
+      type: object
+      additionalProperties: false
+      required:
+        - control
+        - run
+        - claimedAt
+        - stopped
+        - command
+      properties:
+        control:
+          description: The claim's number in the worker's sequence of reservations, claims, and stops, for the next report to repeat.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        run:
+          description: The run of the worker's program that claimed.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        claimedAt:
+          description: When the server stored the claim, in RFC 3339.
+          type: string
+          maxLength: 35
+        deadline:
+          description: When the command has to end, in RFC 3339, by the server's clock. It's missing for an instance without a limit.
+          type: string
+          maxLength: 35
+        expiresAt:
+          description: When the instance's time to live ends, in RFC 3339, by the server's clock.
+          type: string
+          maxLength: 35
+        stopped:
+          description: Whether somebody has stopped the instance. The answer to a report says how.
+          type: boolean
+        command:
+          $ref: '#/components/schemas/WorkloadCommand'
+          description: The program and its arguments, without a shell or PID 1 wrapper. Empty runs the image's own command.
+        workspace:
+          $ref: '#/components/schemas/WorkloadWorkspace'
+          description: Where the workspace's files come from. Missing if it starts empty.
+        stdinContent:
+          $ref: '#/components/schemas/WorkloadContentRef'
+          description: The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it boots. Missing if the main process gets none.
+        llmProfile:
+          description: The LLM profile for this instance, as PROVIDER:NAME. Missing if the instance has none.
+          type: string
+          maxLength: 75
+    InstanceDisposition:
+      description: An instance that has ended. The worker doesn't boot it.
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+      properties:
+        outcome:
+          description: How the instance ended.
+          type: string
+          enum:
+            - Succeeded
+            - Failed
+            - Stopped
+            - Lost
+          maxLength: 9
+        reason:
+          description: Why, when a reason came with it, such as NoWorkerFits.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+    InstanceClaimAnswer:
+      description: The answer to a claim. It has receipt or ended, and never both. A worker boots only with a receipt.
+      type: object
+      additionalProperties: false
+      properties:
+        receipt:
+          $ref: '#/components/schemas/InstanceClaimReceipt'
+        ended:
+          $ref: '#/components/schemas/InstanceDisposition'
+    InstanceRefusal:
+      description: A worker doesn't take a reserved instance, and says why.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - run
+        - reservation
+        - reason
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        run:
+          description: The current run of the worker's program.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          description: Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it doesn't work now, so the instance waits for another try.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        message:
+          description: A short text for people. The server keeps no control characters of it.
+          type: string
+          maxLength: 200
+    InstanceReportAnswer:
+      description: The server's acknowledgment of a refusal, an outcome, or an end. A repeated or late one gets the same.
+      type: object
+      additionalProperties: false
+      properties: {}
+    WorkloadOutputAnswer:
+      description: The server's answer to a part of an output stream that a worker sends.
+      type: object
+      additionalProperties: false
+      required:
+        - nextOffset
+        - stop
+      properties:
+        nextOffset:
+          description: Where the stream goes on.
+          type: integer
+          minimum: 0
+          maximum: 8388608
+        stop:
+          description: Whether the server takes no more of this stream.
+          type: boolean
+    InstanceStreamResult:
+      description: What the server should have of one output stream.
+      type: object
+      additionalProperties: false
+      required:
+        - size
+        - missing
+      properties:
+        size:
+          description: The number of bytes that the stream should have.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        missing:
+          description: Whether some of the stream is gone for good. The server takes no more of such a stream, so the worker sends what it has first.
+          type: boolean
+    InstanceResult:
+      description: The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
+      type: object
+      additionalProperties: false
+      required:
+        - stdout
+        - stderr
+      properties:
+        exitCode:
+          description: The exit status of the main process.
+          type: integer
+          minimum: 0
+          maximum: 255
+        reason:
+          description: Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Z][A-Za-z]*$
+        startedAt:
+          description: When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.
+          type: string
+          maxLength: 35
+        finishedAt:
+          description: When the main process ended, in RFC 3339.
+          type: string
+          maxLength: 35
+        stdout:
+          $ref: '#/components/schemas/InstanceStreamResult'
+        stderr:
+          $ref: '#/components/schemas/InstanceStreamResult'
+    InstanceOutcomeReport:
+      description: How the main process of a claimed instance ended, while the virtual machine may still exist.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - run
+        - reservation
+        - result
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        run:
+          description: The current run of the worker's program.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        result:
+          $ref: '#/components/schemas/InstanceResult'
+    InstanceEndReport:
+      description: The end of a claimed instance. It says that the virtual machine is gone, and gives the room back.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - run
+        - reservation
+        - result
+        - creationMarker
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+          pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+        run:
+          description: The current run of the worker's program.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reservation:
+          description: The number of the reservation.
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        result:
+          $ref: '#/components/schemas/InstanceResult'
+        creationMarker:
+          description: Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
+          type: boolean
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    InstanceID:
+      name: id
+      in: path
+      required: true
+      description: The instance's ID.
+      schema:
+        type: string
+        maxLength: 44
+        pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    WorkerID:
+      name: id
+      in: query
+      required: true
+      description: The worker's ID.
+      schema:
+        type: string
+        maxLength: 33
+        pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    Run:
+      name: run
+      in: query
+      required: true
+      description: The current run of the worker's program.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 9007199254740991
+    Reservation:
+      name: reservation
+      in: query
+      required: true
+      description: The number of the reservation.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 9007199254740991

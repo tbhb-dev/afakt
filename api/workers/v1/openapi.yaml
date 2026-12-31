@@ -1,0 +1,664 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+openapi: 3.2.0
+info:
+  title: afakt workers
+  version: v1
+paths:
+  /api/v1/workers:
+    get:
+      operationId: listWorkers
+      summary: List the workers that nobody has removed, by name.
+      description: Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed. A server without the lock on its database answers WorkersUnavailable.
+      responses:
+        '200':
+          description: The workers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+  /api/v1/workers/{ref}:
+    parameters:
+      - $ref: '#/components/parameters/WorkerRef'
+    get:
+      operationId: getWorker
+      summary: Show one worker, with what the server has on it.
+      description: The ETag stays the same when the worker reports. An unknown name or ID gets WorkerNotFound.
+      responses:
+        '200':
+          description: The worker.
+          headers:
+            ETag:
+              description: The tag that a change to the worker needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+    patch:
+      operationId: updateWorker
+      summary: Change the labels that people set on a worker.
+      description: All of the patch applies, or none of it. A worker that changed since the read gets RevisionMismatch, and a request without If-Match gets PreconditionRequired.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json-patch+json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkerRequest'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+    delete:
+      operationId: removeWorker
+      summary: Remove a worker.
+      description: While the server has workloads on the worker, it removes nothing without force, and answers with them. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - name: force
+          in: query
+          required: false
+          description: Remove the worker also while it has workloads, and mark them as lost.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: The removed worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerRemoval'
+        '409':
+          description: WorkerHasWorkloads, so the server removed nothing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/WorkerHasWorkloads'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for the removal of a worker.
+  /api/v1/workers/{ref}/cordon:
+    post:
+      operationId: cordonWorker
+      summary: Close a worker to new workloads.
+      description: The request has no body. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/WorkerRef'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+  /api/v1/workers/{ref}/uncordon:
+    post:
+      operationId: uncordonWorker
+      summary: Open a worker to new workloads.
+      description: The request has no body. A worker that changed since the read gets RevisionMismatch.
+      parameters:
+        - $ref: '#/components/parameters/WorkerRef'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The worker as it is then.
+          headers:
+            ETag:
+              description: The tag that the next change needs.
+              required: true
+              schema:
+                type: string
+                maxLength: 128
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The server writes no audit record for a change to a worker.
+  /api/v1/worker-tokens:
+    post:
+      operationId: createWorkerToken
+      summary: Create a token that joins one worker.
+      description: The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      responses:
+        '201':
+          description: The new token, with the string to paste on the worker's computer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewWorkerToken'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. Planned: worker-tokens.create, with the token''s ID and who created it.'
+    get:
+      operationId: listWorkerTokens
+      summary: List the worker tokens.
+      description: No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      responses:
+        '200':
+          description: The tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerTokenList'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: The call changes nothing, reads no secret's value, and grants no credential.
+  /api/v1/worker-tokens/{id}:
+    delete:
+      operationId: deleteWorkerToken
+      summary: End a worker token that nobody has used.
+      description: Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+      parameters:
+        - $ref: '#/components/parameters/WorkerTokenID'
+      responses:
+        '204':
+          description: The token works no longer.
+        '404':
+          $ref: '#/components/responses/Problem'
+          description: 'NotFound: no worker token has this ID.'
+        '409':
+          $ref: '#/components/responses/Problem'
+          description: 'WorkerTokenUsed: a worker has joined with it. To end that worker, remove it.'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-afakt-audit:
+        records: []
+        why: 'The server writes no audit record yet. Planned: worker-tokens.delete, with the token''s ID and who ended it.'
+components:
+  schemas:
+    FieldError:
+      description: What's wrong with one field of a request.
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - detail
+      properties:
+        field:
+          description: The name of the field.
+          type: string
+          maxLength: 64
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+    Error:
+      description: Why a request failed, as an RFC 9457 problem document.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people. It never holds a value.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause, which a caller may act on.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer. The server's log has it beside a failure of the server.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        errors:
+          description: The fields that are wrong, if the server knows them.
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/FieldError'
+    WorkerLabels:
+      description: The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.
+      type: object
+      maxProperties: 67
+      propertyNames:
+        pattern: ^[a-z][a-z0-9_.-]{0,62}$
+      additionalProperties:
+        type: string
+        maxLength: 63
+    WorkerSpec:
+      description: What people want of the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - unschedulable
+      properties:
+        unschedulable:
+          description: The worker takes no new workloads.
+          type: boolean
+    WorkerMemory:
+      description: An amount of memory in B, KiB, MiB, GiB or TiB.
+      type: string
+      maxLength: 24
+      pattern: ^[0-9]+(B|KiB|MiB|GiB|TiB)$
+    WorkerResources:
+      description: The size of a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - cpus
+        - memory
+        - workloads
+      properties:
+        cpus:
+          description: The number of processors.
+          type: integer
+          minimum: 0
+          maximum: 65535
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+        workloads:
+          description: How many workloads can run at once.
+          type: integer
+          minimum: 0
+          maximum: 65535
+    WorkerOverhead:
+      description: What each workload uses besides the resources of its guest.
+      type: object
+      additionalProperties: false
+      required:
+        - memory
+      properties:
+        memory:
+          $ref: '#/components/schemas/WorkerMemory'
+    WorkerCondition:
+      description: A condition as the server works it out at each read.
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - status
+      properties:
+        type:
+          description: The condition.
+          type: string
+          enum:
+            - Ready
+        status:
+          description: Unknown after 30 seconds without a report.
+          type: string
+          enum:
+            - 'True'
+            - 'False'
+            - Unknown
+        reason:
+          description: Why the worker isn't ready, missing when it is.
+          type: string
+          maxLength: 128
+    WorkerStatus:
+      description: What the worker reported last, and whether it's ready now.
+      type: object
+      additionalProperties: false
+      required:
+        - capacity
+        - allocatable
+        - workloadOverhead
+        - conditions
+        - version
+        - reportedAt
+      properties:
+        capacity:
+          description: What the computer has.
+          $ref: '#/components/schemas/WorkerResources'
+        allocatable:
+          description: What remains for workloads after the owner's reserve.
+          $ref: '#/components/schemas/WorkerResources'
+        workloadOverhead:
+          $ref: '#/components/schemas/WorkerOverhead'
+        conditions:
+          description: Whether the worker can take a workload.
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/WorkerCondition'
+        version:
+          description: The worker's version of afakt.
+          type: string
+          maxLength: 128
+        reportedAt:
+          description: When the last report arrived, in RFC 3339.
+          type: string
+          maxLength: 32
+    WorkerWorkload:
+      description: A workload that the server has on a worker.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - state
+      properties:
+        id:
+          description: The workload's ID.
+          type: string
+          maxLength: 35
+        name:
+          description: The workload's name, if it has one.
+          type: string
+          maxLength: 63
+        state:
+          description: The workload's state.
+          type: string
+          enum:
+            - Waiting
+            - Provisioning
+            - Created
+            - Running
+            - Exited
+            - Terminating
+            - Quarantined
+    WorkerWorkloads:
+      description: The workloads that the server still has on a worker. Their disks are on its computer.
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - items
+      properties:
+        total:
+          description: How many there are.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        items:
+          description: All of these workloads, by ID.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerWorkload'
+    Worker:
+      description: A worker's computer, as the server knows it from its reports.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - labels
+        - spec
+        - status
+      properties:
+        id:
+          description: The worker's ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The worker's name, which no other worker has.
+          type: string
+          maxLength: 63
+        labels:
+          $ref: '#/components/schemas/WorkerLabels'
+        spec:
+          $ref: '#/components/schemas/WorkerSpec'
+        status:
+          $ref: '#/components/schemas/WorkerStatus'
+        workloads:
+          description: What the server has on the worker. Only the view of one worker has it.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerList:
+      description: The workers that nobody has removed, by name.
+      type: object
+      additionalProperties: false
+      required:
+        - workers
+      properties:
+        workers:
+          description: The workers.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/Worker'
+    WorkerRemoval:
+      description: A worker that the server has removed. The server deletes no file, so the disks of its workloads are still on this worker's computer.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - workloads
+      properties:
+        id:
+          description: The removed worker's ID.
+          type: string
+          maxLength: 33
+        name:
+          description: The removed worker's name, which is free again.
+          type: string
+          maxLength: 63
+        workloads:
+          description: The workloads that the removal marked as lost, with the state that each had before.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerHasWorkloads:
+      description: The RFC 9457 problem document of a removal that the server refused, because it still has workloads on the worker.
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - status
+        - detail
+        - code
+        - traceID
+        - workloads
+      properties:
+        title:
+          description: The name of the HTTP status.
+          type: string
+          maxLength: 64
+        status:
+          description: The HTTP status.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Text for people.
+          type: string
+          maxLength: 2048
+        code:
+          description: A stable name for the cause.
+          type: string
+          maxLength: 64
+          pattern: ^[A-Z][A-Za-z]*$
+        traceID:
+          description: Unique to this answer.
+          type: string
+          maxLength: 32
+          pattern: ^[0-9a-f]{32}$
+        workloads:
+          description: What the server has on the worker.
+          $ref: '#/components/schemas/WorkerWorkloads'
+    WorkerPatch:
+      description: One change to one label. replace and remove fail if the worker lacks the label.
+      type: object
+      additionalProperties: false
+      required:
+        - op
+        - path
+      properties:
+        op:
+          description: What to do with the label.
+          type: string
+          enum:
+            - add
+            - replace
+            - remove
+        path:
+          description: The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.
+          type: string
+          pattern: ^/labels/[a-z][a-z0-9_.-]{0,62}$
+          maxLength: 71
+        value:
+          description: The new value, which can be empty. add and replace need it, and remove has none.
+          type: string
+          maxLength: 63
+          pattern: ^[A-Za-z0-9_.-]{0,63}$
+    UpdateWorkerRequest:
+      description: A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.
+      type: array
+      minItems: 1
+      maxItems: 64
+      items:
+        $ref: '#/components/schemas/WorkerPatch'
+    WorkerToken:
+      description: A worker token, without the token itself.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          description: The token's ID.
+          type: string
+          maxLength: 64
+        createdAt:
+          description: When somebody created it, in RFC 3339.
+          type: string
+          maxLength: 32
+        expiresAt:
+          description: When it ends, in RFC 3339.
+          type: string
+          maxLength: 32
+        usedBy:
+          description: The ID of the worker that joined with it, missing while nobody has.
+          type: string
+          maxLength: 33
+    WorkerTokenList:
+      description: The worker tokens.
+      type: object
+      additionalProperties: false
+      required:
+        - tokens
+      properties:
+        tokens:
+          description: The tokens.
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/WorkerToken'
+    NewWorkerToken:
+      description: A new worker token.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - expiresAt
+        - token
+      properties:
+        id:
+          description: The token's ID.
+          type: string
+          maxLength: 64
+        createdAt:
+          description: When somebody created it, in RFC 3339.
+          type: string
+          maxLength: 32
+        expiresAt:
+          description: When it ends, in RFC 3339.
+          type: string
+          maxLength: 32
+        token:
+          description: The string to paste on the worker's computer. It's a secret, and no other answer has it.
+          type: string
+          maxLength: 16384
+  responses:
+    Problem:
+      description: The request failed, and the body says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    WorkerRef:
+      name: ref
+      in: path
+      required: true
+      description: The worker's name or ID.
+      schema:
+        type: string
+        maxLength: 63
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The ETag from a read of the object that the request changes.
+      schema:
+        type: string
+        maxLength: 128
+    WorkerTokenID:
+      name: id
+      in: path
+      required: true
+      description: The worker token's ID.
+      schema:
+        type: string
+        maxLength: 64
