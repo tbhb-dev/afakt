@@ -71,8 +71,10 @@ func (workloadCreationServer) createWorkload(
 		return invalidWorkload(invalidRequest, "containers"), nil
 	}
 
-	if !strings.Contains(spec.Containers[0].Image, "@") {
-		return invalidWorkload("ImageDigestRequired", "containers[0].image"), nil
+	// No registry has this fixture's images, so only one with a digest works.
+	if image := spec.Containers[0].Image; image == nil || !strings.Contains(*image, "@") {
+		return server.CreateWorkload422ApplicationProblemPlusJSONResponse(workloadProblem(
+			http.StatusUnprocessableEntity, "ImageNotResolved", "containers[0].image")), nil
 	}
 
 	refusal := checkProfileName(spec.LlmProfile)
@@ -280,7 +282,7 @@ func creationSpec() workloads.WorkloadSpec {
 		Containers: []workloads.WorkloadContainer{
 			{
 				Name:    "job",
-				Image:   workloadImage + "@" + digest,
+				Image:   new(workloadImage + "@" + digest),
 				Command: []string{"/bin/echo", "hello world"},
 			},
 		},
@@ -368,7 +370,7 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 
 	for name, test := range map[string]workloadRefusal{
 		"invalid resources":    {body: "", status: 400, code: invalidRequest, field: "resources.vcpus"},
-		"image without digest": {body: "", status: 400, code: "ImageDigestRequired", field: "containers[0].image"},
+		"unresolved image":     {body: "", status: 422, code: "ImageNotResolved", field: "containers[0].image"},
 		"unknown profile": {
 			body: `,"llmProfile":"claude-code:missing"`, status: 404, code: "ProfileNotFound", field: "llmProfile",
 		},
@@ -484,8 +486,8 @@ func refusedWorkloadBody(t *testing.T, name, extraFields string) *strings.Reader
 	switch name {
 	case "invalid resources":
 		spec.Resources.Vcpus = 0
-	case "image without digest":
-		spec.Containers[0].Image = workloadImage + ":latest"
+	case "unresolved image":
+		spec.Containers[0].Image = new(workloadImage + ":latest")
 	}
 
 	body, err := json.Marshal(spec)
