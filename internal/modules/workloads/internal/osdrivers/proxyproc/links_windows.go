@@ -180,8 +180,15 @@ func SocketFile(conn net.Conn) (*os.File, error) {
 
 	var copied windows.Handle
 
-	err = windows.DuplicateHandle(windows.CurrentProcess(), socket, windows.CurrentProcess(), &copied,
-		0, false, windows.DUPLICATE_SAME_ACCESS)
+	err = windows.DuplicateHandle(
+		windows.CurrentProcess(),
+		socket,
+		windows.CurrentProcess(),
+		&copied,
+		0,
+		false,
+		windows.DUPLICATE_SAME_ACCESS,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("export the socket: %w", err)
 	}

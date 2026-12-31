@@ -68,7 +68,10 @@ func Inherit(described []byte) (net.Listener, net.Listener, net.Conn, error) {
 
 	guests, err := passed(said.Guests, "guests")
 	if err != nil {
-		return nil, nil, nil, errors.Join(fmt.Errorf("the guest's connections: %w", err), control.Close())
+		return nil, nil, nil, errors.Join(
+			fmt.Errorf("the guest's connections: %w", err),
+			control.Close(),
+		)
 	}
 
 	servers, err := passed(said.Servers, "servers")
