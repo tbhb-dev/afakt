@@ -57,7 +57,7 @@ None.
 
 The supervisor's log says why it ends the virtual machine. It has `the workload proxy ended` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set.
 
-The end of the guest's connection doesn't end the proxy, so it [shows as what it is](guest-connection-breaks.md#detection).
+The end of the guest's connection doesn't end the proxy, so the log has [the reason for that end](guest-connection-breaks.md#detection).
 
 ## Handling
 

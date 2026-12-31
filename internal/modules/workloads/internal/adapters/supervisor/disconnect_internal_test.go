@@ -19,7 +19,7 @@ import (
 )
 
 // supervised boots a workload with a proxy that behaves as how says.
-func supervised(t *testing.T, how string) (context.Context, *world, vmprovider.Session, *int) {
+func supervised(t *testing.T, how string) (context.Context, *world, *session, *int) {
 	t.Helper()
 
 	ctx, fixture := newBrokenWorld(t, how)
@@ -29,16 +29,18 @@ func supervised(t *testing.T, how string) (context.Context, *world, vmprovider.S
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Exited = func(exit int) { *code = exit }
 
-	session, err := fixture.supervisor.Supervise(ctx, instance)
-	if err != nil || session == nil {
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
+
+	made, ok := booted.(*session)
+	if err != nil || !ok || made == nil {
 		t.Fatal(err)
 
-		panic("unreachable")
+		return ctx, fixture, new(session), code
 	}
 
-	t.Cleanup(session.Close)
+	t.Cleanup(made.Close)
 
-	return ctx, fixture, session, code
+	return ctx, fixture, made, code
 }
 
 // logged is the supervisor's log, once its proxy is gone.
@@ -107,7 +109,8 @@ func TestNoSignInSaysWhy(t *testing.T) {
 	ctx, fixture := newBrokenWorld(t, "never-signed-in")
 
 	session, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
-	if session != nil || !errors.Is(err, errSignedIn) || !errors.Is(err, vmprovider.ErrDisconnected) ||
+	if session != nil || !errors.Is(err, errSignedIn) ||
+		!errors.Is(err, vmprovider.ErrDisconnected) ||
 		!strings.Contains(err.Error(), "no guest") {
 		t.Fatalf("got %v", err)
 	}
@@ -186,19 +189,19 @@ func TestAFloodOfTheProxysLogIsCut(t *testing.T) {
 func TestCappedLog(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(t *rapid.T) {
+	rapid.Check(t, func(draw *rapid.T) {
 		var log bytes.Buffer
 
-		limit := rapid.IntRange(0, 64).Draw(t, "limit")
+		limit := rapid.IntRange(0, 64).Draw(draw, "limit")
 		capped := &cappedLog{log: &log, left: limit}
 
 		var written []byte
 
 		for _, data := range rapid.SliceOf(rapid.SliceOfN(rapid.Just(byte('x')), 0, 40)).
-			Draw(t, "writes") {
+			Draw(draw, "writes") {
 			count, err := capped.Write(data)
 			if count != len(data) || err != nil {
-				t.Fatalf("a write of %d got %d, %v", len(data), count, err)
+				draw.Fatalf("a write of %d got %d, %v", len(data), count, err)
 			}
 
 			written = append(written, data...)
@@ -208,7 +211,7 @@ func TestCappedLog(t *testing.T) {
 
 		if kept != string(written[:min(limit, len(written))]) || cut != (len(written) > limit) ||
 			strings.Count(notice, "the rest is dropped") != map[bool]int{false: 0, true: 1}[cut] {
-			t.Fatalf("limit %d, %d written: %q", limit, len(written), log.String())
+			draw.Fatalf("limit %d, %d written: %q", limit, len(written), log.String())
 		}
 	})
 }

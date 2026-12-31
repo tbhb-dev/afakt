@@ -656,11 +656,11 @@ func (w *world) stays(t *testing.T) {
 }
 
 // createHeld creates and starts a main container that doesn't end, and reads its output to the end.
-func (w *world) createHeld(t *testing.T) {
+func createHeld(t *testing.T, around *world) {
 	t.Helper()
 
 	created := sent(t, func() (*http.Response, error) {
-		return w.supervisor.CreateContainer(t.Context(), api.Container{
+		return around.supervisor.CreateContainer(t.Context(), api.Container{
 			Name: "held", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
 			Args: new([]string{"sleep"}), ExecLandlock: api.ContainerExecLandlockNone,
 			MainLandlock: new(api.ContainerMainLandlockLaunch), WorkingDir: new("/workspace"),
@@ -669,14 +669,14 @@ func (w *world) createHeld(t *testing.T) {
 	})
 	started := sent(
 		t,
-		func() (*http.Response, error) { return w.supervisor.StartContainer(t.Context()) },
+		func() (*http.Response, error) { return around.supervisor.StartContainer(t.Context()) },
 	)
 
 	if created != done || started != done {
 		t.Fatalf("the create got %q, and the start %q", created, started)
 	}
 
-	for w.message().Type != api.MessageTypeOutputEnd {
+	for around.message().Type != api.MessageTypeOutputEnd {
 		continue
 	}
 }
@@ -687,15 +687,15 @@ func (w *world) createHeld(t *testing.T) {
 func TestStaysWithoutItsGuest(t *testing.T) {
 	t.Parallel()
 
-	for name, before := range map[string]func(*world, *testing.T){
-		"before the container":        func(*world, *testing.T) {},
-		"while the main process runs": (*world).createHeld,
+	for name, before := range map[string]func(*testing.T, *world){
+		"before the container":        func(*testing.T, *world) {},
+		"while the main process runs": createHeld,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			around := start(t, nil)
-			before(around, t)
+			before(t, around)
 
 			_ = around.guestEnd.Close()
 
@@ -729,7 +729,11 @@ func TestSaysWhatWentWrongWithItsGuest(t *testing.T) {
 		want  string
 	}{
 		"no sign-in": {
-			func(t *testing.T) *world { t.Helper(); return launch(t, nil, true) },
+			func(t *testing.T) *world {
+				t.Helper()
+
+				return launch(t, nil, true)
+			},
 			"connect to the guest",
 		},
 		"a broken protocol": {

@@ -350,7 +350,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
-		host: bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
 		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
 		dialed: nil,
 	}

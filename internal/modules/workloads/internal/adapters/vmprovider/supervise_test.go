@@ -5,7 +5,6 @@ package vmprovider //nolint:testpackage // Exercise private supervision and stre
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,7 +45,15 @@ type standIn struct {
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
-func (s standIn) Err() error             { return cmp.Or(s.why, errGone) }
+
+func (s standIn) Err() error {
+	if s.why != nil {
+		return s.why
+	}
+
+	return errGone
+}
+
 func (s standIn) Save(ctx context.Context) error {
 	return s.save(ctx)
 }
@@ -236,8 +243,8 @@ func TestSuperviseWaitsForTheProxysLastWords(t *testing.T) {
 		ends bool
 		took time.Duration
 	}{
-		"a proxy that's done":   {true, soon},
-		"a proxy that says on":  {false, lastLimit},
+		"a proxy that's done":  {true, soon},
+		"a proxy that says on": {false, lastLimit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -245,6 +252,7 @@ func TestSuperviseWaitsForTheProxysLastWords(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				machine, stopping := newEndingVM(), newHalt()
 				guest := guestThat(saves)
+
 				machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
 
 				if test.ends {
@@ -256,6 +264,7 @@ func TestSuperviseWaitsForTheProxysLastWords(t *testing.T) {
 				context.AfterFunc(stopping.forced, func() { stopped.Store(true) })
 
 				began := time.Now()
+
 				time.AfterFunc(test.took/2, func() {
 					if stopped.Load() {
 						t.Error("the session was cut before its end")

@@ -103,7 +103,7 @@ On a Mac, a panic of the guest's kernel doesn't get that far. The kernel restart
 
 On Linux, a panic of the guest's kernel restarts the guest too, and that ends the virtual machine. The error can then be `the workload ended: the VM ended by itself`, without a word about a crash. This comes from reading the code.
 
-In a workload from `afakt-next`, the [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has the connection. It reports its end and stays, and the supervisor decides what the end was:
+In a workload from `afakt-next`, the [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has the connection. It reports its end and stays, and the supervisor finds the reason:
 
 - **The virtual machine ends within a second:** the log has how it ended, such as `the VM failed: the guest's kernel may have crashed`.
 - **Somebody asked for a stop:** the instance ends as stopped.

@@ -37,8 +37,8 @@ type Containers struct {
 	guest *guestclient.Session // set before ready closes
 
 	mu       sync.Mutex
-	name     string // The main container's, once it's there.
-	quiet    bool   // Nothing new sends messages.
+	name     string         // The main container's, once it's there.
+	quiet    bool           // Nothing new sends messages.
 	watching sync.WaitGroup // the goroutines that send messages
 }
 

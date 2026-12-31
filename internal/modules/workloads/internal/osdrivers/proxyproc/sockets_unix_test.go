@@ -6,6 +6,7 @@
 package proxyproc_test
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -31,31 +32,9 @@ func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			conn, proxy, err := proxyproc.SocketPair()
-			if err != nil {
-				t.Fatal(err)
-			}
+			conn, file := sendDescriptor(t)
 
-			t.Cleanup(func() { _, _ = conn.Close(), proxy.Close() })
-
-			sent, err := os.CreateTemp(t.TempDir(), "sent")
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var file unix.Stat_t
-
-			err = unix.Fstat(int(sent.Fd()), &file)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			err = unix.Sendmsg(int(proxy.Fd()), []byte("x"), unix.UnixRights(int(sent.Fd())), nil, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			_ = sent.Close()
+			var err error
 
 			if run.room == 0 {
 				_, err = io.ReadFull(conn, make([]byte, 1))
@@ -74,6 +53,43 @@ func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 	}
 }
 
+// sendDescriptor sends the descriptor of a new file from the proxy's end of a control socket, and closes the sender's
+// own one. It returns the supervisor's end, and what identifies the file.
+func sendDescriptor(t *testing.T) (net.Conn, unix.Stat_t) {
+	t.Helper()
+
+	var file unix.Stat_t
+
+	conn, proxy, err := proxyproc.SocketPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = conn.Close()
+		_ = proxy.Close()
+	})
+
+	sent, err := os.CreateTemp(t.TempDir(), "sent")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = sent.Close() }()
+
+	err = unix.Fstat(int(sent.Fd()), &file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = unix.Sendmsg(int(proxy.Fd()), []byte("x"), unix.UnixRights(int(sent.Fd())), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return conn, file
+}
+
 // receive reads one byte with room for what comes along.
 func receive(conn any, room int) error {
 	source, ok := conn.(interface {
@@ -83,9 +99,12 @@ func receive(conn any, room int) error {
 		return os.ErrInvalid
 	}
 
-	_, _, _, _, err := source.ReadMsgUnix(make([]byte, 1), make([]byte, room))
+	read, control, _, _, err := source.ReadMsgUnix(make([]byte, 1), make([]byte, room))
+	if err != nil || read != 1 || control == 0 {
+		return fmt.Errorf("read %d bytes and %d of control: %w", read, control, err)
+	}
 
-	return err
+	return nil
 }
 
 // descriptorsOf counts the open descriptors of file.

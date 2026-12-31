@@ -728,10 +728,6 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	orders.RegisterHTTP(routes)
 	module.RegisterSupervisor(routes)
 
-	if w.early && guestEnd != nil {
-		_ = guestEnd.Close()
-	}
-
 	w.serve(module, guestEnd, guestIdentity)
 	w.supervise()
 }
@@ -838,6 +834,10 @@ func (w *world) serve(
 
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
+
+	if w.early && guestEnd != nil {
+		_ = guestEnd.Close()
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
