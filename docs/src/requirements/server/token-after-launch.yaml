@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01maynsh5sep49cmnkgb2bsdh1
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: "a request has a token of an ended launch or instance, or one for another workload or service"
+  if: "a request has a token of an ended instance or for another workload or service, or needs a launch that has ended"
   system: server
   shall: "refuse it, whatever the token's expiry"
-x-afakt-reason: "An instance in quarantine counts as ended, and so does one that a newer instance replaced. A token that still worked afterward, or at another service, would give its access to whoever holds it. The server checks its own record for each request."
+x-afakt-reason: "An instance in quarantine counts as ended, and so does one that a newer instance replaced. A token that still worked afterward, or at another service, would give its access to whoever holds it. A token doesn't say which launch it's for, so the server looks that up in its records of the instance, at each request. Without that, a program would keep the rights of a launch that has ended. An instance of a workload without an agent has no launch, and keeps the rights from the workload's spec."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
@@ -17,7 +17,11 @@ x-afakt-verification:
   ended-launch:
     method: test
     level: part
-    shows: "The server refuses a request with the token of an ended launch, before the token's expiry."
+    shows: "An agent's launch ends while its instance still runs. A model request with that instance's token gets a refusal, before the token's expiry."
+  without-launch:
+    method: test
+    level: part
+    shows: "In a workload without an agent, with an LLM profile, a model request with the token of its running instance goes through."
   old-instance:
     method: test
     level: part
