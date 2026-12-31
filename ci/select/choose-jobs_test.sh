@@ -335,6 +335,13 @@ add '//internal/pushed:pushed_test' "${others[@]}"
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
   chosen binary mac hostile boot agents
 FAIL_SHOW=1 chosen "${checks[@]}"
+# A test that moves from the Linux list to the one for macOS and Windows picks mac.
+moved='//internal/new:moved_test'
+move="\\|^          $moved\$|d; /^          --flaky_test_attempts=1\$/a\\          $moved"
+add "$moved" "${others[@]}"
+GITHUB_EVENT_NAME=merge_group edit "$move" "${checks[@]}"
+# So does one that becomes Windows's alone in its list.
+edit "s#^          $moved\$#          ${windows/new:windows_test/new:moved_test}#" "${checks[@]}"
 
 # A pull request leaves these jobs to its merge group, unless it changes files of their
 # own. That needs no query.
@@ -378,6 +385,8 @@ add '# A comment.' "${checks[@]}"
 echo changed >>.github/workflows/other.yml
 git add .github/workflows/other.yml
 add '//internal/workflow:workflow_test' "${checks[@]}"
+add "$moved" binary arm_image agents
+edit "$move" "${checks[@]}"
 # Its own Mac files still count.
 echo changed >>internal/byname/shared_darwin.go
 git add internal/byname/shared_darwin.go

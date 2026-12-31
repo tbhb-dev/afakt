@@ -8,7 +8,7 @@
 # every check except the images', which vz.yml and base-images.yml build there. So
 # does a change that the script can't read, and one outside the folders that
 # `unlisted` names. The check `mac` is narrow on pull requests and merge groups, and
-# new or removed test targets in ci.yml don't count for it.
+# new or removed test targets in ci.yml don't count for it. Moved ones do.
 # BAZEL_CONFIG names the setting for its queries, `ci` by default. A job whose
 # settings file already turns that on passes an empty value.
 # With OWN_FILES_ONLY=true, a check is chosen only for a change to files of its own, and
@@ -86,26 +86,43 @@ label='//[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*(:[A-Za-z0-9_.-]+_test|/[.]{3})'
 windows="[$][{][{] runner[.]os == 'Windows' && '$label' [|][|] '' [}][}]"
 target_line="^ *($label( +$label)*|$windows) *\$"
 
-# without_targets REV: ci.yml there, without the test target lines of the job binary.
+# without_targets REV FILE: ci.yml there, without the test target lines of the job binary.
+# FILE gets each of their labels with its place: the number of other lines above it, and
+# whether it's for Windows alone.
 without_targets() {
-  local line job=
+  local line rest only place=0 job=
   git show "$1:.github/workflows/ci.yml" >"$work/ci" || return 1
   while IFS= read -r line; do
     # A line that starts at the left edge or two spaces in starts another job or key.
     [[ $line != [!\ \#]* && $line != '  '[!\ \#]* ]] || job=$line
-    [[ $job == '  binary:' && $line =~ $target_line ]] || printf '%s\n' "$line"
-  done <"$work/ci"
+    if [[ $job == '  binary:' && $line =~ $target_line ]]; then
+      rest=$line only=
+      [[ $line != *runner.os* ]] || only=windows
+      while [[ $rest =~ $label ]]; do
+        echo "${BASH_REMATCH[0]} $place $only" >&3
+        rest=${rest#*"${BASH_REMATCH[0]}"}
+      done
+    else
+      place=$((place + 1))
+      printf '%s\n' "$line"
+    fi
+  done <"$work/ci" 3>"$2" && sort -o "$2" "$2"
 }
 
 # ci.yml is the only workflow that changed, and only in test targets of the job
-# binary. main runs those on macOS after the merge.
+# binary, none of them moved: no label is both removed and added. main runs those on
+# macOS after the merge.
 only_test_targets() {
   local workflows
   workflows=$(grep '^\.github/workflows/' "$work/changed") || return 1
   [[ $workflows == .github/workflows/ci.yml ]] &&
-    without_targets "$BASE_SHA" >"$work/before" &&
-    without_targets HEAD >"$work/after" &&
-    cmp -s "$work/before" "$work/after"
+    without_targets "$BASE_SHA" "$work/old" >"$work/before" &&
+    without_targets HEAD "$work/new" >"$work/after" &&
+    cmp -s "$work/before" "$work/after" &&
+    comm -23 "$work/old" "$work/new" | cut -d' ' -f1 | sort -u >"$work/removed" &&
+    comm -13 "$work/old" "$work/new" | cut -d' ' -f1 | sort -u >"$work/added" &&
+    comm -12 "$work/removed" "$work/added" >"$work/moved" &&
+    [[ ! -s $work/moved ]]
 }
 
 # paths QUERY: writes the files that the query names to $work/paths.
