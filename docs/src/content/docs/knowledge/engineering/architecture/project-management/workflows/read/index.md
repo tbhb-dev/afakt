@@ -55,7 +55,7 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | `Reading` | The forge doesn't have the record | `Storing` | Reads the repository too, and counts the record as gone only if that works |
 | `Reading` | The forge doesn't answer, or allows no more calls | `Waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
 | `Reading` or `Storing` | [Only this record fails](../common-rules.md#time-limits) | `Waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a new event or the next comparison |
-| `Reading` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
+| `Reading` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the provider or the connection |
 | `Storing` | afakt has the change | `Waiting` | Takes the entry off the list, unless a new event has raised its [generation](../../integration-service/intake.md#the-services-own-tables) during the read |
 | `Storing` | It belongs to a record that afakt doesn't have yet, such as the issue of a comment | `Waiting` | Puts that one on the list, and notes in this entry that it waits for it. This entry isn't due before afakt has the other record |
 | `Storing` | The forge no longer has the record | `Waiting` | Marks the record as gone, if afakt has one. The entry goes, and so do those that wait for it |

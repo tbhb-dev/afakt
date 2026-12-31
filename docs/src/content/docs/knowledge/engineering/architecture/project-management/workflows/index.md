@@ -21,7 +21,7 @@ An [integration](../integrations.md) connects a [project](../index.md) to a forg
 | [Comparison](compare/index.md) | The regular comparison of one integration with its forge | The same |
 | [Write](write/index.md) | The changes that wait for one integration | The same |
 
-**Each integration has one of each, and not one for each record.** The credentials belong to the forge connection and the installation, and the limits and an outage to the installation. GitHub also asks its clients to [send one request after the other](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). The [limiter](../integration-service/calls.md#the-limiter) keeps to that across the workflows of all integrations that use one installation.
+**Each integration has one of each, and not one for each record.** The credentials belong to the forge provider and the connection, and the limits and an outage to the connection. GitHub also asks its clients to [send one request after the other](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). The [limiter](../integration-service/calls.md#the-limiter) keeps to that across the workflows of all integrations that use one connection.
 
 No agent works in any of them, so none creates one. They only bring in what others have written, and the workflows of [work management](../../work-management/workflows/index.md) decide what follows.
 
