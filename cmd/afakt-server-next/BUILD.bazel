@@ -132,6 +132,8 @@ go_library(
 go_test(
     name = "afakt-server-next_test",
     size = "medium",
+    # Its workers report every ten seconds at most, which some tests wait for.
+    timeout = "long",
     srcs = [
         "agents_test.go",
         "events_test.go",
