@@ -41,6 +41,9 @@ const (
 	envDir   = "/tmp/env-dir"
 	envLink  = "/tmp/env-dir/link.sock"
 	envImage = "/tmp/env-vm.tar"
+
+	envHealth = "127.0.0.1:9001"
+	envFormat = "text"
 )
 
 var errProbeBoom = errors.New("probe module boom")
@@ -168,9 +171,9 @@ func TestConfigPrecedence(t *testing.T) {
 		linkSocketEnv:    envLink,
 		workerNameEnv:    "env-worker",
 		vmImageEnv:       envImage,
-		healthAddressEnv: "127.0.0.1:9001",
+		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
-		logFormatEnv:     "text",
+		logFormatEnv:     envFormat,
 	}
 
 	cfg := loadNamed(t, env)
@@ -187,7 +190,7 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
 	}
 
-	if cfg.healthAddress != "127.0.0.1:9001" || cfg.logFormat != "text" {
+	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
 		t.Errorf("health/format = (%q, %q)", cfg.healthAddress, cfg.logFormat)
 	}
 }
@@ -201,9 +204,9 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 		"AFAKT_LINK_SOCKET":    envLink,
 		"AFAKT_WORKER_NAME":    "env-worker",
 		"AFAKT_VM_IMAGE":       envImage,
-		"AFAKT_HEALTH_ADDRESS": "127.0.0.1:9001",
+		"AFAKT_HEALTH_ADDRESS": envHealth,
 		"AFAKT_LOG_LEVEL":      "debug",
-		"AFAKT_LOG_FORMAT":     "text",
+		"AFAKT_LOG_FORMAT":     envFormat,
 	}
 
 	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
