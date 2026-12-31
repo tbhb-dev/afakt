@@ -49,6 +49,12 @@ type Driver interface {
 	// something other than a link is in the way, it stays, and Point returns
 	// [ErrNotLink].
 	Point(link, target string) error
+	// IsLink returns false if nothing has the name, and [ErrNotLink] if something
+	// has it that Point wouldn't move.
+	IsLink(name string) (bool, error)
+	// LocksHoldFolders reports whether a folder refuses a rename while a locked
+	// file in it is open.
+	LocksHoldFolders() bool
 	// Explain adds the way out to err if the system refused to follow a link that
 	// Point made. Other errors, and nil, come back as they are.
 	Explain(err error) error
@@ -61,13 +67,13 @@ type Driver interface {
 func Point(link, target string) error {
 	next := link + ".next"
 
-	_, err := isLink(link)
+	_, err := IsLink(link)
 	if err != nil {
 		return err
 	}
 
 	// A run that stopped between the two steps left this one.
-	leftover, err := isLink(next)
+	leftover, err := IsLink(next)
 	if err != nil {
 		return err
 	}
@@ -91,9 +97,8 @@ func Point(link, target string) error {
 	return Sync(filepath.Dir(link))
 }
 
-// isLink returns false if nothing has the name, and an error if something other
-// than a link has it.
-func isLink(name string) (bool, error) {
+// IsLink is [Driver.IsLink] for systems with symbolic links.
+func IsLink(name string) (bool, error) {
 	info, err := os.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil

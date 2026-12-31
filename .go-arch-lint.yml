@@ -236,6 +236,7 @@ components:
   driver_secret: {in: internal/driver/secret}
   # A driver interface, its picker for the host, and each system's drivers
   drv_files: {in: internal/driver/files}
+  drv_filestest: {in: internal/driver/filestest}
   drv_hypervisor: {in: internal/driver/hypervisor}
   drv_hypervisor_host: {in: internal/driver/hypervisor/host}
   drv_folders: {in: internal/driver/folders}
@@ -637,8 +638,8 @@ deps:
                   driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
-  # Only a test can use s_atomicfile and rapid.
-  drv_files: {mayDependOn: [drv_files, s_atomicfile], canUse: [xsys, rapid]}
+  # Only a test can use s_atomicfile, drv_filestest and rapid.
+  drv_files: {mayDependOn: [drv_files, drv_filestest, s_atomicfile], canUse: [xsys, rapid]}
   drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
@@ -752,7 +753,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
-    mayDependOn: [drv_files, s_program, s_atomicfile]
+    mayDependOn: [drv_files, drv_filestest, s_program, s_atomicfile]  # Only a test uses drv_filestest.
 
   guest_agent:
     mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_patch, guest_runtime, api_guest, s_guestconn]

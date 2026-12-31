@@ -24,6 +24,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/webapp/webapptest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
@@ -72,7 +75,7 @@ of_another_program = true
 		webPortEnv:      "9002",
 	}
 	flags := []string{
-		testDataDirFlag, "--web-origin=https://flag.example", testWebAddress,
+		testDataDirFlag(), "--web-origin=https://flag.example", testWebAddress,
 		"--web-address=::1", "--web-port=9003",
 	}
 	empty := map[string]string{configEnv: file, webOriginEnv: "", webPortEnv: ""}
@@ -86,10 +89,10 @@ of_another_program = true
 		env  map[string]string
 		want web.Config
 	}{
-		{"defaults", []string{testDataDirFlag}, nil, defaultWebConfig()},
-		{"the file", []string{testDataDirFlag}, map[string]string{configEnv: file}, fromFile},
-		{"empty variables", []string{testDataDirFlag}, empty, fromFile},
-		{"the environment", []string{testDataDirFlag}, env, web.Config{
+		{"defaults", []string{testDataDirFlag()}, nil, defaultWebConfig()},
+		{"the file", []string{testDataDirFlag()}, map[string]string{configEnv: file}, fromFile},
+		{"empty variables", []string{testDataDirFlag()}, empty, fromFile},
+		{"the environment", []string{testDataDirFlag()}, env, web.Config{
 			Origin: "https://env.example", Addresses: []string{"127.0.0.2", "127.0.0.3"},
 			Port: 9002,
 		}},
@@ -98,7 +101,7 @@ of_another_program = true
 		}},
 		{
 			"a flag takes the web UI away",
-			[]string{testDataDirFlag, "--web-origin="},
+			[]string{testDataDirFlag(), "--web-origin="},
 			map[string]string{configEnv: file},
 			web.Config{Origin: "", Addresses: []string{loopbackV6}, Port: 9001},
 		},
@@ -150,7 +153,7 @@ func TestWebSettingsRefuses(t *testing.T) {
 		{"--web-port=1", variable(webPortEnv, "x"), webPortEnv},
 		{"--web-origin=https://a", variable(webOriginEnv, "a"), `web.origin "a"`},
 	} {
-		args := []string{testDataDirFlag}
+		args := []string{testDataDirFlag()}
 		if test.flag != "" {
 			args = append(args, test.flag)
 		}
@@ -179,7 +182,7 @@ port = 9001
 of_another_program = true
 `)
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: both})
+	cfg, err := loadWithEnv([]string{testDataDirFlag()}, map[string]string{configEnv: both})
 	if err != nil {
 		t.Fatalf("load config with [github] and [web]: %v", err)
 	}
@@ -205,7 +208,7 @@ origin = 'https://file.example'
 key = 1
 `)
 
-	_, err = loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: withUnknown})
+	_, err = loadWithEnv([]string{testDataDirFlag()}, map[string]string{configEnv: withUnknown})
 	if err == nil || !strings.Contains(err.Error(), `unknown key "unknown"`) {
 		t.Errorf("unknown table alongside [github] and [web]: got %v, want unknown key", err)
 	}
@@ -315,7 +318,7 @@ func browse(t *testing.T, method, address, target string) webAnswer {
 func TestWebListenerAnswersHealthAndVersionOnly(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -408,7 +411,7 @@ func TestNoWebListenerWithoutOrigin(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	args := []string{"--data-dir=" + t.TempDir(), testHealthFlag}
+	args := []string{"--data-dir=" + shortfoldertest.Data(t), testHealthFlag}
 	logs, done := startServerWithLogs(ctx, t, args, defaultModules())
 
 	cancel()
@@ -443,7 +446,7 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	args := []string{"--data-dir=" + dir, testHealthFlag, "--web-origin=" + testOrigin}
 
 	for _, test := range []struct {
@@ -487,12 +490,9 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 func TestProgramServesTheWebApp(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	config := writeConfig(t,
 		"[web]\norigin = '"+testOrigin+"'\naddresses = ['127.0.0.1']\nport = 0\n")
 	stop := startProcess(t, dir, binary, "web.log", config)
@@ -502,12 +502,14 @@ func TestProgramServesTheWebApp(t *testing.T) {
 
 	// Only the built app has a script. The page of a build without it has none.
 	script := regexp.MustCompile(`src="(/assets/[^"]+\.js)"`).FindStringSubmatch(page.body)
-	if page.status != http.StatusOK || len(script) == 0 {
+	if page.status != http.StatusOK || webapptest.Built && len(script) == 0 {
 		t.Fatalf("GET / = %d %q, want the web app", page.status, page.body)
 	}
 
-	if got := browse(t, http.MethodGet, address, script[1]); got.status != http.StatusOK {
-		t.Errorf("GET %s = %d", script[1], got.status)
+	if len(script) > 0 {
+		if got := browse(t, http.MethodGet, address, script[1]); got.status != http.StatusOK {
+			t.Errorf("GET %s = %d", script[1], got.status)
+		}
 	}
 
 	version := browse(t, http.MethodGet, address, "/api/v1/system/version")
