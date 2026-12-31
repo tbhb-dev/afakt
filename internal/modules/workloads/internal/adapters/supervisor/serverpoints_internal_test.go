@@ -405,7 +405,7 @@ func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 		if dial > 0 && dialed-times[dial-1] < want {
 			t.Errorf(
 				"dial %d came too soon: want %s after the one before, at %v",
-				at+1,
+				dial+1,
 				want,
 				times,
 			)
