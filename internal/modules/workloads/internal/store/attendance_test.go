@@ -4,7 +4,11 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"log/slog"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -104,5 +108,55 @@ func TestAbandonedInstanceStops(t *testing.T) {
 			got.State == workloads.InstanceEnded {
 			t.Errorf("%s: %+v", name, got)
 		}
+	}
+}
+
+// flakyStore fails the first two reads of the attended instances.
+type flakyStore struct {
+	app.Store
+
+	reads atomic.Int32
+}
+
+var errRead = errors.New("the database is down")
+
+func (s *flakyStore) ListAttended(ctx context.Context) ([]domain.InstanceRecord, error) {
+	if s.reads.Add(1) <= 2 {
+		return nil, errRead
+	}
+
+	return s.Store.ListAttended(ctx)
+}
+
+// The watch looks again after a failure, and logs a repeated one only once.
+func TestWatchClientsGoesOnAfterAFailure(t *testing.T) {
+	t.Parallel()
+
+	_, records := attendedUse(t)
+	failing := &flakyStore{Store: records.Store, reads: atomic.Int32{}}
+
+	var (
+		deps app.Deps
+		logs strings.Builder
+	)
+
+	deps.Store = failing
+	reports := app.NewReportService(deps, "test")
+	stop := reports.WatchClients(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+
+	for deadline := time.Now().Add(30 * time.Second); failing.reads.Load() < 4; {
+		if time.Now().After(deadline) {
+			t.Fatal("the watch doesn't look again")
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// The last look has returned by then, so nothing writes the log anymore.
+	stop()
+
+	if strings.Count(logs.String(), "tries again") != 1 ||
+		strings.Count(logs.String(), "looked after the clients") != 1 {
+		t.Errorf("logged %q", logs.String())
 	}
 }

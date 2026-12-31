@@ -69,10 +69,23 @@ func (s *ReportService) WatchClients(ctx context.Context, log *slog.Logger) func
 		ticker := time.NewTicker(attendanceInterval)
 		defer ticker.Stop()
 
+		// A failure is logged once for each change, and the next look tries again.
+		var failure string
+
 		for {
 			err := s.StopAbandoned(ctx, log, time.Now())
-			if err != nil && ctx.Err() == nil {
-				log.WarnContext(ctx, "an instance without its client not stopped", "error", err)
+
+			switch {
+			case ctx.Err() != nil:
+				return
+			case err != nil && err.Error() != failure:
+				failure = err.Error()
+				log.WarnContext(ctx, "couldn't stop an instance without its client, and tries again",
+					"error", err)
+			case err == nil && failure != "":
+				failure = ""
+
+				log.InfoContext(ctx, "looked after the clients of the instances again")
 			}
 
 			select {
