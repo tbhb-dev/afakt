@@ -5,13 +5,8 @@
 description: What the workload runs.
 type: object
 additionalProperties: false
-required: [type, resources, containers]
+required: [resources, containers]
 properties:
-  type:
-    description: The purpose of the workload.
-    type: string
-    enum: [Job]
-    maxLength: 3
   resources: {description: The size of the virtual machine., $ref: ./WorkloadResources.yaml}
   containers:
     description: The one main container.

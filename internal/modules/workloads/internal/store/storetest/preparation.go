@@ -17,7 +17,7 @@ const (
 	envSecret = "hunter2-made-up"
 	specVCPUs = 4
 	// spec has parts that a preparation must never show.
-	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"repository":
+	privateSpec = `{"resources":{"vcpus":4,"memory":"8GiB"},"repository":
 		{"folder":"/home/someone/code"},"input":"private","containers":[{"name":"main",
 		"image":"example.test/tools:1","command":["deploy"],
 		"env":[{"name":"TOKEN","value":"` + envSecret + `"}]}]}`

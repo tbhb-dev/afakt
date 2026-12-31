@@ -58,7 +58,7 @@ func (s *ReportService) CreateWorkload(
 }
 
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
-	if request.Spec.Type != "job" || len(request.Spec.Containers) != 1 ||
+	if len(request.Spec.Containers) != 1 ||
 		request.TTL <= 0 || request.RequestKey == "" ||
 		request.Spec.Resources.VCPUs < 1 || request.Spec.Resources.Memory == "" {
 		return "", workloads.ErrInvalidWorkload
@@ -114,9 +114,9 @@ func waitingWorkload(
 
 	record.ID = typeid.New("workload", now, idbytes.New())
 	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
-	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
+	record.Spec, record.CreatedAt, record.Phase, record.Revision = workloads.StoredSpec(
 		spec,
-	), now, workloads.WorkloadWaiting, 1
+	), now, workloads.WorkloadActive, 1
 
 	instance.ID = typeid.New("workload_instance", now, idbytes.New())
 	instance.WorkloadID, instance.ProjectID = record.ID, record.ProjectID

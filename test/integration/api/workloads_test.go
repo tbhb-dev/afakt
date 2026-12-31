@@ -65,7 +65,7 @@ func (workloadServer) getWorkload(request server.GetWorkloadRequestObject) (any,
 
 	var answer server.GetWorkload200JSONResponse
 
-	answer.Id, answer.State, answer.Spec.Type = workloadID, workloads.WorkloadStateRunning, workloads.WorkloadSpecTypeJob
+	answer.Id, answer.Status.Phase = workloadID, workloads.WorkloadStatusPhaseActive
 	answer.FirstInstanceID = instanceID
 
 	return answer, nil
@@ -80,7 +80,8 @@ func (workloadServer) getWorkloadInstance(
 
 	var answer server.GetWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateClaimed
+	answer.Id, answer.WorkloadID = instanceID, workloadID
+	answer.Status.Phase = workloads.WorkloadInstanceStatusPhaseRunning
 
 	return answer, nil
 }
@@ -95,7 +96,8 @@ func (workloadServer) stopWorkloadInstance(
 
 	var answer server.StopWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateEnded
+	answer.Id, answer.WorkloadID = instanceID, workloadID
+	answer.Status.Phase = workloads.WorkloadInstanceStatusPhaseStopping
 
 	return answer, nil
 }
@@ -229,7 +231,7 @@ func TestWorkloadOperations(t *testing.T) {
 	stopped, err := client.StopWorkloadInstanceWithResponse(ctx, workloadID, instanceID,
 		workloads.WorkloadStopRequest{TerminationGrace: new("2s")})
 	if err != nil || stopped.JSON200 == nil ||
-		stopped.JSON200.State != workloads.WorkloadInstanceStateEnded {
+		stopped.JSON200.Status.Phase != workloads.WorkloadInstanceStatusPhaseStopping {
 		t.Fatalf("stop instance: %v", err)
 	}
 
@@ -249,13 +251,13 @@ func checkWorkloadReads(t *testing.T, client *workloads.ClientWithResponses) {
 	ctx := t.Context()
 
 	got, err := client.GetWorkloadWithResponse(ctx, workloadID)
-	if err != nil || got.JSON200 == nil || got.JSON200.State != workloads.WorkloadStateRunning {
+	if err != nil || got.JSON200 == nil || got.JSON200.Status.Phase != workloads.WorkloadStatusPhaseActive {
 		t.Fatalf("get workload: %v", err)
 	}
 
 	instance, err := client.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID)
 	if err != nil || instance.JSON200 == nil ||
-		instance.JSON200.State != workloads.WorkloadInstanceStateClaimed {
+		instance.JSON200.Status.Phase != workloads.WorkloadInstanceStatusPhaseRunning {
 		t.Fatalf("get instance: %v", err)
 	}
 }

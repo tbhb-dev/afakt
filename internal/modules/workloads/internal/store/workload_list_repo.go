@@ -14,11 +14,11 @@ import (
 )
 
 const selectWorkloadPage = `WITH page AS (
-		SELECT id, spec, state, created_at FROM workloads
+		SELECT id, spec, phase, reason, created_at FROM workloads
 		WHERE project_id=$1 AND (id < $3 OR $3 IS NULL)
 		ORDER BY id DESC LIMIT $2
 	)
-	SELECT page.id, page.spec, page.state, page.created_at, tally.total
+	SELECT page.id, page.spec, page.phase, page.reason, page.created_at, tally.total
 	FROM (SELECT COUNT(*) AS total FROM workloads WHERE project_id=$1) AS tally
 	LEFT JOIN page ON true ORDER BY page.id DESC`
 
@@ -44,11 +44,11 @@ func (s *Store) ListWorkloadRecords(
 
 	err := s.each(ctx, func(rows *sql.Rows) error {
 		var (
-			key, spec, state sql.NullString
-			created          database.Time
+			key, spec, phase, reason sql.NullString
+			created                  database.Time
 		)
 
-		err := rows.Scan(&key, &spec, &state, &created, &total)
+		err := rows.Scan(&key, &spec, &phase, &reason, &created, &total)
 		if err != nil {
 			return fmt.Errorf("scan workload list row: %w", err)
 		}
@@ -65,11 +65,8 @@ func (s *Store) ListWorkloadRecords(
 		var record workloads.WorkloadRecord
 
 		record.ID, record.ProjectID = workloadID, project
-		record.Spec, record.State, record.CreatedAt = workloads.StoredSpec(
-			spec.String,
-		), workloads.State(
-			state.String,
-		), created.Time
+		record.Spec, record.CreatedAt = workloads.StoredSpec(spec.String), created.Time
+		record.Phase, record.Reason = workloads.WorkloadPhase(phase.String), reason.String
 		found = append(found, record)
 
 		return nil

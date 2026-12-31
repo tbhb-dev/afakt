@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Where one instance is, and why.
+type: object
+additionalProperties: false
+required: [phase]
+properties:
+  phase:
+    description: >-
+      Waiting until a worker claims it, Provisioning until the main process starts, then Running, and Stopping while
+      afakt ends it. Succeeded, Failed and Lost are final.
+    type: string
+    enum: [Waiting, Provisioning, Running, Stopping, Succeeded, Failed, Lost]
+    maxLength: 12
+  reason:
+    description: Why it's in this phase, when a reason is known, such as UserRequest.
+    type: string
+    maxLength: 63
+    pattern: ^[A-Z][A-Za-z]*$

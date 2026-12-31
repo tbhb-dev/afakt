@@ -77,7 +77,7 @@ func TestClaim(t *testing.T) {
 		wantReceipt(t, store, want)
 
 		parent = store.workloads["a"]
-		if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != "w" ||
+		if parent.Phase != workloads.WorkloadActive || parent.WorkerID != "w" ||
 			!parent.FirstClaimedAt.Equal(time.Now()) {
 			t.Errorf("the workload is %+v", parent)
 		}
@@ -218,7 +218,7 @@ func stateRefusals() []refused {
 			m.rows["w"] = row
 		}, workloads.ErrClaimRefused},
 		{"a terminating workload", func(m *memory, _ *workloads.Claim) {
-			edit(m, func(r *workloads.WorkloadRecord) { r.State = workloads.WorkloadTerminating })
+			edit(m, func(r *workloads.WorkloadRecord) { r.Phase = workloads.WorkloadTerminating })
 		}, workloads.ErrClaimRefused},
 		{"a requested termination", func(m *memory, _ *workloads.Claim) {
 			edit(

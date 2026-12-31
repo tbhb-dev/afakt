@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Where a workload is across its boots. What one boot does is in the status of its instance.
+type: object
+additionalProperties: false
+required: [phase]
+properties:
+  phase:
+    description: >-
+      Active while an instance waits, runs or stops. Finished once its one instance has ended. Only Terminated and Lost
+      are final.
+    type: string
+    enum: [Active, Finished, Terminating, Terminated, Lost]
+    maxLength: 11
+  reason:
+    description: Why the server ended the workload without a plan, such as Unconfirmed.
+    type: string
+    maxLength: 63
+    pattern: ^[A-Z][A-Za-z]*$

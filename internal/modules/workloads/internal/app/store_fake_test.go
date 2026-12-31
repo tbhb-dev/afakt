@@ -407,7 +407,7 @@ func (m *memory) held(worker string) workloads.Held {
 	for _, id := range slices.Sorted(maps.Keys(m.workloads)) {
 		if domain.HeldOn(m.workloads[id], m.openInstance(id), worker) {
 			held.Workloads = append(held.Workloads, workloads.HeldWorkload{
-				ID: id, Name: "", State: string(m.workloads[id].State),
+				ID: id, Name: "", Phase: m.workloads[id].Phase, Reason: m.workloads[id].Reason,
 			})
 			held.Total++
 		}
@@ -446,7 +446,7 @@ func (m *memory) reserve(workload, key, worker string) {
 		instance domain.InstanceRecord
 	)
 
-	record.ID, record.ProjectID, record.State = workload, projectID, workloads.WorkloadWaiting
+	record.ID, record.ProjectID, record.Phase = workload, projectID, workloads.WorkloadActive
 	instance.ID, instance.WorkloadID, instance.ProjectID = key, workload, projectID
 	instance.State, instance.WorkerID, instance.Reservation = workloads.InstanceReserved, worker, 1
 	instance.ReservedAt = time.Now()

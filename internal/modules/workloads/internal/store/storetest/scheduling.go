@@ -43,9 +43,9 @@ func Scheduling(t *testing.T, fresh Database) {
 func createRequest(name string) workloads.CreateWorkloadRequest {
 	return workloads.CreateWorkloadRequest{
 		ProjectID: defaultProject, Name: name, RequestKey: name, TTL: time.Hour,
-		Spec: workloads.JobSpec{
-			Type: "job", Resources: workloads.JobResources{VCPUs: jobCPUs, Memory: "8GiB"},
-			Containers: []workloads.JobContainer{{
+		Spec: workloads.Spec{
+			Resources: workloads.SpecResources{VCPUs: jobCPUs, Memory: "8GiB"},
+			Containers: []workloads.SpecContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
 				Command: []string{"claude", "--print", "hello"},
 			}},
@@ -88,7 +88,7 @@ func seedIneligible(t *testing.T, fixture *lifecycle) map[string]workloads.Insta
 	terminating := fixture.create(t, "terminating")
 	_, err = fixture.database.ExecContext(
 		ctx,
-		`UPDATE workloads SET state='terminating' WHERE id=$1`,
+		`UPDATE workloads SET phase='terminating' WHERE id=$1`,
 		fixture.key("workload", terminating.WorkloadID),
 	)
 	must(t, err)
@@ -102,7 +102,14 @@ func seedIneligible(t *testing.T, fixture *lifecycle) map[string]workloads.Insta
 	)
 	must(t, err)
 
+	// A finished workload gets no further boot, even if an instance waits.
+	finished := fixture.create(t, "finished")
+	_, err = fixture.database.ExecContext(ctx, `UPDATE workloads SET phase='finished' WHERE id=$1`,
+		fixture.key("workload", finished.WorkloadID))
+	must(t, err)
+
 	return map[string]workloads.InstanceState{
+		finished.InstanceID:    workloads.InstanceWaiting,
 		ended.InstanceID:       workloads.InstanceEnded,
 		stopped.InstanceID:     workloads.InstanceWaiting,
 		terminating.InstanceID: workloads.InstanceWaiting,
@@ -145,7 +152,7 @@ func checkCreate(
 		must(t, json.Unmarshal([]byte(got.Command), &command))
 
 		if got.State != workloads.InstanceWaiting || got.WorkerID != "" || got.Reservation != 0 ||
-			record.State != workloads.WorkloadWaiting || !slices.Equal(command, []string{"claude", "--print", "hello"}) {
+			record.Phase != workloads.WorkloadActive || !slices.Equal(command, []string{"claude", "--print", "hello"}) {
 			t.Fatalf("create recorded %+v and %+v", got, record)
 		}
 	}

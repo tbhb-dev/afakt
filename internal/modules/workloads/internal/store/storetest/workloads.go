@@ -21,8 +21,8 @@ import (
 
 // InsertWorkload takes IDs in the database's spelling. An empty name means no name.
 func InsertWorkload(ctx context.Context, database *sql.DB, id, project, name, spec string) error {
-	const insert = `INSERT INTO workloads (id, project_id, name, spec, ttl, state, revision)
-		VALUES ($1, $2, NULLIF($3, ''), $4, $5, 'waiting', 1)`
+	const insert = `INSERT INTO workloads (id, project_id, name, spec, ttl, phase, revision)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5, 'active', 1)`
 
 	_, err := database.ExecContext(ctx, insert, id, project, name, spec, int64(time.Hour))
 
@@ -90,7 +90,7 @@ func Workloads(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	finishWorkload(t, store, database, first)
 	must(t, insert("5", defaultProject, "build"))
 
-	const lose = "UPDATE workloads SET state='lost', ended_at=created_at WHERE ended_at IS NULL"
+	const lose = "UPDATE workloads SET phase='lost', ended_at=created_at WHERE ended_at IS NULL"
 
 	execute(t, database, lose)
 	must(t, insert("6", defaultProject, "build"))
@@ -157,32 +157,28 @@ func checkByIDs(t *testing.T, store *Server) {
 func checkLiveStates(t *testing.T, store *Server, database *sql.DB, first string) {
 	t.Helper()
 
-	const change = "UPDATE workloads SET state=$1 WHERE id=$2"
+	const change = "UPDATE workloads SET phase=$1 WHERE id=$2"
 
 	ctx := t.Context()
 	_, err := database.ExecContext(ctx, change, "idle", first)
-	checkRefusal(t, err, "workloads_state_check")
+	checkRefusal(t, err, "workloads_phase_check")
 	_, err = database.ExecContext(ctx, change, "lost", first)
-	checkRefusal(t, err, "workloads_state_ended_check")
+	checkRefusal(t, err, "workloads_phase_ended_check")
 
-	live := []workloads.State{
-		workloads.WorkloadWaiting,
-		workloads.WorkloadProvisioning,
-		workloads.WorkloadCreated,
-		workloads.WorkloadRunning,
-		workloads.WorkloadExited,
+	live := []workloads.WorkloadPhase{
+		workloads.WorkloadActive,
+		workloads.WorkloadFinished,
 		workloads.WorkloadTerminating,
-		workloads.WorkloadQuarantined,
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
-		state := rapid.SampledFrom(live).Draw(run, "state")
-		_, err := database.ExecContext(run.Context(), change, state, first)
-		expect(run, "state", err, nil)
+		phase := rapid.SampledFrom(live).Draw(run, "phase")
+		_, err := database.ExecContext(run.Context(), change, phase, first)
+		expect(run, "phase", err, nil)
 
 		got, err := store.Record(run.Context(), defaultProject, workloadPrefix+"1")
 		expect(run, "read", err, nil)
-		expectSame(run, "state", got.State == state, got.State, state)
+		expectSame(run, "phase", got.Phase == phase, got.Phase, phase)
 	})
 }
 
@@ -196,7 +192,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 	const finish = `UPDATE workloads SET created_at='2026-12-01T00:00:00.000000Z',
 		first_claimed_at='2026-12-01T01:00:00.000000Z', last_reservation=2,
 		worker_id=(SELECT id FROM workers WHERE name='seven'),
-		state='terminated', termination_requested_at='2026-12-01T02:00:00.000000Z',
+		phase='terminated', termination_requested_at='2026-12-01T02:00:00.000000Z',
 		terminated_at='2026-12-01T03:00:00.000000Z', ended_at='2026-12-01T03:00:00.000000Z',
 		revision=4 WHERE id=$1`
 
@@ -217,7 +213,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 		TTL:                    time.Hour,
 		LastReservation:        reservation,
 		WorkerID:               workerPrefix + "7",
-		State:                  workloads.WorkloadTerminated,
+		Phase:                  workloads.WorkloadTerminated,
 		Reason:                 "",
 		TerminationRequestedAt: start.Add(requested),
 		TerminatedAt:           start.Add(ended),

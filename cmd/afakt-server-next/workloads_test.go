@@ -284,7 +284,6 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 	var missing workloads.Workload
 
 	spec := workloads.WorkloadSpec{
-		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
@@ -584,7 +583,7 @@ func checkFinishedWorkload(
 
 	checkWorkloadResponse(t, instance.Body, instance.StatusCode(), http.StatusOK)
 
-	if got := instance.JSON200; got == nil || got.State != workloads.WorkloadInstanceStateEnded ||
+	if got := instance.JSON200; got == nil || got.Status.Phase != workloads.WorkloadInstanceStatusPhaseSucceeded ||
 		got.ExitCode == nil || *got.ExitCode != 0 || got.Stdout != workloads.WorkloadOutputStateComplete {
 		t.Fatalf("unexpected ended instance: %+v", got)
 	}

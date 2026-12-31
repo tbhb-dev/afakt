@@ -30,7 +30,7 @@ func (c Claims) RecordOutcome(ctx context.Context, report workloads.OutcomeRepor
 
 // ConfirmEnd ends a claimed instance in one transaction. It stores the outcome if
 // there's none yet, closes both output streams and ends the instance, which gives
-// its room back, and its workload has exited. A repeated end changes nothing.
+// its room back, and its workload has finished. A repeated end changes nothing.
 func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
 	return c.held(ctx, domain.ResultMessage, report.Claim,
 		func(ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,

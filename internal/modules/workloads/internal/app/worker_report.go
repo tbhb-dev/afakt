@@ -227,12 +227,11 @@ func (s *ReportService) applyInstance(
 		return saveInstance(ctx, s.store, workload, ended)
 	}
 
-	return s.applyEntries(ctx, workload, instance, entries)
+	return s.applyEntries(ctx, instance, entries)
 }
 
 func (s *ReportService) applyEntries(
-	ctx context.Context, workload workloads.WorkloadRecord, instance domain.InstanceRecord,
-	entries []workloads.InstanceReport,
+	ctx context.Context, instance domain.InstanceRecord, entries []workloads.InstanceReport,
 ) error {
 	for _, entry := range entries {
 		after, changed := domain.ApplyEntry(instance, entry, time.Now())
@@ -242,16 +241,6 @@ func (s *ReportService) applyEntries(
 			err := s.saveEntry(ctx, instance)
 			if err != nil {
 				return err
-			}
-		}
-
-		ran, runs := domain.RunWorkload(workload, instance, entry)
-		if runs {
-			workload = ran
-
-			err := s.store.SaveWorkload(ctx, workload)
-			if err != nil {
-				return errors.Join(err)
 			}
 		}
 	}

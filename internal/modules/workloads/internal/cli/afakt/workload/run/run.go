@@ -268,8 +268,15 @@ func waitEnded(
 			return nil, err
 		}
 
-		if instance.State == workloads.WorkloadInstanceStateEnded {
+		switch instance.Status.Phase {
+		case workloads.WorkloadInstanceStatusPhaseSucceeded,
+			workloads.WorkloadInstanceStatusPhaseFailed,
+			workloads.WorkloadInstanceStatusPhaseLost:
 			return instance, nil
+		case workloads.WorkloadInstanceStatusPhaseWaiting,
+			workloads.WorkloadInstanceStatusPhaseProvisioning,
+			workloads.WorkloadInstanceStatusPhaseRunning,
+			workloads.WorkloadInstanceStatusPhaseStopping:
 		}
 
 		err = waitPoll(ctx, interval)
@@ -300,10 +307,10 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 		return tool(followErr)
 	}
 
-	if instance.Outcome != nil && *instance.Outcome != workloads.WorkloadInstanceOutcomeSucceeded {
-		message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
-		if instance.Reason != nil && *instance.Reason != "" {
-			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
+	if status := instance.Status; status.Phase != workloads.WorkloadInstanceStatusPhaseSucceeded {
+		message := "workload ended with phase " + cli.Escape(string(status.Phase))
+		if status.Reason != nil && *status.Reason != "" {
+			message += " (reason: " + cli.Escape(*status.Reason) + ")"
 		}
 
 		return tool(cli.NewCodeError("workload-failed", message))

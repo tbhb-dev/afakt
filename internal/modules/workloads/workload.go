@@ -20,7 +20,7 @@ type WorkloadRecord struct {
 	TTL             time.Duration
 	LastReservation int64
 	WorkerID        string
-	State           State
+	Phase           WorkloadPhase
 	// Reason says why the server ended the workload without a plan.
 	Reason                 string
 	TerminationRequestedAt time.Time
@@ -28,24 +28,23 @@ type WorkloadRecord struct {
 	Revision               uint64
 }
 
-// StoredSpec is the complete JSON document for one job. It includes private
+// StoredSpec is a workload's [Spec] as one JSON document. It includes private
 // commands and credential references.
 type StoredSpec string
 
-// State describes the whole workload, including the time between instances.
-type State string
+// WorkloadPhase is where a workload is across its boots. What one boot does is
+// its [InstancePhase].
+type WorkloadPhase string
 
-// Only WorkloadTerminated and WorkloadLost are final.
+// An active workload has an instance that waits, runs or stops. A finished one
+// gets no more instances and keeps its disks. Only WorkloadTerminated and
+// WorkloadLost are final.
 const (
-	WorkloadWaiting      State = "waiting"
-	WorkloadProvisioning State = "provisioning"
-	WorkloadCreated      State = "created"
-	WorkloadRunning      State = "running"
-	WorkloadExited       State = "exited"
-	WorkloadTerminating  State = "terminating"
-	WorkloadTerminated   State = "terminated"
-	WorkloadQuarantined  State = "quarantined"
-	WorkloadLost         State = "lost"
+	WorkloadActive      WorkloadPhase = "active"
+	WorkloadFinished    WorkloadPhase = "finished"
+	WorkloadTerminating WorkloadPhase = "terminating"
+	WorkloadTerminated  WorkloadPhase = "terminated"
+	WorkloadLost        WorkloadPhase = "lost"
 )
 
 // RequestNamespace keeps the request keys of two kinds of callers apart, so

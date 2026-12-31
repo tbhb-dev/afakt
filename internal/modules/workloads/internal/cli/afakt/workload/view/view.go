@@ -154,11 +154,15 @@ func writeText(
 	row := func(name, value string) { _, _ = fmt.Fprintf(table, "%s:\t%s\n", name, value) }
 
 	row("ID", cli.Escape(found.Id))
-	row("State", cli.Escape(string(found.State)))
-	writeOptional(row, "Reason", found.Reason)
+	row("Phase", cli.Escape(string(found.Status.Phase)))
+	writeOptional(row, "Reason", found.Status.Reason)
 	row("First instance", cli.Escape(found.FirstInstanceID))
-	row("Instance state", cli.Escape(string(instance.State)))
-	writeInstanceStatus(row, instance)
+	row("Instance phase", cli.Escape(string(instance.Status.Phase)))
+	writeOptional(row, "Instance reason", instance.Status.Reason)
+	if instance.ExitCode != nil {
+		row("Exit status", strconv.Itoa(*instance.ExitCode))
+	}
+
 	writeSpec(row, found.Spec)
 	row("Stdout", cli.Escape(string(instance.Stdout)))
 	row("Stderr", cli.Escape(string(instance.Stderr)))
@@ -173,16 +177,6 @@ func writeText(
 func writeOptional(row func(string, string), label string, value *string) {
 	if value != nil && *value != "" {
 		row(label, cli.Escape(*value))
-	}
-}
-
-func writeInstanceStatus(row func(string, string), instance *workloads.WorkloadInstance) {
-	if instance.Outcome != nil && *instance.Outcome != "" {
-		row("Outcome", cli.Escape(string(*instance.Outcome)))
-	}
-
-	if instance.ExitCode != nil {
-		row("Exit status", strconv.Itoa(*instance.ExitCode))
 	}
 }
 

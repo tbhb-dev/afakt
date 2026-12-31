@@ -79,9 +79,9 @@ func createOn(
 
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: useProject, Name: "demo", RequestKey: "key", TTL: time.Hour,
-		Spec: workloads.JobSpec{
-			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
-			Containers: []workloads.JobContainer{{
+		Spec: workloads.Spec{
+			Resources: workloads.SpecResources{VCPUs: 2, Memory: "8GiB"},
+			Containers: []workloads.SpecContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
 				Command: []string{"claude", "--print", "hello"},
 			}},
@@ -152,7 +152,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
-	t.Logf("claimed: workload %s is %s", record.Name, record.State)
+	t.Logf("claimed: workload %s is %s", record.Name, record.Phase)
 
 	size := writeAndRead(t, server, created)
 

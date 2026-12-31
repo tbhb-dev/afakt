@@ -21,18 +21,10 @@ var ErrInvalidWorkloadPage = errors.New("the workload list limit or continuation
 type WorkloadSummary struct {
 	ID, Image string
 	Phase     WorkloadPhase
+	// Reason says why the server ended the workload without a plan.
+	Reason    string
 	CreatedAt time.Time
 }
-
-// WorkloadPhase describes the main process for a person looking at a workload list.
-type WorkloadPhase string
-
-// Phases shown in workload summaries.
-const (
-	PhaseWaiting  WorkloadPhase = "Waiting"
-	PhaseActive   WorkloadPhase = "Active"
-	PhaseFinished WorkloadPhase = "Finished"
-)
 
 // WorkloadPage is a bounded list. NextAfter is empty on the last page.
 type WorkloadPage struct {

@@ -4,6 +4,7 @@
 package workloads
 
 import (
+	"cmp"
 	"time"
 )
 
@@ -27,6 +28,61 @@ type InstanceReport struct {
 	StartedAt time.Time
 	// Progress grows while the preparation gets further. It's nil without one.
 	Progress *int64
+}
+
+// InstancePhase is where one boot of a workload is, as its callers see it.
+type InstancePhase string
+
+// An instance that no worker has claimed waits. A claimed one provisions until
+// its main process has started, runs, and stops once afakt ends it. The last
+// three are final.
+const (
+	InstancePhaseWaiting      InstancePhase = "waiting"
+	InstancePhaseProvisioning InstancePhase = "provisioning"
+	InstancePhaseRunning      InstancePhase = "running"
+	InstancePhaseStopping     InstancePhase = "stopping"
+	InstancePhaseSucceeded    InstancePhase = "succeeded"
+	InstancePhaseFailed       InstancePhase = "failed"
+	InstancePhaseLost         InstancePhase = "lost"
+)
+
+// Status returns the instance's phase and the reason beside it, which is empty
+// if none is known. A claimed instance with an outcome stops until its end is
+// confirmed, because its virtual machine may still exist.
+func (s Instance) Status() (InstancePhase, string) {
+	if s.State == InstanceEnded {
+		return s.endedStatus()
+	}
+
+	switch {
+	case s.State != InstanceClaimed:
+		return InstancePhaseWaiting, ""
+	case !s.StopRequestedAt.IsZero():
+		return InstancePhaseStopping, s.StopReason
+	case s.Outcome != "":
+		return InstancePhaseStopping, s.Reason
+	case s.StartedAt.IsZero():
+		return InstancePhaseProvisioning, ""
+	default:
+		return InstancePhaseRunning, ""
+	}
+}
+
+// endedStatus is the status of an ended instance, which always has an outcome.
+func (s Instance) endedStatus() (InstancePhase, string) {
+	phase := map[Outcome]InstancePhase{
+		OutcomeSucceeded: InstancePhaseSucceeded,
+		OutcomeFailed:    InstancePhaseFailed,
+		// Nobody knows that the command of a stopped one succeeded.
+		OutcomeStopped: InstancePhaseFailed,
+		OutcomeLost:    InstancePhaseLost,
+	}[s.Outcome]
+
+	if s.Outcome == OutcomeStopped {
+		return phase, cmp.Or(s.StopReason, s.Reason)
+	}
+
+	return phase, s.Reason
 }
 
 // NotStartedReason is the reason of an end whose virtual machine never got to
@@ -204,7 +260,7 @@ type Preparation struct {
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
 	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
-	// server's store leaves them zero, and its answer has the sizes of every job.
+	// server's store leaves them zero, and its answer has the sizes of every workload.
 	WorkspaceBytes, ScratchBytes int64
 }
 

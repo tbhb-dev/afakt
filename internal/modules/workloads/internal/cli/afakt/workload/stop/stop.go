@@ -130,7 +130,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	_, err = fmt.Fprintf(
-		request.Out, "%s (%s)\n", cli.Escape(found.Id), cli.Escape(string(stopped.State)),
+		request.Out, "%s (%s)\n", cli.Escape(found.Id), cli.Escape(string(stopped.Status.Phase)),
 	)
 
 	return errors.Join(err)

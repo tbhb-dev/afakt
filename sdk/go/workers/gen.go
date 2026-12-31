@@ -15,6 +15,7 @@ import (
 
 	"github.com/oapi-codegen/runtime"
 	common "go.tbhb.dev/afakt/sdk/go/common"
+	workloads "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 // Defines values for WorkerConditionStatus.
@@ -68,39 +69,6 @@ func (e WorkerPatchOp) Valid() bool {
 	case WorkerPatchOpRemove:
 		return true
 	case WorkerPatchOpReplace:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkerWorkloadState.
-const (
-	WorkerWorkloadStateCreated      WorkerWorkloadState = "Created"
-	WorkerWorkloadStateExited       WorkerWorkloadState = "Exited"
-	WorkerWorkloadStateProvisioning WorkerWorkloadState = "Provisioning"
-	WorkerWorkloadStateQuarantined  WorkerWorkloadState = "Quarantined"
-	WorkerWorkloadStateRunning      WorkerWorkloadState = "Running"
-	WorkerWorkloadStateTerminating  WorkerWorkloadState = "Terminating"
-	WorkerWorkloadStateWaiting      WorkerWorkloadState = "Waiting"
-)
-
-// Valid indicates whether the value is a known member of the WorkerWorkloadState enum.
-func (e WorkerWorkloadState) Valid() bool {
-	switch e {
-	case WorkerWorkloadStateCreated:
-		return true
-	case WorkerWorkloadStateExited:
-		return true
-	case WorkerWorkloadStateProvisioning:
-		return true
-	case WorkerWorkloadStateQuarantined:
-		return true
-	case WorkerWorkloadStateRunning:
-		return true
-	case WorkerWorkloadStateTerminating:
-		return true
-	case WorkerWorkloadStateWaiting:
 		return true
 	default:
 		return false
@@ -268,12 +236,9 @@ type WorkerWorkload struct {
 	// Name The workload's name, if it has one.
 	Name *string `json:"name,omitempty"`
 
-	// State The workload's state.
-	State WorkerWorkloadState `json:"state"`
+	// Status Where the workload is.
+	Status WorkloadStatus `json:"status"`
 }
-
-// WorkerWorkloadState The workload's state.
-type WorkerWorkloadState string
 
 // WorkerWorkloads The workloads that the server still has on a worker. Their disks are on its computer.
 type WorkerWorkloads struct {
@@ -283,6 +248,9 @@ type WorkerWorkloads struct {
 	// Total How many there are.
 	Total int `json:"total"`
 }
+
+// WorkloadStatus Where a workload is across its boots. What one boot does is in the status of its instance.
+type WorkloadStatus = workloads.WorkloadStatus
 
 // IfMatch defines model for IfMatch.
 type IfMatch = string

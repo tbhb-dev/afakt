@@ -9,7 +9,7 @@ import "go.tbhb.dev/afakt/internal/modules/workloads"
 // ended, and its disks are there or its open instance is claimed there. open is nil
 // without an open instance.
 func HeldOn(workload workloads.WorkloadRecord, open *InstanceRecord, worker string) bool {
-	if workload.State == workloads.WorkloadTerminated || workload.State == workloads.WorkloadLost {
+	if workload.Phase == workloads.WorkloadTerminated || workload.Phase == workloads.WorkloadLost {
 		return false
 	}
 

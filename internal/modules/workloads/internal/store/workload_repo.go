@@ -16,7 +16,7 @@ import (
 )
 
 const selectWorkloads = `SELECT id, project_id, name, spec, created_at, first_claimed_at, ttl,
-	last_reservation, worker_id, state, reason, termination_requested_at, terminated_at, ended_at,
+	last_reservation, worker_id, phase, reason, termination_requested_at, terminated_at, ended_at,
 	revision, (SELECT s.id FROM workload_instances s WHERE s.workload_id=workloads.id
 		ORDER BY s.created_at, s.id LIMIT 1) AS first_instance FROM workloads`
 
@@ -31,7 +31,7 @@ type workloadRow struct {
 func (r *workloadRow) targets() []any {
 	return []any{
 		&r.key, &r.project, &r.name, &r.record.Spec, &r.created, &r.claimed, &r.record.TTL,
-		&r.record.LastReservation, &r.worker, &r.record.State, &r.reason, &r.requested,
+		&r.record.LastReservation, &r.worker, &r.record.Phase, &r.reason, &r.requested,
 		&r.terminated, &r.ended, &r.record.Revision, &r.firstInstance,
 	}
 }
@@ -121,10 +121,10 @@ func (s *Store) SaveWorkload(ctx context.Context, record workloads.WorkloadRecor
 		return err
 	}
 
-	err = s.exec(ctx, `UPDATE workloads SET first_claimed_at=$2, worker_id=$3, state=$4,
+	err = s.exec(ctx, `UPDATE workloads SET first_claimed_at=$2, worker_id=$3, phase=$4,
 		reason=$5, last_reservation=$6, termination_requested_at=$7, terminated_at=$8,
 		ended_at=$9, revision=revision+1 WHERE id=$1`,
-		key, s.db.TimeValue(record.FirstClaimedAt), worker, record.State,
+		key, s.db.TimeValue(record.FirstClaimedAt), worker, record.Phase,
 		database.Optional(record.Reason), record.LastReservation,
 		s.db.TimeValue(record.TerminationRequestedAt), s.db.TimeValue(record.TerminatedAt),
 		s.db.TimeValue(record.EndedAt))

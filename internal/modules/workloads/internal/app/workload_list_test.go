@@ -10,6 +10,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const (
@@ -30,37 +31,42 @@ func TestListWorkloads(t *testing.T) {
 	t.Parallel()
 
 	records := make(workloadRecords, 2)
-	records[0].ID, records[0].Spec, records[0].State = firstWorkload, imageSpec, workloads.WorkloadRunning
-	records[1].ID, records[1].Spec, records[1].State = secondWorkload, imageSpec, workloads.WorkloadExited
+	records[0].ID, records[0].Spec, records[0].Phase = firstWorkload, imageSpec, workloads.WorkloadActive
+	records[1].ID, records[1].Spec, records[1].Phase = secondWorkload, imageSpec, workloads.WorkloadFinished
 
 	page, err := app.ListWorkloads(t.Context(), records, "", "", 1)
 	if err != nil || page.Total != 2 || page.NextAfter != firstWorkload {
 		t.Fatalf("first page = %+v, %v", page, err)
 	}
 
-	checkSummary(t, page, firstWorkload, workloads.PhaseActive)
+	checkSummary(t, page, firstWorkload, workloads.WorkloadActive)
 
 	page, err = app.ListWorkloads(t.Context(), records[1:], "", page.NextAfter, 1)
 	if err != nil || page.NextAfter != "" {
 		t.Fatalf("last page = %+v, %v", page, err)
 	}
 
-	checkSummary(t, page, secondWorkload, workloads.PhaseFinished)
+	checkSummary(t, page, secondWorkload, workloads.WorkloadFinished)
 }
 
-func TestListWaitingWorkload(t *testing.T) {
+func TestListLostWorkload(t *testing.T) {
 	t.Parallel()
 
 	var record workloads.WorkloadRecord
 
-	record.ID, record.Spec, record.State = firstWorkload, imageSpec, workloads.WorkloadWaiting
+	record.ID, record.Spec, record.Phase = firstWorkload, imageSpec, workloads.WorkloadLost
+	record.Reason = domain.Unconfirmed
 
 	page, err := app.ListWorkloads(t.Context(), workloadRecords{record}, "", "", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	checkSummary(t, page, firstWorkload, workloads.PhaseWaiting)
+	checkSummary(t, page, firstWorkload, workloads.WorkloadLost)
+
+	if page.Workloads[0].Reason != domain.Unconfirmed {
+		t.Errorf("reason = %q", page.Workloads[0].Reason)
+	}
 }
 
 func checkSummary(

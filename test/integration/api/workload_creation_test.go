@@ -103,9 +103,8 @@ func (workloadCreationServer) createWorkload(
 			Id:              workloadID,
 			FirstInstanceID: instanceID,
 			Spec:            spec,
-			State:           workloads.WorkloadStateWaiting,
+			Status:          workloads.WorkloadStatus{Phase: workloads.WorkloadStatusPhaseActive, Reason: nil},
 			Name:            nil,
-			Reason:          nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil
@@ -184,7 +183,8 @@ func (workloadCreationServer) getWorkloadInstance(
 
 	var answer server.GetWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateWaiting
+	answer.Id, answer.WorkloadID = instanceID, workloadID
+	answer.Status.Phase = workloads.WorkloadInstanceStatusPhaseWaiting
 	answer.CreatedAt, answer.Command = "2026-12-30T14:00:00Z", []string{"/bin/echo", "hello world"}
 	answer.Stdout, answer.Stderr = workloads.WorkloadOutputStateOpen, workloads.WorkloadOutputStateOpen
 
@@ -275,11 +275,10 @@ func workloadCreationClient(t *testing.T) *workloads.ClientWithResponses {
 
 func creationSpec() workloads.WorkloadSpec {
 	return workloads.WorkloadSpec{
-		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 1, Memory: "2GiB"},
 		Containers: []workloads.WorkloadContainer{
 			{
-				Name:    "job",
+				Name:    "main",
 				Image:   workloadImage + "@" + digest,
 				Command: []string{"/bin/echo", "hello world"},
 			},
@@ -336,7 +335,7 @@ func checkCreatedWorkload(
 
 	workload := created.JSON201
 	if workload.Id != workloadID || workload.FirstInstanceID != instanceID ||
-		workload.State != workloads.WorkloadStateWaiting || !reflect.DeepEqual(workload.Spec, spec) {
+		workload.Status.Phase != workloads.WorkloadStatusPhaseActive || !reflect.DeepEqual(workload.Spec, spec) {
 		t.Fatalf("created workload: %+v", workload)
 	}
 
@@ -356,7 +355,8 @@ func checkFirstInstance(
 		workload.FirstInstanceID,
 	)
 	if err != nil || instance.JSON200 == nil || instance.JSON200.Id != workload.FirstInstanceID ||
-		instance.JSON200.WorkloadID != workload.Id || instance.JSON200.State != workloads.WorkloadInstanceStateWaiting {
+		instance.JSON200.WorkloadID != workload.Id ||
+		instance.JSON200.Status.Phase != workloads.WorkloadInstanceStatusPhaseWaiting {
 		t.Fatalf("get first instance: %v, %v", instance, err)
 	}
 }

@@ -12,25 +12,35 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// A workload is running while the main process of its instance runs, and exited once
-// that instance has ended.
+// A workload is active while its instance is open, and finished once that instance
+// has ended. Each instance's phase follows what its worker says of it.
 func checkWorkloadStates(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	checkRunningWorkload(t, fixture)
 	checkConfirmedEnds(t, fixture)
 	checkOtherEnds(t, fixture)
-	checkLateReports(t, fixture)
+	checkNoFurtherInstance(t, fixture)
 	checkFinalStates(t, fixture)
 }
 
-func (l *lifecycle) wantState(
-	ctx context.Context, t *testing.T, instance string, want workloads.State,
+func (l *lifecycle) wantPhase(
+	ctx context.Context, t *testing.T, instance string, want workloads.WorkloadPhase,
 ) {
 	t.Helper()
 
-	if got := l.readWorkload(ctx, t, l.parents[instance]).State; got != want {
+	if got := l.readWorkload(ctx, t, l.parents[instance]).Phase; got != want {
 		t.Errorf("the workload is %s, want %s", got, want)
+	}
+}
+
+func (l *lifecycle) wantBoot(
+	ctx context.Context, t *testing.T, instance string, want workloads.InstancePhase,
+) {
+	t.Helper()
+
+	if got, _ := l.read(ctx, t, instance).Status(); got != want {
+		t.Errorf("the instance is %s, want %s", got, want)
 	}
 }
 
@@ -46,8 +56,7 @@ func (l *lifecycle) claimReserved(
 	return answer.Receipt
 }
 
-// provisioned adds an instance that the worker has claimed as a worker does, which
-// moves its workload.
+// provisioned adds an instance that the worker has claimed as a worker does.
 func (l *lifecycle) provisioned(
 	ctx context.Context, t *testing.T, member *testWorker,
 ) (string, workloads.Receipt) {
@@ -55,7 +64,8 @@ func (l *lifecycle) provisioned(
 
 	instance := l.reserved(ctx, t, member)
 	receipt := l.claimReserved(ctx, t, member, instance)
-	l.wantState(ctx, t, instance, workloads.WorkloadProvisioning)
+	l.wantPhase(ctx, t, instance, workloads.WorkloadActive)
+	l.wantBoot(ctx, t, instance, workloads.InstancePhaseProvisioning)
 
 	return instance, receipt
 }
@@ -75,21 +85,22 @@ func checkRunningWorkload(t *testing.T, fixture *lifecycle) {
 	instance, _ := fixture.provisioned(ctx, t, mine)
 
 	fixture.send(ctx, t, mine, running(instance, workloads.PhaseStarting, time.Time{}))
-	fixture.wantState(ctx, t, instance, workloads.WorkloadProvisioning)
+	fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseProvisioning)
 
 	before := fixture.readWorkload(ctx, t, fixture.parents[instance]).Revision
 
 	fixture.ran(ctx, t, mine, instance)
-	fixture.ran(ctx, t, mine, instance)
-	fixture.wantState(ctx, t, instance, workloads.WorkloadRunning)
+	fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseRunning)
+	fixture.wantPhase(ctx, t, instance, workloads.WorkloadActive)
 
-	if got := fixture.readWorkload(ctx, t, fixture.parents[instance]).Revision; got != before+1 {
-		t.Errorf("revision %d after %d", got, before)
+	if got := fixture.readWorkload(ctx, t, fixture.parents[instance]).Revision; got != before {
+		t.Errorf("a running instance changed the workload: revision %d after %d", got, before)
 	}
 
 	// The outcome alone doesn't end the instance.
 	must(t, fixture.record(ctx, mine.claim(instance), exited(0)))
-	fixture.wantState(ctx, t, instance, workloads.WorkloadRunning)
+	fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseStopping)
+	fixture.wantPhase(ctx, t, instance, workloads.WorkloadActive)
 }
 
 // A confirmed end has any outcome, with or without a report that the process ran.
@@ -106,11 +117,12 @@ func checkConfirmedEnds(t *testing.T, fixture *lifecycle) {
 	for _, end := range []struct {
 		result workloads.Result
 		want   workloads.Outcome
+		boot   workloads.InstancePhase
 	}{
-		{exited(0), workloads.OutcomeSucceeded},
-		{exited(1), workloads.OutcomeFailed},
-		{stopped, workloads.OutcomeStopped},
-		{lost, workloads.OutcomeLost},
+		{exited(0), workloads.OutcomeSucceeded, workloads.InstancePhaseSucceeded},
+		{exited(1), workloads.OutcomeFailed, workloads.InstancePhaseFailed},
+		{stopped, workloads.OutcomeStopped, workloads.InstancePhaseFailed},
+		{lost, workloads.OutcomeLost, workloads.InstancePhaseLost},
 	} {
 		for _, reported := range []bool{true, false} {
 			instance, _ := fixture.provisioned(ctx, t, mine)
@@ -124,7 +136,9 @@ func checkConfirmedEnds(t *testing.T, fixture *lifecycle) {
 				t.Errorf("got the outcome %s, want %s", got, end.want)
 			}
 
-			fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
+			// A failed instance finishes its workload as a succeeded one does.
+			fixture.wantBoot(ctx, t, instance, end.boot)
+			fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
 		}
 	}
 }
@@ -142,41 +156,44 @@ func checkOtherEnds(t *testing.T, fixture *lifecycle) {
 
 	mine.report.Control, mine.report.Complete = &receipt.Control, true
 	fixture.send(ctx, t, mine)
-	fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
+	fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
+	fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseLost)
 
 	mine = fixture.worker(t)
 
 	// A stop ends an instance without a claim, reserved or not.
 	for _, instance := range []string{fixture.instance(ctx, t), fixture.reserved(ctx, t, mine)} {
-		fixture.wantState(ctx, t, instance, workloads.WorkloadWaiting)
+		fixture.wantPhase(ctx, t, instance, workloads.WorkloadActive)
+		fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseWaiting)
 
 		_, err := fixture.stop(ctx, instance, time.Second)
 		must(t, err)
-		fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
+		fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
+		fixture.wantBoot(ctx, t, instance, workloads.InstancePhaseFailed)
 	}
 
 	// Only a refusal for good ends an instance.
-	for reason, want := range map[string]workloads.State{
-		domain.DiskFull:      workloads.WorkloadWaiting,
-		domain.ImageNotFound: workloads.WorkloadExited,
+	for reason, want := range map[string]workloads.WorkloadPhase{
+		domain.DiskFull:      workloads.WorkloadActive,
+		domain.ImageNotFound: workloads.WorkloadFinished,
 	} {
 		instance := fixture.reserved(ctx, t, mine)
 		must(t, fixture.records.Refuse(ctx, workloads.Refusal{
 			Claim: mine.claim(instance), Reason: reason, Message: "",
 		}))
-		fixture.wantState(ctx, t, instance, want)
+		fixture.wantPhase(ctx, t, instance, want)
 	}
 
 	// The removal of a worker fails an instance that waits for it.
 	mine = fixture.worker(t)
 	instance = fixture.reserved(ctx, t, mine)
 	fixture.force(ctx, t, mine)
-	fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
+	fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
 }
 
-// A report that comes after the end changes nothing, also once a new claim has
-// taken the workload back to provisioning.
-func checkLateReports(t *testing.T, fixture *lifecycle) {
+// A finished workload gets no further boot. A report about the ended instance
+// changes nothing, and no claim takes another one, even if its row were there.
+func checkNoFurtherInstance(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -185,7 +202,7 @@ func checkLateReports(t *testing.T, fixture *lifecycle) {
 	must(t, fixture.end(ctx, mine.claim(instance), exited(0)))
 
 	fixture.ran(ctx, t, mine, instance)
-	fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
+	fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
 
 	next := fixture.instance(ctx, t)
 	_, err := fixture.database.ExecContext(ctx,
@@ -195,39 +212,37 @@ func checkLateReports(t *testing.T, fixture *lifecycle) {
 
 	fixture.parents[next] = fixture.parents[instance]
 	fixture.reserve(ctx, t, next, mine, claimNumber)
-	fixture.claimReserved(ctx, t, mine, next)
 
-	fixture.ran(ctx, t, mine, instance)
-	must(t, fixture.end(ctx, mine.claim(instance), exited(0)))
-	fixture.wantState(ctx, t, next, workloads.WorkloadProvisioning)
+	_, err = fixture.records.Claim(ctx, mine.claim(next))
+	wantError(t, err, workloads.ErrClaimRefused)
+	fixture.wantPhase(ctx, t, next, workloads.WorkloadFinished)
 }
 
-// Neither a report nor an end changes a workload in a final state.
+// Neither a report nor an end changes a workload that's past active.
 func checkFinalStates(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
 
-	for _, state := range []workloads.State{
-		workloads.WorkloadTerminating, workloads.WorkloadTerminated,
-		workloads.WorkloadQuarantined, workloads.WorkloadLost,
+	for _, phase := range []workloads.WorkloadPhase{
+		workloads.WorkloadTerminating, workloads.WorkloadTerminated, workloads.WorkloadLost,
 	} {
 		instance, _ := fixture.provisioned(ctx, t, mine)
 		// The database wants an end time for these two, and for no other.
-		set := "UPDATE workloads SET state=$2 WHERE id=$1"
-		if state == workloads.WorkloadTerminated || state == workloads.WorkloadLost {
-			set = "UPDATE workloads SET state=$2, ended_at=created_at WHERE id=$1"
+		set := "UPDATE workloads SET phase=$2 WHERE id=$1"
+		if phase == workloads.WorkloadTerminated || phase == workloads.WorkloadLost {
+			set = "UPDATE workloads SET phase=$2, ended_at=created_at WHERE id=$1"
 		}
 
 		_, err := fixture.database.ExecContext(ctx, set,
-			fixture.key("workload", fixture.parents[instance]), string(state))
+			fixture.key("workload", fixture.parents[instance]), string(phase))
 		must(t, err)
 
 		fixture.ran(ctx, t, mine, instance)
-		fixture.wantState(ctx, t, instance, state)
+		fixture.wantPhase(ctx, t, instance, phase)
 
 		must(t, fixture.end(ctx, mine.claim(instance), exited(0)))
-		fixture.wantState(ctx, t, instance, state)
+		fixture.wantPhase(ctx, t, instance, phase)
 	}
 }

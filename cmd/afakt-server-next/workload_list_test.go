@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -49,9 +50,9 @@ func TestProgramListsWorkloads(t *testing.T) {
 	checkEmptyWorkloads(t, socket)
 
 	created := time.Now().UTC().Truncate(time.Second).Add(-2*time.Hour - 5*time.Minute)
-	first := insertListWorkload(t, database, created, "running", activeImage)
-	second := insertListWorkload(t, database, created.Add(time.Second), "running", activeImage)
-	finished := insertListWorkload(t, database, created.Add(2*time.Second), "exited", finishedImage)
+	first := insertListWorkload(t, database, created, "active", activeImage)
+	second := insertListWorkload(t, database, created.Add(time.Second), "active", activeImage)
+	finished := insertListWorkload(t, database, created.Add(2*time.Second), "finished", finishedImage)
 
 	checkWorkloadRows(t, socket, first, second, finished)
 	checkWorkloadPages(t, socket, database, created)
@@ -104,8 +105,10 @@ func checkWorkloadRows(t *testing.T, socket, first, second, finished string) {
 		t.Fatalf("JSON workload list = %+v", result)
 	}
 
-	wantFinished := listedWorkload{ID: finished, Phase: "Finished", Image: finishedImage, Age: "2h"}
-	if result.Workloads[0] != wantFinished {
+	wantFinished := listedWorkload{
+		ID: finished, Status: map[string]string{"phase": "Finished"}, Image: finishedImage, Age: "2h",
+	}
+	if !reflect.DeepEqual(result.Workloads[0], wantFinished) {
 		t.Fatalf("finished workload = %+v, want %+v", result.Workloads[0], wantFinished)
 	}
 }
@@ -118,7 +121,7 @@ func checkWorkloadPages(t *testing.T, socket string, database *sql.DB, created t
 			t,
 			database,
 			created.Add(time.Duration(i)*time.Second),
-			"running",
+			"active",
 			activeImage,
 		)
 	}
@@ -153,10 +156,10 @@ func checkLastPage(t *testing.T, page listedWorkloads, after string) {
 }
 
 type listedWorkload struct {
-	ID    string `json:"id"`
-	Phase string `json:"phase"`
-	Image string `json:"image"`
-	Age   string `json:"age"`
+	ID     string            `json:"id"`
+	Status map[string]string `json:"status"`
+	Image  string            `json:"image"`
+	Age    string            `json:"age"`
 }
 
 type listedWorkloads struct {
@@ -230,7 +233,7 @@ func insertListWorkload(
 	t *testing.T,
 	database *sql.DB,
 	created time.Time,
-	state, image string,
+	phase, image string,
 ) string {
 	t.Helper()
 
@@ -243,11 +246,11 @@ func insertListWorkload(
 		t.Fatal(err)
 	}
 
-	const query = `INSERT INTO workloads (id, project_id, spec, created_at, ttl, state, revision)
+	const query = `INSERT INTO workloads (id, project_id, spec, created_at, ttl, phase, revision)
 		VALUES ($1, $2, $3, $4, $5, $6, 1)`
 
 	_, err = database.ExecContext(t.Context(), query, workloadID, projects.DefaultID, string(spec),
-		created.Format("2006-01-02T15:04:05.000000Z"), int64(time.Hour), state)
+		created.Format("2006-01-02T15:04:05.000000Z"), int64(time.Hour), phase)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ func (s *Store) OldestWaitingInstance(
 		WHERE (w.worker_id IS NULL OR w.worker_id=$1)
 		  AND (s.state='waiting' OR (s.state='withdrawn' AND (s.retry_after IS NULL OR s.retry_after<=$2)))
 		  AND s.stop_requested_at IS NULL AND w.termination_requested_at IS NULL
-		  AND w.state NOT IN ('terminating','terminated','lost','quarantined')
+		  AND w.phase='active'
 		ORDER BY s.queued_at, s.id LIMIT 1`, worker, s.db.TimeValue(now))
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil

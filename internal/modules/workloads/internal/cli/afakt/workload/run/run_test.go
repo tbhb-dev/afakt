@@ -65,7 +65,7 @@ func newFakeServer() *fakeServer {
 		followErr:   nil,
 		followOpen:  false,
 		instances: []*workloads.WorkloadInstance{
-			endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
+			endedInstance(workloads.WorkloadInstanceStatusPhaseSucceeded, 0, ""),
 		},
 		instanceIdx:     0,
 		readInstanceErr: nil,
@@ -79,13 +79,12 @@ func newFakeServer() *fakeServer {
 }
 
 func endedInstance(
-	outcome workloads.WorkloadInstanceOutcome, exitCode int, reason string,
+	phase workloads.WorkloadInstanceStatusPhase, exitCode int, reason string,
 ) *workloads.WorkloadInstance {
 	instance := new(workloads.WorkloadInstance)
 	instance.Id = testInstanceID
 	instance.WorkloadID = testWorkloadID
-	instance.State = workloads.WorkloadInstanceStateEnded
-	instance.Outcome = &outcome
+	instance.Status.Phase = phase
 
 	if exitCode >= 0 {
 		code := exitCode
@@ -93,7 +92,7 @@ func endedInstance(
 	}
 
 	if reason != "" {
-		instance.Reason = &reason
+		instance.Status.Reason = &reason
 	}
 
 	return instance
@@ -116,7 +115,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 		created.Id = testWorkloadID
 		created.FirstInstanceID = testInstanceID
 		created.Spec = body
-		created.State = workloads.WorkloadStateWaiting
+		created.Status.Phase = workloads.WorkloadStatusPhaseActive
 		resp.JSON201 = created
 	}
 
@@ -163,7 +162,7 @@ func (f *fakeServer) StopWorkloadInstanceWithResponse(
 	}
 
 	resp := new(workloads.StopWorkloadInstanceResponse)
-	resp.JSON200 = endedInstance(workloads.WorkloadInstanceOutcomeStopped, -1, "StoppedByUser")
+	resp.JSON200 = endedInstance(workloads.WorkloadInstanceStatusPhaseFailed, -1, "UserRequest")
 
 	return resp, nil
 }
@@ -185,7 +184,6 @@ func fakeCreate(
 	ctx context.Context, server run.Server, spec run.Spec,
 ) (*workloads.Workload, error) {
 	resp, err := server.CreateWorkloadWithResponse(ctx, workloads.WorkloadSpec{
-		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
 		Containers: []workloads.WorkloadContainer{
 			{Name: "main", Image: spec.Image, Command: spec.Command},
@@ -301,17 +299,19 @@ func TestRunSuccessStreamsAndWaitsForEnd(t *testing.T) {
 
 	var stdout, stderr, errs strings.Builder
 
-	claimed := new(workloads.WorkloadInstance)
-	claimed.Id = testInstanceID
-	claimed.WorkloadID = testWorkloadID
-	claimed.State = workloads.WorkloadInstanceStateClaimed
-
 	fake := newFakeServer()
 	fake.stdout = "hello world\n"
 	fake.stderr = "note\n"
-	fake.instances = []*workloads.WorkloadInstance{
-		claimed,
-		endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
+	// Each phase before a final one makes the command read again.
+	fake.instances = nil
+	for _, phase := range []workloads.WorkloadInstanceStatusPhase{
+		workloads.WorkloadInstanceStatusPhaseWaiting,
+		workloads.WorkloadInstanceStatusPhaseProvisioning,
+		workloads.WorkloadInstanceStatusPhaseRunning,
+		workloads.WorkloadInstanceStatusPhaseStopping,
+		workloads.WorkloadInstanceStatusPhaseSucceeded,
+	} {
+		fake.instances = append(fake.instances, endedInstance(phase, -1, ""))
 	}
 
 	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
@@ -336,31 +336,38 @@ func outcomeCases() []outcomeCase {
 	return []outcomeCase{
 		{
 			name:     "child exit 7",
-			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, 7, ""),
+			instance: endedInstance(workloads.WorkloadInstanceStatusPhaseFailed, 7, ""),
 			missing:  false,
 			wantCode: 7,
 			wantErr:  "",
 		},
 		{
 			name:     "child exit 137 with missing output",
-			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, 137, ""),
+			instance: endedInstance(workloads.WorkloadInstanceStatusPhaseFailed, 137, ""),
 			missing:  true,
 			wantCode: 137,
 			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
 		},
 		{
 			name:     "child exit 0 with missing output",
-			instance: endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
+			instance: endedInstance(workloads.WorkloadInstanceStatusPhaseSucceeded, 0, ""),
 			missing:  true,
 			wantCode: 125,
 			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
 		},
 		{
 			name:     "failed without exit code",
-			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, -1, "OutOfMemory"),
+			instance: endedInstance(workloads.WorkloadInstanceStatusPhaseFailed, -1, "OutOfMemory"),
 			missing:  false,
 			wantCode: 125,
-			wantErr:  "error: workload-failed: workload ended with outcome Failed (reason: OutOfMemory)\n",
+			wantErr:  "error: workload-failed: workload ended with phase Failed (reason: OutOfMemory)\n",
+		},
+		{
+			name:     "lost",
+			instance: endedInstance(workloads.WorkloadInstanceStatusPhaseLost, -1, ""),
+			missing:  false,
+			wantCode: 125,
+			wantErr:  "error: workload-failed: workload ended with phase Lost\n",
 		},
 	}
 }

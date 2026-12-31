@@ -72,7 +72,7 @@ func validWorkloadCursor(after string) bool {
 }
 
 func summarizeWorkload(record workloads.WorkloadRecord) (workloads.WorkloadSummary, error) {
-	var spec workloads.JobSpec
+	var spec workloads.Spec
 
 	err := json.Unmarshal([]byte(record.Spec), &spec)
 	if err != nil || len(spec.Containers) != 1 || spec.Containers[0].Image == "" {
@@ -86,22 +86,6 @@ func summarizeWorkload(record workloads.WorkloadRecord) (workloads.WorkloadSumma
 
 	return workloads.WorkloadSummary{
 		ID: record.ID, Image: spec.Containers[0].Image,
-		Phase: workloadPhase(record.State), CreatedAt: record.CreatedAt,
+		Phase: record.Phase, Reason: record.Reason, CreatedAt: record.CreatedAt,
 	}, nil
-}
-
-func workloadPhase(state workloads.State) workloads.WorkloadPhase {
-	switch state {
-	case workloads.WorkloadExited,
-		workloads.WorkloadTerminated,
-		workloads.WorkloadLost,
-		workloads.WorkloadQuarantined:
-		return workloads.PhaseFinished
-	case workloads.WorkloadRunning, workloads.WorkloadTerminating:
-		return workloads.PhaseActive
-	case workloads.WorkloadWaiting, workloads.WorkloadProvisioning, workloads.WorkloadCreated:
-		return workloads.PhaseWaiting
-	}
-
-	return workloads.PhaseWaiting
 }

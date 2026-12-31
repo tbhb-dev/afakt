@@ -23,7 +23,7 @@ const jsonFlag = "--json"
 const (
 	cursor = "workload_01kc000000e008000000000001"
 	page   = `{"total":2,"nextAfter":"` + cursor + `","workloads":[{"id":"` + cursor +
-		`","image":"example.test/image","phase":"Active","createdAt":"2026-12-30T00:00:00Z"}]}`
+		`","image":"example.test/image","status":{"phase":"Active"},"createdAt":"2026-12-30T00:00:00Z"}]}`
 )
 
 func TestList(t *testing.T) {

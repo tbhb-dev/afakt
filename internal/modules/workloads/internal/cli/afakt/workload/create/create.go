@@ -225,7 +225,6 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 	}
 
 	spec := workloads.WorkloadSpec{
-		Type: workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{
 			Vcpus:  request.VCPUs,
 			Memory: request.Memory,

@@ -4,8 +4,8 @@
 package domain_test
 
 import (
-	"slices"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -13,107 +13,57 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// noSuchState is a state that the rules don't know.
-const noSuchState = workloads.State("no-such-state")
+// noSuchPhase is a phase that the rules don't know.
+const noSuchPhase = workloads.WorkloadPhase("no-such-phase")
 
-func finalStates() []workloads.State {
-	return []workloads.State{
-		workloads.WorkloadTerminating, workloads.WorkloadTerminated,
-		workloads.WorkloadQuarantined, workloads.WorkloadLost,
+// pastActive are the phases that something else than the end of an instance gives.
+func pastActive() []workloads.WorkloadPhase {
+	return []workloads.WorkloadPhase{
+		workloads.WorkloadTerminating, workloads.WorkloadTerminated, workloads.WorkloadLost,
 	}
 }
 
-func inState(state workloads.State) workloads.WorkloadRecord {
+func inPhase(phase workloads.WorkloadPhase) workloads.WorkloadRecord {
 	var workload workloads.WorkloadRecord
 
-	workload.State = state
+	workload.Phase = phase
 
 	return workload
 }
 
-func TestRunWorkload(t *testing.T) {
-	t.Parallel()
-
-	entry := progressed(2, nil)
-	entry.Phase = workloads.PhaseRunning
-	instance := claimed()
-	instance.Reservation = 2
-
-	for state, want := range map[workloads.State]workloads.State{
-		workloads.WorkloadWaiting:      workloads.WorkloadRunning,
-		workloads.WorkloadProvisioning: workloads.WorkloadRunning,
-		workloads.WorkloadCreated:      workloads.WorkloadRunning,
-		workloads.WorkloadRunning:      workloads.WorkloadRunning,
-		workloads.WorkloadExited:       workloads.WorkloadExited,
-		workloads.WorkloadTerminating:  workloads.WorkloadTerminating,
-		workloads.WorkloadTerminated:   workloads.WorkloadTerminated,
-		workloads.WorkloadQuarantined:  workloads.WorkloadQuarantined,
-		workloads.WorkloadLost:         workloads.WorkloadLost,
-		noSuchState:                    noSuchState,
-	} {
-		after, changed := domain.RunWorkload(inState(state), instance, entry)
-		if after.State != want || changed != (state != want) {
-			t.Errorf("%s: %s, %t", state, after.State, changed)
-		}
-	}
-
-	waiting, other, preparing := instance, entry, entry
-	waiting.State = workloads.InstanceReserved
-	other.Reservation = 1
-	preparing.Phase = workloads.PhaseStarting
-
-	for name, test := range map[string]struct {
-		instance domain.InstanceRecord
-		entry    workloads.InstanceReport
-	}{
-		"without a claim":     {waiting, entry},
-		"another reservation": {instance, other},
-		"not running yet":     {instance, preparing},
-	} {
-		_, changed := domain.RunWorkload(
-			inState(workloads.WorkloadProvisioning), test.instance, test.entry,
-		)
-		if changed {
-			t.Errorf("%s changed the workload", name)
-		}
-	}
-}
-
-func TestExitWorkload(t *testing.T) {
+func TestFinishWorkload(t *testing.T) {
 	t.Parallel()
 
 	ended := claimed()
 	ended.State = workloads.InstanceEnded
 
-	for state, want := range map[workloads.State]workloads.State{
-		workloads.WorkloadWaiting:      workloads.WorkloadExited,
-		workloads.WorkloadProvisioning: workloads.WorkloadExited,
-		workloads.WorkloadCreated:      workloads.WorkloadExited,
-		workloads.WorkloadRunning:      workloads.WorkloadExited,
-		workloads.WorkloadExited:       workloads.WorkloadExited,
-		workloads.WorkloadTerminating:  workloads.WorkloadTerminating,
-		workloads.WorkloadTerminated:   workloads.WorkloadTerminated,
-		workloads.WorkloadQuarantined:  workloads.WorkloadQuarantined,
-		workloads.WorkloadLost:         workloads.WorkloadLost,
-		noSuchState:                    noSuchState,
+	for phase, want := range map[workloads.WorkloadPhase]workloads.WorkloadPhase{
+		workloads.WorkloadActive:      workloads.WorkloadFinished,
+		workloads.WorkloadFinished:    workloads.WorkloadFinished,
+		workloads.WorkloadTerminating: workloads.WorkloadTerminating,
+		workloads.WorkloadTerminated:  workloads.WorkloadTerminated,
+		workloads.WorkloadLost:        workloads.WorkloadLost,
+		noSuchPhase:                   noSuchPhase,
 	} {
-		after, changed := domain.ExitWorkload(inState(state), ended)
-		if after.State != want || changed != (state != want) {
-			t.Errorf("%s: %s, %t", state, after.State, changed)
+		after, changed := domain.FinishWorkload(inPhase(phase), ended)
+		if after.Phase != want || changed != (phase != want) {
+			t.Errorf("%s: %s, %t", phase, after.Phase, changed)
 		}
 	}
 
-	if _, changed := domain.ExitWorkload(inState(workloads.WorkloadRunning), claimed()); changed {
+	if _, changed := domain.FinishWorkload(inPhase(workloads.WorkloadActive), claimed()); changed {
 		t.Error("an instance that hasn't ended changed the workload")
 	}
 }
 
-// life is one workload with each instance that it has had.
+// life is one workload with each instance that was recorded for it.
 type life struct {
 	workload  workloads.WorkloadRecord
 	instances []domain.InstanceRecord
-	// final is the final state that the workload got, if it has one.
-	final workloads.State
+	// final is the phase past active and finished that the workload got, if it has one.
+	final workloads.WorkloadPhase
+	// seen is the last phase that the first instance showed.
+	seen workloads.InstancePhase
 }
 
 func waitingInstance() domain.InstanceRecord {
@@ -126,7 +76,8 @@ func waitingInstance() domain.InstanceRecord {
 
 func (l *life) last() *domain.InstanceRecord { return &l.instances[len(l.instances)-1] }
 
-// add gives the workload its next instance, once the one before has ended.
+// add records another instance once the one before has ended, as nothing in the
+// store does, so that the rules have one to refuse.
 func (l *life) add(*rapid.T) {
 	if l.last().State == workloads.InstanceEnded {
 		l.instances = append(l.instances, waitingInstance())
@@ -157,13 +108,24 @@ func (l *life) report(run *rapid.T) {
 	var entry workloads.InstanceReport
 
 	entry.Reservation = instance.Reservation - rapid.Int64Range(0, 1).Draw(run, "older")
-	entry.Phase = rapid.SampledFrom([]workloads.Phase{
-		workloads.PhasePreparing, workloads.PhaseStarting, workloads.PhaseRunning,
-		workloads.PhaseEnding,
-	}).Draw(run, "phase")
+	if rapid.Bool().Draw(run, "started") {
+		entry.StartedAt = now()
+	}
 
 	*instance, _ = domain.ApplyEntry(*instance, entry, now())
-	l.workload, _ = domain.RunWorkload(l.workload, *instance, entry)
+}
+
+// result records how the main process of the claimed instance ended.
+func (l *life) result(run *rapid.T) {
+	if l.last().State == workloads.InstanceClaimed {
+		*l.last(), _ = domain.RecordOutcome(*l.last(), drawResult(run))
+	}
+}
+
+func (l *life) stop(*rapid.T) {
+	if domain.StopOf(*l.last()) == domain.StopMarks {
+		*l.last() = domain.MarkStop(*l.last(), 2, time.Second, now())
+	}
 }
 
 // end ends the open instance, as a result, a stop, a lost worker and a removal do.
@@ -171,7 +133,7 @@ func (l *life) end(run *rapid.T) {
 	after, changed := domain.End(*l.last(), drawEnding(run), now())
 	if changed {
 		*l.last() = after
-		l.workload, _ = domain.ExitWorkload(l.workload, after)
+		l.workload, _ = domain.FinishWorkload(l.workload, after)
 	}
 }
 
@@ -182,45 +144,89 @@ func (l *life) refuse(run *rapid.T) {
 
 	reason := rapid.SampledFrom([]string{domain.DiskFull, domain.ImageNotFound}).Draw(run, "reason")
 	*l.last() = domain.RefuseInstance(*l.last(), "name", reason, "", now())
-	l.workload, _ = domain.ExitWorkload(l.workload, *l.last())
+	l.workload, _ = domain.FinishWorkload(l.workload, *l.last())
 }
 
-// finish gives the workload a final state, as something else than an instance does.
-func (l *life) finish(run *rapid.T) {
+// terminate gives the workload a later phase, as a delete or a removal does.
+func (l *life) terminate(run *rapid.T) {
 	if l.final == "" {
-		l.final = rapid.SampledFrom(finalStates()).Draw(run, "final")
-		l.workload.State = l.final
+		l.final = rapid.SampledFrom(pastActive()).Draw(run, "final")
+		l.workload.Phase = l.final
 	}
 }
 
 func (l *life) check(run *rapid.T) {
-	state := l.workload.State
+	l.checkWorkload(run)
+	l.checkInstance(run)
+}
 
-	if l.final != "" && state != l.final {
-		run.Fatalf("a final state changed")
+func (l *life) checkWorkload(run *rapid.T) {
+	phase := l.workload.Phase
+	ended := l.instances[0].State == workloads.InstanceEnded
+
+	switch {
+	case l.final != "" && phase != l.final:
+		run.Fatalf("the phase %s became %s", l.final, phase)
+	case l.final == "" && ended && phase != workloads.WorkloadFinished:
+		run.Fatalf("the instance has ended, and the workload is %s", phase)
+	case l.final == "" && !ended && phase != workloads.WorkloadActive:
+		run.Fatalf("the instance is open, and the workload is %s", phase)
 	}
 
-	if l.last().State == workloads.InstanceEnded && state != workloads.WorkloadExited &&
-		!slices.Contains(finalStates(), state) {
-		run.Fatalf("the last instance has ended, and the workload hasn't exited")
+	for _, further := range l.instances[1:] {
+		if further.WorkerID != "" {
+			run.Fatalf("an ended workload got another boot")
+		}
 	}
 }
 
-// Safety: over any order of claims, reports and ends, a workload whose last instance
-// has ended is never provisioning or running, and a final state never changes.
-func TestWorkloadFollowsItsInstances(t *testing.T) {
+// checkInstance holds the first instance's phase against what came before.
+func (l *life) checkInstance(run *rapid.T) {
+	instance := l.instances[0]
+	phase, _ := instance.Status()
+	rank := map[workloads.InstancePhase]int{
+		workloads.InstancePhaseWaiting: 0, workloads.InstancePhaseProvisioning: 1,
+		workloads.InstancePhaseRunning: 2, workloads.InstancePhaseStopping: 3,
+		workloads.InstancePhaseSucceeded: 4, workloads.InstancePhaseFailed: 4,
+		workloads.InstancePhaseLost: 4,
+	}
+	final := rank[phase] == rank[workloads.InstancePhaseFailed]
+
+	switch {
+	case rank[phase] < rank[l.seen]:
+		run.Fatalf("the phase went back from %s to %s", l.seen, phase)
+	case rank[l.seen] == rank[workloads.InstancePhaseFailed] && phase != l.seen:
+		run.Fatalf("the final phase %s became %s", l.seen, phase)
+	case final != (instance.State == workloads.InstanceEnded):
+		run.Fatalf("%s, and the instance is %s", phase, instance.State)
+	case phase == workloads.InstancePhaseSucceeded && instance.Outcome != workloads.OutcomeSucceeded:
+		run.Fatalf("succeeded with the outcome %q", instance.Outcome)
+	case phase == workloads.InstancePhaseRunning && instance.StartedAt.IsZero():
+		run.Fatalf("running without a start of the main process")
+	}
+
+	l.seen = phase
+}
+
+// Safety: over any order of claims, reports, stops and ends, a workload is active
+// exactly while its one instance is open and nothing has terminated or lost it, an
+// ended workload gets no other boot, and an instance's phase only goes forward and
+// is final exactly once it has ended.
+func TestWorkloadFollowsItsInstance(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
 		model := &life{
-			workload:  inState(workloads.WorkloadWaiting),
+			workload:  inPhase(workloads.WorkloadActive),
 			instances: []domain.InstanceRecord{waitingInstance()}, final: "",
+			seen: workloads.InstancePhaseWaiting,
 		}
 
 		run.Repeat(map[string]func(*rapid.T){
 			"add": model.add, "reserve": model.reserve, "claim": model.claim,
-			"report": model.report, "end": model.end, "refuse": model.refuse,
-			"finish": model.finish, "": model.check,
+			"report": model.report, "result": model.result, "stop": model.stop,
+			"end": model.end, "refuse": model.refuse, "terminate": model.terminate,
+			"": model.check,
 		})
 	})
 }

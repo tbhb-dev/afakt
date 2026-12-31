@@ -33,8 +33,8 @@ func (s *Store) CreateWorkload(
 
 	err = s.InTx(ctx, func(ctx context.Context) error {
 		err := s.writeOne(ctx, workloads.ErrWorkloadNameInUse, `INSERT INTO workloads
-			(id, project_id, name, spec, created_at, ttl, state, revision)
-			VALUES ($1,$2,$3,$4,$5,$6,'waiting',1) ON CONFLICT DO NOTHING RETURNING id`,
+			(id, project_id, name, spec, created_at, ttl, phase, revision)
+			VALUES ($1,$2,$3,$4,$5,$6,'active',1) ON CONFLICT DO NOTHING RETURNING id`,
 			parent, project, database.Optional(workload.Name), string(workload.Spec),
 			s.db.TimeValue(workload.CreatedAt), int64(workload.TTL))
 		if err != nil {

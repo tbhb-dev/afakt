@@ -120,7 +120,7 @@ func checkClaimedRows(
 	}
 
 	parent := fixture.readWorkload(ctx, t, fixture.parents[instance])
-	if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != mine.id ||
+	if parent.Phase != workloads.WorkloadActive || parent.WorkerID != mine.id ||
 		!parent.FirstClaimedAt.Equal(receipt.ClaimedAt) {
 		t.Errorf("the workload is %+v", parent)
 	}
@@ -234,7 +234,7 @@ func refusedClaims() []refusedCase {
 		{"a request to terminate", update(`UPDATE workloads SET
 			termination_requested_at=created_at WHERE id=
 			(SELECT workload_id FROM workload_instances WHERE id=$1)`)},
-		{"terminating", update(`UPDATE workloads SET state='terminating' WHERE id=
+		{"terminating", update(`UPDATE workloads SET phase='terminating' WHERE id=
 			(SELECT workload_id FROM workload_instances WHERE id=$1)`)},
 	}
 }

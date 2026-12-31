@@ -14,53 +14,42 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// Safety: a workload that somebody wants to terminate takes no claim.
+// Safety: only an active workload that nobody wants to terminate takes a claim.
 func TestClaimable(t *testing.T) {
 	t.Parallel()
 
-	for state, want := range map[workloads.State]bool{
-		workloads.WorkloadWaiting: true, workloads.WorkloadProvisioning: true,
-		workloads.WorkloadCreated: true, workloads.WorkloadRunning: true,
-		workloads.WorkloadExited: true, workloads.WorkloadTerminating: false,
-		workloads.WorkloadTerminated: false, workloads.WorkloadLost: false,
-		workloads.WorkloadQuarantined: false,
+	for phase, want := range map[workloads.WorkloadPhase]bool{
+		workloads.WorkloadActive: true, workloads.WorkloadFinished: false,
+		workloads.WorkloadTerminating: false, workloads.WorkloadTerminated: false,
+		workloads.WorkloadLost: false, noSuchPhase: false,
 	} {
-		var record workloads.WorkloadRecord
-
-		record.State = state
+		record := inPhase(phase)
 		if got := domain.Claimable(record); got != want {
-			t.Errorf("%s: %t", state, got)
+			t.Errorf("%s: %t", phase, got)
 		}
 
 		record.TerminationRequestedAt = now()
 		if domain.Claimable(record) {
-			t.Errorf("%s takes a claim after a request to terminate it", state)
+			t.Errorf("%s takes a claim after a request to terminate it", phase)
 		}
-	}
-
-	var unknown workloads.WorkloadRecord
-
-	unknown.State = workloads.State("unknown")
-	if !domain.Claimable(unknown) {
-		t.Error("unknown state without termination request should be claimable")
 	}
 }
 
-// A claim keeps the workload's first claim and a state past provisioning.
+// A claim keeps the workload's first claim and its phase.
 func TestClaimInstance(t *testing.T) {
 	t.Parallel()
 
 	var (
-		claim  workloads.Claim
-		record workloads.WorkloadRecord
-		given  domain.InstanceRecord
+		claim workloads.Claim
+		given domain.InstanceRecord
 	)
 
 	claim.WorkerID, claim.Run = "w", 2
-	record.State, record.FirstClaimedAt = workloads.WorkloadRunning, time.Unix(1, 0)
+	record := inPhase(workloads.WorkloadActive)
+	record.FirstClaimedAt = time.Unix(1, 0)
 
 	instance, after := domain.ClaimInstance(given, record, claim, 7, now())
-	if after.State != workloads.WorkloadRunning || !after.FirstClaimedAt.Equal(time.Unix(1, 0)) ||
+	if after.Phase != workloads.WorkloadActive || !after.FirstClaimedAt.Equal(time.Unix(1, 0)) ||
 		after.WorkerID != "w" || !instance.Deadline.IsZero() {
 		t.Errorf("got %+v and %+v", instance, after)
 	}
@@ -70,13 +59,6 @@ func TestClaimInstance(t *testing.T) {
 	want.Control, want.Run, want.ClaimedAt = 7, 2, now()
 	if got := instance.Receipt(); !reflect.DeepEqual(got, want) {
 		t.Errorf("receipt %+v", got)
-	}
-
-	record.State = workloads.WorkloadExited
-
-	_, after = domain.ClaimInstance(given, record, claim, 1, now())
-	if after.State != workloads.WorkloadProvisioning {
-		t.Errorf("an exited workload became %s", after.State)
 	}
 }
 
@@ -90,12 +72,11 @@ func TestClaimInstanceFresh(t *testing.T) {
 	)
 
 	claim.WorkerID, claim.Run = "w", 2
-	fresh.State = workloads.WorkloadWaiting
+	fresh.Phase = workloads.WorkloadActive
 	instance.ActiveDeadline, instance.StopRequestedAt = time.Minute, now()
 
 	claimedFresh, afterFresh := domain.ClaimInstance(instance, fresh, claim, 3, now())
 	if !afterFresh.FirstClaimedAt.Equal(now()) ||
-		afterFresh.State != workloads.WorkloadProvisioning ||
 		!claimedFresh.Deadline.Equal(now().Add(time.Minute)) ||
 		!claimedFresh.Receipt().Stopped {
 		t.Errorf("fresh claim: %+v and %+v", claimedFresh, afterFresh)
@@ -459,7 +440,7 @@ func TestHeldOn(t *testing.T) {
 	var here, gone, lost, elsewhere workloads.WorkloadRecord
 
 	here.WorkerID, gone.WorkerID, lost.WorkerID = "w", "w", "w"
-	gone.State, lost.State = workloads.WorkloadTerminated, workloads.WorkloadLost
+	gone.Phase, lost.Phase = workloads.WorkloadTerminated, workloads.WorkloadLost
 	mine, theirs, waiting := onWorker("w"), onWorker("x"), reserved()
 	waiting.WorkerID = "w"
 

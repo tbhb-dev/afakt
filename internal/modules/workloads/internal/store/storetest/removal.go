@@ -30,30 +30,31 @@ func checkRemoval(t *testing.T, fixture *lifecycle) {
 
 // held adds a workload whose disks are on the worker.
 func (l *lifecycle) held(
-	ctx context.Context, t *testing.T, member *testWorker, state workloads.State,
+	ctx context.Context, t *testing.T, member *testWorker, phase workloads.WorkloadPhase,
 ) string {
 	t.Helper()
 
 	parent := typeid.New("workload", time.Now(), idbytes.New())
 	must(t, InsertWorkload(ctx, l.database, l.key("workload", parent),
 		l.key("project", defaultProject), "", "{}"))
-	l.disks(ctx, t, parent, member, state)
+	l.disks(ctx, t, parent, member, phase)
 
 	return parent
 }
 
 // disks puts a workload's disks on the worker.
 func (l *lifecycle) disks(
-	ctx context.Context, t *testing.T, parent string, member *testWorker, state workloads.State,
+	ctx context.Context, t *testing.T, parent string, member *testWorker,
+	phase workloads.WorkloadPhase,
 ) {
 	t.Helper()
 
-	set := "UPDATE workloads SET worker_id=$2, state=$3 WHERE id=$1"
-	if state == workloads.WorkloadTerminated || state == workloads.WorkloadLost {
-		set = "UPDATE workloads SET worker_id=$2, state=$3, ended_at=created_at WHERE id=$1"
+	set := "UPDATE workloads SET worker_id=$2, phase=$3 WHERE id=$1"
+	if phase == workloads.WorkloadTerminated || phase == workloads.WorkloadLost {
+		set = "UPDATE workloads SET worker_id=$2, phase=$3, ended_at=created_at WHERE id=$1"
 	}
 
-	_, err := l.database.ExecContext(ctx, set, l.key("workload", parent), member.key, string(state))
+	_, err := l.database.ExecContext(ctx, set, l.key("workload", parent), member.key, string(phase))
 	must(t, err)
 }
 
@@ -81,37 +82,36 @@ func (l *lifecycle) refused(ctx context.Context, t *testing.T, member *testWorke
 	return held.Held
 }
 
-// Every state but terminated and lost keeps a worker, also exited, whose disks
+// Every phase but terminated and lost keeps a worker, also finished, whose disks
 // are there.
 func checkRefusedInEachState(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 
-	for _, state := range []workloads.State{
-		workloads.WorkloadWaiting, workloads.WorkloadProvisioning, workloads.WorkloadCreated, workloads.WorkloadRunning,
-		workloads.WorkloadExited, workloads.WorkloadTerminating, workloads.WorkloadQuarantined,
+	for _, phase := range []workloads.WorkloadPhase{
+		workloads.WorkloadActive, workloads.WorkloadFinished, workloads.WorkloadTerminating,
 	} {
 		mine := fixture.worker(t)
-		parent := fixture.held(ctx, t, mine, state)
-		want := workloads.HeldWorkload{ID: parent, Name: "", State: string(state)}
+		parent := fixture.held(ctx, t, mine, phase)
+		want := workloads.HeldWorkload{ID: parent, Name: "", Phase: phase, Reason: ""}
 
 		held := fixture.refused(ctx, t, mine)
 		if held.Total != 1 || len(held.Workloads) != 1 || held.Workloads[0] != want {
-			t.Errorf("%s: got %+v", state, held)
+			t.Errorf("%s: got %+v", phase, held)
 		}
 
 		read, err := fixture.records.HeldWorkloads(ctx, mine.id)
 		must(t, err)
 
 		if read.Total != 1 {
-			t.Errorf("%s: the view has %+v", state, read)
+			t.Errorf("%s: the view has %+v", phase, read)
 		}
 	}
 
-	for _, state := range []workloads.State{workloads.WorkloadTerminated, workloads.WorkloadLost} {
+	for _, phase := range []workloads.WorkloadPhase{workloads.WorkloadTerminated, workloads.WorkloadLost} {
 		mine := fixture.worker(t)
-		fixture.held(ctx, t, mine, state)
+		fixture.held(ctx, t, mine, phase)
 		must(t, fixture.remove(ctx, mine))
 	}
 
@@ -134,7 +134,7 @@ func checkWholeList(t *testing.T, fixture *lifecycle) {
 	const total = 53
 
 	for range total {
-		fixture.held(ctx, t, mine, workloads.WorkloadExited)
+		fixture.held(ctx, t, mine, workloads.WorkloadFinished)
 	}
 
 	held := fixture.refused(ctx, t, mine)
@@ -172,7 +172,7 @@ func checkRemovalBesideDisks(t *testing.T, fixture *lifecycle) {
 	<-time.After(reach)
 
 	_, err = transaction.ExecContext(ctx,
-		"UPDATE workloads SET state='exited', ended_at=NULL WHERE id=$1",
+		"UPDATE workloads SET phase='finished', ended_at=NULL WHERE id=$1",
 		fixture.key("workload", parent))
 	must(t, err)
 	must(t, transaction.Commit())
@@ -214,16 +214,10 @@ func checkForcedInEachState(t *testing.T, fixture *lifecycle) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 
-	const states = 7
-
-	live := make([]string, 0, states)
-	live = append(live, fixture.held(ctx, t, mine, workloads.WorkloadWaiting))
-
-	for _, state := range []workloads.State{
-		workloads.WorkloadProvisioning, workloads.WorkloadCreated, workloads.WorkloadRunning,
-		workloads.WorkloadExited, workloads.WorkloadTerminating, workloads.WorkloadQuarantined,
-	} {
-		live = append(live, fixture.held(ctx, t, mine, state))
+	live := []string{
+		fixture.held(ctx, t, mine, workloads.WorkloadActive),
+		fixture.held(ctx, t, mine, workloads.WorkloadFinished),
+		fixture.held(ctx, t, mine, workloads.WorkloadTerminating),
 	}
 
 	done := fixture.held(ctx, t, mine, workloads.WorkloadTerminated)
@@ -237,14 +231,14 @@ func checkForcedInEachState(t *testing.T, fixture *lifecycle) {
 
 	for _, id := range live {
 		got := fixture.readWorkload(ctx, t, id)
-		if got.State != workloads.WorkloadLost || got.Reason != domain.Unconfirmed ||
+		if got.Phase != workloads.WorkloadLost || got.Reason != domain.Unconfirmed ||
 			got.EndedAt.IsZero() {
 			t.Errorf("got %+v", got)
 		}
 	}
 
-	if got := fixture.readWorkload(ctx, t, done); got.State != workloads.WorkloadTerminated {
-		t.Errorf("an ended workload became %s", got.State)
+	if got := fixture.readWorkload(ctx, t, done); got.Phase != workloads.WorkloadTerminated {
+		t.Errorf("an ended workload became %s", got.Phase)
 	}
 
 	must(t, InsertWorkload(ctx, fixture.database,
@@ -280,7 +274,7 @@ func checkWaitingInstances(t *testing.T, fixture *lifecycle) {
 	// A workload that goes with the worker takes its waiting instance along.
 	mine := fixture.worker(t)
 	instance := fixture.instance(ctx, t)
-	fixture.disks(ctx, t, fixture.parents[instance], mine, workloads.WorkloadExited)
+	fixture.disks(ctx, t, fixture.parents[instance], mine, workloads.WorkloadActive)
 	fixture.force(ctx, t, mine)
 
 	if got := fixture.read(ctx, t, instance); got.State != workloads.InstanceEnded ||

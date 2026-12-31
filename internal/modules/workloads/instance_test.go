@@ -475,3 +475,76 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 		}
 	})
 }
+
+// Safety: a claimed instance never shows a final phase, and only a succeeded
+// one shows Succeeded.
+func TestInstanceStatus(t *testing.T) {
+	t.Parallel()
+
+	const stop, reason = "user-request", "deadline-exceeded"
+
+	at := time.Unix(100, 0)
+
+	for name, test := range map[string]struct {
+		state   workloads.InstanceState
+		outcome workloads.Outcome
+		started bool
+		stopped bool
+		reason  string
+		phase   workloads.InstancePhase
+		why     string
+	}{
+		"held":      {state: workloads.InstanceHeld, phase: workloads.InstancePhaseWaiting},
+		"waiting":   {state: workloads.InstanceWaiting, phase: workloads.InstancePhaseWaiting},
+		"reserved":  {state: workloads.InstanceReserved, phase: workloads.InstancePhaseWaiting},
+		"withdrawn": {state: workloads.InstanceWithdrawn, phase: workloads.InstancePhaseWaiting},
+		"claimed":   {state: workloads.InstanceClaimed, phase: workloads.InstancePhaseProvisioning},
+		"started": {
+			state: workloads.InstanceClaimed, started: true, phase: workloads.InstancePhaseRunning,
+		},
+		"told to stop": {
+			state: workloads.InstanceClaimed, started: true, stopped: true,
+			phase: workloads.InstancePhaseStopping, why: stop,
+		},
+		"ended its command": {
+			state: workloads.InstanceClaimed, started: true, outcome: workloads.OutcomeFailed,
+			reason: reason, phase: workloads.InstancePhaseStopping, why: reason,
+		},
+		"succeeded": {
+			state: workloads.InstanceEnded, outcome: workloads.OutcomeSucceeded,
+			phase: workloads.InstancePhaseSucceeded,
+		},
+		"failed": {
+			state: workloads.InstanceEnded, outcome: workloads.OutcomeFailed, reason: reason,
+			phase: workloads.InstancePhaseFailed, why: reason,
+		},
+		"stopped on request": {
+			state: workloads.InstanceEnded, outcome: workloads.OutcomeStopped, stopped: true,
+			reason: workloads.StoppedReason, phase: workloads.InstancePhaseFailed, why: stop,
+		},
+		"stopped by its worker": {
+			state: workloads.InstanceEnded, outcome: workloads.OutcomeStopped,
+			reason: workloads.StoppedReason, phase: workloads.InstancePhaseFailed,
+			why: workloads.StoppedReason,
+		},
+		"lost": {
+			state: workloads.InstanceEnded, outcome: workloads.OutcomeLost, stopped: true,
+			reason: workloads.LostReason, phase: workloads.InstancePhaseLost, why: workloads.LostReason,
+		},
+	} {
+		var instance workloads.Instance
+
+		instance.State, instance.Outcome, instance.Reason = test.state, test.outcome, test.reason
+		if test.started {
+			instance.StartedAt = at
+		}
+
+		if test.stopped {
+			instance.StopRequestedAt, instance.StopReason = at, stop
+		}
+
+		if phase, why := instance.Status(); phase != test.phase || why != test.why {
+			t.Errorf("%s: %s, %q", name, phase, why)
+		}
+	}
+}

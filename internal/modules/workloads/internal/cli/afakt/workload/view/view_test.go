@@ -115,7 +115,6 @@ func (f *fakeServer) GetWorkloadInstanceWithResponse(
 
 func sampleFake() *fakeServer {
 	profile := "claude-code:primary"
-	outcome := workloads.WorkloadInstanceOutcomeSucceeded
 	exitCode := 0
 	creds := []workloads.WorkloadCredential{{
 		Name:                      "github",
@@ -129,9 +128,8 @@ func sampleFake() *fakeServer {
 	found := new(workloads.Workload)
 	found.Id = testWorkloadID
 	found.FirstInstanceID = testInstanceID
-	found.State = workloads.WorkloadStateExited
+	found.Status.Phase = workloads.WorkloadStatusPhaseFinished
 	found.Spec = workloads.WorkloadSpec{
-		Type:        workloads.WorkloadSpecTypeJob,
 		Resources:   workloads.WorkloadResources{Vcpus: 4, Memory: "6GiB"},
 		Containers:  []workloads.WorkloadContainer{*container},
 		LlmProfile:  &profile,
@@ -141,8 +139,7 @@ func sampleFake() *fakeServer {
 	instance := new(workloads.WorkloadInstance)
 	instance.Id = testInstanceID
 	instance.WorkloadID = testWorkloadID
-	instance.State = workloads.WorkloadInstanceStateEnded
-	instance.Outcome = &outcome
+	instance.Status.Phase = workloads.WorkloadInstanceStatusPhaseSucceeded
 	instance.ExitCode = &exitCode
 	instance.Stdout = workloads.WorkloadOutputStateComplete
 	instance.Stderr = workloads.WorkloadOutputStateEmpty
@@ -163,11 +160,40 @@ func TestRunPlain(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		testWorkloadID, "Exited", testInstanceID, "Ended", "Succeeded",
+		testWorkloadID, "Finished", testInstanceID, "Succeeded",
 		"0", "4 vCPU, 6GiB", "claude-code:primary", "github=work", "Complete", "Empty",
 	} {
 		if !strings.Contains(plainOut.String(), want) {
 			t.Errorf("plain output missing %q: %s", want, plainOut.String())
+		}
+	}
+}
+
+// A failed instance and a finished workload show as two facts, each with its reason.
+func TestRunReasons(t *testing.T) {
+	t.Parallel()
+
+	fake := sampleFake()
+	fake.instance.Status.Phase = workloads.WorkloadInstanceStatusPhaseFailed
+	fake.instance.Status.Reason = new("DeadlineExceeded")
+	fake.workload.Status.Reason = new("Unconfirmed")
+
+	var out strings.Builder
+
+	err := view.Run(t.Context(), fake, view.Request{
+		ID: testWorkloadID, Format: cli.ModePlain, Out: &out,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{
+		"Phase: Finished Reason: Unconfirmed",
+		"Instance phase: Failed Instance reason: DeadlineExceeded",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q: %s", want, out.String())
 		}
 	}
 }

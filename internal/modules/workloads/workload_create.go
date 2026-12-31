@@ -10,29 +10,28 @@ import "time"
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
-	Spec                        JobSpec
+	Spec                        Spec
 }
 
 // CreatedWorkload identifies a workload and its first instance.
 type CreatedWorkload struct{ WorkloadID, InstanceID string }
 
-// JobSpec is the stored specification of a job.
-type JobSpec struct {
-	Type        string                `json:"type"`
-	Resources   JobResources          `json:"resources"`
-	Containers  []JobContainer        `json:"containers"`
+// Spec is what a workload's caller asked for, as the server stores it.
+type Spec struct {
+	Resources   SpecResources         `json:"resources"`
+	Containers  []SpecContainer       `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
 }
 
-// JobResources is the size of the workload's virtual machine.
-type JobResources struct {
+// SpecResources is the size of the workload's virtual machine.
+type SpecResources struct {
 	VCPUs  int    `json:"vcpus"`
 	Memory string `json:"memory"`
 }
 
-// JobContainer is the main container of a job.
-type JobContainer struct {
+// SpecContainer is the main container of a workload.
+type SpecContainer struct {
 	Name    string   `json:"name"`
 	Image   string   `json:"image"`
 	Command []string `json:"command"`

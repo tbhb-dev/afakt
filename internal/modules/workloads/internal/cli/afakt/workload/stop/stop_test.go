@@ -113,7 +113,7 @@ func (f *fakeServer) StopWorkloadInstanceWithResponse(
 	stopped := new(workloads.WorkloadInstance)
 	stopped.Id = instance
 	stopped.WorkloadID = workloadID
-	stopped.State = workloads.WorkloadInstanceStateEnded
+	stopped.Status.Phase = workloads.WorkloadInstanceStatusPhaseStopping
 
 	resp := new(workloads.StopWorkloadInstanceResponse)
 	resp.JSON200 = stopped
@@ -134,7 +134,7 @@ func TestRun(t *testing.T) {
 	}
 
 	if fake.stoppedID != testWorkloadID || fake.stoppedInstance != "workload_instance_1" ||
-		out.String() != "workload_1 (Ended)\n" {
+		out.String() != "workload_1 (Stopping)\n" {
 		t.Errorf("got id %q instance %q out %q", fake.stoppedID, fake.stoppedInstance, out.String())
 	}
 }

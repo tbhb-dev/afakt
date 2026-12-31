@@ -2,10 +2,10 @@
 # Copyright Tony Burns
 
 ---
-description: 'One instance of a workload: what it runs, its state and what became of it.'
+description: 'One instance of a workload: what it runs, where it is and what became of it.'
 type: object
 additionalProperties: false
-required: [id, workloadID, createdAt, command, exclusive, state, stdout, stderr, outputMissing]
+required: [id, workloadID, createdAt, command, exclusive, status, stdout, stderr, outputMissing]
 properties:
   id:
     description: The ID of this instance.
@@ -24,11 +24,7 @@ properties:
     type: string
     maxLength: 32
   exclusive: {description: Whether one launcher uses the workload alone., type: boolean}
-  state:
-    description: Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
-    type: string
-    enum: [Held, Waiting, Reserved, Claimed, Ended]
-    maxLength: 8
+  status: {$ref: ./WorkloadInstanceStatus.yaml, description: Where the instance is.}
   workerID:
     description: The worker of the reservation, once there is one.
     type: string
@@ -53,18 +49,8 @@ properties:
     type: string
     maxLength: 63
     pattern: ^[A-Z][A-Za-z]*$
-  outcome:
-    description: How the instance ended, once that's known.
-    type: string
-    enum: [Succeeded, Failed, Stopped, Lost]
-    maxLength: 9
-  reason:
-    description: Why the outcome is what it is, when a reason came with it.
-    type: string
-    maxLength: 63
-    pattern: ^[A-Z][A-Za-z]*$
   exitCode:
-    description: The exit status of the main process, when it came with the outcome.
+    description: The exit status of the main process, once it's known.
     type: integer
     minimum: 0
     maximum: 255

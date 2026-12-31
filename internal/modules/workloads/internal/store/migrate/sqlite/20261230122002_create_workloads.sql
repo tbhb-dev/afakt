@@ -13,15 +13,15 @@ CREATE TABLE workloads (
     ttl INTEGER NOT NULL CONSTRAINT workloads_ttl_check CHECK (ttl > 0), -- nanoseconds
     last_reservation INTEGER NOT NULL DEFAULT 0 CONSTRAINT workloads_last_reservation_check CHECK (last_reservation >= 0),
     worker_id TEXT CONSTRAINT workloads_worker_id_fkey REFERENCES workers (id),
-    state TEXT NOT NULL CONSTRAINT workloads_state_check CHECK (state IN
-        ('waiting', 'provisioning', 'created', 'running', 'exited', 'terminating', 'terminated', 'quarantined', 'lost')),
+    phase TEXT NOT NULL CONSTRAINT workloads_phase_check CHECK (phase IN
+        ('active', 'finished', 'terminating', 'terminated', 'lost')),
     termination_requested_at TEXT,
     terminated_at TEXT,
     ended_at TEXT,
     revision INTEGER NOT NULL CONSTRAINT workloads_revision_check CHECK (revision >= 1),
     reason TEXT
         CONSTRAINT workloads_reason_check CHECK (length(reason) BETWEEN 1 AND 63 AND reason NOT GLOB '*[^a-z-]*'),
-    CONSTRAINT workloads_state_ended_check CHECK ((state IN ('terminated', 'lost')) = (ended_at IS NOT NULL))
+    CONSTRAINT workloads_phase_ended_check CHECK ((phase IN ('terminated', 'lost')) = (ended_at IS NOT NULL))
 );
 
 CREATE INDEX workloads_project_id_idx ON workloads (project_id);

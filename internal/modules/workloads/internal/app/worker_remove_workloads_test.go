@@ -73,8 +73,8 @@ func checkRemoved(t *testing.T, store *memory) {
 	}
 
 	lost, kept := store.workloads["a"], store.workloads["b"]
-	if lost.State != workloads.WorkloadLost || lost.Reason != domain.Unconfirmed ||
-		lost.EndedAt.IsZero() || kept.State != workloads.WorkloadExited {
+	if lost.Phase != workloads.WorkloadLost || lost.Reason != domain.Unconfirmed ||
+		lost.EndedAt.IsZero() || kept.Phase != workloads.WorkloadFinished {
 		t.Errorf("workloads: %+v and %+v", lost, kept)
 	}
 }
@@ -93,7 +93,7 @@ func TestRemoveFails(t *testing.T) {
 		_, err := directory.Remove(t.Context(), "w", "w", 1, true)
 		if !errors.Is(err, errDown) || store.rows["w"].Removed ||
 			store.instance("s").State != workloads.InstanceClaimed ||
-			store.workloads["a"].State == workloads.WorkloadLost {
+			store.workloads["a"].Phase == workloads.WorkloadLost {
 			t.Errorf("failing %s: %v", fails, err)
 		}
 	}

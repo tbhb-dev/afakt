@@ -28,6 +28,7 @@ const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eStateKey     = "state"
+	e2eStatusKey = "status"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eVersion      = "v1.2.3"
@@ -396,8 +397,7 @@ func (s *standInServer) handleWorkloadAction(writer http.ResponseWriter, req *ht
 	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stderr"):
 		s.serveStderr(writer, req.URL.Query().Get("offset"))
 	case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/stop"):
-		s.instance[e2eStateKey] = "Ended"
-		s.workload[e2eStateKey] = "Terminated"
+		s.instance[e2eStatusKey] = phase("Stopping")
 		writeJSONResp(writer, http.StatusOK, s.instance)
 	default:
 		return false
@@ -411,12 +411,12 @@ func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) 
 
 	_ = json.Unmarshal(body, &spec)
 	s.workload = map[string]any{
-		"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID, "spec": spec, e2eStateKey: "Running",
+		"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID, "spec": spec, e2eStatusKey: phase("Active"),
 	}
 	s.instance = map[string]any{
 		"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
 		"command": []string{"/bin/agent", "--hello"}, "exclusive": false,
-		e2eStateKey: "Claimed", "stdout": "Open", "stderr": "Open", "outputMissing": false,
+		e2eStatusKey: phase("Running"), "stdout": "Open", "stderr": "Open", "outputMissing": false,
 	}
 
 	writeJSONResp(writer, http.StatusCreated, s.workload)
@@ -444,6 +444,9 @@ func (s *standInServer) serveStderr(writer http.ResponseWriter, offset string) {
 		writeChunk(writer, "", 5, "Complete")
 	}
 }
+
+// phase is the status of a workload or an instance in this phase.
+func phase(name string) map[string]string { return map[string]string{"phase": name} }
 
 func writeJSONResp(writer http.ResponseWriter, status int, value any) {
 	data, err := json.Marshal(value)
@@ -621,7 +624,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	runner.mustRun("hello world\n", "note\n", "", workloadWord, "logs", e2eWorkloadID)
-	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", workloadWord, "stop", e2eWorkloadID)
+	runner.mustRun(e2eWorkloadID+" (Stopping)\n", "", "", workloadWord, "stop", e2eWorkloadID)
 
 	assertNoLeak(t, standIn, runner, firstVal, secondVal)
 }

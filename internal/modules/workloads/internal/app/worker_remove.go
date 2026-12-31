@@ -99,7 +99,7 @@ func (d *Directory) endOn(ctx context.Context, workerID string) error {
 }
 
 // endInstances ends the open instance of a locked workload, and marks the workload as
-// lost if the worker has it. One that the worker doesn't have has exited.
+// lost if the worker has it. One that the worker doesn't have has finished.
 func (d *Directory) endInstances(
 	ctx context.Context, workerID string, record workloads.WorkloadRecord,
 ) error {
@@ -126,7 +126,7 @@ func (d *Directory) endInstances(
 		return nil
 	}
 
-	record.State, record.Reason, record.EndedAt = workloads.WorkloadLost, domain.Unconfirmed, time.Now()
+	record.Phase, record.Reason, record.EndedAt = workloads.WorkloadLost, domain.Unconfirmed, time.Now()
 
 	return errors.Join(d.registry.SaveWorkload(ctx, record))
 }

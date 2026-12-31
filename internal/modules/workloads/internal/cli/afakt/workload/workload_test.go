@@ -95,7 +95,7 @@ func terminalServer(t *testing.T, text string) *httptest.Server {
 				writer.Header().Set("Content-Type", "application/json")
 				writer.WriteHeader(http.StatusCreated)
 				_, _ = io.WriteString(writer, `{"id":"`+testWorkloadID+`","firstInstanceID":"`+
-					testInstanceID+`","state":"Waiting"}`)
+					testInstanceID+`","status":{"phase":"Active"}}`)
 			case strings.HasSuffix(req.URL.Path, "/output/Stdout"),
 				strings.HasSuffix(req.URL.Path, "/output/Stderr"):
 				writer.Header().Set("Content-Type", "application/octet-stream")
@@ -111,7 +111,7 @@ func terminalServer(t *testing.T, text string) *httptest.Server {
 			default:
 				writer.Header().Set("Content-Type", "application/json")
 				_, _ = io.WriteString(writer, `{"id":"`+testInstanceID+`","workloadID":"`+
-					testWorkloadID+`","state":"Ended","outcome":"Succeeded","exitCode":0,`+
+					testWorkloadID+`","status":{"phase":"Succeeded"},"exitCode":0,`+
 					`"stdout":"Complete","stderr":"Complete","outputMissing":false}`)
 			}
 		}),

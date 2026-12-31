@@ -17,90 +17,33 @@ import (
 	common "go.tbhb.dev/afakt/sdk/go/common"
 )
 
-// Defines values for WorkloadState.
+// Defines values for WorkloadInstanceStatusPhase.
 const (
-	WorkloadStateCreated      WorkloadState = "Created"
-	WorkloadStateExited       WorkloadState = "Exited"
-	WorkloadStateLost         WorkloadState = "Lost"
-	WorkloadStateProvisioning WorkloadState = "Provisioning"
-	WorkloadStateQuarantined  WorkloadState = "Quarantined"
-	WorkloadStateRunning      WorkloadState = "Running"
-	WorkloadStateTerminated   WorkloadState = "Terminated"
-	WorkloadStateTerminating  WorkloadState = "Terminating"
-	WorkloadStateWaiting      WorkloadState = "Waiting"
+	WorkloadInstanceStatusPhaseFailed       WorkloadInstanceStatusPhase = "Failed"
+	WorkloadInstanceStatusPhaseLost         WorkloadInstanceStatusPhase = "Lost"
+	WorkloadInstanceStatusPhaseProvisioning WorkloadInstanceStatusPhase = "Provisioning"
+	WorkloadInstanceStatusPhaseRunning      WorkloadInstanceStatusPhase = "Running"
+	WorkloadInstanceStatusPhaseStopping     WorkloadInstanceStatusPhase = "Stopping"
+	WorkloadInstanceStatusPhaseSucceeded    WorkloadInstanceStatusPhase = "Succeeded"
+	WorkloadInstanceStatusPhaseWaiting      WorkloadInstanceStatusPhase = "Waiting"
 )
 
-// Valid indicates whether the value is a known member of the WorkloadState enum.
-func (e WorkloadState) Valid() bool {
+// Valid indicates whether the value is a known member of the WorkloadInstanceStatusPhase enum.
+func (e WorkloadInstanceStatusPhase) Valid() bool {
 	switch e {
-	case WorkloadStateCreated:
+	case WorkloadInstanceStatusPhaseFailed:
 		return true
-	case WorkloadStateExited:
+	case WorkloadInstanceStatusPhaseLost:
 		return true
-	case WorkloadStateLost:
+	case WorkloadInstanceStatusPhaseProvisioning:
 		return true
-	case WorkloadStateProvisioning:
+	case WorkloadInstanceStatusPhaseRunning:
 		return true
-	case WorkloadStateQuarantined:
+	case WorkloadInstanceStatusPhaseStopping:
 		return true
-	case WorkloadStateRunning:
+	case WorkloadInstanceStatusPhaseSucceeded:
 		return true
-	case WorkloadStateTerminated:
-		return true
-	case WorkloadStateTerminating:
-		return true
-	case WorkloadStateWaiting:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkloadInstanceOutcome.
-const (
-	WorkloadInstanceOutcomeFailed    WorkloadInstanceOutcome = "Failed"
-	WorkloadInstanceOutcomeLost      WorkloadInstanceOutcome = "Lost"
-	WorkloadInstanceOutcomeStopped   WorkloadInstanceOutcome = "Stopped"
-	WorkloadInstanceOutcomeSucceeded WorkloadInstanceOutcome = "Succeeded"
-)
-
-// Valid indicates whether the value is a known member of the WorkloadInstanceOutcome enum.
-func (e WorkloadInstanceOutcome) Valid() bool {
-	switch e {
-	case WorkloadInstanceOutcomeFailed:
-		return true
-	case WorkloadInstanceOutcomeLost:
-		return true
-	case WorkloadInstanceOutcomeStopped:
-		return true
-	case WorkloadInstanceOutcomeSucceeded:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkloadInstanceState.
-const (
-	WorkloadInstanceStateClaimed  WorkloadInstanceState = "Claimed"
-	WorkloadInstanceStateEnded    WorkloadInstanceState = "Ended"
-	WorkloadInstanceStateHeld     WorkloadInstanceState = "Held"
-	WorkloadInstanceStateReserved WorkloadInstanceState = "Reserved"
-	WorkloadInstanceStateWaiting  WorkloadInstanceState = "Waiting"
-)
-
-// Valid indicates whether the value is a known member of the WorkloadInstanceState enum.
-func (e WorkloadInstanceState) Valid() bool {
-	switch e {
-	case WorkloadInstanceStateClaimed:
-		return true
-	case WorkloadInstanceStateEnded:
-		return true
-	case WorkloadInstanceStateHeld:
-		return true
-	case WorkloadInstanceStateReserved:
-		return true
-	case WorkloadInstanceStateWaiting:
+	case WorkloadInstanceStatusPhaseWaiting:
 		return true
 	default:
 		return false
@@ -131,36 +74,27 @@ func (e WorkloadOutputState) Valid() bool {
 	}
 }
 
-// Defines values for WorkloadSpecType.
+// Defines values for WorkloadStatusPhase.
 const (
-	WorkloadSpecTypeJob WorkloadSpecType = "Job"
+	WorkloadStatusPhaseActive      WorkloadStatusPhase = "Active"
+	WorkloadStatusPhaseFinished    WorkloadStatusPhase = "Finished"
+	WorkloadStatusPhaseLost        WorkloadStatusPhase = "Lost"
+	WorkloadStatusPhaseTerminated  WorkloadStatusPhase = "Terminated"
+	WorkloadStatusPhaseTerminating WorkloadStatusPhase = "Terminating"
 )
 
-// Valid indicates whether the value is a known member of the WorkloadSpecType enum.
-func (e WorkloadSpecType) Valid() bool {
+// Valid indicates whether the value is a known member of the WorkloadStatusPhase enum.
+func (e WorkloadStatusPhase) Valid() bool {
 	switch e {
-	case WorkloadSpecTypeJob:
+	case WorkloadStatusPhaseActive:
 		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkloadSummaryPhase.
-const (
-	WorkloadSummaryPhaseActive   WorkloadSummaryPhase = "Active"
-	WorkloadSummaryPhaseFinished WorkloadSummaryPhase = "Finished"
-	WorkloadSummaryPhaseWaiting  WorkloadSummaryPhase = "Waiting"
-)
-
-// Valid indicates whether the value is a known member of the WorkloadSummaryPhase enum.
-func (e WorkloadSummaryPhase) Valid() bool {
-	switch e {
-	case WorkloadSummaryPhaseActive:
+	case WorkloadStatusPhaseFinished:
 		return true
-	case WorkloadSummaryPhaseFinished:
+	case WorkloadStatusPhaseLost:
 		return true
-	case WorkloadSummaryPhaseWaiting:
+	case WorkloadStatusPhaseTerminated:
+		return true
+	case WorkloadStatusPhaseTerminating:
 		return true
 	default:
 		return false
@@ -211,18 +145,12 @@ type Workload struct {
 	// Name Unique in the project until the workload ends.
 	Name *string `json:"name,omitempty"`
 
-	// Reason Why the server ended the workload without a plan, such as Unconfirmed.
-	Reason *string `json:"reason,omitempty"`
-
 	// Spec What the workload runs.
 	Spec WorkloadSpec `json:"spec"`
 
-	// State The current state. Only Terminated and Lost are final.
-	State WorkloadState `json:"state"`
+	// Status Where the workload is.
+	Status WorkloadStatus `json:"status"`
 }
-
-// WorkloadState The current state. Only Terminated and Lost are final.
-type WorkloadState string
 
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = []string
@@ -260,7 +188,7 @@ type WorkloadCredential struct {
 	Name string `json:"name"`
 }
 
-// WorkloadInstance One instance of a workload: what it runs, its state and what became of it.
+// WorkloadInstance One instance of a workload: what it runs, where it is and what became of it.
 type WorkloadInstance struct {
 	// ActiveDeadline How long the command may run from the worker's claim, for example 1h30m.
 	ActiveDeadline *string `json:"activeDeadline,omitempty"`
@@ -283,7 +211,7 @@ type WorkloadInstance struct {
 	// ExclusiveText Why the launcher needs the workload to itself.
 	ExclusiveText *string `json:"exclusiveText,omitempty"`
 
-	// ExitCode The exit status of the main process, when it came with the outcome.
+	// ExitCode The exit status of the main process, once it's known.
 	ExitCode *int `json:"exitCode,omitempty"`
 
 	// FinishedAt When the main process ended, in RFC 3339, once it has.
@@ -292,14 +220,8 @@ type WorkloadInstance struct {
 	// Id The ID of this instance.
 	Id string `json:"id"`
 
-	// Outcome How the instance ended, once that's known.
-	Outcome *WorkloadInstanceOutcome `json:"outcome,omitempty"`
-
 	// OutputMissing Whether some output of the instance is gone for good.
 	OutputMissing bool `json:"outputMissing"`
-
-	// Reason Why the outcome is what it is, when a reason came with it.
-	Reason *string `json:"reason,omitempty"`
 
 	// Refusal The last time that a worker didn't take the instance.
 	Refusal *WorkloadInstanceRefusal `json:"refusal,omitempty"`
@@ -316,8 +238,8 @@ type WorkloadInstance struct {
 	// StartedAt When the main process started, in RFC 3339, once it has.
 	StartedAt *string `json:"startedAt,omitempty"`
 
-	// State Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
-	State WorkloadInstanceState `json:"state"`
+	// Status Where the instance is.
+	Status WorkloadInstanceStatus `json:"status"`
 
 	// Stderr What became of the output that the main process wrote to standard error.
 	Stderr WorkloadOutputState `json:"stderr"`
@@ -341,12 +263,6 @@ type WorkloadInstance struct {
 	WorkloadID string `json:"workloadID"`
 }
 
-// WorkloadInstanceOutcome How the instance ended, once that's known.
-type WorkloadInstanceOutcome string
-
-// WorkloadInstanceState Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
-type WorkloadInstanceState string
-
 // WorkloadInstanceRefusal Why a worker didn't take an instance.
 type WorkloadInstanceRefusal struct {
 	// Count How many tries have failed, which sets the delay.
@@ -361,6 +277,18 @@ type WorkloadInstanceRefusal struct {
 	// WorkerName The name that the worker had then.
 	WorkerName string `json:"workerName"`
 }
+
+// WorkloadInstanceStatus Where one instance is, and why.
+type WorkloadInstanceStatus struct {
+	// Phase Waiting until a worker claims it, Provisioning until the main process starts, then Running, and Stopping while afakt ends it. Succeeded, Failed and Lost are final.
+	Phase WorkloadInstanceStatusPhase `json:"phase"`
+
+	// Reason Why it's in this phase, when a reason is known, such as UserRequest.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// WorkloadInstanceStatusPhase Waiting until a worker claims it, Provisioning until the main process starts, then Running, and Stopping while afakt ends it. Succeeded, Failed and Lost are final.
+type WorkloadInstanceStatusPhase string
 
 // WorkloadOutputBytes Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
 type WorkloadOutputBytes = string
@@ -402,13 +330,19 @@ type WorkloadSpec struct {
 
 	// Resources The size of the virtual machine.
 	Resources WorkloadResources `json:"resources"`
-
-	// Type The purpose of the workload.
-	Type WorkloadSpecType `json:"type"`
 }
 
-// WorkloadSpecType The purpose of the workload.
-type WorkloadSpecType string
+// WorkloadStatus Where a workload is across its boots. What one boot does is in the status of its instance.
+type WorkloadStatus struct {
+	// Phase Active while an instance waits, runs or stops. Finished once its one instance has ended. Only Terminated and Lost are final.
+	Phase WorkloadStatusPhase `json:"phase"`
+
+	// Reason Why the server ended the workload without a plan, such as Unconfirmed.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// WorkloadStatusPhase Active while an instance waits, runs or stops. Finished once its one instance has ended. Only Terminated and Lost are final.
+type WorkloadStatusPhase string
 
 // WorkloadStopRequest How an instance stops.
 type WorkloadStopRequest struct {
@@ -427,12 +361,9 @@ type WorkloadSummary struct {
 	// Image The image reference of the main container.
 	Image string `json:"image"`
 
-	// Phase Whether the workload is waiting for its main process, active, or finished.
-	Phase WorkloadSummaryPhase `json:"phase"`
+	// Status Where the workload is.
+	Status WorkloadStatus `json:"status"`
 }
-
-// WorkloadSummaryPhase Whether the workload is waiting for its main process, active, or finished.
-type WorkloadSummaryPhase string
 
 // InstanceID defines model for InstanceID.
 type InstanceID = string

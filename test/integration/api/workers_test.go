@@ -17,6 +17,7 @@ import (
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workers"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 const (
@@ -42,7 +43,9 @@ func studio(unschedulable bool) workers.Worker {
 
 func held() workers.WorkerWorkloads {
 	return workers.WorkerWorkloads{Total: 1, Items: []workers.WorkerWorkload{
-		{Id: "workload_b", Name: nil, State: workers.WorkerWorkloadStateRunning},
+		{Id: "workload_b", Name: nil, Status: workloads.WorkloadStatus{
+			Phase: workloads.WorkloadStatusPhaseActive, Reason: nil,
+		}},
 	}}
 }
 

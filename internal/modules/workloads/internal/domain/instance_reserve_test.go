@@ -35,9 +35,9 @@ func TestReservable(t *testing.T) {
 			instance.StopRequestedAt = now
 		}
 
-		job.State = rapid.SampledFrom([]workloads.State{
-			workloads.WorkloadWaiting, workloads.WorkloadTerminating, workloads.WorkloadExited,
-		}).Draw(trial, "workload state")
+		job.Phase = rapid.SampledFrom([]workloads.WorkloadPhase{
+			workloads.WorkloadActive, workloads.WorkloadTerminating, workloads.WorkloadFinished,
+		}).Draw(trial, "workload phase")
 		job.WorkerID = rapid.SampledFrom([]string{"", "w", "x"}).Draw(trial, "workload worker")
 		terminating := rapid.Bool().Draw(trial, "termination requested")
 
@@ -45,7 +45,7 @@ func TestReservable(t *testing.T) {
 			job.TerminationRequestedAt = now
 		}
 
-		want := !stopped && !terminating && job.State != workloads.WorkloadTerminating &&
+		want := !stopped && !terminating && job.Phase == workloads.WorkloadActive &&
 			job.WorkerID != "x" &&
 			(instance.State == workloads.InstanceWaiting || instance.State == workloads.InstanceWithdrawn && retry <= 0)
 
@@ -65,7 +65,7 @@ func TestReservableWorkerMatch(t *testing.T) {
 
 	now := time.Unix(10, 0).UTC()
 	instance.State = workloads.InstanceWaiting
-	job.State, job.WorkerID = workloads.WorkloadExited, "w"
+	job.Phase, job.WorkerID = workloads.WorkloadActive, "w"
 
 	if !domain.Reservable(job, instance, "w", now) {
 		t.Error("expected matching worker to be reservable")
@@ -101,7 +101,7 @@ func TestReservableInstance(t *testing.T) {
 		)
 
 		instance.State, instance.RetryAfter, instance.StopRequestedAt = test.state, test.retryAfter, test.stop
-		job.State, job.TerminationRequestedAt = workloads.WorkloadWaiting, test.terminate
+		job.Phase, job.TerminationRequestedAt = workloads.WorkloadActive, test.terminate
 
 		if got := domain.Reservable(job, instance, "w", instant); got != test.want {
 			t.Errorf("%s: reservable = %t, want %t", test.name, got, test.want)

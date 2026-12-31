@@ -139,7 +139,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 		created.Id = "workload_0123456789abcdefghjkmnpqrs"
 		created.FirstInstanceID = "workload_instance_0123456789abcdefghjkmnpqrs"
 		created.Spec = body
-		created.State = workloads.WorkloadStateWaiting
+		created.Status.Phase = workloads.WorkloadStatusPhaseActive
 		resp.JSON201 = created
 	}
 
@@ -183,8 +183,7 @@ func checkSpec(t *testing.T, got []workloads.WorkloadSpec) {
 func checkSpecContainer(t *testing.T, spec workloads.WorkloadSpec) {
 	t.Helper()
 
-	if spec.Type != workloads.WorkloadSpecTypeJob ||
-		spec.Resources.Vcpus != 2 || spec.Resources.Memory != "4GiB" ||
+	if spec.Resources.Vcpus != 2 || spec.Resources.Memory != "4GiB" ||
 		len(spec.Containers) != 1 || spec.Containers[0].Image != testImage ||
 		!slices.Equal(spec.Containers[0].Command, []string{"/bin/agent", "--flag"}) {
 		t.Errorf("unexpected container spec: %+v", spec)

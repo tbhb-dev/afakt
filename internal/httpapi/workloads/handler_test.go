@@ -50,6 +50,10 @@ func TestListWorkloads(t *testing.T) {
 	}{
 		{query: "", after: "", want: cursor, limit: 30, status: http.StatusOK, storeError: nil},
 		{
+			query: "?limit=30", after: "", want: `"status":{"phase":"Lost","reason":"Unconfirmed"}`,
+			limit: 30, status: http.StatusOK, storeError: nil,
+		},
+		{
 			query: "?limit=1&after=" + cursor, after: cursor, want: "nextAfter", limit: 1,
 			status: http.StatusOK, storeError: nil,
 		},
@@ -95,7 +99,8 @@ func fakeList(t *testing.T, wantAfter string, wantLimit int, storeErr error) wor
 		summary := workloads.WorkloadSummary{
 			ID:        cursor,
 			Image:     "example.test/image",
-			Phase:     workloads.PhaseActive,
+			Phase:     workloads.WorkloadLost,
+			Reason:    "unconfirmed",
 			CreatedAt: time.Unix(1, 0).UTC(),
 		}
 

@@ -5,18 +5,14 @@
 description: The fields needed to find a workload in a list.
 type: object
 additionalProperties: false
-required: [id, phase, image, createdAt]
+required: [id, status, image, createdAt]
 properties:
   id:
     description: The permanent workload ID.
     type: string
     maxLength: 35
     pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
-  phase:
-    description: Whether the workload is waiting for its main process, active, or finished.
-    type: string
-    enum: [Waiting, Active, Finished]
-    maxLength: 8
+  status: {$ref: ./WorkloadStatus.yaml, description: Where the workload is.}
   image:
     description: The image reference of the main container.
     type: string

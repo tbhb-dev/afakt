@@ -17,9 +17,9 @@ func saveInstance(
 	ctx context.Context, store InstanceRows, workload workloads.WorkloadRecord,
 	instance domain.InstanceRecord,
 ) error {
-	exited, changed := domain.ExitWorkload(workload, instance)
+	finished, changed := domain.FinishWorkload(workload, instance)
 	if changed {
-		err := store.SaveWorkload(ctx, exited)
+		err := store.SaveWorkload(ctx, finished)
 		if err != nil {
 			return errors.Join(err)
 		}

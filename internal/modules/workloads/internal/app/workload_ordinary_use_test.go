@@ -73,7 +73,7 @@ func TestOrdinaryUse(t *testing.T) {
 	wantStoppedEnd(t, store.memory)
 
 	record, err := reader.GetWorkload(ctx, projectID, "a")
-	t.Logf("  workload: state=%s worker=%s err=%v", record.State, record.WorkerID, err)
+	t.Logf("  workload: phase=%s worker=%s err=%v", record.Phase, record.WorkerID, err)
 	assertInOrder(t, store.memory)
 }
 

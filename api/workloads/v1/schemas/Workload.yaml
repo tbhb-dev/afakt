@@ -5,7 +5,7 @@
 description: One workload in the server's project, including one that has ended.
 type: object
 additionalProperties: false
-required: [id, spec, state, firstInstanceID]
+required: [id, spec, status, firstInstanceID]
 properties:
   id: {description: The permanent ID., type: string, maxLength: 35, pattern: '^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
   name:
@@ -20,13 +20,4 @@ properties:
     type: string
     maxLength: 44
     pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
-  state:
-    description: The current state. Only Terminated and Lost are final.
-    type: string
-    enum: [Waiting, Provisioning, Created, Running, Exited, Terminating, Terminated, Quarantined, Lost]
-    maxLength: 12
-  reason:
-    description: Why the server ended the workload without a plan, such as Unconfirmed.
-    type: string
-    maxLength: 63
-    pattern: ^[A-Z][A-Za-z]*$
+  status: {$ref: ./WorkloadStatus.yaml, description: Where the workload is.}

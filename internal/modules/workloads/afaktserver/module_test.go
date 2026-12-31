@@ -259,7 +259,6 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 
 func spec() workloads.WorkloadSpec {
 	return workloads.WorkloadSpec{
-		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
@@ -354,7 +353,7 @@ func TestWholeInstance(t *testing.T) {
 	srv := start(t)
 
 	workload := srv.create(t)
-	if workload.State != workloads.WorkloadStateWaiting || workload.Spec.LlmProfile == nil ||
+	if workload.Status.Phase != workloads.WorkloadStatusPhaseActive || workload.Spec.LlmProfile == nil ||
 		workload.Spec.Credentials == nil || len(*workload.Spec.Credentials) != 1 {
 		t.Fatalf("created %+v", workload)
 	}
@@ -449,8 +448,9 @@ func (srv *server) refuseOthers(
 		}
 	}
 
-	if got := srv.viewInstance(t, workload); got.State != workloads.WorkloadInstanceStateReserved {
-		t.Errorf("after refused claims, the instance is %s", got.State)
+	if got := srv.viewInstance(t, workload); got.Status.Phase != workloads.WorkloadInstanceStatusPhaseWaiting ||
+		got.Reservation == nil {
+		t.Errorf("after refused claims, the instance is %+v", got)
 	}
 }
 
@@ -533,17 +533,15 @@ func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 	t.Helper()
 
 	got := srv.viewInstance(t, workload)
-	if got.State != workloads.WorkloadInstanceStateEnded || got.ExitCode == nil ||
+	if got.Status.Phase != workloads.WorkloadInstanceStatusPhaseSucceeded || got.ExitCode == nil ||
 		*got.ExitCode != 0 ||
-		got.Outcome == nil ||
-		*got.Outcome != workloads.WorkloadInstanceOutcomeSucceeded ||
 		got.Stdout != workloads.WorkloadOutputStateComplete ||
 		got.Stderr != workloads.WorkloadOutputStateEmpty {
 		t.Fatalf("ended instance %+v", got)
 	}
 
-	t.Logf("view: %s is %s, %s, exit %d, stdout %s",
-		got.Id, got.State, *got.Outcome, *got.ExitCode, got.Stdout)
+	t.Logf("view: %s is %s, exit %d, stdout %s",
+		got.Id, got.Status.Phase, *got.ExitCode, got.Stdout)
 
 	srv.readOutput(t, workload)
 
@@ -552,7 +550,8 @@ func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 		panic(err)
 	}
 
-	if read.JSON200.FirstInstanceID != workload.FirstInstanceID {
+	if read.JSON200.FirstInstanceID != workload.FirstInstanceID ||
+		read.JSON200.Status.Phase != workloads.WorkloadStatusPhaseFinished {
 		t.Errorf("workload %+v", read.JSON200)
 	}
 }
@@ -620,8 +619,8 @@ func TestStops(t *testing.T) {
 
 	srv.stopInstances(t, workload, waiting)
 
-	if got := srv.viewInstance(t, waiting); got.Outcome == nil ||
-		*got.Outcome != workloads.WorkloadInstanceOutcomeStopped {
+	if got := srv.viewInstance(t, waiting); got.Status.Phase != workloads.WorkloadInstanceStatusPhaseFailed ||
+		got.Status.Reason == nil || *got.Status.Reason != "UserRequest" {
 		t.Errorf("a stopped instance without a claim: %+v", got)
 	}
 
@@ -690,7 +689,7 @@ func TestRefusal(t *testing.T) {
 	}
 
 	got := srv.viewInstance(t, workload)
-	if got.State != workloads.WorkloadInstanceStateWaiting || got.Refusal == nil ||
+	if got.Status.Phase != workloads.WorkloadInstanceStatusPhaseWaiting || got.Refusal == nil ||
 		got.Refusal.Reason != "ImageInAnotherCache" || got.RetryAfter == nil || got.WorkerID != nil {
 		t.Fatalf("refused start %+v", got)
 	}
@@ -840,7 +839,7 @@ func TestCreateRefusals(t *testing.T) {
 	srv := start(t)
 
 	const (
-		head      = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},`
+		head      = `{"resources":{"vcpus":1,"memory":"2GiB"},`
 		container = `"containers":[{"name":"main","command":[],"image":"` + image + `"`
 		reference = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}}`
 	)
@@ -850,9 +849,10 @@ func TestCreateRefusals(t *testing.T) {
 		"unknown nested field": {head + container + `,"private":1}]}`, invalidRequest},
 		"standard input":       {head + container + `,"stdin":"private"}]}`, invalidRequest},
 		"retries":              {head + container + `}],"backoffLimit":2}`, invalidRequest},
-		"a name twice":         {head + container + `}],"type":"Job"}`, invalidRequest},
+		"a type":               {head + container + `}],"type":"Job"}`, invalidRequest},
+		"a name twice":         {head + container + `}],"containers":[]}`, invalidRequest},
 		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
-		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
+		"no resources":         {`{` + container + `}]}`, invalidRequest},
 		"not JSON":             {`private`, invalidRequest},
 		"no digest": {
 			head + `"containers":[{"name":"main","command":[],"image":"private"}]}`,

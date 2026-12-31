@@ -37,7 +37,7 @@ func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
 	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
-		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
+		ProjectID: "", Name: "", TTL: lifetime, Spec: specOf(*request.Body),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
 	})
@@ -90,7 +90,7 @@ func (h *Handler) ListWorkloads(
 		result.Workloads = append(result.Workloads, api.WorkloadSummary{
 			Id:        item.ID,
 			Image:     item.Image,
-			Phase:     api.WorkloadSummaryPhase(item.Phase),
+			Status:    workloadStatus(item.Phase, item.Reason),
 			CreatedAt: item.CreatedAt.Format(time.RFC3339Nano),
 		})
 	}
@@ -276,28 +276,27 @@ func failure(err error) error {
 	return err
 }
 
-// jobOf is a spec of the API as the module has it.
-func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
-	job := workloads.JobSpec{
-		Type: apiwire.Reason(string(spec.Type)),
-		Resources: workloads.JobResources{
+// specOf is a spec of the API as the module has it.
+func specOf(spec api.WorkloadSpec) workloads.Spec {
+	stored := workloads.Spec{
+		Resources: workloads.SpecResources{
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
 		},
 		Containers: nil, LLMProfile: "", Credentials: nil,
 	}
 	if spec.LlmProfile != nil {
-		job.LLMProfile = *spec.LlmProfile
+		stored.LLMProfile = *spec.LlmProfile
 	}
 
 	for _, container := range spec.Containers {
-		job.Containers = append(job.Containers, workloads.JobContainer{
+		stored.Containers = append(stored.Containers, workloads.SpecContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
 		})
 	}
 
 	if spec.Credentials != nil {
 		for _, credential := range *spec.Credentials {
-			job.Credentials = append(job.Credentials, workloads.CredentialReference{
+			stored.Credentials = append(stored.Credentials, workloads.CredentialReference{
 				Name: credential.Name,
 				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 					SecretName: credential.GithubPersonalAccessToken.SecretName,
@@ -306,38 +305,37 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 		}
 	}
 
-	return job
+	return stored
 }
 
 // workloadView is a workload as the API shows it.
 func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	var (
 		view api.Workload
-		job  workloads.JobSpec
+		spec workloads.Spec
 	)
 
-	if json.Unmarshal([]byte(record.Spec), &job) != nil {
+	if json.Unmarshal([]byte(record.Spec), &spec) != nil {
 		return view, errRecord
 	}
 
 	view.Id, view.FirstInstanceID = record.ID, record.FirstInstanceID
-	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
-	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
-	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
+	view.Name = optional(record.Name)
+	view.Status = workloadStatus(record.Phase, record.Reason)
 	view.Spec.Resources = api.WorkloadResources{
-		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,
+		Vcpus: spec.Resources.VCPUs, Memory: spec.Resources.Memory,
 	}
-	view.Spec.LlmProfile = optional(job.LLMProfile)
-	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))
+	view.Spec.LlmProfile = optional(spec.LLMProfile)
+	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(spec.Containers))
 
-	for _, container := range job.Containers {
+	for _, container := range spec.Containers {
 		view.Spec.Containers = append(view.Spec.Containers, api.WorkloadContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
 		})
 	}
 
-	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))
-	for _, reference := range job.Credentials {
+	credentials := make([]api.WorkloadCredential, 0, len(spec.Credentials))
+	for _, reference := range spec.Credentials {
 		credentials = append(credentials, api.WorkloadCredential{
 			Name: reference.Name,
 			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
@@ -353,6 +351,14 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	return view, nil
 }
 
+// workloadStatus is where a workload is, as the API shows it.
+func workloadStatus(phase workloads.WorkloadPhase, reason string) api.WorkloadStatus {
+	return api.WorkloadStatus{
+		Phase:  api.WorkloadStatusPhase(apiwire.Code(string(phase))),
+		Reason: optional(apiwire.Code(reason)),
+	}
+}
+
 // instanceView is an instance as the API shows it at now. A value that the instance
 // doesn't have is left out.
 func instanceView(instance workloads.Instance, now time.Time) (api.WorkloadInstance, error) {
@@ -365,23 +371,22 @@ func instanceView(instance workloads.Instance, now time.Time) (api.WorkloadInsta
 	view.Id, view.WorkloadID = instance.ID, instance.WorkloadID
 	view.CreatedAt = instance.CreatedAt.UTC().Format(time.RFC3339Nano)
 	view.Exclusive, view.ExclusiveText = instance.Exclusive, instance.ExclusiveText
-	view.State = api.WorkloadInstanceState(apiwire.Code(string(instance.State)))
+	phase, reason := instance.Status()
+	view.Status = api.WorkloadInstanceStatus{
+		Phase:  api.WorkloadInstanceStatusPhase(apiwire.Code(string(phase))),
+		Reason: optional(apiwire.Code(reason)),
+	}
 	view.Stdout = api.WorkloadOutputState(apiwire.Code(string(instance.Stdout.State())))
 	view.Stderr = api.WorkloadOutputState(apiwire.Code(string(instance.Stderr.State())))
 	view.OutputMissing = instance.OutputMissing
 	view.WorkerID, view.ExitCode = optional(instance.WorkerID), instance.ExitCode
 	view.StopReason = optional(apiwire.Code(instance.StopReason))
-	view.Reason = optional(apiwire.Code(instance.Reason))
 	view.ReservedAt, view.ClaimedAt = stamp(instance.ReservedAt), stamp(instance.ClaimedAt)
 	view.StartedAt, view.FinishedAt = stamp(instance.StartedAt), stamp(instance.FinishedAt)
 	view.EndedAt, view.StopRequestedAt = stamp(instance.EndedAt), stamp(instance.StopRequestedAt)
 
 	if instance.Reservation > 0 {
 		view.Reservation = new(int(instance.Reservation))
-	}
-
-	if instance.Outcome != "" {
-		view.Outcome = new(api.WorkloadInstanceOutcome(apiwire.Code(string(instance.Outcome))))
 	}
 
 	if instance.ActiveDeadline > 0 {
@@ -402,16 +407,17 @@ func instanceView(instance workloads.Instance, now time.Time) (api.WorkloadInsta
 // without the reservation.
 func showRefusal(view *api.WorkloadInstance, instance workloads.Instance) {
 	if instance.State == workloads.InstanceWithdrawn {
-		view.State = api.WorkloadInstanceStateWaiting
 		view.WorkerID, view.Reservation, view.ReservedAt = nil, nil, nil
 	}
 
-	if view.State == api.WorkloadInstanceStateWaiting {
+	// A reserved instance shows no earlier refusal, because a try is under way.
+	unclaimed := instance.State == workloads.InstanceWaiting ||
+		instance.State == workloads.InstanceWithdrawn
+	if unclaimed {
 		view.RetryAfter = stamp(instance.RetryAfter)
 	}
 
-	waited := view.State == api.WorkloadInstanceStateWaiting ||
-		instance.State == workloads.InstanceEnded
+	waited := unclaimed || instance.State == workloads.InstanceEnded
 	if waited && instance.RefusalReason != "" {
 		view.Refusal = &api.WorkloadInstanceRefusal{
 			WorkerName: instance.RefusedBy, Reason: apiwire.Code(instance.RefusalReason),

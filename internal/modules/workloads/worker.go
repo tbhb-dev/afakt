@@ -158,7 +158,11 @@ func (c LabelChange) Check() error {
 
 // HeldWorkload is a workload that the server still has on a worker. Its name can
 // be empty.
-type HeldWorkload struct{ ID, Name, State string }
+type HeldWorkload struct {
+	ID, Name string
+	Phase    WorkloadPhase
+	Reason   string
+}
 
 // Held is what the server still has on a worker. Total counts the workloads.
 type Held struct {

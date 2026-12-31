@@ -108,10 +108,10 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 }
 
 type row struct {
-	ID    string                           `json:"id"`
-	Phase workloadapi.WorkloadSummaryPhase `json:"phase"`
-	Image string                           `json:"image"`
-	Age   string                           `json:"age"`
+	ID     string                     `json:"id"`
+	Status workloadapi.WorkloadStatus `json:"status"`
+	Image  string                     `json:"image"`
+	Age    string                     `json:"age"`
 }
 
 // Run writes one page and, for text output, explains how to continue.
@@ -142,7 +142,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 		rows = append(
 			rows,
-			row{ID: item.Id, Phase: item.Phase, Image: item.Image, Age: cli.Age(now.Sub(created))},
+			row{ID: item.Id, Status: item.Status, Image: item.Image, Age: cli.Age(now.Sub(created))},
 		)
 	}
 
@@ -184,7 +184,7 @@ func writeText(request Request, rows []row, page *workloadapi.WorkloadPage) erro
 		}
 
 		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
-			cli.Escape(item.ID), cli.Escape(string(item.Phase)), image, item.Age)
+			cli.Escape(item.ID), cli.Escape(string(item.Status.Phase)), image, item.Age)
 	}
 
 	err := table.Flush()
@@ -212,7 +212,7 @@ func availableImageWidth(rows []row, width, padding int) int {
 	idWidth, phaseWidth, ageWidth := len("ID"), len("PHASE"), len("AGE")
 	for _, item := range rows {
 		idWidth = max(idWidth, utf8.RuneCountInString(cli.Escape(item.ID)))
-		phaseWidth = max(phaseWidth, utf8.RuneCountInString(cli.Escape(string(item.Phase))))
+		phaseWidth = max(phaseWidth, utf8.RuneCountInString(cli.Escape(string(item.Status.Phase))))
 		ageWidth = max(ageWidth, len(item.Age))
 	}
 
