@@ -566,6 +566,10 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/spiffe:spiffe_test
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
+          //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
+          //internal/platform/testutil/cli:all //cmd/afakt-next:ownworker_test
+          ${{ runner.os == 'macOS' && '//cmd/afakt-next:afakt-next_test' || '' }}
+          ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test

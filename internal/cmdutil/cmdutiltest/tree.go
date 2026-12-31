@@ -46,7 +46,8 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 const (
 	noun = "(agent|config|kb|llm|pr|profile|server|service|worker|workload)"
 	verb = "(assemble|check|check-command|show|start|healthcheck|create|run|exec|delete|shell|" +
-		"list|query|view|size|coverage|enable|disable|export|remove|label|cordon|uncordon)"
+		"list|query|view|size|coverage|enable|disable|export|remove|label|cordon|uncordon|" +
+		"join|leave)"
 )
 
 var (

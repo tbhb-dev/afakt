@@ -95,7 +95,7 @@ func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool)
 
 	var answer string
 
-	err := s.run(ctx, question+choice, func(pressed key) (bool, error) {
+	err := s.run(ctx, question+choice, false, func(pressed key) (bool, error) {
 		var err error
 
 		answer, err = confirm(pressed, enter)
@@ -109,6 +109,35 @@ func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool)
 	})
 
 	return err == nil && answer == "y", err
+}
+
+// Agree asks a question that only y or Y answers with yes, for one that a wrong key
+// mustn't approve. Any other key is no, and a paste never answers. What arrived before the
+// question shows never answers either. Ctrl+C and Ctrl+D return [ErrCanceled], and the
+// end of ctx returns its cause. The answer is false on any error.
+func (s *Session) Agree(ctx context.Context, question string) (bool, error) {
+	yes := false
+
+	err := s.run(ctx, question+" [y/N] ", true, func(pressed key) (bool, error) {
+		if pressed.inPaste {
+			return false, nil
+		}
+
+		if pressed.char == ctrlD {
+			return true, ErrCanceled
+		}
+
+		answer := "n"
+		if pressed.char == 'y' || pressed.char == 'Y' {
+			yes, answer = true, "y"
+		}
+
+		_, err := io.WriteString(s.stderr, answer)
+
+		return true, err
+	})
+
+	return err == nil && yes, err
 }
 
 // confirm returns the answer that a key gives, y or n, or "" if it gives none.
@@ -150,8 +179,9 @@ func (s *Session) open() (reader, int, error) {
 	return terminal, int(output.Fd()), nil
 }
 
-// run shows prompt and gives handle one key at a time until the prompt is done.
-func (s *Session) run(ctx context.Context, prompt string, handle handler) error {
+// run shows prompt and gives handle one key at a time until the prompt is done. With
+// fresh, what was typed before the prompt shows is dropped.
+func (s *Session) run(ctx context.Context, prompt string, fresh bool, handle handler) error {
 	terminal, output, err := s.open()
 	if err != nil {
 		return err
@@ -167,6 +197,10 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 	}
 
 	defer s.ignore(ctx, &terminal) // Also after a panic.
+
+	if fresh {
+		terminal.drop()
+	}
 
 	_, err = io.WriteString(s.stderr, prompt)
 	if err == nil {

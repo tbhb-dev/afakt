@@ -20,12 +20,15 @@ go_library(
     deps = [
         "//internal/modules/models/afakt",
         "//internal/modules/secrets/afakt",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/afakt",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//internal/platform/cliprompt",
+        "//internal/platform/osdrivers/folders",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/osdrivers/sockets",
+        "//internal/platform/osdrivers/terminal",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",
         "//vendor/github.com/spf13/pflag",
@@ -48,16 +51,35 @@ go_test(
     srcs = [
         "configcommands_test.go",
         "main_test.go",
+        "ownworker_test.go",
         "process_test.go",
         "server_test.go",
+        "worker_test.go",
     ],
     data = [":afakt-next"],
     embed = [":afakt-next_lib"],
     env = {"AFAKT_NEXT_TEST_BIN": "$(rootpath :afakt-next)"},
     rundir = ".",
     deps = [
+        "//internal/httpapi/admin",
+        "//internal/modules/workloads",
         "//internal/platform/cli",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/testutil/cli",
         "//vendor/github.com/spf13/pflag",
+    ],
+)
+
+# Apart from the others, which can't run on Windows.
+go_test(
+    name = "ownworker_test",
+    srcs = ["ownworker_test.go"],
+    embed = [":afakt-next_lib"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
     ],
 )

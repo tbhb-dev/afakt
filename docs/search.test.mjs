@@ -31,7 +31,7 @@ const AUDIT = {
   "exec": [exec],
   "exec -i": [exec],
   "--rm": [run],
-  "--json": ["afakt-workload-list.1", "afakt-workload-view.1", "afakt-secret-list.1", "afakt-secret-view.1"].map(command),
+  "--json": ["afakt-workload-list.1", "afakt-workload-view.1", "afakt-secret-list.1", "afakt-secret-view.1", "afakt-next-worker-join.1", "afakt-next-worker-leave.1"].map(command),
   "125": [exec, run],
   "126": [exec, run],
   "exit code 126": [exec, run],

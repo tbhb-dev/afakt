@@ -16,5 +16,7 @@ func (m *Module) RegisterCLI(root *cobra.Command) {
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
 	}), worker.NewCmdWorker(worker.Options{
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
+		Worker: m.deps.Worker, FolderVariable: m.deps.WorkerFolderVariable,
+		Terminal: m.deps.Terminal,
 	}))
 }
