@@ -350,7 +350,7 @@ func TestJoinFailures(t *testing.T) {
 			&workloads.WorkerHasServerError{Server: workloads.WorkerServer{
 				Address: "https://other.example", TrustDomain: "other\u001b.example", WorkerID: "",
 			}},
-			[]string{"https://other.example", `other\x1b.example`, "afakt worker leave"},
+			[]string{"https://other.example", `other\x1b.example`, "and keeps it."},
 		},
 		"worker-token-used": {
 			&workloads.WorkerTokenUsedError{TokenID: "token_7\n"},

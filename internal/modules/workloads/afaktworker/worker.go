@@ -28,8 +28,8 @@ type Deps struct {
 	Dial   app.Dial
 }
 
-// Module runs the worker: it starts without a server, joins and leaves while it
-// runs, and answers what its own API asks.
+// Module runs the worker: it starts without a server, joins while it runs, and
+// answers what its own API asks.
 type Module struct {
 	*app.Station
 

@@ -24,4 +24,4 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` of `cmd/afakt-server-next` searches what a running worker and server write during a join, a renewal, a leave, and a removal."
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` of `cmd/afakt-server-next` searches what a running worker and server write during a join, a renewal, a removal, and another join."

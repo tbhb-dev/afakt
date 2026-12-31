@@ -74,18 +74,6 @@ func (h *Handler) JoinServer(
 	return nil, withheld(err, text, payload, join.JoinToken.Reveal())
 }
 
-// LeaveServer makes the worker forget its server.
-func (h *Handler) LeaveServer(
-	ctx context.Context, request LeaveServerRequestObject,
-) (LeaveServerResponseObject, error) {
-	err := h.worker.Leave(ctx, request.Body.NewKey)
-	if err != nil {
-		return nil, err
-	}
-
-	return LeaveServer204Response{}, nil
-}
-
 func body(server workloads.WorkerServer) sdk.WorkerServer {
 	written := sdk.WorkerServer{
 		Address: server.Address, TrustDomain: server.TrustDomain, WorkerID: nil,
@@ -189,10 +177,6 @@ func checkJoin(writer http.ResponseWriter, request *http.Request) error {
 	}
 
 	return err
-}
-
-func checkLeave(writer http.ResponseWriter, request *http.Request) error {
-	return checkBody(writer, request, &sdk.LeaveRequest{NewKey: false}, "newKey")
 }
 
 // checkBody takes a body that's one object with the required members, and no query.

@@ -73,7 +73,7 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 }
 
 // checkRun wants the number of the worker's run, which only a start of its program
-// raises, and no join, leave or removal sets back.
+// raises, and no join or removal sets back.
 func checkRun(t *testing.T, worker *workerProgram, want int) {
 	t.Helper()
 
@@ -218,29 +218,8 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 		t.Errorf("after the restarts, the server is %+v", got)
 	}
 
-	checkLeaveKeepsMachine(t, worker, workload, workerID)
-	worker.ready()
 	worker.machines.Exit(workload.FirstInstanceID, 0)
 	server.succeeded(workload)
-}
-
-// checkLeaveKeepsMachine has a worker leave and join again. After a leave, the
-// machine runs on. The same worker reports it after a join.
-func checkLeaveKeepsMachine(
-	t *testing.T, worker *workerProgram, workload people.Workload, workerID string,
-) {
-	t.Helper()
-
-	worker.leave()
-	time.Sleep(time.Second)
-
-	if !slices.Contains(worker.machines.Running(), workload.FirstInstanceID) {
-		t.Error("a leave ended the machine")
-	}
-
-	if again := worker.join(); again != workerID {
-		t.Errorf("after a leave, the same key joined as %s, not %s", again, workerID)
-	}
 }
 
 // Never: a worker without a server that breaks.
@@ -259,32 +238,7 @@ func TestWorkerAPIWithoutAServer(t *testing.T) {
 		worker.start()
 	}
 
-	// A leave without a server has nothing to do.
-	worker.leave()
-
-	var first string
-
-	for round := range 10 {
-		workerID := worker.join()
-		if round == 0 {
-			first = workerID
-		}
-
-		if workerID != first {
-			t.Fatalf("join %d gave %s, not %s", round, workerID, first)
-		}
-
-		worker.leave()
-
-		if got := worker.joinedServer(); got != nil {
-			t.Fatalf("after leave %d, the server is %+v", round, got)
-		}
-	}
-
-	// The first start and two more, whatever the worker did in them.
-	checkRun(t, worker, 3)
-
-	// The one program still joins, reports and takes work.
+	// The one program joins, reports and takes work.
 	worker.join()
 	worker.ready()
 
@@ -292,6 +246,8 @@ func TestWorkerAPIWithoutAServer(t *testing.T) {
 	worker.running(workload.FirstInstanceID)
 	worker.machines.Exit(workload.FirstInstanceID, 0)
 	server.succeeded(workload)
+	// The first start and two more, whatever the worker did in them.
+	checkRun(t, worker, 3)
 }
 
 // Never: a secret in a record.
@@ -322,7 +278,7 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	workload := server.createWorkload()
 	worker.running(workload.FirstInstanceID)
-	// A renewal, a leave, a join with a used key, and a removal.
+	// A renewal, a removal, and a join with a used key.
 	renewals := server.renewalsAsked()
 
 	// Past the latest moment of a renewal, which is 32 minutes after the issue.
@@ -332,12 +288,6 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 	worker.machines.Write(workload.FirstInstanceID, "a line\n")
 	eventually(t, "a renewal", func() bool { return server.renewalsAsked() > renewals })
 	worker.clock.set(0)
-	worker.leave()
-	join()
-	worker.ready()
-
-	got := server.admin(http.MethodGet, workersPath)
-	server.answers = append(server.answers, string(got.body))
 
 	joined := worker.joinedServer()
 	if joined == nil || joined.WorkerID == nil {
@@ -348,6 +298,11 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	server.forceRemove(*joined.WorkerID)
 	eventually(t, "the removal", func() bool { return worker.joinedServer() == nil })
+	join()
+	worker.ready()
+
+	got := server.admin(http.MethodGet, workersPath)
+	server.answers = append(server.answers, string(got.body))
 
 	key, err := os.ReadFile(filepath.Join(worker.dir, "lasting.key"))
 	if err != nil {

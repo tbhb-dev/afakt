@@ -31,8 +31,8 @@ const (
 )
 
 // Session has the worker's present certificate, renews it, and sends the
-// requests of the rest of the worker with it. After [workloads.ErrRemoved] or
-// [Session.End], it sends nothing more. It ends no workload.
+// requests of the rest of the worker with it. After [workloads.ErrRemoved], it
+// sends nothing more. It ends no workload.
 type Session struct {
 	member  Membership
 	log     *slog.Logger
@@ -117,14 +117,6 @@ func (s *Session) Renewed() <-chan struct{} {
 	defer s.mu.Unlock()
 
 	return s.renewed
-}
-
-// End ends the session for good, for this reason. No request leaves after it.
-func (s *Session) End(ctx context.Context, reason error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.end(ctx, reason)
 }
 
 // Final returns why the session has ended for good, or nil.
@@ -229,12 +221,7 @@ func (s *Session) end(ctx context.Context, final error) {
 		s.present.link.Close()
 	}
 
-	level := slog.LevelWarn
-	if errors.Is(final, ErrNoServer) { // The worker left, which it was told to.
-		level = slog.LevelDebug
-	}
-
-	s.log.Log(ctx, level, "the worker's session has ended", "error", final)
+	s.log.WarnContext(ctx, "the worker's session has ended", "error", final)
 }
 
 // valid says whether the present certificate can still prove the worker. The

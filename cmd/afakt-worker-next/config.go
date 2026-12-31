@@ -69,7 +69,7 @@ type workerConfig struct {
 	logFormat     string
 }
 
-// adminSocket is the socket of the worker's own API, which join and leave use.
+// adminSocket is the socket of the worker's own API, which join uses.
 func (c workerConfig) adminSocket() string {
 	return filepath.Join(c.dataDir, workloads.WorkerSocket)
 }

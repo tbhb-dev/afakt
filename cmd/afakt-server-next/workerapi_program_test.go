@@ -233,16 +233,6 @@ func (p *workerProgram) join() string {
 	return workloadstest.Join(p.t, p.server.apiSocket(), p.socket(), "studio")
 }
 
-func (p *workerProgram) leave() {
-	p.t.Helper()
-
-	answer, err := workloadstest.Own(p.t, p.socket()).LeaveServerWithResponse(p.t.Context(),
-		admin.LeaveRequest{NewKey: false})
-	if err != nil || answer == nil || answer.StatusCode() != http.StatusNoContent {
-		p.t.Fatal("leave: ", err)
-	}
-}
-
 // joinedServer is the server that the worker's own API names, or nil.
 func (p *workerProgram) joinedServer() *admin.WorkerServer {
 	p.t.Helper()

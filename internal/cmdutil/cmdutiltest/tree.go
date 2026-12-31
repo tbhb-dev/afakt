@@ -47,7 +47,7 @@ const (
 	noun = "(agent|config|kb|llm|pr|profile|server|service|token|worker|workload)"
 	verb = "(assemble|check|check-command|show|start|healthcheck|create|run|exec|delete|shell|" +
 		"list|query|view|size|coverage|enable|disable|export|remove|label|cordon|uncordon|" +
-		"join|leave)"
+		"join)"
 )
 
 var (

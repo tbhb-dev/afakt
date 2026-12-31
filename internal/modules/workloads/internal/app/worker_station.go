@@ -3,8 +3,8 @@
 
 package app
 
-// A worker's place at its server: it starts without one, joins and leaves while its
-// program runs, and has a session while it has one. A server that removes the worker
+// A worker's place at its server: it starts without one, joins while its program
+// runs, and has a session while it has one. A server that removes the worker
 // ends its virtual machines and keeps their disks.
 
 import (
@@ -55,7 +55,7 @@ type Station struct {
 	folders Folders
 	log     *slog.Logger
 
-	// turn has one join, leave, removal or start of a session at a time.
+	// turn has one join, removal or start of a session at a time.
 	turn sync.Mutex
 	// gone is the ID that the server removed, until the worker has forgotten that
 	// server. turn guards it.
@@ -64,15 +64,7 @@ type Station struct {
 	ready atomic.Bool
 
 	mu      sync.Mutex
-	changed chan struct{} // Closed, and replaced, after a join and a leave.
-	present *attached     // Nil without a session.
-}
-
-// attached is the session that runs.
-type attached struct {
-	session *Session
-	cancel  context.CancelCauseFunc
-	done    chan struct{} // Closed once nothing reports for the session.
+	changed chan struct{} // Closed, and replaced, after a join.
 }
 
 // NewStation returns the station of a worker. It sends to the server of its session
@@ -84,7 +76,7 @@ func NewStation(
 	return &Station{
 		member: member, joiner: NewJoiner(member), about: about, dial: dial, relay: relay,
 		folders: folders, log: log, turn: sync.Mutex{}, gone: "", ready: atomic.Bool{},
-		mu: sync.Mutex{}, changed: make(chan struct{}), present: nil,
+		mu: sync.Mutex{}, changed: make(chan struct{}),
 	}
 }
 
@@ -150,35 +142,6 @@ func (s *Station) Join(
 	}, nil
 }
 
-// Leave makes the worker forget its server, and with newKey its lasting key too.
-// The worker takes no new work then, and its virtual machines run on until they end.
-func (s *Station) Leave(ctx context.Context, newKey bool) error {
-	s.turn.Lock()
-	defer s.turn.Unlock()
-
-	s.mu.Lock()
-	present := s.present
-	s.mu.Unlock()
-
-	// Nothing leaves for the server anymore, and the reports have stopped, before the
-	// worker forgets it.
-	if present != nil {
-		present.session.End(ctx, ErrNoServer)
-		present.cancel(ErrNoServer)
-		<-present.done
-	}
-
-	err := s.joiner.Leave(ctx, newKey)
-	if err != nil {
-		return keyRefusal(err)
-	}
-
-	s.log.InfoContext(ctx, "the worker has left its server")
-	s.signal()
-
-	return nil
-}
-
 // Serve has a session while the worker has a server, until ctx ends. Report runs for
 // each one, until the context that it gets ends with the session.
 func (s *Station) Serve(ctx context.Context, report func(context.Context, Attachment)) {
@@ -209,7 +172,7 @@ func (s *Station) Serve(ctx context.Context, report func(context.Context, Attach
 }
 
 // wait logs why the worker has no session, if that's new, and returns it. It waits
-// for a join or a leave. With a server, it waits only until the next try.
+// for a join. With a server, it waits only until the next try.
 func (s *Station) wait(
 	ctx context.Context, why error, said string, changed <-chan struct{},
 ) string {
@@ -265,12 +228,6 @@ func (s *Station) serve(
 	own, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
-	present := &attached{session: session, cancel: cancel, done: make(chan struct{})}
-
-	s.mu.Lock()
-	s.present = present
-	s.mu.Unlock()
-
 	ended := make(chan struct{})
 
 	go func() {
@@ -289,13 +246,8 @@ func (s *Station) serve(
 	s.ready.Store(false)
 	s.relay.to(nil)
 	cancel(nil)
-	close(present.done)
 
 	<-ended
-
-	s.mu.Lock()
-	s.present = nil
-	s.mu.Unlock()
 
 	if errors.Is(session.Final(), workloads.ErrRemoved) {
 		s.removed(ctx, session.WorkerID())
@@ -319,7 +271,7 @@ func (s *Station) removed(ctx context.Context, workerID string) {
 // forget ends the virtual machines of the removed worker with this ID, and forgets
 // its server. The caller holds turn.
 func (s *Station) forget(ctx context.Context, workerID string) error {
-	// A leave and another join may have come first.
+	// The record may be gone, or be another worker's, by now.
 	record, err := s.member.Records.Read()
 	if errors.Is(err, ErrNoServer) || err == nil && record.WorkerID != workerID {
 		return nil

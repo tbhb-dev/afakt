@@ -56,7 +56,7 @@ An agent, a CI job, and a script without a terminal can't answer, and neither ca
 
 While the worker joins, the command waits. Ctrl+C at that point stops the command and not the join. Run the command again to see whether the worker has joined.
 
-A worker has one server. If yours has one already, the command names it, and the worker keeps it. [`afakt-next worker leave`](afakt-next-worker-leave.1.md) makes the worker forget it.
+A worker has one server. If yours has one already, the command names it, and the worker keeps it.
 
 ## Arguments
 
@@ -101,7 +101,7 @@ Give the string in one way only: `-`, `--token`, or `--token-file`.
 
 ## The worker's program
 
-`afakt-worker-next` is the worker of the new programs. It starts without a server. It opens `worker.sock` in its data folder and waits for this command, and its log says so once. You don't set a server's address anywhere. After a join, and after a [leave](afakt-next-worker-leave.1.md) and another join, it goes on without a restart.
+`afakt-worker-next` is the worker of the new programs. It starts without a server. It opens `worker.sock` in its data folder and waits for this command, and its log says so once. You don't set a server's address anywhere. After a join, it goes on without a restart.
 
 ```text
 afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
@@ -122,7 +122,3 @@ afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
 `/healthz` answers as long as the program runs. `/readyz` fails until the server has taken a report from this program.
 
 When the server removes the worker, it stops its virtual machines and keeps their disks. It forgets its server but keeps its lasting key, and waits for a join with a new token.
-
-## See also
-
-[afakt-next-worker-leave(1)](afakt-next-worker-leave.1.md)

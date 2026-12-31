@@ -42,9 +42,6 @@ type Worker interface {
 		join workloads.JoinString,
 		name string,
 	) (workloads.WorkerServer, error)
-	// Leave forgets the server, and with newKey the lasting key too. Without a server, it
-	// has only the key to forget.
-	Leave(ctx context.Context, newKey bool) error
 }
 
 // Deps is what the program passes to the handler.
@@ -77,8 +74,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	})
 
 	routes := map[string]apiroute.Route{
-		"POST /api/v1/admin/join":  {Check: checkJoin, Limit: joinLimit, Answer: answerTime},
-		"POST /api/v1/admin/leave": {Check: checkLeave, Limit: 0, Answer: 0},
+		"POST /api/v1/admin/join": {Check: checkJoin, Limit: joinLimit, Answer: answerTime},
 	}
 
 	HandlerWithOptions(strict, StdHTTPServerOptions{
