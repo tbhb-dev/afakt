@@ -4,7 +4,6 @@
 package store_test
 
 import (
-	"runtime"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/pki"
@@ -69,13 +68,4 @@ func TestPostgreSQL(t *testing.T) {
 			return postgres.Open(tb.Context(), address, store.Migrations())
 		})
 	}, pki.PKI{})
-}
-
-// Temporary: a failure is the only way to see each case's time in CI's Windows job.
-func TestShowTimes(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS == "windows" {
-		t.Error("temporary: show the times")
-	}
 }

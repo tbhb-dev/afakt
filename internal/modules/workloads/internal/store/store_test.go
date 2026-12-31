@@ -8,7 +8,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"runtime"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -109,14 +108,5 @@ func postgresDatabase(t *testing.T) storetest.Database {
 
 			return storetest.NewServer(opened)
 		},
-	}
-}
-
-// Temporary: a failure is the only way to see each case's time in CI's Windows job.
-func TestShowTimes(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS == "windows" {
-		t.Error("temporary: show the times")
 	}
 }
