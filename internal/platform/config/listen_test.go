@@ -4,7 +4,6 @@
 package config_test
 
 import (
-	"errors"
 	"net"
 	"net/netip"
 	"testing"
@@ -58,9 +57,8 @@ func TestInterfaceBind(t *testing.T) {
 	server.API = loopbackIP
 	server.UnauthenticatedBinds = []string{"interface:" + loopback}
 
-	err = server.Validate()
-	if err != nil {
-		t.Errorf("an address of the interface: %v", err)
+	if !server.Permits(netip.MustParseAddr(server.API)) {
+		t.Errorf("an address of the interface was refused by %q", server.UnauthenticatedBinds)
 	}
 
 	for _, refused := range []struct{ rule, address string }{
@@ -69,26 +67,8 @@ func TestInterfaceBind(t *testing.T) {
 	} {
 		server.API, server.UnauthenticatedBinds = refused.address, []string{refused.rule}
 
-		err = server.Validate()
-		if !errors.Is(err, config.ErrBind) {
-			t.Errorf("%+v: got %v", refused, err)
-		}
-	}
-}
-
-func TestWithoutServerVariables(t *testing.T) {
-	t.Parallel()
-
-	lookup := config.WithoutServerVariables(func(string) (string, bool) { return "set", true })
-
-	for name, want := range map[string]bool{
-		"AFAKT_SERVER_API_ADDRESS":           false,
-		"AFAKT_SERVER_UNAUTHENTICATED_BINDS": false,
-		"HOME":                               true,
-	} {
-		value, ok := lookup(name)
-		if ok != want || (value != "") != want {
-			t.Errorf("%s: %q, %t", name, value, ok)
+		if server.Permits(netip.MustParseAddr(server.API)) {
+			t.Errorf("accepted %+v", refused)
 		}
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // Terminal is what a session needs from the terminals on this computer. It fails
@@ -36,96 +35,11 @@ type Console interface {
 	Restore(ctx context.Context) error
 }
 
-// Shell opens a terminal in a live workload. stdin is that terminal. A signal on
-// signals ends the wait for the start of the shell.
-func Shell(ctx context.Context, local Local, faults Faults, terminal Terminal,
-	workloadID, terminalType string,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
-) (int, error) {
-	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
-	guest, err := enter(ctx, local, workloadID)
-	if err != nil {
-		return 0, err
-	}
-
-	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
-	if err != nil || code != domain.KilledStatus {
-		return code, err
-	}
-
-	return code, whyKilled(ctx, local, faults, workloadID, nil)
-}
-
-// killWait is how long shell waits for the workload to take the kill of a shell
-// that nobody can get back to.
+// killWait is how long a restored terminal waits for the last size to reach the
+// workload.
 const killWait = 500 * time.Millisecond
 
 var errLeft = errors.New("left the shell")
-
-const loginShell = `export TERM="${1:-dumb}"
-shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
-[ -x "$shell" ] || shell=/bin/sh
-exec "$shell" -l`
-
-func shellCommand(terminalType string, size workloads.TerminalSize) workloads.Command {
-	return workloads.Command{
-		TTY:  true,
-		Args: []string{shellPath, "-c", loginShell, "sh", terminalType},
-		Env:  nil,
-		Dir:  workspaceDir,
-		Size: &size,
-	}
-}
-
-func interact(caller context.Context, guest Guest, terminal Terminal, terminalType string,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
-) (_ int, err error) {
-	size, err := terminal.Size(caller, stdin)
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-
-	ctx, cancel := context.WithCancelCause(caller)
-	defer cancel(nil)
-
-	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
-	// runs. Until then, it cancels ctx.
-	proc, err := begin(ctx, signals, func() { cancel(nil) }, func() (Process, error) {
-		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
-	})
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-
-	var inputErr error
-
-	restore, err := console(ctx, terminal, stdin, proc, new(keyWatch), func(failed error) {
-		inputErr = failed
-		cancel(failed)
-	})
-	if err != nil {
-		// Without its terminal, the shell would stay in the workload.
-		return 0, errors.Join(err, proc.Signal(workloads.Kill))
-	}
-	defer func() { err = errors.Join(err, restore()) }()
-
-	exit, err := proc.Wait()
-	if err != nil && ctx.Err() != nil {
-		err = killUnreachable(caller, ctx, proc, err)
-	}
-
-	cancel(nil)
-
-	_ = restore() // It waits for the input. The deferred call reports its error.
-
-	// A write of local input can fail because the shell has just ended. Its
-	// status stands, so an input error only explains a failed wait.
-	if err != nil && !errors.Is(inputErr, errLeft) {
-		err = errors.Join(err, inputErr)
-	}
-
-	return exit.Code, err
-}
 
 // console puts the terminal in raw mode, and passes its keys and window sizes to
 // proc until ctx ends. With keys, the leave keys end the input with errLeft. An
@@ -203,35 +117,6 @@ func followSize(
 			return
 		}
 	}
-}
-
-// killUnreachable kills a shell that nobody can get back to, unless its terminal is
-// gone. If the user left it, or the caller ended the wait for it, such as after a
-// SIGTERM, that's an interruption. Otherwise, err stays.
-func killUnreachable(caller, shell context.Context, proc Process, err error) error {
-	// The shell goes on then, as it does if the hangup ends afakt first.
-	if errors.Is(context.Cause(shell), errTerminalRead) {
-		return interruption(stillRunning)
-	}
-
-	// A workload that doesn't answer must not keep the user waiting.
-	select {
-	case sent := <-async(func() (struct{}, error) {
-		return struct{}{}, proc.Signal(workloads.Kill)
-	}):
-		if sent.err != nil {
-			return interruption(stillRunning)
-		}
-	case <-time.After(killWait):
-		return interruption(stillRunning)
-	}
-
-	// The cause of a canceled caller can be another error than context.Canceled.
-	if caller.Err() != nil || errors.Is(context.Cause(shell), errLeft) {
-		return interruption(commandKill)
-	}
-
-	return err
 }
 
 // errTerminalRead marks a terminal that can't be read anymore, unlike a failed write.

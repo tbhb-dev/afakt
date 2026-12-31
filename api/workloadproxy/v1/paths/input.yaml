@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: sendInput
+  summary: Give the main process its whole standard input, and then the end of it.
+  description: >-
+    Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest
+    nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the
+    guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any
+    failure, the process never sees the end of its input.
+  requestBody:
+    required: true
+    description: The bytes of the input.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary, maxLength: 8388608}
+  responses:
+    '204':
+      description: The process has all of its input, and its end.
+    default:
+      description: The process didn't get all of it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The server's record of the workload names the input, whose bytes stay between the processes of one instance.
