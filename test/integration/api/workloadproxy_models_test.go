@@ -97,7 +97,6 @@ func (s onlySite) Dial(ctx context.Context, _ string, _ uint16) (interface {
 type document struct {
 	WorkloadID      string       `json:"workloadId"`
 	LLMProfile      string       `json:"llmProfile"`
-	ServerSocket    string       `json:"serverSocket"`
 	HostCertificate []byte       `json:"hostCertificate"`
 	HostKey         []byte       `json:"hostKey"`
 	Credentials     []credential `json:"credentials"`
@@ -141,7 +140,7 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 
 	// What the supervisor gives its proxy. The keys of the link to the guest only have to be keys.
 	handover, err := json.Marshal(document{
-		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
+		WorkloadID: "wl_1", LLMProfile: "claude-code:main",
 		HostCertificate: identity.Certificate[0], HostKey: key,
 		Credentials: []credential{
 			{Name: "github", Kind: workloads.GitHubTokenKind, Token: githubToken},

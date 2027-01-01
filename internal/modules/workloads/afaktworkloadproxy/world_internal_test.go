@@ -191,7 +191,6 @@ func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	return handover.Document{
 		WorkloadID:      workloadID,
 		LLMProfile:      "claude-code:main",
-		ServerSocket:    "set by the world",
 		HostCertificate: identity.Certificate.Certificate[0],
 		HostKey:         handover.NewKey(key),
 		Credentials: []handover.Credential{
@@ -667,7 +666,6 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 		)
 
 	document, host := linkKeys(t)
-	document.ServerSocket = "/unused"
 
 	if change != nil {
 		change(&document)

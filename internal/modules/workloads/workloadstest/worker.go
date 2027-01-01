@@ -26,9 +26,10 @@ type Settings struct {
 	// Now is the clock of joins and certificates.
 	Now func() time.Time
 	Log *slog.Logger
-	// Unlinked starts the worker without the server's link.sock, so the program
-	// itself says whether it can run workloads.
-	Unlinked bool
+	// NoHypervisor starts the worker without a ready hypervisor, so it joins and
+	// reports without taking workloads.
+	//exhaustruct:optional
+	NoHypervisor bool
 	// ReportInterval is the shortest time from one report to the next. Zero means
 	// what a worker's program has.
 	//exhaustruct:optional
@@ -62,6 +63,13 @@ func (vz) Name() string           { return "vz" }
 func (vz) RunsWorkloads() bool    { return true }
 func (vz) IsolationLevel() string { return "" }
 
+// noHypervisor stands in for a host whose hypervisor is unavailable.
+type noHypervisor struct{}
+
+func (noHypervisor) Name() string           { return "" }
+func (noHypervisor) RunsWorkloads() bool    { return false }
+func (noHypervisor) IsolationLevel() string { return "" }
+
 // plenty is the memory of the computer that a test's worker says it has.
 const plenty = 64 << 30
 
@@ -82,14 +90,14 @@ func Start(t *testing.T, settings Settings) *Worker {
 	}
 
 	deps := afaktworker.HostDeps(t.Context(), afaktworker.HostConfig{
-		Version: settings.Version, DataDir: settings.Dir, LinkPath: "", VMImage: "",
+		Version: settings.Version, DataDir: settings.Dir, VMImage: "",
 		KeyInFile: true, Now: settings.Now,
 	}, noStore{}, settings.Log)
-	deps.Folders, deps.Computer = settings.Machines, roomy{}
+	deps.Folders, deps.Computer, deps.Hypervisor = settings.Machines, roomy{}, vz{}
 	deps.ReportInterval = settings.ReportInterval
 
-	if !settings.Unlinked {
-		deps.Hypervisor = vz{}
+	if settings.NoHypervisor {
+		deps.Hypervisor = noHypervisor{}
 	}
 
 	deps.Reserve = workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0}

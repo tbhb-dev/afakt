@@ -25,7 +25,6 @@ var ErrDisconnected = errors.New("the guest's connection ended")
 // it has no secret.
 type Model struct {
 	Profile string // The LLM profile, as PROVIDER:NAME.
-	Socket  string // The server's link.sock.
 	Log     string // The file for the guest's connections. A deletion keeps it.
 }
 
@@ -45,12 +44,11 @@ type Boot struct {
 	ID         string
 	InstanceID string
 	// Access is what the supervisor reaches the workload API with.
-	Access       handover.Access
-	Receipt      workloads.Receipt
-	ServerSocket string
-	Guest        net.Listener
-	Identity     bootfiles.Identity
-	Create       workloads.GuestContainer
+	Access   handover.Access
+	Receipt  workloads.Receipt
+	Guest    net.Listener
+	Identity bootfiles.Identity
+	Create   workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
 	// Receipt.StdinContent. Without one there, the process has no input.
 	Input        []byte
