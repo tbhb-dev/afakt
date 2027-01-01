@@ -327,7 +327,7 @@ func managed(paths folders.Folders) vmprovider.Provider {
 	var provider vmprovider.Provider
 
 	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.State, paths.Logs
-	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
+	provider.Cache, provider.Sockets = paths.Cache, paths.Runtime
 	provider.Managed = true
 
 	return provider

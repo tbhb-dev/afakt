@@ -438,7 +438,6 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	provider.Link = filepath.Join(t.TempDir(), "link.sock")
 	deadline := time.Now().Add(time.Hour).UTC().Round(0)
 
 	err := provider.Intend(anIntent())
@@ -494,7 +493,7 @@ func checkClaimPlan(
 	plan := provider.plan(handle, spec, ready.claim.LLMProfile)
 
 	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
-		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
+		plan.Model.Profile != receipt.LLMProfile {
 		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
 	}
 }

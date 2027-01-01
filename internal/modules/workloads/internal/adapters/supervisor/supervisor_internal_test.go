@@ -436,17 +436,14 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	fixture.t.Helper()
 
 	guest := localSocket(ctx, fixture.t, "guest")
-
-	server := localSocket(ctx, fixture.t, "link")
-	if guest == nil || server == nil {
-		fixture.t.Fatal("the test sockets are unavailable")
+	if guest == nil {
+		fixture.t.Fatal("the test socket is unavailable")
 
 		var absent vmprovider.Boot
 
 		return absent
 	}
 
-	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
 	api := fixture.serveAPI(status)
@@ -479,7 +476,6 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 
 			StdinContent: nil,
 		},
-		ServerSocket: server.Addr().String(),
 	}
 }
 
@@ -550,26 +546,6 @@ func (fixture *world) answerToken(
 
 	writer.Header().Set("Content-Type", "application/json")
 	_, _ = fmt.Fprintf(writer, answer, tokenOf(1), bundle)
-}
-
-// serveLink serves link.sock, which has no route: model requests go over the proxy's
-// own link.
-func (fixture *world) serveLink(server net.Listener) {
-	fixture.t.Helper()
-
-	var protocols http.Protocols
-	protocols.SetUnencryptedHTTP2(true)
-
-	link := new(http.Server)
-	link.Protocols = &protocols
-
-	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		fixture.t.Errorf("an unexpected request over link.sock: %s", request.URL.Path)
-		writer.WriteHeader(http.StatusNotFound)
-	})
-	go func() { _ = link.Serve(server) }()
-
-	fixture.t.Cleanup(func() { _ = link.Close() })
 }
 
 func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
