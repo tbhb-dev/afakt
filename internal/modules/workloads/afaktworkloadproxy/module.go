@@ -144,11 +144,8 @@ func New(deps Deps) (*Module, error) {
 	})
 
 	if module.outside == nil {
-		module.outside = egress.New(egress.Config{
-			Policy:   policy,
-			Resolver: module.lookups,
-			Timeout:  0,
-		})
+		cfg := egress.Config{Policy: policy, Resolver: module.lookups, Timeout: 0}
+		module.outside = egress.New(cfg)
 	}
 
 	// The first github-token entry counts.

@@ -902,6 +902,7 @@ func TestServe(t *testing.T) {
 
 		response := query(t, site+".", typeA)
 		response[2] |= responseBit
+
 		guest.queries <- response // Response bit set.
 
 		synctest.Wait()

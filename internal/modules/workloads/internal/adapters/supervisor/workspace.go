@@ -108,7 +108,7 @@ func recordWorkspace(
 		return errLinkPath
 	}
 
-	transport := linkTransport(socket)
+	transport := localTransport(dialLink(socket))
 	defer transport.CloseIdleConnections()
 
 	client, err := workload.NewClient(

@@ -52,7 +52,7 @@ func credentials(
 		return credentialAnswer{}, errLinkPath
 	}
 
-	transport := linkTransport(socket)
+	transport := localTransport(dialLink(socket))
 	defer transport.CloseIdleConnections()
 
 	transport.DisableKeepAlives = true
@@ -114,9 +114,6 @@ func decodeCredentialResponse(answer *http.Response) (credentialAnswer, error) {
 
 	return takeCredentials(buffer[:count])
 }
-
-// linkTransport speaks HTTP/2 without TLS to the server's Unix socket.
-func linkTransport(socket string) *http.Transport { return localTransport(dialLink(socket)) }
 
 // localTransport speaks HTTP/2 without TLS on what dial returns, which is a socket of this computer. It has none of
 // net/http's defaults.
