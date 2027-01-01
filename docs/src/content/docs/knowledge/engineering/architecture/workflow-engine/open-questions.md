@@ -6,7 +6,7 @@ x-afakt-id: 01mb743sd9fgcvgg103cedsnfn
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T23:33:59Z"
+  at: "2027-01-01T00:26:00Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Open questions, order: 0.75}
 ---
@@ -23,9 +23,17 @@ Keep one entry here for each choice that affects more than one part of the desig
 ## What do authors write?
 
 - **[Authoring tools](concrete-syntax.md).** Would shared defaults justify an extra evaluation step beyond JSON with comments? Change one deadline without changing another. Can a diagnostic point to the right place in the source?
-- **[Program structure](abstract-syntax.md).** Which parts of a definition form a graph without cycles? Draw a repeated wait and a parallel join. Can a tool distinguish visits to one step from distinct steps after a round trip through JSON?
+- **[Program structure](abstract-syntax.md).** Should nested bodies and the root graph share a schema? Inline a shared body and compare routes, visit identities, and diagnostic locations.
 - **[Values and expressions](types-and-bindings.md).** What can a guard read after a branch skips a test? Try a small set of expressions and a restricted evaluator. Check whether each can explain a missing report before execution.
 - **[Interpreter input](intermediate-representation.md).** Can the interpreter use the checked syntax tree directly? Compare it with a separate representation that resolves names and expands shorthand. Trace an invalid route back to its source in both.
+
+## Which behaviors belong to a step?
+
+- **[Visits and limits](control-flow.md).** Does a skipped step count? Can limit routes form a cycle that doesn't consume a visit?
+- **[History queries](data-flow.md).** Can a guard tell that a check last ran on an earlier pass? Which values must the next run recover?
+- **[Retry eligibility](failure-and-cancellation.md).** When does the clock start? Can the author bound scheduling, start, or completion? Queue a retry before the cutoff and deliver it a day later.
+- **[Containment](core-language.md#which-steps-can-contain-graphs).** Can built-in scopes express a review panel with a quorum and safe cleanup? Try a stop while a batch still has queued work.
+- **[Attempt inputs](dynamic-semantics.md).** Can a retry use feedback from the previous attempt while retaining the original visit input? Which operations can repeat after an uncertain result?
 
 ## Which rules belong in the language?
 
