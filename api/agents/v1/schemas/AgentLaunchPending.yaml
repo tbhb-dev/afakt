@@ -8,6 +8,15 @@ additionalProperties: false
 required: [launchID, outcome]
 properties:
   launchID: {description: The ID of the launch., type: string, maxLength: 39}
+  requester:
+    description: The verified caller that requested the launch.
+    type: string
+    maxLength: 128
+  requesterClaims:
+    description: The claims the requester sent about its agent.
+    type: array
+    maxItems: 8
+    items: {$ref: ./AgentRequesterClaim.yaml}
   outcome:
     description: That the launch is still running.
     type: string

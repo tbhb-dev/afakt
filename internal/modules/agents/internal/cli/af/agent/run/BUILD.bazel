@@ -17,6 +17,7 @@ go_library(
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/modules/agents",
+        "//internal/modules/agents/internal/cli/af/agent/attribution",
         "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",

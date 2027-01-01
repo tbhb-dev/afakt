@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/attribution"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
@@ -155,6 +156,13 @@ func Run(ctx context.Context, server Server, request Request) error {
 	case err != nil:
 		return err
 	case !ended:
+		if request.View.Format != cli.ModeJSON {
+			err = attribution.Print(request.View.ErrOut, launch.Requester, launch.RequesterClaims)
+			if err != nil {
+				return fmt.Errorf("write the requester of the launch %s: %w", request.LaunchID, err)
+			}
+		}
+
 		next := request.View.Invocation() + " agent result " + request.LaunchID
 
 		return &hintedError{
@@ -182,6 +190,9 @@ func Read(
 	case response.JSON200 != nil && response.JSON200.LaunchID == launchID:
 		return *response.JSON200, true, nil
 	case response.JSON202 != nil && response.JSON202.LaunchID == launchID:
+		none.Requester = response.JSON202.Requester
+		none.RequesterClaims = response.JSON202.RequesterClaims
+
 		return none, false, nil
 	default:
 		return none, false, serverfailure.AnswerError()
@@ -249,12 +260,17 @@ func write(view View, launch agents.AgentLaunchResult, failed bool) error {
 			map[string]any{"schema_version": "v1", "launch": launch}))
 	}
 
+	err := attribution.Print(view.ErrOut, launch.Requester, launch.RequesterClaims)
+	if err != nil {
+		return err
+	}
+
 	screen := view.Screen
 	if screen == nil {
 		screen = terminalScreen
 	}
 
-	err := writeStream(screen, view.Out, launch.Stdout)
+	err = writeStream(screen, view.Out, launch.Stdout)
 	if err != nil {
 		return err
 	}

@@ -27,6 +27,7 @@ func shown(
 	outcome agents.AgentLaunchResultOutcome, reason string, claimed bool,
 ) agents.AgentLaunchResult {
 	launch := agents.AgentLaunchResult{
+		Requester: nil, RequesterClaims: nil,
 		LaunchID: launchID, Worker: "", WorkloadID: workloadID, Outcome: outcome, ExitCode: nil,
 		Stdout: "the start", Stderr: "", Reason: reason, Message: nil,
 	}

@@ -15,5 +15,6 @@ go_library(
     deps = [
         "//internal/modules/agents",
         "//internal/modules/agents/internal/app",
+        "//internal/platform/agentheader",
     ],
 )

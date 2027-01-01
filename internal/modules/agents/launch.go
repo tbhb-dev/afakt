@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -31,7 +32,9 @@ const (
 // that the server keeps.
 type Launch struct {
 	// LaunchID is an agent_launch TypeID. It isn't part of the request.
-	LaunchID    string `json:"-"`
+	LaunchID string `json:"-"`
+	// Requester is the caller that the server verified.
+	Requester   string `json:"-"` //exhaustruct:optional
 	Harness     string `json:"harness"`
 	LLMProfile  string `json:"llmProfile"` // As PROVIDER:NAME.
 	ImageDigest string `json:"imageDigest"`
@@ -83,6 +86,8 @@ type LaunchRecord struct {
 	ProjectID string
 	Launch    Launch
 	CreatedAt time.Time
+	// RequesterClaims came with the request that created the launch.
+	RequesterClaims []agentheader.Claim //exhaustruct:optional
 	// WorkloadID and InstanceID are empty until the launch has a workload.
 	WorkloadID, InstanceID string
 	// Result has an empty outcome until the launch ends.
@@ -95,6 +100,9 @@ func (r LaunchRecord) Ended() bool { return r.Result.Outcome != "" }
 // Result is how a [Launch] ended.
 type Result struct {
 	LaunchID string
+	// Requester and RequesterClaims describe the request that created the launch.
+	Requester       string              //exhaustruct:optional
+	RequesterClaims []agentheader.Claim //exhaustruct:optional
 	// Worker is the ID of the worker that ran the launch. It's empty if none claimed it.
 	Worker     string
 	WorkloadID string

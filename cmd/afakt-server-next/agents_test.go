@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,8 @@ import (
 	modulesecrets "go.tbhb.dev/afakt/internal/modules/secrets"
 	moduleworkloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/agents"
@@ -27,6 +30,7 @@ const (
 	launchPrompt     = "say ready"
 	launchAnswer     = "ready\n"
 	launchRepository = "https://example.test/widgets.git"
+	launchClaim      = "harness=codex;session=example-session;subagent=child;actor=impostor"
 )
 
 // The whole program takes a launch, stores its prompt, and creates its workload with the
@@ -57,7 +61,7 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 	}
 
 	launchID := submitPaddedLaunch(t, transport,
-		site.Registry.Tagged(vmimagetest.PrivateRepo, "latest").Digest.String())
+		site.Registry.Tagged(vmimagetest.PrivateRepo, "latest").Digest.String(), launchClaim)
 	workloadID := runLaunchOnStandIn(t, apiSocket, member.wire())
 	checkLaunchResult(t, client, launchID, workloadID, member.id)
 
@@ -99,9 +103,13 @@ func TestAgentLaunchImageRefusalWholeProgram(t *testing.T) {
 
 	digest := "sha256:" + strings.Repeat("b", 64)
 	image := moduleworkloads.PrivateImage + "@" + digest
-	launchID := submitPaddedLaunch(t, transport, digest)
+	launchID := submitPaddedLaunch(t, transport, digest, "")
 
 	got := awaitLaunchResult(t, client, launchID)
+	if got.RequesterClaims != nil {
+		t.Errorf("launch without claims got %v", *got.RequesterClaims)
+	}
+
 	if got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
 		got.Reason != "ImageTokenMissing" || got.WorkloadID != "" || got.Message == nil ||
 		!strings.Contains(*got.Message, image) ||
@@ -275,7 +283,7 @@ func createLaunchProfile(t *testing.T, transport *http.Client) {
 
 // submitPaddedLaunch sends a request over the server's usual limit of a body, which the
 // route of a launch allows, and returns the launch's ID.
-func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string) string {
+func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest, header string) string {
 	t.Helper()
 
 	request := strings.Repeat(" ", 1200<<10) +
@@ -283,7 +291,7 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string
 		imageDigest + `","prompt":"` + launchPrompt + `",` +
 		`"workspace":{"git":{"repository":"` + launchRepository + `"}}}`
 
-	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request)
+	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request, header)
 
 	_, rest, found := strings.Cut(body, `"launchID":"`)
 	launchID, _, ended := strings.Cut(rest, `"`)
@@ -292,10 +300,14 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string
 		t.Fatalf("submit: %d %s", status, body)
 	}
 
+	if header != "" && !strings.Contains(body, `"value":"example-session"`) {
+		t.Errorf("claims missing from acceptance: %s", body)
+	}
+
 	return launchID
 }
 
-func doBody(t *testing.T, transport *http.Client, address, body string) (int, string) {
+func doBody(t *testing.T, transport *http.Client, address, body, header string) (int, string) {
 	t.Helper()
 
 	request, err := http.NewRequestWithContext(
@@ -306,6 +318,10 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 	}
 
 	request.Header.Set("Content-Type", "application/json")
+
+	if header != "" {
+		request.Header.Set(agentheader.Name, header)
+	}
 
 	response, err := transport.Do(request)
 	if err != nil {
@@ -332,6 +348,48 @@ func checkLaunchResult(
 		got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
 		t.Fatalf("result: %+v", got)
 	}
+
+	checkLaunchAttribution(t, got)
+}
+
+func checkLaunchAttribution(t *testing.T, got agents.AgentLaunchResult) {
+	t.Helper()
+
+	self, err := sockets.Self()
+	if err != nil || got.Requester == nil || *got.Requester != self || got.RequesterClaims == nil {
+		t.Fatalf(
+			"requester or claims missing: requester=%v claims=%v err=%v",
+			got.Requester,
+			got.RequesterClaims,
+			err,
+		)
+
+		return
+	}
+
+	const exampleSource = agents.AgentRequesterClaimSourceNameClient
+
+	want := []agents.AgentRequesterClaim{
+		{Name: "agent.harness", Value: "codex", SourceName: exampleSource},
+		{Name: "agent.session", Value: "example-session", SourceName: exampleSource},
+		{Name: "agent.subagent", Value: "child", SourceName: exampleSource},
+		{
+			Name:       "agent.session_hash",
+			Value:      "sha-256-64:e43a48a0bbd65fcb",
+			SourceName: exampleSource,
+		},
+		{
+			Name:       "agent.subagent_hash",
+			Value:      "sha-256-64:ddc9e669194254ce",
+			SourceName: exampleSource,
+		},
+	}
+
+	if !slices.Equal(*got.RequesterClaims, want) {
+		t.Errorf("got claims %+v, want %+v", *got.RequesterClaims, want)
+	}
+
+	t.Logf("launch %s requester=%s claims=%+v", got.LaunchID, *got.Requester, *got.RequesterClaims)
 }
 
 func awaitLaunchResult(
@@ -345,7 +403,12 @@ func awaitLaunchResult(
 	defer cancel()
 
 	for {
-		response, err := client.GetAgentLaunchResultWithResponse(ctx, launchID)
+		response, err := client.GetAgentLaunchResultWithResponse(ctx, launchID,
+			func(_ context.Context, request *http.Request) error {
+				request.Header.Set(agentheader.Name, "harness=antigravity;session=reader-session")
+
+				return nil
+			})
 		if err != nil || response == nil {
 			t.Fatal(err)
 

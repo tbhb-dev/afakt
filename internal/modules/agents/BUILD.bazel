@@ -22,6 +22,7 @@ go_library(
     deps = [
         "//internal/modules/models",
         "//internal/modules/workloads",
+        "//internal/platform/agentheader",
         "//internal/platform/typeid",
     ],
 )

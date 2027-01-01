@@ -5,6 +5,7 @@ package domain_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -243,7 +244,7 @@ func TestConcludeStatus(t *testing.T) {
 			LaunchID: "agent_launch_x", Worker: testWorker, WorkloadID: "workload_x",
 			Outcome: outcome, ExitCode: &code, Stdout: answer, Stderr: "err", Reason: reason,
 		}
-		if got != want {
+		if !reflect.DeepEqual(got, want) {
 			trial.Fatalf("%+v, want %+v", got, want)
 		}
 	})
