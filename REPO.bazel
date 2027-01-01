@@ -14,6 +14,8 @@ ignore_directories([
     "design/agent-use/node_modules",
     "design/packages/*/node_modules",
     "docs/node_modules",
+    # The staged copies still use BUILD files that expect the original pnpm paths.
+    "docs/packages",
     "web/node_modules",
     "docs/.astro",
     "docs/.cache",

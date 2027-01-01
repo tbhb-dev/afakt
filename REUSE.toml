@@ -14,6 +14,7 @@ path = [
   "images/kernel/production.der",
   "images/kernel/production.pem",
   "design/**",
+  "docs/packages/starlight-d2/Content.astro",
   "web/**",
   "package.json",
   "pnpm-lock.yaml",

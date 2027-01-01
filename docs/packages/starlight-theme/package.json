@@ -1,0 +1,17 @@
+{
+  "name": "@afakt/starlight-theme",
+  "private": true,
+  "exports": {
+    ".": "./index.mjs",
+    "./status.mjs": "./status.mjs",
+    "./theme.css": "./theme.css",
+    "./PageTitle.astro": "./PageTitle.astro",
+    "./Sidebar.astro": "./Sidebar.astro",
+    "./sidebar-tree.mjs": "./sidebar-tree.mjs",
+    "./TwoColumnContent.astro": "./TwoColumnContent.astro"
+  },
+  "dependencies": {
+    "@afakt/tokens": "workspace:*",
+    "@astrojs/starlight": "0.43.4"
+  }
+}

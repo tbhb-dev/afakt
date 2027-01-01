@@ -1,0 +1,24 @@
+---
+import Content from "@astrojs/starlight/components/MarkdownContent.astro"
+import { parseFragment, serialize, type DefaultTreeAdapterTypes as Html } from "parse5"
+import { assemble } from "./assemble.mjs"
+
+// A site can change the tree in the same parse, and returns HTML to put after it.
+interface Props { mark?: (tree: Html.DocumentFragment) => string }
+const html = await Astro.slots.render("default")
+const tree = parseFragment(html)
+assemble(tree)
+const after = Astro.props.mark?.(tree) ?? ""
+---
+<Content><Fragment set:html={serialize(tree) + after} /></Content>
+<script>
+  const root = document.documentElement
+  function sync() {
+    const theme = root.dataset.theme === "dark" ? "dark" : "light"
+    for (const image of document.querySelectorAll("picture[data-d2] > *")) {
+      image.setAttribute(image.tagName === "SOURCE" ? "srcset" : "src", image.getAttribute("data-" + theme)!)
+    }
+  }
+  new MutationObserver(sync).observe(root, { attributeFilter: ["data-theme"] })
+  sync()
+</script>
