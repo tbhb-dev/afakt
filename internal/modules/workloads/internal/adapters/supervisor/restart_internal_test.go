@@ -118,7 +118,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 		}
 	}
 
-	err := world.worker.RunInstance(ctx, instance, test.run, always, noToken)
+	err := world.worker.RunInstance(ctx, instance, test.run, always, madeUpAccess)
 	if !test.ran {
 		world.expectRefusal(ctx, err)
 
@@ -132,7 +132,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 	world.expectExit(ctx, test.token)
 
 	// The attempt is stored, so a later pass boots nothing.
-	err = world.worker.RunInstance(ctx, instance, test.run, always, noToken)
+	err = world.worker.RunInstance(ctx, instance, test.run, always, madeUpAccess)
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
 	}
@@ -140,12 +140,14 @@ func verifyRestart(t *testing.T, test restartCase) {
 
 func always(context.Context) bool { return true }
 
-// noToken answers a boot's request for a token with none, which this supervisor
-// doesn't use yet.
-func noToken(context.Context) (handover.Access, error) {
-	var none handover.Access
-
-	return none, nil
+// madeUpAccess answers a boot's request for a token with a whole document, without
+// which a supervisor doesn't boot. It reaches no server, because this workload has
+// no repository to record.
+func madeUpAccess(context.Context) (handover.Access, error) {
+	return handover.Access{
+		Token: handover.NewToken("made-up"), TrustDomain: "example.test",
+		TrustBundle: []byte("{}"), Origin: "https://workload-api.example.test",
+	}, nil
 }
 
 // restart is a server with one claimed instance, and the worker that claimed it.

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+responses: responses
+agents: agents
+alarms: alarms
+platform: "platform/retry\nplatform/detect"
+faults: "faults root"
+
+responses -> agents: imports
+responses -> faults: imports
+agents -> alarms: declares alarms
+agents -> faults: imports
+alarms -> faults: imports
+platform -> faults: imports
+responses -> alarms: subscribes {style.stroke-dash: 4}
+alarms -> responses: subscribes {style.stroke-dash: 4}

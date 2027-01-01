@@ -106,7 +106,7 @@ The other messages and exit statuses stay. The one that goes is `killed the comm
 
 The new tree at `4ea4d5a5d` has these parts. Apart from the trial of `run` at `d4338b986`, this comes from reading the code.
 
-- **The command line** has `create`, `list`, `view`, `logs`, `run`, and `stop`, in `afakt-next`. [Commands](commands.md#run-as-main-has-it) says what `run` does.
+- **The command line** has `create`, `list`, `view`, `logs`, `run`, and `stop`, in `af-next`. [Commands](commands.md#run-as-main-has-it) says what `run` does.
 - **The server**, `afakt-server-next`, serves routes that create, list, read, and stop workloads and give their output, and the routes of the workers. None deletes a workload.
 - **The worker**, `afakt-worker-next`, reports to the server. It starts a supervisor for each instance that it claims, and passes stops on.
 - **The local `Exec` and `Attend` functions, and the terminal and leave-key helpers,** still sit in `internal/modules/workloads/internal/app`. The new tree no longer has the local `shell` and `run` start use cases. What remains still expects a workload on the same computer, and no command of the new tree calls it, `run` included.

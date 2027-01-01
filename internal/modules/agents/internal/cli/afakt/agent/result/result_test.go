@@ -17,7 +17,7 @@ const (
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
 	socket     = `afakt-next --socket 'C:\s'` // A backslash shows a second escape.
-	view       = socket + " workload view " + workloadID
+	view       = "af-next workload view " + workloadID
 
 	failedCode, timedOutCode, maybe = "launch-failed", "launch-timed-out", "may be missing"
 )
@@ -182,7 +182,8 @@ func check(
 
 	shownAs := result.View{
 		Format: cli.ModePlain, Out: &out, ErrOut: &errOut, Screen: nil,
-		Invocation: func() string { return socket },
+		Invocation:         func() string { return socket },
+		WorkloadInvocation: func() string { return "af-next" },
 	}
 
 	err := result.Show(shownAs, launch)

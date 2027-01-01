@@ -30,7 +30,7 @@ const (
 // The built program answers on its socket, stops with status 0, and starts again on the
 // same folder.
 func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+	t.Parallel()
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
@@ -85,7 +85,7 @@ func runProgram(t *testing.T, dir, binary, logName, configFile string) *exec.Cmd
 
 // A killed server leaves its sockets behind, and the next one still starts.
 func TestProgramStartsAfterKill(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+	t.Parallel()
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 

@@ -59,6 +59,8 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // View is where and how a launch's result shows.
@@ -67,6 +69,8 @@ type View struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 	// Screen makes a stream safe to show, and returns what writes its held end. Nil
 	// screens a terminal and leaves a file or a pipe alone.
 	Screen func(io.Writer) (io.Writer, func() error)
@@ -111,7 +115,8 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 			LaunchID: args[0],
 			View: View{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation, Screen: nil,
+				Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
+				Screen: nil,
 			},
 		})
 		if err != nil {
@@ -221,7 +226,7 @@ func (e *hintedError) Hint() string { return e.hint }
 // Show prints a launch that has ended: the agent's two streams, or with --json one
 // object. It returns an error for every outcome but a success.
 func Show(view View, launch agents.AgentLaunchResult) error {
-	failure := failureOf(view.Invocation, launch)
+	failure := failureOf(view, launch)
 	// For JSON, which has the server's message as it is.
 	if launch.Message != nil {
 		launch.Message = new(reaching(view.Invocation, *launch.Message))
@@ -285,7 +290,7 @@ func terminalScreen(out io.Writer) (io.Writer, func() error) {
 
 // failureOf says why a launch didn't succeed, whether output is missing, and whether its
 // workload may still run. It's nil after a success.
-func failureOf(invocation func() string, launch agents.AgentLaunchResult) error {
+func failureOf(view View, launch agents.AgentLaunchResult) error {
 	var code, ended string
 
 	switch launch.Outcome {
@@ -308,11 +313,11 @@ func failureOf(invocation func() string, launch agents.AgentLaunchResult) error 
 
 	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s.%s %s",
 		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status,
-		detailSentence(invocation, launch.Message), aboutOutput(launch))
+		detailSentence(view.Invocation, launch.Message), aboutOutput(launch))
 
-	workload, next := aboutWorkload(invocation, launch)
+	workload, next := aboutWorkload(view.WorkloadInvocation, launch)
 	if next == "" && (launch.Reason == imageTokenMissing || launch.Reason == imageTokenRefused) {
-		next = invocation() + " secret create github-packages-token NAME"
+		next = view.Invocation() + " secret create github-packages-token NAME"
 	}
 
 	return &hintedError{err: cli.NewCodeError(code, message+workload), hint: next}
