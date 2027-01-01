@@ -34,10 +34,21 @@ cp loop.txt docs/src/content/docs/page.md
 stdout '^1 error and 0 advice on 1 page\.'
 stdout '^  \d+:\d+ error relation\.loop: '
 
+# A name or test that left its file blocks, but is advice on an unfinished page.
+cp stale.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^2 errors and 0 advice on 1 page\.'
+stdout '^  4:42 error name\.missing: code/a\.go doesn''t have Gone\. '
+stdout '^  5:24 error test\.missing: No test file at code/a_test\.go\. '
+
+cp wip.txt docs/src/content/docs/page.md
+af kb check --root . --plain
+stdout '^0 errors and 2 advice on 1 page\.'
+
 -- docs/cue/schema.cue --
 package docs
 
-#Common: {type!: string, ...}
+#Common: {type!: string, status?: string, ...}
 #Record: #Common
 generic: frontmatter: #Common
 pages: Index: generic
@@ -86,4 +97,18 @@ x-afakt-relations:
 type: Guide
 x-afakt-relations:
   superseded-by: [page.md]
+---
+-- stale.txt --
+---
+type: Guide
+x-afakt-id: page
+x-afakt-code: [{file: code/a.go, names: [Gone]}]
+x-afakt-tests: [{test: code/a_test.go#TestGone}]
+---
+-- wip.txt --
+---
+type: Guide
+status: wip
+x-afakt-code: [{file: code/a.go, names: [Gone]}]
+x-afakt-tests: [{test: code/a_test.go#TestGone}]
 ---

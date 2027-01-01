@@ -114,6 +114,34 @@ func TestLevelOn(t *testing.T) {
 	}
 }
 
+// Code that's gone blocks on every page but an unfinished or retired one.
+func TestLevelOnGone(t *testing.T) {
+	t.Parallel()
+
+	for status, over := range map[string]bool{
+		kb.WIP: true, "retired": true, "deprecated": true,
+		"": false, "draft": false, "approved": false, "stable": false,
+	} {
+		page := new(kb.Page)
+		page.Kind.StatusKey, page.Data = "x-status", map[string]any{"x-status": status}
+		gone, other := rule("page.gone"), rule("page.other")
+		gone.Gone = true
+
+		want := kblint.Error
+		if over {
+			want = kblint.Advice
+		}
+
+		if got := gone.LevelOn(page); got != want {
+			t.Errorf("%q: got %q, want %q", status, got, want)
+		}
+
+		if got := other.LevelOn(page); got != kblint.Error {
+			t.Errorf("%q: another rule got %q", status, got)
+		}
+	}
+}
+
 //nolint:exhaustruct_v5 // Tests set only the fields under inspection.
 func finding(name kblint.Name, page string, start int) kblint.Finding {
 	f := kblint.Finding{Rule: name}

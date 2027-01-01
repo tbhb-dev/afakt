@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"reflect"
 	"slices"
 	"strings"
@@ -344,11 +345,13 @@ func TestQueryAnswer(t *testing.T) {
 	}
 }
 
-// watched records the folders that a command lists.
+// watched records what a command lists and reads, and can't read the file locked.
 type watched struct {
 	*repository
 
 	folders []string
+	reads   [][]string
+	locked  string
 }
 
 type watchedView struct {
@@ -372,13 +375,24 @@ func (v watchedView) List(ctx context.Context, prefix string) ([]string, error) 
 	return names, errors.Join(err)
 }
 
+func (v watchedView) Read(ctx context.Context, names []string) (kb.Files, error) {
+	v.sources.reads = append(v.sources.reads, names)
+	if slices.Contains(names, v.sources.locked) {
+		return kb.Files{Data: nil}, fs.ErrPermission
+	}
+
+	files, err := v.View.Read(ctx, names)
+
+	return files, errors.Join(err)
+}
+
 // Each file that a query lists on disk costs a look at it, and most files of a
 // checkout are outside the docs.
 func TestQueryListsOnlyDocs(t *testing.T) {
 	t.Parallel()
 
 	files := withSchemas(map[string]string{source: "{}", readme: ""})
-	sources := &watched{repository: onDisk(files), folders: nil}
+	sources := &watched{repository: onDisk(files), folders: nil, reads: nil, locked: ""}
 
 	got, err := reader(sources).Query(t.Context(), "", "", nil)
 	if err != nil || got.Read != 1 {

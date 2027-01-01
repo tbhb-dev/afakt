@@ -43,7 +43,7 @@ func schemaRules() []kblint.Rule {
 
 func schemaRule(name kblint.Name, missing bool, summary, why, fix string) kblint.Rule {
 	return kblint.Rule{
-		Name: name, Level: kblint.Error, Missing: missing,
+		Name: name, Level: kblint.Error, Missing: missing, Gone: false,
 		Summary: summary, Why: why, Fix: fix, Check: kblint.SchemaCheck{},
 	}
 }
