@@ -48,6 +48,7 @@ go_test(
         "listener_test.go",
         "login_test.go",
         "proof_test.go",
+        "refusal_test.go",
     ],
     deps = [
         ":af",

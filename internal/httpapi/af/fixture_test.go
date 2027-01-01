@@ -55,6 +55,7 @@ type stand struct {
 	requests     identity.AFRequests
 	afterCheck   func()
 	beforeLogout func()
+	logoutError  error
 
 	// What each login handed over, and what the next one fails with.
 	logins     []identity.AFLogin
@@ -87,11 +88,21 @@ func newStand(t *testing.T) (*stand, *af.Handler) {
 	t.Helper()
 
 	made := &stand{
-		t: t, ca: spiffetest.NewAuthority(t, domain), logs: new(logBuffer),
-		mu: sync.Mutex{}, keys: map[string]string{}, listed: map[string]bool{},
-		refusals: nil, database: nil, noRecords: nil,
-		requests: identity.AFRequests{}, afterCheck: func() {}, beforeLogout: func() {},
-		logins: nil, loginError: nil,
+		t:            t,
+		ca:           spiffetest.NewAuthority(t, domain),
+		logs:         new(logBuffer),
+		mu:           sync.Mutex{},
+		keys:         map[string]string{},
+		listed:       map[string]bool{},
+		refusals:     nil,
+		database:     nil,
+		noRecords:    nil,
+		requests:     identity.AFRequests{},
+		afterCheck:   func() {},
+		beforeLogout: func() {},
+		logoutError:  nil,
+		logins:       nil,
+		loginError:   nil,
 	}
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
 
