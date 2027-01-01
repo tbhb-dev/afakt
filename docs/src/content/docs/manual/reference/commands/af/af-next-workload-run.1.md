@@ -46,6 +46,8 @@ warning: weaker isolation (Hyper-V group): the worker's account controls every v
 
 Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `af-next workload view ID` to check it and `af-next workload stop ID` to stop it if it's still running. Both commands need to reach the same server.
 
+An expired sign-in ends output following with status 4. The workload continues on the server.
+
 If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.
 
 If you press Ctrl-C while the server hasn't yet answered the request to create the workload, the command has no ID to stop it with. It says `the server may have created the workload; check af-next workload list` and returns 2.
@@ -93,7 +95,10 @@ The command uses the saved sign-in from `af auth login`. On the server's compute
 
 ## Exit status
 
-When the server reports a command exit status, `run` returns it. The command can itself return 2 or 125.
+`4`
+: The command requires a current sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.
+
+When the server reports a command exit status, `run` returns it. The command can itself return 2, 4, or 125.
 
 `0`
 : The command succeeded or you asked for help.

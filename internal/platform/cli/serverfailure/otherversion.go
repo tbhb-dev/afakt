@@ -72,7 +72,7 @@ func Restate(failure error, message string) error {
 		return doubted(coded.Code, message, marked.unread)
 	}
 
-	return cli.NewCodeError(coded.Code, message)
+	return &causeError{error: cli.NewCodeError(coded.Code, message), cause: failure}
 }
 
 // Requester sends a request to the server. An *[go.tbhb.dev/afakt/sdk/go.Client] is one.

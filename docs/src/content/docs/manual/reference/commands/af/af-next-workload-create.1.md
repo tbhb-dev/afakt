@@ -35,3 +35,7 @@ af-next [--socket PATH] workload create --image REF [--vcpus N] [--memory SIZE] 
 Creates a workload and prints its ID. Use an image reference with an `@sha256:` digest. Put `--` before the command and its arguments. Leave them out to use the image command. The default resources are 4 virtual CPUs and 6 GiB of memory.
 
 The command uses the saved sign-in from `af auth login`. On the server's computer, `--socket PATH` or `AFAKT_NEXT_SOCKET` selects its Unix socket instead.
+
+## Exit status
+
+The command exits with status 4 when it needs a valid sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.

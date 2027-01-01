@@ -88,6 +88,9 @@ The command uses the saved sign-in from `af auth login`. On the server's compute
 
 ## Exit status
 
+`4`
+: The command requires a current sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.
+
 `0`
 : The server accepted the launch, or you asked for help.
 
