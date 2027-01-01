@@ -27,14 +27,12 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 const (
 	// inputLimit is more than a join string can have, with the white space around it.
 	inputLimit = 64 << 10
-	// addressLimit is the most of an address that a person can check: https://, a host
-	// name of 253 characters, and a port.
-	addressLimit = 270
 	// joinLimit is a minute more than the worker gives a join, so that its answer arrives.
 	joinLimit = 7 * time.Minute
 	// nameLength is the most that a worker's name can have.
@@ -196,11 +194,7 @@ func Run(ctx context.Context, opts Options, request Request) error {
 		return err
 	}
 
-	join, err := workloads.ParseJoinString(text)
-	if err == nil && len(join.Address) > addressLimit {
-		err = fmt.Errorf("%w: its address is too long", workloads.ErrInvalidJoinString)
-	}
-
+	join, err := joinstring.Parse(workloads.WorkerJoinPrefix, text)
 	if err != nil {
 		// The reason names a part of the string, and has none of it.
 		return cli.NewCodeError("invalid-join-string", "This "+err.Error()+
@@ -345,7 +339,7 @@ func workerName(opts Options, given string) (string, error) {
 // agree shows the server, and returns nil once the person has said yes to it, or has
 // done so ahead with --yes.
 func agree(
-	ctx context.Context, opts Options, request Request, join workloads.JoinString,
+	ctx context.Context, opts Options, request Request, join joinstring.JoinString,
 ) error {
 	server := fmt.Sprintf("Server:        %s\nTrust domain:  %s\n",
 		cli.EscapeASCII(join.Address), cli.EscapeASCII(join.TrustDomain))
@@ -458,7 +452,7 @@ func refusals(name string) []refusal {
 				"ends.",
 		},
 		{
-			workloads.ErrInvalidJoinString, "invalid-join-string",
+			joinstring.ErrInvalid, "invalid-join-string",
 			"The worker can't use this string. Copy the whole command that the server printed.",
 		},
 	}

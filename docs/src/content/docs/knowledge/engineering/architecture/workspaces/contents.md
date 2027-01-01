@@ -41,6 +41,7 @@ x-afakt-relations:
     - ../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml
     - ../../../../../../constraints/git-nested-repository.yaml
     - ../../../../../../constraints/git-repository-by-content.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/copy-files-in.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

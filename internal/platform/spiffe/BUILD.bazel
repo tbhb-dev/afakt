@@ -41,6 +41,7 @@ go_test(
     name = "spiffe_test",
     size = "small",
     srcs = [
+        "af_tls_test.go",
         "bundle_test.go",
         "fixtures_test.go",
         "ids_test.go",
