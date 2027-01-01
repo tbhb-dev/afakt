@@ -198,7 +198,7 @@ Links also have a cost. On five merged changes, the new links alone raised what 
 
 [Command execution](../../engineering/architecture/workloads/command-execution.md) needs [Launchers](../../engineering/architecture/workloads/launchers.md#exclusive-use), because `exec` fails while a launcher uses the workload alone. But [Artifacts](../../engineering/architecture/artifacts/model.md) points to [the page on agent tasks](../../engineering/architecture/agents/tasks-and-conversations.md) only to say that they're separate records, which is a weaker case for a relation.
 
-This fits the earlier ruling. A writer records the link in `x-afakt-relations`, on one side only, and links in the text remain weak hints. The second way goes against that. Today's walk already lists the neighbors of a starting page in both directions, whatever the relation. Pages that the new relation reaches would show as linked without a change to that walk, and wouldn't bind or bring requirements with them. If two pages need each other, one of them records it, because the walk follows it both ways.
+This fits the earlier ruling. A writer records the link in `x-afakt-relations`, on one side only, and links in the text remain weak hints. The second way goes against that. Today's walk already lists the neighbors of a starting page in both directions, whatever the relation. With the new relation, these pages would show as linked without a change to that walk. They wouldn't bind or bring requirements with them. If two pages need each other, one of them records it, because the walk follows it both ways.
 
 **A short answer (proposed).** The walk takes one step from a starting page. Linked items come in this order:
 
