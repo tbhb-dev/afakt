@@ -356,3 +356,19 @@ func (s *ContentService) placePatch(
 
 	return done, errors.Join(err)
 }
+
+// ReadPatch returns the stored patch of an instance of the project's workload, once it
+// has its recorded size and digest.
+func (s *ContentService) ReadPatch(
+	ctx context.Context, workloadID, instanceID string,
+) ([]byte, error) {
+	patch, err := s.records.StoredPatch(ctx, s.project, workloadID, instanceID)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	return s.readPart(ctx, workloads.StoredPart{
+		Offset: 0, Size: patch.Size, Digest: patch.Digest,
+		ObjectName: patch.ObjectName, ObjectNUID: patch.ObjectNUID,
+	})
+}

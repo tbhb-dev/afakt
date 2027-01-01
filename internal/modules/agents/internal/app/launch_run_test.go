@@ -97,6 +97,8 @@ func (e *ended) ReadOutput(
 
 func (*ended) StopInstance(context.Context, string, string, time.Duration) error { return nil }
 
+func (*ended) ReadPatch(context.Context, string, string) ([]byte, error) { return nil, nil }
+
 // follow takes a launch that has a workload through [app.Runner.Follow], and returns its
 // record.
 func follow(t *testing.T, fake *ended) (agents.LaunchRecord, error) {

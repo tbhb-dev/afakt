@@ -160,7 +160,7 @@ func Patches(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 
 	ctx, mine, other := t.Context(), life.worker(t), life.worker(t)
 	instance := life.claimed(ctx, t, mine)
-	claim, first := mine.claim(instance), []byte("diff --git a/f b/f\n")
+	claim, first := mine.claim(instance), []byte("diff --git a/f b/f\r\n\x00\xff")
 	sum, big := domain.Digest(first), []byte(strings.Repeat("x", workloads.MaxPatchSize+1))
 	send := func(c workloads.Claim, digest string, data []byte) error {
 		return errors.Join(life.service.StorePatch(ctx,
@@ -178,7 +178,9 @@ func Patches(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	must(t, send(claim, sum, first))
 	must(t, send(claim, sum, first))
 	wantError(t, send(claim, domain.Digest([]byte("o")), []byte("o")), workloads.ErrPatchConflict)
-	must(t, send(mine.claim(life.claimed(ctx, t, mine)), domain.Digest(nil), nil))
+	empty := life.claimed(ctx, t, mine)
+	must(t, send(mine.claim(empty), domain.Digest(nil), nil))
+	checkPatchRead(t, life, mine, map[string][]byte{instance: first, empty: nil})
 
 	must(t, life.end(ctx, claim, exited(0)))
 	must(t, send(claim, sum, first))
@@ -187,6 +189,35 @@ func Patches(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	must(t, life.end(ctx, mine.claim(ended), exited(0)))
 	wantError(t, send(mine.claim(ended), sum, first), workloads.ErrPatchRefused)
 	checkPatchSweep(t, life, instance, first, sum)
+}
+
+// checkPatchRead reads each instance's stored patch, through its own workload only.
+func checkPatchRead(t *testing.T, life *lifecycle, mine *testWorker, want map[string][]byte) {
+	t.Helper()
+
+	ctx := t.Context()
+	bare := life.claimed(ctx, t, mine)
+
+	for instance, patch := range want {
+		got, err := life.service.ReadPatch(ctx, life.parents[instance], instance)
+		must(t, err)
+
+		stored := life.read(ctx, t, instance).Patch.Stored
+		if !bytes.Equal(got, patch) || stored == nil || stored.Size != int64(len(patch)) ||
+			stored.Digest != domain.Digest(patch) {
+			t.Errorf("read %q and %+v, want %q", got, stored, patch)
+		}
+
+		_, err = life.service.ReadPatch(ctx, life.parents[bare], instance)
+		wantError(t, err, workloads.ErrWorkloadNotFound)
+	}
+
+	_, err := life.service.ReadPatch(ctx, life.parents[bare], bare)
+	wantError(t, err, workloads.ErrNoPatch)
+
+	if stored := life.read(ctx, t, bare).Patch.Stored; stored != nil {
+		t.Errorf("an instance without a patch has %+v", stored)
+	}
 }
 
 func checkPatchSweep(t *testing.T, life *lifecycle, instance string, first []byte, sum string) {

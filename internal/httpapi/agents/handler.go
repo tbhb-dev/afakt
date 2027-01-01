@@ -4,6 +4,7 @@
 package agents
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json/v2"
@@ -34,6 +35,12 @@ const (
 	MaxLaunch = 1600 << 10
 
 	resultRoute = "GET /api/v1/agent-launches/{id}/result"
+	patchRoute  = "GET /api/v1/agent-launches/{id}/patch"
+
+	// A patch of up to 8 MiB gets more time than the server's limit for an answer, so
+	// that a reader doesn't get a part of it, which could still apply.
+	patchLimit  = 25 * time.Second
+	patchAnswer = 5 * time.Second
 
 	// How long the work of a submission can take, with up to 35 seconds for a person at
 	// a prompt for the profile's secret, and how long the answer gets after it.
@@ -59,6 +66,8 @@ type Launches interface {
 	Submit(ctx context.Context, launch agents.Launch) (string, error)
 	// Result fails with [agents.ErrLaunchPending] while the launch runs.
 	Result(ctx context.Context, launchID string) (agents.Result, error)
+	// Patch returns the stored patch of an ended launch, byte for byte.
+	Patch(ctx context.Context, launchID string) ([]byte, error)
 }
 
 // Deps is what the program passes to the handler.
@@ -110,6 +119,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 			Routes: map[string]apiroute.Route{
 				SubmitRoute: {Check: checkSize, Limit: submitLimit, Answer: submitAnswer},
 				resultRoute: {Check: nil, Limit: 0, Answer: 0},
+				patchRoute:  {Check: nil, Limit: patchLimit, Answer: patchAnswer},
 			},
 		},
 		ErrorHandlerFunc: h.problems.Request,
@@ -201,6 +211,24 @@ func (h *Handler) GetAgentLaunchResult(
 		Outcome:  sdk.AgentLaunchResultOutcome(apiroute.Code(string(result.Outcome))),
 		ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
 		Reason: apiroute.Code(result.Reason), Patch: patchOf(result.Patch),
+	}, nil
+}
+
+// GetAgentLaunchPatch answers with the stored patch of one launch. Its bytes come from
+// a workload, so they go into the body only.
+func (h *Handler) GetAgentLaunchPatch(
+	ctx context.Context, request GetAgentLaunchPatchRequestObject,
+) (GetAgentLaunchPatchResponseObject, error) {
+	patch, err := h.deps.Launches.Patch(ctx, request.Id)
+	if err != nil {
+		return nil, fmt.Errorf("read an agent launch's patch: %w", err)
+	}
+
+	size := int64(len(patch))
+
+	return GetAgentLaunchPatch200ApplicationoctetStreamResponse{
+		Body: bytes.NewReader(patch), ContentLength: size,
+		Headers: GetAgentLaunchPatch200ResponseHeaders{ContentLength: size},
 	}, nil
 }
 
@@ -324,6 +352,15 @@ func known() []apiroute.Known {
 				"result at Location before you submit again"),
 		apiroute.On(agents.ErrLaunchNotFound, http.StatusNotFound, "LaunchNotFound",
 			"no such agent launch"),
+		noPatch(agents.ErrNoRepository, "NoRepository"),
+		noPatch(agents.ErrPatchPending, "PatchPending"),
+		noPatch(agents.ErrPatchTooLarge, "PatchMissing"),
+		noPatch(agents.ErrPatchMissing, "PatchMissing"),
+		noPatch(agents.ErrPatchLost, "PatchMissing"),
+		apiroute.On(workloads.ErrContentDamaged, http.StatusInternalServerError, "ContentDamaged",
+			"the stored patch is damaged or gone"),
+		apiroute.On(workloads.ErrContentStoreUnavailable, unavailable, "ContentStoreUnavailable",
+			"the server can't reach the store for workload content"),
 		apiroute.On(agents.ErrPromptTooLarge, http.StatusRequestEntityTooLarge, "PromptTooLarge",
 			agents.ErrPromptTooLarge.Error()),
 		apiroute.On(agents.ErrInvalidLaunch, http.StatusBadRequest, "InvalidRequest",
@@ -338,6 +375,11 @@ func known() []apiroute.Known {
 		apiroute.On(secrets.ErrSecretStoreUnavailable, unavailable, "SecretStoreUnavailable",
 			"the store failed, see the server's log"),
 	}
+}
+
+// noPatch is how the API answers why a launch has no patch to give.
+func noPatch(cause agents.Error, code string) apiroute.Known {
+	return apiroute.On(cause, http.StatusNotFound, code, cause.Error())
 }
 
 // fail answers the error of a method, or of the reading of its request.

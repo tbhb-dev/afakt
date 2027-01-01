@@ -6,4 +6,5 @@ openapi: 3.2.0
 info: {title: afakt agents, version: v1}
 paths:
   /api/v1/agent-launch-requests: {$ref: ./paths/launches.yaml}
+  /api/v1/agent-launches/{id}/patch: {$ref: ./paths/patch.yaml}
   /api/v1/agent-launches/{id}/result: {$ref: ./paths/result.yaml}

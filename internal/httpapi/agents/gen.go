@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/oapi-codegen/runtime"
@@ -22,6 +23,9 @@ type ServerInterface interface {
 	// SubmitAgentLaunch Launch an agent in a workload.
 	// (POST /api/v1/agent-launch-requests)
 	SubmitAgentLaunch(w http.ResponseWriter, r *http.Request)
+	// GetAgentLaunchPatch Read the patch of an agent launch's repository.
+	// (GET /api/v1/agent-launches/{id}/patch)
+	GetAgentLaunchPatch(w http.ResponseWriter, r *http.Request, id string)
 	// GetAgentLaunchResult Read the result of an agent launch.
 	// (GET /api/v1/agent-launches/{id}/result)
 	GetAgentLaunchResult(w http.ResponseWriter, r *http.Request, id string)
@@ -41,6 +45,32 @@ func (siw *ServerInterfaceWrapper) SubmitAgentLaunch(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SubmitAgentLaunch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgentLaunchPatch operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentLaunchPatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentLaunchPatch(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -192,6 +222,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent-launch-requests", wrapper.SubmitAgentLaunch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent-launches/{id}/patch", wrapper.GetAgentLaunchPatch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent-launches/{id}/result", wrapper.GetAgentLaunchResult)
 
 	return m
@@ -391,6 +422,146 @@ func (response SubmitAgentLaunchdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetAgentLaunchPatchRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetAgentLaunchPatchResponseObject interface {
+	VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error
+}
+
+type GetAgentLaunchPatch200ResponseHeaders struct {
+	ContentLength int64
+}
+
+type GetAgentLaunchPatch200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       GetAgentLaunchPatch200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAgentLaunchPatch200ApplicationoctetStreamResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAgentLaunchPatch403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAgentLaunchPatch403ApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentLaunchPatch404ApplicationProblemPlusJSONResponse Error
+
+func (response GetAgentLaunchPatch404ApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentLaunchPatch500ApplicationProblemPlusJSONResponse Error
+
+func (response GetAgentLaunchPatch500ApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentLaunchPatch503ApplicationProblemPlusJSONResponse Error
+
+func (response GetAgentLaunchPatch503ApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentLaunchPatch503TextResponse ServerStopping
+
+func (response GetAgentLaunchPatch503TextResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type GetAgentLaunchPatch504ApplicationProblemPlusJSONResponse Error
+
+func (response GetAgentLaunchPatch504ApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentLaunchPatchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetAgentLaunchPatchdefaultApplicationProblemPlusJSONResponse) VisitGetAgentLaunchPatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAgentLaunchResultRequestObject struct {
 	Id string `json:"id"`
 }
@@ -518,6 +689,9 @@ type StrictServerInterface interface {
 	// SubmitAgentLaunch Launch an agent in a workload.
 	// (POST /api/v1/agent-launch-requests)
 	SubmitAgentLaunch(ctx context.Context, request SubmitAgentLaunchRequestObject) (SubmitAgentLaunchResponseObject, error)
+	// GetAgentLaunchPatch Read the patch of an agent launch's repository.
+	// (GET /api/v1/agent-launches/{id}/patch)
+	GetAgentLaunchPatch(ctx context.Context, request GetAgentLaunchPatchRequestObject) (GetAgentLaunchPatchResponseObject, error)
 	// GetAgentLaunchResult Read the result of an agent launch.
 	// (GET /api/v1/agent-launches/{id}/result)
 	GetAgentLaunchResult(ctx context.Context, request GetAgentLaunchResultRequestObject) (GetAgentLaunchResultResponseObject, error)
@@ -589,6 +763,32 @@ func (sh *strictHandler) SubmitAgentLaunch(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SubmitAgentLaunchResponseObject); ok {
 		if err := validResponse.VisitSubmitAgentLaunchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgentLaunchPatch operation middleware
+func (sh *strictHandler) GetAgentLaunchPatch(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetAgentLaunchPatchRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgentLaunchPatch(ctx, request.(GetAgentLaunchPatchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentLaunchPatch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentLaunchPatchResponseObject); ok {
+		if err := validResponse.VisitGetAgentLaunchPatchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
