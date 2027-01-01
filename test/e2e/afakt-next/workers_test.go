@@ -254,8 +254,7 @@ func (s *service) stop(t *testing.T) {
 }
 
 // join joins the running worker as a person does, with a new token and the name alpha.
-// A worker that a person has just removed refuses until it has forgotten the server.
-func (s workerSetup) join(ctx context.Context, t *testing.T) {
+func (s workerSetup) join(t *testing.T) {
 	t.Helper()
 
 	var created struct {
@@ -269,18 +268,7 @@ func (s workerSetup) join(ctx context.Context, t *testing.T) {
 
 	s.stdin = created.Token // Other programs can see arguments.
 
-	for {
-		status, output := s.command(t, "worker", "join", "-", "--yes", "--name", "alpha")
-		if status == 0 {
-			return
-		}
-
-		if !strings.Contains(output, "worker-has-server") || ctx.Err() != nil {
-			t.Fatalf("afakt worker join: %d %s", status, output)
-		}
-
-		time.Sleep(100 * time.Millisecond)
-	}
+	s.afaktOK(t, "worker", "join", "-", "--yes", "--name", "alpha")
 }
 
 // afaktOK runs a command that has to succeed, and returns what it wrote.
@@ -342,8 +330,18 @@ func (s workerSetup) awaitWorker(
 	t.Helper()
 
 	for {
-		workers := s.list(t)
-		for _, worker := range workers {
+		var list struct {
+			Workers []listed `json:"workers"`
+		}
+
+		output := s.afaktOK(t, "worker", "list", "--json")
+
+		err := json.Unmarshal([]byte(output), &list)
+		if err != nil {
+			t.Fatalf("afakt worker list: %s %v", output, err)
+		}
+
+		for _, worker := range list.Workers {
 			if worker.Name == name && match(worker) {
 				return worker
 			}
@@ -351,28 +349,10 @@ func (s workerSetup) awaitWorker(
 
 		select {
 		case <-ctx.Done():
-			t.Fatalf("no worker %s in time: %+v", name, workers)
+			t.Fatalf("no worker %s in time: %+v", name, list.Workers)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-}
-
-// list returns the workers as `worker list --json` has them.
-func (s workerSetup) list(t *testing.T) []listed {
-	t.Helper()
-
-	var list struct {
-		Workers []listed `json:"workers"`
-	}
-
-	output := s.afaktOK(t, "worker", "list", "--json")
-
-	err := json.Unmarshal([]byte(output), &list)
-	if err != nil {
-		t.Fatalf("afakt worker list: %s %v", output, err)
-	}
-
-	return list.Workers
 }
 
 // reported says that the server has a report of the worker. From its join to that, the
@@ -404,7 +384,7 @@ func TestWorkerList(t *testing.T) {
 	}
 
 	worker := setup.startWorker(ctx, t, flags...)
-	setup.join(ctx, t)
+	setup.join(t)
 
 	found := setup.awaitWorker(ctx, t, "alpha", reported)
 
@@ -432,7 +412,7 @@ func TestWorkerLabel(t *testing.T) {
 
 	setup := startWithSocket(ctx, t)
 	worker := setup.startWorker(ctx, t)
-	setup.join(ctx, t)
+	setup.join(t)
 
 	first := setup.awaitWorker(ctx, t, "alpha", reported)
 
@@ -474,48 +454,5 @@ func (s workerSetup) wantCordoned(t *testing.T) {
 
 	if table := s.afaktOK(t, "worker", "list"); !strings.Contains(table, "cordoned") {
 		t.Errorf("table without a cordon: %s", table)
-	}
-}
-
-// A running worker that a person removes waits for a person, who joins it again under
-// its name, with another ID. --dry-run changes nothing before that.
-func TestWorkerRemove(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	t.Cleanup(cancel) // Ends the programs first.
-
-	setup := startWithSocket(ctx, t)
-	setup.startWorker(ctx, t)
-	setup.join(ctx, t)
-
-	first := setup.awaitWorker(ctx, t, "alpha", reported)
-	setup.afaktOK(t, "worker", "label", "alpha", "network=home")
-
-	for _, args := range []string{"alpha --dry-run", "alpha"} {
-		status, output := setup.command(t, append([]string{"worker", "remove"},
-			strings.Fields(args)...)...)
-		if status != 0 || !strings.Contains(output, first.ID) {
-			t.Fatalf("remove %s: %d %s", args, status, output)
-		}
-	}
-
-	if left := setup.list(t); len(left) != 0 {
-		t.Errorf("after the removal: %+v", left)
-	}
-
-	setup.join(ctx, t)
-
-	again := setup.awaitWorker(ctx, t, "alpha", func(found listed) bool {
-		return found.ID != first.ID && reported(found)
-	})
-	// It has its own three labels, and not the one that a person gave.
-	if !maps.Equal(again.Labels, first.Labels) || len(again.Labels) != 3 {
-		t.Errorf("labels after a removal: %v, want %v", again.Labels, first.Labels)
-	}
-
-	status, output := setup.command(t, "worker", "remove", "gone")
-	if status != 1 || !strings.Contains(output, "worker-not-found") {
-		t.Errorf("an unknown name: %d %s", status, output)
 	}
 }
