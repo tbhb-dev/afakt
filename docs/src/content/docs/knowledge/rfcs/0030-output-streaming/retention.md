@@ -61,7 +61,7 @@ Agents' logs have no cap, to show what agents use. For that reason, the size has
 | One line of the server's own log at the same moment | The ID of the launch, and both sizes | The same |
 
 - **`logBytes` says how large the log grew.** It counts what the process wrote, also bytes that a gap stands for. `logStoredBytes` shows what the run cost the store.
-- **The agents layer copies both** when it has read the log to its end for the result. A log that ends `Incomplete` gives the size that the server knows.
+- **The agents layer copies both** when it has read the log to its end for the result. For a run that a time limit ended [while it waited](limits.md#while-the-store-takes-no-logs), they follow the result (proposed). A log that ends `Incomplete` gives the size that the server knows.
 - **The metric has no ID as a label,** as [observability-009](../../../../../rules/engineering/observability.yaml) says. One agent's size is in the launch's result and in the log line.
 - **For a run that's under way,** the list of logs has the size so far.
 

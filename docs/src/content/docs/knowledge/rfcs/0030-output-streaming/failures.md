@@ -29,6 +29,7 @@ sidebar: {label: Failures, order: 5}
 | **The worker's computer fails** | The server stores what it has in memory. The last second or so never arrived, and more if the connection was slow | `Open` until the instance counts as lost. Then `Incomplete`, `WorkerLost` |
 | **The server restarts** | It stores its memory first, for at most 5 seconds. After a crash, the worker sends again from the position that's stored. Readers connect again and see each byte once | Goes on |
 | **The server is away for longer** | The host collects up to 50 MiB for each log. After that, `Newest` loses its oldest part, and `Whole` makes the program wait. A stop still gets [the rest](limits.md#backpressure) into a `Whole` log | Goes on, perhaps with a gap `Dropped` |
+| **The store takes no logs,** because it's full, its disk is low, or it refuses writes | The host keeps it, as when the server is away. An agent's run waits once its log on the host is full, and [says so](limits.md#while-the-store-takes-no-logs). The server refuses a new agent launch (proposed) | Goes on |
 | **The object store refuses a write** | The same. The worker gets an error and tries again. It waits for 1 second at first, and later for 30. [This fault](../../engineering/faults/content-store-unavailable.md) exists already for the store of today. After a [full disk](limits.md#a-full-disk), the store refuses until NATS starts again | The same |
 | **The database is away** | The same | The same |
 | **The guest's system disk is full** | With `Newest`, the guest counts what it can't write, and tries again with the next piece. The program doesn't wait. With `Whole`, the guest doesn't drop a byte. It stops reading the pipe and tries again, and the agent waits (proposed) | `Newest`: a gap, `NotWritten`. An `exec` fails with an error that says so. `Whole`: no gap |
@@ -37,7 +38,7 @@ sidebar: {label: Failures, order: 5}
 | **A log never ends,** because a process hangs | More can come until the workload ends | `Open` |
 
 - **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end, or if no process started.
-- **No failure of the path ends a program,** apart from an agent that has to wait, and whose time limit then ends it. Its run also needs the server for each request to its model, so it can't go on without it anyway.
+- **No failure of the path ends a program,** apart from an agent that has to wait, and whose time limit then ends it. When it waits for the store, [its launch says so](limits.md#while-the-store-takes-no-logs). Its run also needs the server for each request to its model, so it can't go on without it anyway.
 - **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. After that, the delete goes on, and the worker keeps the files of a log until the server has its end (proposed). `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
 
 **The exit status goes its own way.** A lost part of the output doesn't change the outcome of the instance, and a known exit status doesn't make a log complete.

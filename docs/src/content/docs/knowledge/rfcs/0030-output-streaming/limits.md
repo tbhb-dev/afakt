@@ -67,7 +67,7 @@ Each limit on the way of an agent's output either cuts it, or slows the program.
 | 50 MiB at full speed, then 1 MiB a second | Slows. About 7 GiB of output fit into the longest time limit of 2 hours |
 | 8 MiB a second into the server, for all instances | Slows, through the host's log |
 | 1 TiB for all logs, 10 GiB of free disk, or a store that refuses writes | Slows. Nothing that's stored goes |
-| The time limit of the launch, 30 minutes if the launch names none, and at most 2 hours | Not a limit on output. A run that waits can run into it, and ends as `TimedOut`. [The rest of its output](#backpressure) still goes into the log |
+| The time limit of the launch, 30 minutes if the launch names none, and at most 2 hours | Not a limit on output. A run that waits can run into it, and ends as `TimedOut`. Its [message says so](#while-the-store-takes-no-logs). [The rest of its output](#backpressure) still goes into the log |
 | A piece of over 32 KiB from the guest | Only a changed guest agent sends it, and the workload ends |
 | 256 KiB for the answer and 16 KiB for errors in the launch's result. The adapters for Codex and `agy` skip a line over 2 MiB | Cut the result, and not the log. An answer over its limit fails the launch with `OutputTooLarge` |
 | The [session's transcript](../../engineering/architecture/agents/execution.md#sessions-and-agent-start), for the standard output over the Agent Client Protocol (ACP) | It has a size limit of its own, which this RFC [doesn't set](index.md#decisions-to-make) |
@@ -115,15 +115,42 @@ The program waits because the other choice is to drop most of what it prints, an
 | 80% of `logs_total`, or less than 20 GiB free on the disk (proposed) | Raises an alarm |
 | 90% of the 8 GiB for `Newest` logs | Deletes `Newest` logs of ended instances, the one that ended first before the others, down to 80%. Their gaps say `Removed` |
 | 100% of the 8 GiB | Takes no more `Newest` output. The hosts keep it, and drop their oldest |
-| 100% of `logs_total`, or less than `logs_disk_free` on the disk | Takes no more output of any log. The host keeps it, as when the [server is away](failures.md#outcomes). Agents wait |
+| 100% of `logs_total`, or less than `logs_disk_free` on the disk | Takes no more output of any log. The host keeps it, as when the [server is away](failures.md#outcomes). Agents wait, and [no new one starts](#while-the-store-takes-no-logs) (proposed) |
 
 **A store full of `Whole` logs** stays full until somebody deletes agents or their logs, or raises `logs_total`. `AFAKT_LOGS` then refuses new writes, while `AFAKT_CONTENT` keeps taking inputs, results, and instance ends. Containers with `Newest` run on and drop their oldest host files with `Dropped` gaps. Agents wait once their host logs fill, until their time limit ends them. The server keeps each stored byte.
 
 **Content and events keep their room,** because NATS sets the largest size of each bucket and stream aside when it makes it. A full `AFAKT_LOGS` takes nothing from them. A full disk of the server is [another matter](#a-full-disk).
 
-**The end of an instance doesn't wait for its last log upload (proposed).** The worker reports the end on its own, and keeps the host's files and sends until the server has the log's `End`. An agent's launch gets its result after that.
+**The end of an instance doesn't wait for its last log upload (proposed).** The worker reports the end on its own, and keeps the host's files and sends until the server has the log's `End`. An agent's launch gets its result after that, apart from a run that a [time limit ended while it waited](#while-the-store-takes-no-logs).
 
 **The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today.** It becomes `logs_total` plus 1 GiB (proposed). An outside NATS needs room for `logs_total` in the account's limit, times the number of copies. Without it, NATS refuses to make the bucket, and the server takes no logs.
+
+## While the store takes no logs
+
+At `logs_total`, with less than `logs_disk_free` free, or while the store refuses writes, the server takes no output of any log. A person who runs an agent then learns why from the run itself (proposed).
+
+**The server refuses a new agent launch (proposed).** At [admission](../../engineering/architecture/agents/execution.md#from-the-agent-to-the-result), it returns an error and doesn't create anything. A launch that it can only refuse later ends as `Refused`, with the same reason. The reason specifies the cause, and its message says how to free room:
+
+| Why the server takes no output | Reason | How to free room |
+| --- | --- | --- |
+| The store holds `logs_total` | `LogStoreFull` | Delete logs of agents, or raise `logs_total` |
+| Less than `logs_disk_free` is free on the disk | `LogDiskLow` | Free room on the server's disk |
+| The store refuses writes after a [full disk](#a-full-disk) | `LogDiskLow` | Free room on that disk, and start NATS again |
+
+Until [step 14](steps.md#steps), nothing deletes a log, and the message doesn't offer that. Workloads that aren't agents' runs start as before.
+
+**A run that waits says so (proposed).** An agent's run waits for the store once its log on the host is full and the server takes no output. Its `state` stays, and its `reason` is `WaitingForLogStore`. `af agent view` and the [status of the launch](../../engineering/architecture/agents/spec/states.md) show it beside `Running`, so it doesn't look like an agent that thinks. The same reason shows for a run whose program has ended, while its result waits for the end of the log.
+
+For this, the worker's request says that the host's log is full. As for `WorkerUnreachable`, the server works the reason out when somebody reads the launch. It goes once the server takes the run's output again.
+
+**A time limit still ends it as `TimedOut`.** The message of the launch says `The time limit ended the run while it waited for the store for logs` (proposed). `af agent view` and `af agent result` show it. The worker's report of the end says that the program waited. The launch doesn't wait for the log's `End` then (proposed). Its result comes at once, and doesn't have an answer or the errors of the harness. The [sizes of the log](retention.md#the-size-of-each-log) follow later.
+
+**What the program printed, and the host holds, reaches the log once there's room.** Until then, a reader of the log sees this:
+
+- The log is `Open`, and stops at the last position that the server has taken. It has no `End`, and no gap for the rest.
+- A read ends there with `more` and `missing` false, so it can look like the end of the run. The last 200 lines are the last ones that the server has, and not the last ones that the program printed.
+- `af workload logs` returns 0. With `--follow`, it waits, and prints the rest when that arrives.
+- `af agent logs` prints the same part. Its JSON has no state of the log, so only the launch's reason or message tells that more comes.
 
 ## A size larger than the disk
 

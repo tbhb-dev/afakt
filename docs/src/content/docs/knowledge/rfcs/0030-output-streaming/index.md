@@ -60,7 +60,7 @@ The draft of the agent commands (RFC 0026) has an `af agent logs` that prints a 
 | `more` | More output follows after this part |
 | `missing` | Something that the caller asked for isn't in the log |
 | Gaps | Answers never join over one. Each gap ends a read, and the next read starts behind it and says so |
-| When | During the run, up to about a second before now. Also later, and after somebody has deleted the workload |
+| When | During the run, up to about a second before now, unless [the store takes no logs](limits.md#while-the-store-takes-no-logs). Also later, and after somebody has deleted the workload |
 | How long | As long as the agent exists. [No limit and no age](retention.md#the-logs-of-agents) deletes a part of it, and it has [no cap](limits.md#what-limits-an-agents-log) |
 
 With the Agent Client Protocol (ACP), the harness's standard output is a protocol between two programs. It goes into the [session's transcript](../../engineering/architecture/agents/execution.md#sessions-and-agent-start), and not into the log a second time. What's left for the log is the standard error. [Room for harness events](path.md#room-for-harness-events) says what that still needs.
