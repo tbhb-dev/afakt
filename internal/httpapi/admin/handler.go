@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
@@ -39,7 +40,7 @@ type Worker interface {
 	// [workloads.ErrWorkerNoKeyStore], or [workloads.ErrWorkerServerAway].
 	Join(
 		ctx context.Context,
-		join workloads.JoinString,
+		join joinstring.JoinString,
 		name string,
 	) (workloads.WorkerServer, error)
 }

@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
 )
@@ -159,7 +160,7 @@ func plain() map[string]error {
 		"WrongServer":         workloads.ErrWorkerWrongServer,
 		"WorkerTokenEnded":    workloads.ErrWorkerTokenEnded,
 		"NameInUse":           workloads.ErrNameInUse,
-		"InvalidJoinString":   workloads.ErrInvalidJoinString,
+		"InvalidJoinString":   joinstring.ErrInvalid,
 		"KeychainUnavailable": workloads.ErrWorkerKeychain,
 		"NoKeyStore":          workloads.ErrWorkerNoKeyStore,
 		"ServerUnavailable":   workloads.ErrWorkerServerAway,

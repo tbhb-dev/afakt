@@ -17,6 +17,7 @@ go_library(
         "errors.go",
         "lifetimes.go",
         "token.go",
+        "token_use.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity",
     visibility = ["//:__subpackages__"],
@@ -25,7 +26,10 @@ go_library(
 
 go_test(
     name = "identity_test",
-    srcs = ["config_test.go"],
+    srcs = [
+        "config_test.go",
+        "token_use_test.go",
+    ],
     deps = [":identity"],
 )
 
