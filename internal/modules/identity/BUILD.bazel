@@ -11,6 +11,7 @@ go_library(
     name = "identity",
     srcs = [
         "af.go",
+        "af_requests.go",
         "authority.go",
         "certificate.go",
         "config.go",
@@ -28,6 +29,7 @@ go_library(
 go_test(
     name = "identity_test",
     srcs = [
+        "af_requests_test.go",
         "config_test.go",
         "token_use_test.go",
     ],
