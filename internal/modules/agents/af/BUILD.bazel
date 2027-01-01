@@ -7,15 +7,15 @@ load("@rules_go//go:def.bzl", "go_library")
 repo_files()
 
 go_library(
-    name = "afakt",
+    name = "af",
     srcs = [
         "module.go",
         "register.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/modules/agents/afakt",
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/af",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/modules/agents/internal/cli/afakt/agent",
+        "//internal/modules/agents/internal/cli/af/agent",
         "//internal/platform/cli",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
 
@@ -49,8 +49,7 @@ func TestSubmitDeadline(t *testing.T) {
 
 	request.Streams = run.Streams{
 		Format: "plain", Out: &out, ErrOut: &out,
-		Invocation:         func() string { return "afakt-next" },
-		WorkloadInvocation: func() string { return "af-next" },
+		Invocation: func() string { return "af-next" },
 	}
 
 	err := run.Run(t.Context(), asked, request)

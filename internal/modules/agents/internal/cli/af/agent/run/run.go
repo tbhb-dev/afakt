@@ -54,8 +54,6 @@ type Streams struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
-	// WorkloadInvocation is the start of an af command line that reaches the same server.
-	WorkloadInvocation func() string
 }
 
 // Options is what the command gets from its program.
@@ -65,8 +63,6 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
-	// WorkloadInvocation is the start of an af command line that reaches the same server.
-	WorkloadInvocation func() string
 }
 
 // Request is one new launch.
@@ -93,7 +89,7 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		"started, it says so.\n\n" +
 		"Exit status: 0 if the server accepted the launch, and on help. 1 on any failure. 2 on " +
 		"an interrupt."
-	cmd.Example = "  afakt agent run --harness claude --llm-profile claude-code:primary " +
+	cmd.Example = "  af agent run --harness claude --llm-profile claude-code:primary " +
 		"--image sha256:DIGEST --repo OWNER/NAME -p 'Review the last commit.'"
 	// The argument isn't repeated, because it can be a prompt or a secret.
 	cmd.Args = cli.WrapArgs(func(_ *cobra.Command, args []string) error {
@@ -136,7 +132,7 @@ func (opts Options) execute(command *cobra.Command, given *flags, run Runner) er
 			Launch: request(launch, command.Flags().Changed("timeout")),
 			Streams: Streams{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
+				Invocation: opts.Invocation,
 			},
 		})
 	}

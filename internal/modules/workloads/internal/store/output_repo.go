@@ -150,3 +150,43 @@ func (s *Store) DiscardStreamContent(
 
 	return nil
 }
+
+// PatchRef returns the stored patch reference of a locked instance, or nil.
+func (s *Store) PatchRef(ctx context.Context, instanceID string) (*workloads.PatchRef, error) {
+	var none *workloads.PatchRef
+
+	var ref workloads.PatchRef
+
+	key, err := s.db.ID("workload_instance", instanceID)
+	if err == nil {
+		err = s.scan(ctx, []any{&ref.Size, &ref.Digest},
+			"SELECT size, digest FROM workload_patches WHERE instance_id=$1", key)
+	}
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none, nil
+	case err != nil:
+		return none, fmt.Errorf("read patch ref: %w", err)
+	}
+
+	return &ref, nil
+}
+
+// SavePatch records the stored patch of a locked instance.
+func (s *Store) SavePatch(ctx context.Context, instanceID string, content workloads.Content) error {
+	instance, instanceErr := s.db.ID("workload_instance", instanceID)
+	contentKey, contentErr := s.db.ID("workload_content", content.ID)
+
+	err := errors.Join(instanceErr, contentErr)
+	if err == nil {
+		err = s.exec(ctx, `INSERT INTO workload_patches (instance_id, content_id, size, digest)
+			VALUES ($1, $2, $3, $4)`, instance, contentKey, content.Size, content.Digest)
+	}
+
+	if err != nil {
+		return fmt.Errorf("record patch: %w", err)
+	}
+
+	return nil
+}

@@ -32,6 +32,7 @@ var (
 	_ app.ContentRecords   = (*Store)(nil)
 	_ app.SweptRecords     = (*Store)(nil)
 	_ app.OutputRecords    = (*Store)(nil)
+	_ app.PatchRecords     = (*Store)(nil)
 	_ app.RecordStore      = (*Store)(nil)
 	_ app.JoinStore        = (*Store)(nil)
 )
