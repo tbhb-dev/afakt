@@ -82,6 +82,8 @@ func TestEachKind(t *testing.T) {
 		{right(spiffe.WorkerID(prod, part)), spiffe.KindWorker, part, "/worker/" + part},
 		{right(spiffe.WorkloadID(prod, part)), spiffe.KindWorkload, part, "/workload/" + part},
 		{right(spiffe.WorkerTokenID(prod, part)), spiffe.KindWorkerToken, part, "/worker-token/" + part},
+		{right(spiffe.AFID(prod, part)), spiffe.KindAF, part, "/af/" + part},
+		{right(spiffe.AFTokenID(prod, part)), spiffe.KindAFToken, part, "/af-token/" + part},
 		{
 			right(spiffe.Audience(prod, spiffe.ServiceWorkerAPI)),
 			spiffe.KindAudience, "worker-api", "/service/worker-api",
@@ -92,6 +94,10 @@ func TestEachKind(t *testing.T) {
 		},
 		{right(spiffe.Audience(prod, spiffe.ServiceLLM)), spiffe.KindAudience, "llm", "/service/llm"},
 		{right(spiffe.Audience(prod, spiffe.ServiceAPI)), spiffe.KindAudience, "api", "/service/api"},
+		{
+			right(spiffe.Audience(prod, spiffe.ServiceAFAPI)),
+			spiffe.KindAudience, "af-api", "/service/af-api",
+		},
 	} {
 		want := "spiffe://prod.example.com" + row.text
 		if row.id.String() != want || row.id.URL().String() != want ||
@@ -140,6 +146,7 @@ func TestInvalidIDs(t *testing.T) {
 		base + "/server/", base + "/server/1", base + "/servers",
 		base + "/worker", base + "/worker/", base + "/worker/a/b", base + "/worker/..",
 		base + "/workload/a/supervisor", base + "/worker-token", base + "/worker-token/a/b",
+		base + "/af", base + "/af/", base + "/af/a/b", base + "/af-token", base + "/af-token/a/b",
 		base + "/service", base + "/service/other", base + "/service/api/1",
 		base + "/agent/a", base + "/worker/a%2Fb", base + "/worker/a?b", base + "/worker/a#b",
 	} {

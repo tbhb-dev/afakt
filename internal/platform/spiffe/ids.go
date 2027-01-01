@@ -50,18 +50,21 @@ const (
 	KindWorker
 	KindWorkload
 	KindWorkerToken
+	KindAF
+	KindAFToken
 	KindAudience
 )
 
 // Service is one of the services of the server that takes a token.
 type Service string
 
-// The four audiences below /service/.
+// The five audiences below /service/.
 const (
 	ServiceWorkerAPI   Service = "worker-api"
 	ServiceWorkloadAPI Service = "workload-api"
 	ServiceLLM         Service = "llm"
 	ServiceAPI         Service = "api"
+	ServiceAFAPI       Service = "af-api"
 )
 
 const (
@@ -69,6 +72,8 @@ const (
 	workerPrefix      = "worker"
 	workloadPrefix    = "workload"
 	workerTokenPrefix = "worker-token"
+	afPrefix          = "af"
+	afTokenPrefix     = "af-token"
 	servicePrefix     = "service"
 )
 
@@ -105,10 +110,20 @@ func WorkerTokenID(domain TrustDomain, id string) (ID, error) {
 	return newID(domain, KindWorkerToken, id)
 }
 
+// AFID returns the ID of the af sign-in with this ID in the server.
+func AFID(domain TrustDomain, id string) (ID, error) {
+	return newID(domain, KindAF, id)
+}
+
+// AFTokenID returns the subject of the af sign-in token with this ID in the server.
+func AFTokenID(domain TrustDomain, id string) (ID, error) {
+	return newID(domain, KindAFToken, id)
+}
+
 // Audience returns the audience of a token for this service.
 func Audience(domain TrustDomain, service Service) (ID, error) {
 	switch service {
-	case ServiceWorkerAPI, ServiceWorkloadAPI, ServiceLLM, ServiceAPI:
+	case ServiceWorkerAPI, ServiceWorkloadAPI, ServiceLLM, ServiceAPI, ServiceAFAPI:
 		return newID(domain, KindAudience, string(service))
 	default:
 		return ID{}, ErrID
@@ -136,6 +151,10 @@ func ParseID(value string) (ID, error) {
 		return WorkloadID(domain, part)
 	case workerTokenPrefix:
 		return WorkerTokenID(domain, part)
+	case afPrefix:
+		return AFID(domain, part)
+	case afTokenPrefix:
+		return AFTokenID(domain, part)
 	case servicePrefix:
 		return Audience(domain, Service(part))
 	default:
@@ -187,6 +206,10 @@ func (i ID) path() string {
 		return "/" + workloadPrefix + "/" + i.part
 	case KindWorkerToken:
 		return "/" + workerTokenPrefix + "/" + i.part
+	case KindAF:
+		return "/" + afPrefix + "/" + i.part
+	case KindAFToken:
+		return "/" + afTokenPrefix + "/" + i.part
 	case KindAudience:
 		return "/" + servicePrefix + "/" + i.part
 	default:
