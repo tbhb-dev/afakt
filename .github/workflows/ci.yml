@@ -142,9 +142,12 @@ jobs:
         with:
           bazel-opts: ${{ env.GO_ACTION_ENV }}
           build: 'true'
+          # Targets for other systems run only in `vet` on main, so a failure
+          # to analyze one never forces pull requests to run every target.
+          query: //... except set(${{ env.VET_TARGETS }})
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
-        run: bazel fetch "$GO_ACTION_ENV" //...
+        run: bazel fetch "$GO_ACTION_ENV" -- ${{ env.OTHER_TARGETS }}
       - name: Wait for the caches
         wait: caches
       # Bazel builds the targets that aren't tests too. Status 4 says that the
