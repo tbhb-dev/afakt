@@ -12,6 +12,7 @@
     ".bazel-*/**/*",
     "bazel-*/**/*",
     "coverage.xml",
+    "docs/src/bibliography.json",
     "go.sum",
     "LICENSE",
     "MODULE.bazel.lock",
@@ -31,5 +32,15 @@
     }
   ],
   "dictionaries": ["project", "golang", "python"],
-  "ignoreRegExpList": ["/\"(?:h1:[A-Za-z0-9+\\/]{43}=|zh:[0-9a-f]{64})\"/g", "/^x-afakt-id: .*$/gm"]
+  "ignoreRegExpList": ["/\"(?:h1:[A-Za-z0-9+\\/]{43}=|zh:[0-9a-f]{64})\"/g", "/^x-afakt-id: .*$/gm"],
+  "overrides": [
+    {
+      "filename": "docs/src/content/docs/**/*.{md,mdx}",
+      "ignoreRegExpList": [
+        // Ignore the keys inside a citation and continue checking the locator text.
+        "/(?<=(?<![\\\\\\x60])\\[(?:@[A-Za-z0-9][A-Za-z0-9_-]*(?:,[ \\t]*[^;\\]\\s][^;\\]\\r\\n]*)?[ \\t]*;[ \\t]*)*)@[A-Za-z0-9][A-Za-z0-9_-]*(?=(?:,[ \\t]*[^;\\]\\s][^;\\]\\r\\n]*)?[ \\t]*(?:;[ \\t]*@[A-Za-z0-9][A-Za-z0-9_-]*(?:,[ \\t]*[^;\\]\\s][^;\\]\\r\\n]*)?[ \\t]*)*(?<!\\\\)\\](?![\\[(]))/g",
+        "/(?<![\\p{L}\\p{M}\\p{N}_.+\\/@#%\\\\\\x60-])(?<!\\[[^\\]\\r\\n]*)@(?!tbhb(?![A-Za-z0-9_-]))[A-Za-z0-9][A-Za-z0-9_-]*(?![\\w\\/-]|\\.\\w)/gu"
+      ]
+    }
+  ]
 }
