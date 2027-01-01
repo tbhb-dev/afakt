@@ -2,11 +2,12 @@
 # Copyright Tony Burns
 
 ---
-# Deletes main's disk caches that a newer save replaced, because they take up room
-# that other caches need. The newest of each kind that save-disk-cache saves stays,
-# and so does every other key and ref. The caller needs `actions: write`.
+# Deletes main's disk caches that a newer good save replaced, plus any empty or
+# tiny ones (< 10 MiB), because they take up room or poison restores. The newest
+# good cache of each kind that save-disk-cache saves stays, and so does every
+# other key and ref. The caller needs `actions: write`.
 name: Delete replaced disk caches
-description: Delete all of main's disk caches but the newest of each kind.
+description: Delete all of main's disk caches but the newest good one of each kind.
 
 runs:
   using: composite
@@ -21,7 +22,10 @@ runs:
         if ! old=$(gh api --paginate --slurp "${caches}?ref=refs/heads/main&key=bazel-disk-&per_page=100" | jq -r '
           [.[].actions_caches[] | select(.ref == "refs/heads/main")
             | . + (.key | capture("^bazel-disk-(?<kind>linux-x64|lint|docs|macOS|Windows)-"))]
-          | group_by(.kind)[] | sort_by(.created_at)[:-1][] | "\(.id) \(.key)"'); then
+          | group_by(.kind)[]
+          | (map(select((.size_in_bytes // 0) >= 10485760)) | sort_by(.created_at, .id) | .[-1]) as $keep
+          | .[] | select(.id != ($keep.id // -1))
+          | "\(.id) \(.key)"'); then
           echo "::warning::can't list the caches, so none gets deleted"
           exit 0
         fi

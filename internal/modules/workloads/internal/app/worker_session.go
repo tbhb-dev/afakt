@@ -127,6 +127,9 @@ func (s *Session) Final() error {
 	return s.final
 }
 
+// TrustDomain is the deployment of the worker's server.
+func (s *Session) TrustDomain() string { return s.trust.Load().TrustDomain().String() }
+
 // URL is the base URL of the worker API, for a client that sends through
 // [Session.Do].
 func (s *Session) URL() string { return s.address }

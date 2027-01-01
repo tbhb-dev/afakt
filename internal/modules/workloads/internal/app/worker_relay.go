@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // Relay sends to the server of the worker's present session, for the work that
@@ -73,6 +74,16 @@ func (r *Relay) Refuse(ctx context.Context, refusal workloads.Refusal) error {
 	return server.Refuse(ctx, refusal)
 }
 
+// Reissue asks for what the supervisor of a claimed instance needs.
+func (r *Relay) Reissue(ctx context.Context, claim workloads.Claim) (handover.Access, error) {
+	server, err := r.server()
+	if err != nil {
+		return handover.Access{}, err
+	}
+
+	return server.Reissue(ctx, claim)
+}
+
 // Outcome says how a main process ended.
 func (r *Relay) Outcome(ctx context.Context, report workloads.OutcomeReport) error {
 	server, err := r.server()
@@ -103,6 +114,30 @@ func (r *Relay) AppendOutput(
 	}
 
 	return server.AppendOutput(ctx, part, body)
+}
+
+// Image asks how far the server is with the private image of a reserved instance.
+func (r *Relay) Image(
+	ctx context.Context, claim workloads.Claim, arch string,
+) (workloads.ImagePull, error) {
+	server, err := r.server()
+	if err != nil {
+		return workloads.ImagePull{}, err
+	}
+
+	return server.Image(ctx, claim, arch)
+}
+
+// ImageFile opens one file of the private image of a reserved instance.
+func (r *Relay) ImageFile(
+	ctx context.Context, claim workloads.Claim, digest string,
+) (io.ReadCloser, error) {
+	server, err := r.server()
+	if err != nil {
+		return nil, err
+	}
+
+	return server.ImageFile(ctx, claim, digest)
 }
 
 // to sends from now on to server, or to nobody for nil.

@@ -52,6 +52,8 @@ type Workloads interface {
 	ConfirmEnd(ctx context.Context, report workloads.EndReport) error
 	StoreOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (
 		workloads.OutputAnswer, error)
+	Image(ctx context.Context, claim workloads.Claim, arch string) (workloads.ImagePull, error)
+	ImageFile(ctx context.Context, claim workloads.Claim, part string) (io.ReadSeekCloser, error)
 }
 
 // Limits returns the most bytes of the body of each route, which the server of the
@@ -123,6 +125,7 @@ func NewHandler(deps Deps) (*Handler, error) {
 		"POST /v1/workload-instances/{id}/refusal": "InstanceRefusal",
 		"POST /v1/workload-instances/{id}/outcome": "InstanceOutcomeReport",
 		"POST /v1/workload-instances/{id}/end":     "InstanceEndReport",
+		"POST /v1/workload-instances/{id}/image":   "InstanceImageRequest",
 		joinRoute:                                  "JoinRequest",
 		renewalRoute:                               "RenewalRequest",
 		reissueRoute:                               "ReissueRequest",

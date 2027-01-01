@@ -122,7 +122,7 @@ func recordWorkspace(
 	defer cancel()
 
 	body := workload.InstanceWorkspace{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Id: &claim.WorkerID, Run: new(int(claim.Run)), Reservation: new(int(claim.Reservation)),
 		Commit: status.Commit, Branch: nil,
 	}
 	if status.Branch != "" {

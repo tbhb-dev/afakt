@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person asks for the result of a launch
   system: agent commands
-  shall: show the launch's output and outcome as `exec --wait` does, or say that the agent hasn't finished
+  shall: show the launch's output and outcome as `run --wait` does, or say that the agent hasn't finished
 x-afakt-reason: Otherwise a launch without `--wait` has a result that no command can read.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,7 @@ x-afakt-verification:
   finished:
     method: test
     level: part
-    shows: After the agent has finished, `result` prints the same output as `exec --wait` for the same launch. A second `result` prints it again.
+    shows: After the agent has finished, `result` prints the same output as `run --wait` for the same launch. A second `result` prints it again.
   still-running:
     method: test
     level: part
