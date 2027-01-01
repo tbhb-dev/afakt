@@ -41,8 +41,9 @@ type Folders interface {
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
-	// Stop ends a supervisor with the grace of the stored cause.
-	Stop(ctx context.Context, instance workloads.Folder) error
+	// Stop ends a supervisor with the grace of the stored cause, in the name of the
+	// worker with this run.
+	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
 	OpenOutput(
@@ -66,7 +67,11 @@ type Folders interface {
 
 // Taking prepares an instance and boots it from its durable claim receipt.
 type Taking interface {
-	Prepare(ctx context.Context, needs workloads.Preparation, progress func(int64)) error
+	// Prepare gets the images of an instance, and takes the private image from image.
+	Prepare(
+		ctx context.Context, needs workloads.Preparation, image workloads.InstanceImage,
+		progress func(int64),
+	) error
 	IntentRecorder
 	// Received durably stores the answer, including the receipt's deadline,
 	// command, and LLM profile. An ended or stopped answer forbids a boot.

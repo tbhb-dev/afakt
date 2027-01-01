@@ -155,6 +155,7 @@ func saveWorkerRecords(t *testing.T, record workerRecords) {
 func (d *workerDisk) Prepare(
 	_ context.Context,
 	_ workloads.Preparation,
+	_ workloads.InstanceImage,
 	progress func(int64),
 ) error {
 	progress(1)
@@ -277,7 +278,7 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
+func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	d.stops++
 
 	record, err := readWorkerRecords(instance.Dir)
@@ -348,6 +349,18 @@ func (s *workerServer) AppendOutput(
 	}
 
 	return s.output(part, body)
+}
+
+func (*workerServer) Image(
+	context.Context, workloads.Claim, string,
+) (workloads.ImagePull, error) {
+	return workloads.ImagePull{Done: true, Progress: 0, Files: nil}, nil
+}
+
+func (*workerServer) ImageFile(
+	context.Context, workloads.Claim, string,
+) (io.ReadCloser, error) {
+	return nil, errors.ErrUnsupported
 }
 
 func (*workerServer) Preparation(

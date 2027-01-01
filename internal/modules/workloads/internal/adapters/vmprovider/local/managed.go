@@ -86,8 +86,8 @@ func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause work
 }
 
 // Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason.
-func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
+// reason, in the name of the worker with this run.
+func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
@@ -98,7 +98,7 @@ func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
 		grace = instance.Cause.Grace
 	}
 
-	return provider.Stop(ctx, instance, grace)
+	return provider.Stop(ctx, instance, run, grace)
 }
 
 // OpenOutput opens a stream kept in the instance's folder.
@@ -140,7 +140,8 @@ func (s Server) KeepParts(
 // Prepare gets the images of an instance, without booting. It refuses an instance whose
 // disks the computer has too little space for.
 func (s Server) Prepare(
-	ctx context.Context, needs workloads.Preparation, progress func(int64),
+	ctx context.Context, needs workloads.Preparation, image workloads.InstanceImage,
+	progress func(int64),
 ) error {
 	provider, err := s.readied(ctx)
 	if err != nil {
@@ -149,7 +150,7 @@ func (s Server) Prepare(
 
 	err = s.space(provider.State)
 	if err == nil {
-		err = provider.Prepare(ctx, needs, progress)
+		err = provider.Prepare(ctx, needs, image, progress)
 	}
 
 	if err != nil && ctx.Err() == nil {

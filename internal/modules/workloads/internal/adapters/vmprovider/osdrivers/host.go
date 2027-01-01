@@ -18,7 +18,8 @@ func CheckWorkloads() error { return checkWorkloads() }
 // before the start, and after what else command inherits in order.
 func ShareLife(command *exec.Cmd, life *os.File) { shareLife(command, life) }
 
-// Life returns the pipe that [ShareLife] passed to this program.
+// Life returns the pipe that [ShareLife] passed to this program, and keeps it from
+// every program that this one starts.
 func Life() *os.File { return life() }
 
 // StartError says what a refused start of a detached program means, where the

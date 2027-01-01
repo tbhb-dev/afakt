@@ -242,19 +242,16 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The route for credentials is on the workload API. The one on link.sock stays until a
-// supervisor has its token, and so does the one for the workspace, which the new one
-// doesn't have.
+// The routes for credentials and for the workspace are on the workload API. The one for
+// credentials stays on link.sock, too, and the one for the workspace doesn't.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
 	client := server.supervisor(mine.holder.token.bundle)
 
 	for _, route := range []string{
-		"POST " + instancePath(mine.instance, "workspace"),
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
-		"POST /v1/llm/requests",
 		"POST " + joinPath,
 		"GET " + whoamiPath,
 		"POST /v1/worker-reports",
@@ -281,7 +278,8 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	checkClaimRoutes(t, link, mine)
 }
 
-// The local socket serves both routes about a claimed instance.
+// The local socket still serves the route for a claimed instance's credentials, and no
+// longer the one for its workspace.
 func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 	t.Helper()
 
@@ -294,10 +292,9 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 		t.Errorf("the credentials on link.sock: %d %s", status, body)
 	}
 
-	status, body = doBody(t, link, "http://unix"+instancePath(mine.instance, "workspace"),
-		`{"id":"`+mine.holder.id+`","run":`+run+`,"reservation":`+reservation+
-			`,"commit":"`+strings.Repeat("a", 40)+`"}`)
-	if status != http.StatusNoContent {
+	status, body = doRequest(t, link, http.MethodPost,
+		"http://unix"+instancePath(mine.instance, "workspace"))
+	if status != http.StatusNotFound {
 		t.Errorf("the workspace on link.sock: %d %s", status, body)
 	}
 }
@@ -306,7 +303,7 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	member := server.newHolder("studio")
 	mine := member.claims("")
 	other := server.newHolder("other")
@@ -353,6 +350,46 @@ func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 
 	if records := server.reissueRecords(); len(records) != 1 {
 		t.Errorf("a refusal has a record of a token: %v", records)
+	}
+}
+
+// Never: a record of a workspace for another instance, or for one that has a stop or
+// has ended. The instance's own token records it.
+func TestWorkloadAPIWorkspaceOnlyOwn(t *testing.T) {
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	mine := server.newHolder("studio").claims("")
+	stopped := server.newHolder("other").claims("")
+	ended := server.newHolder("gone").claims("")
+	client := server.supervisor(mine.holder.token.bundle)
+	own, halted, gone := mine.token(), stopped.token(), ended.token()
+	commit := strings.Repeat("a", 40)
+
+	server.execute("workloads", `UPDATE workload_instances
+		SET stop_requested_at=claimed_at, stop_reason='user-request'
+		WHERE id='`+stopped.instance+`'`)
+	ended.end()
+
+	for _, row := range []struct{ instance, token, want string }{
+		{stopped.instance, own, "404 NotFound"},
+		{stopped.instance, halted, "409 WorkspaceNotAccepted"},
+		{ended.instance, gone, notCurrent},
+		{mine.instance, own, "204 "},
+	} {
+		got, err := server.call(client, http.MethodPost, instancePath(row.instance, "workspace"),
+			map[string]string{"commit": commit, "branch": "main"}, "Bearer "+row.token)
+		if err != nil || cell(got) != row.want {
+			t.Errorf("%s: got %q and %v, want %q", row.instance, cell(got), err, row.want)
+		}
+	}
+
+	all := "SELECT count(*) FROM workloads WHERE workspace_commit IS NOT NULL"
+	kept := all + " AND id='" + mine.workload + "' AND workspace_commit='" + commit +
+		"' AND workspace_branch='main'"
+
+	if server.count("workloads", all) != 1 || server.count("workloads", kept) != 1 {
+		t.Error("the server didn't keep the one record of the instance's own workspace")
 	}
 }
 

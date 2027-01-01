@@ -28,6 +28,7 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/modules/faults",
         "//internal/modules/models",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/control",

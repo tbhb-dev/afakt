@@ -28,6 +28,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [An agent launch ends without a valid result](../../faults/agent-result-invalid.md)
 - [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
 - [A worker is older than the server](../../faults/worker-older-than-server.md)
+- [A worker can't get the private image from its server](../../faults/worker-image-download-fails.md)
 - [Someone starts a worker with an administrator's rights](../../faults/worker-run-as-administrator.md)
 - [A running command loses its connection](../../faults/client-disconnects.md)
 - [The shell hook can't read a call or write its answer](../../faults/command-hook-stream-broken.md)

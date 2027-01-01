@@ -30,11 +30,13 @@ import (
 const patience = 45 * time.Second
 
 // startReachable starts a server whose pasted string leads to its worker API, at a
-// port that stays the same when it starts again.
+// port that stays the same when it starts again. It and its worker's programs report
+// every [quickCycle].
 func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
 	server := newTestServer(t)
+	server.cycle = quickCycle
 
 	// Something else can take a port between the look for a free one and the start.
 	for range portTries {
@@ -179,7 +181,7 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
-		Unlinked: p.unlinked,
+		Unlinked: p.unlinked, ReportInterval: p.server.cycle,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})

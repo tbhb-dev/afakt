@@ -12,6 +12,8 @@ package workloadapi
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +51,10 @@ var (
 	ErrWrongServer = errors.New("the workload API showed a certificate that isn't the server's")
 	// ErrAway means that no whole answer came.
 	ErrAway = errors.New("the server doesn't answer on the workload API")
+	// ErrIssued means that the server's answer to a certificate request has no
+	// certificate that passes the check of [spiffe.Issued].
+	ErrIssued = errors.New("the server's answer to the certificate request has no " +
+		"certificate of this workload for its key")
 
 	errAccess   = errors.New("the worker's document names no server that can be checked")
 	errTooLarge = errors.New("the answer of the workload API is over the size limit")
@@ -116,36 +122,68 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 // 503, or 504, it asks again for up to two minutes. An earlier deadline of ctx ends it
 // sooner, and a caller that cancels ctx gets [context.Canceled].
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
-	var answer *http.Response
+	return c.send(ctx, "workloadapi.credentials", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		})
+}
 
-	limits := retry.Options{
-		Operation: "workloadapi.credentials",
-		Subject:   instanceID,
-		Limit:     credentialsLimit,
-		Tries:     credentialsTries,
-		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
-		Reporter:  c.reporter,
+// RecordWorkspace tells the server what the workspace of the instance's workload
+// started with. The server keeps the first answer, so it sends again as
+// [Client.Credentials] does.
+func (c *Client) RecordWorkspace(
+	ctx context.Context, instanceID string, status workload.InstanceWorkspace,
+) error {
+	answer, err := c.send(ctx, "workloadapi.workspace", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.RecordInstanceWorkspace(ctx, instanceID, status)
+		})
+	if err != nil {
+		return err
 	}
 
-	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
-		response, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
-		if err != nil {
-			return reasonOf(err)
-		}
+	// Every status but 2xx is an error of the request already.
+	return errors.Join(answer.Body.Close())
+}
 
-		answer = response
+// Certificate makes a new key, and has the server sign a certificate of the
+// workload with this ID for it. It takes only a certificate that an authority of
+// the trust bundle signed, for that key, with exactly the workload's ID. It returns
+// the certificate in DER, and the key in the DER of PKCS #8. While the server is
+// away, or answers with a 5xx, it asks again for up to two minutes. An earlier
+// deadline of ctx ends it sooner, and a caller that cancels ctx gets
+// [context.Canceled].
+func (c *Client) Certificate(
+	ctx context.Context, workloadID string,
+) ([]byte, handover.Key, error) {
+	var none handover.Key
 
-		// The SDK has read a JSON answer whole by now, up to MaxAnswer, and closing that
-		// does nothing. So the body stays readable after this, and after Retry has ended
-		// the context of the try.
-		return errors.Join(response.Body.Close())
-	})
-	// The cause of a context that ended says more than the last try's error.
-	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
-		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+	wanted, errID := spiffe.WorkloadID(c.bundle.TrustDomain(), workloadID)
+	key, request, errKey := spiffe.NewRequest()
+
+	err := errors.Join(errID, errKey)
+	if err != nil {
+		return nil, none, fmt.Errorf("ask for the workload's certificate: %w", err)
 	}
 
-	return answer, err
+	answer, err := c.sign(ctx, workloadID, request)
+	if err != nil {
+		return nil, none, err
+	}
+
+	certificate, err := spiffe.Issued(answer, c.bundle, wanted, key)
+	if err != nil {
+		return nil, none, fmt.Errorf("%w: %w", ErrIssued, err)
+	}
+
+	private, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
+	if err != nil {
+		return nil, none, ErrIssued // The error could have a part of the key.
+	}
+
+	defer clear(private)
+
+	return certificate, handover.NewKey(private), nil
 }
 
 // ModelToken asks for a token for models, with one try. It returns the status and the body of the server's answer,
@@ -170,6 +208,112 @@ func (c *Client) ModelToken(ctx context.Context) (int, []byte, error) {
 	}
 
 	return response.StatusCode, body, nil
+}
+
+// send is one request with its tries.
+func (c *Client) send(
+	ctx context.Context, operation, instanceID string,
+	call func(context.Context) (*http.Response, error),
+) (*http.Response, error) {
+	var answer *http.Response
+
+	limits := retry.Options{
+		Operation: operation,
+		Subject:   instanceID,
+		Limit:     credentialsLimit,
+		Tries:     credentialsTries,
+		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
+		Reporter:  c.reporter,
+	}
+
+	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+		response, err := call(ctx)
+		if err != nil {
+			return reasonOf(err)
+		}
+
+		answer = response
+
+		// The SDK has read a JSON answer whole by now, up to MaxAnswer, and closing that
+		// does nothing. So the body stays readable after this, and after Retry has ended
+		// the context of the try.
+		return errors.Join(response.Body.Close())
+	})
+	// The cause of a context that ended says more than the last try's error.
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
+		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+	}
+
+	return answer, err
+}
+
+// sign sends the certificate request, and returns the certificate of the answer in PEM.
+func (c *Client) sign(
+	ctx context.Context, workloadID string, request spiffe.Secret,
+) (string, error) {
+	var body workload.TokenRequest
+
+	body.CertificateRequest = new(workload.CertificateRequest(request.Reveal()))
+
+	var data []byte
+
+	limits := retry.Options{
+		Operation: "workloadapi.certificate",
+		Subject:   workloadID,
+		Limit:     credentialsLimit,
+		Tries:     credentialsTries,
+		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
+		Reporter:  c.reporter,
+	}
+
+	// The body is read in the try, so that an answer that's cut off counts as none.
+	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+		response, err := c.wire.IssueWorkloadTokens(ctx, body)
+		if err != nil {
+			return certificateReasonOf(err)
+		}
+
+		read, err := io.ReadAll(response.Body)
+
+		err = errors.Join(err, response.Body.Close())
+		if err != nil {
+			return reasonOf(err)
+		}
+
+		data = read
+
+		return nil
+	})
+	// The cause of a context that ended says more than the last try's error.
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
+		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	var got workload.TokenAnswer
+
+	err = json.Unmarshal(data, &got)
+	if err != nil || got.Certificate == nil {
+		return "", ErrIssued
+	}
+
+	return *got.Certificate, nil
+}
+
+// certificateReasonOf turns any 5xx into a fault that another try can get past,
+// because the server can answer 500 while it can't sign.
+func certificateReasonOf(err error) error {
+	failed := reasonOf(err)
+
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if ok && refused.Status >= http.StatusInternalServerError {
+		return faults.Wrap(workloadfaults.CredentialDeliveryBreaks(), "", failed)
+	}
+
+	return failed
 }
 
 // reasonOf says why a request failed, in our own words. The server's text and the

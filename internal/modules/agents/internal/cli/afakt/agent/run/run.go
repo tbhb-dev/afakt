@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -30,9 +31,14 @@ const (
 	idPrefix   = "agent_launch"
 	location   = "/api/v1/agent-launches/"
 	resultPath = "/result"
+	stdinFile  = "-"
 
 	promptFlag = "prompt"
+	fileFlag   = "prompt-file"
 )
+
+// ownerName is a repository as GitHub names it, OWNER/NAME.
+var ownerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 
 // Server is what the command asks the server. The client of the API group agents has it.
 type Server interface {
@@ -48,6 +54,8 @@ type Streams struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // Options is what the command gets from its program.
@@ -57,6 +65,8 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // Request is one new launch.
@@ -72,17 +82,19 @@ type Runner func(context.Context, Server, Request) error
 func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST " +
-		"-p TEXT"
+		"(-p TEXT | -f FILE)"
 	cmd.Short = "Run an agent that nobody steers"
 	cmd.Long = "Queue one run of a coding agent in a new workload, and print the ID of its " +
 		"launch. The agent goes on when this command ends.\n\n" +
-		"The prompt goes unchanged. The agent starts in an empty folder.\n\n" +
+		"The prompt goes unchanged, from --prompt, from a file with --prompt-file, or from " +
+		"standard input with -f -. With --repo, the agent starts in a clone of the repository, " +
+		"and without it in an empty folder.\n\n" +
 		"The command never sends the request twice. If nobody knows whether the launch " +
 		"started, it says so.\n\n" +
 		"Exit status: 0 if the server accepted the launch, and on help. 1 on any failure. 2 on " +
 		"an interrupt."
 	cmd.Example = "  afakt agent run --harness claude --llm-profile claude-code:primary " +
-		"--image sha256:DIGEST -p 'Say hello.'"
+		"--image sha256:DIGEST --repo OWNER/NAME -p 'Review the last commit.'"
 	// The argument isn't repeated, because it can be a prompt or a secret.
 	cmd.Args = cli.WrapArgs(func(_ *cobra.Command, args []string) error {
 		if len(args) > 0 {
@@ -106,7 +118,7 @@ func (opts Options) execute(command *cobra.Command, given *flags, run Runner) er
 	// the launch on standard error.
 	signal.Ignore(syscall.SIGPIPE)
 
-	launch, err := given.check()
+	launch, err := given.check(command)
 	if err != nil {
 		return cli.FlagErrorFunc(command, err)
 	}
@@ -118,13 +130,13 @@ func (opts Options) execute(command *cobra.Command, given *flags, run Runner) er
 
 	ctx := command.Context()
 
-	err = given.readPrompt(command, &launch)
+	err = given.readPrompt(ctx, command, &launch)
 	if err == nil {
 		err = opts.send(ctx, run, Request{
-			Launch: request(launch),
+			Launch: request(launch, command.Flags().Changed("timeout")),
 			Streams: Streams{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation,
+				Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
 			},
 		})
 	}

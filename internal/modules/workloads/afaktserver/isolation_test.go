@@ -18,8 +18,9 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
+	workloadsaf "go.tbhb.dev/afakt/internal/modules/workloads/af"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -74,7 +75,7 @@ func overTCP(t *testing.T) (string, string) {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	module, _ := run(t, log)
+	module, _ := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
 	workerID := join(t, module.Joins(), "studio")
 
 	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
@@ -200,8 +201,8 @@ func report(t *testing.T, address, workerID, level string) {
 	}
 }
 
-// afakt runs one command line of the workload commands against the server.
-func afakt(
+// af runs one command line of the workload commands against the server.
+func af(
 	ctx context.Context, t *testing.T, address string, stderr *notify, args ...string,
 ) (string, error) {
 	t.Helper()
@@ -215,11 +216,9 @@ func afakt(
 
 	process.LookupEnv = func(string) (string, bool) { return "", false }
 
-	module, err := workloadsafakt.New(workloadsafakt.Deps{
+	module, err := workloadsaf.New(workloadsaf.Deps{
 		Client:  func() (*sdk.Client, error) { return sdk.New(configOf(address)) },
 		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
-		Worker: nil, WorkerFolderVariable: "", Terminal: nil,
-		ServerFlags: func() string { return "" },
 	})
 	if err != nil {
 		panic(err)
@@ -275,14 +274,14 @@ func TestWeakerIsolationStated(t *testing.T) {
 			before := keep(func() {})
 
 			// The server knows the level only from a report.
-			_, err := afakt(t.Context(), t, address, before, create...)
+			_, err := af(t.Context(), t, address, before, create...)
 			check(t, err)
 
 			report(t, address, workerID, test.level)
 
 			after := keep(func() {})
 
-			printed, err := afakt(t.Context(), t, address, after, create...)
+			printed, err := af(t.Context(), t, address, after, create...)
 			check(t, err)
 
 			if before.String() != "" || after.String() != test.want ||
@@ -302,7 +301,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 				stderr.then = func() {}
 			}
 
-			_, err = afakt(ctx, t, address, stderr, "workload", "run", "--image", image)
+			_, err = af(ctx, t, address, stderr, "workload", "run", "--image", image)
 			if err == nil || stderr.String() != test.want {
 				t.Errorf("run: %v, stderr %q, want %q", err, stderr.String(), test.want)
 			}

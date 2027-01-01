@@ -16,6 +16,7 @@ PROGRAMS = (
     "afakt-worker",
     "afakt-workload",
     "afaktup",
+    "af-next",
     "afakt-next",
     "afakt-server-next",
     "afakt-worker-next",

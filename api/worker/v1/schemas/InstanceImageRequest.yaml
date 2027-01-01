@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The worker of the certificate asks for the private image of an instance that it holds.
+type: object
+additionalProperties: false
+required: [run, reservation, architecture]
+properties:
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  architecture:
+    description: The CPU type that the worker runs workloads on.
+    type: string
+    enum: [amd64, arm64]
+    maxLength: 5

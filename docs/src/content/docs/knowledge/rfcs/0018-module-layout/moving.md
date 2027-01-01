@@ -30,7 +30,7 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 - **[The web app](web.md) is the one part without two copies.** It changes in place, for the new server.
 - **Each area moves as a whole,** from the bottom of the module graph up. A change copies the code and restructures it. It doesn't wrap the old code.
 - **All drivers move in one change,** and at the switch the old ones go in one change too. Each change to them starts the macOS and Windows jobs in CI.
-- **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run` works against `afakt-server-next` and `afakt-worker-next` on the same computer. They're how to tell that an area does what it did.
+- **The end-to-end tests run against the `-next` programs too,** as soon as `af-next workload run` works against `afakt-server-next` and `afakt-worker-next` on the same computer. They're how to tell that an area does what it did.
 
 ## Order
 

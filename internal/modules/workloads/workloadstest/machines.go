@@ -144,7 +144,7 @@ func (m *Machines) Cause(
 }
 
 // Stop ends the virtual machine. Its disk stays.
-func (m *Machines) Stop(_ context.Context, instance workloads.Folder) error {
+func (m *Machines) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	return m.change(instance, func(one *machine) {
 		if one.running {
 			one.running, one.stopped, one.finished = false, true, time.Now()
@@ -186,7 +186,11 @@ func (m *Machines) KeepParts(
 }
 
 // Prepare needs no image.
-func (*Machines) Prepare(context.Context, workloads.Preparation, func(int64)) error { return nil }
+func (*Machines) Prepare(
+	context.Context, workloads.Preparation, workloads.InstanceImage, func(int64),
+) error {
+	return nil
+}
 
 // Intend makes the folder of an instance, with its disk.
 func (m *Machines) Intend(_ context.Context, intent workloads.Intent) error {
