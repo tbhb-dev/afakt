@@ -621,7 +621,7 @@ func answerModel(writer http.ResponseWriter, request *http.Request) {
 	if err != nil || request.Method != http.MethodPost || request.URL.Path != modelRoute ||
 		numberOf(
 			head.Get("Authorization"),
-		) < 1 || head.Get("Afakt-Workload-Id")+head.Get("Afakt-Profile") != "" ||
+		) < 1 ||
 		head.Get("X-Forwarded-Host") != egress.ModelName {
 		writer.WriteHeader(http.StatusBadRequest)
 
