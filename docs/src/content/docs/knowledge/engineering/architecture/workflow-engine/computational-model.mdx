@@ -6,7 +6,7 @@ x-afakt-id: 01mb6k6zabewk95m54nfpgqxnk
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T19:19:21Z"
+  at: "2027-01-01T03:17:18Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Computational model, order: 1}
 ---
@@ -25,13 +25,13 @@ The [workflow definition](../../../terms/workflow-definition.md) is the program.
 
 ## Computation
 
-A **computation** is a finite or infinite sequence of configurations connected by permitted transitions.
+A **computation** is a finite or infinite sequence of configurations connected by permitted [transitions](../../../terms/workflow-transition.md).
 
-To describe a **configuration**, identify the definition in use, where control stands in each branch, the values available to those branches, and any outstanding requests and waits. From that information the [rules of the language](dynamic-semantics.md) determine which moves the interpreter can make on its own and which events it can accept.
+To describe a **configuration**, identify the definition in use, where control stands in each branch, the values available to those branches, and any outstanding requests and waits. From that information the [rules of the language](dynamic-semantics.md) determine which transitions the interpreter can take on its own and which events it can accept.
 
-Each move is a [transition](../../../terms/workflow-transition.md). One visit to a [step in the program](../../../terms/workflow-step.md) can take more than one transition. For example, the interpreter can request a check in one move and accept its result in another.
+One visit to a [workflow step](../../../terms/workflow-step.md) can span more than one transition. For example, the interpreter can request a check in one transition and accept its result in another.
 
-This [small-step approach](../../../processes/workflow-engine/references.md#language-specification) gives a way to reason about a run in progress. A finite sequence may be a prefix of a longer computation. If the interpreter has a move ready, it can proceed even while one branch waits. Otherwise, inspect the last configuration.
+This [small-step approach](../../../processes/workflow-engine/references.md#language-specification) gives a way to reason about a run in progress. A finite sequence may be a prefix of a longer computation. The interpreter can take a transition in one branch while another waits. To see whether the interpreter can proceed, inspect the last configuration.
 
 - **Waiting.** A matching event could let the instance proceed.
 - **Finished.** The rules give the instance a terminal outcome.

@@ -6,7 +6,7 @@ x-afakt-id: 01mb6gsjwxfxfbz5jk7v9dzkhr
 x-afakt-guide-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T17:03:36Z"
+  at: "2027-01-01T03:17:18Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -32,7 +32,7 @@ Start with the International Council on Systems Engineering (INCOSE) to decide w
 - [Guide to Needs and Requirements](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=GUIDENEEDSREQ), version 1.0, 2022. Appendix C gives questions to ask when someone asks for a specific solution. Section 3.1.3.1 covers how to turn the answers into requirements.
 - [Guide to Writing Requirements](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=GUIDEWRITEREQ), version 4, 2023. Use sections 2 and 3 to review each statement and then the set as a whole. For example, do the rules agree on what happens when a result arrives during cancellation? Appendix C gives patterns for writing the rules.
 - [Guide to Verification and Validation](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=GUIDEVERIF), version 1.0, 2022. Section 2.1 covers success criteria and the choice of method. Read section 3 before testing the engine itself. It deals with how to check the needs and requirements that the tests depend on.
-- [Requirements and Architecture within Modelling Context](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=REQUIREWTEMODEL), Association Française d’Ingénierie Système, 2016. Compare sections 2.3 and 2.4. Does a state diagram help a reviewer find gaps in the prose, or does the diagram itself define the permitted moves?
+- [Requirements and Architecture within Modelling Context](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=REQUIREWTEMODEL), Association Française d’Ingénierie Système, 2016. Compare sections 2.3 and 2.4. Does a state diagram help a reviewer find gaps in the prose, or does the diagram itself define the permitted transitions?
 - [INCOSE guide to managing a portfolio of models](https://portal.incose.org/Web/iCore/Store/StoreLayouts/Item_Detail.aspx?Category=EBOOKS&iProductCode=MODELPORTFOLIO "Model Portfolio Management Guide"), version 1.0, 2023. Section 4.2 covers how to keep track of models and their data. If a reference interpreter and a formal model disagree, which revision of the language does each describe?
 
 ## Workflow design

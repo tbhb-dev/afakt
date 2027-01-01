@@ -6,7 +6,7 @@ x-afakt-id: 01mb7102taesws91fqam5zz668
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T21:44:47Z"
+  at: "2027-01-01T03:17:18Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Temporal execution foundations, order: 1.5}
 ---
@@ -22,7 +22,7 @@ In the proposed design, one Go interpreter runs [workflow definitions](../../../
 
 ## Follow a question through a run
 
-The [computational model](computational-model.mdx) describes a configuration and the moves it permits. The example leaves the choice of [core language](core-language.md) constructs open.
+The [computational model](computational-model.mdx) describes a configuration and the transitions it permits. The example leaves the choice of [core language](core-language.md) constructs open.
 
 ### What if the service posts the question twice?
 
