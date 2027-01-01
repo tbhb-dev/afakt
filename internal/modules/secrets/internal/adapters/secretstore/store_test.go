@@ -20,8 +20,8 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 // memory is a driver in memory. It reports its limit and leaves it to the store.

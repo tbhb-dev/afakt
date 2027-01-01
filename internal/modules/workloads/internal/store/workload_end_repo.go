@@ -50,6 +50,8 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		refusal_worker_name=$19, claim_run=$20, claim_control_no=$21, deadline_at=$22,
 		stop_control_no=$23, termination_grace=$24, had_creation_marker=$25, listed_no=$26,
 		progress=$27, progressed_at=$28, is_output_missing=$29, reserve_control_no=$30,
+		patch_failure=CASE WHEN EXISTS (SELECT 1 FROM workload_patches p WHERE p.instance_id=$1)
+			THEN NULL ELSE CAST($31 AS text) END,
 		revision=revision+1,
 		isolation_level=CASE WHEN claimed_at IS NULL
 			THEN (SELECT k.isolation_level FROM workers k WHERE k.id=$3) ELSE isolation_level END
@@ -67,7 +69,8 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		s.db.TimeValue(instance.Deadline), positive(instance.StopControl), grace,
 		instance.CreationMarker, positive(instance.ListedReservation), instance.Progress,
 		s.db.TimeValue(instance.ProgressedAt), instance.OutputMissing,
-		positive(instance.ReservationControl))
+		positive(instance.ReservationControl),
+		database.Optional(string(instance.Patch.Failure)))
 	if err != nil {
 		return fmt.Errorf("save the instance: %w", err)
 	}

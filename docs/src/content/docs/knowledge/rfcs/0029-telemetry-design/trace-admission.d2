@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+cli: "afakt agent run\n[afakt]"
+api: "POST /api/v1/agent-tasks\n[afakt-server]"
+submit: "agents.launch.submit\n(stores anchor traceparent)\n[afakt-server]"
+wf_start: "temporal.workflow.start\n[afakt-server]"
+
+cli -> api: "HTTP traceparent"
+api -> submit
+submit -> wf_start: "anchor header (link only)"

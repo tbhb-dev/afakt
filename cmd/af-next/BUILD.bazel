@@ -27,6 +27,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/af-next",
     visibility = ["//visibility:private"],
     deps = [
+        "//internal/modules/agents/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",
@@ -40,16 +41,28 @@ go_library(
 go_test(
     name = "af-next_test",
     srcs = [
+        "agent_test.go",
         "main_test.go",
+        "process_test.go",
         "server_test.go",
+        "sibling_test.go",
+    ],
+    data = [
+        ":af-next",
+        "//test/e2e/af:testdata/agent-check-command.txt",
     ],
     embed = [":af-next_lib"],
+    env = {"AF_NEXT_TEST_BIN": "$(rootpath :af-next)"},
+    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
+        "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/osdrivers/process",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
 

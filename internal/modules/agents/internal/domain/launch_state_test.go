@@ -36,7 +36,7 @@ func record() agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
-		InstanceID: "workload_instance_x",
+		InstanceID: "workload_instance_x", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -374,6 +374,84 @@ func TestConcludeLostStart(t *testing.T) {
 	}, false)
 	if got.Outcome != agents.Lost || got.Reason != "exit-unknown"+domain.MayStillRun {
 		t.Errorf("%+v", got)
+	}
+}
+
+// patchCase is a run, what became of its patch, and what its launch then says.
+type patchCase struct {
+	name     string
+	instance workloads.Instance
+	code     *int
+	patch    workloads.InstancePatch
+	outcome  agents.Outcome
+	reason   string
+	kept     *workloads.PatchRef
+}
+
+// A run on a repository succeeds only with a whole patch, which every other run keeps
+// unless it's lost. None is final before the instance has ended.
+func TestConcludePatch(t *testing.T) {
+	t.Parallel()
+
+	var never time.Time
+
+	claimed := created().Add(time.Minute)
+	over := instanceAt(workloads.InstanceEnded, claimed, claimed.Add(work))
+	ended := instanceAt(workloads.InstanceEnded, claimed, never)
+	open := instanceAt(workloads.InstanceClaimed, claimed, never)
+
+	stored := workloads.InstancePatch{Stored: &workloads.PatchRef{Size: 4812, Digest: "d"}}
+	empty := workloads.InstancePatch{Stored: &workloads.PatchRef{Size: 0, Digest: "d"}}
+	tooLarge := workloads.InstancePatch{Failure: workloads.PatchTooLarge}
+	missing := workloads.InstancePatch{Failure: workloads.PatchMissing}
+
+	var none workloads.InstancePatch
+
+	checkPatches(t, &workloads.JobWorkspace{Git: new(workloads.JobGit)}, []patchCase{
+		{"patched", ended, new(0), stored, agents.Succeeded, "", stored.Stored},
+		{"nothing changed", ended, new(0), empty, agents.Succeeded, "", empty.Stored},
+		{"failure", ended, new(1), stored, agents.Failed, failedRun, stored.Stored},
+		{"failure, too large", ended, new(1), tooLarge, agents.Failed, failedRun, nil},
+		{"failure, missing", ended, new(1), missing, agents.Failed, failedRun, nil},
+		{"time limit", over, nil, stored, agents.TimedOut, timeLimit, stored.Stored},
+		{"time limit, missing", over, nil, missing, agents.TimedOut, timeLimit, nil},
+		{"too large", ended, new(0), tooLarge, agents.Failed, domain.PatchTooLarge, nil},
+		{"missing", ended, new(0), missing, agents.Failed, domain.PatchMissing, nil},
+		{"no word of it", ended, new(0), none, agents.Failed, domain.PatchMissing, nil},
+		{"lost", ended, nil, stored, agents.Lost, domain.ExitUnknown, nil},
+		{
+			"not removed", open, new(0), stored, agents.Failed,
+			domain.PatchMissing + domain.MayStillRun, nil,
+		},
+		{
+			"failure, not removed", open, new(1), stored, agents.Failed,
+			domain.WorkloadNotRemoved, nil,
+		},
+	})
+	checkPatches(t, nil, []patchCase{
+		{"no repository", ended, new(0), missing, agents.Succeeded, "", nil},
+		{
+			"no repository, not removed", open, new(0), none, agents.Failed,
+			domain.WorkloadNotRemoved, nil,
+		},
+	})
+}
+
+func checkPatches(t *testing.T, workspace *workloads.JobWorkspace, cases []patchCase) {
+	t.Helper()
+
+	launched := record()
+	launched.Launch.Workspace = workspace
+
+	for _, test := range cases {
+		test.instance.ExitCode, test.instance.Patch = test.code, test.patch
+
+		got := domain.Conclude(launched, test.instance, domain.Report{
+			Stdout: answered, Stderr: "", Truncated: false, Unfinished: false,
+		}, false)
+		if got.Outcome != test.outcome || got.Reason != test.reason || got.Patch != test.kept {
+			t.Errorf("%s: %+v", test.name, got)
+		}
 	}
 }
 

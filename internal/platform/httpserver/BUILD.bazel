@@ -10,6 +10,8 @@ repo_files()
 go_library(
     name = "httpserver",
     srcs = [
+        "agent.go",
+        "answer.go",
         "body.go",
         "caller.go",
         "connections.go",
@@ -21,10 +23,12 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/httpserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/platform/agentheader",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/privatefolder",
         "//internal/platform/problemdetails",
         "//internal/platform/safego",
+        "//internal/platform/telemetry",
     ],
 )
 
@@ -32,20 +36,30 @@ go_test(
     name = "httpserver_test",
     size = "small",
     srcs = [
+        "agent_internal_test.go",
         "bound_internal_test.go",
         "drain_internal_test.go",
         "folder_internal_test.go",
         "lifecycle_internal_test.go",
         "places_internal_test.go",
+        "record_internal_test.go",
         "requests_internal_test.go",
         "server_internal_test.go",
         "tls_internal_test.go",
     ],
     embed = [":httpserver"],
     deps = [
+        "//internal/platform/agentheader",
         "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/problemdetails",
+        "//internal/platform/telemetry",
+        "//internal/platform/testutil/otlptest",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace/tracetest",
         "//vendor/pgregory.net/rapid",
     ],
 )

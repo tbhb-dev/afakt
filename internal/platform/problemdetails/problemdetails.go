@@ -6,6 +6,7 @@
 package problemdetails
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -101,7 +102,9 @@ func write(writer http.ResponseWriter, problem *Error) string {
 	trace := [16]byte{}
 	rand.Read(trace[:])
 
-	traceID := hex.EncodeToString(trace[:])
+	// A server that records requests has set the request's ID on the answer. The web UI's
+	// listener records none, so an answer of it gets an ID of its own.
+	traceID := cmp.Or(writer.Header().Get("Afakt-Trace-Id"), hex.EncodeToString(trace[:]))
 	// These are the fields of Error in api/common/v1/schemas.
 	body := map[string]any{
 		"title": http.StatusText(problem.Status), "status": problem.Status,
@@ -117,6 +120,8 @@ func write(writer http.ResponseWriter, problem *Error) string {
 		body["errors"] = fields
 	}
 
+	classify(writer, problem.Code)
+
 	header := writer.Header()
 	header.Del("Content-Length") // A handler can have set it for the answer that failed.
 	header.Set("Content-Type", ContentType)
@@ -128,4 +133,23 @@ func write(writer http.ResponseWriter, problem *Error) string {
 	}
 
 	return traceID
+}
+
+// classify gives the code of a problem to the server's record of the request, which is the
+// writer or one that it wraps.
+func classify(writer http.ResponseWriter, code string) {
+	for {
+		if record, ok := writer.(interface{ Problem(code string) }); ok {
+			record.Problem(code)
+
+			return
+		}
+
+		wrapper, ok := writer.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return
+		}
+
+		writer = wrapper.Unwrap()
+	}
 }

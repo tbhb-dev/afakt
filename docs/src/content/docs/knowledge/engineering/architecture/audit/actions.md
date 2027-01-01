@@ -147,6 +147,10 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | --- | --- | --- | --- |
 | `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
 | `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
+| `auth-tokens.create` | Somebody creates a sign-in token of `af` | `change` | Token's ID, when it ends, and who did it |
+| `auth-tokens.delete` | Somebody ends such a token that nobody used | `after` | Token's ID, when it ends, and who did it |
+| `auth.login` | `af` exchanges a sign-in token for a certificate, also when it repeats | `change` | Token's ID, the sign-in's ID, the kind `superuser`, the computer's name, network address, a hash of the public key, and the certificate's serial number |
+| `auth.delete` | Somebody ends a sign-in of `af` | `after` | The sign-in's ID, the computer's name, and who did it |
 | `worker-tokens.create` | Somebody creates a [worker token](../../../rfcs/0023-spiffe-identities/joining.md#the-worker-token) | `change` | Token's ID, and who did it |
 | `worker-tokens.delete` | Somebody ends a worker token | `after` | Token's ID, and who did it |
 | `workers.join` | A worker joins | `change` | Token's ID, worker, name, network address, and a hash of the lasting public key |

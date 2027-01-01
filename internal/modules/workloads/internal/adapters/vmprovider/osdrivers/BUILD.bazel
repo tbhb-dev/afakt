@@ -15,12 +15,23 @@ go_library(
         "pipe.go",
         "pipe_unix.go",
         "pipe_windows.go",
+        "scope_linux.go",
+        "scope_other.go",
+        "scope_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
     visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
     deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads",
+        ],
         "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
             "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
+            "//internal/platform/osdrivers/jobobject/host",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -33,6 +44,7 @@ go_test(
         "host_unix_test.go",
         "host_windows_test.go",
         "pipe_test.go",
+        "scope_linux_test.go",
     ],
     deps = [
         ":osdrivers",
@@ -42,6 +54,11 @@ go_test(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:android": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/adapters/vmprovider/local",
+            "//internal/modules/workloads/internal/domain",
+            "//internal/platform/osdrivers/folders",
+            "//internal/platform/testutil",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:darwin": [
@@ -60,6 +77,11 @@ go_test(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/adapters/vmprovider/local",
+            "//internal/modules/workloads/internal/domain",
+            "//internal/platform/osdrivers/folders",
+            "//internal/platform/testutil",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:netbsd": [
@@ -72,6 +94,7 @@ go_test(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
             "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/process",

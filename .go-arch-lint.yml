@@ -32,6 +32,7 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
+  - test/e2e/afakt-next
   - test/e2e/afakt-release
   - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next
@@ -275,7 +276,6 @@ components:
   out_hostresources: {in: internal/adapter/outbound/hostresources}
   out_vmprovider_boot: {in: internal/adapter/outbound/vmprovider/boottest}
   out_vmprovider_dial: {in: internal/adapter/outbound/vmprovider/boottest/testdata/dial}
-  out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_registryhttp: {in: internal/adapter/outbound/registryhttp}
   out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
@@ -457,7 +457,7 @@ deps:
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
+  afakt_e2e: {mayDependOn: [driver_process, s_testkit]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}
@@ -718,10 +718,6 @@ deps:
     mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
-  out_vz_boot:
-    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, supervisor_boottest, domain_workload, s_guestconn,
-                  api_guest]
-    canUse: [xsys]
   driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal], canUse: [term, pty, rapid]}

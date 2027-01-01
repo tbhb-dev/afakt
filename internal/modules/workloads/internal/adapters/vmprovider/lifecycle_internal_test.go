@@ -236,8 +236,8 @@ func serveFixture(
 		instance.SignedIn()
 
 		err := instance.Created()
-		if err != nil {
-			return nil, err
+		if err != nil || !instance.OnAttach() {
+			return nil, errors.Join(errGone, err)
 		}
 
 		instance.Ran()
@@ -278,56 +278,6 @@ func checkRestoredSocket(ctx context.Context, t *testing.T, client *guest) {
 	err = client.ready(ctx, 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestSupervisorHoldsWorkerSlot(t *testing.T) {
-	t.Parallel()
-
-	requireUnixFixture(t)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-
-	provider := managedProvider(t)
-
-	lock, err := lockPastReaders(filepath.Join(provider.State, ownerLock))
-	if err != nil || lock == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	defer func() { _ = lock.Unlock() }()
-
-	life, exitLife, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = life.Close(); _ = exitLife.Close() }()
-
-	provider.client, provider.life = &Client{Worker: "worker", Remove: false}, life
-
-	cmd := exec.CommandContext(ctx, "/bin/cat")
-	cmd.Stdin = life
-
-	err = provider.startSupervisor(cmd, lock, profileOwner)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	held, heldErr := provider.HeldSlots()
-	_ = exitLife.Close()
-
-	err = cmd.Wait()
-	if err != nil || heldErr != nil || !slices.Equal(held, []string{profileOwner}) {
-		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
-	}
-
-	held, err = provider.HeldSlots()
-	if err != nil || len(held) != 0 {
-		t.Fatalf("held slots after exit = %v, %v", held, err)
 	}
 }
 

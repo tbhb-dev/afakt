@@ -42,10 +42,18 @@ type supervised struct {
 func supervise3(t *testing.T) supervised {
 	t.Helper()
 
-	provider, instance := claimedInstance(t, time.Time{})
+	return superviseUntil(t, time.Time{}, socketsFolder)
+}
+
+// superviseUntil is supervise3 with a deadline in the receipt, and its socket in
+// this folder.
+func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised {
+	t.Helper()
+
+	provider, instance := claimedInstance(t, deadline)
 	// A whole path can be too long for a socket, so this one is relative to the
 	// folder that the test is in.
-	provider.Sockets = socketsFolder
+	provider.Sockets = sockets
 
 	var plan boot
 
@@ -75,14 +83,11 @@ func supervise3(t *testing.T) supervised {
 
 	stopping := newHalt()
 
-	var (
-		attached attachment
-		drops    atomic.Bool
-	)
+	var drops atomic.Bool
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		if !drops.Load() && !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, newReception(), attached, records, stopping)
+			take(conn, opcode, newReception(), new(mainGate), records, stopping)
 		}
 	})
 	if err != nil {
@@ -183,7 +188,7 @@ func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	t.Helper()
 
 	err := later.Adopt(t.Context(), instance, 3)
-	if !errors.Is(err, errRefused) {
+	if !errors.Is(err, errRefused) || !errors.Is(err, workloads.ErrRunSuperseded) {
 		t.Errorf("Adopt() of an earlier run = %v, want %v", err, errRefused)
 	}
 
@@ -195,7 +200,8 @@ func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	}
 
 	other := caller{
-		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1), Run: 9, Grace: 0,
+		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1),
+		Run:    9, Grace: 0, Limit: false,
 	}
 
 	err = handle.call(t.Context(), adoptOp, other)
@@ -222,9 +228,7 @@ func TestStopEndsASupervisorThatDrops(t *testing.T) {
 	theirs, ours := net.Pipe()
 
 	go func() {
-		var attached attachment
-
-		takeGraceful(theirs, attached, running.records, running.stopping)
+		takeGraceful(theirs, new(mainGate), running.records, running.stopping)
 
 		_ = theirs.Close()
 	}()

@@ -16,23 +16,11 @@ go_test(
         "killed_test.go",
         "port_test.go",
         "worker_test.go",
-        "workers_test.go",
     ],
     data = [
-        "//cmd/afakt",  # keep: scripts are embedded
+        "//cmd/afakt",  # keep
         "//cmd/afakt-server:afakt-server_pure",  # keep
         "//cmd/afakt-worker",  # keep
-    ],
-    embedsrcs = [
-        "testdata/errors.txt",
-        "testdata/healthcheck.txt",
-        "testdata/help.txt",
-        "testdata/llm.txt",
-        "testdata/server.txt",
-        "testdata/services.txt",
-        "testdata/version.txt",
-        "testdata/worker.txt",
-        "testdata/config.txt",
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
@@ -40,12 +28,8 @@ go_test(
         "AFAKT_WORKER_TEST_BINARY": "$(rootpath //cmd/afakt-worker)",
     },
     rundir = ".",
-    x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
         "//internal/driver/process",
         "//internal/support/testkit",
-        "//vendor/github.com/creack/pty",
-        "//vendor/github.com/rogpeppe/go-internal/testscript",
-        "//vendor/golang.org/x/term",
     ],
 )

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
@@ -23,9 +24,11 @@ import (
 	identityactions "go.tbhb.dev/afakt/internal/modules/identity/actions"
 	identityserver "go.tbhb.dev/afakt/internal/modules/identity/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -36,6 +39,9 @@ const (
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
+	// workloadAPIIdle is how long the workload API keeps a connection without a
+	// request, so that a proxy doesn't connect anew between an agent's requests.
+	workloadAPIIdle = 2 * time.Minute
 )
 
 var errNoWorkerLock = errors.New(
@@ -57,10 +63,15 @@ type remoteAPI struct {
 	// uncounted those of them that don't delay the end.
 	streams   []string //exhaustruct:optional
 	uncounted []string //exhaustruct:optional
+	// frequent are the routes that a worker polls.
+	frequent []string //exhaustruct:optional
+	// idle is how long a connection stays without a request, or zero for the
+	// server's own limit.
+	idle time.Duration //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
-func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
+func (r *remoteAPI) listener(log *slog.Logger, record *telemetry.HTTP) *httpserver.Server {
 	return httpserver.New(log, r.mux, httpserver.Options{
 		Addresses:   r.addresses,
 		PortAdvice:  "choose another with --" + r.portFlag,
@@ -70,6 +81,9 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		BodyLimits:  r.limits,
 		Streams:     r.streams,
 		Uncounted:   r.uncounted,
+		Record:      record,
+		Frequent:    r.frequent,
+		IdleTimeout: r.idle,
 	})
 }
 
@@ -96,17 +110,9 @@ func registerWorkerAPI(
 		return nil // Without the lock on its database, a server has no workers.
 	}
 
-	identityMod, err := identityserver.New(identityserver.Deps{
-		Config:       identity.Config{TrustDomain: deps.server.TrustDomain},
-		DB:           deps.db.For("identity"),
-		DeploymentID: deps.db.DeploymentID,
-		Keys:         keys,
-		Hold:         deps.hold,
-		Log:          deps.log.With("module", "identity"),
-		Now:          deps.now,
-	})
+	identityMod, identities, err := buildIdentityModule(deps, keys, auditLog)
 	if err != nil {
-		return fmt.Errorf("build identity module: %w", err)
+		return err
 	}
 
 	trust := authority{issuer: identityMod.Issuer()}
@@ -123,7 +129,7 @@ func registerWorkerAPI(
 		stop: nil,
 	})
 
-	hooks.workerAPI, err = newWorkerAPI(deps, records, auditLog, workers, trust)
+	hooks.workerAPI, err = newWorkerAPI(deps, records, identities, workers, trust)
 	if err != nil {
 		return err
 	}
@@ -131,6 +137,31 @@ func registerWorkerAPI(
 	hooks.workloadAPI, err = newWorkloadAPI(deps, records, gateway, trust)
 
 	return err
+}
+
+// buildIdentityModule builds the module of identity, and what records its actions.
+func buildIdentityModule(
+	deps moduleDeps, keys secrets.ServerKeys, auditLog *auditserver.Module,
+) (*identityserver.Module, *audit.ActionLogger, error) {
+	identityMod, err := identityserver.New(identityserver.Deps{
+		Config:       identity.Config{TrustDomain: deps.server.TrustDomain},
+		DB:           deps.db.For("identity"),
+		DeploymentID: deps.db.DeploymentID,
+		Keys:         keys,
+		Hold:         deps.hold,
+		Log:          deps.log.With("module", "identity"),
+		Now:          deps.now,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("build identity module: %w", err)
+	}
+
+	identities, err := auditLog.Logger(identityactions.All()...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build identity module: %w", err)
+	}
+
+	return identityMod, identities, nil
 }
 
 // startFailure says what helps when the authority can't start.
@@ -165,7 +196,7 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 		Log:       deps.log.With("api", "workers"),
 		Tokens:    workerTokens{joins: joins, open: origin != ""},
 		Authority: trust,
-		Paste:     trust.paste(origin),
+		Paste:     trust.paste(workloads.WorkerJoinPrefix, origin),
 	})
 	if err != nil {
 		return fmt.Errorf("build worker token routes: %w", err)
@@ -181,19 +212,14 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 func newWorkerAPI(
 	deps moduleDeps,
 	records *workloadsserver.Module,
-	auditLog *auditserver.Module,
-	workers audit.Logger,
+	identities, workers audit.Logger,
 	trust authority,
 ) (*remoteAPI, error) {
-	identities, err := auditLog.Logger(identityactions.All()...)
-	if err != nil {
-		return nil, fmt.Errorf("build worker API: %w", err)
-	}
-
 	log := deps.log.With("api", "worker")
 
 	handler, err := workerapi.NewHandler(workerapi.Deps{
 		Workloads: workerReports{Module: records},
+		Patches:   records,
 		Log:       log,
 		Join: &workerapi.Join{
 			Records:   workerRecords{joins: records.Joins()},
@@ -227,6 +253,7 @@ func newWorkerAPI(
 		limits:    workerapi.Limits(),
 		streams:   []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
 		uncounted: []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
+		frequent:  []string{workerapi.ReportRoute},
 	}, nil
 }
 
@@ -273,5 +300,6 @@ func newWorkloadAPI(
 		portFlag:  workloadAPIPortFlag,
 		limits:    limits,
 		streams:   []string{workloadapi.ModelRoute},
+		idle:      workloadAPIIdle,
 	}, nil
 }

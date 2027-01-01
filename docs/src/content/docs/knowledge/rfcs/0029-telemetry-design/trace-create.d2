@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+create_act: "agents.launch.create_workload\n(WithNewRoot + anchor link)\n[afakt-server]"
+wl_create: "workloads.instance.create\n(copies anchor to row)\n[afakt-server]"
+
+create_act -> wl_create

@@ -150,6 +150,8 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.
 - [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
 - [The server doesn't take the end of an instance](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
+- [A worker can't start a supervisor outside its service](../../faults/worker-without-user-manager.md). The worker then refuses each workload, so it needs an alarm once people run `afakt-worker-next`.
+- [A supervisor gets its token late or only in part](../../faults/supervisor-token-incomplete.md). The supervisor exits during boot and logs why.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 
@@ -165,6 +167,8 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
 - [A workload's credentials don't arrive](../../faults/credential-delivery-breaks.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [A workload connects to an address that a name no longer has](../../faults/name-address-outdated.md)
+- [The computer's name servers don't answer a workload's lookups](../../faults/name-servers-silent.md)
 - [The guest's connection doesn't get to the workload proxy](../../faults/proxy-handover-fails.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
 - [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)

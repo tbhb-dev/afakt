@@ -8,11 +8,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,6 +23,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
@@ -113,6 +116,8 @@ type claimed struct {
 	holder             *holder
 	workload, instance string
 	reservation        int
+	// wire is the worker's client, made on the test's own goroutine.
+	wire *worker.ClientWithResponses
 }
 
 // create makes a workload, with a model account if profile isn't empty.
@@ -188,7 +193,9 @@ func (h *holder) takes(created workloads.Workload) claimed {
 		}
 	}
 
-	got, err := h.wire().ClaimInstanceWithResponse(t.Context(),
+	wire := h.wire()
+
+	got, err := wire.ClaimInstanceWithResponse(t.Context(),
 		created.FirstInstanceID, claimBody(h.run, reservation))
 	if err != nil || got.JSON200 == nil || got.JSON200.Receipt == nil {
 		t.Fatalf("claim: %v", err)
@@ -201,11 +208,12 @@ func (h *holder) takes(created workloads.Workload) claimed {
 
 	return claimed{
 		holder: h, workload: created.Id, instance: created.FirstInstanceID,
-		reservation: reservation,
+		reservation: reservation, wire: wire,
 	}
 }
 
-// end confirms that the instance is gone, as its worker does.
+// end confirms that the instance is gone, as its worker does: it sends the end again
+// until the server answers. Any goroutine of the test may call it.
 func (c claimed) end() {
 	t := c.holder.server.t
 	t.Helper()
@@ -217,13 +225,40 @@ func (c claimed) end() {
 		Stdout: stream, Stderr: stream,
 	}
 
-	_, err := c.holder.wire().ConfirmInstanceEndWithResponse(t.Context(), c.instance,
-		worker.InstanceEndReport{
-			Run: c.holder.run, Reservation: c.reservation, Result: result, CreationMarker: true,
-			PatchFailure: nil,
-		})
-	if err != nil {
-		t.Fatalf("end: %v", err)
+	report := worker.InstanceEndReport{
+		Run: c.holder.run, Reservation: c.reservation, Result: result, CreationMarker: true,
+		PatchFailure: nil,
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), startLimit)
+	defer cancel()
+
+	for {
+		got, err := c.wire.ConfirmInstanceEndWithResponse(ctx, c.instance, report)
+		// The SDK returns an answer that isn't a success as an error.
+		if refused, answered := errors.AsType[*sdk.Error](err); answered {
+			t.Errorf("end: %d %s", refused.Status, refused.Body)
+
+			return
+		}
+
+		if err == nil {
+			if got.JSON200 == nil {
+				t.Errorf("end: %d %s", got.StatusCode(), got.Body)
+
+				return
+			}
+
+			break
+		}
+
+		if ctx.Err() != nil {
+			t.Errorf("end: no answer within %s: %v", startLimit, err)
+
+			return
+		}
+
+		time.Sleep(100 * time.Millisecond)
 	}
 
 	c.holder.instances = slices.DeleteFunc(

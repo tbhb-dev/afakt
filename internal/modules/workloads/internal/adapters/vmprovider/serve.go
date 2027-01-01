@@ -42,9 +42,8 @@ const (
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
 
-// Serve runs in a private workload directory for one worker. If that worker
-// leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
-// their reason.
+// Serve runs in a private workload directory until its workload ends, also after the
+// worker that started it has gone. Unexpected ends carry [errEnded] and their reason.
 func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
 	stopping := newHalt()
 
@@ -87,11 +86,8 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	defer removeBoot(".")
 
-	var attached attachment
-
-	//coverage:ignore Only a supervisor that a worker started has the pipe.
-	if plan.Client != nil {
-		attached, err = fromWorker(*plan.Client, stopping)
+	if plan.Piped {
+		plan.access, err = fromWorker()
 		if err != nil {
 			return err
 		}
@@ -102,13 +98,11 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 		return err
 	}
 
-	plan.records.orphanedBy(attached.gone)
-
-	room := newReception()
+	gate, room := new(mainGate), newReception()
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		if !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, room, attached, plan.records, stopping)
+			take(conn, opcode, room, gate, plan.records, stopping)
 		}
 	})
 	if err != nil {
@@ -116,12 +110,12 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	}
 	defer closeSocket()
 
-	finish := plan.finish(room, attached, stopping)
+	finish := plan.finish(room, stopping)
 
-	limited := watchLimit(stopping, attached, plan.records)
+	limited := watchLimit(stopping, gate, plan.records)
 
 	err = stopping.see(room, func(ctx context.Context) error {
-		return plan.run(ctx, room, attached, superviseFn, driver, finish)
+		return plan.run(ctx, room, gate, superviseFn, driver, finish)
 	})
 
 	return errors.Join(err, limited(), plan.records.runFailure())
@@ -222,7 +216,7 @@ func (h *halt) waitForGuest(room *reception, ended chan error) {
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan boot) run(
-	ctx context.Context, room *reception, attached attachment, superviseFn Supervise,
+	ctx context.Context, room *reception, gate *mainGate, superviseFn Supervise,
 	driver func(dir string) hypervisor.Driver, finish finishGuest,
 ) error {
 	plan, err := plan.stageImages()
@@ -245,7 +239,7 @@ func (plan boot) run(
 
 	return recordMain(plan.records, func(exit mainExit, over <-chan struct{}) error {
 		return plan.runGuest(
-			ctx, machine, identity, room, attached, superviseFn, exit, over, finish,
+			ctx, machine, identity, room, gate, superviseFn, exit, over, finish,
 		)
 	})
 }
@@ -253,7 +247,7 @@ func (plan boot) run(
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
 	ctx context.Context, machine hypervisor.VM, identity bootfiles.Identity,
-	room *reception, attached attachment, superviseFn Supervise,
+	room *reception, gate *mainGate, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -274,7 +268,7 @@ func (plan boot) runGuest(
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
 		InstanceID:   instanceID,
-		Access:       attached.access,
+		Access:       plan.access,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),
@@ -292,8 +286,8 @@ func (plan boot) runGuest(
 
 	plan.records.watch(&bootCfg)
 
-	if plan.Client != nil {
-		bootCfg.OnAttach = attached.start
+	if plan.Managed {
+		bootCfg.OnAttach = gate.start
 	}
 
 	guest, err := superviseFn(ctx, bootCfg)
@@ -337,6 +331,9 @@ func supervise(machine hypervisor.VM, guest Session, stopping *halt, log io.Writ
 
 		stopping.force()
 	}
+
+	// The patch needs the guest, so it comes before the guest's shutdown.
+	stopping.records.takePatch(stopping, guest, log)
 
 	saved := saveGuest(stopping.forced, guest, log)
 
