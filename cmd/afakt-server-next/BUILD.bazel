@@ -143,6 +143,7 @@ go_test(
     # Allow 900 s in Bazel until tbhb-dev/afakt#3564 shortens the test timers.
     timeout = "eternal",
     srcs = [
+        "agentheader_test.go",
         "agents_test.go",
         "events_test.go",
         "main_test.go",
@@ -217,6 +218,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktserver",
         "//internal/modules/workloads/workloadstest",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
