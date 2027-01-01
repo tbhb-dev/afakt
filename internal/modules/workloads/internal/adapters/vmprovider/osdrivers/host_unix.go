@@ -8,6 +8,7 @@ package osdrivers
 import (
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 // lifeDescriptor is the first descriptor after the owner lock.
@@ -21,7 +22,11 @@ func shareLife(command *exec.Cmd, life *os.File) {
 	command.ExtraFiles = append(command.ExtraFiles, life)
 }
 
-func life() *os.File { return os.NewFile(lifeDescriptor, "life") }
+func life() *os.File {
+	syscall.CloseOnExec(lifeDescriptor)
+
+	return os.NewFile(lifeDescriptor, "life")
+}
 
 // A start in another session needs no one's leave.
 func startError(err error) error { return err }

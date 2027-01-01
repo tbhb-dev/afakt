@@ -47,22 +47,13 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
-// InstanceWorkspace What the workspace of a claimed instance's workload started with. On link.sock, until a supervisor has a token, also who holds the claim.
+// InstanceWorkspace What the workspace of a claimed instance's workload started with.
 type InstanceWorkspace struct {
 	// Branch The branch that the workspace is on. It's missing with a detached HEAD.
 	Branch *string `json:"branch,omitempty"`
 
 	// Commit The whole ID of the commit in the workspace.
 	Commit string `json:"commit"`
-
-	// Id The worker's permanent ID.
-	Id *string `json:"id,omitempty"`
-
-	// Reservation The number of the claimed reservation.
-	Reservation *int `json:"reservation,omitempty"`
-
-	// Run The run of the worker's program that claimed.
-	Run *int `json:"run,omitempty"`
 }
 
 // IssuedPlaceholder The generated substitute and the names that the supervisor sets in the main container.
@@ -243,14 +234,14 @@ type ClientInterface interface {
 
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, where supervisors still ask, there's none of that, and the query names the worker's claim.
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -259,7 +250,7 @@ type ClientInterface interface {
 
 	// RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -307,7 +298,7 @@ func (c *Client) IssueWorkloadTokens(ctx context.Context, body IssueWorkloadToke
 
 // GetInstanceCredentials Get the credentials for a claimed instance's workload.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, where supervisors still ask, there's none of that, and the query names the worker's claim.
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -324,7 +315,7 @@ func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, para
 
 // RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type.
 //
@@ -343,7 +334,7 @@ func (c *Client) RecordInstanceWorkspaceWithBody(ctx context.Context, id Instanc
 
 // RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -584,7 +575,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, where supervisors still ask, there's none of that, and the query names the worker's claim.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -593,7 +584,7 @@ type ClientWithResponsesInterface interface {
 
 	// RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -602,7 +593,7 @@ type ClientWithResponsesInterface interface {
 
 	// RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -898,7 +889,7 @@ func (c *ClientWithResponses) IssueWorkloadTokensWithResponse(ctx context.Contex
 
 // GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, where supervisors still ask, there's none of that, and the query names the worker's claim.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -913,7 +904,7 @@ func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Con
 
 // RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -928,7 +919,7 @@ func (c *ClientWithResponses) RecordInstanceWorkspaceWithBodyWithResponse(ctx co
 
 // RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
