@@ -183,14 +183,12 @@ func check(t *testing.T, err error) {
 func vmProcess(t *testing.T, disk string) int {
 	t.Helper()
 
-	//nolint:gosec // A file in the test's own folder.
 	holders, err := exec.CommandContext(t.Context(), "/usr/sbin/lsof", "-t", "--", disk).Output()
 	check(t, err)
 
 	for _, field := range strings.Fields(string(holders)) {
-		//nolint:gosec // A PID from lsof.
-		name, err := exec.CommandContext(t.Context(), "/bin/ps", "-o", "comm=", "-p", field).Output()
-		if err == nil && strings.Contains(string(name), "com.apple.Virtualization.VirtualMachine") {
+		comm, err := exec.Command("/bin/ps", "-o", "comm=", "-p", field).Output()
+		if err == nil && strings.Contains(string(comm), "com.apple.Virtualization.VirtualMachine") {
 			pid, err := strconv.Atoi(field)
 			check(t, err)
 
@@ -230,7 +228,7 @@ func hold(t *testing.T, _ int, scratch string) func(wait time.Duration) {
 // TestBoot has the shared cases, and what a guest on a Mac has: only block,
 // entropy and socket devices, and commands that end when their input does.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestBoot(t *testing.T) {
 	images := fetch(t)
 	t.Setenv(fetchedImages, images.dir)
@@ -253,7 +251,7 @@ func TestBoot(t *testing.T) {
 
 // supervised is an instance under a supervisor of this commit.
 type supervised struct {
-	provider    vmprovider.Provider
+	provider vmprovider.Provider
 	folder   workloads.Folder
 	proxy    string
 }
@@ -304,7 +302,7 @@ func sandbox(t *testing.T, root string) (string, string) {
 	}
 
 	for i, source := range []string{os.Getenv("AFAKT_SUPERVISOR"), os.Getenv("AFAKT_PROXY")} {
-		program, err := os.ReadFile(source) //nolint:gosec // Bazel names the built program.
+		program, err := os.ReadFile(source)
 		check(t, errors.Join(err, os.WriteFile(programs[i], program, 0o700)))
 	}
 
@@ -312,7 +310,6 @@ func sandbox(t *testing.T, root string) (string, string) {
 		"(allow process-exec (literal %q) (literal %q))", programs[0], programs[1])
 
 	// The profile is in force: a shell under it can't even be executed.
-	//nolint:gosec // Fixed arguments around the test's own profile.
 	err := exec.CommandContext(t.Context(), "/usr/bin/sandbox-exec", "-p", profile,
 		"/bin/sh", "-c", ":").Run()
 	if err == nil {
@@ -322,7 +319,6 @@ func sandbox(t *testing.T, root string) (string, string) {
 	// sandbox-exec execs the supervisor, which keeps its process and descriptors.
 	wrapper := filepath.Join(root, "sandboxed")
 	script := "#!/bin/sh\nexec /usr/bin/sandbox-exec -p '" + profile + "' " + programs[0] + "\n"
-	//nolint:gosec // A wrapper in the test's folder.
 	check(t, os.WriteFile(wrapper, []byte(script), 0o700))
 
 	return wrapper, programs[1]
@@ -333,7 +329,7 @@ func start(t *testing.T, script string) supervised {
 	t.Helper()
 
 	// Unix socket paths are short, and the sandbox profile names real ones.
-	root, err := os.MkdirTemp("/private/tmp", "vz") //nolint:usetesting // t.TempDir is too long.
+	root, err := os.MkdirTemp("/private/tmp", "vz") // t.TempDir is too long.
 	check(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 
@@ -359,9 +355,9 @@ func start(t *testing.T, script string) supervised {
 	check(t, s.provider.Intend(intent))
 	s.folder = s.now(t)
 
-	answer := workloads.ClaimAnswer{Receipt: workloads.Receipt{
-		Control: 1, Run: 1, ClaimedAt: time.Now(), Command: []string{"sh", "-c", script}}}
-	check(t, s.provider.Received(s.folder, answer))
+	receipt := workloads.Receipt{Control: 1, Run: 1, ClaimedAt: time.Now()}
+	receipt.Command = []string{"sh", "-c", script}
+	check(t, s.provider.Received(s.folder, workloads.ClaimAnswer{Receipt: receipt, Ended: nil}))
 
 	access := workloadapitest.Serve(t, http.NotFoundHandler())
 
@@ -408,7 +404,7 @@ func (s supervised) noKeys(t *testing.T) {
 			return err
 		}
 
-		data, err := os.ReadFile(path) //nolint:gosec // A file in the test's own folder.
+		data, err := os.ReadFile(path)
 		for _, key := range keys {
 			if bytes.Contains(data, []byte(key)) {
 				t.Errorf("a private key is in %s", path)
@@ -451,7 +447,7 @@ func (s supervised) awaitMark(t *testing.T) {
 //
 // Requirement 01mb5g7rrjfxnay8mda9m4xajn: the guest gets no private key.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestSandboxedSupervisor(t *testing.T) {
 	s := start(t, mark)
 	s.awaitMark(t)
@@ -496,7 +492,7 @@ func TestSandboxedSupervisor(t *testing.T) {
 //
 // Requirement 01map5ckk4e5vr6h86maqdzkr2, killed, while a command runs.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestSupervisorCrash(t *testing.T) {
 	s := start(t, mark)
 	s.awaitMark(t)
@@ -505,7 +501,6 @@ func TestSupervisorCrash(t *testing.T) {
 	pid, err := strconv.Atoi(string(data))
 	check(t, errors.Join(errRead, err))
 
-	//nolint:gosec // The test's own program.
 	proxies := func() bool { return exec.Command("/usr/bin/pgrep", "-f", s.proxy).Run() == nil }
 	if !proxies() {
 		t.Fatal("no proxy runs")
