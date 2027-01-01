@@ -13,6 +13,7 @@ go_library(
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
         "//internal/modules/identity/internal/cli/af/auth/login",
+        "//internal/modules/identity/internal/cli/af/auth/logout",
         "//internal/modules/identity/internal/cli/af/auth/status",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
