@@ -13,6 +13,7 @@ import (
 
 	afapi "go.tbhb.dev/afakt/internal/httpapi/af"
 	"go.tbhb.dev/afakt/internal/modules/audit"
+	"go.tbhb.dev/afakt/internal/modules/identity"
 	identityactions "go.tbhb.dev/afakt/internal/modules/identity/actions"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -50,6 +51,20 @@ type afAudit struct {
 	limit *refusalLimit
 }
 
+func (a afAudit) Access(
+	ctx context.Context,
+	signIn identity.AFCaller,
+	route, address string,
+) error {
+	var record audit.Record
+
+	record.Action, record.Actor = identityactions.AFRequest(), "operator"
+	record.AFID, record.AFKind, record.Computer = signIn.ID, signIn.Kind, signIn.Computer
+	record.Route, record.Address, record.Proof = route, address, "certificate"
+
+	return a.log.Log(ctx, record)
+}
+
 func (a afAudit) Refused(ctx context.Context, refusal afapi.Refusal) error {
 	var record audit.Record
 
@@ -58,7 +73,7 @@ func (a afAudit) Refused(ctx context.Context, refusal afapi.Refusal) error {
 		record.Action = identityactions.AFSignedIn()
 	}
 
-	record.Rule, record.Address = refusal.Rule, refusal.Address
+	record.Rule, record.Address, record.Route = refusal.Rule, refusal.Address, refusal.Route
 
 	id, err := uuid.Parse(refusal.AFID)
 	if err == nil && id.String() == refusal.AFID {

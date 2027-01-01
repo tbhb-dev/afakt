@@ -128,6 +128,11 @@ func TestAFLoginRecords(t *testing.T) {
 	want[0].Actor, want[0].Serial = superuser, first.SerialNumber.Text(16)
 	want[1].Actor, want[1].Serial = superuser, again.SerialNumber.Text(16)
 
+	for index := range want[:2] {
+		want[index].AFKind, want[index].Proof = superuser, "sign-in-token"
+		want[index].Route = "POST /v1/auth/login"
+	}
+
 	for index := range want {
 		want[index].KeySHA256 = signIns[0].KeySHA256
 	}
@@ -163,7 +168,7 @@ func TestAFLoginCertificateNames(t *testing.T) {
 
 	caller, err := world.signIns.CheckRequest(t.Context(), signInA, certificate)
 	if err != nil || caller != (identity.AFCaller{
-		ID: signInA, Computer: computer, CertificateUntil: certificate.NotAfter,
+		ID: signInA, Computer: computer, Kind: superuser, CertificateUntil: certificate.NotAfter,
 	}) {
 		t.Errorf("CheckRequest() = %+v, %v", caller, err)
 	}

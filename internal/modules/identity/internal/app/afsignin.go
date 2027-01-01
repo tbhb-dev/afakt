@@ -72,7 +72,11 @@ func (a *AFSignIns) EnterRequest(
 // DeleteSignIn ends a sign-in on behalf of actor: its record and the entries of its
 // certificates go in one transaction, and then its open requests end.
 func (a *AFSignIns) DeleteSignIn(ctx context.Context, actor, afID string) error {
-	err := a.end(ctx, actor, afID, func(context.Context) error { return nil })
+	var record audit.Record
+
+	record.Actor, record.AFID = actor, afID
+
+	err := a.end(ctx, record, func(context.Context) error { return nil })
 	if err != nil {
 		return fmt.Errorf("delete an af sign-in: %w", err)
 	}
@@ -87,7 +91,12 @@ func (a *AFSignIns) DeleteSignIn(ctx context.Context, actor, afID string) error 
 func (a *AFSignIns) Logout(
 	ctx context.Context, afID string, presented *x509.Certificate,
 ) error {
-	err := a.end(ctx, afKind, afID, func(ctx context.Context) error {
+	var record audit.Record
+
+	record.Actor, record.AFID = afKind, afID
+	record.AFKind, record.Proof, record.Route = afKind, "certificate", "DELETE /v1/auth/session"
+
+	err := a.end(ctx, record, func(ctx context.Context) error {
 		signIn, err := a.records.LockAFSignIn(ctx, afID)
 		if errors.Is(err, identity.ErrAFSignInNotFound) ||
 			err == nil && signIn.KeySHA256 != keyHash(presented) {
@@ -105,8 +114,10 @@ func (a *AFSignIns) Logout(
 
 // end deletes a sign-in if allowed lets it, inside the transaction of the deletion.
 func (a *AFSignIns) end(
-	ctx context.Context, actor, afID string, allowed func(context.Context) error,
+	ctx context.Context, record audit.Record, allowed func(context.Context) error,
 ) error {
+	afID := record.AFID
+
 	err := a.records.InTx(ctx, func(ctx context.Context) error {
 		err := allowed(ctx)
 		if err != nil {
@@ -125,10 +136,7 @@ func (a *AFSignIns) end(
 			return err
 		}
 
-		var record audit.Record
-
-		record.Action, record.Actor = actions.AFSignInEnded(), actor
-		record.AFID, record.Computer = afID, computer
+		record.Action, record.Computer = actions.AFSignInEnded(), computer
 
 		return a.log.Log(ctx, record)
 	})
