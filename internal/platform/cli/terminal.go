@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	"golang.org/x/term"
 )
@@ -23,14 +24,49 @@ func (p Process) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, erro
 	var result ReadOutput
 
 	terminal := IsTerminal(out)
-	if file, ok := out.(*os.File); ok && terminal {
-		result.Width, _, _ = term.GetSize(int(file.Fd()))
-	}
+	result.Width = TerminalWidth(out)
 
 	mode, err := flags.Mode(p.Getenv, terminal)
 	result.OutputMode = mode
 
 	return result, errors.Join(err)
+}
+
+// TerminalWidth returns the columns of a terminal, or zero for another stream.
+func TerminalWidth(stream any) int {
+	file, ok := stream.(*os.File)
+	if !ok || !IsTerminal(file) {
+		return 0
+	}
+
+	width, _, _ := term.GetSize(int(file.Fd()))
+
+	return width
+}
+
+// Field formats a line of terminal data. Longer values continue on indented lines
+// when the stream has a width. Control characters in the value are spelled out.
+func Field(width int, label, raw string) string {
+	const indent = "  "
+
+	value := EscapeASCII(raw)
+	line := label + ": " + value
+
+	if width <= len(indent) || len(line) <= width {
+		return line + "\n"
+	}
+
+	var shown strings.Builder
+
+	shown.WriteString(label + ":\n")
+
+	for len(value) > 0 {
+		count := min(len(value), width-len(indent))
+		shown.WriteString(indent + value[:count] + "\n")
+		value = value[count:]
+	}
+
+	return shown.String()
 }
 
 // IsTerminal reports whether stream, an input or an output of a command, is a terminal.
