@@ -22,6 +22,9 @@ go_test(
     name = "shellguard_test",
     srcs = ["shellguard_test.go"],
     # The present parser's cases, so that both copies answer the same ones.
-    data = glob(["testdata/**"]) + ["//internal/adapter/outbound/shellguard:cases"],
-    deps = [":shellguard"],
+    data = ["//internal/adapter/outbound/shellguard:cases"],
+    deps = [
+        ":shellguard",
+        "//internal/platform/testutil",
+    ],
 )
