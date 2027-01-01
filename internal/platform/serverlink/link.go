@@ -33,7 +33,7 @@ type Config struct {
 }
 
 // Link is a proxy's one way to the server. [Link.Replace] gives it what the supervisor sends, [Link.Serve] the sockets
-// that the supervisor connected, and [Link.Client] makes requests.
+// that the supervisor connected, and [Link.Client] makes requests. Only a waiting request has it ask for a socket.
 type Link struct {
 	config Config
 	// wanted and refused each hold at most one signal that nobody has taken.
@@ -98,7 +98,7 @@ func New(config Config) *Link {
 	}
 }
 
-// Wanted receives when the link needs the supervisor to connect a socket.
+// Wanted receives when a request needs the supervisor to connect a socket.
 func (l *Link) Wanted() <-chan struct{} { return l.wanted }
 
 // Refused receives when the server has refused a token of the newest set.
@@ -127,7 +127,6 @@ func (l *Link) Replace(access Access) error {
 		old, l.server = l.server, nil
 	}
 
-	l.ask()
 	l.change()
 	l.mutex.Unlock()
 
@@ -188,8 +187,8 @@ func (l *Link) Serve(ctx context.Context, sockets net.Listener) {
 	l.close()
 }
 
-// ask asks for a socket, if the link has a set and neither a connection nor a socket on its way. The caller holds the
-// mutex.
+// ask asks for a socket, if the link has a set and neither a connection nor a socket on its way. Only a request does,
+// through [Link.look]. The caller holds the mutex.
 func (l *Link) ask() {
 	if l.access == nil || l.server != nil || l.asked || l.closed {
 		return
@@ -259,7 +258,7 @@ func (l *Link) adopt(ctx context.Context, conn net.Conn) error {
 	return nil
 }
 
-// report logs why a socket didn't become the connection. The link has asked for the next one by then.
+// report logs why a socket didn't become the connection.
 func (l *Link) report(ctx context.Context, failed error) {
 	if failed == nil || ctx.Err() != nil {
 		return
@@ -284,8 +283,8 @@ func (l *Link) awaited() *held {
 	return l.access
 }
 
-// arrived ends the wait for a socket. It takes made as the connection if that still serves the newest set, and asks for
-// the next socket otherwise. made is nil for a socket that failed.
+// arrived ends the wait for a socket. It takes made as the connection if that still serves the newest set. made is nil
+// for a socket that failed. A request that still waits then asks for the next one.
 func (l *Link) arrived(made *server) bool {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
@@ -295,8 +294,6 @@ func (l *Link) arrived(made *server) bool {
 	taken := made != nil && !l.closed && made.serves(l.access)
 	if taken {
 		l.server = made
-	} else {
-		l.ask()
 	}
 
 	l.change()
@@ -324,7 +321,7 @@ func (l *Link) connect(
 	return startHTTP2(ctx, secured, silent)
 }
 
-// lose drops the connection once it can't be used anymore, and asks for the next socket.
+// lose drops the connection once it can't be used anymore, and has each waiting request look again.
 func (l *Link) lose(client *http.ClientConn) {
 	if client.Err() == nil {
 		return
@@ -340,7 +337,6 @@ func (l *Link) lose(client *http.ClientConn) {
 	}
 
 	l.server = nil
-	l.ask()
 	l.change()
 	l.mutex.Unlock()
 
