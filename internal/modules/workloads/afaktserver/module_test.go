@@ -34,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -197,9 +198,9 @@ func run(
 ) (*afaktserver.Module, func()) {
 	t.Helper()
 
-	opened, err := sqlite.Open(
-		t.Context(), filepath.Join(t.TempDir(), "server.db"), afaktserver.Migrations(),
-	)
+	// The server cuts an answer after 5 seconds, and durable commits on a loaded disk can
+	// take longer. No test here needs the database to survive its process.
+	opened, err := sqlite.Open(t.Context(), sqlitetest.FastPath(t), afaktserver.Migrations())
 	if err != nil {
 		panic(err)
 	}

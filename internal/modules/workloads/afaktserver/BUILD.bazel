@@ -64,6 +64,7 @@ go_test(
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/folders",
         "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/testutil/sqlitetest",
         "//internal/platform/testutil/vmimagetest",
         "//sdk/go",
         "//sdk/go/common",
