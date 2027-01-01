@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -283,6 +284,70 @@ func TestOutput(t *testing.T) {
 	answer, err := client.AppendOutput(t.Context(), part, strings.NewReader("bytes"))
 	if err != nil || answer.NextOffset != 14 || !answer.Stop {
 		t.Fatalf("output answer = %+v, %v", answer, err)
+	}
+}
+
+func TestEndNamesPatchFailure(t *testing.T) {
+	t.Parallel()
+
+	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
+		data, err := io.ReadAll(req.Body)
+		if err != nil || !strings.Contains(string(data), `"patchFailure":"PatchTooLarge"`) {
+			t.Errorf("end = %s, %v", data, err)
+		}
+
+		reply(t, writer, `{}`)
+	})
+
+	var end workloads.EndReport
+
+	end.Claim, end.PatchFailure = testClaim(), workloads.PatchTooLarge
+
+	err := client.End(t.Context(), end)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStorePatch(t *testing.T) {
+	t.Parallel()
+
+	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
+		checkRoute(t, req, http.MethodPut, instancePath+"/patch")
+
+		want := "digest=" + url.QueryEscape(digest) + "&reservation=5&run=2"
+		if got := req.URL.Query().Encode(); got != want {
+			t.Errorf("query = %q, want %q", got, want)
+		}
+
+		data, err := io.ReadAll(req.Body)
+		if err != nil || string(data) != "bytes" {
+			t.Errorf("patch = %q, %v", data, err)
+		}
+
+		reply(t, writer, `{}`)
+	})
+	upload := workloads.PatchUpload{Claim: testClaim(), Digest: digest}
+
+	err := client.StorePatch(t.Context(), upload, strings.NewReader("bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for code, want := range map[string]struct {
+		status int
+		err    error
+	}{
+		"PatchNotAccepted": {http.StatusConflict, workloads.ErrPatchRefused},
+		"PatchConflict":    {http.StatusConflict, workloads.ErrPatchConflict},
+		"ContentStoreFull": {http.StatusInsufficientStorage, workloads.ErrContentStoreFull},
+	} {
+		client = withReply(t, want.status, `{"code":"`+code+`"}`)
+
+		err = client.StorePatch(t.Context(), upload, strings.NewReader("bytes"))
+		if !errors.Is(err, want.err) {
+			t.Errorf("%s: %v", code, err)
+		}
 	}
 }
 

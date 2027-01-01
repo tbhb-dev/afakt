@@ -31,7 +31,7 @@ updated: "2026-12-30"
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C4](one-kind-of-guest-request.md) | One kind of request from the guest | [G1](../guarantees/no-private-networks.md) | [R1](../threats/host-process-takeover.md) | Yes |
-| [C5](one-connection-per-boot.md) | One connection for each boot | None | [R1](../threats/host-process-takeover.md) | Yes |
+| [C5](one-connection-per-boot.md) | One connection for each boot | None | [R1](../threats/host-process-takeover.md) | In part |
 | [C6](guest-message-limits.md) | Limits on guest messages | None | [R1](../threats/host-process-takeover.md) | In part |
 
 ## Host processes

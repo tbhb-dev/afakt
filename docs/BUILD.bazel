@@ -606,7 +606,6 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vmprovider/boottest:repo_files",
-    "//internal/adapter/outbound/vz/boottest:repo_files",
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
     "//internal/driver/linux/vmsandbox/hostile:repo_files",
@@ -633,6 +632,7 @@ CONTROL_CODE = [
     "//internal/modules/workloads/afaktworkloadproxy:repo_files",
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
+    "//internal/modules/workloads/internal/osdrivers/macos/vz/boottest:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",
     "//internal/platform/telemetry:repo_files",
 ]

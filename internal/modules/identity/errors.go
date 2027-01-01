@@ -18,6 +18,8 @@ var (
 	// or lists it no longer. Somebody else may have the authority's key.
 	ErrCertificateUnknown = errors.New("the server doesn't know the certificate")
 
+	ErrAFSignInNotFound = errors.New("there's no such af sign-in")
+
 	ErrNoAuthority     = errors.New("the database has no authority")
 	ErrAuthorityExists = errors.New("the database already has an authority")
 	ErrTrustDomain     = errors.New("a deployment's trust domain never changes")

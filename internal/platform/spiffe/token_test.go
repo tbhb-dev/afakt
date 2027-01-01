@@ -329,6 +329,7 @@ func TestParts(t *testing.T) {
 	t.Parallel()
 
 	// The bubble's clock starts in 2000, and only moves when the test sleeps.
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		dep := newDeployment(t)
 		workload, err := spiffe.WorkloadID(dep.Domain, workloadA)
@@ -363,6 +364,7 @@ func TestParts(t *testing.T) {
 func TestOtherParts(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		dep := newDeployment(t)
 
@@ -401,6 +403,7 @@ func TestOtherParts(t *testing.T) {
 func TestTokenEnds(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		dep := newDeployment(t)
 		authorization := spiffetest.Bearer(dep.WorkloadToken(t, workloadA, spiffe.ServiceAPI))

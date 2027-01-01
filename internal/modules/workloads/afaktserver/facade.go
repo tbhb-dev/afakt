@@ -210,6 +210,11 @@ func (m *Module) StoreOutput(
 	return m.content.StoreOutput(ctx, part, body)
 }
 
+// AdmitPatch says whether a worker may send a patch, before its bytes arrive.
+func (m *Module) AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error {
+	return m.content.AdmitPatch(ctx, upload)
+}
+
 // StorePatch stores the workspace patch of a claimed instance.
 func (m *Module) StorePatch(
 	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
