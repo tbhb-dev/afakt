@@ -40,7 +40,7 @@ internal/modules/workloads/
     app/                        workload.go
     store/                      store.go, workload_repo.go, migrate/, storetest/
     mcp/                        tools.go, workload.go
-    cli/afakt/workload/create/  create.go, the command `afakt workload create`
+    cli/af/workload/create/     create.go, the command `af workload create`
     workflows/                  register.go, workload.go
     activities/                 register.go, workload.go
     subscribers/                secrets.go

@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "citations.go",
         "code.go",
+        "declared.go",
         "rules.go",
         "schema.go",
     ],
@@ -26,6 +27,7 @@ go_test(
     name = "rules_test",
     srcs = [
         "code_test.go",
+        "declared_test.go",
         "rules_test.go",
     ],
     visibility = [

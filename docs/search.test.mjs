@@ -123,3 +123,44 @@ for (const key of ["title", "id"]) {
   console.log(`Requirements by ${key}: ${requirements.length - missing.length} of ${requirements.length} in the first five`)
   assert.ok(missing.length <= requirements.length / 10, `Not in the first five by ${key}: ${missing.join(", ")}`)
 }
+
+// A search for a catalog's name returns its list, even one whose only other words are in the title band.
+for (const [name, page] of [
+  ["needs", "/knowledge/product/needs/"],
+  ["constraints", "/knowledge/engineering/constraints/"],
+  ["requirements", "/knowledge/engineering/requirements/"],
+  ["faults", "/knowledge/engineering/faults/"],
+  ["rules", "/knowledge/engineering/rules/"],
+  ["design rules", "/knowledge/design/rules/"],
+  ["schemas", "/knowledge/engineering/schemas/"],
+  ["terms", "/knowledge/terms/"],
+]) {
+  await destroy()
+  await options({ basePath, baseUrl: "/" })
+  const { results } = await search(name)
+  const found = await Promise.all(results.map(result => result.data()))
+  const at = found.findIndex(({ url }) => url === page)
+  assert.ok(at >= 0, `A search for "${name}" returns ${page}`)
+  assert.ok(found[at].meta.section, `${page} has no section in the search for "${name}"`)
+  console.log(`List of ${name}: place ${at + 1} of ${found.length}`)
+}
+
+for (const [label, pattern, prefix, titleOf] of [
+  ["Needs", "docs/src/needs/*.yaml", "/knowledge/product/needs/", data => data.title],
+  ["Constraints", "docs/src/constraints/*.yaml", "/knowledge/engineering/constraints/", data => text("Constraint", data).replaceAll("`", "")],
+]) {
+  const items = load(pattern).map(({ file, data }) => {
+    const id = basename(file, ".yaml")
+    return { page: `${prefix}${id}/`, id, title: titleOf(data) }
+  })
+  assert.ok(items.length > 0, label)
+  for (const key of ["title", "id"]) {
+    const lost = []
+    for (const each of items) {
+      const at = await place(each[key], [each.page])
+      if (at !== 1) lost.push(`${each.id}: place ${at}`)
+    }
+    console.log(`${label} by ${key}: ${items.length - lost.length} of ${items.length} first`)
+    assert.deepEqual(lost, [], `A search for a ${label.toLowerCase()} ${key} lists its page first`)
+  }
+}

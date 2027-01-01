@@ -41,7 +41,8 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
-	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	// Server gives the proxy the server. Without it, a boot with a worker's document makes one from that document,
+	// and the proxy of another boot gets no server.
 	//exhaustruct:optional
 	Server *Server
 }
@@ -56,6 +57,11 @@ func (s Supervisor) Supervise(
 	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
 	defer func() { _ = instance.Guest.Close() }()
+
+	s, err := s.withServer(instance)
+	if err != nil {
+		return nil, err
+	}
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
@@ -99,6 +105,12 @@ func (s Supervisor) Supervise(
 	return session, nil
 }
 
+// limitBackstop is what the session gets past the receipt's limit. The provider
+// ends the workload at the limit: TERM, the grace period, KILL, and the save. The
+// session is cut off only if that didn't happen.
+const limitBackstop = workloads.DefaultTerminationGrace + vmprovider.SaveLimit +
+	10*time.Second
+
 func lifetime(
 	ctx context.Context,
 	receipt workloads.Receipt,
@@ -110,10 +122,28 @@ func lifetime(
 	}
 
 	if !deadline.IsZero() {
-		return context.WithDeadline(ctx, deadline)
+		return context.WithDeadline(ctx, deadline.Add(limitBackstop))
 	}
 
 	return context.WithCancel(ctx)
+}
+
+// withServer is s with the way to the server of a boot whose worker gave the supervisor a document. It's made for each
+// boot, because the token and the address are the document's.
+func (s Supervisor) withServer(instance vmprovider.Boot) (Supervisor, error) {
+	if s.Server != nil || instance.Access.Origin == "" {
+		return s, nil
+	}
+
+	renewal, err := NewModelRenewal(instance.Access, instance.Receipt.LLMProfile != "")
+	if err != nil {
+		return s, fmt.Errorf("give the workload proxy the server: %w", err)
+	}
+
+	//nolint:forbidigo // The link paces its own tries, and limits each one.
+	s.Server = &Server{Renewal: renewal, Dial: new(net.Dialer).DialContext}
+
+	return s, nil
 }
 
 // booted is a proxy whose guest has signed in. Each field is there as far as the boot got.

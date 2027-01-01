@@ -40,6 +40,14 @@ x-afakt-code:
     names: [Refresh, newest]
   - file: internal/app/secrets/service.go
     names: [reconcileVersions]
+  - file: internal/modules/models/internal/app/modelrequest_agy.go
+    names: [renew, signInNotRenewed]
+  - file: internal/modules/secrets/internal/app/secret_create.go
+    names: [Refresh, report]
+  - file: internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go
+    names: [Refresh, newest]
+  - file: internal/modules/secrets/internal/app/secret.go
+    names: [reconcileVersions]
 ---
 
 # The server can't renew a sign-in

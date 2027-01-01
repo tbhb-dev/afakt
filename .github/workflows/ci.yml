@@ -223,7 +223,7 @@ jobs:
           fi
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
-            boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
+            boot=//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test
             workload=//test/e2e/workload:workload_test
             bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
@@ -588,6 +588,9 @@ jobs:
           ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
+          //internal/platform/cli/serverclient:serverclient_test
+          //cmd/af-next:af-next_test
+          ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
@@ -637,9 +640,7 @@ jobs:
           //cmd/afakt-worker-next:afakt-worker-next_test
           //internal/modules/workloads/afaktserver:afaktserver_test
           //internal/modules/workloads/internal/app:app_test //internal/modules/workloads/internal/store:store_test
-          //internal/modules/workloads/internal/cli/afakt/workload:workload_test
-          //internal/modules/workloads/internal/cli/afakt/workload/create:create_test
-          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
+          //internal/modules/workloads/internal/cli/af/workload/...
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...

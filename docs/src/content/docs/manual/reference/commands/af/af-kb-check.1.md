@@ -40,7 +40,7 @@ Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appe
 
 Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. It reads the files on disk. In `.mdx` pages, it skips comments.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path that matches no page is an error. With no paths, it reports findings on every page, and those include links and relations to a deleted page.
+Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af-next -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path that matches no page is an error. With no paths, it reports findings on every page, and those include links and relations to a deleted page.
 
 The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is.
 
@@ -105,6 +105,9 @@ All rules give errors, with two exceptions. On a page whose status is `wip`, `pa
 
 `path.missing`
 : A page or record names code that isn't there, in `x-afakt-paths` or `x-afakt-code`. A folder in `x-afakt-paths` ends in a slash, and has to have a file. Correct the path, or remove the entry.
+
+`relation.undeclared`
+: The text of an `Architecture` page links a requirement that no relation in `x-afakt-relations` names, so [`af kb assemble`](af-kb-assemble.1.md) leaves it out. Add the requirement to `describes`. The rule is an error on a `wip` page too, and gives one finding for each requirement.
 
 `relation.loop`
 : Following `superseded-by` from a page leads back to it. Point the relation to the page that's current.
@@ -244,7 +247,7 @@ af kb check docs/src/content/docs/manual/explanation/workloads/index.md
 Build `af` and check one page from `docs/src`.
 
 ```sh
-bazelisk run //cmd/af -- kb check content/docs/manual/explanation/workloads/index.md
+bazelisk run //cmd/af-next -- kb check content/docs/manual/explanation/workloads/index.md
 ```
 
 Answer the hook of an edit that broke a link.

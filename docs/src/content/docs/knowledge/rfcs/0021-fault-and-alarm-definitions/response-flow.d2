@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+failure: Failure reported
+retry: "Retry step\n(the caller's)"
+cleanup: "Cleanup step\n(action, limit)"
+agent: "Agent step\n(procedure, authority, limit)"
+recovered: Recovered
+gaveup: "Response gives up\n(recorded and counted)"
+covered: Rule covers it?
+only: Recorded only
+alarm: Alarm raised or joined
+chain: "Escalation chain\n(High: all at once)"
+operator: Operator
+
+failure -> retry
+failure -> alarm: "urgent rule:\nat once"
+failure -> gaveup: nothing to run
+retry -> recovered: works
+retry -> cleanup: unresolved
+cleanup -> recovered: verified
+cleanup -> agent: fails
+agent -> recovered: verified
+agent -> gaveup: "fails or needs\napproval"
+gaveup -> covered
+covered -> only: no
+covered -> alarm: yes
+alarm -> chain
+chain -> operator: escalation

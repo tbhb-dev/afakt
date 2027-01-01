@@ -136,7 +136,7 @@ afakt workload delete --local "$id"
 
 ## Workloads from the server
 
-To start a workload through the server's Unix socket, use [`afakt-next workload run`](afakt-next-workload-run.1.md).
+To start a workload through the server's Unix socket, use [`af-next workload run`](../af/af-next-workload-run.1.md).
 
 A [named worker](afakt-worker-start.1.md#description) keeps the workloads that come from its server in folders of their own. No command with `--local` reaches one of them, and `delete`, `exec`, `shell`, and `view` refuse its ID:
 
