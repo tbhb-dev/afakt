@@ -21,6 +21,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
 )
 
@@ -40,12 +41,6 @@ const imageIdentity = "https://github.com/tbhb-dev/tbhbdev-private/" +
 const imageStatement = "https://sigstore.dev/cosign/sign/v1"
 
 var (
-	// ErrSignature means that no signature of an image is the publishing workflow's.
-	ErrSignature = errors.New("the image has no valid signature of its publisher")
-	// ErrTrustedRoot means that nothing could be checked, so it says nothing
-	// about a signature.
-	ErrTrustedRoot = errors.New("get Sigstore's trusted root")
-
 	errRelease = errors.New("release can't be verified")
 	errVerify  = errors.New("verify signature")
 )
@@ -94,8 +89,8 @@ func (v Verifier) Verify(
 
 // VerifyImage checks that one of bundles, each the content of a Sigstore bundle,
 // is the publishing workflow's signature of digest, "sha256:" and 64 hexadecimal
-// digits. The error is ErrSignature or ErrTrustedRoot, and never both. It keeps
-// Sigstore's trusted root in trustDir.
+// digits. The error is [afaktdistrib.ErrSignature] or [afaktdistrib.ErrTrustedRoot],
+// and never both. It keeps Sigstore's trusted root in trustDir.
 func VerifyImage(ctx context.Context, digest string, bundles [][]byte, trustDir string) error {
 	return New(trustDir).verifyImage(ctx, digest, bundles, imageSigner())
 }
@@ -122,7 +117,8 @@ func (v Verifier) verifyImage(
 ) error {
 	sum, valid := parseDigest(digest)
 	if !valid || len(bundles) == 0 {
-		return fmt.Errorf("%w: %d signatures of %q", ErrSignature, len(bundles), digest)
+		return fmt.Errorf("%w: %d signatures of %q",
+			afaktdistrib.ErrSignature, len(bundles), digest)
 	}
 
 	trusted, err := v.material(ctx)
@@ -130,7 +126,7 @@ func (v Verifier) verifyImage(
 		return err
 	}
 
-	refused := []error{ErrSignature}
+	refused := []error{afaktdistrib.ErrSignature}
 
 	for _, signature := range bundles {
 		err = v.check(trusted, expected, sum, signature)
@@ -154,7 +150,7 @@ func (v Verifier) material(ctx context.Context) (root.TrustedMaterial, error) {
 
 	loaded, err := trustedRoot(ctx, v.trustDir, tuf.DefaultMirror, tuf.DefaultRoot())
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrTrustedRoot, err)
+		return nil, fmt.Errorf("%w: %w", afaktdistrib.ErrTrustedRoot, err)
 	}
 
 	return loaded, nil

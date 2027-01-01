@@ -96,7 +96,7 @@ func HostDeps(ctx context.Context, cfg HostConfig, store Store, log *slog.Logger
 				return nil, fmt.Errorf("connect workloads to the server: %w", err)
 			}
 
-			return workerapi.New(client), nil
+			return workerapi.New(client, session.TrustDomain()), nil
 		},
 	}
 }

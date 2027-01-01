@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // Machines stands in for the workload folders of a worker, with their disks and
@@ -24,6 +25,7 @@ import (
 type Machines struct {
 	mu        sync.Mutex
 	instances map[string]*machine // By the instance's ID.
+	tokens    []string            // Each token that a boot got for its supervisor.
 }
 
 // machine is one instance: its records, its disk and its virtual machine.
@@ -43,7 +45,7 @@ type machine struct {
 
 // NewMachines has none yet.
 func NewMachines() *Machines {
-	return &Machines{mu: sync.Mutex{}, instances: map[string]*machine{}}
+	return &Machines{mu: sync.Mutex{}, instances: map[string]*machine{}, tokens: nil}
 }
 
 // Running returns the instances whose virtual machine runs.
@@ -184,7 +186,11 @@ func (m *Machines) KeepParts(
 }
 
 // Prepare needs no image.
-func (*Machines) Prepare(context.Context, workloads.Preparation, func(int64)) error { return nil }
+func (*Machines) Prepare(
+	context.Context, workloads.Preparation, workloads.InstanceImage, func(int64),
+) error {
+	return nil
+}
 
 // Intend makes the folder of an instance, with its disk.
 func (m *Machines) Intend(_ context.Context, intent workloads.Intent) error {
@@ -221,13 +227,33 @@ func (*Machines) Input(context.Context, workloads.Folder, []byte) error { return
 // DropInput has nothing to delete.
 func (*Machines) DropInput(context.Context, workloads.Folder) error { return nil }
 
-// Boot starts the virtual machine of a claimed instance, once.
+// Tokens are the ones that boots got for their supervisors, for a test to search
+// records for.
+func (m *Machines) Tokens() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return slices.Clone(m.tokens)
+}
+
+// Boot starts the virtual machine of a claimed instance, once. As the folders of a
+// worker do before they start a supervisor, it asks for the supervisor's token first.
 func (m *Machines) Boot(
 	ctx context.Context, instance workloads.Folder, _ int64, room func(context.Context) bool,
+	reissue func(context.Context) (handover.Access, error),
 ) error {
 	if !room(ctx) {
 		return nil
 	}
+
+	given, err := reissue(ctx)
+	if err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.tokens = append(m.tokens, given.Token.Reveal())
+	m.mu.Unlock()
 
 	return m.change(instance, func(one *machine) {
 		if one.receipt != nil && !one.booted && one.cause == nil {
