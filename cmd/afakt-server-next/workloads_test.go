@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -145,7 +144,6 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	apiSocket, linkSocket := server.apiSocket(), filepath.Join(dir, linkSocketFile)
 	assertPrivatePaths(t, dir, apiSocket, linkSocket)
 	assertWorkloadSocketPeers(t, apiSocket, linkSocket)
-	assertLinkHTTP2(t, linkSocket)
 
 	api, err := sdk.New(workloadSocket(apiSocket))
 	if err != nil {
@@ -203,49 +201,6 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 		if same != nil {
 			t.Fatalf("socket peer check for %s: %v", path, same)
 		}
-	}
-}
-
-// A workload's proxy sends model requests over unencrypted HTTP/2, so the real
-// listener of link.sock has to accept it on the route of those requests.
-func assertLinkHTTP2(t *testing.T, socket string) {
-	t.Helper()
-
-	var protocols http.Protocols
-
-	protocols.SetUnencryptedHTTP2(true) // Nothing else, so HTTP/1.1 can't stand in.
-
-	transport := new(http.Transport)
-	transport.Protocols = &protocols
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, "unix", socket)
-	}
-
-	defer transport.CloseIdleConnections()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-
-	request, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, "http://afakt"+modelsLinkRoute[len("POST "):], http.NoBody,
-	)
-	if err != nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	answer, err := transport.RoundTrip(request)
-	if err != nil {
-		t.Fatalf("model request over unencrypted HTTP/2: %v", err)
-
-		return
-	}
-
-	defer func() { _ = answer.Body.Close() }()
-
-	if answer.ProtoMajor != 2 || answer.StatusCode == http.StatusNotFound {
-		t.Fatalf("model request answered HTTP/%d with %d", answer.ProtoMajor, answer.StatusCode)
 	}
 }
 

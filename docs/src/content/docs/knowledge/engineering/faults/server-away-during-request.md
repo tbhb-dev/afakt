@@ -17,6 +17,10 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestServerGoneAndBack"
     shows: stand-in
+  - test: "internal/platform/serverlink/link_test.go#TestAWaitEndsAfterFiveSeconds"
+    shows: stand-in
+  - test: "internal/modules/models/afaktserver/wholeway_test.go#TestModelRequestIsNotReplayedAfterDisconnect"
+    shows: stand-in
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestCuts"
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
@@ -54,6 +58,8 @@ Severity is 4, because people lose that work. A server with the built-in Tempora
 
 [A crash of the server](server-crash.md), or an update. [A PostgreSQL that goes away](postgresql-down.md) stops the server too, but with PostgreSQL there are no agents that could send a request. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
 
+The new workload proxy can also fail to set up its [connection to the workload API](../../terms/proxy-server-connection.md) while the server is running. The supervisor may be unable to connect, or the proxy may be unable to check the server's certificate. A request waiting for the connection fails before it reaches the provider.
+
 ## Prevention
 
 After a `SIGHUP`, the server [waits for the last API or model request that it counts](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), so it doesn't cut off a model answer. New requests still fail until a server runs again.
@@ -62,6 +68,8 @@ After a `SIGHUP`, the server [waits for the last API or model request that it co
 
 An agent's program shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``. That message appears only when the program gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. With the server still running, [its socket for model requests is missing](model-socket-missing.md).
 
+For the new programs, the proxy logs `model requests don't reach the server` with its reason. When it can't check the server's certificate, it also logs `the connection to the server failed` with the reason for that failure. A [missing or refused token](model-token-refused.md) can also produce 503 `server-unavailable`.
+
 ## Handling
 
 ### What afakt does
@@ -69,6 +77,8 @@ An agent's program shows ``server-unavailable: the afakt server can't be reached
 If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
 
 When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
+
+The new proxy answers with 503 `server-unavailable` and `Retry-After: 5` if it has waited five seconds without a usable connection. If its connection breaks after the request reaches the server, the harness sees the failure and can send a new request. The proxy does not replay the request.
 
 Claude Code tries 10 more times, and waits longer before each try:
 
@@ -83,7 +93,9 @@ The new server has to read the secret from the keychain again. If [macOS has loc
 
 ### What to do
 
-If the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests and can end a running agent launch, and a built-in Temporal without a folder for data [loses all launches and their results](agent-result-lost.md).
+With the new programs, check the workload API's address, whether the supervisor can reach it, and whether the proxy's trust bundle matches the server.
+
+For the programs in use today, if the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests and can end a running agent launch, and a built-in Temporal without a folder for data [loses all launches and their results](agent-result-lost.md).
 
 If the server has stopped, start it again. If the agent has given up by then, the next step depends on how it started:
 

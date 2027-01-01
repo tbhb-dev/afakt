@@ -51,6 +51,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [The Mac restarts while workloads are running](../../faults/mac-restarts.md)
 - [A main process's output stream breaks](../../faults/main-output-stream-breaks.md)
 - [A main process ends while people use the workload](../../faults/main-process-ends-first.md)
+- [The proxy has no usable token for models](../../faults/model-token-refused.md)
 - [A program of the release is missing](../../faults/release-incomplete.md)
 - [afakt can't copy a repository](../../faults/repository-copy-fails.md)
 - [afakt doesn't get an absolute home folder](../../faults/no-absolute-home.md)
