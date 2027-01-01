@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -20,6 +20,7 @@ go_library(
     srcs = [
         "doc.go",
         "gen.go",
+        "redact.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/auth",
     visibility = ["//visibility:public"],
@@ -27,4 +28,10 @@ go_library(
         "//sdk/go/common",
         "//vendor/github.com/oapi-codegen/runtime",
     ],
+)
+
+go_test(
+    name = "auth_test",
+    srcs = ["redact_test.go"],
+    deps = [":auth"],
 )
