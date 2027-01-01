@@ -65,7 +65,7 @@ func TestRecords(t *testing.T) {
 	}
 
 	record := &kept.records[0]
-	if record.TraceID() != span.SpanContext().TraceID() ||
+	if !record.TraceID().IsValid() || record.TraceID() != span.SpanContext().TraceID() ||
 		record.SpanID() != span.SpanContext().SpanID() {
 		t.Errorf("the record has trace %s and span %s", record.TraceID(), record.SpanID())
 	}

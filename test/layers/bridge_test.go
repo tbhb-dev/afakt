@@ -6,6 +6,7 @@
 package layers_test
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -13,57 +14,91 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
 
-// bridged returns the files outside internal/platform/telemetry that import the bridge.
-func bridged(t *testing.T, repository fs.FS) []string {
-	t.Helper()
+const bridge = "go.opentelemetry.io/contrib/bridges/otelslog"
 
+// importsBridge reports whether name imports the otelslog bridge.
+func importsBridge(repository fs.FS, name string) (bool, error) {
+	text, err := fs.ReadFile(repository, name)
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", name, err)
+	}
+
+	file, err := parser.ParseFile(token.NewFileSet(), name, text, parser.ImportsOnly)
+	if err != nil {
+		return false, fmt.Errorf("parse %s: %w", name, err)
+	}
+
+	if file == nil {
+		return false, nil
+	}
+
+	for _, imported := range file.Imports {
+		what, err := strconv.Unquote(imported.Path.Value)
+		if err == nil && (what == bridge || strings.HasPrefix(what, bridge+"/")) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// bridged returns the files outside internal/platform/telemetry that import the bridge.
+func bridged(repository fs.FS) ([]string, error) {
 	names, err := goFiles(repository)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 
 	var found []string
 
 	for _, name := range names {
-		text, err := fs.ReadFile(repository, name)
-		if err != nil {
-			t.Fatal(err)
+		if path.Dir(name) == "internal/platform/telemetry" {
+			continue
 		}
 
-		file, err := parser.ParseFile(token.NewFileSet(), name, text, parser.ImportsOnly)
+		uses, err := importsBridge(repository, name)
 		if err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
 
-		for _, imported := range file.Imports {
-			if imported.Path.Value == strconv.Quote("go.opentelemetry.io/contrib/bridges/otelslog") &&
-				path.Dir(name) != "internal/platform/telemetry" {
-				found = append(found, name)
-			}
+		if uses {
+			found = append(found, name)
 		}
 	}
 
-	return found
+	return found, nil
 }
 
 func TestOnlyTelemetryImportsTheBridge(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range bridged(t, os.DirFS("../..")) {
+	found, err := bridged(os.DirFS("../.."))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range found {
 		t.Errorf("%s imports otelslog. Take the logger from internal/platform/telemetry", name)
 	}
 
-	planted := goFile("package q\nimport _ \"go.opentelemetry.io/contrib/bridges/otelslog\"\n")
-	got := bridged(t, fstest.MapFS{
-		"internal/platform/telemetry/x.go": planted, "internal/platform/health/x.go": planted,
-		"cmd/p-next/main.go": planted,
-	})
+	planted := goFile("package q\nimport _ \"" + bridge + "\"\n")
 
-	if want := []string{"cmd/p-next/main.go", "internal/platform/health/x.go"}; !slices.Equal(got, want) {
+	got, err := bridged(fstest.MapFS{
+		"internal/platform/telemetry/x.go": planted,
+		"internal/platform/health/x.go":    planted,
+		"cmd/other-next/main.go":           planted,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"cmd/other-next/main.go", "internal/platform/health/x.go"}
+	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

@@ -150,16 +150,16 @@ func (p *Providers) connect(ctx context.Context, address string, program Program
 	logs, logsErr := otlploggrpc.New(ctx, otlploggrpc.WithEndpointURL(address),
 		otlploggrpc.WithRetry(otlploggrpc.RetryConfig(never)), otlploggrpc.WithDialOption(watch))
 
-	source := resource.NewSchemaless(
+	programSource := resource.NewSchemaless(
 		semconv.ServiceName(program.Service), semconv.ServiceVersion(program.Version),
 	)
 	// A later resource wins: the person's environment over the default, and the program's name over both.
-	logSource, defaultErr := resource.Merge(
-		resource.NewSchemaless(semconv.DeploymentEnvironmentNameProduction), resource.Environment(),
+	source, envErr := resource.Merge(resource.Environment(), programSource)
+	logSource, logEnvErr := resource.Merge(
+		resource.NewSchemaless(semconv.DeploymentEnvironmentNameProduction), source,
 	)
-	logSource, sourceErr := resource.Merge(logSource, source)
 
-	err := errors.Join(spansErr, metricsErr, logsErr, defaultErr, sourceErr)
+	err := errors.Join(spansErr, metricsErr, logsErr, envErr, logEnvErr)
 	if err != nil {
 		return err
 	}
