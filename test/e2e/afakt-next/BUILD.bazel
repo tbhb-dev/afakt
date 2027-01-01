@@ -38,6 +38,7 @@ go_test(
     deps = [
         "//internal/modules/workloads/workloadstest",
         "//internal/platform/osdrivers/process/processtest",
+        "//internal/platform/osdrivers/virtualizationtest",
         "//internal/platform/testutil",
     ],
 )

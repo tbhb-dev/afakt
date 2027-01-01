@@ -25,6 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/virtualizationtest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -397,9 +398,7 @@ func TestWorkerList(t *testing.T) {
 		flags = []string{"--link-socket=" + filepath.Join(filepath.Dir(setup.socket), "link.sock")}
 		setup.worker = setup.beside(t, setup.worker, supervisor)
 
-		// macOS says whether it can, apart from the worker, and 1 means that it can.
-		support, _ := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "kern.hv_support").Output()
-		if string(support) == "1\n" {
+		if virtualizationtest.CapableMac(t) {
 			ready, want = "True", "true"
 		}
 	}
