@@ -14,6 +14,8 @@ generated:
     model: anthropic:claude-opus-5-6
     surface: cli
     at: "2026-12-22T16:10:00Z"
+x-afakt-paths:
+  - internal/cmd/afakt/server/start/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

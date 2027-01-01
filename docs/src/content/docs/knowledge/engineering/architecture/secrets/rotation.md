@@ -18,6 +18,9 @@ x-afakt-paths:
   - internal/adapter/outbound/secretprovider/agylogin/
   - internal/adapter/outbound/secretprovider/codexlogin/
   - internal/app/secrets/creator.go
+  - internal/modules/secrets/internal/adapters/agylogin/
+  - internal/modules/secrets/internal/adapters/codexlogin/
+  - internal/modules/secrets/internal/app/secret_create.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
