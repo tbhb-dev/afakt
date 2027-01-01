@@ -23,12 +23,12 @@ af-next-auth-login - sign in to an afakt server
 ## Synopsis
 
 ```text
-af-next auth login (- | --token-file PATH) [--yes] [--key-in-file]
+af-next auth login [- | --token-file PATH] [--yes] [--key-in-file]
 ```
 
 ## Description
 
-Run `afakt-next auth token create` on the server. The string expires in five minutes. Give the string through standard input or in a file.
+Run `afakt-next auth token create` on the server. The string expires in five minutes. At a terminal, run `af-next auth login`, paste the string at the hidden prompt, and press Ctrl+D.
 
 Check the server address and trust domain at the prompt, then enter `y` to let `af-next` start, read, and stop runs and workloads there. In scripts, pipe the string into `af-next auth login - --yes`.
 
@@ -39,7 +39,7 @@ Workloads already have an identity from the host, so sign in from outside the wo
 ## Options
 
 `-`
-: Read the string from a pipe. At a terminal, use `--token-file`.
+: Read the string from a pipe. At a terminal, run the command without this argument.
 
 `--token-file PATH`
 : Read the string from a file. Keep the file private.

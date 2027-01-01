@@ -138,3 +138,17 @@ func TestReadOutputInvalid(t *testing.T) {
 		t.Errorf("got %v, want a usage error", err)
 	}
 }
+
+func TestFieldWrapsAndEscapes(t *testing.T) {
+	t.Parallel()
+
+	const width = 60
+
+	first := strings.Repeat("x", 58)
+	got := cli.Field(width, "Server", first+"\x1b[2J")
+	want := "Server:\n  " + first + "\n  " + `\x1b[2J` + "\n"
+
+	if got != want {
+		t.Errorf("wrapped field = %q, want %q", got, want)
+	}
+}

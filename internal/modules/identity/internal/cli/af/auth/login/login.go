@@ -6,8 +6,8 @@ package login
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -51,6 +51,7 @@ type Exchange = func(context.Context, spiffe.Key, bool) (identity.LocalSignIn, e
 
 // Request holds the parsed options for one sign-in.
 type Request struct {
+	Width                int
 	Pipe, Yes, KeyInFile bool
 	File                 string
 	Mode                 cli.OutputMode
@@ -66,17 +67,19 @@ func NewCmdLogin(opts Options, run Runner) *cobra.Command {
 
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "login [-]", "Sign in to an afakt server"
-	cmd.Long = "Read the sign-in string from a pipe with -, or from a file " +
-		"with --token-file. Use --yes in a script.\n\n" +
-		"Exit status: 0 on success or help, 1 on failure, 2 on interruption."
-	cmd.Example = "  " + opts.Program + " auth login - --yes < signin.txt"
+	cmd.Long = "Read a sign-in string from the hidden prompt, a pipe\n" +
+		"with -, or a file with --token-file. Use --yes in scripts.\n\n" +
+		"Exit status: 0 on success or help, 1 on failure,\n" +
+		"and 2 on interruption."
+	cmd.Example = "  " + opts.Program + " auth login\n  " +
+		opts.Program + " auth login - --yes < signin.txt"
 	cmd.Args = cli.WrapArgs(arguments)
 	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, _ error) error {
 		return cli.FlagErrorFunc(cmd, errFlag)
 	})
 
 	flags := cmd.Flags()
-	flags.StringVar(&request.File, "token-file", "", "Read the sign-in string from a file")
+	flags.StringVar(&request.File, "token-file", "", "Read the string from a file")
 	flags.BoolVar(&request.KeyInFile, "key-in-file", false, "Keep the private key in a file")
 	flags.BoolVar(&request.Yes, "yes", false, "Sign in without asking")
 
@@ -108,12 +111,9 @@ func bind(opts Options, run Runner, request *Request) func(*cobra.Command, []str
 			return cli.FlagErrorFunc(cmd, err)
 		}
 
-		if opts.DetectAgent != nil && opts.DetectAgent() {
-			mode.Agent = true
-		}
-
 		request.Mode, request.Out = mode, cmd.OutOrStdout()
 
+		request.Width = cli.TerminalWidth(request.Out)
 		if !flags.Changed("key-in-file") {
 			request.KeyInFile = strings.EqualFold(opts.Process.Getenv(keyInFileEnv), "true")
 		}
@@ -136,14 +136,17 @@ func Run(ctx context.Context, opts Options, request Request) error {
 		return explain(messages, err)
 	}
 
-	text, err := read(opts, request)
+	if opts.DetectAgent != nil && opts.DetectAgent() {
+		request.Mode.Agent = true
+	}
+
+	text, err := read(ctx, opts, &request)
 	if err != nil {
 		return err
 	}
 
-	join, err := joinstring.Parse(signInPrefix, text)
-	if err != nil || strings.Contains(join.Address, join.JoinToken.Reveal()) ||
-		strings.Contains(join.TrustDomain, join.JoinToken.Reveal()) {
+	join, ok := decode(text)
+	if !ok {
 		return cli.NewCodeError("invalid-sign-in-string",
 			"Copy the whole sign-in string from "+opts.Admin+" auth token create.")
 	}
@@ -176,6 +179,19 @@ func Run(ctx context.Context, opts Options, request Request) error {
 	return writeResult(request, join, made)
 }
 
+func decode(text string) (joinstring.JoinString, bool) {
+	join, err := joinstring.Parse(signInPrefix, text)
+	if err != nil {
+		return join, false
+	}
+
+	token := join.JoinToken.Reveal()
+
+	redacted := !strings.Contains(join.Address, token) && !strings.Contains(join.TrustDomain, token)
+
+	return join, redacted
+}
+
 func writeResult(request Request, join joinstring.JoinString, made bool) error {
 	if request.Mode.Format == cli.ModeJSON {
 		return cli.WriteJSON(request.Out, map[string]any{
@@ -193,23 +209,50 @@ func writeResult(request Request, join joinstring.JoinString, made bool) error {
 	return errors.Join(err)
 }
 
-func read(opts Options, request Request) (string, error) {
+func read(ctx context.Context, opts Options, request *Request) (string, error) {
 	if request.Pipe && cli.IsTerminal(opts.Process.Stdin) {
 		return "", cli.NewCodeError("terminal-stdin",
 			"Run "+opts.Program+" auth login to paste the string without showing it.")
 	}
 
-	if !request.Pipe && request.File == "" {
+	hidden := !request.Pipe && request.File == ""
+	if hidden || !request.Yes {
+		return readAtTerminal(ctx, opts, request, hidden)
+	}
+
+	return readSource(opts, request)
+}
+
+func readAtTerminal(
+	ctx context.Context,
+	opts Options,
+	request *Request,
+	hidden bool,
+) (string, error) {
+	if request.Mode.Agent || request.Mode.Format != cli.ModeHuman ||
+		opts.Process.Getenv("CI") != "" {
 		return "", interactive(opts)
 	}
 
-	if !request.Yes {
-		err := checkTerminal(opts, request.Mode)
-		if err != nil {
-			return "", err
-		}
+	keyboard, screen, err := opts.Terminal()
+	if err != nil {
+		return "", interactive(opts)
 	}
 
+	defer func() { _, _ = keyboard.Close(), screen.Close() }()
+
+	if !request.Yes {
+		request.Width = cli.TerminalWidth(screen)
+	}
+
+	if hidden {
+		return secret(ctx, keyboard, screen)
+	}
+
+	return readSource(opts, request)
+}
+
+func readSource(opts Options, request *Request) (string, error) {
 	if request.Pipe {
 		return tokeninput.ReadStdin(opts.Process.Stdin)
 	}
@@ -217,23 +260,24 @@ func read(opts Options, request Request) (string, error) {
 	return tokeninput.ReadFile(request.File)
 }
 
-func checkTerminal(opts Options, mode cli.OutputMode) error {
-	if mode.Agent || mode.Format != cli.ModeHuman || opts.Process.Getenv("CI") != "" {
-		return interactive(opts)
+func secret(ctx context.Context, keyboard, screen *os.File) (string, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	session := cliprompt.New(keyboard, screen, func() { cancel(new(cli.CancelError)) })
+	defer session.Close()
+
+	value, err := session.Secret(ctx, "Paste the sign-in string, then press Ctrl+D.")
+	if errors.Is(err, cliprompt.ErrCanceled) {
+		return "", new(cli.CancelError)
 	}
 
-	keyboard, screen, err := opts.Terminal()
-	if err != nil {
-		return interactive(opts)
-	}
-
-	_, _ = keyboard.Close(), screen.Close()
-
-	return nil
+	return string(value), err
 }
 
 func agree(ctx context.Context, opts Options, request Request, join joinstring.JoinString) error {
-	server := fmt.Sprintf("Server: %s\nTrust domain: %s\n", join.Address, join.TrustDomain)
+	server := cli.Field(request.Width, "Server", join.Address) +
+		cli.Field(request.Width, "Trust domain", join.TrustDomain)
 
 	if request.Yes {
 		if request.Mode.Format == cli.ModeJSON {
