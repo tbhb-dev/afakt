@@ -5,6 +5,16 @@
 ! stdout .
 stderr '^error: usage: accepts 2 arg'
 
+# A wrong flag of each command is a usage error that names the command's help.
+! af pr --locl --json
+stderr '"hint":"af pr --help","message":"unknown flag: --locl"'
+! af pr check --locl --json
+stderr '"hint":"af pr check --help","message":"unknown flag: --locl"'
+! af pr coverage --locl --json
+stderr '"hint":"af pr coverage --help","message":"unknown flag: --locl"'
+! af pr size --locl --json
+stderr '"hint":"af pr size --help","message":"unknown flag: --locl"'
+
 exec git init -q
 exec git config user.name test
 exec git config user.email test@example.invalid

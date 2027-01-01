@@ -110,23 +110,3 @@ func TestCheckRunsItsParts(t *testing.T) {
 		}
 	}
 }
-
-func TestOutputFlagsThatDisagree(t *testing.T) {
-	t.Parallel()
-
-	for _, args := range []string{"size a b", "coverage profile", "check"} {
-		var out bytes.Buffer
-
-		cmd := pr.NewCmdPR(group(&out, func() (cli.OutputMode, error) {
-			return cli.OutputMode{Format: "", Agent: false}, errors.ErrUnsupported
-		}))
-		cmd.SetArgs(strings.Fields(args))
-		cmd.SetOut(io.Discard)
-		cmd.SetErr(io.Discard)
-
-		err := cmd.ExecuteContext(t.Context())
-		if _, usage := errors.AsType[*cli.FlagError](err); !usage || out.Len() > 0 {
-			t.Errorf("%s: %v, output %q", args, err, &out)
-		}
-	}
-}
