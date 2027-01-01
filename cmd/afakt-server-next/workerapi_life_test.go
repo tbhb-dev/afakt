@@ -311,7 +311,20 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	server.secrets = append(server.secrets,
 		base64.StdEncoding.EncodeToString(key)[:64], hex.EncodeToString(key)[:64])
+	server.secrets = append(server.secrets, worker.bootTokens()...)
 	searchSecrets(t, server, worker.log.String(), kept(t, worker.dir))
+}
+
+// bootTokens are the ones that boots got for their supervisors, which no record has.
+func (p *workerProgram) bootTokens() []string {
+	p.t.Helper()
+
+	tokens := p.machines.Tokens()
+	if len(tokens) == 0 {
+		p.t.Fatal("no boot asked for a token")
+	}
+
+	return tokens
 }
 
 // kept is each record that the worker's folder has, apart from its lasting key.
