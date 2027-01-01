@@ -4,8 +4,10 @@
 package vmprovider
 
 import (
+	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -13,7 +15,7 @@ import (
 
 // What the worker writes into the pipe is what the supervisor boots with, and the
 // pipe's end then says that the worker is gone. Never: a supervisor that boots
-// without the whole document, or a pipe that stays open for one that has gone.
+// without the whole document, or a pipe that stays open for one that gets none.
 func TestTheDocumentGoesOverThePipe(t *testing.T) {
 	t.Parallel()
 
@@ -44,18 +46,22 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 
 	<-attached.gone
 
-	// A supervisor that has gone leaves no reader, so the worker closes its end.
-	gone, handle := pipedGuest(t)
-	worker.life = gone
+	// A document that doesn't go through, here for its size, leaves the worker's end
+	// closed, so the supervisor learns that none comes.
+	long := given
+	long.Token = handover.NewToken(strings.Repeat("x", handover.MaxAccess))
 
-	err = worker.give(handle, given)
+	_, handle = pipedGuest(t)
+	worker.life = spareEnd(t)
+
+	err = worker.give(handle, long)
 	if err == nil {
 		t.Error("the worker doesn't say that the supervisor got nothing")
 	}
 
-	_, err = handle.life.WriteString("more")
-	if err == nil {
-		t.Error("the pipe of a supervisor that has gone is still open")
+	err = handle.life.Close()
+	if !errors.Is(err, os.ErrClosed) {
+		t.Errorf("the worker's end after a document that didn't go: %v", err)
 	}
 
 	// A worker that dies before it writes leaves nothing to boot with.

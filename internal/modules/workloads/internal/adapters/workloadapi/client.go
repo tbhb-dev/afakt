@@ -118,7 +118,7 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
 	return c.send(ctx, "workloadapi.credentials", instanceID,
 		func(ctx context.Context) (*http.Response, error) {
-			return c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+			return c.wire.GetInstanceCredentials(ctx, instanceID)
 		})
 }
 
