@@ -49,7 +49,7 @@ Binding items come from the records and files that the task names, along links w
 
 The first version walks no further than today. A replay of 71 merged pull requests counted 189 pages that reviewing agents had cited and `af kb assemble` left out. A longer walk together with search found 43 of them, against 40 without the longer walk. Noise alone can explain a difference that small.
 
-The report of the [first agent trial](evals.md#the-two-agent-trials) also advises walking further along links, for example to the pages below a folder, but this RFC doesn't take that over, because in the replay, even with no limit on the list's length, folders brought 12 of the 189 pages and 10 results of plain text search brought 40.
+The report of the [first agent trial](evals.md#agent-trials) also advises walking further along links, for example to the pages below a folder, but this RFC doesn't take that over, because in the replay, even with no limit on the list's length, folders brought 12 of the 189 pages and 10 results of plain text search brought 40.
 
 ### 2. Text and semantic results compete for the places left
 
@@ -57,7 +57,7 @@ After the walk, assembly searches the local index with terms from the task: chan
 
 In the replay, 10 plain text results added to today's list recovered 40 of the 189 missed pages. Text search alone, without today's list, found 39 of them in its top 10. The 40 came at a cost of 710 added pages across the 71 changes, and no brief and no review of the pull request named 629 of them. That ratio keeps the limit near 10, and the [evaluation harness](evals.md) gives extra weight to precision.
 
-Such a page isn't always useless. In another variant of the replay, with 20 added pages, an agent read 20 of the pages that no brief or review had named. It judged that 2 of them did bind the change and 4 were borderline. The agent knew what it was judging.
+Such a page isn't always useless. In another variant of the replay, with 20 added pages, an agent read 20 of the pages that no brief or review had named. It judged that 2 of them did bind the change and 4 were borderline. The agent knew what it judged.
 
 ### 3. The graph can help rank those places
 

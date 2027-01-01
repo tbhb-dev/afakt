@@ -30,7 +30,7 @@ sidebar: {label: Evaluation harness, order: 7}
 
 The harness runs in two tiers: a fast deterministic Go test in Bazel on every code change, and a scheduled agent suite that measures end-to-end work.
 
-## The two agent trials
+## Agent trials
 
 Both trials have ended. Each took the same 15 merged pull requests, with the same harness, model, and time limit, and one session for each pair of pull request and setup. Agents listed the pages that bind the work. Both trials scored those lists against the same targets. The main one is the 50 pages that reviewing agents had used and that `af kb assemble` leaves out. The other is the 130 pages that it calls binding.
 
@@ -56,7 +56,7 @@ The 50 pages split by the kind of issue that each case linked:
 | `af kb` | 19 | 5 |
 | Full output of `af kb assemble` in the prompt | 22 | 4 |
 
-Every setup did far better where the issue was about the task. Only three cases had a broad epic, which is too few to conclude anything about such cases.
+Every setup did far better where the issue was about the task. Only three cases had a broad epic, which is too few to say anything about broad epics.
 
 Each session of the first trial listed about 70 pages, and about 60 of them were in neither of the two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below.
 
@@ -69,12 +69,12 @@ An agent read the session records of the first trial and sorted its 77 misses:
 | No page leads to it | 16 |
 | The agent opened it and left it out | 10 |
 
-The control had 28 misses. In 24 of them, the page's path or a link to it was on the screen, and the agent never opened the page. That also comes from the session records, sorted by an agent.
+The control had 28 misses. On 24 of them, the agent had the page's path, or a link to it, on the screen but didn't open the page. That also comes from the session records, sorted by an agent.
 
 Both trials have limits. Each had one session for each case and setup. They measured which pages an agent lists, not whether its finished work got better. Neither tested text search inside `af` or semantic search, so they say nothing about whether meaning finds the pages that words and links miss.
 
 - **First trial.** Its first setup isn't the control with built-in search only, because its starting pages came from `af kb assemble` and its agent could run programs in the shell.
-- **Second trial.** The harness gives this model no search tool of its own, so built-in search was `rg` and `grep` through a guarded shell. The links in the pages' front matter stayed in the files. The trial therefore measures what the command and its starting pages add, and not what the links add.
+- **Second trial.** The harness gives this model no search tool of its own, so built-in search was `rg` and `grep` through a guarded shell. The links in the pages' front matter stayed in the files, which means that the trial measures what the command and its starting pages add, and not what the links add.
 
 ## Tier 1: model-free Bazel regression test
 
@@ -111,7 +111,7 @@ Before any major change to ranking, embedding models, re-rankers, or code-graph 
 | **4. New search** | Relation-backed `af kb assemble` with appended search results and `af kb` search commands | The system under test |
 | **5. Oracle (ceiling)** | The exact right pages supplied up front | Establishes the upper bound of what retrieval can improve. If Oracle doesn't beat Control on a task set, retrieval isn't the bottleneck |
 
-Some harnesses give a model no search tool of its own. There the control gets the file reader and a shell that a hook limits to `rg`, `grep`, `find`, and `ls`. Each report names which of the two kinds of control it ran.
+A harness may give a model no search tool of its own. There the control gets the file reader and a shell that a hook limits to `rg`, `grep`, `find`, and `ls`. Each report says which of the two kinds of control it ran.
 
 Comparing Setup 4 against both Setup 1 (Control) and Setup 5 (Oracle) prevents chasing noise on saturated tasks, a failure mode highlighted by the [Evidence-Ladder audit](research.md#evidence-ladder-audit-of-multi-hop-benchmarks).
 
