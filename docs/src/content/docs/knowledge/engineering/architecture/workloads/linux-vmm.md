@@ -16,7 +16,7 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 24}
 x-afakt-paths:
-  - internal/adapter/outbound/cloudhypervisor/
+  - internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/
   - internal/driver/linux/cloudhypervisor/
   - internal/driver/linux/vmsandbox/
 x-afakt-relations:
