@@ -80,14 +80,9 @@ func NewCmdCheck(opts Options) *cobra.Command {
 
 		//nolint:exhaustruct_v5 // check fills in the rest.
 		checks := checker{
-			size:     opts.Size,
-			coverage: opts.Coverage,
-			lint:     opts.Lint,
-			run:      opts.Run,
-			runTests: opts.RunTests,
-			stderr:   opts.Stderr,
-			hook:     *hook,
-			getenv:   opts.Getenv,
+			size: opts.Size, coverage: opts.Coverage, lint: opts.Lint,
+			run: opts.Run, runTests: opts.RunTests, stderr: opts.Stderr,
+			hook: *hook, getenv: opts.Getenv,
 		}
 		checks.report = report{Schema: "v1", Passed: true} //nolint:exhaustruct_v5 // As above.
 

@@ -52,9 +52,13 @@ func group(out io.Writer, mode func() (cli.OutputMode, error)) pr.Options {
 		},
 		Coverage: coverage.Options{Stdout: out, Mode: mode},
 		Check: check.Options{
-			Size: nil, Coverage: nil, // The group gives check its parts.
-			Stdout: out, Stderr: io.Discard, Getenv: getenv, Mode: mode,
-			Lint: func(context.Context, string) string { return "only:" },
+			Size:     nil, // The group gives check its parts.
+			Coverage: nil,
+			Stdout:   out,
+			Stderr:   io.Discard,
+			Getenv:   getenv,
+			Mode:     mode,
+			Lint:     func(context.Context, string) string { return "only:" },
 			Run: func(_ context.Context, stdout, _ io.Writer, name string, args ...string) error {
 				line := name + " " + strings.Join(args, " ")
 				for prefix, answer := range answers {
