@@ -79,6 +79,6 @@ Values of headers and of the body weren't compared.
 
 **A made-up identity doesn't arrive.** A stand-in guest sends logs, spans, and points that claim another workload, launch, agent, and `service.name`, on each level, with another run's trace ID. A stand-in collector gets them through the proxy and the server. No claimed value is in what it got, and each record has the identity of the instance.
 
-**A flood stops at the limits.** One workload sends exports of the largest size as fast as it can, while a second one sends one record and a model request, and gets a call on its control stream. The second one's record arrives, its calls work, the first one's harness calls return within a second, the proxy's memory stays under its sandbox's limit, and the server counts the drops.
+**A flood stops at the limits.** One workload sends broken exports and exports of the largest size as fast as it can, while a second one sends one record and a model request, and gets a call on its control stream. The second one's record arrives, its calls work, the first one's harness calls return within a second, the proxy's memory stays under its sandbox's limit, and the server counts the broken and dropped ones.
 
 **Content doesn't get out of the real programs.** Claude Code and Codex, at the image's versions, run against the made-up provider through the server's filter. The collector must not get a marked text, whether the content switches are off or on. This test runs before the image takes a new version.
