@@ -6,7 +6,7 @@ x-afakt-ears:
   when: the operator switches the Mac window to another server
   system: Apple client
   shall: keep the local worker enrolled with its original server
-x-afakt-reason: A change of view gives no new server the use of this Mac.
+x-afakt-reason: Changing the view doesn't let another server use this Mac.
 x-afakt-relations:
   derived-from:
     - ../../needs/unattended-without-risk.yaml

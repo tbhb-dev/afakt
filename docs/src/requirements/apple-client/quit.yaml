@@ -5,7 +5,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the operator configures a local service on the Mac
   system: Apple client
-  shall: obtain consent for that service before enabling it to run after Quit
+  shall: ask for and receive consent for that service before enabling it to run after Quit
 x-afakt-reason: An operator may want to keep the server available to other workers without lending this Mac to the factory.
 x-afakt-relations:
   derived-from:

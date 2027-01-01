@@ -13,13 +13,13 @@ x-afakt-rules:
   apple-001:
     level: must
     rule: Group each product area in a Swift target with its own tests. Expose the entry view and its inputs. Connect areas in the app.
-    reason: A change to the way Inbox presents an answer can stay in one folder even when the answer concerns several server modules.
+    reason: A change to the way Inbox presents an answer can stay in one folder even when the answer concerns two server modules.
     verification:
       - method: inspection
         shows: Each feature target limits its visibility to its callers and keeps its state transitions internal.
   apple-002:
     level: must
-    rule: Enable `swift.layering_check_swift` and `swift.layering_check_unused_deps` in each Swift package that Bazel builds.
+    rule: Enable `swift.layering_check_swift` and `swift.layering_check_unused_deps` in the Bazel configuration for each package of Swift code.
     reason: An import through an indirect dependency can break when an unrelated target drops that dependency.
     verification:
       - method: test
@@ -28,7 +28,7 @@ x-afakt-rules:
   apple-003:
     level: must
     rule: Keep decisions about access and approvals on the server. Translate API responses into the values a feature needs at its boundary.
-    reason: A cached request can outlive a grant or a change of revision.
+    reason: The server can revoke a grant or change a request while the app displays an old copy.
     verification:
       - method: inspection
         shows: The view reads feature values and waits for a server receipt before reporting success.
@@ -49,24 +49,24 @@ x-afakt-rules:
   apple-006:
     level: must
     rule: Exercise a changed interaction with repeatable sample data. Save the result and screenshots for each affected layout.
-    reason: An image alone can't show that a stale answer stopped being actionable.
+    reason: A screenshot alone can't show whether the app still accepts an answer to an old request.
     verification:
       - method: inspection
-        shows: The change names the source revision, test command, runtime, and device and includes assertions before and after the action alongside the images.
+        shows: The test report includes the source revision, command, runtime, device, images, and assertions before and after the action.
   apple-007:
     level: must
     rule: Keep local tests independent of publishing credentials, real factory data, and TestFlight uploads.
     reason: An agent can verify a change on a simulator without authority to distribute it.
     verification:
       - method: inspection
-        shows: A clean run of the client tests uses fixtures and requires no distribution certificate or App Store Connect account.
+        shows: A clean run of the client tests uses fixtures and doesn't require a distribution certificate or App Store Connect account.
   apple-008:
     level: must
     rule: Compile each first-party Swift target and its tests in Swift 6 language mode. Keep changes to visible state on the main actor.
     reason: A task that fetches evidence can finish while the operator is selecting another request.
     verification:
       - method: inspection
-        shows: All Swift compile actions select Swift 6 and the state that drives each view has main actor isolation.
+        shows: All Swift compile actions select Swift 6 and the main actor isolates the state each view reads.
   apple-009:
     level: must
     rule: Before building a new screen, describe the operator's task in an experience and propose a runnable mockup in an RFC.

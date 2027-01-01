@@ -6,7 +6,7 @@ x-afakt-ears:
   if: the connection fails after the operator submits an answer
   system: Apple client
   shall: check the server for a receipt before offering another attempt
-x-afakt-reason: The server may have recorded the answer before the reply went missing.
+x-afakt-reason: The server may have recorded the answer even if the app never got the reply.
 x-afakt-relations:
   derived-from:
     - ../../needs/trust-finished-work.yaml

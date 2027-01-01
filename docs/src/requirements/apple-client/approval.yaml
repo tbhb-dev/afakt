@@ -6,7 +6,7 @@ x-afakt-ears:
   when: the operator chooses to approve a request
   system: Apple client
   shall: open the server page for a fresh passkey check bound to the action, object, revision, and session
-x-afakt-reason: An earlier sign-in gives no evidence of consent to this action.
+x-afakt-reason: An earlier sign-in doesn't show that the person consents to this action.
 x-afakt-relations:
   derived-from:
     - ../../needs/unattended-without-risk.yaml
@@ -15,4 +15,4 @@ x-afakt-verification:
   approval:
     method: test
     level: whole
-    shows: On Mac, iPhone, and iPad, cancel the passkey prompt. The request stays open. Change its revision before retrying. The earlier challenge cannot approve the new revision.
+    shows: On Mac, iPhone, and iPad, cancel the passkey prompt. The server still lists the request as pending. Change its revision before retrying. The server rejects the old challenge for the new revision.

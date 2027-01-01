@@ -3,7 +3,7 @@ type: Requirement
 x-afakt-id: 01mb8am1e5e3qv0xc253d08j37
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  while: [the device is locked]
+  while: [the device shows its lock screen]
   system: Apple client
   shall: omit request text and evidence from notifications
 x-afakt-reason: Anyone near the device can read its lock screen.
