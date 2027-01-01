@@ -12,47 +12,47 @@ x-afakt-relations:
 x-afakt-rules:
   apple-001:
     level: must
-    rule: Group each product area in a Swift target with its own tests. Expose the entry view and its inputs. Connect areas in the app.
+    rule: Give each product area its own Swift target.
     reason: A change to the way Inbox presents an answer can stay in one folder even when the answer concerns two server modules.
     verification:
       - method: inspection
-        shows: Each feature target limits its visibility to its callers and keeps its state transitions internal.
+        shows: The build graph puts each area in a separate target that the app can depend on directly.
   apple-002:
     level: must
-    rule: Enable `swift.layering_check_swift` and `swift.layering_check_unused_deps` in the Bazel configuration for each package of Swift code.
+    rule: Build Swift packages with `swift.layering_check_swift` on `rules_swift` 4.5.0 or later.
     reason: An import through an indirect dependency can break when an unrelated target drops that dependency.
     verification:
       - method: test
         program: bazel build
-        shows: An explicit build of the changed targets rejects both an import through an indirect dependency and a declared Swift dependency with no import.
+        shows: A target that imports a module through a transitive dependency fails with a layering violation until it declares the module directly.
   apple-003:
     level: must
-    rule: Keep decisions about access and approvals on the server. Translate API responses into the values a feature needs at its boundary.
+    rule: Let the server decide whether to grant access or accept an approval.
     reason: The server can revoke a grant or change a request while the app displays an old copy.
     verification:
       - method: inspection
-        shows: The view reads feature values and waits for a server receipt before reporting success.
+        shows: The view waits for the server response before reporting success.
   apple-004:
     level: must
-    rule: Keep WebKit in the Mac adapter. Give a page no bridge to local service controls, native tokens, or files.
-    reason: Choosing a server to visit gives it no authority over this Mac.
+    rule: Keep WebKit in the Mac adapter.
+    reason: Swift features can run on iPhone and iPad without a web view.
     verification:
       - method: inspection
-        shows: The web view has no message handler, injected script, or custom URL that grants a page any of those capabilities.
+        shows: Only the Mac adapter imports WebKit.
   apple-005:
     level: must
-    rule: Let the system draw native navigation and toolbars. Keep requests, evidence, alarms, and receipts on solid afakt surfaces.
-    reason: Liquid Glass can pick up the color behind a control, while alarm levels and selection marks have fixed meanings.
+    rule: Use system controls for native navigation and toolbars.
+    reason: The system adjusts its controls to the display and accessibility settings.
     verification:
       - method: inspection
-        shows: With a log scrolling behind the toolbar, the operator can read the selected factory and distinguish alarm levels by symbol and text in both appearances with Reduce Transparency and Increase Contrast.
+        shows: The toolbar and navigation controls follow the system appearance when the operator turns on Reduce Transparency.
   apple-006:
     level: must
-    rule: Exercise a changed interaction with repeatable sample data. Save the result and screenshots for each affected layout.
+    rule: Exercise each changed interaction with repeatable sample data.
     reason: A screenshot alone can't show whether the app still accepts an answer to an old request.
     verification:
       - method: inspection
-        shows: The test report includes the source revision, command, runtime, device, images, and assertions before and after the action.
+        shows: Starting with the same fixture twice produces the same assertions before and after the action.
   apple-007:
     level: must
     rule: Keep local tests independent of publishing credentials, real factory data, and TestFlight uploads.
@@ -62,15 +62,79 @@ x-afakt-rules:
         shows: A clean run of the client tests uses fixtures and doesn't require a distribution certificate or App Store Connect account.
   apple-008:
     level: must
-    rule: Compile each first-party Swift target and its tests in Swift 6 language mode. Keep changes to visible state on the main actor.
-    reason: A task that fetches evidence can finish while the operator is selecting another request.
+    rule: Compile each first-party Swift target in Swift 6 language mode.
+    reason: The compiler checks for data races across actor boundaries.
     verification:
       - method: inspection
-        shows: All Swift compile actions select Swift 6 and the main actor isolates the state each view reads.
+        shows: All Swift compile actions, including test actions, select Swift 6.
   apple-009:
     level: must
-    rule: Before building a new screen, describe the operator's task in an experience and propose a runnable mockup in an RFC.
+    rule: Require an approved experience proposal before implementing a new screen.
     reason: An operator can try navigation and recovery before the layout becomes a product commitment.
     verification:
       - method: inspection
-        shows: The approved proposal links the experience and gives a command to try the mockup with sample data.
+        shows: The approved RFC links the experience and gives a command to try its mockup with sample data.
+  apple-010:
+    level: must
+    rule: Test each product area at its Swift target boundary.
+    reason: An agent can check a change without launching the whole app.
+    verification:
+      - method: inspection
+        shows: The area has a test target that runs without another product area.
+  apple-011:
+    level: must
+    rule: Limit the public interface of a product area to its entry view and the types its callers need.
+    reason: Callers that read internal state can break when the area changes how it stores an answer.
+    verification:
+      - method: inspection
+        shows: The public declarations exclude internal transitions and view state.
+  apple-012:
+    level: must
+    rule: Connect product areas in the app target.
+    reason: An import between areas would tie one workflow to the layout of another.
+    verification:
+      - method: inspection
+        shows: The dependency graph has no path from one product area to another.
+  apple-013:
+    level: must
+    rule: Enable `swift.layering_check_unused_deps` for each Swift package.
+    reason: A stale dependency keeps unrelated code in the build graph.
+    verification:
+      - method: test
+        program: bazel build
+        shows: A target that declares an extra Swift module without importing it fails the unused dependency check until it removes that dependency.
+  apple-014:
+    level: must
+    rule: Translate API responses into feature values at the boundary of the product area.
+    reason: A change to the transport format should stay in the adapter.
+    verification:
+      - method: inspection
+        shows: Views and their state use feature types instead of generated response types.
+  apple-015:
+    level: must
+    rule: Keep local service controls, native tokens, and files out of reach of web content.
+    reason: Choosing a server to visit gives it no authority over this Mac.
+    verification:
+      - method: inspection
+        shows: The adapter provides no message handler, injected script, or custom URL that grants a page any of those capabilities.
+  apple-016:
+    level: must
+    rule: Show requests, evidence, alarms, and receipts on solid afakt surfaces.
+    reason: Liquid Glass can pick up the color behind a control, while alarm levels and selection marks have fixed meanings.
+    verification:
+      - method: inspection
+        shows: As a log scrolls behind the toolbar in both appearances with Increase Contrast and Reduce Transparency, the content stays opaque and alarm symbols and text remain legible.
+  apple-017:
+    level: must
+    rule: Save a test report for each affected layout.
+    reason: A reviewer needs the same conditions to reproduce a visual change.
+    verification:
+      - method: inspection
+        shows: The report includes the source revision, command, runtime, device, screenshots, and assertion results.
+  apple-018:
+    level: must
+    rule: Isolate changes to visible state on the main actor.
+    reason: A task that fetches evidence can finish while the operator is selecting another request.
+    verification:
+      - method: inspection
+        shows: The main actor isolates the state each view reads.
