@@ -624,7 +624,7 @@ func run(
 		select {
 		case <-deadline:
 			t.Fatal("the server doesn't listen")
-		default:
+		case <-time.After(10 * time.Millisecond):
 			found = listening.FindStringSubmatch(logs.String())
 		}
 	}
