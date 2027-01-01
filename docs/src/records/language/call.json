@@ -1,0 +1,9 @@
+{
+  "kind": "call",
+  "description": "Repair the patch",
+  "use": { "operation": "agent.run" },
+  "retry": { "maxAttempts": 2 },
+  "maxVisits": 3,
+  "onLimit": "escalate",
+  "next": "verify"
+}

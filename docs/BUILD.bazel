@@ -21,6 +21,7 @@ load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//docs:d2-images.bzl", "d2_images")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
@@ -929,4 +930,29 @@ depcruise_rules_test(
         "testdata/boundaries/test-mjs-import": "no-test-imports",
     },
     node_modules = [":node_modules"],
+)
+
+LANGUAGE = glob(["src/records/language/*"]) + ["@afakt_rules//pins:cue"]
+
+sh_test(
+    name = "language_test",
+    size = "small",
+    srcs = ["language-test.sh"],
+    args = ["$(rootpath @afakt_rules//pins:cue)"],
+    data = LANGUAGE,
+)
+
+sh_test(
+    name = "language_redex_test",
+    size = "small",
+    srcs = ["language-test.sh"],
+    args = [
+        "$(rootpath @afakt_rules//pins:cue)",
+        "redex",
+    ],
+    data = LANGUAGE,
+    tags = [
+        "local",
+        "manual",
+    ],
 )
