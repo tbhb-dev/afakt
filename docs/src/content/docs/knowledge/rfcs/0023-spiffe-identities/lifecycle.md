@@ -29,7 +29,7 @@ The private key of a worker's or workload's certificate stays in the process tha
 
 ## The start of a workload
 
-![With its certificate, the worker claims an instance on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the address of the workload API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and its own tokens. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent serves HTTP, and the proxy is its client. The proxy's first call is hello, its second sets the clock, and all others follow.](./issuing.d2)
+![With its certificate, the worker claims an instance on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the address of the workload API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, the address of the workload API, and its own tokens. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent serves HTTP, and the proxy is its client. The proxy's first call is hello, its second sets the clock, and all others follow.](./issuing.d2)
 
 1. **The worker claims the instance** with `POST /v1/workload-instances/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [the address of the workload API](tokens-and-routes.md#services-and-addresses).
 2. **The worker starts the supervisor** and passes these three and the [control key](../../engineering/security/controls/control-key.md) through a pipe. The token and the control key are never in an argument or a variable. Only the control key is also in a file, in the workload's folder.
@@ -141,6 +141,8 @@ These are constants in one file of the module `identity`. They can become settin
 | Lasting key | Until somebody removes the worker |
 
 **For now, `main` has 24 hours for the token of the workload API, and a replaced token key still counts for 25 hours.** These values hold until supervisors renew their tokens, because a workload lives for 24 hours at most, and so its token doesn't end before it.
+
+On `main`, a stolen token of a supervisor works for up to 24 hours without a renewal and with one for up to 48 hours after the worker last vouched, or until the instance ends.
 
 ## When something fails
 

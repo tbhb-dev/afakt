@@ -161,7 +161,7 @@ Each span, metric, and log line from the supervisor has the workload's ID as `af
 | A worker loses a workload to another one | The next instance has a higher number. The server refuses the old worker's tokens for that workload |
 | Somebody steals a workload's token | The supervisor's token lasts 15 minutes, and the proxy's 5. Renewals go on for a day at most, and nothing works after the end of the instance |
 
-On `main`, a stolen token of a supervisor works for up to 24 hours, or until its instance ends, apart from the case of [risk R30](../../../rfcs/0023-spiffe-identities/threat-model.md#each-attack) after a restore of the server's database.
+On `main`, a stolen token of a supervisor works for up to 24 hours without a renewal and with one for up to 48 hours after the worker last vouched, or until the instance ends, apart from the case of [risk R30](../../../rfcs/0023-spiffe-identities/threat-model.md#each-attack) after a restore of the server's database.
 
 ## Tests that have to pass
 
