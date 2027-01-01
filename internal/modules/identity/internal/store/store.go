@@ -21,7 +21,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-var _ app.Records = (*Store)(nil)
+var (
+	_ app.Records   = (*Store)(nil)
+	_ app.AFRecords = (*Store)(nil)
+)
 
 // Store is the module's records.
 type Store struct{ db *database.Handle }
@@ -37,6 +40,16 @@ func Migrations() fs.FS {
 	set, _ := fs.Sub(migrations, "migrate") // Only a bad name fails.
 
 	return set
+}
+
+// InTx runs work in one transaction, as [database.Handle.InTx] does.
+func (s *Store) InTx(ctx context.Context, work func(context.Context) error) error {
+	err := s.db.InTx(ctx, work)
+	if err != nil {
+		return fmt.Errorf("in a transaction: %w", err)
+	}
+
+	return nil
 }
 
 // newID makes the ID of a new row of that time, in the form that the database keeps.
