@@ -43,7 +43,9 @@ func group(out io.Writer, mode func() (cli.OutputMode, error)) pr.Options {
 
 	return pr.Options{
 		Size: size.Options{
-			Stdout: out, Getenv: getenv, Mode: mode,
+			Stdout: out,
+			Getenv: getenv,
+			Mode:   mode,
 			Measure: func(context.Context, string, string, string, []string) (prsize.Size, int, error) {
 				return prsize.Size{Code: 1, Raw: 2}, 0, nil
 			},
