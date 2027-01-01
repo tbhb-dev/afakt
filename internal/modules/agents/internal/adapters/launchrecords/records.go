@@ -18,6 +18,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	nometric "go.opentelemetry.io/otel/metric/noop"
+	notrace "go.opentelemetry.io/otel/trace/noop"
+
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
@@ -38,11 +41,19 @@ type Records struct {
 
 // New records to providers and log. Without providers, it only writes the log lines.
 func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
-	made := providers.Scope(scope)
+	var (
+		tracers trace.TracerProvider = notrace.NewTracerProvider()
+		meters  metric.MeterProvider = nometric.NewMeterProvider()
+	)
+
+	if providers != nil {
+		tracers, meters = providers.Tracers, providers.Meters
+	}
+
 	// In seconds, from seconds to hours.
 	limits := []float64{1, 5, 10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400}
 	histogram := func(name, description string) (metric.Float64Histogram, error) {
-		return made.Meter.Float64Histogram(name,
+		return meters.Meter(scope).Float64Histogram(name,
 			metric.WithUnit("s"), metric.WithDescription(description),
 			metric.WithExplicitBucketBoundaries(limits...))
 	}
@@ -57,7 +68,7 @@ func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
 		return nil, fmt.Errorf("make the histograms of durations: %w", err)
 	}
 
-	return &Records{tracer: made.Tracer, log: log, waiting: waiting, running: running}, nil
+	return &Records{tracer: tracers.Tracer(scope), log: log, waiting: waiting, running: running}, nil
 }
 
 // Accept records the acceptance of a launch, in the trace of ctx if there's one. It calls

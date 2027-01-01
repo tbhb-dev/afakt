@@ -90,10 +90,9 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		return "", err
 	}
 
-	// The launch is accepted now, after a person may have unlocked its profile.
+	now = time.Now() // The accept, after a person may have unlocked the profile.
 	record := agents.LaunchRecord{
-		ProjectID: s.ProjectID, Launch: launch, CreatedAt: time.Now(),
-		WorkloadID: "", InstanceID: "",
+		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
 		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,

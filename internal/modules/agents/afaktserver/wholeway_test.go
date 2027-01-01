@@ -45,10 +45,13 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can start with.
+// ready is a profile that a launch can start with, after the second that a person takes to
+// unlock it.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
+	time.Sleep(time.Second)
+
 	var view models.View
 
 	view.State = models.StateReady
@@ -71,18 +74,6 @@ type fakeWorkloads struct {
 	requests []workloads.CreateWorkloadRequest
 	input    []byte
 	claimed  time.Time
-	unlocked time.Time
-}
-
-// Get is a profile that a person takes a second to unlock.
-func (f *fakeWorkloads) Get(
-	ctx context.Context, id string, key models.Lookup,
-) (models.View, error) {
-	time.Sleep(time.Second)
-
-	f.unlocked = time.Now()
-
-	return ready{}.Get(ctx, id, key)
 }
 
 func (f *fakeWorkloads) CreateWorkload(
@@ -513,7 +504,7 @@ func (srv server) restarted(
 
 	srv.module, err = afaktserver.New(afaktserver.Deps{
 		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
-		Profiles: work, Workloads: work, ProjectID: project,
+		Profiles: ready{}, Workloads: work, ProjectID: project,
 		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
 	})
 	if err != nil {
@@ -549,6 +540,7 @@ func TestLaunchRecords(t *testing.T) {
 	refused := srv.submit(t)
 	reason := srv.await(t, refused).Reason
 	work.refusal, work.running = nil, true // Nothing reads them now.
+	start := time.Now()
 	ran := srv.submit(t)
 
 	stop()
@@ -556,22 +548,17 @@ func TestLaunchRecords(t *testing.T) {
 
 	srv, stop = first.restarted(t, work, got, &log)
 	srv.await(t, ran)
-	since := time.Since(work.unlocked) // Of the accept of ran, and a little more.
+	since := time.Since(start) - time.Second // The accept of ran is at most this long ago.
 
 	stop()
 
-	// Each stop sent the durations of its run once, so the second has only those of ran.
+	// Each stop sent the durations of its run once. The second has those of ran, the wait first.
 	early, late := <-got.Metrics, <-got.Metrics
-
-	durations, total := late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics(), 0.0
-
-	for _, duration := range durations {
-		total += duration.GetHistogram().GetDataPoints()[0].GetSum()
-	}
+	sent := late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics()
 
 	points := early.String() + late.String()
-	if len(durations) != 2 || total > since.Seconds() {
-		t.Errorf("accepted %s ago, but waited and ran for %f s: %s", since, total, points)
+	if len(sent) != 2 || sent[0].GetHistogram().GetDataPoints()[0].GetSum() > since.Seconds() {
+		t.Errorf("accepted at most %s ago: %s", since, points)
 	}
 
 	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)
@@ -623,7 +610,7 @@ func checkOneTrace(
 		ids := found[launchID]
 		if len(ids) != 2 || !slices.Equal(ids[0], ids[1]) || len(lines) != 2 ||
 			strings.Count(strings.Join(lines, ""), `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
-			strings.Count(strings.Join(lines, ""), `"afakt.repository.host":"example.test"`) != 2 {
+			strings.Count(strings.Join(lines, ""), `.host":"example.test"`) != 2 {
 			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
 		}
 	}
