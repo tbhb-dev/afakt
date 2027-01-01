@@ -6,9 +6,6 @@ Description=Afakt worker (next)
 StartLimitIntervalSec=0
 
 [Service]
-# Has AFAKT_NEXT_LINK_SOCKET, which workloads need.
-# The "-" lets the worker start without the file, and then it runs no workload.
-EnvironmentFile=-%h/afakt-next/worker.env
 ExecStart=%h/.local/share/afaktup-next/current/afakt-worker-next --data-dir %h/afakt-next/worker --health-address 127.0.0.1:9451
 Restart=always
 RestartSec=10s

@@ -27,7 +27,7 @@ Both sides are in [Z3](../zones/user-account.md).
 
 On its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) alone, `afakt-server-next` takes `POST /v1/llm/requests` over HTTP/2 with Transport Layer Security (TLS). For each request, the server checks the proxy's model token and the instance. A model token identifies its workload. The instance record supplies the LLM profile. Guest requests remain untrusted.
 
-With its own token, the supervisor uses the same API to get credentials and to record what the workspace started with. Each `afakt-worker-next` process shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`. At startup, the worker checks `link.sock`, which the new server keeps open.
+With its own token, the supervisor uses the same API to get credentials and to record what the workspace started with. Each `afakt-worker-next` process shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`.
 
 ### Programs in use today
 

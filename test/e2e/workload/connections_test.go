@@ -193,8 +193,7 @@ func (i installation) start(t *testing.T) string {
 	i.daemon(t, "afakt-server-next", args...)
 
 	server, worker := "--socket="+filepath.Join(data, "server.sock"), filepath.Join(i.dir, "w")
-	i.daemon(t, "afakt-worker-next", "--data-dir="+worker, "--key-in-file",
-		"--link-socket="+filepath.Join(data, "link.sock"))
+	i.daemon(t, "afakt-worker-next", "--data-dir="+worker, "--key-in-file")
 
 	var created struct {
 		Token string `json:"token"`
