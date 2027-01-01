@@ -244,6 +244,30 @@ func TestAssembleBelowFolder(t *testing.T) {
 	}
 }
 
+// A folder also starts from the pages inside it, so what they describe binds.
+func TestAssemblePagesInFolder(t *testing.T) {
+	t.Parallel()
+
+	page := file("deep/low/page.md", "Architecture", "", "", "")
+	page.Data[relationsKey] = map[string]any{"describes": []any{"../../need.yaml"}}
+	need := file("need.yaml", "Requirement", "", "", "")
+	corpus := &kb.Corpus{Pages: []*kb.Page{page, need}, SitePages: nil, Files: nil}
+
+	for _, start := range []string{".", "deep", "deep/", "deep/low"} {
+		answer := kbquery.Assemble(corpus, nil, []string{start})
+		if len(answer.Binding) != 1 || len(answer.Index) != 1 ||
+			answer.Index[0].Step.From != start || answer.Index[0].Step.By != "path" {
+			t.Errorf("%s: got %+v", start, answer)
+		}
+	}
+
+	for _, start := range []string{"dee", "low", "deep/low/page"} {
+		if answer := kbquery.Assemble(corpus, nil, []string{start}); len(answer.Index) != 0 {
+			t.Errorf("%s: got %+v", start, answer)
+		}
+	}
+}
+
 func TestAssembleAnyGraph(t *testing.T) {
 	t.Parallel()
 

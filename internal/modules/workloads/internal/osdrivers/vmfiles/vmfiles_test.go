@@ -237,7 +237,10 @@ func TestRawStays(t *testing.T) {
 	footed := write(t, filepath.Join(own, "footed"), make([]byte, 4096+512))
 
 	given, err := vmfiles.Raw.Give(machine, filepath.Join(own, "vm"))
-	err = errors.Join(err, vmfiles.Raw.Cut(footed), vmfiles.Raw.Discard(footed))
+	err = errors.Join(
+		err, vmfiles.Raw.Cut(footed), vmfiles.Raw.Release(t.Context(), footed),
+		vmfiles.Raw.Discard(footed),
+	)
 
 	if err != nil || !slices.Equal(paths(given), paths(machine)) ||
 		len(read(t, footed)) != 4096+512 || vmfiles.Raw.DiskName("work") != "work" {

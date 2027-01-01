@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "machineid",
+    srcs = [
+        "machineid.go",
+        "machineid_darwin.go",
+        "machineid_linux.go",
+        "machineid_unix.go",
+        "machineid_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/machineid",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/ebitengine/purego",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/ebitengine/purego",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+            "//vendor/golang.org/x/sys/windows/registry",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "machineid_test",
+    srcs = [
+        "machineid_internal_test.go",
+        "machineid_test.go",
+    ],
+    embed = [":machineid"],
+)

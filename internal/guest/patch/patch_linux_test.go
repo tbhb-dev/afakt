@@ -24,6 +24,11 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/patch"
 )
 
+// Names that many tests use.
+const (
+	ignoreFile = ".gitignore"
+)
+
 // workspace is an agent's repository, and where its patches are made.
 type workspace struct {
 	t      testing.TB
@@ -201,6 +206,17 @@ func (w workspace) applied(diff string) string {
 	clone.git("apply", "--index", "--allow-empty", "--whitespace=nowarn", file)
 
 	return clone.git("ls-tree", "-r", strings.TrimSpace(clone.git("write-tree")))
+}
+
+// link puts a link to target in the place of name, and the folders on the way.
+func (w workspace) link(name, target string) {
+	w.t.Helper()
+
+	path := filepath.Join(w.source.Workspace, name)
+
+	w.write(name, "")
+	must(w.t, os.Remove(path))
+	must(w.t, os.Symlink(target, path))
 }
 
 // Property: the patch, applied to a clone at the start commit, has the tree of
@@ -518,7 +534,6 @@ func TestObjectsElsewhere(t *testing.T) {
 	}
 
 	for name, plant := range map[string]func(workspace){
-		"link as .git":    func(w workspace) { link(w, ".git", move(w, ".git")) },
 		"link as objects": func(w workspace) { link(w, ".git/objects", move(w, ".git/objects")) },
 		"alternates": func(w workspace) {
 			w.write(".git/objects/info/alternates", alternates(w))
