@@ -544,6 +544,7 @@ func TestLaunchRecords(t *testing.T) {
 
 	srv, stop = first.restarted(t, work, got, &log)
 	srv.await(t, ran)
+
 	since := time.Since(start) - time.Second // The accept of ran is at most this long ago.
 
 	stop()
