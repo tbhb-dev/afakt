@@ -215,7 +215,7 @@ The smallest gap is that sum times `sigma_d`, the standard deviation of the pair
 
 Comparing four setups against the control divides `alpha` by 4, which makes each gap in the table about a fifth to a quarter larger.
 
-Showing a continuous gap of 5 points takes about 215 to 265 cases, without that correction. A binary gap of 10 points takes **155 to 194 faulty cases** (775 to 970 runs across 5 setups), which exceeds what one weekly batch can afford.
+Showing a continuous gap of 5 points takes about 215 to 265 cases, without that correction. By the same formula, a binary gap of 10 points takes **about 160 to 200 faulty cases** (800 to 1,000 runs across 5 setups), which exceeds what one weekly batch can afford.
 
 **Cases aren't equal.** In the trials, 24 of the 50 pages come from 2 of the 15 cases, so by weight the 15 cases count like about 7. This RFC **proposes** that somebody chooses the main measure before a run: the mean of each case's recall, with the count over all pages beside it.
 

@@ -35,7 +35,7 @@ This RFC proposes text search, optional semantic search, tracing from requiremen
 
 ## Problem
 
-Agents plan, build, and review from the pages that [`af kb assemble`](../../../manual/reference/commands/af/af-kb-assemble.1.md) lists. From one Git commit, it matches starting paths or IDs against front matter and follows relations. The command never reads body text or source code, and no test says which requirement it checks.
+Agents plan, build, and review from the pages that [`af kb assemble`](../../../manual/reference/commands/af/af-kb-assemble.1.md) lists. From one Git commit, it matches starting paths or IDs against front matter and follows relations. The command never searches body text or source code, and no test says which requirement it checks.
 
 In a replay of 71 merged pull requests, reviewing agents had cited 189 knowledge base pages that `af kb assemble` left out:
 

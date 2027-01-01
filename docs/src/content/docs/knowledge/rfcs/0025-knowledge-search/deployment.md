@@ -67,7 +67,7 @@ This RFC reconciles both rules with one path to models and no second gRPC client
 
 This keeps one credential and network boundary around the inference server while letting `afakt-kb` own indexing, batching, caching, and lag tracking.
 
-**Uncommitted text (proposed).** `af` sends sections of uncommitted text to `afakt-server` for vectors. Before this call, and before each read of a stored vector, the server runs the same [check for read access](protocol.md#authorization-and-preventing-cross-repository-probing) to the repository as before a fetch of fragments. It keeps the vector and the section's hash, not the text. A vector that current `main` doesn't use goes 14 days after its last read, as [retention](protocol.md#offline-behavior-and-fragment-retention) says.
+**Uncommitted text (proposed).** `af` sends sections of uncommitted text to `afakt-server` for vectors. Before this call, and before each read of a stored vector, the server runs the same [check for read access](protocol.md#authorization-and-preventing-cross-repository-probing) to the repository as before a fetch of fragments. It keeps the vector and the section's hash, not the text. A vector that current `main` doesn't use goes 14 days after its last read, as [retention](protocol.md#offline-behavior-and-fragment-retention) says. Until then, whoever may read the repository and has the section's hash can get that vector, although it came from uncommitted text (**proposed**).
 
 ## Event intake and reconciliation
 

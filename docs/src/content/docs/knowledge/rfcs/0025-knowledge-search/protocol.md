@@ -41,7 +41,7 @@ The central index stores one **fragment** per indexed file for both knowledge ba
 
 - Extracted front matter fields, title, description, permanent `x-afakt-id`, status, and tags (for knowledge base files).
 - Ordered text sections, each identified by its `section_hash` (SHA-256 over normalized heading path and section text), byte span, line range, heading trail, and tokenized text for BM25 indexing.
-- Unresolved outgoing references: raw `x-afakt-relations` targets, Markdown links, `x-afakt-paths`, `x-afakt-code`, and for source files their [test tags](tracing.md#tags-in-tests), symbols, doc comments, imports, and call targets.
+- Unresolved outgoing references: raw `x-afakt-relations` targets, Markdown links, `x-afakt-paths`, `x-afakt-code`, and for source files their [test tags](tracing.md#tags-in-tests), symbols, doc comments, imports, and call targets. Some citations of rules are also unresolved until the join, because the parser on `main` resolves a relative link to a rule file against the page's path (`citations.go` in `kbmarkdown`) (**proposed**).
 - References to cached section embeddings keyed by `(repository_id, section_hash, embedding_model_key)`, where `embedding_model_key` hashes `(model, revision, dimensions, query_prefix, passage_prefix, chunking_version)`.
 
 Leaving the path out means that moving or renaming a file keeps its fragment, as long as the parse kind stays the same. A page renamed from `.md` to `.mdx` gets a new one, even with the same bytes. Keying embeddings by `section_hash` (awaiting approval) means editing one paragraph re-embeds only the changed section, while untouched sections reuse existing vectors.
@@ -103,7 +103,7 @@ Embeddings for search queries and local uncommitted sections go through `afakt-s
 }
 ```
 
-If the repository has no indexed commits yet, `indexedCommit` is empty and `af` indexes locally. If the GPU host is unavailable, `embedding.status` reports `lagging` or `unavailable` with the current `pendingSections` count.
+If the repository has no indexed commits yet, `indexedCommit` is empty and `af` indexes locally. If the GPU host is unavailable, `embedding.status` reports `lagging` or `unavailable` with the current `pendingSections` count. The route runs the same access check as the fetch.
 
 ### `GET /api/v1/knowledge/repositories/{repositoryID}/files`
 
