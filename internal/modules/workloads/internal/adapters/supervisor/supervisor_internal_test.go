@@ -460,19 +460,14 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		return absent
 	}
 
-	fixture.serveLink(server, status)
+	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
-	api := fixture.serveAPI()
+	api := fixture.serveAPI(status)
 
 	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			InstanceID:  "instance-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
+		ID:           "wl_1",
+		InstanceID:   "instance-1",
 		Access:       api,
 		Guest:        guest,
 		Identity:     fixture.host,
@@ -521,7 +516,7 @@ func containerCreate() workloads.GuestContainer {
 
 // serveAPI serves the server's routes for the supervisor of an instance, which answer
 // only its own token.
-func (fixture *world) serveAPI() handover.Access {
+func (fixture *world) serveAPI(status int) handover.Access {
 	t := fixture.t
 	t.Helper()
 
@@ -534,6 +529,8 @@ func (fixture *world) serveAPI() handover.Access {
 
 	routes := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
 			fixture.takeRecord(writer, request)
 		case "/v1/token":
@@ -566,8 +563,8 @@ func (fixture *world) answerToken(
 	_, _ = fmt.Fprintf(writer, answer, tokenOf(1), bundle)
 }
 
-// serveLink serves link.sock, which has the routes for credentials and for models.
-func (fixture *world) serveLink(server net.Listener, status int) {
+// serveLink serves link.sock, which has the route for models.
+func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
 	var protocols http.Protocols
@@ -578,8 +575,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/credentials":
-			refuseOrSendCredentials(writer, request, status)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:

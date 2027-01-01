@@ -42,8 +42,8 @@ type Session interface {
 
 // Boot is what a supervisor hands to [Supervise] once the machine has booted.
 type Boot struct {
-	ID    string
-	Claim workloads.Claim
+	ID         string
+	InstanceID string
 	// Access is what the supervisor reaches the workload API with.
 	Access       handover.Access
 	Receipt      workloads.Receipt

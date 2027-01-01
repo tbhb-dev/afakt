@@ -10,6 +10,7 @@ go_library(
     name = "patch",
     srcs = [
         "doc.go",
+        "head_linux.go",
         "patch_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/patch",
@@ -29,7 +30,10 @@ go_library(
 
 go_test(
     name = "patch_test",
-    srcs = ["patch_linux_test.go"],
+    srcs = [
+        "head_linux_test.go",
+        "patch_linux_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     # Elsewhere the test has no sources, so the flag doesn't exist.
     args = select({

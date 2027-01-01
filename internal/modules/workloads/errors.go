@@ -137,6 +137,16 @@ const (
 	ErrOutputConflict Error = "output-conflict"
 )
 
+// The errors of a workspace patch.
+const (
+	// ErrPatchRefused means that the sender doesn't hold this instance's claim.
+	ErrPatchRefused Error = "patch-not-accepted"
+	// ErrPatchConflict means that the instance already has a patch with another digest.
+	ErrPatchConflict Error = "patch-conflict"
+	// ErrNoPatch means that the instance has no stored patch.
+	ErrNoPatch Error = "no-patch"
+)
+
 // ErrOutputOffset means that a read starts behind what's stored of the stream.
 const ErrOutputOffset Error = "output-offset-past-end"
 
