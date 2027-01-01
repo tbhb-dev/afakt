@@ -23,3 +23,11 @@ go_test(
     data = glob(["testdata/**"]),
     deps = [":shellguard"],
 )
+
+# The new tree's copy of the parser runs the same cases.
+filegroup(
+    name = "cases",
+    testonly = True,
+    srcs = glob(["testdata/*.json"]),
+    visibility = ["//internal/modules/agents/internal/adapters/shellguard:__pkg__"],
+)

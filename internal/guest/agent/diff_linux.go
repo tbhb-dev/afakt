@@ -56,6 +56,10 @@ func (c Config) workspaceDiff(session *hostconn.Session) func(
 			return result, failure(guestv1.ErrorCodeInvalidParams, "bad_from", err)
 		}
 
+		if errors.Is(err, patch.ErrBadHead) {
+			return result, failure(guestv1.ErrorCodeFailedPrecondition, "bad_head", err)
+		}
+
 		return guestv1.WorkspaceDiffResult{
 			Bytes: status.Bytes, Sha256: status.Sha256,
 			NestedRepositories: folders(left.Nested), IgnoredNewFiles: left.Ignored,

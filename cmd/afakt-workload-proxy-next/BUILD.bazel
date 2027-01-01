@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -96,6 +96,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
@@ -115,11 +116,22 @@ linked_test(
         "go.tbhb.dev/afakt/internal/platform/spiffe",
         "go.tbhb.dev/afakt/internal/platform/typeid",
         "go.tbhb.dev/afakt/sdk/go/workloadproxy",
+        # miekg/dns, which reads the guest's lookups and the name servers' answers, links these.
+        "golang.org/x/crypto/cryptobyte",
+        "golang.org/x/crypto/cryptobyte/asn1",
+        "golang.org/x/net/bpf",
+        "golang.org/x/net/internal/iana",
+        "golang.org/x/net/internal/socket",
+        "golang.org/x/net/ipv4",
+        "golang.org/x/net/ipv6",
         "golang.org/x/crypto/x509roots/fallback",
         "golang.org/x/crypto/x509roots/fallback/bundle",
         "golang.org/x/sys/unix",
         "golang.org/x/term",
     ],
-    allowed_prefixes = ["github.com/oapi-codegen/runtime"],
+    allowed_prefixes = [
+        "codeberg.org/miekg/dns",
+        "github.com/oapi-codegen/runtime",
+    ],
     binary = ":afakt-workload-proxy-next",
 )

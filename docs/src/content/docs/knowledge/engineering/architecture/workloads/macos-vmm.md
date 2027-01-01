@@ -15,6 +15,9 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
+x-afakt-paths:
+  - internal/driver/macos/vz/
+  - internal/modules/workloads/internal/osdrivers/macos/vz/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -66,7 +69,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 
 - **The supervisor needs the entitlement** [`com.apple.security.virtualization`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization). Without it, the framework refuses to create a virtual machine.
 - **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself needs cgo too, for the keychain.
-- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-server` as `dev.tbhb.afakt-server`, `afakt-worker` as `dev.tbhb.afakt-worker`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afakt-server`, `afakt-worker`, and `afaktup` don't. Until [the new programs](../../../rfcs/0018-module-layout/index.md) replace these, a release also has `afakt-next`, `afakt-server-next`, `afakt-worker-next`, `afakt-workload-next`, `afakt-workload-proxy-next`, and `afaktup-next`, each signed the same way as `dev.tbhb.` and its name. Of them, only `afakt-workload-next` gets the entitlement. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
+- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-server` as `dev.tbhb.afakt-server`, `afakt-worker` as `dev.tbhb.afakt-worker`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afakt-server`, `afakt-worker`, and `afaktup` don't. Until [the new programs](../../../rfcs/0018-module-layout/index.md) replace these, a release also has `af-next`, `afakt-next`, `afakt-server-next`, `afakt-worker-next`, `afakt-workload-next`, `afakt-workload-proxy-next`, and `afaktup-next`, each signed the same way as `dev.tbhb.` and its name. Of them, only `afakt-workload-next` gets the entitlement. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
 
 ## Confinement
 

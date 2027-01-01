@@ -39,7 +39,7 @@ func citationFixture(ids []string) ([]*domain.Page, []*domain.Page, map[string]l
 	unreadable := topic("unreadable", "approved", nil, []any{current[0]})
 	unreadable.Unreadable = "invalid YAML"
 	other := topic("other", "approved", nil, []any{current[0]})
-	other.Data["type"] = "Requirement"
+	other.Data["type"] = requirementType
 	guide := topic("guide", "approved", nil, []any{current[1]})
 	guide.Path = "docs/src/content/docs/guide.md"
 	related := map[string]lint.Related{
@@ -165,15 +165,17 @@ func TestCitationNames(t *testing.T) {
 }
 
 const (
-	root            = "docs/src/content/docs/"
-	permanentID     = "one"
-	idKey           = "x-afakt-id"
-	typeKey         = "type"
-	rulesStatusKey  = "x-afakt-rules-status"
-	rulesType       = "Rules"
-	sha256Name      = "sha-256"
-	missingMarkdown = "missing.md"
-	missingMDX      = "missing.mdx"
+	root             = "docs/src/content/docs/"
+	permanentID      = "one"
+	idKey            = "x-afakt-id"
+	typeKey          = "type"
+	rulesStatusKey   = "x-afakt-rules-status"
+	rulesType        = "Rules"
+	requirementType  = "Requirement"
+	architectureType = "Architecture"
+	sha256Name       = "sha-256"
+	missingMarkdown  = "missing.md"
+	missingMDX       = "missing.mdx"
 )
 
 func problems(
@@ -521,11 +523,14 @@ func TestEveryRuleHasExample(t *testing.T) {
 		}
 	}
 	examples := map[lint.Name]func(page *domain.Page){
-		"id.duplicate":          func(page *domain.Page) { page.Data[idKey] = permanentID },
-		"link.broken":           func(page *domain.Page) { page.Links = []domain.Link{{Target: missingMarkdown}} },
-		"path.missing":          func(page *domain.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
-		"relation.broken":       relation("part-of", missingMarkdown),
-		"relation.loop":         relation("superseded-by", "page.md"),
+		"id.duplicate":    func(page *domain.Page) { page.Data[idKey] = permanentID },
+		"link.broken":     func(page *domain.Page) { page.Links = []domain.Link{{Target: missingMarkdown}} },
+		"path.missing":    func(page *domain.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
+		"relation.broken": relation("part-of", missingMarkdown),
+		"relation.loop":   relation("superseded-by", "page.md"),
+		"relation.undeclared": func(page *domain.Page) {
+			page.Data[typeKey], page.Links = architectureType, []domain.Link{{Target: "first.md"}}
+		},
 		"rule.invalid-citation": func(page *domain.Page) { page.Citations = []domain.Citation{{ID: "topic-001"}} },
 	}
 
@@ -544,7 +549,9 @@ func TestEveryRuleHasExample(t *testing.T) {
 		delete(examples, rule.Name)
 
 		page := &domain.Page{Path: root + "page.md", Data: map[string]any{idKey: "own"}}
-		first := &domain.Page{Path: root + "first.md", Data: map[string]any{idKey: permanentID}}
+		first := &domain.Page{Path: root + "first.md", Data: map[string]any{
+			idKey: permanentID, typeKey: requirementType,
+		}}
 
 		before := problems(t, rule.Name, page, first)
 		change(page)

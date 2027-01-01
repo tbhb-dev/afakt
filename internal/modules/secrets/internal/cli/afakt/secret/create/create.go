@@ -69,23 +69,27 @@ type Prompter interface {
 // Options is what the command gets from its program.
 type Options struct {
 	Client func() (*sdk.Client, error) // The server's, once the flags are parsed.
-	// Invocation returns the start of a command line that reaches the same server.
+	// Invocation returns the start of a command line that runs afakt against the same server.
 	Invocation func() string
-	Process    cli.Process
-	Output     *cli.OutputFlags
-	Prompter   Prompter
+	// WorkloadInvocation returns the start of a command line that runs af against the same server.
+	WorkloadInvocation func() string
+	Process            cli.Process
+	Output             *cli.OutputFlags
+	Prompter           Prompter
 }
 
 // Request is one new secret.
 type Request struct {
 	Type, Name string
-	// Invocation starts a recommended command line: the program and the server's socket.
-	Invocation  string
-	Field       string // The one field of the data of the type.
-	Format      string // Of the output.
-	Stdin       io.Reader
-	Out, ErrOut io.Writer
-	Prompter    Prompter // It's nil if the command may ask no questions.
+	// Invocation starts a recommended afakt command line: the program and the server's socket.
+	Invocation string
+	// WorkloadInvocation starts a recommended af command line: the program and the server's socket.
+	WorkloadInvocation string
+	Field              string // The one field of the data of the type.
+	Format             string // Of the output.
+	Stdin              io.Reader
+	Out, ErrOut        io.Writer
+	Prompter           Prompter // It's nil if the command may ask no questions.
 }
 
 // Runner stores a secret and writes its name.
@@ -133,6 +137,7 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 			Type: args[0], Name: args[1], Field: field, Format: mode.Format,
 			Stdin: command.InOrStdin(), Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
 			Prompter: nil, Invocation: opts.Invocation(),
+			WorkloadInvocation: opts.WorkloadInvocation(),
 		}
 
 		if opts.mayAsk(request) {
@@ -325,7 +330,7 @@ func maybeStored(request Request, answer string) (string, string) {
 		command = request.Invocation + " llm profile create " + provider + " " + name +
 			" --secret " + name
 	case request.Type == "github-token":
-		command = request.Invocation + " workload create --image IMAGE --github-token " + name
+		command = request.WorkloadInvocation + " workload create --image IMAGE --github-token " + name
 	}
 
 	message := answer + ", so it may have the value, as the secret " + name + ". "

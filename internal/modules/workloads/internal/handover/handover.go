@@ -44,10 +44,13 @@ type Document struct {
 
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
+	// NameServers are the host's, which the proxy asks. It can't look for them itself.
+	NameServers []netip.AddrPort
 
 	// The proxy can't ask its system for these once it's shut in, so the supervisor reads them at the boot.
-	// NameServers are the addresses that the host's resolver asks.
-	NameServers []netip.Addr
+	// SandboxNameServers are the addresses that the host's resolver asks.
+	//exhaustruct:optional
+	SandboxNameServers []netip.Addr
 	// Networks are those of the host's interfaces, each with the host's own address in it. The workload reaches
 	// none of them.
 	Networks []netip.Prefix
@@ -64,15 +67,16 @@ type Values struct {
 
 // wire is a Document as JSON, with its secrets as they are.
 type wire struct {
-	WorkloadID      string           `json:"workloadId"`
-	LLMProfile      string           `json:"llmProfile,omitzero"`
-	ServerSocket    string           `json:"serverSocket"`
-	HostCertificate []byte           `json:"hostCertificate"`
-	HostKey         []byte           `json:"hostKey"`
-	AllowPrivate    []netip.AddrPort `json:"allowPrivate,omitempty"`
-	NameServers     []netip.Addr     `json:"nameServers,omitempty"`
-	Networks        []netip.Prefix   `json:"networks"`
-	Inherited       []byte           `json:"inherited,omitempty"`
+	WorkloadID         string           `json:"workloadId"`
+	LLMProfile         string           `json:"llmProfile,omitzero"`
+	ServerSocket       string           `json:"serverSocket"`
+	HostCertificate    []byte           `json:"hostCertificate"`
+	HostKey            []byte           `json:"hostKey"`
+	AllowPrivate       []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers        []netip.AddrPort `json:"nameServers,omitempty"`
+	SandboxNameServers []netip.Addr     `json:"sandboxNameServers,omitempty"`
+	Networks           []netip.Prefix   `json:"networks"`
+	Inherited          []byte           `json:"inherited,omitempty"`
 }
 
 type wireValues struct {
@@ -88,15 +92,16 @@ type wireCredential struct {
 // Encode writes the document, secrets included, to the proxy's standard input.
 func (d Document) Encode(writer io.Writer) error {
 	out := wire{
-		WorkloadID:      d.WorkloadID,
-		LLMProfile:      d.LLMProfile,
-		ServerSocket:    d.ServerSocket,
-		HostCertificate: d.HostCertificate,
-		HostKey:         d.HostKey.Reveal(),
-		AllowPrivate:    d.AllowPrivate,
-		NameServers:     d.NameServers,
-		Networks:        d.Networks,
-		Inherited:       d.Inherited,
+		WorkloadID:         d.WorkloadID,
+		LLMProfile:         d.LLMProfile,
+		ServerSocket:       d.ServerSocket,
+		HostCertificate:    d.HostCertificate,
+		HostKey:            d.HostKey.Reveal(),
+		AllowPrivate:       d.AllowPrivate,
+		NameServers:        d.NameServers,
+		SandboxNameServers: d.SandboxNameServers,
+		Networks:           d.Networks,
+		Inherited:          d.Inherited,
 	}
 
 	return encode(writer, out)
@@ -154,15 +159,16 @@ func (r Reader) Document() (Document, error) {
 	}
 
 	return Document{
-		WorkloadID:      got.WorkloadID,
-		LLMProfile:      got.LLMProfile,
-		ServerSocket:    got.ServerSocket,
-		HostCertificate: got.HostCertificate,
-		HostKey:         NewKey(got.HostKey),
-		AllowPrivate:    got.AllowPrivate,
-		NameServers:     got.NameServers,
-		Networks:        got.Networks,
-		Inherited:       got.Inherited,
+		WorkloadID:         got.WorkloadID,
+		LLMProfile:         got.LLMProfile,
+		ServerSocket:       got.ServerSocket,
+		HostCertificate:    got.HostCertificate,
+		HostKey:            NewKey(got.HostKey),
+		AllowPrivate:       got.AllowPrivate,
+		NameServers:        got.NameServers,
+		SandboxNameServers: got.SandboxNameServers,
+		Networks:           got.Networks,
+		Inherited:          got.Inherited,
 	}, nil
 }
 

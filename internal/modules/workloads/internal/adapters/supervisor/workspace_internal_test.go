@@ -14,13 +14,15 @@ import (
 
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // takeRecord keeps the body of a record of a workspace, as the server does.
 func (fixture *world) takeRecord(writer http.ResponseWriter, request *http.Request) {
 	body, err := io.ReadAll(request.Body)
-	if err != nil || request.Method != http.MethodPost {
+	if err != nil || request.Method != http.MethodPost ||
+		request.Header.Get("Authorization") != "Bearer "+workloadapitest.Token {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
@@ -46,6 +48,18 @@ type testGuest struct {
 	workspace workloads.WorkspaceStatus
 	refusal   error
 	hydrated  chan workloads.GuestHydration
+
+	// diff is what the guest does for a patch.
+	//exhaustruct:optional
+	diff func(from string, out io.Writer) error
+}
+
+func (g *testGuest) Diff(
+	_ context.Context, from string, out io.Writer,
+) (workloads.GuestDiff, error) {
+	var left workloads.GuestDiff
+
+	return left, g.diff(from, out)
 }
 
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
@@ -112,10 +126,7 @@ func verifyRecord(t *testing.T, recorded *string, commit string) {
 		return
 	}
 
-	for _, want := range []string{
-		`"commit":"` + commit + `"`, `"branch":"agent/fix"`, `"id":"worker-1"`, `"run":13`,
-		`"reservation":31`,
-	} {
+	for _, want := range []string{`"commit":"` + commit + `"`, `"branch":"agent/fix"`} {
 		if !strings.Contains(*recorded, want) {
 			t.Errorf("the record %s lacks %s", *recorded, want)
 		}

@@ -41,7 +41,9 @@ func (noFolders) Answered(context.Context, workloads.Folder, string) error { ret
 
 func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error { return nil }
 
-func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
+func (noFolders) Adopt(context.Context, workloads.Folder, int64) error { return nil }
+
+func (noFolders) Stop(context.Context, workloads.Folder, int64) error { return nil }
 
 func (noFolders) Input(context.Context, workloads.Folder, []byte) error { return nil }
 
@@ -53,6 +55,10 @@ func (noFolders) OpenOutput(
 	workloads.Stream,
 ) (io.ReadSeekCloser, error) {
 	return nil, fs.ErrNotExist
+}
+
+func (noFolders) Patch(context.Context, workloads.Folder) (workloads.KeptPatch, error) {
+	return workloads.KeptPatch{}, nil
 }
 
 func (noFolders) Parts(context.Context, workloads.Folder, workloads.Stream) ([]int64, error) {

@@ -13,6 +13,7 @@ go_library(
         "containers.go",
         "control.go",
         "module.go",
+        "patch.go",
         "programs.go",
         "register.go",
         "signin.go",
@@ -25,6 +26,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/githubapi",
+        "//internal/modules/workloads/internal/adapters/lookups",
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/proxyinherit",
         "//internal/modules/workloads/internal/osdrivers/proxysandbox/host",
@@ -38,7 +40,9 @@ go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
         "linkpath_internal_test.go",
+        "lookups_internal_test.go",
         "module_internal_test.go",
+        "patch_internal_test.go",
         "signin_internal_test.go",
         "world_internal_test.go",
     ],
@@ -57,5 +61,6 @@ go_test(
         "//internal/platform/serverlink",
         "//internal/platform/spiffe/guestcheck",
         "//sdk/go/workloadproxy",
+        "//vendor/codeberg.org/miekg/dns",
     ],
 )

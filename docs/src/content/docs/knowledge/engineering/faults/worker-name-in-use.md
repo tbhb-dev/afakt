@@ -17,8 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/server/server_internal_test.go#TestRemovedWorkerReport"
     shows: stand-in
-  - test: "test/e2e/afakt/workers_test.go#TestWorkerRemove"
-    shows: real-service
+  - test: "internal/httpapi/worker/join_test.go#TestRefusalsOfTheRecords"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
@@ -36,7 +36,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
+| [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 No two workers have the same name. In the new programs, only a [join](../../rfcs/0023-spiffe-identities/joining.md) gives a worker a name, and the server refuses a join with the name of another one. Today's `afakt worker` names itself in each report, and the server refuses a report that would give a worker the name of another one.
 

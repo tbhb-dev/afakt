@@ -22,6 +22,7 @@ go_binary(
         "//:__pkg__",
         "//deploy:__pkg__",
         "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -34,6 +35,10 @@ go_binary(
     embed = [":afakt-server-next_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     pure = "on",
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afakt-next:__pkg__",
+    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
@@ -113,6 +118,7 @@ go_library(
         "//internal/platform/events/relay",
         "//internal/platform/health",
         "//internal/platform/httpserver",
+        "//internal/platform/joinstring",
         "//internal/platform/osdrivers/folders",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/ownership",
@@ -143,6 +149,8 @@ go_test(
         "process_test.go",
         "refusals_test.go",
         "routes_test.go",
+        "settings_test.go",
+        "telemetry_test.go",
         "temporal_test.go",
         "web_test.go",
         "workerapi_harness_test.go",
@@ -154,6 +162,7 @@ go_test(
         "workerapi_program_test.go",
         "workerapi_routes_test.go",
         "workerapi_test.go",
+        "workerchecks_test.go",
         "workers_test.go",
         "workload_list_test.go",
         "workloadapi_credentials_test.go",
@@ -164,16 +173,33 @@ go_test(
         "workloadapi_test.go",
         "workloads_test.go",
     ],
+    args = [
+        # Most tests run a whole server and mostly wait. Each shard runs 4 at once,
+        # because with 2 at once the shards were no faster than one process. With too
+        # many at once, such as one for each core of a large machine, requests can
+        # outlast the server's 5 s.
+        "-test.parallel=4",
+        # The test binary fails by itself before Bazel's 300 s, while it still has
+        # time to write where each of its goroutines is.
+        "-test.timeout=270s",
+    ],
     data = [
         ":afakt-server-next_pure",
+        "//cmd/af-next",
         "//cmd/afakt-next",
     ],
     embed = [":afakt-server-next_lib"],
     env = {
         "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
         "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
+        "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
     },
     rundir = ".",
+    # In one process, the tests take longer than the limit above on CI's Windows
+    # runner. Each shard has the limit to itself. The shards run at once on one runner
+    # with 4 cores, and the tests mostly wait, so this number times -test.parallel
+    # makes 8 servers at once there. Too many can push a request past the server's 5 s.
+    shard_count = 2,
     deps = [
         "//api",
         "//internal/httpapi/admin",
@@ -192,6 +218,7 @@ go_test(
         "//internal/platform/database/databasetest",
         "//internal/platform/events/nats",
         "//internal/platform/httpserver",
+        "//internal/platform/joinstring",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/files/filestest",
         "//internal/platform/osdrivers/process",
@@ -203,6 +230,7 @@ go_test(
         "//internal/platform/spiffe/spiffetest",
         "//internal/platform/temporalserver",
         "//internal/platform/testutil",
+        "//internal/platform/testutil/otlptest",
         "//internal/platform/testutil/vmimagetest",
         "//internal/platform/typeid",
         "//sdk/go",

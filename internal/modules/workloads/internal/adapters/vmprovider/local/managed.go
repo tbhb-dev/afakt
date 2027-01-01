@@ -55,14 +55,15 @@ func (s Server) Scan(ctx context.Context) workloads.Folders {
 	return provider.Instances(ctx)
 }
 
-// Clean deletes what the supervisor of a dead instance has left.
+// Clean deletes what the supervisor of a dead instance has left, and releases the
+// room of its disk.
 func (s Server) Clean(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Clean(instance.Dir)
+	return provider.Clean(ctx, instance.Dir)
 }
 
 // Answered records the server's last word about an instance in its folder.
@@ -85,9 +86,21 @@ func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause work
 	return provider.Cause(instance, cause)
 }
 
+// Adopt has the supervisor of an instance listen to the worker with this run.
+func (s Server) Adopt(
+	ctx context.Context, instance workloads.Folder, run int64,
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Adopt(ctx, instance, run)
+}
+
 // Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason.
-func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
+// reason, in the name of the worker with this run.
+func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
@@ -98,7 +111,7 @@ func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
 		grace = instance.Cause.Grace
 	}
 
-	return provider.Stop(ctx, instance, grace)
+	return provider.Stop(ctx, instance, run, grace)
 }
 
 // OpenOutput opens a stream kept in the instance's folder.
@@ -111,6 +124,16 @@ func (s Server) OpenOutput(
 	}
 
 	return provider.OpenOutput(instance, stream)
+}
+
+// Patch reads what the supervisor has left of an instance's patch.
+func (s Server) Patch(ctx context.Context, instance workloads.Folder) (workloads.KeptPatch, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return workloads.KeptPatch{}, err
+	}
+
+	return provider.Patch(instance)
 }
 
 // Parts reads the sizes of the parts of a stream that the worker set out to send.

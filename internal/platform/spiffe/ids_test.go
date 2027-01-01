@@ -82,6 +82,8 @@ func TestEachKind(t *testing.T) {
 		{right(spiffe.WorkerID(prod, part)), spiffe.KindWorker, part, "/worker/" + part},
 		{right(spiffe.WorkloadID(prod, part)), spiffe.KindWorkload, part, "/workload/" + part},
 		{right(spiffe.WorkerTokenID(prod, part)), spiffe.KindWorkerToken, part, "/worker-token/" + part},
+		{right(spiffe.AFID(prod, part)), spiffe.KindAF, part, "/af/" + part},
+		{right(spiffe.AFTokenID(prod, part)), spiffe.KindAFToken, part, "/af-token/" + part},
 		{
 			right(spiffe.Audience(prod, spiffe.ServiceWorkerAPI)),
 			spiffe.KindAudience, "worker-api", "/service/worker-api",
@@ -92,6 +94,10 @@ func TestEachKind(t *testing.T) {
 		},
 		{right(spiffe.Audience(prod, spiffe.ServiceLLM)), spiffe.KindAudience, "llm", "/service/llm"},
 		{right(spiffe.Audience(prod, spiffe.ServiceAPI)), spiffe.KindAudience, "api", "/service/api"},
+		{
+			right(spiffe.Audience(prod, spiffe.ServiceAFAPI)),
+			spiffe.KindAudience, "af-api", "/service/af-api",
+		},
 	} {
 		want := "spiffe://prod.example.com" + row.text
 		if row.id.String() != want || row.id.URL().String() != want ||
@@ -113,6 +119,45 @@ func TestEachKind(t *testing.T) {
 	}
 }
 
+// The database's migration writes a worker's entry as worker/ID, so this path stays.
+func TestWorkerPath(t *testing.T) {
+	t.Parallel()
+
+	const part = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+
+	worker, err := spiffe.WorkerID(prodTrustDomain(t), part)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spiffe.WorkerPath(part)
+	if got != "worker/"+part || worker.URL().Path != "/"+got {
+		t.Errorf("got %q, and the ID has %q", got, worker.URL().Path)
+	}
+}
+
+// The issuer lists an af sign-in's certificate as af/ID, apart from the entry of a worker
+// with the same ID.
+func TestAFPath(t *testing.T) {
+	t.Parallel()
+
+	const part = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+
+	signIn, err := spiffe.AFID(prodTrustDomain(t), part)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spiffe.AFPath(part)
+	if got != "af/"+part || signIn.URL().Path != "/"+got {
+		t.Errorf("got %q, and the ID has %q", got, signIn.URL().Path)
+	}
+
+	if got == spiffe.WorkerPath(part) {
+		t.Errorf("a worker with the same ID has the entry %q too", got)
+	}
+}
+
 func TestInvalidIDs(t *testing.T) {
 	t.Parallel()
 
@@ -123,6 +168,7 @@ func TestInvalidIDs(t *testing.T) {
 		base + "/server/", base + "/server/1", base + "/servers",
 		base + "/worker", base + "/worker/", base + "/worker/a/b", base + "/worker/..",
 		base + "/workload/a/supervisor", base + "/worker-token", base + "/worker-token/a/b",
+		base + "/af", base + "/af/", base + "/af/a/b", base + "/af-token", base + "/af-token/a/b",
 		base + "/service", base + "/service/other", base + "/service/api/1",
 		base + "/agent/a", base + "/worker/a%2Fb", base + "/worker/a?b", base + "/worker/a#b",
 	} {

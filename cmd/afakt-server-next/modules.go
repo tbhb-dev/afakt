@@ -79,8 +79,8 @@ type moduleDeps struct {
 	// its worker. A test moves it alone, because the check of a token's own times
 	// reads the computer's clock, so a token can't be signed hours away from it.
 	vouchClock func() time.Time
-	// standIn replaces what the module of workloads reaches on the internet, in a test of
-	// the whole program. Nil replaces nothing.
+	// standIn changes what the module of workloads gets, such as what it reaches on the
+	// internet, in a test of the whole program. Nil changes nothing.
 	standIn func(*workloadsserver.Deps)
 }
 
@@ -180,7 +180,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	workloadsMod, err := registerWorkers(deps, secretsMod, auditMod, &hooks)
+	workloadsMod, err := registerWorkers(deps, secretsMod, modelsMod, auditMod, &hooks)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -214,6 +214,7 @@ func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) 
 func registerWorkers(
 	deps moduleDeps,
 	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
 	auditMod *auditserver.Module,
 	hooks *moduleHooks,
 ) (*workloadsserver.Module, error) {
@@ -227,7 +228,9 @@ func registerWorkers(
 		return nil, err
 	}
 
-	err = registerWorkerAPI(deps, secretsMod.ForIdentity(), module, auditMod, records, hooks)
+	err = registerWorkerAPI(
+		deps, secretsMod.ForIdentity(), module, modelsMod, auditMod, records, hooks,
+	)
 	if err != nil {
 		return nil, err
 	}

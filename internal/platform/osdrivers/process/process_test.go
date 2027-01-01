@@ -33,6 +33,7 @@ const (
 	catcher     = "catcher"     // Says when it waits for an interrupt, and ends when one arrives.
 	waiting     = "waiting"
 	awake       = "awake" // Says that its main runs, and waits.
+	linked      = "link"  // A program in a chain of them, as link says.
 )
 
 // TestMain is also the child.
@@ -45,6 +46,10 @@ func TestMain(m *testing.M) {
 	switch role {
 	case awake:
 		fmt.Println(awake)
+	case linked:
+		link()
+
+		return
 	case parent:
 		startSleeper()
 	case grandparent:

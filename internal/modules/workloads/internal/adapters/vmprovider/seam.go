@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // ErrDisconnected is why a [Session] ended whose guest's connection ended without a fault that's known. The
@@ -34,6 +35,8 @@ type Session interface {
 	Ended() <-chan struct{}
 	Err() error
 	Save(ctx context.Context) error
+	// Patch writes the patch from the commit to the files of the workspace to out.
+	Patch(ctx context.Context, from string, out io.Writer) error
 	Watch(ctx context.Context, every time.Duration, log io.Writer)
 	MainOutputDone() <-chan struct{}
 	Close()
@@ -41,8 +44,10 @@ type Session interface {
 
 // Boot is what a supervisor hands to [Supervise] before the machine boots.
 type Boot struct {
-	ID           string
-	Claim        workloads.Claim
+	ID         string
+	InstanceID string
+	// Access is what the supervisor reaches the workload API with.
+	Access       handover.Access
 	Receipt      workloads.Receipt
 	ServerSocket string
 	// Machine boots the virtual machine, and returns where its guest connects.
@@ -60,6 +65,9 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
+	// Hydrated gets the commit that the workspace started with.
+	//exhaustruct:optional
+	Hydrated func(commit string)
 }
 
 // Supervise boots a workload's machine, and starts the workload in it.

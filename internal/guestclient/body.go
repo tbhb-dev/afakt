@@ -6,6 +6,7 @@ package guestclient
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,8 @@ var (
 	errLong          = errors.New("an answer or an event is too long")
 	errAfterExit     = errors.New("data after the exit")
 	errPartialReport = errors.New("incomplete connection report")
+	errPartialQuery  = errors.New("incomplete name lookup")
+	errShort         = errors.New("a name lookup is too short")
 )
 
 // exchange is one request with its answer, while its stream is open.
@@ -309,7 +312,8 @@ type raw struct{ *exchange }
 
 func (r *raw) Read(data []byte) (int, error) { return r.read(data, nil) }
 
-// patchBody is the body of a diff: raw bytes, at most MaxPatch of them.
+// patchBody is the body of a diff: raw bytes. It gives at most one byte more than MaxPatch, by which its caller sees
+// that the patch is over.
 type patchBody struct {
 	*exchange
 
@@ -317,13 +321,14 @@ type patchBody struct {
 }
 
 func (p *patchBody) Read(data []byte) (int, error) {
-	idle := patchIdle
-	count, err := p.read(data, &idle)
-
-	p.total += count
-	if p.total > MaxPatch {
-		return 0, p.violate(errLong)
+	left := MaxPatch + 1 - p.total
+	if left <= 0 {
+		return 0, ErrPatchTooLarge
 	}
+
+	idle := patchIdle
+	count, err := p.read(data[:min(len(data), left)], &idle)
+	p.total += count
 
 	return count, err
 }
@@ -340,4 +345,80 @@ func (s *silent) Read([]byte) (int, error) {
 	}
 
 	return 0, err
+}
+
+// frames is the body of the name lookups of the guest's programs: DNS messages, each after two bytes of its length. It
+// passes on only whole messages of an allowed size.
+type frames struct {
+	*exchange
+
+	ready []byte // of a whole message that the caller hasn't taken
+}
+
+func (f *frames) Read(data []byte) (int, error) {
+	if len(f.ready) == 0 {
+		whole, err := f.whole()
+		if err != nil {
+			return 0, err
+		}
+
+		f.ready = whole
+	}
+
+	count := copy(data, f.ready)
+	f.ready = f.ready[count:]
+
+	return count, nil
+}
+
+// whole reads the next message with its length. A guest may be silent between messages, but not inside one.
+func (f *frames) whole() ([]byte, error) {
+	var head [2]byte
+
+	err := f.fill(head[:1], nil, true)
+	if err != nil {
+		return nil, err
+	}
+
+	left := messageLimit
+
+	err = f.fill(head[1:], &left, false)
+	if err != nil {
+		return nil, err
+	}
+
+	size := int(binary.BigEndian.Uint16(head[:]))
+
+	switch {
+	case size < minQuery:
+		return nil, f.violate(errShort)
+	case size > maxQuery:
+		return nil, f.violate(errLong)
+	}
+
+	whole := make([]byte, len(head)+size)
+	copy(whole, head[:])
+
+	return whole, f.fill(whole[len(head):], &left, false)
+}
+
+// fill reads all of data. At the start of a message, the end of the body is its ordinary end.
+func (f *frames) fill(data []byte, left *time.Duration, start bool) error {
+	for len(data) > 0 {
+		count, err := f.read(data, left)
+		data = data[count:]
+
+		switch {
+		case len(data) == 0:
+			return nil
+		case isEnd(err) && start && count == 0:
+			return io.EOF
+		case isEnd(err):
+			return f.violate(errPartialQuery)
+		case err != nil:
+			return err
+		}
+	}
+
+	return nil
 }

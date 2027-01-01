@@ -6,6 +6,7 @@ package check
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,7 +37,8 @@ const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) 
 
 // profileOf names a test's profile, below Bazel's execution root. A test with a
 // setting of its own, such as cgo, has another folder than the rest. A test that
-// can't run on this system has no executable, and gives an empty line.
+// can't run on this system has no executable, and gives an empty line. A test
+// with shards has its profiles elsewhere, which profiles names.
 const profileOf = "(lambda name, run: run.root.path.removesuffix('bin') + 'testlogs/' + " +
 	"name.package + '/' + name.name + '/test.outputs/go.cover' if run else '')" +
 	"(target.label, target.files_to_run and target.files_to_run.executable)"
@@ -392,6 +394,11 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 		return err
 	}
 
+	shards, err := c.shardCounts(ctx, tests)
+	if err != nil {
+		return err
+	}
+
 	profile, err := os.CreateTemp("", "go.cover-*")
 	if err != nil {
 		return fmt.Errorf("create profile: %w", err)
@@ -399,7 +406,7 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 
 	defer func() { _ = errors.Join(profile.Close(), os.Remove(profile.Name())) }()
 
-	for name := range strings.FieldsSeq(names) {
+	for _, name := range profiles(strings.Fields(names), shards) {
 		content, err := os.ReadFile(filepath.Join(root, name)) //nolint:gosec // Bazel named both.
 		if err == nil {
 			_, err = profile.Write(needsPostgres.ReplaceAll(content, []byte("$1 1")))
@@ -411,4 +418,73 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 	}
 
 	return c.coverage(ctx, out, c.getenv, base, profile.Name())
+}
+
+// shardCounts has the shard count of each test, by its folder below testlogs.
+// Bazel gives -1 for a test that doesn't set one.
+func (c *checker) shardCounts(ctx context.Context, tests []string) (map[string]int, error) {
+	out, err := c.read(ctx, "bazelisk", "query", "--output=streamed_jsonproto",
+		"--proto:output_rule_attrs=shard_count", "set("+strings.Join(tests, " ")+")")
+	if err != nil {
+		return nil, err
+	}
+
+	counts := map[string]int{}
+
+	for decoder := json.NewDecoder(strings.NewReader(out)); ; {
+		var target struct {
+			Rule struct {
+				Name      string `json:"name"`
+				Attribute []struct {
+					Name     string `json:"name"`
+					IntValue int    `json:"intValue"`
+				} `json:"attribute"`
+			} `json:"rule"`
+		}
+
+		err = decoder.Decode(&target)
+		if errors.Is(err, io.EOF) {
+			return counts, nil
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("read the shard counts: %w", err)
+		}
+
+		folder := strings.Replace(strings.TrimPrefix(target.Rule.Name, "//"), ":", "/", 1)
+
+		for _, attribute := range target.Rule.Attribute {
+			if attribute.Name == "shard_count" {
+				counts[folder] = attribute.IntValue
+			}
+		}
+	}
+}
+
+// profiles replaces the profile of each test that has shards with one for each
+// shard. It goes by the test's shard count, because folders that an earlier
+// count left over stay in testlogs.
+func profiles(names []string, shards map[string]int) []string {
+	const own = "/test.outputs/go.cover"
+
+	var found []string
+
+	for _, name := range names {
+		folder := strings.TrimSuffix(name, own)
+		_, test, _ := strings.Cut(folder, "testlogs/")
+
+		count := shards[test]
+		if count <= 1 { // Bazel makes no folder for a single shard.
+			found = append(found, name)
+
+			continue
+		}
+
+		for shard := range count {
+			found = append(found,
+				fmt.Sprintf("%s/shard_%d_of_%d%s", folder, shard+1, count, own))
+		}
+	}
+
+	return found
 }

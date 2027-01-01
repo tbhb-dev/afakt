@@ -23,6 +23,7 @@ import (
 	identityactions "go.tbhb.dev/afakt/internal/modules/identity/actions"
 	identityserver "go.tbhb.dev/afakt/internal/modules/identity/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -36,8 +37,6 @@ const (
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
-
-	pastedPrefix = "afakt_wt_"
 )
 
 var errNoWorkerLock = errors.New(
@@ -55,7 +54,10 @@ type remoteAPI struct {
 	addresses []string
 	portFlag  string
 	limits    map[string]int64 // The most bytes of each route's body, by its pattern.
-	streams   []string         // The patterns of the routes that wait for news.
+	// streams are the routes that read and answer without a time limit, and
+	// uncounted those of them that don't delay the end.
+	streams   []string //exhaustruct:optional
+	uncounted []string //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
@@ -67,9 +69,8 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		Caller:      r.caller,
 		MaxUnproven: remoteAPIUnproven,
 		BodyLimits:  r.limits,
-		// A stream waits for news, so it has no time limit and doesn't delay the end.
-		Streams:   r.streams,
-		Uncounted: r.streams,
+		Streams:     r.streams,
+		Uncounted:   r.uncounted,
 	})
 }
 
@@ -81,6 +82,7 @@ func registerWorkerAPI(
 	deps moduleDeps,
 	keys secrets.ServerKeys,
 	records *workloadsserver.Module,
+	gateway workloadapi.Models,
 	auditLog *auditserver.Module,
 	workers audit.Logger,
 	hooks *moduleHooks,
@@ -95,17 +97,9 @@ func registerWorkerAPI(
 		return nil // Without the lock on its database, a server has no workers.
 	}
 
-	identityMod, err := identityserver.New(identityserver.Deps{
-		Config:       identity.Config{TrustDomain: deps.server.TrustDomain},
-		DB:           deps.db.For("identity"),
-		DeploymentID: deps.db.DeploymentID,
-		Keys:         keys,
-		Hold:         deps.hold,
-		Log:          deps.log.With("module", "identity"),
-		Now:          deps.now,
-	})
+	identityMod, identities, err := buildIdentityModule(deps, keys, auditLog)
 	if err != nil {
-		return fmt.Errorf("build identity module: %w", err)
+		return err
 	}
 
 	trust := authority{issuer: identityMod.Issuer()}
@@ -122,14 +116,39 @@ func registerWorkerAPI(
 		stop: nil,
 	})
 
-	hooks.workerAPI, err = newWorkerAPI(deps, records, auditLog, workers, trust)
+	hooks.workerAPI, err = newWorkerAPI(deps, records, identities, workers, trust)
 	if err != nil {
 		return err
 	}
 
-	hooks.workloadAPI, err = newWorkloadAPI(deps, records, trust)
+	hooks.workloadAPI, err = newWorkloadAPI(deps, records, gateway, trust)
 
 	return err
+}
+
+// buildIdentityModule builds the module of identity, and what records its actions.
+func buildIdentityModule(
+	deps moduleDeps, keys secrets.ServerKeys, auditLog *auditserver.Module,
+) (*identityserver.Module, *audit.ActionLogger, error) {
+	identityMod, err := identityserver.New(identityserver.Deps{
+		Config:       identity.Config{TrustDomain: deps.server.TrustDomain},
+		DB:           deps.db.For("identity"),
+		DeploymentID: deps.db.DeploymentID,
+		Keys:         keys,
+		Hold:         deps.hold,
+		Log:          deps.log.With("module", "identity"),
+		Now:          deps.now,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("build identity module: %w", err)
+	}
+
+	identities, err := auditLog.Logger(identityactions.All()...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build identity module: %w", err)
+	}
+
+	return identityMod, identities, nil
 }
 
 // startFailure says what helps when the authority can't start.
@@ -164,7 +183,7 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 		Log:       deps.log.With("api", "workers"),
 		Tokens:    workerTokens{joins: joins, open: origin != ""},
 		Authority: trust,
-		Paste:     trust.paste(origin),
+		Paste:     trust.paste(workloads.WorkerJoinPrefix, origin),
 	})
 	if err != nil {
 		return fmt.Errorf("build worker token routes: %w", err)
@@ -180,19 +199,14 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 func newWorkerAPI(
 	deps moduleDeps,
 	records *workloadsserver.Module,
-	auditLog *auditserver.Module,
-	workers audit.Logger,
+	identities, workers audit.Logger,
 	trust authority,
 ) (*remoteAPI, error) {
-	identities, err := auditLog.Logger(identityactions.All()...)
-	if err != nil {
-		return nil, fmt.Errorf("build worker API: %w", err)
-	}
-
 	log := deps.log.With("api", "worker")
 
 	handler, err := workerapi.NewHandler(workerapi.Deps{
 		Workloads: workerReports{Module: records},
+		Patches:   records,
 		Log:       log,
 		Join: &workerapi.Join{
 			Records:   workerRecords{joins: records.Joins()},
@@ -225,22 +239,23 @@ func newWorkerAPI(
 		portFlag:  workerAPIPortFlag,
 		limits:    workerapi.Limits(),
 		streams:   []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
+		uncounted: []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
 	}, nil
 }
 
 // newWorkloadAPI builds the routes of the workload API, with their one check of a
 // caller. It never requests a certificate.
 func newWorkloadAPI(
-	deps moduleDeps, records *workloadsserver.Module, trust authority,
+	deps moduleDeps, records *workloadsserver.Module, gateway workloadapi.Models,
+	trust authority,
 ) (*remoteAPI, error) {
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: nil,
-		Log:    deps.log.With("api", "workload"),
+		Log: deps.log.With("api", "workload"),
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),
 			Requests:   records,
-			Models:     nil,
+			Models:     gateway,
 			Authority:  trust,
 			VouchClock: deps.vouchClock,
 		},
@@ -257,10 +272,10 @@ func newWorkloadAPI(
 	limits := make(map[string]int64)
 
 	for pattern := range workloadapi.Routes() {
-		if pattern != workloadapi.ModelRoute {
-			limits[pattern] = remoteAPIBody
-		}
+		limits[pattern] = remoteAPIBody
 	}
+
+	limits[workloadapi.ModelRoute] = httpserver.NoLimit
 
 	return &remoteAPI{
 		mux:       mux,
@@ -270,6 +285,6 @@ func newWorkloadAPI(
 		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
 		portFlag:  workloadAPIPortFlag,
 		limits:    limits,
-		streams:   nil,
+		streams:   []string{workloadapi.ModelRoute},
 	}, nil
 }

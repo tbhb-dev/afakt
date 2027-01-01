@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/api"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
@@ -27,8 +28,11 @@ const (
 	bodyLimit = 64 << 10
 	// outputLimit is the most bytes of one part of an output stream.
 	outputLimit = 128 << 10
+	// patchLimit is the most bytes of an instance's workspace patch.
+	patchLimit = workloads.MaxPatchSize
 
 	outputRoute = "POST /v1/workload-instances/{id}/output"
+	patchRoute  = "PUT /v1/workload-instances/{id}/patch"
 )
 
 var (
@@ -56,6 +60,14 @@ type Workloads interface {
 	ImageFile(ctx context.Context, claim workloads.Claim, part string) (io.ReadSeekCloser, error)
 }
 
+// Patches stores the workspace patch of a claimed instance.
+type Patches interface {
+	// AdmitPatch says whether the worker may send this patch, before anything reads
+	// it. It fails as StorePatch does.
+	AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error
+	StorePatch(ctx context.Context, upload workloads.PatchUpload, body io.Reader) error
+}
+
 // Limits returns the most bytes of the body of each route, which the server of the
 // mux has to hold before a handler reads anything.
 func Limits() map[string]int64 {
@@ -65,6 +77,9 @@ func Limits() map[string]int64 {
 	}
 
 	limits[outputRoute] = outputLimit
+	// The server reads a limited body before the handler runs, so before the handler
+	// can give a patch more time. The handler holds the limit itself.
+	limits[patchRoute] = httpserver.NoLimit
 
 	return limits
 }
@@ -72,6 +87,7 @@ func Limits() map[string]int64 {
 // Deps is what the handler calls.
 type Deps struct {
 	Workloads Workloads
+	Patches   Patches
 	Log       *slog.Logger
 	// Join is what a caller joins and proves itself with.
 	Join *Join
@@ -105,6 +121,7 @@ func (j *Join) complete() bool {
 // Handler serves the worker API.
 type Handler struct {
 	workloads Workloads
+	patches   Patches
 	join      *Join
 	problems  problemdetails.Errors
 	guard     func(http.Handler) http.Handler
@@ -112,7 +129,8 @@ type Handler struct {
 
 // NewHandler returns the handler.
 func NewHandler(deps Deps) (*Handler, error) {
-	if deps.Workloads == nil || deps.Log == nil || deps.Join == nil || !deps.Join.complete() {
+	if deps.Workloads == nil || deps.Patches == nil ||
+		deps.Log == nil || deps.Join == nil || !deps.Join.complete() {
 		return nil, errIncomplete
 	}
 
@@ -141,7 +159,8 @@ func NewHandler(deps Deps) (*Handler, error) {
 	}
 
 	return &Handler{
-		workloads: deps.Workloads, join: deps.Join, problems: problems, guard: guard,
+		workloads: deps.Workloads, patches: deps.Patches,
+		join: deps.Join, problems: problems, guard: guard,
 	}, nil
 }
 

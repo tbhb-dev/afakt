@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+delete:
+  operationId: deleteAuthSession
+  summary: End a sign-in of af.
+  description: >-
+    The server then refuses its certificates. Only for the server's own user on its Unix socket. Others get NotAllowed.
+  parameters:
+    - {$ref: ../parameters/AuthSessionID.yaml}
+  responses:
+    '204':
+      description: The sign-in has ended.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no sign-in has this ID.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [auth.delete]
+    when: In the transaction that deletes the sign-in.
+    holds: The sign-in's ID, the computer's name, and who ended it.
+    never_holds: A key or a certificate.
+    on_failure: The request fails, and the sign-in stays.

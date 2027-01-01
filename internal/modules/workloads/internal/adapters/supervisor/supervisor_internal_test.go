@@ -31,9 +31,12 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -99,6 +102,48 @@ func TestSuperviseNormalUse(t *testing.T) {
 			verifySupervision(t, variant.host, variant.proxy)
 		})
 	}
+}
+
+// Never: a workload whose proxy gets no token, without a word in the log about why.
+// While model requests still take link.sock, they must not wait for a token that they don't need yet.
+func TestARefusalOfTheFirstTokenIsInTheLog(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	fixture.noTokens = true
+
+	booted, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	create := receive(ctx, t, fixture.guest.created)
+	if create == nil {
+		t.Fatal("no container created")
+
+		return
+	}
+
+	eventually(t, 0, func() bool {
+		said, err := os.ReadFile(filepath.Join(fixture.dir, "proxy.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return strings.Contains(string(said),
+			"no tokens for the workload proxy: the server refused the supervisor's token")
+	})
+
+	status, answer := fixture.request(ctx, create.CACertificate, egress.ModelName)
+	if status != http.StatusOK || answer != "authorized\n" {
+		t.Errorf("got response status %d and %d bytes", status, len(answer))
+	}
+
+	fixture.noSecretInFiles()
 }
 
 func TestSuperviseWithoutModelProfile(t *testing.T) {
@@ -174,6 +219,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+	fixture.noSecretForTheProxyOrTheGuest(instance, *create)
 
 	// An empty workspace takes no call, so an image without it boots too.
 	if len(fixture.guest.hydrated) != 0 {
@@ -342,8 +388,9 @@ func TestReceiptDeadlineWithoutServer(t *testing.T) {
 
 		<-ctx.Done()
 
-		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(receipt.Deadline) {
-			t.Fatal("the workload did not end on the receipt's deadline")
+		end := receipt.Deadline.Add(limitBackstop)
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(end) {
+			t.Fatal("the session did not end a backstop after the receipt's deadline")
 		}
 	})
 }
@@ -375,6 +422,11 @@ type world struct {
 	port net.Listener
 	// valuesAsked runs at each request for the values of the credentials.
 	valuesAsked func()
+	// tamper changes what the guest answers, as a hostile one could.
+	//exhaustruct:optional
+	tamper func(http.Handler) http.Handler
+	// noTokens is a server that refuses the supervisor's token at its route for tokens.
+	noTokens bool
 }
 
 // machineAt is a machine that boots at once, with listener as its port.
@@ -414,7 +466,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 		recorded: make(chan string, 1),
 		host:     host,
 		peer:     peer,
-		dialed:   nil, stray: false, silent: false, port: nil, valuesAsked: func() {},
+		dialed:   nil, stray: false, silent: false, port: nil, valuesAsked: func() {}, noTokens: false,
 	}
 }
 
@@ -433,17 +485,15 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	}
 
 	fixture.port = guest
-	fixture.serveLink(server, status)
+	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
+	api := fixture.serveAPI(status)
+
 	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			InstanceID:  "instance-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
+		ID:           "wl_1",
+		InstanceID:   "instance-1",
+		Access:       api,
 		Machine:      machineAt(guest),
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -489,7 +539,58 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-func (fixture *world) serveLink(server net.Listener, status int) {
+// serveAPI serves the server's routes for the supervisor of an instance, which answer
+// only its own token.
+func (fixture *world) serveAPI(status int) handover.Access {
+	t := fixture.t
+	t.Helper()
+
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+
+	bundle, err := authority.Bundle(t).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	routes := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/workload-instances/instance-1/credentials":
+			fixture.valuesAsked()
+			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
+		case "/v1/token":
+			fixture.answerToken(writer, request, bundle)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	})
+	// For its listener alone, on a port of loopback that the system picks.
+	listener := httptest.NewUnstartedServer(nil).Listener
+	origin := workloadapitest.Listen(t, listener, authority.Server(t), routes)
+
+	return workloadapitest.AccessTo(t, authority, origin)
+}
+
+// answerToken gives a token for models to the supervisor's own token.
+func (fixture *world) answerToken(
+	writer http.ResponseWriter, request *http.Request, bundle []byte,
+) {
+	if fixture.noTokens ||
+		request.Header.Get("Authorization") != "Bearer "+workloadapitest.Token {
+		writer.WriteHeader(http.StatusUnauthorized)
+
+		return
+	}
+
+	const answer = `{"tokens":[{"audience":"llm","token":%q,"expiresInSeconds":300}],"trustBundle":%s}`
+
+	writer.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(writer, answer, tokenOf(1), bundle)
+}
+
+// serveLink serves link.sock, which has the route for models.
+func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
 	var protocols http.Protocols
@@ -500,11 +601,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/credentials":
-			fixture.valuesAsked()
-			refuseOrSendCredentials(writer, request, status)
-		case "/v1/workload-instances/instance-1/workspace":
-			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -546,7 +642,12 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
+	var served http.Handler = mux
+	if fixture.tamper != nil {
+		served = fixture.tamper(mux)
+	}
+
+	go func() { _ = handler.Serve(ctx, peer, fixture.peer, served) }()
 }
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {
@@ -894,12 +995,17 @@ func fixtureRoots(dir *os.Root) (*x509.CertPool, error) {
 	return roots, nil
 }
 
-// serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
-	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(
-			workloadproxyapi.Deps{Containers: containers, Server: link},
-		)
+// serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
+// lookups go to, and on the link to the server.
+func serveOrders(
+	link *serverlink.Link,
+) func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	return func(
+		containers workloads.GuestContainers, servers workloads.HostNameServers,
+	) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+			Containers: containers, NameServers: servers, Server: link,
+		})
 		if err != nil {
 			return nil, err
 		}

@@ -250,6 +250,10 @@ func serveBroken(how string) error {
 	routes.HandleFunc("/v1/container/start", api.start)
 	routes.HandleFunc("/v1/health", api.health)
 	routes.HandleFunc("/v1/save", api.save)
+	// Each boot gets the server, and this proxy takes it and does nothing with it.
+	routes.HandleFunc("/v1/access", func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusNoContent)
+	})
 
 	serveOneUntilGone(conn, routes)
 

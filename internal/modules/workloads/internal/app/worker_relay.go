@@ -104,6 +104,18 @@ func (r *Relay) End(ctx context.Context, report workloads.EndReport) error {
 	return server.End(ctx, report)
 }
 
+// StorePatch sends the patch of an instance's workspace.
+func (r *Relay) StorePatch(
+	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	server, err := r.server()
+	if err != nil {
+		return err
+	}
+
+	return server.StorePatch(ctx, upload, body)
+}
+
 // AppendOutput sends one part of an output stream.
 func (r *Relay) AppendOutput(
 	ctx context.Context, part workloads.OutputPart, body io.Reader,

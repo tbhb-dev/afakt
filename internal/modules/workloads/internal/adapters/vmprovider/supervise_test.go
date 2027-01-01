@@ -38,6 +38,9 @@ type standIn struct {
 	ended chan struct{}
 	save  func(context.Context) error
 	why   error // Nil means [errGone].
+	// patch makes the patch of the workspace. Nil makes an empty one.
+	//exhaustruct:optional
+	patch func(ctx context.Context, from string, out io.Writer) error
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
@@ -52,6 +55,14 @@ func (s standIn) Err() error {
 
 func (s standIn) Save(ctx context.Context) error {
 	return s.save(ctx)
+}
+
+func (s standIn) Patch(ctx context.Context, from string, out io.Writer) error {
+	if s.patch == nil {
+		return nil
+	}
+
+	return s.patch(ctx, from, out)
 }
 
 func (standIn) Watch(ctx context.Context, _ time.Duration, _ io.Writer) { <-ctx.Done() }
@@ -589,11 +600,15 @@ func TestTakeGraceful(t *testing.T) {
 	stopping := newHalt()
 	attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
 
-	go takeGraceful(theirs, attached, stopping)
+	var rec recorder
+
+	rec.worker, rec.run = "worker", 1
+
+	go takeGraceful(theirs, attached, &rec, stopping)
 
 	var ack [1]byte
 
-	_, err := ours.Write([]byte{0})
+	_, err := ours.Write([]byte(`{"worker":"worker","run":1}`))
 	if err == nil {
 		_, err = io.ReadFull(ours, ack[:])
 	}

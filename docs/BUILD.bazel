@@ -42,7 +42,7 @@ tree_check_test(
     srcs = ["//:all_files"],
     min_files = 1000,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\.$",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "check",
@@ -62,7 +62,7 @@ tree_check_test(
     ],
     min_files = 1,
     output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "query",
@@ -82,7 +82,7 @@ tree_check_test(
     ],
     min_files = 1,
     output_guard = r"^  go-layout-003, active, must: ",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "query",
@@ -103,7 +103,7 @@ tree_check_test(
             "//:docs_schemas",
         ],
         output_guard = "^  docs/src/{}$".format(page),
-        tool = "//cmd/af",
+        tool = "//cmd/af-next",
         tool_args = [
             "kb",
             "query",
@@ -202,6 +202,9 @@ d2_images(
         "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/context.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
         "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/sign-in.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
         "src/content/docs/knowledge/rfcs/0023-spiffe-identities/tokens.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+        "src/content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/architecture.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
         ],
     },
@@ -309,10 +312,10 @@ js_test(
     size = "small",
     data = glob(["cue/*.cue"]) + [
         "//:docs_schemas",
-        "//cmd/af",
+        "//cmd/af-next",
     ],
     entry_point = "kb-examples.test.ts",
-    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+    env = {"AF_BIN": "$(rlocationpath //cmd/af-next)"},
 )
 
 js_test(
@@ -340,10 +343,10 @@ js_test(
         "src/records/texts.json",
         ":node_modules/yaml",
         "//:docs_schemas",
-        "//cmd/af",
+        "//cmd/af-next",
     ],
     entry_point = "record-text.test.ts",
-    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+    env = {"AF_BIN": "$(rlocationpath //cmd/af-next)"},
 )
 
 js_test(
@@ -497,6 +500,7 @@ playwright_js_test(
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([
+        "src/constraints/*.yaml",
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",
@@ -602,7 +606,6 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vmprovider/boottest:repo_files",
-    "//internal/adapter/outbound/vz/boottest:repo_files",
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
     "//internal/driver/linux/vmsandbox/hostile:repo_files",
@@ -629,7 +632,9 @@ CONTROL_CODE = [
     "//internal/modules/workloads/afaktworkloadproxy:repo_files",
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
+    "//internal/modules/workloads/internal/osdrivers/macos/vz/boottest:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",
+    "//internal/platform/telemetry:repo_files",
 ]
 
 js_test(

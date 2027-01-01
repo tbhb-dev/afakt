@@ -31,11 +31,12 @@ func document() handover.Document {
 		HostCertificate: []byte(
 			"host",
 		),
-		HostKey:      handover.NewKey([]byte(unsaid)),
-		AllowPrivate: []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:80")},
-		NameServers:  []netip.Addr{netip.MustParseAddr("198.51.100.1")},
-		Networks:     []netip.Prefix{netip.MustParsePrefix("203.0.113.7/24")},
-		Inherited:    []byte("handles"),
+		HostKey:            handover.NewKey([]byte(unsaid)),
+		AllowPrivate:       []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:80")},
+		NameServers:        []netip.AddrPort{netip.MustParseAddrPort("[2001:db8::1]:53")},
+		SandboxNameServers: []netip.Addr{netip.MustParseAddr("198.51.100.1")},
+		Networks:           []netip.Prefix{netip.MustParsePrefix("203.0.113.7/24")},
+		Inherited:          []byte("handles"),
 	}
 }
 
