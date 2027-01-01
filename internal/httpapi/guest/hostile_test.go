@@ -4,6 +4,7 @@
 package guest_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -112,11 +113,6 @@ func violations() map[string]violationCase {
 		"a body where none is":  {clock, say(200, "{}"), askClock},
 		"a wrong wait":          {exit, say(200, `{"code":256}`), askExit},
 		"a long wait":           {exit, say(200, `{"code":1}`+huge), askExit},
-		"a patch too long": {
-			diff,
-			flushed(strings.Repeat("p", guestclient.MaxPatch+1)),
-			askDiff,
-		},
 		"too many nested": {
 			status,
 			say(200, transfer(`"a",`+strings.Repeat(`"a",`, 255)+`"a"`)),
@@ -187,6 +183,31 @@ func TestGuestThatBreaksTheProtocol(t *testing.T) {
 				t.Errorf("the session goes on after %v", session.Err())
 			}
 		})
+	}
+}
+
+// Safety: a patch over the limit is none, and no byte past the limit arrives. An honest guest can have that much, so
+// the session goes on.
+func TestPatchTooLong(t *testing.T) {
+	t.Parallel()
+
+	session := hostile(t, map[string]http.HandlerFunc{
+		diff:   flushed(strings.Repeat("p", guestclient.MaxPatch+1)),
+		health: say(200, `{"uptime_ms":1}`),
+	})
+
+	var out bytes.Buffer
+
+	_, err := session.Diff(t.Context(), guestclient.Patch{
+		ID: "d1", From: commit, Out: &out, Limit: guestclient.MaxPatch,
+	})
+	if !errors.Is(err, guestclient.ErrPatchTooLarge) || out.Len() != guestclient.MaxPatch {
+		t.Errorf("want ErrPatchTooLarge and the limit's bytes, got %v and %d", err, out.Len())
+	}
+
+	err = askHealth(t.Context(), session)
+	if err != nil {
+		t.Errorf("the session ended with %v", err)
 	}
 }
 

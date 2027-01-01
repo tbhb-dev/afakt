@@ -128,15 +128,86 @@ func TestEarlierRunCannotStop(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Join(instance.Dir, runRecord))
-	claim, _, claimErr := running.records.claim()
+	got := recorderRun(running.records)
 
-	if errors.Join(err, claimErr) != nil || string(data) != "5" || claim.Run != 5 {
-		t.Errorf("run on disk = %q, claim run = %d, %v",
-			data, claim.Run, errors.Join(err, claimErr))
+	if err != nil || string(data) != "5" || got != 5 {
+		t.Errorf("run on disk = %q, recorder run = %d, %v", data, got, err)
 	}
 
 	if running.records.accept(worker, 4) {
 		t.Error("an earlier run was accepted after run 5")
+	}
+}
+
+// Safety: the instance of a supervisor that runs keeps the worker's slot, and
+// another reservation of the folder takes nothing over. Liveness: a new worker finds
+// the supervisor from the folders alone, and takes it over, also a second time.
+func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	running := supervise3(t)
+
+	// The new worker has only its folders: nothing from the run that booted.
+	later := managedProvider(t)
+	later.State, later.Sockets = running.provider.State, running.provider.Sockets
+
+	found := later.Instances(t.Context())
+	if len(found.Instances) != 1 || len(found.Unread) != 0 {
+		t.Fatalf("found %+v", found)
+	}
+
+	instance := found.Instances[0]
+	if !instance.Held || !instance.Claimed || !instance.TakesRoom() {
+		t.Errorf("a new worker sees a free slot: %+v", instance)
+	}
+
+	err := errors.Join(
+		later.Adopt(t.Context(), instance, 4),
+		later.Adopt(t.Context(), instance, 4),
+	)
+	data, readErr := os.ReadFile(filepath.Join(instance.Dir, runRecord))
+	_, _, claimErr := running.records.claim()
+	claim := struct{ Run int64 }{recorderRun(running.records)}
+
+	if errors.Join(err, readErr, claimErr) != nil || string(data) != "4" || claim.Run != 4 {
+		t.Errorf("run on disk = %q, claim run = %d, %v",
+			data, claim.Run, errors.Join(err, readErr, claimErr))
+	}
+
+	refusedAdoptions(t, later, instance)
+}
+
+// refusedAdoptions has an earlier run, another worker, and a call for another
+// reservation of the folder try to take over what run 4 has.
+func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
+	t.Helper()
+
+	err := later.Adopt(t.Context(), instance, 3)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("Adopt() of an earlier run = %v, want %v", err, errRefused)
+	}
+
+	handle, err := later.reach(instance)
+	if err != nil || handle == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	other := caller{
+		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1), Run: 9, Grace: 0,
+	}
+
+	err = handle.call(t.Context(), adoptOp, other)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("a take-over by another worker = %v, want %v", err, errRefused)
+	}
+
+	instance.Reservation++
+
+	err = later.Adopt(t.Context(), instance, 4)
+	if !errors.Is(err, errOtherInstance) {
+		t.Errorf("Adopt() of another reservation = %v", err)
 	}
 }
 
@@ -250,8 +321,8 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 		t.Fatal("a full disk refused a newer run")
 	}
 
-	if !errors.Is(rec.runFailure(), os.ErrPermission) || rec.newestRun() != 2 {
-		t.Errorf("run = %d, failure = %v", rec.newestRun(), rec.runFailure())
+	if !errors.Is(rec.runFailure(), os.ErrPermission) || recorderRun(rec) != 2 {
+		t.Errorf("run = %d, failure = %v", recorderRun(rec), rec.runFailure())
 	}
 
 	other := strings.Replace(rec.worker, "01kc", "01kd", 1)
@@ -263,4 +334,11 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 	if none.accept(rec.worker, 1) || none.runFailure() != nil {
 		t.Error("a nil recorder accepted a run or reported a failure")
 	}
+}
+
+func recorderRun(r *recorder) int64 {
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return r.run
 }

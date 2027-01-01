@@ -4,6 +4,7 @@
 package store_test
 
 import (
+	"io/fs"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/pki"
@@ -56,6 +57,34 @@ func TestSQLite(t *testing.T) {
 	}, pki.PKI{})
 }
 
+func openMigration(
+	open func(fs.FS) (*database.DB, error),
+) storetest.OpenWith {
+	return func(tb testing.TB, migrations fs.FS) *database.DB {
+		tb.Helper()
+
+		opened, err := open(migrations)
+		if err != nil {
+			tb.Fatal(err)
+		}
+
+		return opened
+	}
+}
+
+func TestSQLiteMigration(t *testing.T) {
+	t.Parallel()
+
+	path := sqlitetest.FastPath(t)
+	storetest.CheckSubjectIDMigration(
+		t,
+		openMigration(func(migrations fs.FS) (*database.DB, error) {
+			return sqlite.Open(t.Context(), path, migrations)
+		}),
+		pki.PKI{},
+	)
+}
+
 func TestPostgreSQL(t *testing.T) {
 	t.Parallel()
 
@@ -68,4 +97,17 @@ func TestPostgreSQL(t *testing.T) {
 			return postgres.Open(tb.Context(), address, store.Migrations())
 		})
 	}, pki.PKI{})
+}
+
+func TestPostgreSQLMigration(t *testing.T) {
+	t.Parallel()
+
+	address := pgtest.Address(t)
+	storetest.CheckSubjectIDMigration(
+		t,
+		openMigration(func(migrations fs.FS) (*database.DB, error) {
+			return postgres.Open(t.Context(), address, migrations)
+		}),
+		pki.PKI{},
+	)
 }

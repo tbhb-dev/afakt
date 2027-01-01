@@ -14,5 +14,6 @@ paths:
   /v1/container/input: {$ref: ./paths/input.yaml}
   /v1/container/signal: {$ref: ./paths/signal.yaml}
   /v1/health: {$ref: ./paths/health.yaml}
+  /v1/workspace/patch: {$ref: ./paths/patch.yaml}
   /v1/save: {$ref: ./paths/save.yaml}
   /v1/access: {$ref: ./paths/access.yaml}

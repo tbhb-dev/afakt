@@ -196,11 +196,16 @@ func (h *Handler) GetAgentLaunchResult(
 		return nil, fmt.Errorf("read an agent launch: %w", err)
 	}
 
+	var message *string
+	if result.Message != "" {
+		message = &result.Message
+	}
+
 	return GetAgentLaunchResult200JSONResponse{
 		LaunchID: result.LaunchID, Worker: result.Worker, WorkloadID: result.WorkloadID,
 		Outcome:  sdk.AgentLaunchResultOutcome(apiroute.Code(string(result.Outcome))),
 		ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
-		Reason: apiroute.Code(result.Reason),
+		Reason: apiroute.Code(result.Reason), Message: message,
 	}, nil
 }
 

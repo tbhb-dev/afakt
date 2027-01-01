@@ -12,6 +12,7 @@ import (
 	"time"
 
 	modulesecrets "go.tbhb.dev/afakt/internal/modules/secrets"
+	moduleworkloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -69,6 +70,45 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 	// The server keeps the result over a restart.
 	server.start(server.args...)
 	checkLaunchResult(t, client, launchID, workloadID, member.id)
+	server.stop()
+
+	if code := server.exit(); code != 0 {
+		t.Fatalf("the server ended with %d", code)
+	}
+}
+
+// Without a packages token, the whole server ends an agent launch at once as failed,
+// with the reason, image reference, and command to store a token.
+func TestAgentLaunchImageRefusalWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+	t.Parallel()
+
+	server := newTestServer(t)
+	server.start(server.workerAPIArgs()...)
+	transport := unixClient(server.apiSocket())
+	t.Cleanup(transport.CloseIdleConnections)
+
+	createLaunchProfile(t, transport)
+
+	client, err := agents.NewClientWithResponses(testAPI, agents.WithHTTPClient(transport))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	digest := "sha256:" + strings.Repeat("b", 64)
+	image := moduleworkloads.PrivateImage + "@" + digest
+	launchID := submitPaddedLaunch(t, transport, digest)
+
+	got := awaitLaunchResult(t, client, launchID)
+	if got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
+		got.Reason != "ImageTokenMissing" || got.WorkloadID != "" || got.Message == nil ||
+		!strings.Contains(*got.Message, image) ||
+		!strings.Contains(*got.Message, "afakt-next secret create github-packages-token NAME") {
+		t.Fatalf("result: %+v", got)
+	}
+
 	server.stop()
 
 	if code := server.exit(); code != 0 {
@@ -287,6 +327,20 @@ func checkLaunchResult(
 ) {
 	t.Helper()
 
+	got := awaitLaunchResult(t, client, launchID)
+	if got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
+		got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
+		t.Fatalf("result: %+v", got)
+	}
+}
+
+func awaitLaunchResult(
+	t *testing.T, client *agents.ClientWithResponses, launchID string,
+) agents.AgentLaunchResult {
+	t.Helper()
+
+	var none agents.AgentLaunchResult
+
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
@@ -295,19 +349,19 @@ func checkLaunchResult(
 		if err != nil || response == nil {
 			t.Fatal(err)
 
-			return
+			return none
 		}
 
 		if response.StatusCode() == http.StatusAccepted {
 			continue
 		}
 
-		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
-			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
+		if response.JSON200 == nil {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
+
+			return none
 		}
 
-		return
+		return *response.JSON200
 	}
 }

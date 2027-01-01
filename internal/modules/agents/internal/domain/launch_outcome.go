@@ -22,3 +22,11 @@ const (
 	TimeLimitReached = "time-limit"
 	ExitUnknown      = "exit-unknown"
 )
+
+// The refusals of afakt's private image that another try can't get past.
+const (
+	ImageAccessMissing     = "image-token-missing"
+	ImageAccessRefused     = "image-token-refused"
+	ImageNotFound          = "image-not-found"
+	ImageProcessorMismatch = "image-processor-mismatch"
+)

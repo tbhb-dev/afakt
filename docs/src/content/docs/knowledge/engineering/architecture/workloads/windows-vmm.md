@@ -17,6 +17,7 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 x-afakt-paths:
   - internal/driver/windows/hcs/
+  - internal/modules/workloads/internal/osdrivers/windows/hcs/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -229,7 +230,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 - **Only the size of a file says whether it has a footer.** A raw disk's size divides by 4 KiB. Because a guest writes the last sector of its disk, it could put a footer there that Windows would read, but it can't change the size.
 - **Each virtual machine gets files that no other one gets.** Copies of the kernel, the base disk, and the image disk go into the workload's `boot` folder. The supervisor writes an `initrd` for this boot and makes a new scratch disk. When the virtual machine ends, the supervisor deletes these files. The workspace disk belongs to the workload and stays for its next instance.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
-- **No file is sparse, compressed, or encrypted,** because Windows attaches no such virtual disk. Every copy and every writable disk takes its full size on the host, which is 96 GiB for the workspace and scratch disks in their default sizes. The supervisor refuses to boot from a folder that Windows compresses or encrypts.
+- **No file is sparse, compressed, or encrypted while a virtual machine runs,** because Windows attaches no such virtual disk. Every copy and every writable disk takes its full size while attached, which is 96 GiB for the workspace and scratch disks in their default sizes. Once the virtual machine ends, afakt deletes the scratch disk and removes the footer from the workspace disk. The worker then marks the workspace disk sparse and releases its zero ranges (`FSCTL_SET_SPARSE`, `FSCTL_SET_ZERO_DATA`), and an ended workload then keeps only about what the guest wrote. It does that only after the supervisor's process has ended, and Windows refuses it while anything else has the disk open for writing. A stop doesn't wait for it. Before a later boot attaches that disk again, afakt replaces it with an ordinary copy. The supervisor still refuses to boot from a folder that Windows compresses or encrypts.
 - **Block clones on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning)** (proposed) would give a copy that shares its blocks with the original. A scratch disk that grows as the guest writes to it (proposed) would save room too. Nobody has tried either with HCS.
 - **The virtual machine's account can open its files** only while the machine runs. The driver grants each file at the start and removes each grant when the machine ends or the start fails. A supervisor that something kills leaves its grant on the workspace disk, for an account that no later machine has.
 - **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace, home, input, and output disks. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
@@ -341,13 +342,13 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 
 Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
 
-The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the present driver's package writes to a raw disk, and only that boot test calls it. As on macOS, the guest signs in with the certificates from its `initrd`.
+The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs the guest in with the certificates from its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
-- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end.
 
 ## Open questions
 

@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 ---
-description: The server's acknowledgment of a refusal, an outcome, or an end. A repeated or late one gets the same.
+description: >-
+  The server's acknowledgment of a refusal, a patch, an outcome, or an end. A repeated or late one gets the same.
 type: object
 additionalProperties: false
 properties: {}
