@@ -109,7 +109,7 @@ func TestSubmitOutcomes(t *testing.T) {
 
 		request.Streams = run.Streams{
 			Format: test.format, Out: &out, ErrOut: &out,
-			Invocation: invocation,
+			Invocation: invocation, WorkloadInvocation: invocation,
 		}
 
 		err := run.Run(ctx, test.server, request)
@@ -138,7 +138,7 @@ func TestPrintFails(t *testing.T) {
 
 	request.Streams = run.Streams{
 		Format: cli.ModePlain, Out: writer, ErrOut: writer,
-		Invocation: invocation,
+		Invocation: invocation, WorkloadInvocation: invocation,
 	}
 
 	named := "/api/v1/agent-launches/" + launchID + "/result"
