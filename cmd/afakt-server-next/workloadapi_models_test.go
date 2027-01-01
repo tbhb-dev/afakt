@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -416,6 +417,24 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	other.goesOn(t)
 	t.Logf("of %d requests, %d were refused and %d broke off", len(many.results), refused,
 		len(many.results)-refused)
+}
+
+// One line of the log at info or above ends a model request, also one that the gateway
+// refuses and answers with a trace ID. The test's server logs at debug.
+func TestWorkloadAPIModelOneRecord(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	token := rig.modelToken(rig.claims(primary))
+	rig.ask(token, harnessRequest(whole))
+	rig.ask(token, strings.NewReader("junk"))
+	rig.cancel()
+	rig.exit() // It waits for the handlers, so the log is whole.
+
+	ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)".*(model request|"/v1/llm/requests")`)
+	if found := ends.FindAllString(rig.log.String(), -1); len(found) != 2 {
+		t.Errorf("two model requests end in %q", found)
+	}
 }
 
 // A stop of the server waits for an open model request, as on link.sock.

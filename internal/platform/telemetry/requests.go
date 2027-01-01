@@ -50,11 +50,15 @@ func NewHTTP(tracers trace.TracerProvider) *HTTP {
 	return &HTTP{tracer: tracers.Tracer(scope)}
 }
 
+// requestKey is where the context of a request has its record.
+type requestKey struct{}
+
 // Request is the record of one request, from HTTP.Start until End.
 type Request struct {
 	span          trace.Span
 	own           bool // The span isn't the caller's, so its ID names this request.
 	ended         bool // The span has ended.
+	recorded      bool // Another line of the log ends the request.
 	method, route string
 	began         time.Time
 }
@@ -89,7 +93,7 @@ func (h *HTTP) Start(
 	made := span.SpanContext()
 	record := &Request{
 		span: span, own: made.IsValid() && made.SpanID() != parent.SpanID(),
-		ended: false, method: method, route: route, began: began,
+		ended: false, recorded: false, method: method, route: route, began: began,
 	}
 
 	if !made.HasTraceID() { // No provider, and no caller with a trace.
@@ -99,7 +103,17 @@ func (h *HTTP) Start(
 		ctx = trace.ContextWithSpanContext(ctx, trace.NewSpanContext(config))
 	}
 
-	return ctx, record
+	return context.WithValue(ctx, requestKey{}, record), record
+}
+
+// Recorded says that the caller writes the line of the log that ends the request of ctx, so
+// that the request's own line is at debug. It returns the ID for the caller's line.
+func Recorded(ctx context.Context) string {
+	if record, ok := ctx.Value(requestKey{}).(*Request); ok {
+		record.recorded = true
+	}
+
+	return TraceID(ctx)
 }
 
 // Answered ends the span as the answer starts, for a route that streams and would keep it
@@ -121,10 +135,14 @@ func (r *Request) Answered(status int, code string) {
 
 // End ends the record of a request with the status of its answer and the code of its
 // problem, or an empty one. It writes the log line while the span is active, unless
-// Answered has ended it.
+// Answered has ended it. The line is at debug after Recorded.
 func (r *Request) End(
 	ctx context.Context, log *slog.Logger, level slog.Level, status int, code string,
 ) {
+	if r.recorded {
+		level = slog.LevelDebug
+	}
+
 	attrs := r.attributes(status, code)
 
 	line := make([]slog.Attr, 0, len(attrs))
