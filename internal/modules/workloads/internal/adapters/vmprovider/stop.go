@@ -83,11 +83,7 @@ var (
 // and what else only its VM had. If some stay, the workload is still as usable as
 // before, and the next call tries again.
 func removeBoot(dir string) {
-	removeBootWith(dir, vmfiles.Host(), vmfiles.Shape.Release)
-}
-
-func removeBootWith(dir string, shape vmfiles.Shape, release func(vmfiles.Shape, string) error) {
-	err := discardBootWith(dir, shape, release)
+	err := discardBoot(dir, vmfiles.Host())
 	// ast-grep-ignore: fault-handling-002 -- The workload stays usable, and the next call tries again.
 	if err != nil {
 		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
@@ -97,25 +93,13 @@ func removeBootWith(dir string, shape vmfiles.Shape, release func(vmfiles.Shape,
 // discardBoot empties the initramfs of the boot, and deletes the boot files,
 // with the copies of the VM among them. Call it once the VM is gone.
 func discardBoot(dir string, shape vmfiles.Shape) error {
-	return discardBootWith(dir, shape, vmfiles.Shape.Release)
-}
-
-func discardBootWith(
-	dir string, shape vmfiles.Shape, release func(vmfiles.Shape, string) error,
-) error {
 	bootPath := filepath.Join(dir, bootDir)
-	err := errors.Join(
+
+	return errors.Join(
 		bootfiles.DiscardInitrd(filepath.Join(bootPath, signedInitrd)), os.RemoveAll(bootPath),
+		shape.Cut(filepath.Join(dir, shape.DiskName(workDisk))),
 		shape.Discard(filepath.Join(dir, shape.DiskName(scratchDisk))),
 	)
-	work := filepath.Join(dir, shape.DiskName(workDisk))
-
-	workErr := shape.Cut(work)
-	if workErr == nil {
-		workErr = release(shape, work)
-	}
-
-	return errors.Join(err, workErr)
 }
 
 func (handle *guest) exited(limit time.Duration) bool {

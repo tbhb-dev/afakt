@@ -15,11 +15,11 @@ import (
 // mode doesn't show.
 func HasMode(fs.FileInfo, fs.FileMode) bool { return true }
 
-// HasSparseness reports whether the file is sparse exactly when want says so.
-func HasSparseness(info fs.FileInfo, want bool) bool {
+// IsSparse reports whether the file is sparse.
+func IsSparse(info fs.FileInfo) bool {
 	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
 
-	return ok && (data.FileAttributes&windows.FILE_ATTRIBUTE_SPARSE_FILE != 0) == want
+	return ok && data.FileAttributes&windows.FILE_ATTRIBUTE_SPARSE_FILE != 0
 }
 
 // LetOthersRead gives every account of the computer the right to read path.

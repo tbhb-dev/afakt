@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -24,6 +25,9 @@ const (
 		windows.FILE_ATTRIBUTE_ENCRYPTED
 	largeDiskSize = 16 << 20
 )
+
+// The linter has to know that Errno is an error.
+var _ error = syscall.Errno(0)
 
 func attributes(t *testing.T, path string) uint32 {
 	t.Helper()
@@ -213,14 +217,24 @@ func TestReleaseShrinksAndRestoresDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = vmfiles.FixedVHD.Release(work)
+	err = vmfiles.FixedVHD.Release(t.Context(), work)
 	if !errors.Is(err, os.ErrInvalid) ||
 		attributes(t, work)&windows.FILE_ATTRIBUTE_SPARSE_FILE != 0 {
 		t.Fatalf("Release with footer = %v", err)
 	}
 
+	err = vmfiles.FixedVHD.Cut(work)
+	writer, openErr := os.OpenFile(filepath.Clean(work), os.O_RDWR, 0)
+
+	held := vmfiles.FixedVHD.Release(t.Context(), work)
+	if !errors.Is(held, windows.ERROR_SHARING_VIOLATION) ||
+		attributes(t, work)&windows.FILE_ATTRIBUTE_SPARSE_FILE != 0 {
+		t.Fatalf("Release of a disk open for writing = %v", held)
+	}
+
 	err = errors.Join(
-		vmfiles.FixedVHD.Cut(work), vmfiles.FixedVHD.Release(work), vmfiles.FixedVHD.Release(work),
+		err, openErr, writer.Close(),
+		vmfiles.FixedVHD.Release(t.Context(), work), vmfiles.FixedVHD.Release(t.Context(), work),
 	)
 	if err != nil || attributes(t, work)&windows.FILE_ATTRIBUTE_SPARSE_FILE == 0 ||
 		allocated(t, work) > 2<<20 || !bytes.Equal(read(t, work), want) {
@@ -247,7 +261,7 @@ func TestReleaseSeriesAndFailure(t *testing.T) {
 		copy(want[1<<20:], fmt.Sprintf("run-%d-output", idx))
 		path := write(t, filepath.Join(dir, fmt.Sprintf("work-%d.vhd", idx)), want)
 
-		err := vmfiles.FixedVHD.Release(path)
+		err := vmfiles.FixedVHD.Release(t.Context(), path)
 		if err != nil || !bytes.Equal(read(t, path), want) {
 			t.Fatalf("run %d: %v", idx, err)
 		}
@@ -270,7 +284,7 @@ func TestReleaseSeriesAndFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = vmfiles.FixedVHD.Release(ro)
+	err = vmfiles.FixedVHD.Release(t.Context(), ro)
 	if err == nil || !bytes.Equal(read(t, ro), want) {
 		t.Fatalf("read-only Release: %v", err)
 	}

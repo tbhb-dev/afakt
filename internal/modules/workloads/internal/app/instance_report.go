@@ -34,7 +34,9 @@ type Folders interface {
 	// Scan looks at each folder. A claim intent or receipt whose write is not
 	// known to be durable is no evidence. Scan is quick and changes nothing.
 	Scan(ctx context.Context) workloads.Folders
-	// Clean deletes what the supervisor of a dead instance has left. It can be slow.
+	// Clean deletes what the supervisor of a dead instance has left, and releases the
+	// room of its disk. It succeeds only once its virtual machine is proven gone, and
+	// it can be slow.
 	Clean(ctx context.Context, instance workloads.Folder) error
 	// Answered records the server's last word about an instance, so that it lasts.
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error

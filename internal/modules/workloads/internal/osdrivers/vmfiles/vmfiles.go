@@ -6,6 +6,7 @@
 package vmfiles
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -92,14 +93,15 @@ func (s Shape) Cut(path string) error {
 
 // Release marks the raw disk at path sparse and releases its zero ranges, so an
 // ended workload's kept disk takes only about what was written to it. Call it
-// once the VM is gone, after [Shape.Cut]. On systems that keep raw disks, or if
+// once the VM is gone, after [Shape.Cut]. It fails while anything has the file
+// open for writing, and stops when ctx ends. On systems that keep raw disks, or if
 // the file isn't there, it does nothing.
-func (s Shape) Release(path string) error {
+func (s Shape) Release(ctx context.Context, path string) error {
 	if s == Raw {
 		return nil
 	}
 
-	return release(path)
+	return release(ctx, path)
 }
 
 // Discard removes the disk at path, which one instance had to itself. Where the

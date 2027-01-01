@@ -238,7 +238,8 @@ func TestRawStays(t *testing.T) {
 
 	given, err := vmfiles.Raw.Give(machine, filepath.Join(own, "vm"))
 	err = errors.Join(
-		err, vmfiles.Raw.Cut(footed), vmfiles.Raw.Release(footed), vmfiles.Raw.Discard(footed),
+		err, vmfiles.Raw.Cut(footed), vmfiles.Raw.Release(t.Context(), footed),
+		vmfiles.Raw.Discard(footed),
 	)
 
 	if err != nil || !slices.Equal(paths(given), paths(machine)) ||

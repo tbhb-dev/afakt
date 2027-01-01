@@ -14,9 +14,9 @@ import (
 // HasMode reports whether the file has these permission bits.
 func HasMode(info fs.FileInfo, want fs.FileMode) bool { return info.Mode().Perm() == want }
 
-// HasSparseness reports true: a sparse disk is attached as it is here, so no test
-// expects it to change.
-func HasSparseness(fs.FileInfo, bool) bool { return true }
+// IsSparse reports false: a sparse disk is attached as it is here, so no test
+// looks for a change.
+func IsSparse(fs.FileInfo) bool { return false }
 
 const othersRead = 0o044 // The group and everybody else.
 

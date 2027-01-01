@@ -5,12 +5,12 @@ package vmfiles
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -77,17 +77,26 @@ func materialize(path string) error {
 }
 
 // release marks the raw disk at path sparse and deallocates its zero ranges.
-// A disk that still ends in a VHD footer is refused so nothing is released
-// while a VM may still own it.
-func release(path string) error {
-	file, err := os.OpenFile(filepath.Clean(path), os.O_RDWR, 0)
+// The open shares no writing, so Windows refuses it while Hyper-V or anything else
+// may write to the disk. A disk that still ends in a VHD footer is refused too.
+func release(ctx context.Context, path string) error {
+	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
+		return errors.Join(err)
+	}
 
+	// [os.OpenFile] would share writing.
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
 		return fmt.Errorf("open %s to release space: %w", path, err)
 	}
+
+	file := os.NewFile(uintptr(handle), path)
 
 	defer func() { _ = file.Close() }()
 
@@ -109,7 +118,7 @@ func release(path string) error {
 	err = windows.DeviceIoControl(windows.Handle(file.Fd()), windows.FSCTL_SET_SPARSE,
 		&flag, 1, nil, 0, &returned, nil)
 	if err == nil {
-		err = zeroFile(file, info.Size())
+		err = zeroFile(ctx, file, info.Size())
 	}
 
 	if err != nil {
@@ -119,7 +128,7 @@ func release(path string) error {
 	return nil
 }
 
-func zeroFile(file *os.File, size int64) error {
+func zeroFile(ctx context.Context, file *os.File, size int64) error {
 	// Heap-allocated zeroBuf meets ReFS 8-byte alignment requirements for FSCTLs.
 	buf, zeros, zeroBuf := make([]byte, scanChunk), make([]byte, zeroUnit), make([]byte, rangeSize)
 	zeroStart, offset := int64(-1), int64(0)
@@ -142,7 +151,7 @@ func zeroFile(file *os.File, size int64) error {
 			windows.FSCTL_SET_ZERO_DATA, &zeroBuf[0], rangeSize, nil, 0, &returned, nil))
 	}
 
-	for offset < size {
+	for offset < size && ctx.Err() == nil {
 		readLen, err := file.ReadAt(buf[:min(int64(len(buf)), size-offset)], offset)
 		if err != nil && !errors.Is(err, io.EOF) {
 			return errors.Join(err)
@@ -167,5 +176,5 @@ func zeroFile(file *os.File, size int64) error {
 		offset += int64(readLen)
 	}
 
-	return flushZero(offset)
+	return errors.Join(flushZero(offset), ctx.Err())
 }
