@@ -196,11 +196,11 @@ func (s workerSetup) beside(t *testing.T, program, other string) string {
 }
 
 // startWorker runs the worker in its folder.
-func (s workerSetup) startWorker(ctx context.Context, t *testing.T, args ...string) *service {
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T) *service {
 	t.Helper()
 
-	worker, err := s.start(ctx, t, s.worker, append(args,
-		"--data-dir="+s.folder, "--health-address=127.0.0.1:0", "--key-in-file")...)
+	worker, err := s.start(ctx, t, s.worker,
+		"--data-dir="+s.folder, "--health-address=127.0.0.1:0", "--key-in-file")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,13 +413,11 @@ func TestWorkerList(t *testing.T) {
 	t.Cleanup(cancel) // Ends the programs first.
 
 	setup := startWithSocket(ctx, t)
-	ready, want, flags := "False", "false (TakesNoLaunchesYet)", []string(nil)
+	ready, want := "False", "false (TakesNoLaunchesYet)"
 
-	// Only a Mac's test gets the supervisor. Its worker is ready with the server's
-	// link.sock and the supervisor beside it, unless that Mac can't run virtual
-	// machines, as GitHub's hosted ones can't.
+	// Only a Mac's test gets the supervisor. Its worker is ready if that Mac can
+	// run virtual machines, which GitHub's hosted ones can't.
 	if supervisor := os.Getenv("AFAKT_WORKLOAD_NEXT_TEST_BINARY"); supervisor != "" {
-		flags = []string{"--link-socket=" + filepath.Join(filepath.Dir(setup.socket), "link.sock")}
 		setup.worker = setup.beside(t, setup.worker, supervisor)
 
 		if virtualizationtest.CapableMac(t) {
@@ -427,7 +425,7 @@ func TestWorkerList(t *testing.T) {
 		}
 	}
 
-	worker := setup.startWorker(ctx, t, flags...)
+	worker := setup.startWorker(ctx, t)
 	setup.join(ctx, t)
 
 	found := setup.awaitWorker(ctx, t, "alpha", reported)

@@ -141,7 +141,6 @@ func TestTheDialerAsksTheNameServers(t *testing.T) {
 		map[string]netip.Addr{"inner.test": netip.MustParseAddr("10.1.2.3")},
 	)
 	document, _ := linkKeys(t)
-	document.ServerSocket = "/nowhere"
 	document.NameServers = []netip.AddrPort{names.address}
 
 	var sent bytes.Buffer

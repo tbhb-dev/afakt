@@ -168,9 +168,9 @@ type workerProgram struct {
 	clock    *testClock
 	log      *serverLog
 
-	worker    *workloadstest.Worker
-	stopAdmin func()
-	unlinked  bool // Without the server's link.sock.
+	worker       *workloadstest.Worker
+	stopAdmin    func()
+	noHypervisor bool // Without a ready hypervisor.
 }
 
 // workerProgram starts a worker's program that has joined no server.
@@ -180,20 +180,20 @@ func (s *testServer) workerProgram() *workerProgram {
 	return s.program(false)
 }
 
-// unlinkedProgram starts one without the server's link.sock.
-func (s *testServer) unlinkedProgram() *workerProgram {
+// noHypervisorProgram starts one without a ready hypervisor.
+func (s *testServer) noHypervisorProgram() *workerProgram {
 	s.t.Helper()
 
 	return s.program(true)
 }
 
-func (s *testServer) program(unlinked bool) *workerProgram {
+func (s *testServer) program(noHypervisor bool) *workerProgram {
 	s.t.Helper()
 
 	started := &workerProgram{
 		t: s.t, server: s, dir: workloadstest.Folder(s.t),
 		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
-		worker: nil, stopAdmin: nil, unlinked: unlinked,
+		worker: nil, stopAdmin: nil, noHypervisor: noHypervisor,
 	}
 	started.start()
 
@@ -209,7 +209,7 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
-		Unlinked: p.unlinked, ReportInterval: p.server.cycle,
+		NoHypervisor: p.noHypervisor, ReportInterval: p.server.cycle,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})

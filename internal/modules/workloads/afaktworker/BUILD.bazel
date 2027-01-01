@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -23,6 +23,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/workerkey",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
         "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/diskspace",
@@ -30,4 +31,11 @@ go_library(
         "//internal/platform/osdrivers/memory",
         "//internal/platform/osdrivers/programs",
     ],
+)
+
+go_test(
+    name = "afaktworker_test",
+    srcs = ["host_internal_test.go"],
+    embed = [":afaktworker"],
+    deps = ["//internal/modules/workloads/internal/osdrivers/hypervisor"],
 )

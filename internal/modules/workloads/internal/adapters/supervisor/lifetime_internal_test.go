@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -108,7 +107,6 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	boot := new(vmprovider.Boot)
 	boot.ID, boot.Identity = "wl_death", host
-	boot.ServerSocket = filepath.Join(t.TempDir(), "unused.sock")
 
 	document, err := describe(*boot)
 	if err != nil {
@@ -364,7 +362,7 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
 	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	instance.Guest = listener
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
@@ -389,12 +387,7 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	t.Cleanup(running.Close)
 
 	// Credentials are already handed over. Only the supervisor can end this
-	// session now: the guest never reports an exit, and the link is gone.
-	err = os.Remove(instance.ServerSocket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	// session now: the guest never reports an exit.
 	receive(ctx, t, running.Ended())
 
 	if !errors.Is(running.Err(), context.DeadlineExceeded) {
