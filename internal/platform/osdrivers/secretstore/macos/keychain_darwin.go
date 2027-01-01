@@ -99,7 +99,7 @@ import (
 	"fmt"
 	"unsafe"
 
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 type keychainRef = C.SecKeychainRef
@@ -112,7 +112,7 @@ type Keychain struct{ path string }
 func NewKeychain(path string) *Keychain { return &Keychain{path: path} }
 
 // ForbidPrompts makes every keychain call of this process fail instead of opening a
-// window. It keeps the tests from ever opening one.
+// window. A program that nobody watches turns it on, and so do the tests.
 func ForbidPrompts() error { return status(int32(C.forbidPrompts())) }
 
 // Put writes data as a new item.

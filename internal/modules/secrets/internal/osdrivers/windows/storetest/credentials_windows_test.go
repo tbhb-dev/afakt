@@ -16,9 +16,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/windows"
 )
 
 // ownStore keeps a test apart from the items of other runs and of a real server. It

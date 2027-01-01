@@ -566,17 +566,9 @@ linters:
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls macOS Security.framework keychain APIs via cgo
-      - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
-      # Reason: calls macOS Security.framework keychain APIs via cgo
       - path: '(^|/)internal/platform/osdrivers/secretstore/macos/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
-      # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
-      - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
       - path: '(^|/)internal/platform/osdrivers/secretstore/windows/[^/]+\.go$'
         linters: [depguard]

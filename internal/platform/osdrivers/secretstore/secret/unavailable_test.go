@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 func TestUnavailable(t *testing.T) {

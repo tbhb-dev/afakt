@@ -6,7 +6,7 @@
 package host
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 // New returns a store that reports every call as unavailable, because this
@@ -14,3 +14,6 @@ import (
 func New() Store {
 	return Store{Driver: secret.Unavailable{}}
 }
+
+// ForbidPrompts does nothing, because this build has no store that opens a window.
+func (Store) ForbidPrompts() error { return nil }
