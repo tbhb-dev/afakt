@@ -5,6 +5,7 @@ package checkcommand_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -103,10 +104,12 @@ func stalledHook(t *testing.T, stall string) {
 	}
 }
 
-// Safety: a hook whose list refuses everything never passes silently.
+// Safety: a hook whose list refuses everything never passes silently, and malformed
+// JSON blocks the call without an answer.
 func FuzzHook(f *testing.F) {
 	f.Add(hook)
 	f.Add("not a hook call")
+	f.Add(hook + "}") // A lenient decoder stops before the brace.
 	f.Fuzz(func(t *testing.T, input string) {
 		var out, log strings.Builder
 
@@ -125,6 +128,10 @@ func FuzzHook(f *testing.F) {
 
 		if (status != 0 || !denied) && (status != 2 || out.Len() != 0) {
 			t.Errorf("exit %d, output %q, log %q", status, out.String(), log.String())
+		}
+
+		if !json.Valid([]byte(input)) && (status != 2 || out.Len() != 0) {
+			t.Errorf("malformed JSON: exit %d, output %q", status, out.String())
 		}
 	})
 }
