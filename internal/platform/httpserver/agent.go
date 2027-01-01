@@ -60,7 +60,9 @@ func agentAttrs(claims agentheader.Claims) []slog.Attr {
 
 	add("harness", claims.Harness, harness)
 	session, subagent := hashed(claims.Session), hashed(claims.Subagent)
+	add("session", claims.Session, presence)
 	add("session_hash", session, session)
+	add("subagent", claims.Subagent, presence)
 	add("subagent_hash", subagent, subagent)
 	add("model", claims.Model, presence)
 	add("effort", claims.Effort, claims.Effort) // Parse takes only the words of a list.

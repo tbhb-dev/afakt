@@ -172,7 +172,9 @@ func TestAgentLogLineStaysWhole(t *testing.T) {
 		"trace_id",
 		"afakt.request.duration_ms",
 		"agent.harness",
+		"agent.session",
 		"agent.session_hash",
+		"agent.subagent",
 		"agent.subagent_hash",
 		"agent.model",
 		"agent.effort",
@@ -229,7 +231,8 @@ func textKeys(line string, pair *regexp.Regexp) ([]string, string) {
 	return plain, rest
 }
 
-// Both logs have hashes for the IDs. The collector gets no free-form claims.
+// The server's log has the claims and ID hashes. The collector gets the hashes
+// and a presence marker for each free-form claim.
 func TestAgentFields(t *testing.T) {
 	t.Parallel()
 
@@ -255,16 +258,20 @@ func TestAgentFields(t *testing.T) {
 		";subagent=child;model=made-up-model;effort=high;surface=made-up-surface")
 
 	_, sent := collector.LogRecord(t, "request ended")
+	t.Logf("server log: %s\ncollector record: %v", strings.TrimSpace(own.String()), sent)
 
-	if strings.Contains(own.String(), sessionID) || strings.Contains(own.String(), `"child"`) ||
-		sent["agent.session"] != "" || sent["agent.subagent"] != "" {
-		t.Errorf("logs contain a raw session ID: %s, %v", own.String(), sent)
+	for key, value := range sent {
+		if strings.Contains(value, sessionID) || strings.Contains(value, "child") {
+			t.Errorf("the collector gets a raw ID in %s: %q", key, value)
+		}
 	}
 
 	for key, want := range map[string][2]string{
 		"http.route":          {thing, thing},
 		"agent.harness":       {"claude-code:2.1.358", "claude-code:2.1.358"},
+		"agent.session":       {sessionID, presence},
 		"agent.session_hash":  {"sha-256-64:e1f0928cbe964ec6", "sha-256-64:e1f0928cbe964ec6"},
+		"agent.subagent":      {"child", presence},
 		"agent.subagent_hash": {"sha-256-64:ddc9e669194254ce", "sha-256-64:ddc9e669194254ce"},
 		"agent.model":         {"made-up-model", presence},
 		"agent.effort":        {"high", "high"},
