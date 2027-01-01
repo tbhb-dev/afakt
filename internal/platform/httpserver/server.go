@@ -25,6 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/safego"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -100,6 +101,13 @@ type Options struct {
 	// Requests counts the running requests. Nil means a count of the server's own.
 	Requests *Requests //exhaustruct:optional
 
+	// Record records each request in a span and in the histogram of durations. Nil sends
+	// neither anywhere. Either way, each request has a trace ID and a log line.
+	Record *telemetry.HTTP //exhaustruct:optional
+	// Frequent has the routes that repeat every few seconds. Their log lines are at debug
+	// while nothing is wrong with the request.
+	Frequent []string //exhaustruct:optional
+
 	// HTTP2 has the settings of HTTP/2. Nil means Go's defaults. It takes effect only with TLS.
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
 	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
@@ -142,6 +150,10 @@ func New(log *slog.Logger, mux *http.ServeMux, opts Options) *Server {
 		if *limit == 0 {
 			*limit = fallback
 		}
+	}
+
+	if opts.Record == nil {
+		opts.Record = telemetry.NewHTTP(nil, nil)
 	}
 
 	requests := opts.Requests
@@ -325,11 +337,22 @@ func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelF
 	return fmt.Errorf("%w: %w", ErrStopLimit, err)
 }
 
-// serve checks a request, and gives it to the mux.
+// serve records a request, checks it, and gives it to the mux.
 func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
-	response := &answer{ResponseWriter: writer, started: false}
-	response.Header().Set("Cache-Control", "no-store")
+	// The mux says which route it would take, and no handler of it runs yet.
+	handler, pattern := s.mux.Handler(request)
+	ctx, record := s.opts.Record.Start(request.Context(), request.Method, pattern, request.Header)
+	request = request.WithContext(ctx)
 
+	response := &answer{ResponseWriter: writer, trace: telemetry.TraceID(ctx)}
+	response.Header().Set("Cache-Control", "no-store")
+	response.Header().Set(telemetry.TraceHeader, response.trace)
+
+	if slices.Contains(s.opts.Streams, pattern) {
+		response.streamed = record.Answered
+	}
+
+	defer s.ended(ctx, record, response, pattern) // After recovered has answered.
 	defer s.recovered(response, request)
 
 	leave, ok := s.gate.enter()
@@ -341,14 +364,31 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 
 	defer leave()
 
-	s.route(response, writer, request)
+	s.route(response, writer, request, handler, pattern)
+}
+
+// ended records how a request of the route with pattern ended.
+func (s *Server) ended(
+	ctx context.Context, record *telemetry.Request, response *answer, pattern string,
+) {
+	if response.status == 0 && !response.cut {
+		response.status = http.StatusOK // net/http sends it for a handler that wrote nothing.
+	}
+
+	level := slog.LevelInfo
+	if response.status < http.StatusBadRequest && slices.Contains(s.opts.Frequent, pattern) {
+		level = slog.LevelDebug
+	}
+
+	record.End(ctx, s.log, level, response.status, response.code)
 }
 
 // route refuses a caller that the server doesn't know before anything reads the body, and
 // gives the others to the mux. writer is net/http's own, under response.
-func (s *Server) route(response *answer, writer http.ResponseWriter, request *http.Request) {
-	// The mux says which route it would take, and no handler of it runs yet.
-	handler, pattern := s.mux.Handler(request)
+func (s *Server) route(
+	response *answer, writer http.ResponseWriter, request *http.Request,
+	handler http.Handler, pattern string,
+) {
 	request.Pattern = pattern // Each route has its own proof.
 	open := slices.Contains(s.opts.Open, pattern)
 
@@ -508,41 +548,69 @@ func (s *Server) recovered(response *answer, request *http.Request) {
 	// A handler that panics with it wants net/http to drop the connection.
 	err, ok := value.(error)
 	if ok && errors.Is(err, http.ErrAbortHandler) {
+		response.cut = true
+
 		panic(http.ErrAbortHandler)
 	}
 
 	s.log.ErrorContext(request.Context(), "recovered a panic",
 		"place", safego.Place(), "stack", string(debug.Stack()))
 
-	if response.started {
+	if response.status != 0 {
+		response.cut, response.code = true, telemetry.Panicked
+
 		panic(http.ErrAbortHandler) // So that a cut answer doesn't look whole.
 	}
 
 	s.problems.Response(response, request, safego.ErrPanic)
 }
 
-// answer knows whether an answer has started.
+// answer knows whether an answer has started, and with what.
 type answer struct {
 	http.ResponseWriter
 
-	started bool
+	trace    string                        // The answer's Afakt-Trace-Id.
+	status   int                           //exhaustruct:optional // 0 until it starts.
+	code     string                        //exhaustruct:optional // Of its problem, if it is one.
+	cut      bool                          //exhaustruct:optional // Nothing more of it goes out.
+	streamed func(status int, code string) //exhaustruct:optional // Nil unless the route streams.
+}
+
+// Problem keeps the code of the problem that the answer is.
+func (a *answer) Problem(code string) { a.code = code }
+
+// start notes the status of an answer that starts.
+func (a *answer) start(status int) {
+	if a.status != 0 {
+		return
+	}
+
+	a.status = status
+	a.Header().Set(telemetry.TraceHeader, a.trace) // A handler can have copied another's.
+
+	if a.streamed != nil {
+		a.streamed(status, a.code)
+	}
 }
 
 // WriteHeader starts the answer, unless the status only informs.
 func (a *answer) WriteHeader(status int) {
-	a.started = a.started || status >= http.StatusOK
+	if status >= http.StatusOK {
+		a.start(status)
+	}
+
 	a.ResponseWriter.WriteHeader(status)
 }
 
 func (a *answer) Write(data []byte) (int, error) {
-	a.started = true
+	a.start(http.StatusOK)
 
 	return a.ResponseWriter.Write(data)
 }
 
 // Flush sends what the handler has written.
 func (a *answer) Flush() {
-	a.started = true
+	a.start(http.StatusOK)
 	// The writers of net/http can all flush.
 	_ = http.NewResponseController(a.ResponseWriter).Flush()
 }
@@ -556,7 +624,7 @@ func (s *Server) checkPatterns() error {
 	var result error
 
 	for _, pattern := range slices.Concat(s.opts.Open, s.opts.Streams, s.opts.Uncounted,
-		s.opts.WhileDraining, slices.Sorted(maps.Keys(s.opts.BodyLimits))) {
+		s.opts.WhileDraining, s.opts.Frequent, slices.Sorted(maps.Keys(s.opts.BodyLimits))) {
 		if !hasPattern(s.mux, pattern) {
 			result = errors.Join(result, fmt.Errorf("%w %q", errNoRoute, pattern))
 		}

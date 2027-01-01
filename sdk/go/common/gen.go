@@ -22,7 +22,7 @@ type Error struct {
 	// Title The name of the HTTP status.
 	Title string `json:"title"`
 
-	// TraceID Unique to this answer. The server's log has it beside a failure of the server.
+	// TraceID The request's W3C trace ID, as in the Afakt-Trace-Id header. The server's log lines of the request have it.
 	TraceID string `json:"traceID"`
 }
 

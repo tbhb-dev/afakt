@@ -27,6 +27,7 @@ type connections struct {
 	hold          ownership.Hold
 	db            *database.DB
 	stopTelemetry func(limit time.Duration) // Nil without telemetry.
+	record        *telemetry.HTTP           // Records the listeners' requests.
 	workflows     workflows
 }
 
@@ -70,6 +71,7 @@ func connect(
 
 	conn := connections{
 		release: release, hold: hold, db: database, stopTelemetry: nil, workflows: unopened,
+		record: providers.HTTP(),
 	}
 	if providers != nil {
 		conn.stopTelemetry = providers.Stop

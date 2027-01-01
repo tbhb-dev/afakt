@@ -43,7 +43,7 @@ type JoinRefusal struct {
 	// TokenID With WorkerTokenUsed, the ID of the token.
 	TokenID *string `json:"tokenID,omitempty"`
 
-	// TraceID Unique to this answer.
+	// TraceID The request's W3C trace ID, as in the Afakt-Trace-Id header.
 	TraceID string `json:"traceID"`
 }
 

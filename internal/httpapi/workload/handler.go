@@ -5,8 +5,6 @@ package workload
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	sdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
@@ -174,11 +173,7 @@ func invalidRequest() problem {
 func (h *Handler) refuse(
 	ctx context.Context, claim workloads.Claim, why problem,
 ) GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse {
-	var trace [16]byte
-
-	_, _ = rand.Read(trace[:]) // It never fails.
-
-	traceID := hex.EncodeToString(trace[:])
+	traceID := telemetry.TraceID(ctx)
 
 	attrs := []any{
 		"code",

@@ -96,6 +96,7 @@ func acquireWorkerFolder(
 type connections struct {
 	release       func()
 	stopTelemetry func(time.Duration)
+	record        *telemetry.HTTP // Records the listeners' requests.
 }
 
 // connect locks the data folder and starts telemetry.
@@ -124,7 +125,7 @@ func connect(
 		return connections{}, fmt.Errorf("start telemetry: %w", err)
 	}
 
-	conn := connections{release: release, stopTelemetry: nil}
+	conn := connections{release: release, stopTelemetry: nil, record: providers.HTTP()}
 	if providers != nil { // Nil when nothing collects telemetry.
 		conn.stopTelemetry = providers.Stop
 	}

@@ -26,6 +26,7 @@ import (
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -56,10 +57,11 @@ type remoteAPI struct {
 	portFlag  string
 	limits    map[string]int64 // The most bytes of each route's body, by its pattern.
 	streams   []string         // The patterns of the routes that wait for news.
+	frequent  []string         // The patterns of the routes that repeat every few seconds.
 }
 
 // listener builds the server of the API, over TLS.
-func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
+func (r *remoteAPI) listener(log *slog.Logger, record *telemetry.HTTP) *httpserver.Server {
 	return httpserver.New(log, r.mux, httpserver.Options{
 		Addresses:   r.addresses,
 		PortAdvice:  "choose another with --" + r.portFlag,
@@ -70,6 +72,8 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		// A stream waits for news, so it has no time limit and doesn't delay the end.
 		Streams:   r.streams,
 		Uncounted: r.streams,
+		Frequent:  r.frequent,
+		Record:    record,
 	})
 }
 
@@ -225,6 +229,9 @@ func newWorkerAPI(
 		portFlag:  workerAPIPortFlag,
 		limits:    workerapi.Limits(),
 		streams:   []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
+		frequent: []string{
+			workerapi.ReportRoute, "POST /v1/workload-instances/{id}/output",
+		},
 	}, nil
 }
 
@@ -271,5 +278,6 @@ func newWorkloadAPI(
 		portFlag:  workloadAPIPortFlag,
 		limits:    limits,
 		streams:   nil,
+		frequent:  nil,
 	}, nil
 }

@@ -44,6 +44,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -99,6 +100,8 @@ type moduleHooks struct {
 	linkStreams []string
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
+	// apiFrequent has the API routes that callers repeat every few seconds.
+	apiFrequent []string //exhaustruct:optional
 	// workerAPI and workloadAPI are what the addresses for workers and for
 	// supervisors serve. Both are nil without the origins.
 	workerAPI   *remoteAPI //exhaustruct:optional
@@ -402,7 +405,9 @@ type program struct {
 	modules     []runnerFunc
 	linkStreams []string
 	apiLimits   map[string]int64
-	workerAPI   *remoteAPI // Nil without the origins.
+	apiFrequent []string
+	record      *telemetry.HTTP // Records the listeners' requests.
+	workerAPI   *remoteAPI      // Nil without the origins.
 	workloadAPI *remoteAPI
 }
 
@@ -462,6 +467,8 @@ func build(
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
 		apiLimits:   hooks.apiLimits,
+		apiFrequent: append([]string{"GET /api/v1/system/health"}, hooks.apiFrequent...),
+		record:      conn.record,
 		workerAPI:   hooks.workerAPI,
 		workloadAPI: hooks.workloadAPI,
 	}, nil

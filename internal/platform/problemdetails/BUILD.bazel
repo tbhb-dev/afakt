@@ -12,7 +12,10 @@ go_library(
     srcs = ["problemdetails.go"],
     importpath = "go.tbhb.dev/afakt/internal/platform/problemdetails",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/platform/errs"],
+    deps = [
+        "//internal/platform/errs",
+        "//internal/platform/telemetry",
+    ],
 )
 
 go_test(

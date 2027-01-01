@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const moduleStopLimit = 30 * time.Second
@@ -112,10 +113,10 @@ func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
 	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
 
 	if format == "text" {
-		return slog.New(slog.NewTextHandler(out, opts))
+		return slog.New(telemetry.Traced(slog.NewTextHandler(out, opts)))
 	}
 
-	return slog.New(slog.NewJSONHandler(out, opts))
+	return slog.New(telemetry.Traced(slog.NewJSONHandler(out, opts)))
 }
 
 func serve(
@@ -151,7 +152,7 @@ func serve(
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
 
-	healthSrv, err := startHealthListener(ctx, readyCtx, log, cfg, prog)
+	healthSrv, err := startHealthListener(ctx, readyCtx, log, cfg, prog, conn.record)
 	if err != nil {
 		conn.close()
 
@@ -161,7 +162,7 @@ func serve(
 	var adminSrv *httpserver.Server // Without a worker, its socket stays closed.
 
 	if prog.worker != nil {
-		adminSrv, err = startAdminListener(ctx, log, cfg, prog.worker)
+		adminSrv, err = startAdminListener(ctx, log, cfg, prog.worker, conn.record)
 		if err != nil {
 			closeListener(ctx, healthSrv)
 			conn.close()
@@ -177,6 +178,7 @@ func serve(
 // only the worker's account can open.
 func startAdminListener(
 	ctx context.Context, log *slog.Logger, cfg workerConfig, worker adminapi.Worker,
+	record *telemetry.HTTP,
 ) (*httpserver.Server, error) {
 	handler, err := adminapi.NewHandler(adminapi.Deps{
 		Log: log.With("api", "admin"), Worker: worker,
@@ -189,7 +191,7 @@ func startAdminListener(
 	handler.RegisterHTTP(mux)
 
 	srv := httpserver.New(log.With("listener", "admin"), mux, httpserver.Options{
-		Socket: cfg.adminSocket(), Runtime: cfg.dataDir,
+		Socket: cfg.adminSocket(), Runtime: cfg.dataDir, Record: record,
 	})
 
 	err = srv.Start(ctx)
@@ -213,6 +215,7 @@ func startHealthListener(
 	log *slog.Logger,
 	cfg workerConfig,
 	prog *program,
+	record *telemetry.HTTP,
 ) (*httpserver.Server, error) {
 	healthHandler, err := health.Handler(readyCtx, http.NotFoundHandler(), prog.checks)
 	if err != nil {
@@ -226,6 +229,8 @@ func startHealthListener(
 	srv := httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 		Addresses: []string{cfg.healthAddress},
 		Open:      []string{"GET /healthz", "GET /readyz"},
+		Frequent:  []string{"GET /healthz", "GET /readyz"},
+		Record:    record,
 	})
 
 	err = srv.Start(ctx)

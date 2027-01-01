@@ -5,8 +5,6 @@ package admin
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	sdk "go.tbhb.dev/afakt/sdk/go/admin"
 )
 
@@ -64,7 +63,7 @@ func (h *Handler) JoinServer(
 		return JoinServer200JSONResponse(body(server)), nil
 	}
 
-	if refused, is := refusal(err); is {
+	if refused, is := refusal(ctx, err); is {
 		return refused, nil
 	}
 
@@ -87,7 +86,9 @@ func body(server workloads.WorkerServer) sdk.WorkerServer {
 
 // refusal is the answer to a join that the worker or its server refused. No text of it
 // comes from the error.
-func refusal(err error) (JoinServer409ApplicationProblemPlusJSONResponse, bool) {
+func refusal(
+	ctx context.Context, err error,
+) (JoinServer409ApplicationProblemPlusJSONResponse, bool) {
 	var answer JoinServer409ApplicationProblemPlusJSONResponse
 
 	switch {
@@ -114,11 +115,8 @@ func refusal(err error) (JoinServer409ApplicationProblemPlusJSONResponse, bool) 
 		return answer, false
 	}
 
-	trace := [16]byte{}
-	rand.Read(trace[:])
-
 	answer.Status, answer.Title = http.StatusConflict, http.StatusText(http.StatusConflict)
-	answer.TraceID = hex.EncodeToString(trace[:])
+	answer.TraceID = telemetry.TraceID(ctx)
 
 	return answer, true
 }

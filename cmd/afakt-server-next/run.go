@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
@@ -111,10 +112,10 @@ func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
 	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
 
 	if format == "text" {
-		return slog.New(slog.NewTextHandler(out, opts))
+		return slog.New(telemetry.Traced(slog.NewTextHandler(out, opts)))
 	}
 
-	return slog.New(slog.NewJSONHandler(out, opts))
+	return slog.New(telemetry.Traced(slog.NewJSONHandler(out, opts)))
 }
 
 func serve(
@@ -253,6 +254,8 @@ func startListeners(
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
+			Frequent:      prog.apiFrequent,
+			Record:        prog.record,
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),
@@ -260,11 +263,14 @@ func startListeners(
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
 			Streams:          prog.linkStreams,
+			Record:           prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
+			Frequent:   []string{"GET /healthz", "GET /readyz"},
+			Record:     prog.record,
 		}),
 		web: webUI, worker: nil, workload: nil,
 	}
@@ -280,11 +286,12 @@ func startListeners(
 // server has them.
 func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener), prog.record)
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
+		srv.workload = prog.workloadAPI.listener(
+			log.With("listener", workloadAPIListener), prog.record)
 	}
 }
 

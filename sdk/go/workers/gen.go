@@ -184,7 +184,7 @@ type WorkerHasWorkloads struct {
 	// Title The name of the HTTP status.
 	Title string `json:"title"`
 
-	// TraceID Unique to this answer.
+	// TraceID The request's W3C trace ID, as in the Afakt-Trace-Id header.
 	TraceID string `json:"traceID"`
 
 	// Workloads What the server has on the worker.

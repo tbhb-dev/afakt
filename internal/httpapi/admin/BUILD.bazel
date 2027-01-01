@@ -31,6 +31,7 @@ go_library(
         "//internal/platform/apiroute",
         "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
+        "//internal/platform/telemetry",
         "//sdk/go/admin",
         "//vendor/github.com/oapi-codegen/runtime",
     ],

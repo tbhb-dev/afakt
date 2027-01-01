@@ -12,7 +12,11 @@ properties:
   status: {description: The HTTP status., type: integer, minimum: 400, maximum: 599}
   detail: {description: Text for people., type: string, maxLength: 2048}
   code: {description: A stable name for the cause., type: string, maxLength: 64, pattern: "^[A-Z][A-Za-z]*$"}
-  traceID: {description: Unique to this answer., type: string, maxLength: 32, pattern: "^[0-9a-f]{32}$"}
+  traceID:
+    description: The request's W3C trace ID, as in the Afakt-Trace-Id header.
+    type: string
+    maxLength: 32
+    pattern: "^[0-9a-f]{32}$"
   workloads:
     description: What the server has on the worker.
     $ref: ./WorkerWorkloads.yaml

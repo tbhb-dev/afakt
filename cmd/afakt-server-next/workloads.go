@@ -63,6 +63,11 @@ func registerWorkloads(
 	workload.RegisterHTTP(deps.linkMux)
 
 	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
+	// A command that follows a workload asks for these until it ends.
+	hooks.apiFrequent = []string{
+		"GET /api/v1/workloads/{id}/instances/{instance}",
+		"GET /api/v1/workloads/{id}/instances/{instance}/output/{stream}",
+	}
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return module, nil

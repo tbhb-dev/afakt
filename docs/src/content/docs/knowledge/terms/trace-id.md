@@ -11,7 +11,7 @@ sources:
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T01:55:16Z"
-updated: "2026-12-28"
+updated: "2027-01-01"
 ---
 
-afakt plans to follow [W3C Trace Context](https://www.w3.org/TR/trace-context/), join a request's records, spans, logs, and errors with this ID, and return it as `Afakt-Trace-Id`. It doesn't send the header yet. The [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md) page has the rest under observability.
+afakt follows [W3C Trace Context](https://www.w3.org/TR/trace-context/). The ID joins a request's records, spans, logs, and errors. `afakt-server-next` and `afakt-worker-next` return it as `Afakt-Trace-Id` on every answer of their HTTP servers, and as the `traceID` of an error. A request's span and log lines have the same ID. A valid `traceparent` of the caller sets it. Otherwise each request gets a new one, with or without a collector. The web UI's own listener doesn't send it yet, and afakt doesn't yet pass the trace on to workflows, workers, or workloads. The [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md) page has the rest under observability.

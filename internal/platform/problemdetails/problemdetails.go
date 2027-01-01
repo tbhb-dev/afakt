@@ -6,14 +6,14 @@
 package problemdetails
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 
 	"go.tbhb.dev/afakt/internal/platform/errs"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 // ContentType is the media type of a problem document.
@@ -51,13 +51,13 @@ type Errors struct{ Log *slog.Logger }
 
 // Request answers a request that doesn't decode, or that a server refuses before it reads
 // it. It logs nothing, because the error of a decoder can quote the request.
-func (e Errors) Request(writer http.ResponseWriter, _ *http.Request, err error) {
+func (e Errors) Request(writer http.ResponseWriter, request *http.Request, err error) {
 	problem, marked := find(err)
 	if !marked {
 		problem = New(http.StatusBadRequest, "InvalidRequest", "the request isn't valid")
 	}
 
-	write(writer, problem)
+	write(request.Context(), writer, problem)
 }
 
 // Response answers the error of a method. An error that nobody marked for people gets a
@@ -70,7 +70,7 @@ func (e Errors) Response(writer http.ResponseWriter, request *http.Request, err 
 			"the server's log says what failed")
 	}
 
-	trace := write(writer, problem)
+	trace := write(request.Context(), writer, problem)
 	if problem.Status >= http.StatusInternalServerError {
 		e.Log.ErrorContext(request.Context(), "request failed", "error", err, "trace_id", trace)
 	}
@@ -96,12 +96,14 @@ type fieldError struct {
 	Detail string `json:"detail"`
 }
 
-// write answers with problem, and returns the trace ID of the answer.
-func write(writer http.ResponseWriter, problem *Error) string {
-	trace := [16]byte{}
-	rand.Read(trace[:])
+// write answers with problem to the request of ctx, and returns the trace ID of the answer.
+func write(ctx context.Context, writer http.ResponseWriter, problem *Error) string {
+	// The server keeps the code for its record of the request.
+	if kept, ok := writer.(interface{ Problem(code string) }); ok {
+		kept.Problem(problem.Code)
+	}
 
-	traceID := hex.EncodeToString(trace[:])
+	traceID := telemetry.TraceID(ctx)
 	// These are the fields of Error in api/common/v1/schemas.
 	body := map[string]any{
 		"title": http.StatusText(problem.Status), "status": problem.Status,

@@ -103,7 +103,7 @@ Process config loads in layers, and each layer overrides the one before it. The 
 
 The [errors and exit codes standard](../../../../../rules/engineering/errors-and-exit-codes.yaml) sets the shared exit codes.
 
-- **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `traceID` and a list of field errors.
+- **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `traceID` and a list of field errors. The `traceID` is the [trace ID](../../terms/trace-id.md) of the request.
 - **Command-line tool errors** have types, and each exit code has one meaning across commands: success, failure, interruption, a write a check refused, missing credentials, and a write whose target changed. `workload exec` and `workload shell` pass the remote command's status through. Which codes they use for afakt's own failures is open.
 - **Definitions.** Every error, fault, and alarm has a definition in the repository with a stable ID, and a catalog generated from them.
 
