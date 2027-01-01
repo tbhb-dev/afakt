@@ -4,10 +4,10 @@
 package domain
 
 import (
-	"bytes"
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -15,15 +15,19 @@ import (
 // a repeat if the token was used with the same key, so that the join gets the
 // same worker again, because an answer may have been lost.
 func JudgeJoin(token workloads.WorkerToken, key []byte, now time.Time) (bool, error) {
-	used := !token.UsedAt.IsZero()
+	use := identity.JudgeTokenUse(identity.OneTimeToken{
+		ExpiresAt: token.ExpiresAt,
+		UsedAt:    token.UsedAt,
+		UsedBy:    token.LastingKey,
+	}, key, now)
 
-	switch {
-	// Also after the end, so that the worker learns that another one was first.
-	case used && !bytes.Equal(token.LastingKey, key):
+	if use == identity.TokenUsedByOther {
 		return false, &workloads.WorkerTokenUsedError{TokenID: token.ID}
-	case !now.Before(token.ExpiresAt):
-		return false, fmt.Errorf("%w: it has ended", workloads.ErrWorkerTokenRefused)
-	default:
-		return used, nil
 	}
+
+	if use == identity.TokenEnded {
+		return false, fmt.Errorf("%w: it has ended", workloads.ErrWorkerTokenRefused)
+	}
+
+	return use == identity.TokenRepeat, nil
 }

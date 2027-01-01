@@ -53,7 +53,7 @@ func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error
 	}
 
 	certificate, err := i.leaf(ctx, authority, spiffe.ServerID(authority.trustDomain).URL(),
-		signer.Public(), now)
+		signer.Public(), now, identity.CertificateLifetime)
 	if err != nil {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}
@@ -71,13 +71,15 @@ func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error
 func (i *Issuer) WorkerCertificate(
 	ctx context.Context, workerID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	certificate, now, err := i.fromRequest(ctx, spiffe.WorkerID, workerID, request)
+	certificate, now, err := i.fromRequest(
+		ctx, spiffe.WorkerID, workerID, request, identity.CertificateLifetime,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("issue a worker's certificate: %w", err)
 	}
 
 	err = i.deps.Records.ListCertificate(ctx, identity.ListedCertificate{
-		WorkerID:   workerID,
+		SubjectID:  workerSubject(workerID),
 		Serial:     certificate.SerialNumber.Text(serialBase),
 		KeySHA256:  keyHash(certificate),
 		ValidUntil: certificate.NotAfter,
@@ -94,7 +96,9 @@ func (i *Issuer) WorkerCertificate(
 func (i *Issuer) WorkloadCertificate(
 	ctx context.Context, workloadID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	certificate, _, err := i.fromRequest(ctx, spiffe.WorkloadID, workloadID, request)
+	certificate, _, err := i.fromRequest(
+		ctx, spiffe.WorkloadID, workloadID, request, identity.CertificateLifetime,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("issue a workload's certificate: %w", err)
 	}
@@ -121,7 +125,7 @@ func (i *Issuer) CheckWorkerCertificate(
 		return fmt.Errorf("check a worker's certificate: %w", err)
 	}
 
-	if entry.WorkerID != workerID || entry.KeySHA256 != keyHash(presented) {
+	if entry.SubjectID != workerSubject(workerID) || entry.KeySHA256 != keyHash(presented) {
 		return identity.ErrCertificateUnknown
 	}
 
@@ -130,13 +134,15 @@ func (i *Issuer) CheckWorkerCertificate(
 
 // ForgetWorkerCertificates ends all entries of one worker.
 func (i *Issuer) ForgetWorkerCertificates(ctx context.Context, workerID string) error {
-	err := i.deps.Records.DeleteWorkerCertificates(ctx, workerID)
+	err := i.deps.Records.DeleteSubjectCertificates(ctx, workerSubject(workerID))
 	if err != nil {
 		return fmt.Errorf("forget a worker's certificates: %w", err)
 	}
 
 	return nil
 }
+
+func workerSubject(workerID string) string { return "worker/" + workerID }
 
 // fromRequest issues a certificate whose ID comes from the caller's ID, and whose public
 // key comes from the request.
@@ -145,6 +151,7 @@ func (i *Issuer) fromRequest(
 	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
 	partyID string,
 	request secrets.Bytes,
+	lifetime time.Duration,
 ) (*x509.Certificate, time.Time, error) {
 	var none time.Time
 
@@ -168,13 +175,14 @@ func (i *Issuer) fromRequest(
 
 	now := i.deps.Now()
 
-	certificate, err := i.leaf(ctx, authority, named.URL(), public, now)
+	certificate, err := i.leaf(ctx, authority, named.URL(), public, now, lifetime)
 
 	return certificate, now, err
 }
 
 func (i *Issuer) leaf(
-	ctx context.Context, authority loaded, named *url.URL, public crypto.PublicKey, now time.Time,
+	ctx context.Context, authority loaded, named *url.URL, public crypto.PublicKey,
+	now time.Time, lifetime time.Duration,
 ) (*x509.Certificate, error) {
 	err := i.deps.Lock.Held(ctx)
 	if err != nil {
@@ -182,7 +190,7 @@ func (i *Issuer) leaf(
 	}
 
 	return i.deps.PKI.Leaf(authority.certificate, authority.key, named, public,
-		now.Add(-identity.CertificateBackdate), now.Add(identity.CertificateLifetime))
+		now.Add(-identity.CertificateBackdate), now.Add(lifetime))
 }
 
 // keyHash is the SHA-256 of a certificate's public key, in hexadecimal.
