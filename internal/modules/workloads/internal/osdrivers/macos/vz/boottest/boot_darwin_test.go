@@ -32,7 +32,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
@@ -47,13 +46,9 @@ const (
 	limit         = 3 * time.Minute // For a fetch of the images and a boot.
 )
 
-// guestImages is a folder with the pinned VM image and the workload's image.
-type guestImages struct {
-	dir  string
-	disk imagedisk.Image
-}
-
-func fetch(t *testing.T) guestImages {
+// fetch gets this build's pinned guest and the default workload image into a
+// folder of their own, and makes that the inputs of setup for the rest of the test.
+func fetch(t *testing.T) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
@@ -72,66 +67,8 @@ func fetch(t *testing.T) guestImages {
 		check(t, errors.Join(err, errVM, errImage))
 	}
 
-	var disk imagedisk.Image
-
-	cache, err := imagedisk.Open(filepath.Join(dir, "images"))
-	if err == nil {
-		disk, err = cache.Image(ctx, filepath.Join(dir, "oci"), "arm64", "")
-	}
-
-	check(t, err)
-
-	return guestImages{dir: dir, disk: disk}
-}
-
-// setup is a machine with fresh disks, and the driver that starts it. Without a
-// workspace disk in work, the guest formats a new one.
-func (g guestImages) setup(t *testing.T, work string, command ...string) boottest.Boot {
-	t.Helper()
-
-	const workSize, scratchSize = 1 << 28, 1 << 29
-
-	dir, firstBoot := t.TempDir(), ""
-	base, signed := filepath.Join(g.dir, "base"), filepath.Join(dir, "initrd.signed")
-	scratch := filepath.Join(dir, "scratch")
-
-	if work == "" {
-		work, firstBoot = filepath.Join(dir, "work"), vmprovider.FirstBoot
-		check(t, errors.Join(os.WriteFile(work, nil, 0o600), os.Truncate(work, workSize)))
-	}
-
-	host, credentials, err := bootfiles.New("workload_01boottest")
-	check(t, errors.Join(err, os.WriteFile(scratch, nil, 0o600), os.Truncate(scratch, scratchSize),
-		credentials.WriteInitrd(filepath.Join(g.dir, "initrd"), signed)))
-
-	info, err := os.Stat(base)
-	if err != nil || info == nil {
-		// A panic, because nilaway doesn't know that t.Fatal ends the test.
-		panic(fmt.Sprint("measure the base disk: ", err))
-	}
-
-	console := new(bytes.Buffer)
-
-	return boottest.Boot{
-		Driver: vz.Driver{Console: console}, Console: console.String, Crashes: false,
-		Config: boottest.Config{
-			Host: host, Create: g.disk.Container(command),
-			SignedIn: func() { check(t, bootfiles.DiscardInitrd(signed)) },
-		},
-		Machine: workloads.Machine{
-			Kernel: filepath.Join(g.dir, "kernel"), Initrd: signed, VCPUs: 2,
-			MemoryBytes: 1 << 30, GuestPort: 29174,
-			CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d "+
-				"afakt.packs=none afakt.scratch.blank=1", info.Size(), scratchSize, workSize) +
-				firstBoot,
-			Disks: []workloads.Disk{
-				{Name: "base", Path: base, ReadOnly: true},
-				{Name: "scratch", Path: scratch, ReadOnly: false},
-				{Name: "work", Path: work, ReadOnly: false},
-				{Name: "image", Path: g.disk.Disk, ReadOnly: true},
-			},
-		},
-	}
+	t.Setenv(fetchedImages, dir)
+	t.Setenv("AFAKT_VZ_TEST", dir)
 }
 
 func check(t *testing.T, err error) {
@@ -160,12 +97,11 @@ func ended(pid int) bool { return errors.Is(unix.Kill(pid, 0), unix.ESRCH) }
 //
 // One VM at a time keeps the times comparable.
 func TestPinnedGuest(t *testing.T) {
-	images := fetch(t)
-	t.Setenv(fetchedImages, images.dir)
-	boottest.Run(t, boottest.System{Boot: images.setup, Hold: hold, Kernel: "vz-arm64"})
+	fetch(t)
+	boottest.Run(t, boottest.System{Boot: setup, Hold: hold, Kernel: "vz-arm64"})
 
 	t.Run("DevicesAndEmptyInput", func(t *testing.T) {
-		boot := images.setup(t, "")
+		boot := setup(t, "")
 		boot.Driver = vz.Driver{} // As the supervisor starts it, without a console.
 		guest := boot.Launch(t)
 		guest.Expect(`"0x0002\n0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" "" 0 <nil>`, "",
