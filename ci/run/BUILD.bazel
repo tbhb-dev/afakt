@@ -86,8 +86,14 @@ sh_test(
     name = "fuzz_script_test",
     size = "small",
     srcs = ["fuzz_test.sh"],
-    args = ["$(rootpath fuzz.sh)"],
-    data = ["fuzz.sh"],
+    args = [
+        "$(rootpath fuzz.sh)",
+        "$(rootpath //.github:workflows/fuzz.yml)",
+    ],
+    data = [
+        "fuzz.sh",
+        "//.github:workflows/fuzz.yml",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

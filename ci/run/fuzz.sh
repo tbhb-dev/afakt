@@ -8,7 +8,15 @@
 # target for macOS or Windows needs its name, because CI fuzzes on Linux. One
 # failure doesn't stop the others. FOLDER gets the log of each target that
 # failed, the input, and repeat.txt with the command that runs it again.
+# FUZZ_PART=INDEX/COUNT fuzzes one of COUNT parts of the targets, INDEX counting
+# from 0, so that jobs can share them.
 set -euo pipefail
+
+if [[ ! ${FUZZ_PART:=0/1} =~ ^([0-9]+)/([0-9]+)$ ]] || ! ((BASH_REMATCH[1] < BASH_REMATCH[2])); then
+  echo "fuzz: FUZZ_PART=$FUZZ_PART isn't INDEX/COUNT with INDEX below COUNT" >&2
+  exit 1
+fi
+index=${BASH_REMATCH[1]} count=${BASH_REMATCH[2]}
 
 mkdir -p "${1:?}"
 out=$(cd "$1" && pwd)
@@ -26,8 +34,15 @@ targets=$(git grep -oE '^func Fuzz[A-Za-z0-9_]*' -- "$@") || {
   echo 'fuzz: found no fuzz target' >&2
   exit 1
 }
+# Dealing them out in turn gives each part as many as any other, within one.
+total=$(wc -l <<<"$targets")
+targets=$(awk -v i="$index" -v n="$count" '(NR - 1) % n == i' <<<"$targets")
+mine=$(grep -c . <<<"$targets" || true)
+echo "fuzz: part $FUZZ_PART has $mine of $total targets"
 status=0
 while IFS=: read -r file name; do
+  # A part with no target still reads one empty line.
+  [[ $file ]] || continue
   name=${name#func }
   package=$(dirname "$file")
   log=$out/${package//\//-}-$name.log
