@@ -19,6 +19,7 @@ import (
 	tags!:         [#Slug, ...#Slug] & list.UniqueItems()
 	updated?:      #Date
 	sidebar!:      #PageSidebar & {order!: int}
+	bibliography?: bool
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.
 	"x-afakt-label"!: =~"^[A-Z]+[1-9][0-9]*$"

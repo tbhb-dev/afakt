@@ -122,11 +122,13 @@ for (const [name, key, label] of [
   assert.ok(copy.indexOf(`<a id="${id}"></a>`) < copy.indexOf("\n[^", copy.indexOf("\n## References")), file)
 }
 
-const citations = "[@workflow-patterns, pattern 4] and @rfc6901.[^note] [@rfc6901]\n\n[^note]: A detail."
+const citations = "Café 🪶 **notes** [@workflow-patterns, pattern 4] and @rfc6901.[^note] [@rfc6901]\n\n[^note]: A detail."
 const citationRenderer = await satteri({ mdastPlugins: [satteriCitations] }).createRenderer({ syntaxHighlight: false }, {})
 for (const local of [true, false]) {
   const frontmatter = { bibliography: local }
   const { code: html } = await citationRenderer.render(citations, { frontmatter })
+  assert.ok(html.includes("Café 🪶 <strong>notes</strong>"))
+  assert.ok(html.includes(`href="${local ? "" : catalogPath}#ref-workflow-patterns">Russell et al., 2006, pattern 4</a>`))
   assert.ok(html.includes(`href="${local ? "" : catalogPath}#ref-rfc6901">Bryan et al. (2013)</a>`))
   assert.equal((html.match(/id="ref-rfc6901"/g) ?? []).length, Number(local))
   if (local) assert.ok(html.indexOf('id="ref-rfc6901"') < html.indexOf('id="ref-workflow-patterns"'))
