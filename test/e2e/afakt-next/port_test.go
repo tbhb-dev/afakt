@@ -70,9 +70,7 @@ func TestPortTaken(t *testing.T) {
 		t.Fatalf("the start on the free port: %v", err)
 	}
 
-	t.Run("same data folder", func(t *testing.T) {
-		checkSharedDataFolder(t, binary, folder)
-	})
+	checkSharedDataFolder(t, binary, folder)
 
 	_, err = testutil.Get(restart, address, "/healthz")
 	if err != nil {
