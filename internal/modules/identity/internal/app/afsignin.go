@@ -18,6 +18,13 @@ type AFRecords interface {
 	InTx(ctx context.Context, work func(context.Context) error) error
 	AFTokenRecords
 
+	// UseAFToken writes what used a token. It fails with identity.ErrAFTokenUsed.
+	UseAFToken(ctx context.Context, token identity.AFToken) error
+	// LockAFSignIn reads a sign-in inside InTx and locks its row. It fails with
+	// identity.ErrAFSignInNotFound.
+	LockAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error)
+	// WriteAFSignIn writes a sign-in, over one with the same ID.
+	WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) error
 	ListAFSignIns(ctx context.Context) ([]identity.AFSignIn, error)
 	// DeleteAFSignIn returns the computer's name of the sign-in that it deleted. It
 	// fails with identity.ErrAFSignInNotFound.
