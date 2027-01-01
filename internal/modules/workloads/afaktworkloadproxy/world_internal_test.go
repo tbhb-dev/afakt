@@ -653,14 +653,14 @@ type world struct {
 }
 
 // start runs a proxy with the world around it. Change may change the values before the proxy reads them.
-func start(t *testing.T, change func(*handover.Values)) *world {
+func start(t *testing.T, change func(*handover.Values), nameServers ...netip.AddrPort) *world {
 	t.Helper()
 
-	return launch(t, change, false)
+	return launch(t, change, false, nameServers...)
 }
 
 // launch is [start]. With early, the guest's connection is gone before the guest signs in.
-func launch(t *testing.T, change func(*handover.Values), early bool) *world {
+func launch(t *testing.T, change func(*handover.Values), early bool, nameServers ...netip.AddrPort) *world {
 	t.Helper()
 
 	around := new(world)
@@ -689,6 +689,7 @@ func launch(t *testing.T, change func(*handover.Values), early bool) *world {
 
 	document, host := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
+	document.NameServers = nameServers
 
 	values := handover.Values{Credentials: []handover.Credential{
 		{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
