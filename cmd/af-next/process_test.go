@@ -199,8 +199,8 @@ func TestInterruptedCreate(t *testing.T) {
 
 	for verb, want := range map[string]string{
 		// workload create has only the client's words for a lost answer.
-		"create": "the server may have done what the request asks",
-		"run":    "the server may have created the workload; check af-next workload list",
+		createWord: "the server may have done what the request asks",
+		"run":      "the server may have created the workload; check af-next workload list",
 	} {
 		t.Run(verb, func(t *testing.T) {
 			t.Parallel()
