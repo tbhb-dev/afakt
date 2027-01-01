@@ -85,30 +85,26 @@ type Service struct {
 }
 
 // Submit gives the launch an ID, and records its task and starts it if its LLM profile is
-// ready. It returns the IDs as soon as both are recorded, so also with
+// ready. It returns the launch ID as soon as both are recorded, so also with
 // [agents.ErrLaunchUnacknowledged]: a later [Service.Sweep] starts that one.
-func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error) {
-	var none agents.Submitted
-
+func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, error) {
 	now := time.Now()
 	launch.LaunchID = typeid.New(idPrefix, now, idbytes.New())
 	launch.TimeLimitSeconds = cmp.Or(launch.TimeLimitSeconds, agents.DefaultTimeLimit)
 
 	err := launch.Validate()
 	if err != nil {
-		return none, fmt.Errorf("submit: %w", err)
+		return "", fmt.Errorf("submit: %w", err)
 	}
 
 	err = s.checkProfile(ctx, launch)
 	if err != nil {
-		return none, err
+		return "", err
 	}
 
-	ids := agents.Submitted{
-		AgentID: typeid.New(agentPrefix, now, idbytes.New()), LaunchID: launch.LaunchID,
-	}
 	record := agents.LaunchRecord{
-		ProjectID: s.ProjectID, AgentID: ids.AgentID, Launch: launch, CreatedAt: now,
+		ProjectID: s.ProjectID, AgentID: typeid.New(agentPrefix, now, idbytes.New()),
+		Launch: launch, CreatedAt: now,
 		WorkloadID: "", InstanceID: "", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
@@ -122,7 +118,7 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submi
 		return s.record(ctx, record)
 	})
 	if err != nil {
-		return none, fmt.Errorf("record the launch: %w", err)
+		return "", fmt.Errorf("record the launch: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, startLimit)
@@ -130,11 +126,11 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submi
 
 	err = s.Workflows.Start(ctx, launch.LaunchID)
 	if err != nil {
-		return ids, fmt.Errorf("agent launch %s: %w: %w",
+		return launch.LaunchID, fmt.Errorf("agent launch %s: %w: %w",
 			launch.LaunchID, agents.ErrLaunchUnacknowledged, err)
 	}
 
-	return ids, nil
+	return launch.LaunchID, nil
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and

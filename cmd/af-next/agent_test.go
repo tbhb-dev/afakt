@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 // serveAgent runs a stand-in server for agent launch submission and result reads.
@@ -20,7 +18,6 @@ func serveAgent(t *testing.T) string {
 		submitPath   = "/api/v1/agent-launch-requests"
 		resultPath   = "/api/v1/agent-launches/" + e2eLaunchID + "/result"
 		launchHeader = `{"launchID":"` + e2eLaunchID + `"`
-		accepted     = launchHeader + `,"agentID":"` + e2eAgentID + `"}`
 	)
 
 	var reads int
@@ -29,7 +26,7 @@ func serveAgent(t *testing.T) string {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == submitPath:
 			writer.Header().Set("Location", resultPath)
-			writeJSONResp(writer, http.StatusAccepted, json.RawMessage(accepted))
+			writeJSONResp(writer, http.StatusAccepted, json.RawMessage(launchHeader+`}`))
 		case req.Method == http.MethodGet && req.URL.Path == resultPath:
 			reads++
 			if reads == 1 {
@@ -58,20 +55,11 @@ func TestAgentEndToEnd(t *testing.T) {
 	const agentWord, runWord, resultWord = "agent", "run", "result"
 
 	socket := serveAgent(t)
-	ask := []string{
-		agentWord, runWord, "--harness", "claude", "--llm-profile", "claude-code:primary",
-		"--image", e2eDigest, "--effort", "high", "-p", "hello",
-	}
 
-	mustInvoke(t, socket, e2eLaunchID+"\n", "", ask...)
-
-	asJSON := []string{socketOption, socket, "--" + cli.ModeJSON}
-
-	status, answer, said := invoke(t, append(asJSON, ask...)...)
-	if status != 0 || !strings.Contains(answer, `"agentID":"`+e2eAgentID+`"`) ||
-		!strings.Contains(answer, `"launchID":"`+e2eLaunchID+`"`) {
-		t.Errorf("run with JSON: exit %d, out %q, err %q", status, answer, said)
-	}
+	mustInvoke(t, socket, e2eLaunchID+"\n", "",
+		agentWord, runWord, "--harness", "claude",
+		"--llm-profile", "claude-code:primary", "--image", e2eDigest, "--effort", "high",
+		"-p", "hello")
 
 	code, out, errOut := invoke(t, socketOption, socket, agentWord, resultWord, e2eLaunchID)
 	if code != 1 || out != "" ||

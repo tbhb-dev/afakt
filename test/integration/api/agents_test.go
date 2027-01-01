@@ -16,7 +16,6 @@ import (
 
 const (
 	launchID       = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz"
-	agentID        = "agent_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	pendingID      = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzy"
 	launchLocation = "/api/v1/agent-launches/" + launchID + "/result"
 )
@@ -52,7 +51,7 @@ func (agentServer) submitAgentLaunch(request server.SubmitAgentLaunchRequestObje
 	}
 
 	return server.SubmitAgentLaunch202JSONResponse{
-		Body:    agents.AgentLaunchAccepted{AgentID: agentID, LaunchID: launchID},
+		Body:    agents.AgentLaunchAccepted{LaunchID: launchID},
 		Headers: server.SubmitAgentLaunch202ResponseHeaders{Location: launchLocation},
 	}, nil
 }

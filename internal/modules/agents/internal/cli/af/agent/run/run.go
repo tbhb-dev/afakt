@@ -28,11 +28,10 @@ const (
 	// server up to 50 seconds for its work and 55 for the whole answer.
 	submitLimit = 65 * time.Second
 
-	idPrefix    = "agent_launch"
-	agentPrefix = "agent"
-	location    = "/api/v1/agent-launches/"
-	resultPath  = "/result"
-	stdinFile   = "-"
+	idPrefix   = "agent_launch"
+	location   = "/api/v1/agent-launches/"
+	resultPath = "/result"
+	stdinFile  = "-"
 
 	promptFlag = "prompt"
 	fileFlag   = "prompt-file"
@@ -159,30 +158,29 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Run starts the launch once, and then prints its ID. The JSON output has the ID of its
-// agent too.
+// Run starts the launch once, and then prints its ID.
 func Run(ctx context.Context, server Server, request Request) error {
-	accepted, err := submit(ctx, server, request)
+	launch, err := submit(ctx, server, request)
 	if err != nil {
 		return err
 	}
 
-	err = printID(request.Streams, accepted)
+	err = printID(request.Streams, launch)
 	if err != nil {
-		return fmt.Errorf("write the ID of the launch %s: %w", accepted.LaunchID, err)
+		return fmt.Errorf("write the ID of the launch %s: %w", launch, err)
 	}
 
 	return nil
 }
 
-func printID(streams Streams, accepted wire.AgentLaunchAccepted) error {
+func printID(streams Streams, launch string) error {
 	if streams.Format == cli.ModeJSON {
 		return errors.Join(cli.WriteJSON(streams.Out, map[string]any{
-			"schema_version": "v1", "launch": accepted,
+			"schema_version": "v1", "launch": wire.AgentLaunchAccepted{LaunchID: launch},
 		}))
 	}
 
-	_, err := fmt.Fprintln(streams.Out, accepted.LaunchID)
+	_, err := fmt.Fprintln(streams.Out, launch)
 
 	return errors.Join(err)
 }

@@ -27,7 +27,6 @@ const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eLaunchID     = "agent_launch_01kc000000e008000000000001"
-	e2eAgentID      = "agent_01kc000000e008000000000002"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"

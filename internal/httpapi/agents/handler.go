@@ -61,9 +61,9 @@ var (
 
 // Launches is what the module of agents does with launches, in the server's project.
 type Launches interface {
-	// Submit returns the IDs of a task and its launch that are recorded, also with
+	// Submit returns the ID of a launch that's recorded, also with
 	// [agents.ErrLaunchUnacknowledged].
-	Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error)
+	Submit(ctx context.Context, launch agents.Launch) (string, error)
 	// Result fails with [agents.ErrLaunchPending] while the launch runs.
 	Result(ctx context.Context, launchID string) (agents.Result, error)
 	// Patch returns the stored patch of an ended launch, byte for byte.
@@ -171,19 +171,19 @@ func (h *Handler) SubmitAgentLaunch(
 		return nil, err
 	}
 
-	ids, err := h.deps.Launches.Submit(ctx, asked)
-	if ids.LaunchID == "" {
+	launchID, err := h.deps.Launches.Submit(ctx, asked)
+	if launchID == "" {
 		return nil, &submitError{cause: err}
 	}
 
-	location := "/api/v1/agent-launches/" + ids.LaunchID + "/result"
+	location := "/api/v1/agent-launches/" + launchID + "/result"
 
 	if err != nil {
 		return nil, &unacknowledgedError{location: location, cause: err}
 	}
 
 	return SubmitAgentLaunch202JSONResponse{
-		Body:    sdk.AgentLaunchAccepted{AgentID: ids.AgentID, LaunchID: ids.LaunchID},
+		Body:    sdk.AgentLaunchAccepted{LaunchID: launchID},
 		Headers: SubmitAgentLaunch202ResponseHeaders{Location: location},
 	}, nil
 }
@@ -204,13 +204,9 @@ func (h *Handler) GetAgentLaunchResult(
 		return nil, fmt.Errorf("read an agent launch: %w", err)
 	}
 
-	var message, continuedBy *string
+	var message *string
 	if result.Message != "" {
 		message = &result.Message
-	}
-
-	if result.ContinuedBy != "" {
-		continuedBy = &result.ContinuedBy
 	}
 
 	return GetAgentLaunchResult200JSONResponse{
@@ -218,7 +214,6 @@ func (h *Handler) GetAgentLaunchResult(
 		Outcome:  sdk.AgentLaunchResultOutcome(apiroute.Code(string(result.Outcome))),
 		ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
 		Reason: apiroute.Code(result.Reason), Message: message, Patch: patchOf(result.Patch),
-		ContinuedBy: continuedBy,
 	}, nil
 }
 

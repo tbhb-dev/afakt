@@ -171,13 +171,11 @@ func refused(t *testing.T, launch agents.Launch, found *profiles, want error) {
 
 	store, temporal := newMemory(), new(workflows)
 
-	var none agents.Submitted
-
-	ids, err := service(store, found, temporal).Submit(t.Context(), launch)
-	if ids != none || !errors.Is(err, want) || len(store.records) != 0 ||
+	launchID, err := service(store, found, temporal).Submit(t.Context(), launch)
+	if launchID != "" || !errors.Is(err, want) || len(store.records) != 0 ||
 		len(store.tasks) != 0 || len(temporal.started) != 0 {
-		t.Errorf("want %v: %v, %v, %d records, %d starts",
-			want, ids, err, len(store.records), len(temporal.started))
+		t.Errorf("want %v: %q, %v, %d records, %d starts",
+			want, launchID, err, len(store.records), len(temporal.started))
 	}
 }
 
@@ -215,17 +213,7 @@ func TestSubmitProfile(t *testing.T) {
 	}
 }
 
-// checkTask checks that the store has one task, with the IDs that the caller got.
-func checkTask(t *testing.T, store *memory, ids agents.Submitted) {
-	t.Helper()
-
-	if len(store.tasks) != 1 || store.tasks[0].AgentID != ids.AgentID ||
-		store.tasks[0].LaunchID != ids.LaunchID {
-		t.Errorf("tasks %+v", store.tasks)
-	}
-}
-
-// The caller needs the IDs also when Temporal doesn't acknowledge the launch, because it's
+// The caller needs the ID also when Temporal doesn't acknowledge the launch, because it's
 // recorded, and a sweep starts it.
 func TestSubmitUnacknowledged(t *testing.T) {
 	t.Parallel()
@@ -235,19 +223,20 @@ func TestSubmitUnacknowledged(t *testing.T) {
 	ready := &profiles{state: models.StateReady, err: nil, reads: 0}
 	launches := service(store, ready, temporal)
 
-	ids, err := launches.Submit(t.Context(), asked())
-	launchID := ids.LaunchID
+	launchID, err := launches.Submit(t.Context(), asked())
 
 	if launchID == "" || !errors.Is(err, agents.ErrLaunchUnacknowledged) ||
 		!errors.Is(err, errOutside) {
-		t.Fatalf("%v, %v", ids, err)
+		t.Fatalf("%q, %v", launchID, err)
 	}
-
-	checkTask(t, store, ids)
 
 	if record := store.records[launchID]; record.Ended() || record.Launch.LaunchID != launchID ||
 		record.Launch.TimeLimitSeconds != agents.DefaultTimeLimit {
 		t.Errorf("record %+v", record)
+	}
+
+	if len(store.tasks) != 1 {
+		t.Errorf("tasks %+v", store.tasks)
 	}
 
 	err = launches.Sweep(t.Context())

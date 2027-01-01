@@ -96,12 +96,13 @@ func runner(saved app.Store) app.Runner {
 	}
 }
 
-func submit(t *testing.T, saved app.Store) agents.Submitted {
+func submit(t *testing.T, saved app.Store) string {
 	t.Helper()
 
 	service := app.Service{
 		ProjectID: taskProject, Store: saved, Profiles: outside{Workloads: nil},
 		Workflows: outside{Workloads: nil},
+		Patches:   nil,
 		Records:   launchrecords.New(nil, slog.New(slog.DiscardHandler)),
 	}
 
@@ -110,20 +111,20 @@ func submit(t *testing.T, saved app.Store) agents.Submitted {
 	launch.Harness, launch.LLMProfile = agents.Claude, "claude-code:primary"
 	launch.ImageDigest, launch.Prompt = "sha256:"+strings.Repeat("a", 64), "go"
 
-	ids, err := service.Submit(t.Context(), launch)
+	launchID, err := service.Submit(t.Context(), launch)
 	must(t, err)
 
-	return ids
+	return launchID
 }
 
 // records reads a task and its first launch.
-func records(t *testing.T, srv server, ids agents.Submitted) (agents.Task, agents.LaunchRecord) {
+func records(t *testing.T, srv server, launchID string) (agents.Task, agents.LaunchRecord) {
 	t.Helper()
 
-	task, err := srv.GetTask(t.Context(), taskProject, ids.AgentID)
+	launch, err := srv.GetLaunch(t.Context(), taskProject, launchID)
 	must(t, err)
 
-	launch, err := srv.GetLaunch(t.Context(), taskProject, ids.LaunchID)
+	task, err := srv.GetTask(t.Context(), taskProject, launch.AgentID)
 	must(t, err)
 
 	return task, launch
@@ -135,13 +136,13 @@ func taskOfALaunch(t *testing.T, open opener, address string) {
 	t.Helper()
 
 	first := startServer(t, open, address)
-	ids := submit(t, first)
+	launchID := submit(t, first)
 
 	// Safety: a launch whose task can't end doesn't end either.
-	failedEnd(t, first, ids)
-	must(t, runner(first).Create(t.Context(), ids.LaunchID))
+	failedEnd(t, first, launchID)
+	must(t, runner(first).Create(t.Context(), launchID))
 
-	task, launch := records(t, first, ids)
+	task, launch := records(t, first, launchID)
 	checkEnd(t, task, launch)
 	must(t, first.close())
 
@@ -150,7 +151,7 @@ func taskOfALaunch(t *testing.T, open opener, address string) {
 
 	read(t, second, task)
 
-	_, again := records(t, second, ids)
+	_, again := records(t, second, launchID)
 	if !reflect.DeepEqual(again.Result, launch.Result) {
 		t.Errorf("after a restart: %+v, want %+v", again.Result, launch.Result)
 	}
@@ -158,17 +159,17 @@ func taskOfALaunch(t *testing.T, open opener, address string) {
 
 // failedEnd ends a submitted launch with a store that can't end its task, and checks
 // that both are as they were.
-func failedEnd(t *testing.T, srv server, ids agents.Submitted) {
+func failedEnd(t *testing.T, srv server, launchID string) {
 	t.Helper()
 
-	err := runner(endless{Store: srv.Store}).Create(t.Context(), ids.LaunchID)
+	err := runner(endless{Store: srv.Store}).Create(t.Context(), launchID)
 	if err == nil {
 		t.Error("an end without its task's end")
 	}
 
-	task, launch := records(t, srv, ids)
-	if task.State != agents.TaskQueued || task.LaunchID != ids.LaunchID ||
-		launch.AgentID != ids.AgentID || launch.Ended() {
+	task, launch := records(t, srv, launchID)
+	if task.State != agents.TaskQueued || task.LaunchID != launchID ||
+		launch.AgentID != task.AgentID || launch.Ended() {
 		t.Fatalf("after a failed end: %+v and %+v", task, launch)
 	}
 }
@@ -194,8 +195,8 @@ func nextLaunchOfATask(t *testing.T, open opener, address string) {
 	srv := startServer(t, open, address)
 	t.Cleanup(func() { must(t, srv.close()) })
 
-	ids := submit(t, srv)
-	_, next := records(t, srv, ids)
+	launchID := submit(t, srv)
+	_, next := records(t, srv, launchID)
 	next.Launch.LaunchID = nextLaunch
 	insert := func(ctx context.Context) error { return srv.InsertLaunch(ctx, next) }
 
@@ -205,7 +206,7 @@ func nextLaunchOfATask(t *testing.T, open opener, address string) {
 
 	var result agents.Result
 
-	result.LaunchID, result.Outcome = ids.LaunchID, agents.Lost
+	result.LaunchID, result.Outcome = launchID, agents.Lost
 	_, err := srv.EndLaunch(t.Context(), result)
 	must(t, err)
 	must(t, srv.inTx(t.Context(), insert))
@@ -213,9 +214,9 @@ func nextLaunchOfATask(t *testing.T, open opener, address string) {
 	// Nothing of the server says yet that a launch continues another.
 	execute(t, srv, `UPDATE agent_launches SET continued_by_agent_launch_id=$1 WHERE id=$2`,
 		storedID(t, srv, "agent_launch", nextLaunch),
-		storedID(t, srv, "agent_launch", ids.LaunchID))
+		storedID(t, srv, "agent_launch", launchID))
 
-	task, earlier := records(t, srv, ids)
+	task, earlier := records(t, srv, launchID)
 	if task.LaunchID != nextLaunch || earlier.Result.ContinuedBy != nextLaunch {
 		t.Errorf("%+v and %+v", task, earlier)
 	}
@@ -223,7 +224,7 @@ func nextLaunchOfATask(t *testing.T, open opener, address string) {
 	// The end of an earlier launch isn't the task's.
 	var end agents.TaskEnd
 
-	end.LaunchID, end.Outcome = ids.LaunchID, agents.Lost
+	end.LaunchID, end.Outcome = launchID, agents.Lost
 
 	ended, err := srv.end(t.Context(), end)
 	if ended || err != nil {

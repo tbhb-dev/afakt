@@ -121,12 +121,6 @@ type Result struct {
 	ContinuedBy string
 }
 
-// Submitted names what a submitted launch made: its task's agent, and the task's first
-// launch.
-type Submitted struct {
-	AgentID, LaunchID string
-}
-
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,
 // or [ErrPromptTooLarge]. The error doesn't repeat what's in a field.
 func (l Launch) Validate() error {
