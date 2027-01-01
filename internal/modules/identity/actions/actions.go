@@ -39,10 +39,16 @@ func AFSignInEnded() audit.Action {
 	return audit.Action{Name: "auth.delete", Kind: audit.After}
 }
 
+// AFSignedIn is the action of exchanging a sign-in token for a certificate of af, also
+// when the exchange repeats.
+func AFSignedIn() audit.Action {
+	return audit.Action{Name: "auth.login", Kind: audit.Change}
+}
+
 // All returns every action of identities.
 func All() []audit.Action {
 	return []audit.Action{
 		CertificateIssued(), CertificateChecked(), TokenReissued(),
-		AFTokenCreated(), AFTokenDeleted(), AFSignInEnded(),
+		AFTokenCreated(), AFTokenDeleted(), AFSignInEnded(), AFSignedIn(),
 	}
 }

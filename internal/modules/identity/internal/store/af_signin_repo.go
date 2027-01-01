@@ -50,6 +50,18 @@ func (s *Store) WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) err
 
 // ReadAFSignIn returns one sign-in, or fails with identity.ErrAFSignInNotFound.
 func (s *Store) ReadAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error) {
+	return s.oneAFSignIn(ctx, afID, "")
+}
+
+// LockAFSignIn is [Store.ReadAFSignIn], and locks the row until the caller's transaction
+// ends.
+func (s *Store) LockAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error) {
+	return s.oneAFSignIn(ctx, afID, s.db.ForUpdate())
+}
+
+func (s *Store) oneAFSignIn(
+	ctx context.Context, afID, lock string,
+) (identity.AFSignIn, error) {
 	var signIn identity.AFSignIn
 
 	if !isSignInID(afID) {
@@ -62,7 +74,7 @@ func (s *Store) ReadAFSignIn(ctx context.Context, afID string) (identity.AFSignI
 		signIn, err = scanAFSignIn(scan)
 
 		return err
-	}, selectAFSignIns+" WHERE id=$2", spiffe.AFPath(""), afID)
+	}, selectAFSignIns+" WHERE id=$2"+lock, spiffe.AFPath(""), afID)
 
 	return signIn, err
 }
