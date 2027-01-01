@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -51,14 +52,20 @@ func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
 	accepted := make(chan net.Conn, 1)
 	accepted <- conn
 
-	transport := localTransport(func(context.Context) (net.Conn, error) {
+	var protocols http.Protocols
+
+	protocols.SetUnencryptedHTTP2(true)
+
+	// A socket of this computer has no faults, so it gets no pings and no limit on a write.
+	transport := serverlink.NewTransport(&protocols, 0, 0, 0)
+	transport.DialContext = func(context.Context, string, string) (net.Conn, error) {
 		select {
 		case conn := <-accepted:
 			return conn, nil
 		default:
 			return nil, errDialed
 		}
-	})
+	}
 
 	started, err := transport.NewClientConn(ctx, "http", "proxy:80")
 	if err != nil {

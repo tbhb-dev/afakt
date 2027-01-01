@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"mime"
-	"net"
 	"net/http"
 	"regexp"
 	"time"
@@ -83,22 +82,6 @@ func decodeCredentialResponse(answer *http.Response) (credentialAnswer, error) {
 	}
 
 	return takeCredentials(buffer[:count])
-}
-
-// localTransport speaks HTTP/2 without TLS on what dial returns, which is a socket of this computer. It has none of
-// net/http's defaults.
-//
-//nolint:forbidigo // Only sockets of this computer, which have no faults.
-func localTransport(dial func(context.Context) (net.Conn, error)) *http.Transport {
-	transport := new(http.Transport)
-	transport.Protocols = new(http.Protocols)
-	transport.Protocols.SetUnencryptedHTTP2(true)
-	transport.DisableCompression = true
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return dial(ctx)
-	}
-
-	return transport
 }
 
 func takeCredentials(data []byte) (credentialAnswer, error) {
