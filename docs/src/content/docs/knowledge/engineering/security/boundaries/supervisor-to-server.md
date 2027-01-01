@@ -19,33 +19,47 @@ x-afakt-relations:
 
 # Supervisor to the server (TB6)
 
-Both sides are in [Z3](../zones/user-account.md).
+In the new programs (`afakt-server-next`, `afakt-worker-next`, `afakt-workload-next`, and `afakt-workload-proxy-next`), there's no Unix socket `link.sock`. Supervisors, proxies, and workers talk to the server over HTTP/2 with Transport Layer Security (TLS) 1.3 on two dedicated listeners. Today's `afakt-server` and `afakt-worker` still use `link.sock` until the switch.
 
 ## Attack surface
 
-These entry points are on the server's Unix socket `link.sock`:
+### New programs (HTTP/2 over TLS)
+
+The **workload API** serves a workload's supervisor and proxy, each with a signed token scoped to one workload, instance, and audience:
+
+| Entry point | Caller | Data |
+| --- | --- | --- |
+| `POST /v1/token` | Supervisor | Token renewal, `llm` tokens for the proxy, and workload certificates |
+| `GET /v1/workload-instances/{id}/credentials` | Supervisor | The values of credentials for the claimed instance |
+| `POST /v1/workload-instances/{id}/workspace` | Supervisor | The starting commit and branch of the instance's workspace |
+| `POST /v1/llm/requests` | Workload proxy | The workload's model requests and answers, using the `llm` token. The requests come from the guest, so they're untrusted |
+
+The **worker API** serves joined workers, which show their SPIFFE certificate on each request (or a one-time worker token at join, and a signed statement from the lasting key at renewal):
 
 | Entry point | Data |
 | --- | --- |
-| Model requests, from a supervisor | The requests of its workload, and the answers. The supervisor adds the workload's ID and the LLM profile. The requests come from the guest, so they're as untrusted as the guest is |
-| Repositories, for a worker | The [copy of a repository](../assets/repository-copy.md) for an agent run. The worker sends the launch's ID, and the server gives each copy out once |
-| Reports about a worker | Its ID, name, version, and free room. While it runs, a named `afakt-worker` sends such reports again and again |
-| `GET preparation`, for the worker with a reserved or claimed instance | The server's answer with what the worker needs to prepare the instance |
-| `GET input`, for the worker that has claimed the instance | The files that go into the workload |
-| `POST claim`, from the worker with the reservation for the instance | The worker's claim of a reserved instance |
-| `POST refusal`, from the same worker | The worker's word that it doesn't take a reserved instance |
-| `POST image`, from the worker with a reserved or claimed instance | The worker's CPU type. The server pulls the [private image](server-to-registry.md) for that instance, and answers with the pull's progress and, at its end, the digests and sizes of the image's files |
-| `GET image/files/{digest}`, from the same worker | One file of that image. The server sends only a file that the image of that instance names, from an image that it pulled and checked. An answer never has the packages token or a link to the registry |
-| `output`, from the worker that has claimed the instance | The standard output and error of the main process in parts. They come from the guest, and they're untrusted |
-| `outcome`, from the same worker | The exit status |
-| `end`, from the same worker | The end of the instance, after the virtual machine has stopped |
+| `POST /v1/join`, `POST /v1/token`, `GET /v1/whoami` | Worker enrollment, certificate renewal, and identity check |
+| `POST /v1/worker-reports` | Worker version, labels, capacity, and running instances. Answers include reservations and stops |
+| `GET /v1/workload-instances/{id}/preparation` | What the worker needs to prepare a reserved or claimed instance |
+| `GET /v1/workload-instances/{id}/input` | The files that go into the workload |
+| `POST /v1/workload-instances/{id}/claim` | The worker's claim of a reserved instance |
+| `POST /v1/workload-instances/{id}/refusal` | The worker's word that it doesn't take a reserved instance |
+| `POST /v1/workload-instances/{id}/image` | The worker's CPU type. The server pulls the [private image](server-to-registry.md) for that instance, and answers with pull progress, digests, and file sizes |
+| `GET /v1/workload-instances/{id}/image/files/{digest}` | One file of that image. The server sends only a file that the image of that instance names, from an image that it pulled and checked. An answer never has the packages token or a link to the registry |
+| `POST /v1/workload-instances/{id}/reissue` | A fresh workload API token for the instance's supervisor |
+| `POST /v1/workload-instances/{id}/output` | Standard output and error of the main process in parts. They come from the guest, and they're untrusted |
+| `POST /v1/workload-instances/{id}/outcome` | The exit status |
+| `POST /v1/workload-instances/{id}/end` | The end of the instance, after the virtual machine has stopped |
 
-The last nine are routes for one instance, whose ID `{id}` is. `afakt-server-next` serves the worker's routes, including `POST image` and `GET image/files/{digest}`, below `/v1/workload-instances/{id}/` on the worker API with the worker's certificate rather than on `link.sock`, and `afakt-worker-next` uses those. The present `afakt-server` has all but the two routes of the image below `/v1/starts/{id}/` on `link.sock`, and no worker uses them.
+### Today's `afakt-server` and `afakt-worker`
+
+Until the switch, today's `afakt-server` still listens on `link.sock` in [Z3](../zones/user-account.md) for model requests (with `Afakt-Workload-Id` and `Afakt-Profile` headers), repository copies, worker reports, and `/v1/starts/{id}/` instance routes.
 
 ## What protects it
 
-Nothing that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
+In the new programs, every connection uses HTTP/2 over TLS 1.3 with no session tickets, and the client accepts only the server's SPIFFE identity:
 
-The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does. For a route about an instance on `link.sock`, the caller names a worker, its run, and the reservation number. The server checks that these belong to the instance. It can't check that the caller is that worker. A program of the same user that knows these values can send false output or a false end. It can also read the input. The image routes are only on the worker API of `afakt-server-next`, where the worker shows its certificate, so another program of the same user can't pull or read the files of the private image with known values.
+- **Workload API:** each request sends a bearer token signed by the server's token key. The server checks the signature, audience, subject, and its own record of the instance on every request. It takes the workload ID and LLM profile from the token and instance record, never from request headers. Ending the instance or removing its worker revokes access on open connections too.
+- **Worker API:** each request presents a worker certificate issued by the server's authority and listed in the server's database. The server checks the certificate, its expiry, and the worker's record on every request, and limits every `/v1/workload-instances/{id}/` route to the worker assigned that instance.
 
-When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can do on this socket whatever the server's own user can. Workers also connect [to Temporal](server-and-workers-to-temporal.md).
+In today's `afakt-server`, `link.sock` sits in a private folder, and each side checks that the other runs as the same user. The server believes the workload ID, LLM profile, and worker ID in those requests, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). When a remote `afakt-worker` forwards `link.sock` over OpenSSH, the Unix peer checks end at SSH, and workers also connect [to Temporal](server-and-workers-to-temporal.md).

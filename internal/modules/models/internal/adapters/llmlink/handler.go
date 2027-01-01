@@ -7,7 +7,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"regexp"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/egress"
@@ -19,11 +18,7 @@ const (
 	contentTypeHeader = "Content-Type"
 	messageType       = "message/http"
 	hostHeader        = "X-Forwarded-Host"
-	workloadHeader    = "Afakt-Workload-Id"
-	profileHeader     = "Afakt-Profile"
 )
-
-var workloadPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // Gateway answers a workload's model request through an LLM profile.
 type Gateway interface {
@@ -32,25 +27,6 @@ type Gateway interface {
 	// limit on its size, so Serve sets its own. It returns soon after ctx ends.
 	Serve(ctx context.Context, writer http.ResponseWriter, message io.Reader,
 		workloadID, profile string)
-}
-
-// Handle adds the route of model requests to mux, which gateway answers.
-func Handle(mux *http.ServeMux, gateway Gateway) {
-	mux.HandleFunc("POST "+route, handler(gateway))
-}
-
-func handler(gateway Gateway) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		if !once(writer, request.Header, map[string]func(string) bool{
-			workloadHeader: workloadPattern.MatchString,
-			profileHeader:  func(string) bool { return true }, // The gateway checks it.
-		}) {
-			return
-		}
-
-		Serve(gateway, writer, request,
-			request.Header.Get(workloadHeader), request.Header.Get(profileHeader))
-	}
 }
 
 // Serve gives a model request to gateway for a workload and its LLM profile. The

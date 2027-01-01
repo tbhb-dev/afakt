@@ -89,7 +89,7 @@ In the first version, the proxy adds one kind of credential, for GitHub's API, a
 **The supervisor passes sockets on, and stays out of the traffic.** The proxy opens each connection to a site itself. From the supervisor, it gets three kinds of socket:
 
 - **Of the guest-proxy connection.** The guest dials, and the supervisor accepts, because the socket belongs to the hypervisor's [driver](#virtual-machine-drivers).
-- **Of the [proxy-server connection](../../../terms/proxy-server-connection.md).** The supervisor connects, and the proxy does the encryption, because in its sandbox it [can't look up the server's name](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). In the first version, the server also listens on a Unix socket, which is a file.
+- **Of the [proxy-server connection](../../../terms/proxy-server-connection.md).** The supervisor connects, and the proxy does the encryption, because in its sandbox it [can't look up the server's name](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). Today's `afakt-server` listens on a Unix socket, which is a file, while `afakt-server-next` takes every workload request over Transport Layer Security (TLS).
 - **Of a call on the [control socket](#control-socket),** such as `exec`. The supervisor checks the control key first.
 
 The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). On Windows, the supervisor passes it with `WSADuplicateSocket`. A Hyper-V socket got there that way, without a sandbox.
