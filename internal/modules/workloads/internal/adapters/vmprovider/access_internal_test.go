@@ -5,7 +5,10 @@ package vmprovider
 
 import (
 	"os"
+	"os/exec"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -16,6 +19,10 @@ import (
 // without the whole document, or a pipe that stays open for one that has gone.
 func TestTheDocumentGoesOverThePipe(t *testing.T) {
 	t.Parallel()
+
+	if !alone(t) {
+		return
+	}
 
 	given := handover.Access{
 		Token: handover.NewToken("made-up-token"), TrustDomain: "prod.example.com",
@@ -97,4 +104,46 @@ func spareEnd(t *testing.T) *os.File {
 	end, _ := pipedGuest(t)
 
 	return end
+}
+
+// aloneTest names the test that a process of its own runs.
+const aloneTest = "AFAKT_TEST_ALONE"
+
+// alone reports whether this process runs the calling test and no other. If not, it
+// starts one that does, and the test fails unless it passes there.
+//
+// A program that a test starts has a copy of each open file until it runs. Such a copy
+// of another test's program can leave a pipe with a reader, or a lock held, after the
+// calling test has let go.
+func alone(t *testing.T) bool {
+	t.Helper()
+
+	if os.Getenv(aloneTest) == t.Name() {
+		return true
+	}
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := new(exec.Cmd)
+	cmd.Path = self
+	// The time limit of its own ends a child that hangs.
+	cmd.Args = []string{self, "-test.run=^" + t.Name() + "$", "-test.timeout=1m", "-test.v"}
+	// Bazel's filter would take the place of -test.run, and the coverage files are
+	// this process's own.
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(pair string) bool {
+		name, _, _ := strings.Cut(pair, "=")
+
+		return name == "TESTBRIDGE_TEST_ONLY" || name == "COVERAGE_OUTPUT_FILE" ||
+			name == "TEST_UNDECLARED_OUTPUTS_DIR"
+	}), aloneTest+"="+t.Name())
+
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
+		t.Fatalf("in a process of its own: %v\n%s", err, out)
+	}
+
+	return false
 }
