@@ -10,10 +10,10 @@ const rows = await constraints()
 const headings = rows.map(({ id, title }) => ({ depth: 2, slug: id, text: plain(title) }))
 ---
 <StarlightPage frontmatter={{ type: "Constraint List", title: "Constraints", description: CONSTRAINTS_DESCRIPTION, header: { note: `${rows.length} constraint${rows.length === 1 ? "" : "s"}`, lead: CONSTRAINTS_DESCRIPTION } }} {headings}>
-  <div class="constraints">
-    {rows.map(({ id, title, consequence, platforms, again, sources, badge, requirements }) => (
+  <div class="constraints" data-pagefind-ignore>
+    {rows.map(({ id, href, title, consequence, platforms, again, sources, badge, requirements }) => (
       <section>
-        <h2 id={id}><Prose text={title} /></h2>
+        <h2 id={id}><a {href}><Prose text={title} /></a></h2>
         <p><Prose text={consequence} /></p>
         <p><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></p>
         <dl>

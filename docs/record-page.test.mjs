@@ -22,6 +22,18 @@ const records = [
     sections: ["why", "verification"],
   },
   {
+    path: "knowledge/engineering/constraints/macos-unix-socket-path/",
+    id: "macos-unix-socket-path",
+    labels: ["ID", "Imposed by", "Applies to", "Source", "When to check it again"],
+    sections: ["consequence", "requirements"],
+  },
+  {
+    path: "knowledge/product/needs/desktop-and-commodity-compute/",
+    id: "desktop-and-commodity-compute",
+    labels: ["ID", "Who"],
+    sections: ["need", "requirements"],
+  },
+  {
     path: "knowledge/product/objects/secret/",
     id: "secret",
     labels: ["ID", "Defined as"],
@@ -67,8 +79,10 @@ try {
       seen.push({ looks: await looks(), title: await page.locator("h1").evaluate(title => parseFloat(getComputedStyle(title).fontSize)) })
       await accessible()
     }
-    const [requirement, object] = seen
-    assert.deepEqual(requirement.looks, object.looks, `${width}px`)
+    const [requirement, constraint, need, object] = seen
+    for (const other of seen.slice(1)) assert.deepEqual(other.looks, requirement.looks, `${width}px`)
+    assert.equal(constraint.title, requirement.title, `Both sentence titles have the same size at ${width}px`)
+    assert.equal(need.title, object.title, `Both name titles have the same size at ${width}px`)
     assert.ok(requirement.title < object.title, `A sentence as the title has smaller text at ${width}px`)
   }
   assert.ok(await page.locator(".sl-markdown-content table").evaluateAll(tables => tables.some(table => table.scrollWidth > table.clientWidth)),
