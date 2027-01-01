@@ -21,6 +21,6 @@ Some answers don't have the header:
 - A model provider's answer. The gateway passes it on with the provider's headers and no others.
 - Anything from the web UI's listener or the GitHub webhook listener, because neither records requests this way.
 
-A problem document from a server that records the request has that request's ID as `traceID`, and so does the log line for a failure of the server. Some refusals still make their own `traceID`. They're the refusals of a worker's join and of a supervisor's request about an instance. The refusal to remove a worker that has workloads is one more. A problem document from the web UI's listener also has an ID of its own.
+A problem document from a server that records the request has that request's ID as `traceID`, and so does the log line for a failure of the server. A problem document from the web UI's listener has an ID of its own.
 
 Spans aren't wired into the server and worker programs yet. Workflows, workers, and workloads don't get the trace yet. For the rest, see observability in the [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md).

@@ -264,6 +264,24 @@ func TestCredentialRefusals(t *testing.T) {
 				t.Errorf("the answer or the log tells of the secret: %s", both)
 			}
 
+			// The refusal's own line and the server's record of the request have the
+			// body's trace ID.
+			_, rest, _ := strings.Cut(body, `"traceID":"`)
+			traceID, _, _ := strings.Cut(rest, `"`)
+			own := 0
+
+			for line := range strings.Lines(log.String()) {
+				if strings.Contains(line, "trace_id="+traceID) {
+					own++
+				} else if strings.Contains(line, "refused a supervisor's request") {
+					t.Errorf("the refusal's line lacks %q: %s", traceID, line)
+				}
+			}
+
+			if traceID == "" || own == 0 {
+				t.Errorf("the log lacks the trace ID of %s: %s", body, log)
+			}
+
 			// Only a failure of the server has its cause in the log.
 			if strings.Contains(log.String(), errBroken.Error()) != (code == noDatabase) {
 				t.Errorf("logged %q", log)

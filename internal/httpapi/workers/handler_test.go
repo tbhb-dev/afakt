@@ -377,7 +377,19 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 		Total:     1,
 	}}
 
-	got := send(t, owner(t, fixture{refused}), http.MethodDelete, fixtureRoute, "", fixtureTag)
+	log := new(apitest.Log)
+	through := apitest.Serve(t, log.Logger(), routes(t, fixture{refused}),
+		httpserver.Options{})
+	got := send(t, through, http.MethodDelete, fixtureRoute, "", fixtureTag)
+
+	// The body has the ID of the server's record of the request.
+	_, rest, _ := strings.Cut(got.body, `"traceID":"`)
+	traceID, _, _ := strings.Cut(rest, `"`)
+
+	if traceID == "" || !strings.Contains(log.String(), "trace_id="+traceID) {
+		t.Errorf("the log lacks the trace ID of %s: %s", got.body, log)
+	}
+
 	if got.status != http.StatusConflict ||
 		!strings.Contains(got.body, `"code":"WorkerHasWorkloads"`) ||
 		!strings.Contains(got.body, `"detail":"the server still has workloads on this worker, `+
