@@ -22,6 +22,10 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-neon
       at: "2027-01-01T06:15:00Z"
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T07:05:00Z"
 tags: [security, cli, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -35,10 +39,10 @@ sidebar: {label: Overview, order: 0}
 
 Agents in Claude Code, Codex, and agy sessions on the operator's computer run `af` to start, list, follow, and stop runs on a server on another computer. How does `af` sign in to that server, and how does afakt know which agent session sent each request? This RFC answers both.
 
-1. **`af` gets a real sign-in now, without user accounts, and that sign-in is a superuser sign-in.** On the server's computer, `afakt auth token create` makes a one-time string that works for five minutes. On the other computer, `af auth login -` exchanges it for an X.509-SVID, following the same flow as `afakt worker token` and `afakt worker join` in [RFC-0023](../0023-spiffe-identities/joining.md). Until user accounts exist, it stands for the operator without an account. Once [RFC-0022](../0022-passkeys-and-oauth/index.md)'s operator account exists, it's a sign-in of that account alongside passkey sign-in for people.
+1. **`af` gets a real sign-in now, without user accounts, and that sign-in is a superuser sign-in.** On the server's computer, `afakt auth token create` makes a one-time string that works for five minutes. On the other computer, `af auth login` (with a hidden prompt, or `af auth login -` over a pipe) exchanges it for an X.509-SVID, following the same flow as `afakt worker token` and `afakt worker join` in [RFC-0023](../0023-spiffe-identities/joining.md). There's only this one sign-in kind until people can sign in, so `af_signins` has no kind column in the first version while every audit record records `superuser` from the first version on. Once [RFC-0022](../0022-passkeys-and-oauth/index.md)'s operator account exists, it's a sign-in of that account alongside passkey sign-in for people.
 2. **The certificate lasts 24 hours, with no renewal in the first version.** After 24 hours, a person or a daily script signs in again. Automatic renewal by each `af` command comes later, without a background program.
 3. **`af` shares its sign-in code with `worker join`.** The shared pieces move into `internal/platform` and `internal/modules/identity` first, each in a pull request that doesn't change behavior, before `af` uses them. `worker_tokens` stays in `workloads` beside `workers`, `af_tokens` lives in `identity` beside `af_signins`, and both share the token-use rules in `identity`.
-4. **The `af` API keeps a separate listener once people can sign in, and `secret` commands stay on `afakt` for now.** The server exposes only what `agent` and `workload` need on `af`'s listener, and keeps secrets, workers, sign-in tokens, and administration on its Unix socket, even for a superuser sign-in. When person sign-in arrives, `af` exchanges the passkey-approved grant for the same kind of X.509-SVID on this listener.
+4. **The `af` API keeps a separate listener once people can sign in, and `secret` commands stay on `afakt` for now.** The server exposes only what `agent` and `workload` need on `af`'s listener, and doesn't open a route there for secrets, workers, sign-in tokens, or administration, even for a superuser sign-in. `afakt auth` stays on the server's Unix socket. When person sign-in arrives, `af` exchanges the passkey-approved grant for the same kind of X.509-SVID on this listener.
 5. **`af` detects the agent that runs it,** by the nearest harness process and that harness's variables, and sends what it found with each request. The server stores that beside the caller, as a claim. See [attribution](attribution.md).
 6. **Until the sign-in exists, `af` uses the server's Unix socket as on `main`.** It doesn't open an SSH connection.
 
@@ -53,15 +57,34 @@ An agent outside a workload runs `af` on the operator's computer while `afakt-se
 
 ## The sign-in
 
+A direct pipe over SSH shows the token nowhere:
+
+```console
+$ ssh server.example.com afakt auth token create --plain | af auth login -
+Server:        https://af-api.example.com:8444
+Trust domain:  prod.example.com
+
+This lets af on this computer start, read, and stop agent runs and workloads on that server.
+Sign in? [y/N] y
+Signed in to prod.example.com as spiffe://prod.example.com/af/6b5d8a1e-….
+```
+
+When copying by hand, `afakt auth token create` prints the string once and the `af auth login` command apart, with no line that has both (printing the string once at a terminal is fine because it works once, for five minutes). On the other computer, `af auth login` reads the string at a hidden prompt that doesn't show what somebody pastes:
+
 ```console
 $ afakt auth token create
-Run this on the other computer within 5 minutes. It works once.
+This sign-in string works once, for 5 minutes:
 
-  echo afakt_af_eyJhZGRyZXNzIjoiaHR0cHM6Ly9hZi1hcGku… | af auth login -
+  afakt_af_eyJhZGRyZXNzIjoiaHR0cHM6Ly9hZi1hcGku…
+
+On the other computer, run:
+
+  af auth login
 ```
 
 ```console
-$ echo afakt_af_eyJhZGRyZXNzIjoiaHR0cHM6Ly9hZi1hcGku… | af auth login -
+$ af auth login
+Sign-in string:
 Server:        https://af-api.example.com:8444
 Trust domain:  prod.example.com
 
@@ -89,21 +112,23 @@ ssh server.example.com afakt auth token create --plain | af auth login - --yes
 
 These are the requirements that the design needs, to become records when afakt builds the steps:
 
-- `afakt auth token create` creates a one-time token that expires after 5 minutes, and encodes the server address, trust domain, trust bundle, and token with the `afakt_af_` prefix.
+- `afakt auth token create` creates a one-time token that expires after 5 minutes, and encodes the server address, trust domain, trust bundle, and token with the `afakt_af_` prefix. At a terminal, it prints the string once and `af auth login` apart, with no line that has both.
+- `af auth login` without an argument reads the string at a terminal from a hidden prompt that doesn't show what somebody pastes, and refuses without a terminal. It also accepts `-` for standard input and `--token-file PATH` for a file, and never accepts the string as a command-line argument.
 - `af auth login` refuses any string without the `afakt_af_` prefix, and `afakt worker join` refuses any string without `afakt_wt_`.
 - `af auth login` checks that the server's certificate matches the trust bundle and has the exact SPIFFE ID `spiffe://DOMAIN/server` before it sends the one-time token.
 - `af auth login` shows the server address and trust domain and asks for confirmation at the terminal unless the caller passes `--yes`. Without a terminal and without `--yes`, it refuses without sending anything.
 - `af` derives a deterministic Version 5 Universally Unique Identifier (UUIDv5) from the operating system, the system's machine ID, and the local user name, and never sends the raw machine ID off the computer.
 - `af auth login` makes an ECDSA P-256 private key if there's none, and otherwise asks for a certificate for the one that's there. The key never leaves the computer, and stays in the system store (or a `0600` file, chosen at the first sign-in) until `af auth logout` deletes it. On macOS, `af` forbids Keychain prompts.
 - Concurrent `af` commands read `signin.json` and the key without a lock, and a command that writes them takes one.
-- The server signs an X.509-SVID for `spiffe://DOMAIN/af/ID` valid for 24 hours (backdated 10 minutes), taking only the public key from the certificate request, and records it in its list of issued certificates and in the active sign-in record alongside the sign-in kind (`superuser` for a one-time token, beside later `person` passkey sign-ins). Once RFC-0022's operator account exists, a superuser sign-in binds to that account and never to another person's.
-- On every request to the `af` API, the server verifies the certificate's trust chain, exact `/af/ID` subject, expiry, issued-certificate entry, and active sign-in public key, and reads the sign-in kind only from its own sign-in record, never from anything the client sends. Every audit record names whether the sign-in was a superuser sign-in or a person's passkey sign-in. The server cancels open streams when the certificate ends, when somebody deletes the sign-in, or when a sign-in with another key replaces it.
-- Deleting a sign-in (`af auth logout` or `afakt auth delete ID`) ends its certificates at once. A certificate issued before a sign-out or deletion never works again after a later sign-in with the same ID.
-- A new `af auth login` with the same key leaves earlier certificates good until their own ends, and doesn't interrupt commands in flight or runs on the server. A sign-in with the same ID and another key ends the one before at once.
+- The server signs an X.509-SVID for `spiffe://DOMAIN/af/ID` valid for 24 hours (backdated 10 minutes), taking only the public key from the certificate request, and records it in its list of issued certificates and in the active sign-in record. Because the first version has only superuser one-time-token sign-ins, `af_signins` has no sign-in-kind column yet, and every audit record records `superuser` from the first version on. Once RFC-0022 adds people and passkey sign-in, `af_signins` gains the sign-in kind (`superuser` or `person`) and user ID, and a superuser sign-in binds to the operator's account and never to another person's.
+- If the same one-time token arrives at `POST /v1/auth/login` again with the same sign-in ID and public key within its 5 minutes, the server answers as at the first time if that sign-in is still the current one. If somebody has deleted or replaced it since, the server refuses, and the person creates a new token. Any other ID or key gets `TokenUsed`.
+- On every request to the `af` API, the server verifies the certificate's trust chain, exact `/af/ID` subject, expiry, issued-certificate entry, and active sign-in public key, and writes the sign-in kind (`superuser` in the first version, and later read only from `af_signins`, never from anything the client sends) in every audit record. The server cancels open streams when the certificate ends, when somebody deletes the sign-in, or when a sign-in with another key replaces it.
+- Deleting a sign-in ends its certificates and cancels open streams at once when the server confirms it (`afakt auth delete ID`, or `af auth logout` when `af` reaches the server). If `af auth logout` can't reach the server, it deletes the local files and says that open streams and certificates continue until their end or until `afakt auth delete ID`. A certificate issued before a confirmed sign-out or deletion never works again after a later sign-in with the same ID.
+- A new `af auth login` with the same key leaves earlier certificates good until their own ends, and doesn't interrupt commands in flight or runs on the server. A sign-in with the same ID and another key ends the one before at once. With person sign-in (RFC-0022), a later sign-in on the same computer for another user or another sign-in kind ends earlier certificates and cancels open streams at once, even if the key is the same.
 - `worker_tokens` stays in `workloads` beside `workers` and `af_tokens` goes to `identity` beside `af_signins`, while both share the rules for checking a token in `identity`.
-- The `af` API listener mounts only its own auth routes and the allowlisted `agent` and `workload` routes, refusing secrets, workers, sign-in token management, and administration routes, even for a superuser sign-in. On those allowlisted routes, a superuser sign-in may act on any run or workload whoever started it, without per-person limits.
+- The `af` API listener mounts only its own auth routes, `GET /api/v1/system/version`, and the allowlisted `agent` and `workload` routes, refusing secrets, workers, sign-in token management, and administration routes, even for a superuser sign-in. `afakt auth` stays on the server's Unix socket. On those allowlisted routes, a superuser sign-in may act on any run or workload whoever started it, without per-person limits.
 - Inside a workload (`/.afakt` present), `af` refuses `af auth login` and `af auth logout` and uses the workload's own identity instead.
-- Without a valid sign-in or after the 24-hour certificate ends, any `af` command exits at once with status `4`, never starts a sign-in, and prints the next command to run.
+- Without a valid sign-in or after the 24-hour certificate ends, any `af` command that needs a sign-in exits at once with status `4`, never starts a sign-in, and prints the next command to run. `af auth login`, `af auth status`, and commands that don't call the server don't exit with status `4`.
 - `af` takes the agent from the nearest `claude`, `codex`, or `agy` among its parent processes and reads only that harness's variables. Without such a process, it doesn't send an agent.
 - `af` sends the harness and session ID of that agent with each request. It leaves out what a source doesn't give. A failed detection doesn't make the command fail, and an invalid value doesn't make the request fail. The first version doesn't read files. Reading session files later takes at most 50 ms.
 - The server saves the attributes of an agent in `afakt.claims` and on launches as claims. A claim never sets the actor or grants a right, every view of a person's action with claims shows the session, and a request from a workload keeps the launch and agent from the server's own records.
@@ -126,7 +151,7 @@ Approved pages don't change in this draft. Once the operator approves this RFC, 
 | [Audit record](../../engineering/architecture/audit/record.md#the-actor) and [claims](../../engineering/architecture/audit/claims.md#in-the-record) | Record `af` API requests with `proof: certificate`, sign-in ID in `actor.session`, computer hostname, sign-in kind (superuser one-time-token sign-in or person passkey sign-in), and agent attributes in `afakt.claims`. Before accounts exist, a superuser sign-in records the operator. Once accounts exist, it records the operator's account and a passkey sign-in records that person's user ID. `client` means `af` or `afakt`. Remove the line saying telling the two apart requires a sign-in agents don't have |
 | [Audited actions](../../engineering/architecture/audit/actions.md) | Add `auth-tokens.create`, `auth-tokens.delete`, `auth.login` (with sign-in kind), `auth.delete`, and refused proofs on the `af` API |
 | [Agent identity](../../engineering/architecture/agents/identity.md) | Note that requests from outside a workload arrive over the `af` API with claims beside the caller |
-| [Errors and exit codes](../../../../../rules/engineering/errors-and-exit-codes.yaml), approved | Exit status `4` also covers `not-signed-in` and `sign-in-expired` on any `af` request |
+| [Errors and exit codes](../../../../../rules/engineering/errors-and-exit-codes.yaml), approved | Exit status `4` also covers `not-signed-in` and `sign-in-expired` on any `af` command that needs a sign-in |
 | [Command standard](../../../../../rules/engineering/go/cli.yaml#go-cli-007), approved | Ensure `auth` and `token` (nouns) and `login`, `logout`, and `status` (verbs) are on the vocabulary lists |
 | [Security pages](../../engineering/security/index.md) | Add the `af` sign-in credential, boundary, threats, and controls once built |
 
