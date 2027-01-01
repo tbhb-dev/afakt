@@ -16,7 +16,7 @@ sidebar: {label: Failure and cancellation, order: 12}
 
 # Failure and cancellation
 
-A builder returns an invalid result. The interpreter can start another attempt in the same visit. A check returns a valid verdict that rejects a patch. The workflow can take the [repair route](control-flow.md) and visit the builder again. A worker loses a reply after launching an agent. The service may still be running the original task.
+A builder returns an invalid result. The interpreter can start another attempt in the same visit. A check returns a valid verdict that rejects a patch. The workflow can take the [repair route](control-flow.mdx) and visit the builder again. A worker loses a reply after launching an agent. The service may still be running the original task.
 
 ## Who retries?
 

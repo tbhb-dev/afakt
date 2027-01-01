@@ -29,7 +29,7 @@ Keep one entry here for each choice that affects more than one part of the desig
 
 ## Which behaviors belong to a step?
 
-- **[Visits and limits](control-flow.md).** Does a skipped step count? Can limit routes form a cycle that doesn't consume a visit?
+- **[Visits and limits](control-flow.mdx).** Does a skipped step count? Can limit routes form a cycle that doesn't consume a visit?
 - **[History queries](data-flow.md).** Can a guard tell that a check last ran on an earlier pass? Which values must the next run recover?
 - **[Retry eligibility](failure-and-cancellation.md).** When does the clock start? Can the author bound scheduling, start, or completion? Queue a retry before the cutoff and deliver it a day later.
 - **[Containment](core-language.md#which-steps-can-contain-graphs).** Can built-in scopes express a review panel with a quorum and safe cleanup? Try a stop while a batch still has queued work.

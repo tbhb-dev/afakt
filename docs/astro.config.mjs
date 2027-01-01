@@ -34,6 +34,8 @@ export default {
     build: { cssCodeSplit: false },
     css: { postcss: { plugins: [scopeDesignCss()] } },
     // The design packages ship TypeScript sources, which Vite must transform.
+    // Vite resolves the token file's ?url import after dependency optimization.
+    optimizeDeps: { exclude: ["@afakt/tokens"] },
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },

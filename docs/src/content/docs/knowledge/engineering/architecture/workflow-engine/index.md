@@ -22,7 +22,7 @@ Start with the [design principles](principles.md). The [invariant inventory](inv
 
 ## Follow a repair
 
-Read the [definition](abstract-syntax.md#build-and-check-a-patch), then count [three repairs and four checks](control-flow.md). Inspect the [second visit](configuration.md#identify-a-visit) before its result arrives. Compare [a retry after downtime](failure-and-cancellation.md) with a new visit. Run the graph [once per pull request](concurrency.md).
+Read the [definition](abstract-syntax.md#build-and-check-a-patch), then count [three repairs and four checks](control-flow.mdx). Inspect the [second visit](configuration.md#identify-a-visit) before its result arrives. Compare [a retry after downtime](failure-and-cancellation.md) with a new visit. Run the graph [once per pull request](concurrency.md).
 
 The [step inventory](dynamic-semantics.md) collects the behaviors under discussion. The examples use provisional field names.
 
@@ -42,7 +42,7 @@ The [step inventory](dynamic-semantics.md) collects the behaviors under discussi
 
 | Concept | Scope |
 | --- | --- |
-| [Control flow](control-flow.md) | How a workflow chooses a path, repeats a step, and finishes. |
+| [Control flow](control-flow.mdx) | How a workflow chooses a path, repeats a step, and finishes. |
 | [Data flow](data-flow.md) | How values pass between steps and across repeated visits to a step. |
 | [Effects](effects.md) | How a workflow requests work outside the interpreter and receives the result. |
 | [Events and waits](events-and-waits.md) | How the engine matches an event to a waiting instance. |

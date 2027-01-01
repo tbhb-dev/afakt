@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.guard-stepper {
+  --line: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+  margin-block: var(--afakt-space-24);
+  border: var(--line);
+  border-radius: var(--afakt-shape-panel-corner);
+  background: var(--afakt-color-surface-level-1);
+  color: var(--afakt-color-fg-default);
+  font: var(--afakt-text-body-medium);
+  text-align: center;
+}
+
+.guard-stepper button {
+  font: var(--afakt-text-label-medium);
+  color: inherit;
+  background: transparent;
+  border: var(--line);
+  border-radius: var(--afakt-space-8);
+  padding: var(--afakt-space-8);
+  min-block-size: var(--afakt-target-touch);
+  cursor: pointer;
+}
+
+.guard-stepper button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.guard-stepper button:is(:hover:not(:disabled), [data-phase="current"], [aria-pressed="true"]) {
+  background: var(--afakt-color-accent-subtle);
+  color: var(--afakt-color-accent-fg-on-subtle);
+  border-color: var(--afakt-color-accent-border);
+}
+
+.guard-stepper button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) currentColor;
+}
+
+.guard-stepper button:focus-visible {
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
+  outline-offset: var(--afakt-stroke-focus-offset);
+}
+
+.guard-controls, .guard-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--afakt-space-8);
+  padding: var(--afakt-space-12);
+}
+
+.guard-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: var(--line);
+}
+
+.guard-paths > div {
+  display: flex;
+  flex-direction: column;
+  padding: var(--afakt-space-12);
+  gap: var(--afakt-space-12);
+}
+
+.guard-paths > div + div { border-inline-start: var(--line); }
+.guard-paths span { margin-block-start: auto; font: var(--afakt-docs-text-body-small); }
+.guard-paths button { position: relative; }
+.guard-paths button[data-phase="future"] { border-style: dashed; }
+
+.guard-paths button + button::before {
+  content: "";
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 50%;
+  block-size: var(--afakt-space-12);
+  border-inline-start: var(--line);
+}
+
+.guard-rule {
+  padding: var(--afakt-space-16);
+  border-block-start: var(--line);
+}
+
+.guard-facts {
+  justify-content: space-around;
+  width: fit-content;
+  margin: auto;
+  gap: var(--afakt-space-24);
+  border-block-end: var(--afakt-stroke-selection-width) solid currentColor;
+}
+
+.guard-facts + div {
+  padding-block-start: var(--afakt-space-8);
+  color: var(--afakt-color-accent-fg-on-subtle);
+}
