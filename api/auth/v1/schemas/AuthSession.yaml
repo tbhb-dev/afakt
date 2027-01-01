@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A sign-in of af.
+type: object
+additionalProperties: false
+required: [id, computer, signedInAt]
+properties:
+  id: {description: The sign-in's ID., type: string, maxLength: 36}
+  computer: {description: The computer's name., type: string, maxLength: 63}
+  signedInAt: {description: "When it signed in, in RFC 3339.", type: string, maxLength: 32}
+  certificateExpiresAt:
+    description: When its last certificate ends, in RFC 3339. Missing without one.
+    type: string
+    maxLength: 32
