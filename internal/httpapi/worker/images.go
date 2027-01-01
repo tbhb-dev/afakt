@@ -196,14 +196,13 @@ type imageFile struct {
 // VisitGetInstanceImageFileResponse writes the answer. A transfer that stops in the middle
 // breaks off the answer, so that the caller can't take it for the whole file, and the
 // server records the request as failed. The error goes nowhere, because the answer has
-// begun.
+// begun. The status goes out with the first byte, so a file that stops before it has none.
 func (f imageFile) VisitGetInstanceImageFileResponse(writer http.ResponseWriter) error {
 	defer f.release()
 	defer func() { _ = f.part.Close() }()
 
 	writer.Header().Set("Content-Type", "application/octet-stream")
 	writer.Header().Set("Content-Length", strconv.FormatInt(f.size, 10))
-	writer.WriteHeader(http.StatusOK)
 
 	_, err := io.CopyN(writer, f, f.size)
 	if err != nil {

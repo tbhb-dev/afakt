@@ -46,7 +46,8 @@ func recordOf(t *testing.T, serve http.HandlerFunc) string {
 
 // Safety and liveness: a file goes out whole with its size. Once the server stops, the
 // caller has left or the records don't have its worker, no more goes out, the answer is
-// shorter than it says, and the server's record of the request says that it failed. The
+// shorter than it says, and the server's record of the request says that it failed. An
+// answer starts only with a byte of the file, so the record has no status for none. The
 // context that the transfer watches ends after the last byte.
 func TestImageFileStops(t *testing.T) {
 	t.Parallel()
@@ -67,6 +68,7 @@ func TestImageFileStops(t *testing.T) {
 		"worker removed": {nil, nil, workloads.ErrRemoved, ""},
 	} {
 		answer := httptest.NewRecorder()
+		answer.Code = 0 // Until the answer starts.
 		sent := -1
 		file := imageFile{
 			part: memoryFile{strings.NewReader(content)}, size: int64(len(content)),
@@ -80,7 +82,8 @@ func TestImageFileStops(t *testing.T) {
 		record := recordOf(t, func(http.ResponseWriter, *http.Request) {
 			err = file.VisitGetInstanceImageFileResponse(answer)
 		})
-		if strings.Contains(record, "error.type=aborted") == (test.want == content) {
+		if strings.Contains(record, "error.type=aborted") == (test.want == content) ||
+			(answer.Code == 0) != (test.want == "") {
 			t.Errorf("%s: the record is %s", name, record)
 		}
 
