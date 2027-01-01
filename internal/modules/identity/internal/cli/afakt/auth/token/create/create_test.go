@@ -71,7 +71,7 @@ func createToken(
 			},
 			Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 		},
-		LoginProgram: "af-next",
+		Invocation: func() string { return "afakt-next" }, LoginProgram: "af-next",
 	}, create.Run))
 
 	root.SetArgs(append([]string{"create"}, args...))
@@ -123,16 +123,16 @@ func TestCreateFailures(t *testing.T) {
 		answer(http.StatusCreated, made)(w, r)
 	}
 
-	const pending = "A token may exist and will expire on its own."
+	const list = "afakt-next auth token list"
 
 	for _, test := range []struct {
 		name, want string
 		handler    http.HandlerFunc
 	}{
-		{"cut", pending, truncated},
-		{"bad JSON", pending, answer(http.StatusCreated, `{"token":"`+pasted)},
-		{"bad date", pending, answer(http.StatusCreated, strings.ReplaceAll(made, expiry, signedPart))},
-		{"bad token", pending, answer(http.StatusCreated, strings.ReplaceAll(made, pasted, signedPart))},
+		{"cut", list, truncated},
+		{"bad JSON", list, answer(http.StatusCreated, `{"token":"`+pasted)},
+		{"bad date", list, answer(http.StatusCreated, strings.ReplaceAll(made, expiry, signedPart))},
+		{"bad token", list, answer(http.StatusCreated, strings.ReplaceAll(made, pasted, signedPart))},
 		{"refused", "not-allowed", answer(http.StatusForbidden, pasted)},
 		{"missing origin", "server.af_api_origin", answer(http.StatusConflict,
 			`{"code":"AFAPIOriginNotSet","detail":"`+signedPart+` `+pasted+`"}`)},

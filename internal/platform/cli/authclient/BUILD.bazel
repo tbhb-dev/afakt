@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "client.go",
         "sessions.go",
+        "tokens.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/cli/authclient",
     visibility = ["//:__subpackages__"],

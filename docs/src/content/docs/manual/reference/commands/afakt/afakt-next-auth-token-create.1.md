@@ -35,7 +35,7 @@ afakt-next auth token create [--socket PATH] [--plain | --json | --format FORMAT
 
 Run this command on the server's computer. At a terminal, it prints the string on a line of its own. On the other computer, run `af-next auth login` and paste the string at the hidden prompt. The string works once, for five minutes.
 
-Set `server.af_api_origin` on the server before creating a token. If the server's answer fails to arrive, any token it created expires on its own.
+Set `server.af_api_origin` on the server before creating a token. If the server's answer fails to arrive, use `afakt-next auth token list` to see whether the server created a token.
 
 ## Options
 

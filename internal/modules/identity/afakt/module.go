@@ -19,9 +19,10 @@ import (
 
 // Deps is what afakt passes to the identity module.
 type Deps struct {
-	Client  func() (*sdk.Client, error)
-	Process cli.Process
-	Output  *cli.OutputFlags
+	Client     func() (*sdk.Client, error)
+	Invocation func() string
+	Process    cli.Process
+	Output     *cli.OutputFlags
 }
 
 // Module supplies the sign-in commands.
@@ -36,7 +37,7 @@ func (m *Module) RegisterCLI(root *cobra.Command) {
 		Client: authclient.Options{
 			Connect: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
 		},
-		LoginProgram: loginProgram(m.deps.Process.Program),
+		Invocation: m.deps.Invocation, LoginProgram: loginProgram(m.deps.Process.Program),
 	}))
 }
 

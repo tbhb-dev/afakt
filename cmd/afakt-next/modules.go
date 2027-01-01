@@ -65,6 +65,7 @@ func build(root *cobra.Command, with shared) error {
 
 	identityafakt.New(identityafakt.Deps{
 		Client: with.client, Process: with.process, Output: with.output,
+		Invocation: with.invocation,
 	}).RegisterCLI(root)
 
 	return nil

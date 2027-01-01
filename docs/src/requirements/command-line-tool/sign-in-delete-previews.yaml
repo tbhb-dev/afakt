@@ -4,7 +4,7 @@ tags: [cli]
 x-afakt-id: 01mb7mge0qe4eb9yd34x0xpyfd
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: an operator previews deletion of a sign-in with `--dry-run`
+  when: an operator previews deletion of a sign-in or sign-in token with `--dry-run`
   system: command-line tool
   shall: describe the result and leave the record in place
 x-afakt-reason: An operator can check the target and outcome before ending access.

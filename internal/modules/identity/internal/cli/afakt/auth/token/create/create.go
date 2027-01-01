@@ -29,13 +29,14 @@ var errArguments = errors.New("this command takes no arguments")
 // Options is what this command gets from its program.
 type Options struct {
 	Client       authclient.Options
+	Invocation   func() string
 	LoginProgram string
 }
 
 // Request is one new sign-in token.
 type Request struct {
-	Format, LoginProgram string
-	Out                  io.Writer
+	Format, Invocation, LoginProgram string
+	Out                              io.Writer
 }
 
 // Runner creates a sign-in token and writes it.
@@ -58,7 +59,7 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return opts.Client.Run(cmd, func(server *auth.ClientWithResponses, format string) error {
 			return run(cmd.Context(), server, Request{
-				Format: format, LoginProgram: opts.LoginProgram,
+				Format: format, Invocation: opts.Invocation(), LoginProgram: opts.LoginProgram,
 				Out: cmd.OutOrStdout(),
 			})
 		})
@@ -71,18 +72,18 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 func Run(ctx context.Context, server *auth.ClientWithResponses, request Request) error {
 	response, err := server.CreateAuthTokenWithResponse(ctx)
 	if err != nil {
-		return failed(err)
+		return failed(request.Invocation, err)
 	}
 
 	created := response.JSON201
 	if created == nil || !authclient.TokenID(created.Id) ||
 		!pastedPattern.MatchString(created.Token) {
-		return pending(authclient.AnswerError())
+		return pending(request.Invocation, authclient.AnswerError())
 	}
 
 	_, err = time.Parse(time.RFC3339Nano, created.ExpiresAt)
 	if err != nil {
-		return pending(authclient.AnswerError())
+		return pending(request.Invocation, authclient.AnswerError())
 	}
 
 	return writeToken(request, created)
@@ -111,20 +112,23 @@ func writeToken(request Request, created *auth.NewAuthToken) error {
 
 // uncertain is a creation that may have succeeded without delivering a usable string.
 type uncertain struct {
-	cause   error
-	message string
+	cause         error
+	message, hint string
 }
 
 func (e *uncertain) Error() string { return e.message }
 func (e *uncertain) Unwrap() error { return e.cause }
+func (e *uncertain) Hint() string  { return e.hint }
 
-func pending(failure error) error {
-	message := failure.Error() + " A token may exist and will expire on its own."
+func pending(invocation string, failure error) error {
+	hint := invocation + " auth token list"
+	message := failure.Error() + " A token may exist and will expire on its own. " +
+		"Check with " + hint
 
-	return &uncertain{cause: serverfailure.Restate(failure, message), message: message}
+	return &uncertain{cause: serverfailure.Restate(failure, message), message: message, hint: hint}
 }
 
-func failed(err error) error {
+func failed(invocation string, err error) error {
 	refused, answered := errors.AsType[*sdk.Error](err)
 	switch {
 	case answered && refused.Status == http.StatusConflict && refused.Problem.Code == "AFAPIOriginNotSet":
@@ -133,7 +137,7 @@ func failed(err error) error {
 			"Set server.af_api_origin on the afakt server.",
 		)
 	case errors.Is(err, sdk.ErrUnknownResult), serverfailure.Unreadable(err):
-		return pending(authclient.Failure(err))
+		return pending(invocation, authclient.Failure(err))
 	default:
 		return authclient.Failure(err)
 	}
