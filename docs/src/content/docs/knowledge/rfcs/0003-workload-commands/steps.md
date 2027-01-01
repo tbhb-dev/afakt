@@ -63,7 +63,7 @@ The other two, a new loop for `exec` and `shell` and a timer in `run`, gave way 
 
 ## What comes first
 
-Steps 4 to 6 don't need what's below, which isn't a step of this RFC. From step 7 on, each step needs it: step 7 directly, and steps 8 to 15 through step 7. Main already has the rest of what the steps need from [the move to the new tree](../0018-module-layout/moving.md): the server's routes for workloads and workers, `afakt-worker-next`, and `afakt-next workload run`.
+Steps 4 to 6 don't need what's below, which isn't a step of this RFC. From step 7 on, each step needs it: step 7 directly, and steps 8 to 15 through step 7. Main already has the rest of what the steps need from [the move to the new tree](../0018-module-layout/moving.md): the server's routes for workloads and workers, `afakt-worker-next`, and `af-next workload run`.
 
 - The workload proxy keeps the [proxy-server connection](../0019-workload-trust-boundary/processes.md#connections-to-the-server), which `exec`, `attach`, and signals to commands go over. On main, `internal/platform/serverlink` and the supervisor's socket-passing code exist, though `afakt-workload-next` doesn't wire them yet and model requests still use the server's Unix socket. For step 7, `afakt-workload-next` has to wire that connection, and both ends need the [control stream and tunnels](../../engineering/architecture/workloads/vm-control-api.md#from-the-guest-to-the-server) so that the server can open commands and stream their bytes through `afakt-workload-proxy-next`.
 
