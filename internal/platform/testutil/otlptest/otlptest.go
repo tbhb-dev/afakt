@@ -6,6 +6,7 @@ package otlptest
 
 import (
 	"context"
+	"encoding/hex"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	logs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metrics "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	traces "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
 )
 
@@ -24,11 +26,12 @@ const (
 	wait = time.Minute
 )
 
-// Collector takes log records and metrics over gRPC, and keeps the first requests.
+// Collector takes log records, metrics and spans over gRPC, and keeps the first requests.
 type Collector struct {
 	URL     string
 	Logs    chan *logs.ExportLogsServiceRequest
 	Metrics chan *metrics.ExportMetricsServiceRequest
+	Traces  chan *traces.ExportTraceServiceRequest
 }
 
 type logService struct {
@@ -59,6 +62,20 @@ func (s metricService) Export(
 	return new(metrics.ExportMetricsServiceResponse), nil
 }
 
+type traceService struct {
+	traces.UnimplementedTraceServiceServer
+
+	got chan *traces.ExportTraceServiceRequest
+}
+
+func (s traceService) Export(
+	_ context.Context, sent *traces.ExportTraceServiceRequest,
+) (*traces.ExportTraceServiceResponse, error) {
+	keep(s.got, sent)
+
+	return new(traces.ExportTraceServiceResponse), nil
+}
+
 func keep[T any](into chan T, sent T) {
 	select {
 	case into <- sent:
@@ -73,6 +90,7 @@ func Start(t *testing.T) Collector {
 	got := Collector{
 		URL: "", Logs: make(chan *logs.ExportLogsServiceRequest, room),
 		Metrics: make(chan *metrics.ExportMetricsServiceRequest, room),
+		Traces:  make(chan *traces.ExportTraceServiceRequest, room),
 	}
 	listener := listen(t)
 	server := grpc.NewServer()
@@ -81,10 +99,13 @@ func Start(t *testing.T) Collector {
 
 	var measured metricService
 
-	logged.got, measured.got = got.Logs, got.Metrics
+	var spanned traceService
+
+	logged.got, measured.got, spanned.got = got.Logs, got.Metrics, got.Traces
 
 	logs.RegisterLogsServiceServer(server, logged)
 	metrics.RegisterMetricsServiceServer(server, measured)
+	traces.RegisterTraceServiceServer(server, spanned)
 
 	go func() { _ = server.Serve(listener) }()
 
@@ -128,6 +149,55 @@ func (c Collector) LogRecord(t *testing.T, body string) (map[string]string, map[
 			}
 		case <-deadline:
 			t.Fatalf("no log record %q reached the collector", body)
+		}
+	}
+}
+
+// Span waits for the first span of the trace with this ID in hexadecimal, and returns its
+// name.
+func (c Collector) Span(t *testing.T, traceID string) string {
+	t.Helper()
+
+	deadline := time.After(wait)
+
+	for {
+		select {
+		case sent := <-c.Traces:
+			for _, source := range sent.GetResourceSpans() {
+				for _, scope := range source.GetScopeSpans() {
+					for _, span := range scope.GetSpans() {
+						if hex.EncodeToString(span.GetTraceId()) == traceID {
+							return span.GetName()
+						}
+					}
+				}
+			}
+		case <-deadline:
+			t.Fatalf("no span of the trace %s reached the collector", traceID)
+		}
+	}
+}
+
+// Metric waits for the first metric with this name.
+func (c Collector) Metric(t *testing.T, name string) {
+	t.Helper()
+
+	deadline := time.After(wait)
+
+	for {
+		select {
+		case sent := <-c.Metrics:
+			for _, source := range sent.GetResourceMetrics() {
+				for _, scope := range source.GetScopeMetrics() {
+					for _, metric := range scope.GetMetrics() {
+						if metric.GetName() == name {
+							return
+						}
+					}
+				}
+			}
+		case <-deadline:
+			t.Fatalf("no metric %q reached the collector", name)
 		}
 	}
 }

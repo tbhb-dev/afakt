@@ -9,11 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
@@ -36,17 +39,13 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /things/{id}", func(writer http.ResponseWriter, request *http.Request) {
-		if marked, ok := writer.(interface{ Problem(code string) }); ok {
-			marked.Problem("InternalError")
-		}
-
 		made.server.problems.Response(writer, request, errNoRoute) // Any unmarked error.
 	})
 	mux.HandleFunc("GET /stream", func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte("one"))
 
-		if len(made.spans.Ended()) != 1 {
-			t.Error("the span of a stream didn't end when its answer started")
+		if len(made.spans.Ended()) != 0 {
+			t.Error("the span of a stream ended before its completion line")
 		}
 	})
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
@@ -58,7 +57,7 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 
 	if collected {
 		opts.Record = telemetry.NewHTTP(
-			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)),
+			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)), nil,
 		)
 	}
 
@@ -160,7 +159,7 @@ func TestRecordRefused(t *testing.T) {
 }
 
 // Without a provider, requests still get trace IDs and debug logs for frequent routes;
-// streaming routes end their span when the answer starts.
+// a streaming route's span ends after its completion line.
 func TestRecordWithoutProviderAndStream(t *testing.T) {
 	t.Parallel()
 
@@ -190,5 +189,111 @@ func TestRecordWithoutProviderAndStream(t *testing.T) {
 	if line["level"] != slog.LevelInfo.String() ||
 		line["span_id"] != streamed.spans.Ended()[0].SpanContext().SpanID().String() {
 		t.Errorf("stream log %v", line)
+	}
+}
+
+// A switch of protocols records 101, with or without a call of WriteHeader, and a stream
+// that the server aborts records a failure. The histogram of durations has the same labels
+// as the span.
+func TestRecordEnd(t *testing.T) {
+	t.Parallel()
+
+	for path, row := range map[string]struct {
+		handler http.HandlerFunc
+		want    string
+	}{
+		"/switch": {func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusSwitchingProtocols)
+		}, "Unset http.response.status_code=101"},
+		"/hijack": {func(writer http.ResponseWriter, _ *http.Request) {
+			conn, _, err := http.NewResponseController(writer).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		}, "Unset http.response.status_code=101"},
+		"/abort": {func(writer http.ResponseWriter, _ *http.Request) {
+			_, _ = writer.Write([]byte("a part"))
+
+			panic(http.ErrAbortHandler)
+		}, "Error error.type=aborted http.response.status_code=200"},
+		"/silent": {func(http.ResponseWriter, *http.Request) {
+			panic(http.ErrAbortHandler)
+		}, "Error error.type=aborted"},
+	} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			spans, reader := tracetest.NewSpanRecorder(), sdkmetric.NewManualReader()
+			mux := http.NewServeMux()
+			mux.Handle("GET "+path, row.handler)
+
+			server := New(slog.New(slog.DiscardHandler), mux, Options{
+				Caller: func(*http.Request) (Caller, error) { return Caller{}, nil },
+				Record: telemetry.NewHTTP(
+					sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
+					sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+				),
+			})
+			ended := make(chan struct{})
+			web := httptest.NewServer(http.HandlerFunc(
+				func(writer http.ResponseWriter, request *http.Request) {
+					defer close(ended)
+
+					server.serve(writer, request)
+				}))
+
+			t.Cleanup(web.Close)
+
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+				web.URL+path, http.NoBody)
+			requireOK(t, err)
+
+			response, err := web.Client().Do(request)
+			if err == nil { // A broken answer is an error.
+				_ = response.Body.Close()
+			}
+
+			<-ended
+
+			wantRecords(t, spans, reader, path, row.want)
+		})
+	}
+}
+
+// wantRecords checks the status and the attributes of the one span, and that the one
+// duration has the same attributes.
+func wantRecords(
+	t *testing.T, spans *tracetest.SpanRecorder, reader sdkmetric.Reader, path, want string,
+) {
+	t.Helper()
+
+	var got metricdata.ResourceMetrics
+
+	requireOK(t, reader.Collect(t.Context(), &got))
+
+	histogram, ok := got.ScopeMetrics[0].Metrics[0].Data.(metricdata.Histogram[float64])
+	if !ok || got.ScopeMetrics[0].Metrics[0].Name != "http.server.request.duration" ||
+		len(histogram.DataPoints) != 1 || len(histogram.DataPoints[0].Bounds) == 0 {
+		t.Fatalf("the metrics are %v", got.ScopeMetrics)
+	}
+
+	labels := histogram.DataPoints[0].Attributes
+	span := spans.Ended()[0]
+	said := []string{span.Status().Code.String()}
+
+	for _, one := range span.Attributes() {
+		if value, found := labels.Value(one.Key); !found || value != one.Value {
+			t.Errorf("the duration lacks %s", one.Key)
+		}
+
+		if one.Key != "http.route" && one.Key != "http.request.method" {
+			said = append(said, string(one.Key)+"="+one.Value.String())
+		}
+	}
+
+	slices.Sort(said[1:])
+
+	if line := strings.Join(said, " "); line != want || labels.Len() != len(span.Attributes()) {
+		t.Errorf("%s: the span says %q with labels %v", path, line, labels.ToSlice())
 	}
 }
