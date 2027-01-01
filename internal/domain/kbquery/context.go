@@ -102,19 +102,7 @@ func addStarts(name string, pages []*kb.Page, add func(Step, bool), gaps *[]stri
 	below := strings.TrimPrefix(strings.TrimSuffix(name, "/")+"/", "./") // The root is ".".
 
 	for _, page := range pages {
-		from := name
-
-		key, entry := page.CodeKey(name)
-		if entry != "" && strings.HasPrefix(entry, below) {
-			from = entry
-		}
-
-		switch {
-		case name == page.ID():
-			key = "x-afakt-id"
-		case name == page.Path, key == "" && strings.HasPrefix(page.Path, below): // Inside a folder.
-			key = "path"
-		}
+		from, key := startAt(name, below, page)
 
 		if key != "" && page.Unreadable == "" {
 			matched, covered = true, page.Type() != "Rules" || covered
@@ -128,6 +116,26 @@ func addStarts(name string, pages []*kb.Page, add func(Step, bool), gaps *[]stri
 	case !covered:
 		*gaps = append(*gaps, name+" is covered only by rules.")
 	}
+}
+
+// startAt says where a page starts from a name, and why. The key is empty if it
+// doesn't. below is the name as the folder that has what's inside it.
+func startAt(name, below string, page *kb.Page) (string, string) {
+	from := name
+
+	key, entry := page.CodeKey(name)
+	if entry != "" && strings.HasPrefix(entry, below) {
+		from = entry
+	}
+
+	switch {
+	case name == page.ID():
+		key = "x-afakt-id"
+	case name == page.Path, key == "" && strings.HasPrefix(page.Path, below):
+		key = "path"
+	}
+
+	return from, key
 }
 
 func binds(page *kb.Page) bool {
