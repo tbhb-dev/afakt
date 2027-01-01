@@ -1,0 +1,13 @@
+---
+type: Constraint
+sources:
+  - resource: https://developer.apple.com/forums/thread/678819
+    title: On File System Permissions
+x-afakt-id: 01mb8am1bge1w8j7sm5ztgf8r9
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: macOS
+  fact: requires a child of a process in App Sandbox to inherit the parent's sandbox even without the inheritance entitlement
+x-afakt-consequence: A worker in App Sandbox passes its restrictions to the supervisor and on to the workload proxy.
+x-afakt-platforms: [macOS]
+x-afakt-look-again: A new major version of macOS or a change to the process that starts the supervisor

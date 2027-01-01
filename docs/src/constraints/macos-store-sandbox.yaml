@@ -1,0 +1,13 @@
+---
+type: Constraint
+sources:
+  - resource: https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility
+    title: App Review Guidelines, section 2.4.5
+x-afakt-id: 01mb8am1bwe9w8nc3tkx516fxv
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Mac App Store
+  fact: requires apps distributed through the store to use App Sandbox
+x-afakt-consequence: The direct download with a worker outside App Sandbox can't serve as the store build.
+x-afakt-platforms: [macOS]
+x-afakt-look-again: A change to section 2.4.5 or a proposed store submission

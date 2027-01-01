@@ -1,0 +1,17 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1efemh9krntckjwfrtb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator returns from evidence to a decision
+  system: Apple client
+  shall: preserve the selection by request identity
+x-afakt-reason: A list can change order while the operator checks the evidence.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  evidence:
+    method: test
+    level: whole
+    shows: Open evidence on iPhone, reorder the list on the server, and return. The same request is selected. Repeat while narrowing an iPad window from two columns to one.

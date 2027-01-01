@@ -1,0 +1,18 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1d5ehb88222zh35rznz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator chooses to approve a request
+  system: Apple client
+  shall: open the server page for a fresh passkey check bound to the action, object, revision, and session
+x-afakt-reason: An earlier sign-in gives no evidence of consent to this action.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/unattended-without-risk.yaml
+    - ../../content/docs/knowledge/rfcs/0022-passkeys-and-oauth/index.md
+x-afakt-verification:
+  approval:
+    method: test
+    level: whole
+    shows: On Mac, iPhone, and iPad, cancel the passkey prompt. The request stays open. Change its revision before retrying. The earlier challenge cannot approve the new revision.

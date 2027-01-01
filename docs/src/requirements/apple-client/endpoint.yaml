@@ -1,0 +1,18 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1ese128k7cwsx8qj7ms
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator switches the Mac window to another server
+  system: Apple client
+  shall: keep the local worker enrolled with its original server
+x-afakt-reason: A change of view gives no new server the use of this Mac.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  endpoint:
+    method: test
+    level: whole
+    platforms: [macOS]
+    shows: Enroll a worker with one server and open a second server in the app. Only the first server can schedule work on the worker.
