@@ -6,6 +6,7 @@ package osdrivers_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
 	jobhost "go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
@@ -28,6 +30,25 @@ const (
 	childRefused   = 3
 	childTimeoutMs = 15_000
 )
+
+// tryToLeave returns 0 if a supervisor could leave this program's job, and childRefused
+// if it couldn't. The job around this program allows no breakaway.
+func tryToLeave(ownJob bool) int {
+	if ownJob && osdrivers.EnterServiceJob() != nil {
+		return 1
+	}
+
+	err := osdrivers.LeaveService(context.Background(), nil, "")
+
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, workloads.ErrNoBreakaway):
+		return childRefused
+	}
+
+	return 1
+}
 
 // actAsHost plays the part that the variable names. It returns the exit code, and
 // whether there was a part to play.
@@ -49,6 +70,8 @@ func actAsHost() (int, bool) {
 		if err != nil {
 			return 1, true
 		}
+	case "leave-from-job", "leave-from-service":
+		return tryToLeave(os.Getenv(helperVariable) == "leave-from-service"), true
 	case "child":
 		if n, _ := io.Copy(io.Discard, osdrivers.Life()); n > 0 {
 			return childRead, true
@@ -253,6 +276,35 @@ func TestVMImageName(t *testing.T) {
 	for arch, want := range map[string]string{"amd64": "hyperv-amd64", "arm64": "hyperv-arm64"} {
 		if got := osdrivers.VMImageName(arch); got != want {
 			t.Errorf("VMImageName(%q) = %q; want %q", arch, got, want)
+		}
+	}
+}
+
+// Safety: a worker in a job that allows no breakaway learns it before it takes a
+// workload, and a job of its own that allows one is enough.
+func TestLeaveServiceNeedsABreakaway(t *testing.T) {
+	t.Parallel()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for part, want := range map[string]int{"leave-from-job": childRefused, "leave-from-service": 0} {
+		command := exec.CommandContext(t.Context(), self)
+		command.Env = append(os.Environ(), helperVariable+"="+part)
+		process.Group(command) // Its job allows no breakaway.
+
+		err = process.Start(command)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = command.Wait()
+		_ = process.KillGroup(t.Context(), command.Process.Pid)
+
+		if got := command.ProcessState.ExitCode(); got != want {
+			t.Errorf("%s: exit code %d, want %d", part, got, want)
 		}
 	}
 }
