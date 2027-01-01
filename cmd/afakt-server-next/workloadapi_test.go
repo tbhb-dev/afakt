@@ -304,7 +304,7 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	member := server.newHolder("studio")
 	mine := member.claims("")
 	other := server.newHolder("other")

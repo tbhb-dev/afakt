@@ -71,3 +71,6 @@ test:race --flaky_test_attempts=1
 # goroutine still runs. The detector then reports the SDK's own race. On a busy
 # machine, a step can take that long. This setting turns the limit off.
 test:race --test_env=TEMPORAL_DEBUG=1
+# A test that times out writes where each goroutine is, which takes megabytes, and
+# Bazel leaves a log of over 1 MiB out of its output.
+test:race --experimental_ui_max_stdouterr_bytes=67108864
