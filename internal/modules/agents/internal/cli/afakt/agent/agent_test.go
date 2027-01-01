@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -285,6 +287,22 @@ func TestRunRequest(t *testing.T) {
 			`{"harness":"claude","imageDigest":"` + digest +
 				`","llmProfile":"claude-code:primary","prompt":"hello"}`,
 		},
+		"all": {
+			runWith(
+				"codex", "codex:work", digest, "--model", "gpt-5.5", "--effort", "high",
+				"--timeout", "45m", "--repo", "tbhb-dev/afakt", "--ref", "main", "-p", "hello",
+			),
+			`{"effort":"high","harness":"codex","imageDigest":"` + digest +
+				`","llmProfile":"codex:work","model":"gpt-5.5","prompt":"hello",` +
+				`"timeLimitSeconds":2700,"workspace":{"git":{"ref":"main",` +
+				`"repository":"https://github.com/tbhb-dev/afakt"}}}`,
+		},
+		"an address": {
+			launch("--repo", "https://example.test/widgets.git", "-p", "hello"),
+			`{"harness":"claude","imageDigest":"` + digest +
+				`","llmProfile":"claude-code:primary","prompt":"hello",` +
+				`"workspace":{"git":{"repository":"https://example.test/widgets.git"}}}`,
+		},
 	} {
 		server := new(standIn)
 		status, _, errOut := invoke(t, serve(t, server), "", test.args...)
@@ -296,18 +314,27 @@ func TestRunRequest(t *testing.T) {
 	}
 }
 
-// A prompt arrives unchanged.
+// A prompt arrives unchanged as text, from a file, and from standard input.
 func TestPromptUnchanged(t *testing.T) {
 	t.Parallel()
 
 	const prompt = "-p \"quoted\" 'text'\n\twith <tags> & a last line\r\n\n  "
 
+	file := filepath.Join(t.TempDir(), "prompt")
+
+	err := os.WriteFile(file, []byte(prompt), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for name, args := range map[string][]string{
-		"text": {"-p", prompt},
-		"long": {"--prompt=" + prompt},
+		"text":  {"-p", prompt},
+		"long":  {"--prompt=" + prompt},
+		"file":  {"-f", file},
+		"stdin": {"-f", "-"},
 	} {
 		server := new(standIn)
-		status, _, errOut := invoke(t, serve(t, server), "", launch(args...)...)
+		status, _, errOut := invoke(t, serve(t, server), prompt, launch(args...)...)
 
 		if got := server.request(t)["prompt"]; status != 0 || got != prompt {
 			t.Errorf("%s: status %d, %q, %q", name, status, got, errOut)
@@ -345,7 +372,10 @@ func refused(t *testing.T, cases map[string]refusal) {
 func TestRunRefusesOptions(t *testing.T) {
 	t.Parallel()
 
-	const claude, profile = "claude", "claude-code:a"
+	const (
+		claude, profile = "claude", "claude-code:a"
+		badTime         = "--timeout takes"
+	)
 
 	refused(t, map[string]refusal{
 		"no harness": {runWith("", profile, digest, "-p", "x"), "", "--harness is required"},
@@ -362,19 +392,84 @@ func TestRunRefusesOptions(t *testing.T) {
 			runWith(claude, profile, "ghcr.io/x/y:latest", "-p", "x"), "",
 			"--image takes the image's digest",
 		},
+		"a model":          {launch("--model", "-"+pastedValue, "-p", "x"), "", "--model takes"},
+		"an empty model":   {launch("--model=", "-p", "x"), "", "--model can't be empty"},
+		"an effort":        {launch("--effort", pastedValue, "-p", "x"), "", "--effort takes low"},
+		"no duration":      {launch("--timeout", pastedValue, "-p", "x"), "", badTime},
+		"a short time":     {launch("--timeout", "59s", "-p", "x"), "", badTime},
+		"a long time":      {launch("--timeout", "3h", "-p", "x"), "", badTime},
+		"no time":          {launch("--timeout", "0", "-p", "x"), "", badTime},
+		"part of a second": {launch("--timeout", "90500ms", "-p", "x"), "", badTime},
+		"a path": {
+			launch("--repo", "../"+pastedValue, "-p", "x"),
+			"",
+			"--repo takes OWNER/NAME",
+		},
+		"dots": {
+			launch("--repo", "owner/..", "-p", "x"),
+			"",
+			"--repo takes OWNER/NAME",
+		},
+		"a password": {
+			launch("--repo", "https://a:"+pastedValue+"@example.test/r", "-p", "x"), "",
+			"--repo has a user name or a password",
+		},
+		"a ref alone": {launch("--ref", "main", "-p", "x"), "", "--ref needs --repo"},
+		"a bad ref": {
+			launch("--repo", "a/b", "--ref", "-"+pastedValue, "-p", "x"), "",
+			"--ref can't start with a hyphen",
+		},
 		"an argument": {launch("-p", "x", pastedValue), "", "run takes no argument"},
 	})
 }
 
-// A prompt that's missing, doubled, or blank says so.
+// A prompt that's missing, doubled, or outside its limits says so.
 func TestRunRefusesPrompts(t *testing.T) {
 	t.Parallel()
 
+	long := strings.Repeat("a", 256<<10+1)
+	missing := filepath.Join(t.TempDir(), "missing")
+	piped := func(harness, profile string) []string {
+		return runWith(harness, profile, digest, "-f", "-")
+	}
+	claude := piped("claude", "claude-code:a")
+
+	const text = "takes a prompt in UTF-8"
+
 	refused(t, map[string]refusal{
-		"no prompt":             {launch(), "", "give the prompt"},
+		"no prompt":             {launch(), "", "give one prompt"},
+		"two prompts":           {launch("-p", "x", "-f", missing), "", "give one prompt"},
 		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give --prompt only one time"},
-		"a blank prompt":        {launch("-p", " \n"), "", "--prompt takes a prompt in UTF-8"},
+		"a blank prompt":        {launch("-p", " \n"), "", "--prompt " + text},
+		"a NUL byte":            {claude, "a\x00b", "--prompt-file " + text},
+		"not UTF-8":             {claude, "a\xffb", "--prompt-file " + text},
+		"a long prompt": {
+			claude, long, "--prompt-file takes a prompt of up to 256 KiB (262144 bytes) for claude",
+		},
+		"a long prompt for agy": {
+			piped("agy", "agy:a"),
+			long,
+			"up to 184 KiB (188416 bytes) for agy",
+		},
+		"no file": {
+			launch("-f", missing),
+			"",
+			"Can't read the prompt of --prompt-file",
+		},
 	})
+}
+
+// The longest prompt goes, also one that JSON makes 6 times as long.
+func TestRunLongestPrompt(t *testing.T) {
+	t.Parallel()
+
+	prompt := strings.Repeat("<", 256<<10)
+	server := new(standIn)
+	status, _, errOut := invoke(t, serve(t, server), prompt, launch("-f", "-")...)
+
+	if got := server.request(t)["prompt"]; status != 0 || got != prompt {
+		t.Errorf("status %d, %.200q", status, errOut)
+	}
 }
 
 // With --json, result prints one object with the whole result.
