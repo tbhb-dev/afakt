@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "authclient",
+    srcs = [
+        "client.go",
+        "sessions.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/cli/authclient",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/cli",
+        "//sdk/go",
+        "//sdk/go/auth",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
