@@ -83,14 +83,11 @@ func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised
 
 	stopping := newHalt()
 
-	var (
-		attached attachment
-		drops    atomic.Bool
-	)
+	var drops atomic.Bool
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		if !drops.Load() && !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, newReception(), attached, records, stopping)
+			take(conn, opcode, newReception(), new(mainGate), records, stopping)
 		}
 	})
 	if err != nil {
@@ -231,9 +228,7 @@ func TestStopEndsASupervisorThatDrops(t *testing.T) {
 	theirs, ours := net.Pipe()
 
 	go func() {
-		var attached attachment
-
-		takeGraceful(theirs, attached, running.records, running.stopping)
+		takeGraceful(theirs, new(mainGate), running.records, running.stopping)
 
 		_ = theirs.Close()
 	}()

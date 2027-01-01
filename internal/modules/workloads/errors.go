@@ -21,6 +21,8 @@ const (
 	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
+	// ErrNoScope says why a Linux worker takes no workload, and what to do about it.
+	ErrNoScope Error = "no scope from a systemd user manager: run the worker as a systemd user service, with linger on"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"

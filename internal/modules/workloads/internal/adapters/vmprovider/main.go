@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -20,7 +19,6 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
@@ -30,15 +28,8 @@ var ErrProxyMemory = errors.New("the workload proxy took more memory than it may
 
 const (
 	mainName = "main"
-	// disconnectGrace is what a main process has to end after TERM once the
-	// worker that waits for it is gone.
-	disconnectGrace = 10 * time.Second
-	// killLimit is how long it then has to end after KILL. A guest may pause for
-	// 30 seconds and go on, so the machine isn't turned off before that.
-	killLimit = 30 * time.Second
 
 	signalTerminate = "TERM"
-	signalHangup    = "HUP"
 	signalKill      = "KILL"
 )
 
@@ -48,42 +39,19 @@ var (
 	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
-// attachment is the supervisor's end of the worker that started it.
-type attachment struct {
-	gone <-chan struct{} // Closes when that worker is gone, however it went.
-	// turnOff ends the machine, after a save if the guest still takes one.
-	turnOff func()
-	// claimed goes to what happens first: the main process starts, or the
-	// worker that waits for it is gone.
-	claimed *atomic.Bool
-	// access is what the worker gave for the workload API.
-	access handover.Access //exhaustruct:optional
-}
+// mainGate decides what comes first for the main process: its start, or a stop that
+// keeps it from ever starting.
+type mainGate struct{ claimed atomic.Bool }
 
-// attach watches life, a pipe that ends when the worker does. discard runs if
-// that happens before the main process has started.
-func attach(life io.Reader, discard, turnOff func()) attachment {
-	gone, claimed := make(chan struct{}), new(atomic.Bool)
-
-	go func() {
-		_, _ = io.Copy(io.Discard, life)
-
-		if claimed.CompareAndSwap(false, true) {
-			discard()
-		}
-
-		close(gone)
-	}()
-
-	return attachment{gone: gone, turnOff: turnOff, claimed: claimed}
-}
+// start says whether the main process may start.
+func (g *mainGate) start() bool { return g.claimed.CompareAndSwap(false, true) }
 
 // killWait is how long a main process has to end after KILL at such a stop.
 const killWait = 2 * time.Second
 
 // take serves one request that has presented the workload's key.
 func take(
-	conn net.Conn, opcode byte, room *reception, attached attachment,
+	conn net.Conn, opcode byte, room *reception, gate *mainGate,
 	records *recorder, stopping *halt,
 ) {
 	// Only commands wait for boot. A stop is served at any step.
@@ -93,7 +61,7 @@ func take(
 	case adoptOp:
 		takeAdoption(conn, records)
 	case graceOp:
-		takeGraceful(conn, attached, records, stopping)
+		takeGraceful(conn, gate, records, stopping)
 	default:
 		handleRequest(conn, opcode, stopping.request)
 	}
@@ -102,7 +70,7 @@ func take(
 // takeGraceful reads a stop on conn and acknowledges it, unless it comes from a
 // worker that the workload doesn't listen to. Then it ends the main process and
 // the machine.
-func takeGraceful(conn net.Conn, attached attachment, records *recorder, stopping *halt) {
+func takeGraceful(conn net.Conn, gate *mainGate, records *recorder, stopping *halt) {
 	sender, accepted := accept(conn, records)
 	if !accepted {
 		return
@@ -118,13 +86,13 @@ func takeGraceful(conn net.Conn, attached attachment, records *recorder, stoppin
 		time.AfterFunc(grace+stopSlack-patchReserve, stopping.lapse)
 	}
 
-	go attached.endMain(stopping, grace)
+	go gate.endMain(stopping, grace)
 }
 
 // endMain ends a main process that has started within grace, and then stops the
 // machine. One that hasn't started never does.
-func (a attachment) endMain(stopping *halt, grace time.Duration) {
-	if a.claimed == nil || !a.claimed.CompareAndSwap(false, true) {
+func (g *mainGate) endMain(stopping *halt, grace time.Duration) {
+	if !g.claimed.CompareAndSwap(false, true) {
 		end := stopping.main.Load()
 		if end != nil {
 			(*end)(grace)
@@ -144,35 +112,7 @@ func endProcess(send sendFunc, ended <-chan struct{}, grace time.Duration) {
 	insist(send, ended, signalKill, killWait)
 }
 
-// attachClient watches life for the worker that waits for the main process.
-func attachClient(life io.Reader, client Client, stopping *halt) attachment {
-	return attach(life, func() {
-		if client.Remove {
-			stopping.force()
-		}
-
-		stopping.stop()
-	}, stopping.stop)
-}
-
-// start says whether the main process may start.
-func (a attachment) start() bool {
-	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
-}
-
 type sendFunc func(signal string, deadline time.Time) bool
-
-// abandon stops the main process once the worker that waits for it is gone, and
-// then stops the VM. It returns at once if the worker never closes its end.
-func (a attachment) abandon(first string, send sendFunc, ended <-chan struct{}) {
-	<-a.gone
-
-	if !insist(send, ended, first, disconnectGrace) {
-		insist(send, ended, signalKill, killLimit)
-	}
-
-	a.turnOff()
-}
 
 // insist sends signal until ended closes or limit is over, and reports whether
 // ended closed.
@@ -230,22 +170,11 @@ type finishGuest func(
 	machine hypervisor.VM, guest Session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
 ) error
 
-func (plan boot) finish(room *reception, attached attachment, stopping *halt) finishGuest {
-	hasClient := plan.Client != nil
-
-	first := signalTerminate
-	if plan.Spec.Streams.Terminal != "" {
-		first = signalHangup
-	}
-
+func (plan boot) finish(room *reception, stopping *halt) finishGuest {
 	return func(
 		machine hypervisor.VM, guest Session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
 	) error {
 		send := sender(guest) // One for all ends, so that TERM goes once.
-
-		if hasClient {
-			go attached.abandon(first, send, exit.ended)
-		}
 
 		stopping.records = plan.records
 

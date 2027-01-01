@@ -214,8 +214,7 @@ func (end patchEnd) run(t *testing.T) {
 	rec := started(t)
 	stopping, machine := newHalt(), newEndingVM()
 	exit, over := newMainExit(), make(chan struct{})
-	life, worker := io.Pipe()
-	attached := attach(life, func() {}, stopping.stop)
+	gate := new(mainGate)
 	process := newStubborn(0)
 	process.exit = func() {
 		ran = append(ran, "exit")
@@ -233,8 +232,8 @@ func (end patchEnd) run(t *testing.T) {
 		return nil
 	}
 
-	attached.start()
-	defer end.bringAbout(attached, rec, stopping, func() {
+	gate.start()
+	defer end.bringAbout(gate, rec, stopping, func() {
 		ran = append(ran, "exit")
 
 		exit.report(end.exit)
@@ -244,13 +243,12 @@ func (end patchEnd) run(t *testing.T) {
 	var plan boot
 
 	plan.Managed, plan.records = true, rec
-	err := plan.finish(newReception(), attached, stopping)(
+	err := plan.finish(newReception(), stopping)(
 		machine, process, exit, over, nil, func() error { return nil },
 	)
 
 	close(over)
 
-	err = errors.Join(err, worker.Close())
 	if err != nil || !slices.Equal(ran, []string{"exit", "patch", "save"}) {
 		t.Errorf("ran %v, %v", ran, err)
 	}
@@ -262,7 +260,7 @@ func (end patchEnd) run(t *testing.T) {
 // bringAbout has the main process end as the row says: by a stop, by its limit,
 // or by itself, with ended. It returns what cleans up.
 func (end patchEnd) bringAbout(
-	attached attachment, rec *recorder, stopping *halt, ended func(),
+	gate *mainGate, rec *recorder, stopping *halt, ended func(),
 ) func() {
 	switch {
 	case end.stop:
@@ -275,12 +273,12 @@ func (end patchEnd) bringAbout(
 			_, _ = io.Copy(io.Discard, client)
 		}()
 
-		go takeGraceful(host, attached, rec, stopping)
+		go takeGraceful(host, gate, rec, stopping)
 
 		return func() { _ = client.Close() }
 	case end.limit != 0:
 		time.AfterFunc(end.limit, func() {
-			attached.endMain(stopping, workloads.DefaultTerminationGrace)
+			gate.endMain(stopping, workloads.DefaultTerminationGrace)
 		})
 	default:
 		time.AfterFunc(time.Second, ended)
@@ -325,16 +323,15 @@ func runToDeadline(t *testing.T, sockets string, slack time.Duration) timedOut {
 		return nil
 	}
 
-	var (
-		plan     boot
-		attached attachment
-	)
+	var plan boot
 
 	plan.Managed, plan.records = true, run.records
-	finish := plan.finish(newReception(), attached, run.stopping)
+	finish := plan.finish(newReception(), run.stopping)
+	gate := new(mainGate)
+	gate.start()
 
 	go func() {
-		limited := watchLimit(run.stopping, attached, run.records)
+		limited := watchLimit(run.stopping, gate, run.records)
 		err := finish(machine, process, exit, over, nil, func() error { return nil })
 
 		close(over)

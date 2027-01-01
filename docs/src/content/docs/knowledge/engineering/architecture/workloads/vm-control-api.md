@@ -444,7 +444,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | Part | Now |
 | --- | --- |
 | `from` | Only the full ID of a commit, which the host picks because the guest hasn't recorded one yet. It's 40 or 64 hex digits long. Expect `bad_from` if the workspace's own objects don't have it, or if anything in the way to those objects is a link |
-| `HEAD` | Expect `bad_head`, and no patch, if the guest can't read the commit that `HEAD` names: `.git` or a ref file is a link, `.git` is a file, the refs aren't in files, as with `reftable`, a ref is broken, or the commit isn't in the workspace's objects |
+| `HEAD` | The patch has each file of the commit that `HEAD` names, also one that an ignore rule matches. Expect `bad_head`, and no patch, if the guest can't read the commit that `HEAD` names: `.git` or a ref file is a link, `.git` is a file, the refs aren't in files, as with `reftable`, a ref is broken, or the commit isn't in the workspace's objects |
 | `stat`, `name_only` | Not in the schema. They come with the command that needs them |
 | `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. Any others are missing |
 

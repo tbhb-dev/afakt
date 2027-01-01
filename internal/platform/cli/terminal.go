@@ -47,6 +47,6 @@ func (opts *OutputFlags) Interactive(
 ) bool {
 	output := getenv(opts.variable())
 
-	return IsTerminal(stdin) && IsTerminal(stderr) && !IsAgent(getenv) && getenv("CI") == "" &&
+	return IsTerminal(stdin) && IsTerminal(stderr) && !marked(getenv) && getenv("CI") == "" &&
 		(output == "" || output == ModeHuman)
 }
