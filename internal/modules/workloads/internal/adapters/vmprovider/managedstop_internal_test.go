@@ -180,7 +180,7 @@ func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	t.Helper()
 
 	err := later.Adopt(t.Context(), instance, 3)
-	if !errors.Is(err, errRefused) {
+	if !errors.Is(err, errRefused) || !errors.Is(err, workloads.ErrRunSuperseded) {
 		t.Errorf("Adopt() of an earlier run = %v, want %v", err, errRefused)
 	}
 
