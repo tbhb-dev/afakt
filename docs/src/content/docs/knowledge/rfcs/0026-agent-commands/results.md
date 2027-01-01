@@ -28,6 +28,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T08:10:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Results and changes, order: 3}
@@ -121,12 +125,13 @@ Exit statuses: `0` with a patch, also an empty one, `1` for each case above and 
 
 [The patch in the first part](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part) says who makes it and when. The guest agent makes it at the end of each instance that started from a commit. A stop or a deadline doesn't change that. Its limits are 8 MiB and one minute. On `main`, the guest can make one, and the supervisor doesn't ask for it yet.
 
-It goes from the start commit to the files on disk, by one rule:
+It goes from the start commit to the files on disk. A file counts as committed if the commit that the workspace's `HEAD` names at the end has it (proposed):
 
-- **Every file that the agent committed is in it,** also one that it added by force although an ignore rule matches it.
+- **It has each committed file as it's on disk,** also one that the agent added by force although an ignore rule matches it.
 - **An uncommitted file is in it unless an ignore rule matches it.**
+- **It also has each committed removal.** A copy that's still on disk counts as an uncommitted file. The patch deletes a file that a commit removed if a rule matches its copy, and otherwise has the copy.
 
-Committed means in the commit that the workspace's `HEAD` names at the end (proposed). The code on `main` leaves out committed files that a rule matches, and [the steps of the patch](../../engineering/architecture/workspaces/contents.md#the-patch) add them.
+The code on `main` leaves out committed files that a rule matches, and a removal with an ignored copy. [The steps of the patch](../../engineering/architecture/workspaces/contents.md#the-patch) have both.
 
 **The agent's commits are in it only as changed files, and not as commits.** Work that isn't in the files, such as a commit on another branch, isn't in it. Nested repositories stay out. Whoever applies a patch does so on their own copy of the start commit, and treats it as a change from a stranger.
 
