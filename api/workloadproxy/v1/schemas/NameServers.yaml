@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The host's name servers.
+type: object
+additionalProperties: false
+required: [servers]
+properties:
+  servers:
+    description: Each as an address and a port, in the order in which the host asks them.
+    type: array
+    maxItems: 8
+    items: {type: string, maxLength: 128}
