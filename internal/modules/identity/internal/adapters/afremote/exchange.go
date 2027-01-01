@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/af"
 )
@@ -79,7 +80,12 @@ func Exchange(
 		return none, err
 	}
 
-	return verify(ctx, join.Address, wanted, trust, answer, key)
+	saved, err := verify(ctx, join.Address, wanted, trust, answer, key)
+	if err != nil && ctx.Err() != nil {
+		return none, identity.ErrAFUncertain
+	}
+
+	return saved, err
 }
 
 func connect(
@@ -131,7 +137,7 @@ func login(
 				return nil
 			})
 		if err == nil {
-			answer, err := loginAnswer(response)
+			answer, err := loginAnswer(ctx, response)
 			_ = response.Body.Close()
 
 			return answer, err
@@ -139,8 +145,10 @@ func login(
 
 		uncertain = uncertain || sent.Load()
 		switch {
+		case uncertain && ctx.Err() != nil:
+			return none, identity.ErrAFUncertain
 		case answered.Load():
-			return none, refused(err)
+			return none, refused(err, token)
 		case !sent.Load(), ctx.Err() != nil:
 			if uncertain {
 				return none, identity.ErrAFUncertain
@@ -157,7 +165,7 @@ func login(
 	return none, identity.ErrAFUncertain
 }
 
-func refused(err error) error {
+func refused(err error, token spiffe.Secret) error {
 	answer, isAnswer := errors.AsType[*sdk.Error](err)
 	if !isAnswer {
 		return identity.ErrAFAnswer
@@ -167,13 +175,27 @@ func refused(err error) error {
 	case http.StatusUnauthorized:
 		return identity.ErrAFRemoteToken
 	case http.StatusConflict:
-		return identity.ErrAFRemoteTokenUsed
+		return usedToken(answer, token)
 	default:
 		return identity.ErrAFRemoteRefused
 	}
 }
 
-func loginAnswer(response *http.Response) (af.LoginAnswer, error) {
+func usedToken(answer *sdk.Error, token spiffe.Secret) error {
+	const prefix = "another sign-in has used the token "
+
+	id, hasID := strings.CutPrefix(answer.Problem.Detail, prefix)
+	if answer.Problem.Code == "TokenUsed" && hasID {
+		checked, err := typeid.Parse("af_token", id)
+		if err == nil && checked == id && !strings.Contains(id, token.Reveal()) {
+			return &identity.AFUsedTokenError{ID: checked}
+		}
+	}
+
+	return identity.ErrAFRemoteTokenUsed
+}
+
+func loginAnswer(ctx context.Context, response *http.Response) (af.LoginAnswer, error) {
 	var answer af.LoginAnswer
 
 	// A decoder or read error may quote the response. Keep it out of diagnostics.
@@ -181,6 +203,10 @@ func loginAnswer(response *http.Response) (af.LoginAnswer, error) {
 
 	if response.StatusCode != http.StatusCreated ||
 		json.UnmarshalRead(io.LimitReader(response.Body, limit), &answer) != nil {
+		if ctx.Err() != nil {
+			return af.LoginAnswer{}, identity.ErrAFUncertain
+		}
+
 		return af.LoginAnswer{}, identity.ErrAFAnswer
 	}
 

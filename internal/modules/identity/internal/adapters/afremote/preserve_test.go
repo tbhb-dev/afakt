@@ -82,7 +82,7 @@ func checkPreserved(t *testing.T, trial preserveCase) {
 		t.Fatal("the fixture did not make an ECDSA key")
 	}
 
-	server, _ := serve(t, authority, private.Public(), trial.name)
+	server, _ := serve(t, authority, private.Public(), trial.name, nil)
 	bundle := bundleAt(t, authority, 2)
 
 	err = state.SignIn(t.Context(), true, func(
