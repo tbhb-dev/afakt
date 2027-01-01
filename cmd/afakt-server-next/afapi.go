@@ -51,7 +51,11 @@ type afAudit struct {
 	limit *refusalLimit
 }
 
-func (a afAudit) Access(ctx context.Context, signIn identity.AFCaller, route, address string) error {
+func (a afAudit) Access(
+	ctx context.Context,
+	signIn identity.AFCaller,
+	route, address string,
+) error {
 	var record audit.Record
 
 	record.Action, record.Actor = identityactions.AFRequest(), "operator"

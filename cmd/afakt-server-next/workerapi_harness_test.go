@@ -132,6 +132,8 @@ type testServer struct {
 	cycle time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
+	// afOutput stands in for a client whose output stays open indefinitely.
+	afOutput http.HandlerFunc
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
@@ -251,6 +253,11 @@ func (s *testServer) modules() moduleSet {
 
 		if s.fixtures != nil {
 			s.fixtures(module, deps)
+		}
+
+		if s.afOutput != nil && hooks.afAPI != nil {
+			hooks.afAPI.mux.HandleFunc(afTestOutputRoute, whileAFRequest(s.afOutput))
+			hooks.afAPI.streams = append(hooks.afAPI.streams, afTestOutputRoute)
 		}
 
 		if hooks.workerAPI != nil {

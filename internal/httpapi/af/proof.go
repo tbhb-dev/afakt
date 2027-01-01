@@ -146,7 +146,8 @@ func (h *Handler) withCertificate(request *http.Request) (httpserver.Caller, err
 			done()
 			release()
 
-			if errors.Is(cause, identity.ErrAFSignInEnded) || errors.Is(cause, apiwire.ErrCertificateEnded) {
+			if errors.Is(cause, identity.ErrAFSignInEnded) ||
+				errors.Is(cause, apiwire.ErrCertificateEnded) {
 				return caller, notSignedIn()
 			}
 

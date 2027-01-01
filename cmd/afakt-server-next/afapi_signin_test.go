@@ -92,13 +92,20 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 	server, origin := startBuiltAF(t)
 	bundle, certificate := server.loginAF(origin, newKey(t))
 	client := server.client(bundle, certificate)
+
 	who := server.askAF(client, http.MethodGet, origin+afWhoamiPath, nil)
 	if who.status != http.StatusOK || !containsAll(string(who.body), []string{studioAF, "studio"}) {
 		t.Errorf("whoami: %s", who)
 	}
 
+	list := server.askAF(client, http.MethodGet, origin+workloadsPath, nil)
+	if list.status != http.StatusOK || !containsAll(string(list.body), []string{`"workloads":[]`}) {
+		t.Errorf("list workloads: %s %s", list, list.body)
+	}
+
 	version := server.askAF(client, http.MethodGet, origin+afVersionPath, nil)
 	socketVersion := server.admin(http.MethodGet, afVersionPath)
+
 	if version.status != http.StatusOK || string(version.body) != string(socketVersion.body) {
 		t.Errorf("version over af: %s, over the socket: %s", version, socketVersion)
 	}
@@ -131,7 +138,9 @@ func startBuiltAF(t *testing.T) (*testServer, string) {
 
 	t.Cleanup(func() { _ = root.Close() })
 
-	bound, err := new(net.ListenConfig).Listen(t.Context(), "tcp", net.JoinHostPort(loopbackV4, "0"))
+	bound, err := new(
+		net.ListenConfig,
+	).Listen(t.Context(), "tcp", net.JoinHostPort(loopbackV4, "0"))
 	if err != nil || bound == nil {
 		panic(err)
 	}
@@ -165,7 +174,7 @@ func checkAFEnded(
 	trace := new(httptrace.ClientTrace)
 	trace.GotConn = func(info httptrace.GotConnInfo) { reused.Store(info.Reused) }
 	ctx := httptrace.WithClientTrace(t.Context(), trace)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+afWhoamiPath, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+workloadsPath, nil)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
@@ -177,7 +186,12 @@ func checkAFEnded(
 		t.Errorf("existing connection after sign-out: reused=%v, %s", reused.Load(), got)
 	}
 
-	got = server.askAF(server.client(bundle, certificate), http.MethodGet, origin+afWhoamiPath, nil)
+	got = server.askAF(
+		server.client(bundle, certificate),
+		http.MethodGet,
+		origin+workloadsPath,
+		nil,
+	)
 	if got.status != http.StatusUnauthorized {
 		t.Errorf("new connection after sign-out: %s", got)
 	}

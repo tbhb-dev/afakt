@@ -192,6 +192,13 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
+	if hooks.afAPI != nil {
+		err = mountAFWorkloadRoutes(hooks.afAPI, deps.apiMux, hooks.apiLimits)
+		if err != nil {
+			return nil, moduleHooks{}, err
+		}
+	}
+
 	return secretsMod, hooks, nil
 }
 
