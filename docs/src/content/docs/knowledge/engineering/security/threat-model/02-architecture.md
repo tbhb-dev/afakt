@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-31"
+updated: "2027-01-01"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -37,7 +37,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | NATS | Built into the server, or a server of its own | Keeps the events from webhooks |
 | GitHub's webhooks | GitHub | Tell the server about changes in a repository |
 | Servers on the internet | Anyone | Answer the programs in the guest |
-| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
+| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry, and the log records of the new server and worker |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, or display. On a Mac, the guest has no console. On Linux, it has a serial console that only takes its output. Guest connections to the internet start in the supervisor.
 
@@ -74,7 +74,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | `afakt-server` to the registry | HTTPS to `ghcr.io`, with the packages token |
 | `afakt-server` to GitHub's API | HTTPS to `api.github.com`, with the packages token |
 | `afakt-server` to `sigstore` | HTTPS, without a sign-in |
-| `afakt` to the telemetry collector | gRPC to the user's address, encrypted with `https`. It doesn't exist without that address |
+| `afakt`, and the new server and worker, to the telemetry collector | gRPC to the user's address, encrypted with `https`. It doesn't exist without that address |
 
 ## Critical paths
 
