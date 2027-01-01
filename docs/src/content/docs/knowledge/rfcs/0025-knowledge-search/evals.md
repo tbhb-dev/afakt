@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Evaluation harness
-description: Reports the first agent trial, then specifies the model-free Bazel test, the agent suite, comparisons of graph forms and tracing, grading, sample sizes, cost, and governance.
+description: Reports two agent trials, then specifies the model-free Bazel test, the agent suite, comparisons of graph forms and tracing, grading, sample sizes, cost, and governance.
 x-afakt-id: 01mb75ev1repzrb3f38hq2by1j
 generated:
   by: antigravity/gemini-4-neon
@@ -30,21 +30,37 @@ sidebar: {label: Evaluation harness, order: 7}
 
 The harness runs in two tiers: a fast deterministic Go test in Bazel on every code change, and a scheduled agent suite that measures end-to-end work.
 
-## The first agent trial
+## The two agent trials
 
-One of two agent trials has ended, and the one with only grep and a file reader still runs.
+Both trials have ended. Each took the same 15 merged pull requests, with the same harness, model, and time limit, and one session for each pair of pull request and setup. Agents listed the pages that bind the work. Both trials scored those lists against the same targets. The main one is the 50 pages that reviewing agents had used and that `af kb assemble` leaves out. The other is the 130 pages that it calls binding.
 
-The finished trial took 15 merged pull requests through three setups, on one harness and model, with one session for each pair of pull request and setup. Agents started from the issue, the touched folders, and up to three pages. Then each one listed the pages that bind the work. Its score counted the 50 pages that reviewing agents had used and that `af kb assemble` leaves out.
+The first trial compared three setups, whose agents started from the issue, the touched folders, and up to three pages. The second added a control. Its agents had no `af` and no starting pages. They could read files, and run one `rg`, `grep`, `find`, or `ls` at a time, and a hook refused everything else.
 
-| Setup | Found of 50 | With an issue about the task (28 pages) | With a broad epic as the issue (22 pages) |
+| Setup | Found of the 50 pages that `af kb assemble` leaves out | Difference to the control, 95% interval | Found of the 130 pages that it calls binding |
 | --- | --- | --- | --- |
-| Links and grep, without `af` | 23 | 22 | 1 |
-| `af kb` | 24 | 19 | 5 |
-| Full output of `af kb assemble` in the prompt | 26 | 22 | 4 |
+| Control: text search and file reader only | 22 | | 95 |
+| Links and grep, without `af` | 23 | -7 to +15 points | 96 |
+| `af kb` | 24 | -13 to +18 points | 95 |
+| Full output of `af kb assemble` in the prompt | 26 | -3 to +19 points | already in the prompt |
 
-Because pages of one case aren't independent, each interval comes from drawing whole cases again and again. The difference between 23 and 24 lies between -16 and +13 points, and the one between 23 and 26 between -9 and +16. The trial can't rank the setups. Agents did far better where the linked issue was about the task than with a broad epic. That suggests that the text of the task counts for more than the tool, though only three cases had an epic. Each session listed about 70 pages, and about 60 of them were in neither of the trial's two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below.
+Because pages of one case aren't independent, each interval comes from drawing whole cases again and again. No setup found measurably more of the 50 pages than the control. That doesn't rank them either way, because with 15 cases a difference of up to about 18 points could hide. Among the first trial's setups, the difference between 23 and 24 lies between -16 and +13 points, and the one between 23 and 26 between -9 and +16.
 
-An agent read the session records and sorted the 77 misses:
+The tools did save work. The control opened about 98 pages a session against 67 to 69 in the other setups, and used about 330,000 new input tokens against 255,000 to 270,000. Both differences are larger than the noise. Part of the difference in pages comes from how they're counted, because the other setups also read pages with scripts, which don't count as opened. Time didn't differ measurably.
+
+The 50 pages split by the kind of issue that each case linked:
+
+| Setup | With an issue about the task (28 pages) | With a broad epic as the issue (22 pages) |
+| --- | --- | --- |
+| Control: text search and file reader only | 22 | 0 |
+| Links and grep, without `af` | 22 | 1 |
+| `af kb` | 19 | 5 |
+| Full output of `af kb assemble` in the prompt | 22 | 4 |
+
+Every setup did far better where the issue was about the task. Only three cases had a broad epic, which is too few to conclude anything about such cases.
+
+Each session of the first trial listed about 70 pages, and about 60 of them were in neither of the two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below.
+
+An agent read the session records of the first trial and sorted its 77 misses:
 
 | Reason for a miss | Misses |
 | --- | --- |
@@ -53,7 +69,12 @@ An agent read the session records and sorted the 77 misses:
 | No page leads to it | 16 |
 | The agent opened it and left it out | 10 |
 
-The trial has limits. Its first setup isn't the control with built-in search only, because its starting pages came from `af kb assemble` and its agent could run programs in the shell. The trial measured which pages an agent lists, not whether its finished work got better. And it tested no semantic search, so it says nothing about whether meaning finds the pages that words and links miss.
+The control had 28 misses. In 24 of them, the page's path or a link to it was on the screen, and the agent never opened the page. That also comes from the session records, sorted by an agent.
+
+Both trials have limits. Each had one session for each case and setup. They measured which pages an agent lists, not whether its finished work got better. Neither tested text search inside `af` or semantic search, so they say nothing about whether meaning finds the pages that words and links miss.
+
+- **First trial.** Its first setup isn't the control with built-in search only, because its starting pages came from `af kb assemble` and its agent could run programs in the shell.
+- **Second trial.** The harness gives this model no search tool of its own, so built-in search was `rg` and `grep` through a guarded shell. The links in the pages' front matter stayed in the files. The trial therefore measures what the command and its starting pages add, and not what the links add.
 
 ## Tier 1: model-free Bazel regression test
 
@@ -66,7 +87,7 @@ Because retrieval results enter an agent's context window directly, noise hurts 
 | Metric | Formula and meaning | Why this metric |
 | --- | --- | --- |
 | **Recall@10** | Fraction of relevant pages (grade ≥ 1) present in the top 10 results | Measures whether retrieval actually finds the pages that relations missed |
-| **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with irrelevant hits (as in the replay where the reviews didn't cite 629 of 710 added pages) |
+| **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with hits that don't help (in the replay, no brief and no review of the pull request named 629 of the 710 added pages) |
 | **Condensed nDCG@10 (and binary preference)** | Computes normalized discounted cumulative gain (gain `2^grade - 1` divided by `log2(rank + 1)`) after dropping ungraded documents from the ranked list, reported beside binary preference | Ignores ungraded pages instead of counting newly discovered relevant pages as wrong before grading catches up |
 
 The test also reports the **ungraded rate@10** (share of top-10 results lacking a judgment). If ungraded rate@10 exceeds 20%, the test emits a warning so the evaluation maintainer queues those pages for grading.
@@ -89,6 +110,8 @@ Before any major change to ranking, embedding models, re-rankers, or code-graph 
 | **3. Current `af kb assemble`** | Today's relation-only `af kb assemble` output, plus built-in tools | Isolates the marginal value of adding search over existing relations |
 | **4. New search** | Relation-backed `af kb assemble` with appended search results and `af kb` search commands | The system under test |
 | **5. Oracle (ceiling)** | The exact right pages supplied up front | Establishes the upper bound of what retrieval can improve. If Oracle doesn't beat Control on a task set, retrieval isn't the bottleneck |
+
+Some harnesses give a model no search tool of its own. There the control gets the file reader and a shell that a hook limits to `rg`, `grep`, `find`, and `ls`. Each report names which of the two kinds of control it ran.
 
 Comparing Setup 4 against both Setup 1 (Control) and Setup 5 (Oracle) prevents chasing noise on saturated tasks, a failure mode highlighted by the [Evidence-Ladder audit](research.md#evidence-ladder-audit-of-multi-hop-benchmarks).
 

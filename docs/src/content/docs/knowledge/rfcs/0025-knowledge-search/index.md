@@ -31,7 +31,7 @@ sidebar: {label: Overview, order: 0}
 
 Picture an agent on Linux, macOS, or Windows with uncommitted edits in its worktree. When the agent asks `af kb` what binds its task, the answer lists the pages, code, and tests with the links between them, and shows which links are missing. That answer matches the worktree. It still arrives when afakt's server or the embedding model can't respond.
 
-This RFC proposes text search, optional semantic search, tracing from requirements to tests, and a fragment index that a central daemon and local worktrees share. The first of two agent trials has ended, and it couldn't rank its setups. The one with only grep and a file reader still runs. Each page marks points as **decided**, **awaiting approval**, **proposed**, or **open**.
+This RFC proposes text search, optional semantic search, tracing from requirements to tests, and a fragment index that a central daemon and local worktrees share. Two agent trials have ended, and neither could rank its setups by the pages that agents found. Each page marks points as **decided**, **awaiting approval**, **proposed**, or **open**.
 
 ## Problem
 
@@ -49,6 +49,8 @@ In a replay of 71 merged pull requests, reviewing agents had cited 189 knowledge
 | **Total** | **189** |
 
 In all, 156 of the misses lacked a usable link in metadata, and 33 had no link at all. Text search alone found 39 of the 189 in its top 10 results. With 10 results added to today's list, it recovered 40.
+
+So we know that search recovers pages that today's list leaves out. No trial has shown yet that this makes an agent's finished work better. Two [agent trials](evals.md#the-two-agent-trials) counted the pages that agents found, and in the second, no setup found measurably more of them than a control with only text search and a file reader.
 
 ## Proposal in short
 
@@ -88,18 +90,20 @@ The operator favored these, and this RFC puts them up:
 ## Proposed order of building
 
 1. **Better links in the pages.** Pages and rules point to their code, and each link in the text that has a meaning becomes a relation. The [link checker](retrieval.md#maintaining-relations) finds candidates.
-2. **Text search beside today's list.**
-3. **The harness with its control**, before anything that needs a model.
-4. **Semantic search**, when the harness shows that it finds what the first two don't. The first agent trial's report put it last, because only 16 of its 77 misses had no link leading to them. That reasoning is an untested inference.
+2. **The harness with its control.**
+3. **Text search beside today's list**, the first change that the harness judges.
+4. **Semantic search**, when the harness shows that it finds what better links and text search don't. The first agent trial's report put it last, because only 16 of its 77 misses had no link leading to them. That reasoning is an untested inference.
 5. **The code graph**, as [code indexing](code.md) says.
 
-Test tags and their check don't depend on search or the code graph, which lets them come with the first step. The order only moves work in time, and leaves the operator's decisions as they're.
+Neither [agent trial](evals.md#the-two-agent-trials) shows that better finding helps an agent, and text search inside `af` has only the replay behind it. For that reason the harness comes before text search, which is the first thing that it judges.
+
+Test tags and their check don't depend on search or the code graph, which lets them come with the first step. The order changes none of the operator's decisions.
 
 ## Open, with recommendations
 
 | Choice | Recommendation | Settled by |
 | --- | --- | --- |
-| Order of building | The order above | Operator, with this RFC |
+| Order of building | Links, then the harness, text search, semantic search, and the code graph | Operator, with this RFC |
 | Which [use of the graph](retrieval.md#3-the-graph-can-help-rank-those-places) to rank search results | None at first. Try the boost first | Harness |
 | Which [form of the graph](retrieval.md#showing-the-graph-to-the-agent) agents see | Keep today's form until a tree proves better on finished work | Harness |
 | How [tags get into existing tests](tracing.md#tests-that-exist-already) | With the changes that edit them | Operator, with this RFC |
@@ -143,7 +147,7 @@ Earlier, the operator set a direction: one graph over a set of document reposito
 | [Code indexing](code.md) | Code fragments, trial accuracy, and parser choices |
 | [Tracing](tracing.md) | From a requirement to its tests, and test tags |
 | [Requirements](requirements.md) | Proposed system and draft requirements |
-| [Evaluation harness](evals.md) | The first trial, agent runs, grading, sample sizes, and cost |
+| [Evaluation harness](evals.md) | The two agent trials, agent runs, grading, sample sizes, and cost |
 | [Research](research.md) | Outside studies and designs |
 
 ## What changes on `main` if approved
