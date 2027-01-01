@@ -42,18 +42,18 @@ type Records struct {
 // New records to providers and log. Without providers, it only writes the log lines.
 func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
 	var (
-		tracers trace.TracerProvider = notrace.NewTracerProvider()
-		meters  metric.MeterProvider = nometric.NewMeterProvider()
+		tracer trace.Tracer = notrace.Tracer{}
+		meter  metric.Meter = nometric.Meter{}
 	)
 
 	if providers != nil {
-		tracers, meters = providers.Tracers, providers.Meters
+		tracer, meter = providers.Tracers.Tracer(scope), providers.Meters.Meter(scope)
 	}
 
 	// In seconds, from seconds to hours.
 	limits := []float64{1, 5, 10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400}
 	histogram := func(name, description string) (metric.Float64Histogram, error) {
-		return meters.Meter(scope).Float64Histogram(name,
+		return meter.Float64Histogram(name,
 			metric.WithUnit("s"), metric.WithDescription(description),
 			metric.WithExplicitBucketBoundaries(limits...))
 	}
@@ -68,7 +68,7 @@ func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
 		return nil, fmt.Errorf("make the histograms of durations: %w", err)
 	}
 
-	return &Records{tracer: tracers.Tracer(scope), log: log, waiting: waiting, running: running}, nil
+	return &Records{tracer: tracer, log: log, waiting: waiting, running: running}, nil
 }
 
 // Accept records the acceptance of a launch, in the trace of ctx if there's one. It calls
@@ -126,13 +126,11 @@ func (r *Records) End(ctx context.Context, record agents.LaunchRecord, claimed t
 // attributes are all that a span and a log line say of a launch. They never have its
 // prompt, output, reason, or the text of an error, and of its repository only the host.
 func attributes(record agents.LaunchRecord) []attribute.KeyValue {
-	var host string
+	var address url.URL
 
 	if from := record.Launch.Workspace; from != nil && from.Git != nil {
-		address, err := url.Parse(from.Git.Repository)
-		if err == nil {
-			host = address.Hostname()
-		}
+		// A checked address parses. Its error could repeat the address, so nothing keeps it.
+		_ = address.UnmarshalBinary([]byte(from.Git.Repository))
 	}
 
 	var all []attribute.KeyValue
@@ -142,7 +140,7 @@ func attributes(record agents.LaunchRecord) []attribute.KeyValue {
 		{harnessKey, record.Launch.Harness},
 		{"gen_ai.request.model", record.Launch.Model},
 		{"afakt.agent_launch.effort", record.Launch.Effort},
-		{"afakt.repository.host", host},
+		{"afakt.repository.host", address.Hostname()},
 		{"afakt.workload.id", record.Result.WorkloadID},
 		{"afakt.worker.id", record.Result.Worker},
 		{outcomeKey, string(record.Result.Outcome)},

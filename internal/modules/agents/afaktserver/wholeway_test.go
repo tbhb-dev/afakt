@@ -492,21 +492,21 @@ func (srv server) restarted(
 ) (server, func()) {
 	t.Helper()
 
-	_, providers, err := telemetry.Start(t.Context(), telemetry.Program{
+	_, providers, startErr := telemetry.Start(t.Context(), telemetry.Program{
 		Service: "test", Version: "test", Stderr: io.Discard, Level: slog.LevelInfo, Format: "json",
 		Lookup: func(name string) (string, bool) {
 			return got.URL, name == "OTEL_EXPORTER_OTLP_ENDPOINT"
 		},
 	})
-	if err != nil || providers == nil {
-		panic(err)
-	}
-
-	srv.module, err = afaktserver.New(afaktserver.Deps{
+	module, newErr := afaktserver.New(afaktserver.Deps{
 		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
 		Profiles: ready{}, Workloads: work, ProjectID: project,
 		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
 	})
+
+	srv.module = module
+
+	err := errors.Join(startErr, newErr)
 	if err != nil {
 		panic(err)
 	}
@@ -529,9 +529,7 @@ func TestLaunchRecords(t *testing.T) {
 
 	var log bytes.Buffer
 
-	const password = "hunter2"
-
-	refusal := fmt.Errorf("%w: the password %s", workloads.ErrInvalidWorkload, password)
+	refusal := fmt.Errorf("%w: the password hunter2", workloads.ErrInvalidWorkload)
 
 	got, work := otlptest.Start(t), new(fakeWorkloads)
 	work.refusal = refusal
@@ -566,14 +564,14 @@ func TestLaunchRecords(t *testing.T) {
 
 	if !strings.Contains(warning, `"launch_id":"`+refused+`"`) ||
 		!strings.Contains(warning, `"reason":"`+reason+`"`) ||
-		strings.Contains(warning, refusal.Error()) || strings.Contains(warning, password) {
+		strings.Contains(warning, "hunter2") {
 		t.Errorf("the warning: %q", warning)
 	}
 
 	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran) + points
 
 	for _, hidden := range []string{
-		prompt, "ready", reason, "https:", refusal.Error(), password, "hidden-",
+		prompt, "ready", reason, "https:", "hunter2", "hidden-",
 	} {
 		if strings.Contains(kept, hidden) {
 			t.Errorf("a record holds %q: %s", hidden, kept)
@@ -607,10 +605,10 @@ func checkOneTrace(
 			return !strings.Contains(line, launchID)
 		})
 
-		ids := found[launchID]
+		ids, both := found[launchID], strings.Join(lines, "")
 		if len(ids) != 2 || !slices.Equal(ids[0], ids[1]) || len(lines) != 2 ||
-			strings.Count(strings.Join(lines, ""), `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
-			strings.Count(strings.Join(lines, ""), `.host":"example.test"`) != 2 {
+			strings.Count(both, `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
+			strings.Count(both, `"afakt.repository.host":"example.test"`) != 2 {
 			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
 		}
 	}
