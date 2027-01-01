@@ -186,6 +186,9 @@ go_test(
         "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
     },
     rundir = ".",
+    # In one process, the tests take longer than the limit above on CI's Windows
+    # runner. Each shard has the limit to itself, and 4 can run at once there.
+    shard_count = 4,
     deps = [
         "//api",
         "//internal/httpapi/admin",
