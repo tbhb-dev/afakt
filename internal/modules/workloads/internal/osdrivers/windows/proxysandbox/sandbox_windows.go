@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 	"unsafe"
 
@@ -306,14 +307,32 @@ func free(sids **windows.SID, count uint32) {
 }
 
 // environment is what Windows needs to start a program in an AppContainer, which sets the folders to its own.
+// It asks Windows rather than the supervisor's environment, which carries none of these variables.
 func environment() ([]uint16, error) {
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return nil, fmt.Errorf("find LocalAppData: %w", err)
+	}
+
+	root, err := windows.GetWindowsDirectory()
+	if err != nil {
+		return nil, fmt.Errorf("find Windows: %w", err)
+	}
+
+	temp := filepath.Join(local, "Temp")
+
 	var block []uint16
 
 	// Windows wants them in this order.
-	for _, name := range []string{"LOCALAPPDATA", "SystemRoot", "TEMP", "TMP"} {
-		variable, err := windows.UTF16FromString(name + "=" + os.Getenv(name))
+	for _, setting := range []struct{ name, value string }{
+		{"LOCALAPPDATA", local},
+		{"SystemRoot", root},
+		{"TEMP", temp},
+		{"TMP", temp},
+	} {
+		variable, err := windows.UTF16FromString(setting.name + "=" + setting.value)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", name, err)
+			return nil, fmt.Errorf("encode %s: %w", setting.name, err)
 		}
 
 		block = append(block, variable...)

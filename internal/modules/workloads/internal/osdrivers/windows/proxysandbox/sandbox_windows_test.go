@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +49,9 @@ type found struct {
 	Home, Instance, Shared, Program bool
 	Why                             string
 	Variables                       []string
+	Environment                     map[string]string
+	TempWritable                    bool
+	Socket                          string
 	Folder                          string
 	Of                              reached
 	// Answered are the questions that a name server answered, each as a network and an address.
@@ -75,15 +79,18 @@ func try() error {
 	}
 
 	said := found{
-		Home:      false,
-		Instance:  false,
-		Shared:    false,
-		Program:   false,
-		Why:       "",
-		Variables: nil,
-		Folder:    "",
-		Of:        reach(asked.Of),
-		Answered:  answeredBy(asked.NameServers),
+		Home:         false,
+		Instance:     false,
+		Shared:       false,
+		Program:      false,
+		Why:          "",
+		Variables:    nil,
+		Environment:  map[string]string{},
+		TempWritable: false,
+		Socket:       "",
+		Folder:       "",
+		Of:           reach(asked.Of),
+		Answered:     answeredBy(asked.NameServers),
 	}
 	_, err = os.ReadFile(asked.Home)
 	said.Home = err == nil
@@ -109,10 +116,26 @@ func try() error {
 	}
 
 	for _, variable := range os.Environ() {
-		name, _, _ := strings.Cut(variable, "=")
+		name, value, _ := strings.Cut(variable, "=")
 		if name != "" { // Windows keeps hidden ones, such as =C:.
 			said.Variables = append(said.Variables, name)
+			said.Environment[strings.ToUpper(name)] = value
 		}
+	}
+
+	temp, err := os.CreateTemp("", "afakt-sandbox-temp-*")
+	if err == nil {
+		tempPath := temp.Name()
+		_ = temp.Close()
+		_ = os.Remove(tempPath)
+		said.TempWritable = true
+	}
+
+	packet, err := new(net.ListenConfig).ListenPacket(ctx, "udp4", ":0")
+	if err != nil {
+		said.Socket = err.Error()
+	} else {
+		_ = packet.Close()
 	}
 
 	said.Folder, err = os.Getwd()
@@ -129,6 +152,16 @@ func check(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// localAppData asks Windows for the user's LocalAppData folder rather than the environment.
+func localAppData(t *testing.T) string {
+	t.Helper()
+
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	check(t, err)
+
+	return local
 }
 
 // program is a copy of this program that acts as the helper.
@@ -372,7 +405,7 @@ func TestSandboxSaysWhyItFails(t *testing.T) {
 		t.Errorf("a program that's missing: %v", err)
 	}
 
-	folder := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", "afakt."+instance)
+	folder := filepath.Join(localAppData(t), "Packages", "afakt."+instance)
 
 	_, err = os.Stat(folder)
 	check(t, err)
@@ -381,6 +414,59 @@ func TestSandboxSaysWhyItFails(t *testing.T) {
 	_, err = os.Stat(folder)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the profile's folder is left: %v", err)
+	}
+}
+
+// Safety: the supervisor runs without Windows folder variables, so the sandbox asks Windows for them and still gives
+// the proxy a working AppContainer environment, temporary folder, and Winsock.
+func TestSandboxIgnoresSupervisorEnvironment(t *testing.T) {
+	local := localAppData(t)
+
+	root, err := windows.GetWindowsDirectory()
+	check(t, err)
+
+	exe := program(t)
+
+	for _, key := range []string{"LOCALAPPDATA", "SystemRoot", "TEMP", "TMP"} {
+		t.Setenv(key, "")
+		check(t, os.Unsetenv(key))
+	}
+
+	instance := name("env")
+
+	sandbox, err := proxysandbox.New(instance, exe)
+	if err != nil || sandbox == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _ = sandbox.Delete() })
+
+	var nothing tries
+
+	got := started(t, sandbox, nothing)
+
+	profile := filepath.Join(local, "Packages", "afakt."+instance, "AC")
+	temp := filepath.Join(profile, "Temp")
+
+	for key, want := range map[string]string{
+		"LOCALAPPDATA": profile,
+		"SYSTEMROOT":   root,
+		"TEMP":         temp,
+		"TMP":          temp,
+	} {
+		if !strings.EqualFold(got.Environment[key], want) {
+			t.Errorf("%s = %q, want %q", key, got.Environment[key], want)
+		}
+	}
+
+	if !got.TempWritable {
+		t.Errorf("the helper could not write to its temporary folder %q", got.Environment["TEMP"])
+	}
+
+	if got.Socket != "" {
+		t.Errorf("the helper could not open a socket: %s", got.Socket)
 	}
 }
 

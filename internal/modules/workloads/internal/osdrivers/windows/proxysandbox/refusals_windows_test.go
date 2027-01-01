@@ -313,7 +313,7 @@ func TestEachInstanceHasItsOwnAppContainer(t *testing.T) {
 
 	t.Cleanup(func() { _ = other.Delete() })
 
-	kept := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", "afakt."+name("one"), "AC", "kept")
+	kept := filepath.Join(localAppData(t), "Packages", "afakt."+name("one"), "AC", "kept")
 	check(t, os.WriteFile(kept, []byte("x"), 0o600))
 
 	var what tries
