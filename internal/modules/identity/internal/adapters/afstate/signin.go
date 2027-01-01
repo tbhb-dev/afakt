@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afstate
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/keystore"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+)
+
+// errNoKey means that the place has no key yet.
+var errNoKey = errors.New("no key")
+
+// Exchange gets a sign-in from the server for this key. made says that the key is
+// new, because there was none.
+type Exchange func(ctx context.Context, key spiffe.Key, made bool) (identity.LocalSignIn, error)
+
+// SignIn holds the lock of the sign-in from its look for the key until signin.json is
+// replaced, so that two first sign-ins make one key. In between, it calls exchange.
+// wantFile asks for a key in a file.
+func (s *State) SignIn(ctx context.Context, wantFile bool, exchange Exchange) error {
+	lock, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = lock.Unlock() }()
+
+	before, err := s.previous()
+	if err != nil {
+		return err
+	}
+
+	inFile, err := s.choose(ctx, before, wantFile)
+	if err != nil {
+		return err
+	}
+
+	key, made, err := s.findOrMake(ctx, inFile)
+	if err != nil {
+		return err
+	}
+
+	signIn, err := exchange(ctx, key, made)
+	if err != nil {
+		return err
+	}
+
+	signIn.KeyInFile = inFile
+
+	return s.replace(before, signIn, key)
+}
+
+// SignOut deletes signin.json and then the key, under the lock. An error about the
+// key names the item or the file that stays.
+func (s *State) SignOut(ctx context.Context) error {
+	lock, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = lock.Unlock() }()
+
+	before, err := s.previous()
+	if err != nil {
+		return err
+	}
+
+	inFile, err := s.choose(ctx, before, false)
+	if err != nil {
+		return err
+	}
+
+	err = os.Remove(s.path(recordName))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete the saved sign-in: %w", err)
+	}
+
+	var (
+		keeper keystore.Keeper
+		name   string
+	)
+
+	err = keeper.Delete(ctx, func() (keystore.Place, error) {
+		place, called, err := s.place(inFile)
+		name = called
+
+		return place, err
+	})
+	if err != nil {
+		return explain(inFile, name, err)
+	}
+
+	return nil
+}
+
+// lock makes the private folder and its lock, and waits for the lock until ctx ends.
+func (s *State) lock(ctx context.Context) (*files.Lock, error) {
+	err := s.outsideWorkload()
+	if err != nil {
+		return nil, err
+	}
+
+	const private = 0o700
+
+	path := s.path(lockName)
+
+	err = os.MkdirAll(filepath.Dir(s.folder), private)
+	if err == nil {
+		err = files.OwnedDir(s.folder)
+	}
+
+	if err == nil {
+		err = atomicfile.Create(path)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("prepare the folder of af: %w", err)
+	}
+
+	lock, err := files.WaitLock(ctx, path, files.Exclusive)
+	if err != nil {
+		return nil, fmt.Errorf("wait for %s: %w", path, err)
+	}
+
+	return lock, nil
+}
+
+// previous returns the sign-in before a change. It's empty without one, and for a
+// broken one, which a new sign-in replaces.
+func (s *State) previous() (record, error) {
+	saved, err := s.read()
+	if errors.Is(err, identity.ErrNotSignedIn) || errors.Is(err, identity.ErrBrokenSignIn) {
+		var none record
+
+		return none, nil
+	}
+
+	return saved, err
+}
+
+// choose says if the key is a file: signin.json says it, else a key's file that's
+// there, else the caller's wish, else the system.
+func (s *State) choose(ctx context.Context, before record, wantFile bool) (bool, error) {
+	if before.Address != "" {
+		if wantFile && !before.KeyInFile {
+			return false, identity.ErrKeyInSystemStore
+		}
+
+		return before.KeyInFile, nil
+	}
+
+	_, err := os.Lstat(s.path(keyName))
+
+	switch {
+	case err == nil:
+		return true, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return false, fmt.Errorf("look for the key's file: %w", err)
+	case !wantFile:
+		return s.inFile, nil
+	case s.inFile:
+		return true, nil
+	default:
+		return true, s.noKeyInStore(ctx)
+	}
+}
+
+// noKeyInStore refuses a file while the system's store has a key. A store that stays
+// closed doesn't: after a sign-out, that's the way to a key in a file.
+func (s *State) noKeyInStore(ctx context.Context) error {
+	_, err := s.lookKey(ctx, false, errNoKey)
+
+	switch {
+	case err == nil, errors.Is(err, keystore.ErrBroken):
+		return identity.ErrKeyInSystemStore
+	case errors.Is(err, errNoKey), errors.Is(err, identity.ErrKeychainLocked),
+		errors.Is(err, identity.ErrKeychainDenied), errors.Is(err, identity.ErrNoLocalKeyStore):
+		return nil
+	default:
+		return err
+	}
+}
+
+// findOrMake returns the key, and makes one only if the place says that it has none.
+func (s *State) findOrMake(ctx context.Context, inFile bool) (spiffe.Key, bool, error) {
+	key, err := s.lookKey(ctx, inFile, errNoKey)
+	if !errors.Is(err, errNoKey) {
+		return key, false, err
+	}
+
+	key, err = s.lookKey(ctx, inFile, nil)
+
+	return key, err == nil, err
+}
+
+// replace writes signin.json if the certificate fits the key. A trust bundle with a
+// lower sequence number never takes the place of a higher one of the same server.
+func (s *State) replace(before record, signIn identity.LocalSignIn, key spiffe.Key) error {
+	const checking = "check the new sign-in"
+
+	next, err := parse(signIn)
+	if err != nil {
+		return fmt.Errorf("%s: %w", checking, err)
+	}
+
+	if before.Address == next.Address && before.TrustDomain == next.TrustDomain &&
+		before.bundle.Sequence() > next.bundle.Sequence() {
+		next.TrustBundle, next.bundle = before.TrustBundle, before.bundle
+	}
+
+	err = next.fits(key)
+	if err != nil {
+		return fmt.Errorf("%s: %w", checking, err)
+	}
+
+	data, err := json.Marshal(next.LocalSignIn)
+	if err == nil {
+		err = atomicfile.Replace(s.path(recordName), data)
+	}
+
+	if err != nil {
+		return fmt.Errorf("save the sign-in: %w", err)
+	}
+
+	return nil
+}
