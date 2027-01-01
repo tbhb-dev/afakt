@@ -6,7 +6,7 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 package(default_visibility = ["//:__pkg__"])
 

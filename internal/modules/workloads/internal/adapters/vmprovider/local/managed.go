@@ -86,7 +86,9 @@ func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause work
 }
 
 // Adopt has the supervisor of an instance listen to the worker with this run.
-func (s Server) Adopt(ctx context.Context, instance workloads.Folder, run int64) error {
+func (s Server) Adopt(
+	ctx context.Context, instance workloads.Folder, run int64,
+) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err

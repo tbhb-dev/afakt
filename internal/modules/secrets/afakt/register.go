@@ -13,7 +13,8 @@ import (
 // RegisterCLI adds the module's commands to the root command.
 func (m *Module) RegisterCLI(root *cobra.Command) {
 	root.AddCommand(secret.NewCmdSecret(create.Options{
-		Client: m.deps.Client, Invocation: m.deps.Invocation, Process: m.deps.Process,
+		Client: m.deps.Client, Invocation: m.deps.Invocation,
+		WorkloadInvocation: m.deps.WorkloadInvocation, Process: m.deps.Process,
 		Output: m.deps.Output, Prompter: m.deps.Prompter,
 	}))
 }

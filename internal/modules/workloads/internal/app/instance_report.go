@@ -41,7 +41,7 @@ type Folders interface {
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
-	// Adopt has the instance's supervisor listen to the worker with its run, which
+	// Adopt has the instance's supervisor listen to the worker with this run, which
 	// refuses every lower run from then on. It fails without a supervisor that listens.
 	Adopt(ctx context.Context, instance workloads.Folder, run int64) error
 	// Stop ends a supervisor with the grace of the stored cause, in the name of the

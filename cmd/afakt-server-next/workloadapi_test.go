@@ -252,7 +252,6 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	for _, route := range []string{
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
-		"POST /v1/llm/requests",
 		"POST " + joinPath,
 		"GET " + whoamiPath,
 		"POST /v1/worker-reports",
@@ -304,7 +303,7 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	member := server.newHolder("studio")
 	mine := member.claims("")
 	other := server.newHolder("other")

@@ -67,7 +67,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 ~/.local/share/afaktup-next/current/afakt-next worker list --socket ~/afakt-next/server/server.sock
 ```
 
-Before you remove the services, stop your workloads with `afakt-next workload stop`.
+Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 systemctl --user disable --now afakt-worker-next afakt-server-next
@@ -98,7 +98,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 "$HOME/Library/Application Support/dev.afaktup-next/current/afakt-next" worker list --socket "$HOME/afakt-next/server/server.sock"
 ```
 
-`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `afakt-next workload stop`.
+`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 for role in worker server; do

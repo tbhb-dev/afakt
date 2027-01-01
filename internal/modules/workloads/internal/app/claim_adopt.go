@@ -13,8 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// adoptAll takes over each supervisor that runs, before the server hears of this run.
-// One that doesn't answer yet, the work on the folders takes over later.
+// adoptAll takes over each supervisor that runs. One that doesn't answer yet, the
+// work on the folders takes over later.
 func (r Reporter) adoptAll(ctx context.Context, log *slog.Logger) {
 	for _, instance := range r.Folders.Scan(ctx).Instances {
 		if r.toAdopt(instance) {
@@ -24,8 +24,8 @@ func (r Reporter) adoptAll(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// toAdopt says whether a supervisor may run for the instance that hasn't heard of the
-// worker's run.
+// toAdopt says whether a supervisor may run for the instance that hasn't heard of
+// this run.
 func (r Reporter) toAdopt(instance workloads.Folder) bool {
 	return instance.Held && instance.Claimed && !r.adopted.has(instance.Dir)
 }
@@ -43,7 +43,7 @@ func (r Reporter) adoptOne(
 }
 
 // adopt takes over the supervisor of an instance, once. A boot of this run has a
-// supervisor that knows the run already. Like a stop, it needs no server.
+// supervisor that knows the run already.
 func (d *delivery) adopt(ctx context.Context, instance workloads.Folder) {
 	if !d.toAdopt(instance) || d.work.running("boot "+instance.Dir) {
 		return

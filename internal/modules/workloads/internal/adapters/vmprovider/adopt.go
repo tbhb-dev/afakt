@@ -27,8 +27,9 @@ func takeAdoption(conn net.Conn, records *recorder) {
 	}
 }
 
-// Adopt tells the supervisor of the instance that the folder's worker with this run
-// takes it over. It fails for an instance without a supervisor that listens.
+// Adopt tells the supervisor of the instance that the folder's worker takes it over
+// with this run. It needs no server, and fails for an instance without a supervisor
+// that listens.
 func (p Provider) Adopt(ctx context.Context, instance workloads.Folder, run int64) error {
 	owner, err := ownerOf(instance)
 	if err != nil {

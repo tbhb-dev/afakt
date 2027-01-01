@@ -5,7 +5,9 @@ package supervisor
 
 import (
 	"errors"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -57,5 +59,26 @@ func newTestGuest() *testGuest {
 		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
 		refusal:     nil,
 		hydrated:    make(chan workloads.GuestHydration, 1),
+	}
+}
+
+func TestSuperviseRefusesUncheckableServer(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Access.TrustBundle = []byte("not a bundle")
+	listener := &observedListener{Listener: instance.Guest, accepts: 0}
+	instance.Guest = listener
+
+	sessionState, err := fixture.supervisor.Supervise(ctx, instance)
+	if sessionState != nil {
+		t.Cleanup(sessionState.Close)
+	}
+
+	if sessionState != nil || err == nil ||
+		!strings.Contains(err.Error(), "give the workload proxy the server") ||
+		listener.accepts != 0 || leaks([]byte(err.Error())) {
+		t.Fatalf("got %v, %v after %d accepts", sessionState, err, listener.accepts)
 	}
 }
