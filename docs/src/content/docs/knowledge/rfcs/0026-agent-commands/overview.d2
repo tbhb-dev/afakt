@@ -7,39 +7,40 @@ classes: {
 
 direction: right
 
-caller: Operator's computer {
+caller: Computer of the calling session {
   class: trust-boundary
-  label.near: bottom-center
 
-  human: "Person at terminal" {class: external-entity}
-  session: "Outside agent session" {class: external-entity}
+  session: "Agent session" {class: external-entity}
   cli: "af" {class: process}
 
-  human -> cli: "run, attach, stop,\nTTY"
-  session -> cli: "run -d, watch, send,\nargv"
+  session -> cli: "command,\narguments"
+  cli -> session: "exit status and JSON,\nstandard output"
 }
 
 server: afakt-server {
   class: trust-boundary
 
-  api: "REST and stream API" {class: process}
+  api: "REST API" {class: process}
   db: "Server database" {class: data-store}
-  content: "Output and artifact store" {class: data-store}
+  content: "Content store" {class: data-store}
 
-  api -> db: "tasks, launches, events,\nSQL"
-  api -> content: "prompts, output, patches,\nJetStream"
+  api -> db: "runs, launches,\nlaunch events, SQL"
+  db -> api: "states and\nevents, SQL"
+  api -> content: "prompts, output,\npatches, JetStream"
+  content -> api: "stored output,\nJetStream"
 }
 
-worker_host: Worker computer {
+host: Worker computer {
   class: trust-boundary
 
   worker: "afakt-worker" {class: process}
   workload: "Agent workload" {class: process}
 
-  worker -> workload: "claim, prompt, stop,\ncontrol socket"
+  worker -> workload: "prompt and stop,\ncontrol socket"
+  workload -> worker: "output and patch,\ncontrol socket"
 }
 
-caller.cli -> server.api: "launch, watch, stop,\nHTTPS or Unix socket"
-server.api -> caller.cli: "live output, events,\nSSE or WebSocket"
-worker_host.worker -> server.api: "reports, output, patches,\nHTTPS"
-server.api -> worker_host.worker: "reservations, stops,\nHTTPS"
+caller.cli -> server.api: "create, read, wait, stop,\nHTTPS or Unix socket"
+server.api -> caller.cli: "IDs, states, results,\nHTTPS or Unix socket"
+host.worker -> server.api: "reports, output, patches,\nHTTPS"
+server.api -> host.worker: "reservations, stops,\nHTTPS"
