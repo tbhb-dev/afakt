@@ -37,6 +37,12 @@ x-afakt-code:
     names: [StopStart]
   - file: internal/adapter/inbound/supervisorlink/result.go
     names: [outcome, end, refuseClaim]
+  - file: internal/platform/database/postgres/lock.go
+    names: [Acquire, lockServer, Held]
+  - file: internal/platform/ownership/ownership.go
+    names: [Watch]
+  - file: internal/platform/database/database.go
+    names: [Connected]
 ---
 
 # PostgreSQL goes away while the server runs

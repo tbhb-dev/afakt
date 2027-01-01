@@ -73,6 +73,8 @@ type standIn struct {
 	folder string
 	// joins, if it isn't nil, closes once a join arrives, which then gets no answer.
 	joins chan struct{}
+	// stop closes before server.Close so a blocked ServeHTTP never holds cleanup open.
+	stop chan struct{}
 
 	mu       sync.Mutex
 	requests []string // Each as "METHOD path body".
@@ -92,7 +94,11 @@ func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if s.joins != nil {
 		close(s.joins)
-		<-request.Context().Done() // The command went away.
+
+		select {
+		case <-request.Context().Done(): // The command went away.
+		case <-s.stop:
+		}
 
 		return
 	}
@@ -126,6 +132,7 @@ func start(t *testing.T) *standIn {
 
 	stand := new(standIn)
 	stand.folder = shortFolder(t)
+	stand.stop = make(chan struct{})
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix",
 		filepath.Join(stand.folder, workloads.WorkerSocket))
@@ -137,6 +144,8 @@ func start(t *testing.T) *standIn {
 	server.Listener = listener
 	server.Start()
 	t.Cleanup(server.Close)
+	// Runs before server.Close (LIFO) so ServeHTTP unblocks even if a client lingers.
+	t.Cleanup(func() { close(stand.stop) })
 
 	return stand
 }
@@ -219,7 +228,11 @@ func sit(t *testing.T) *person {
 		_ = terminal.Close()
 		_ = keyboard.Close()
 
-		<-seat.read
+		select {
+		case <-seat.read:
+		case <-time.After(limit):
+			t.Error("terminal reader did not stop")
+		}
 	})
 
 	return seat
@@ -292,12 +305,24 @@ func run(
 	cmd := command(process, trusted, terminal)
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	result.interrupt = cancel
+	finished := make(chan struct{})
 
 	go func() {
 		defer cancel()
+		defer close(finished)
 
 		result.done <- cmd.ExecuteContext(ctx)
 	}()
+
+	t.Cleanup(func() {
+		cancel()
+
+		select {
+		case <-finished:
+		case <-time.After(limit):
+			t.Error("command did not stop")
+		}
+	})
 
 	return result
 }
@@ -592,12 +617,24 @@ func joinsIntoAFile(t *testing.T, flags []string) {
 	cmd := command(process, trusted, someone.open)
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	done := make(chan error, 1)
+	finished := make(chan struct{})
 
 	go func() {
 		defer cancel()
+		defer close(finished)
 
 		done <- cmd.ExecuteContext(ctx)
 	}()
+
+	t.Cleanup(func() {
+		cancel()
+
+		select {
+		case <-finished:
+		case <-time.After(limit):
+			t.Error("command did not stop")
+		}
+	})
 
 	someone.waitFor(t, question)
 	someone.types(t, "y")
@@ -687,7 +724,10 @@ func reachesNothing(t *testing.T, test unreached, text string) {
 		LookupEnv: func(string) (string, bool) { return "", false },
 	}
 
-	err := command(process, test.check, nil).ExecuteContext(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+
+	err := command(process, test.check, nil).ExecuteContext(ctx)
 	if code, _ := cli.ErrorCode(err); code != test.code {
 		t.Fatalf("got %v", err)
 	}

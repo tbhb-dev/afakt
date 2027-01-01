@@ -31,6 +31,7 @@ const (
 	unreadAnswer   = "error: server-answer: "
 	printed        = "work\n" // What the command writes for a new secret.
 	invoked        = "afakt-next --socket /run/server.sock"
+	afInvoked      = "af-next --socket /run/server.sock"
 )
 
 var _ error = (*json.SyntaxError)(nil) // Tells errortype how encoding/json uses it.
@@ -50,7 +51,8 @@ func options(env ...string) (create.Options, *cobra.Command) {
 	}
 
 	return create.Options{
-		Invocation: func() string { return invoked },
+		Invocation:         func() string { return invoked },
+		WorkloadInvocation: func() string { return afInvoked },
 		Client: func() (*sdk.Client, error) {
 			return sdk.New(sdk.Config{
 				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0,
@@ -299,7 +301,8 @@ func request(kind string, stdin io.Reader, out io.Writer) create.Request {
 
 	return create.Request{
 		Type: kind, Name: named, Field: field, Format: cli.ModePlain,
-		Stdin: stdin, Out: out, ErrOut: out, Prompter: nil, Invocation: invoked,
+		Stdin: stdin, Out: out, ErrOut: out, Prompter: nil,
+		Invocation: invoked, WorkloadInvocation: afInvoked,
 	}
 }
 

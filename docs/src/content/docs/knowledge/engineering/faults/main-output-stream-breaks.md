@@ -23,9 +23,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestPausedGuest"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/logs/stream_test.go#TestConnectionThatKeepsDropping"
+  - test: "internal/modules/workloads/internal/cli/af/workload/logs/stream_test.go#TestConnectionThatKeepsDropping"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnLostOutput"
+  - test: "internal/modules/workloads/internal/cli/af/workload/run/run_test.go#TestRunStopOnLostOutput"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/run-command.yaml]
@@ -36,9 +36,9 @@ x-afakt-code:
     names: [open, end]
   - file: internal/adapter/supervisor/attach.go
     names: [Attach]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
+  - file: internal/modules/workloads/internal/cli/af/workload/run/run.go
     names: [Run, instanceResult]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/logs/logs.go
+  - file: internal/modules/workloads/internal/cli/af/workload/logs/logs.go
     names: [Follow, dropped]
 ---
 
@@ -62,7 +62,7 @@ The rest of the output is gone, and `run` returns 125 without the exit code. The
 
 A stream has no time limit, and a slow reader doesn't break it. Probability is 3, as for [a full system disk](system-disk-full.md#cause), and how often it happens to `run` is a guess. At `2d340b6f4`, a full disk in a real workload broke the stream of `exec`, which works the same way. Stand-in tests cause that and the late guest, also with `exec`.
 
-Two stand-in tests cover `afakt-next` at `34d3ee340`. One cuts the server's replies. The other fails a local write while `run` reads output.
+Two stand-in tests cover `af-next` at `34d3ee340`. One cuts the server's replies. The other fails a local write while `run` reads output.
 
 ## Prevention
 
@@ -72,7 +72,7 @@ The process starts only when `run` is there to read the output, so it can't prin
 
 `run` returns 125. If the guest gave up the output, the error says `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running`. If the stream ended for another reason, such as a guest that opened it too late, it says `the connection to the guest was lost, and the command may still be running`.
 
-`afakt-next` reports an error such as `The connection to the server keeps breaking off in the middle of the output.` If the server marks a stream as missing, it says `Some output from the workload was lost.`
+`af-next` reports an error such as `The connection to the server keeps breaking off in the middle of the output.` If the server marks a stream as missing, it says `Some output from the workload was lost.`
 
 ## Handling
 
@@ -80,7 +80,7 @@ The process starts only when `run` is there to read the output, so it can't prin
 
 If the connection seems lost, `run` waits up to 1 second for the reason, in case the workload has ended. It doesn't connect again, because the supervisor lets only one client attach to a main process, once. The supervisor still records the exit code of the process if it learns it. `list` shows that, unless `--rm` has deleted the workload.
 
-`afakt-next` allows 35 seconds for each read of up to 1 MiB. A short reply body lets it resume from the last delivered byte. After the fifth break in a row without new bytes, the client sends a stop request and returns 125. For output that the server marks as missing, `run` checks the final status and returns a nonzero exit code from the command if it has one, or 125 otherwise.
+`af-next` allows 35 seconds for each read of up to 1 MiB. A short reply body lets it resume from the last delivered byte. After the fifth break in a row without new bytes, the client sends a stop request and returns 125. For output that the server marks as missing, `run` checks the final status and returns a nonzero exit code from the command if it has one, or 125 otherwise.
 
 ### What to do
 
@@ -88,7 +88,7 @@ Wait until `afakt workload list --local` shows the workload as `exited` or `lost
 
 If the workload is still there, [copy the files](main-process-ends-first.md#what-to-do) that you need. Check what the command did before you repeat it.
 
-For `afakt-next`, use `afakt-next workload list` to find the ID. Check the state with `afakt-next workload view ID` and read available output with `afakt-next workload logs ID` before repeating the run.
+For `af-next`, use `af-next workload list` to find the ID. Check the state with `af-next workload view ID` and read available output with `af-next workload logs ID` before repeating the run.
 
 ### Not built yet
 

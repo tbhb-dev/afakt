@@ -125,7 +125,7 @@ func (c Claims) unstopped(
 
 // ClaimCredentials returns the stored spec's credentials to the latest run of the
 // worker that claimed this reservation, while the instance is still claimed and
-// has no stop. link.sock answers with it until a supervisor has its token.
+// has no stop. Supervisors ask for it on link.sock.
 func (c Claims) ClaimCredentials(
 	ctx context.Context,
 	claim workloads.Claim,

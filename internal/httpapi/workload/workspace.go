@@ -23,10 +23,6 @@ const maxBranch = 255
 func (h *Handler) RecordInstanceWorkspace(
 	ctx context.Context, request RecordInstanceWorkspaceRequestObject,
 ) (RecordInstanceWorkspaceResponseObject, error) {
-	if h.api == nil {
-		return h.claimWorkspace(ctx, request)
-	}
-
 	caller, _ := httpserver.CallerFrom(ctx)
 
 	who, proven := caller.Detail.(instance)
@@ -39,7 +35,7 @@ func (h *Handler) RecordInstanceWorkspace(
 		return nil, problemdetails.New(http.StatusNotFound, "NotFound", "no such instance")
 	}
 
-	status, valid := statusOf(request)
+	status, valid := workspaceOf(request)
 	if !valid {
 		return nil, problemdetails.New(http.StatusBadRequest, "InvalidRequest",
 			"the commit or the branch is missing or malformed")
@@ -60,77 +56,8 @@ func (h *Handler) RecordInstanceWorkspace(
 	return RecordInstanceWorkspace204Response{}, nil
 }
 
-// claimWorkspace answers on link.sock, where the body names the worker's claim, until
-// a supervisor has its token.
-func (h *Handler) claimWorkspace(
-	ctx context.Context, request RecordInstanceWorkspaceRequestObject,
-) (RecordInstanceWorkspaceResponseObject, error) {
-	var none workloads.Claim
-
-	claim, status, valid := workspaceOf(request)
-	if !valid {
-		return h.refuseWorkspace(ctx, none, invalidRequest()), nil
-	}
-
-	err := h.claims.ClaimRecordWorkspace(ctx, claim, status)
-	if err != nil {
-		return h.refuseWorkspace(ctx, claim, workspaceRefusal(ctx, err)), nil
-	}
-
-	return RecordInstanceWorkspace204Response{}, nil
-}
-
-func (h *Handler) refuseWorkspace(
-	ctx context.Context, claim workloads.Claim, why problem,
-) RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse {
-	return RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse(
-		h.refuse(ctx, claim, why),
-	)
-}
-
-// workspaceRefusal says how to answer an error of the claims.
-func workspaceRefusal(ctx context.Context, err error) problem {
-	switch {
-	case errors.Is(err, workloads.ErrClaimRefused):
-		return problem{
-			http.StatusConflict, "WorkspaceNotAccepted",
-			"this worker and run don't hold this instance's claim with this reservation, " +
-				"or the instance has ended or has a stop", nil,
-		}
-	case errors.Is(err, workloads.ErrWorkloadNotFound):
-		return problem{http.StatusNotFound, "NotFound", "no such instance", nil}
-	case ctx.Err() != nil:
-		return problem{
-			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
-		}
-	default:
-		return problem{
-			http.StatusServiceUnavailable, "DatabaseUnavailable",
-			"couldn't record the workspace", err,
-		}
-	}
-}
-
-// workspaceOf reads the claim and the status that a request on link.sock names.
+// workspaceOf reads the status that a request names.
 func workspaceOf(
-	request RecordInstanceWorkspaceRequestObject,
-) (workloads.Claim, workloads.WorkspaceStatus, bool) {
-	var claim workloads.Claim
-
-	status, valid := statusOf(request)
-
-	body := request.Body
-	if body == nil || body.Id == nil || body.Run == nil || body.Reservation == nil {
-		return claim, status, false
-	}
-
-	claim, named := claimNamed(request.Id, *body.Id, *body.Run, *body.Reservation)
-
-	return claim, status, named && valid
-}
-
-// statusOf reads the status that a request names.
-func statusOf(
 	request RecordInstanceWorkspaceRequestObject,
 ) (workloads.WorkspaceStatus, bool) {
 	var status workloads.WorkspaceStatus

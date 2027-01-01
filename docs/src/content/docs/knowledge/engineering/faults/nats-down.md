@@ -33,6 +33,18 @@ x-afakt-code:
     names: [Enable]
   - file: deploy/compose/server/compose.yaml
   - file: deploy/compose/server/update.py
+  - file: internal/platform/events/nats/bus.go
+    names: [Connect, Connected]
+  - file: internal/modules/workloads/internal/adapters/nats/objects.go
+    names: [contentError, Put, Get, Remove]
+  - file: internal/modules/workloads/internal/adapters/nats/leftovers.go
+    names: [RemoveLeftovers]
+  - file: internal/modules/workloads/internal/app/content_sweep.go
+    names: [Sweep]
+  - file: internal/modules/github/internal/adapters/nats/nats.go
+    names: [Publish]
+  - file: internal/platform/health/health.go
+    names: [Handler, readyz]
 ---
 
 # The server loses its connection to NATS
