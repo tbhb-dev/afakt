@@ -18,6 +18,8 @@ import (
 const (
 	signInA = "0b6f0a57-6a2d-5c4e-9d3b-1f2a3c4d5e6a"
 	signInB = "0b6f0a57-6a2d-5c4e-9d3b-1f2a3c4d5e6b"
+	// longestName is the longest computer's name that a database keeps.
+	longestName = 63
 	// pasted has the form of a signed token, which no error may repeat.
 	pasted = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"
 )
@@ -48,6 +50,48 @@ func wantIs(t *testing.T, err, want error) {
 	}
 }
 
+// undoneWrite writes a sign-in and reads it back in a transaction of the caller, which
+// then fails.
+func (checked world) undoneWrite(t *testing.T, signIn identity.AFSignIn) {
+	t.Helper()
+
+	checked.undone(t, func(ctx context.Context) error {
+		mustOK(t, checked.first.WriteAFSignIn(ctx, signIn))
+
+		got, err := checked.first.ReadAFSignIn(ctx, signIn.ID)
+		if got != signIn {
+			t.Errorf("ReadAFSignIn() in the transaction = %+v", got)
+		}
+
+		return err
+	})
+}
+
+// refusesSignIns writes sign-ins that neither database may keep.
+func (checked world) refusesSignIns(t *testing.T) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	for _, id := range []string{strings.ToUpper(signInB), "{" + signInB + "}", pasted} {
+		wantIs(t, checked.first.WriteAFSignIn(ctx, signedIn(id, 0)), identity.ErrInvalid)
+	}
+
+	for _, digit := range []string{"g", "A"} {
+		signIn := signedIn(signInA, 0)
+		signIn.KeySHA256 = strings.Repeat(digit, len(keyHash))
+		wantIs(t, checked.first.WriteAFSignIn(ctx, signIn), identity.ErrInvalid)
+	}
+
+	signIn := signedIn(signInA, 0)
+	signIn.Computer = strings.Repeat("a", longestName+1)
+
+	err := checked.first.WriteAFSignIn(ctx, signIn)
+	if err == nil {
+		t.Error("a computer's name of 64 characters")
+	}
+}
+
 // undone runs work in a transaction of the caller, which then fails.
 func (checked world) undone(t *testing.T, work func(context.Context) error) {
 	t.Helper()
@@ -67,7 +111,7 @@ func checkAFSignIns(t *testing.T, checked world) {
 	records := checked.first
 	first, second := signedIn(signInB, 0), signedIn(signInA, time.Hour)
 
-	checked.undone(t, func(ctx context.Context) error { return records.WriteAFSignIn(ctx, first) })
+	checked.undoneWrite(t, first)
 	checked.hasSignIns(t)
 	mustOK(t, records.WriteAFSignIn(ctx, second))
 	mustOK(t, records.WriteAFSignIn(ctx, first))
@@ -115,6 +159,6 @@ func checkAFSignIns(t *testing.T, checked world) {
 		wantIs(t, err, identity.ErrAFSignInNotFound)
 	}
 
-	wantIs(t, records.WriteAFSignIn(ctx, signedIn(pasted, 0)), identity.ErrInvalid)
+	checked.refusesSignIns(t)
 	checked.hasSignIns(t, first)
 }
