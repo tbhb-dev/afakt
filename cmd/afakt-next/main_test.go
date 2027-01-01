@@ -70,6 +70,8 @@ func TestStart(t *testing.T) {
 		{"wrong", 1, "", `error: usage: unknown command "wrong" for "afakt"` + "\n"},
 		{"workload list", 1, "", `error: usage: unknown command "workload" for "afakt"` + "\n"},
 		{"agent run", 1, "", `error: usage: unknown command "agent" for "afakt"` + "\n"},
+		{"__complete --", 1, "", "error: usage: shell completion is unavailable\n"},
+		{"--socket=x __completeNoDesc x", 1, "", "error: usage: shell completion is unavailable\n"},
 	} {
 		status, stdout, stderr := started(t, strings.Fields(test.args)...)
 		if status != test.status || stdout != test.stdout || stderr != test.stderr {
