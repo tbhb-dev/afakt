@@ -34,6 +34,9 @@ const brokenProxy = "broken-proxy-"
 
 const afterStart = "after-start-"
 
+// asks is the proxy that asks for a socket after the start, and goes on.
+const asks = "asks"
+
 // brokenLines are lines that no proxy may send.
 func brokenLines() map[string]string {
 	return map[string]string{
@@ -85,6 +88,7 @@ func endings() map[string]struct {
 		"repeats":          {strings.Repeat(noisy, 20000) + lost, false},
 		"exits-twice":      {exited + exited, false},
 		"never-signed-in":  {`{"type":"disconnected","problem":"no guest"}` + "\n", false},
+		asks:               {`{"type":"connect"}` + "\n", false},
 	}
 }
 
@@ -135,6 +139,10 @@ func (b broken) messages(writer http.ResponseWriter, request *http.Request) {
 	if !said.over {
 		<-request.Context().Done()
 	}
+}
+
+func (broken) access(writer http.ResponseWriter, _ *http.Request) {
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 func (broken) save(writer http.ResponseWriter, _ *http.Request) {
@@ -225,6 +233,7 @@ func serveBroken(how string) error {
 
 	routes := http.NewServeMux()
 	routes.HandleFunc("/v1/messages", api.messages)
+	routes.HandleFunc("/v1/access", api.access)
 	routes.HandleFunc("/v1/container", api.create)
 	routes.HandleFunc("/v1/container/start", api.start)
 	routes.HandleFunc("/v1/health", api.health)
