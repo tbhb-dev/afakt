@@ -248,9 +248,10 @@ func (s *serving) connect(ctx context.Context, wanted <-chan struct{}, proxy net
 }
 
 // dialUntil tries to connect until it has a socket, with a wait before each try, and returns the wait before the next
-// one. It returns no socket once ctx has ended.
+// one. It logs the first try that fails, and no further one, so an outage is one line. It returns no socket once ctx
+// has ended.
 func (s *serving) dialUntil(ctx context.Context, wait time.Duration) (*os.File, time.Duration) {
-	for {
+	for first := true; ; first = false {
 		select {
 		case <-ctx.Done():
 			return nil, wait
@@ -264,7 +265,9 @@ func (s *serving) dialUntil(ctx context.Context, wait time.Duration) (*os.File, 
 			return socket, wait
 		}
 
-		s.report(ctx, "connect to the server:", err)
+		if first {
+			s.report(ctx, "connect to the server:", err)
+		}
 	}
 }
 
