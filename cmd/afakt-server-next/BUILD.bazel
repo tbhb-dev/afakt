@@ -142,7 +142,6 @@ go_test(
         "modules_test.go",
         "platform_test.go",
         "process_test.go",
-        "refusals_test.go",
         "routes_test.go",
         "temporal_test.go",
         "web_test.go",

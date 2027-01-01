@@ -201,7 +201,7 @@ func newWorkerAPI(
 			Proofs:    proofs{authority: trust},
 			Audit: &workerAudit{
 				identities: identities, workers: workers,
-				limit: newRefusalLimit(deps.now),
+				limit: audit.NewRefusalLimit(deps.now),
 			},
 			Instances:         records.Claims(),
 			WorkloadAPIOrigin: deps.server.WorkloadAPIOrigin,

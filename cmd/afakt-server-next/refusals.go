@@ -8,8 +8,6 @@ package main
 import (
 	"context"
 	"crypto/x509"
-	"sync"
-	"time"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	"go.tbhb.dev/afakt/internal/modules/audit"
@@ -18,23 +16,13 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-const (
-	// A certificate's serial number in an audit record, in hexadecimal.
-	hexBase, maxSerial = 16, 40
-	// Repeated refusals of one rule from one address count together for this long,
-	// and all of them get at most this many records in it. A stranger can't fill
-	// the disk that way.
-	refusalWindow  = time.Minute
-	refusalRecords = 100
-	// A count that no later refusal has written is dropped after this long, so that
-	// a stranger can't fill the server's memory either.
-	refusalKept = time.Hour
-)
+// A certificate's serial number in an audit record, in hexadecimal.
+const hexBase, maxSerial = 16, 40
 
 // workerAudit writes the audit records of the routes to join.
 type workerAudit struct {
 	identities, workers audit.Logger
-	limit               *refusalLimit
+	limit               *audit.RefusalLimit
 }
 
 // Issued records a certificate that a lasting key got.
@@ -88,75 +76,11 @@ func (a *workerAudit) Refused(
 
 	record.Rule, record.Address = refusal.Rule, address
 
-	record.Count = a.limit.take(record.Action.Name + " " + record.Rule + " " + address)
+	record.Count = a.limit.Take(record.Action.Name + " " + record.Rule + " " + address)
 	if record.Count == 0 {
 		return nil
 	}
 
 	// The record also gets written when the caller has gone.
 	return logger.Log(context.WithoutCancel(ctx), record)
-}
-
-// refusalLimit counts repeated refusals together.
-type refusalLimit struct {
-	now func() time.Time
-
-	// The mutex guards the rest.
-	mutex   sync.Mutex
-	seen    map[string]*refusalSeen
-	since   time.Time // The start of the present window.
-	written int       // Records in it.
-}
-
-type refusalSeen struct {
-	written time.Time // Of its last record.
-	counted uint64    // Refusals since then.
-}
-
-func newRefusalLimit(now func() time.Time) *refusalLimit {
-	limit := new(refusalLimit)
-	limit.now, limit.seen = now, map[string]*refusalSeen{}
-
-	return limit
-}
-
-// take counts one refusal of a kind. It returns how many refusals the record of this
-// one stands for, or 0 if it gets none.
-func (l *refusalLimit) take(kind string) uint64 {
-	l.mutex.Lock()
-	defer l.mutex.Unlock()
-
-	now := l.now()
-	if now.Sub(l.since) >= refusalWindow {
-		l.since, l.written = now, 0
-
-		for old, seen := range l.seen {
-			idle := now.Sub(seen.written)
-			if idle >= refusalKept || idle >= refusalWindow && seen.counted == 0 {
-				delete(l.seen, old)
-			}
-		}
-	}
-
-	seen := l.seen[kind]
-	if seen == nil {
-		if l.written >= refusalRecords {
-			return 0
-		}
-
-		seen = new(refusalSeen)
-		l.seen[kind] = seen
-	}
-
-	seen.counted++
-
-	if l.written >= refusalRecords || now.Sub(seen.written) < refusalWindow {
-		return 0
-	}
-
-	counted := seen.counted
-	seen.written, seen.counted = now, 0
-	l.written++
-
-	return counted
 }

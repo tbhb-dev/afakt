@@ -726,12 +726,12 @@ jobs:
         run: >-
           bazel test --config=ci --test_filter=TestWorkloadAPI
           //cmd/afakt-server-next:afakt-server-next_test
-      - name: Test the new server's limit on refused proofs
+      - name: Test the limit on refused proofs
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
           bazel test --config=ci --test_filter=TestRefusalLimit
-          //cmd/afakt-server-next:afakt-server-next_test
+          //internal/modules/audit:audit_test
       - name: Test removing a worker
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 10
