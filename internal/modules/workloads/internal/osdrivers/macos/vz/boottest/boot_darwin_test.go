@@ -3,8 +3,9 @@
 
 //go:build darwin
 
-// Package boottest_test boots this build's pinned guest on a Mac: through the vz
-// driver, and under a signed supervisor of this commit.
+// These tests boot this build's pinned guest on a Mac: through the vz driver, and
+// under a signed supervisor of this commit.
+
 package boottest_test
 
 import (
@@ -40,49 +41,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
 )
 
-// errortype has to know how the type is used.
-var _ error = unix.Errno(0)
-
 const (
-	signedCopy = "AFAKT_SIGNED_TEST"
 	// fetchedImages tells the process that a case kills where the images are.
 	fetchedImages = "AFAKT_TEST_IMAGES"
 	limit         = 3 * time.Minute // For a fetch of the images and a boot.
 )
-
-// TestMain runs the tests in a copy of this program that may start VMs.
-func TestMain(m *testing.M) {
-	if os.Getenv(signedCopy) != "" {
-		os.Exit(m.Run())
-	}
-
-	os.Exit(runSigned())
-}
-
-// runSigned signs the copy with the entitlements of the signed supervisor.
-func runSigned() int {
-	codesign := func(args ...string) error { return exec.Command("/usr/bin/codesign", args...).Run() }
-
-	dir, errDir := os.MkdirTemp("", "signed")
-	defer func() { _ = os.RemoveAll(dir) }()
-
-	self, plist := filepath.Join(dir, "boottest"), filepath.Join(dir, "plist")
-	program, errRead := os.ReadFile(os.Args[0])
-
-	err := errors.Join(errDir, errRead, os.WriteFile(self, program, 0o700),
-		codesign("-d", "--xml", "--entitlements", plist, os.Getenv("AFAKT_SUPERVISOR")),
-		codesign("-f", "-s", "-", "--entitlements", plist, self))
-	if err != nil {
-		panic(fmt.Sprint("sign a copy of the tests: ", err))
-	}
-
-	child := exec.Command(self, os.Args[1:]...)
-	child.Env = append(os.Environ(), signedCopy+"=1")
-	child.Stdout, child.Stderr = os.Stdout, os.Stderr
-	_ = child.Run()
-
-	return child.ProcessState.ExitCode()
-}
 
 // guestImages is a folder with the pinned VM image and the workload's image.
 type guestImages struct {
@@ -179,28 +142,6 @@ func check(t *testing.T, err error) {
 	}
 }
 
-// vmProcess finds the process in which macOS runs the VM that holds disk.
-func vmProcess(t *testing.T, disk string) int {
-	t.Helper()
-
-	holders, err := exec.CommandContext(t.Context(), "/usr/sbin/lsof", "-t", "--", disk).Output()
-	check(t, err)
-
-	for _, field := range strings.Fields(string(holders)) {
-		comm, err := exec.Command("/bin/ps", "-o", "comm=", "-p", field).Output()
-		if err == nil && strings.Contains(string(comm), "com.apple.Virtualization.VirtualMachine") {
-			pid, err := strconv.Atoi(field)
-			check(t, err)
-
-			return pid
-		}
-	}
-
-	t.Fatalf("no process runs the VM of %s: %q", disk, holders)
-
-	return 0
-}
-
 // eventually fails unless done says yes within wait.
 func eventually(t *testing.T, wait time.Duration, what string, done func() bool) {
 	t.Helper()
@@ -214,22 +155,11 @@ func eventually(t *testing.T, wait time.Duration, what string, done func() bool)
 
 func ended(pid int) bool { return errors.Is(unix.Kill(pid, 0), unix.ESRCH) }
 
-// hold finds the process of a VM. macOS ends it with the VM.
-func hold(t *testing.T, _ int, scratch string) func(wait time.Duration) {
-	t.Helper()
-
-	pid := vmProcess(t, scratch)
-
-	return func(wait time.Duration) {
-		eventually(t, wait, "the VM's process runs", func() bool { return ended(pid) })
-	}
-}
-
-// TestBoot has the shared cases, and what a guest on a Mac has: only block,
+// TestPinnedGuest has the shared cases, and what a guest on a Mac has: only block,
 // entropy and socket devices, and commands that end when their input does.
 //
 // One VM at a time keeps the times comparable.
-func TestBoot(t *testing.T) {
+func TestPinnedGuest(t *testing.T) {
 	images := fetch(t)
 	t.Setenv(fetchedImages, images.dir)
 	boottest.Run(t, boottest.System{Boot: images.setup, Hold: hold, Kernel: "vz-arm64"})

@@ -7,20 +7,18 @@ load("@rules_go//go:def.bzl", "go_test")
 repo_files()
 
 # It boots VMs, so it needs Apple silicon and the network, for the VM image that
-# vmimage pins and for the default workload image. vz.yml runs it on main, with
-# images/vm-base/driver-test.sh. To run it by hand, build
-# //cmd/afakt-workload-next:signed and
-# //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next with
-# images/vm-base/built.sh, and pass their paths:
-# bazelisk test --test_output=all --test_env=AFAKT_SUPERVISOR=/path --test_env=AFAKT_PROXY=/path \
-#   //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test
+# vmimage pins and for the default workload image. vz.yml runs it on main. Run it
+# with images/vm-base/driver-test.sh, which signs the binary for
+# Virtualization.framework and prepares the guest and the programs that it needs.
 go_test(
     name = "boottest_test",
     size = "medium",
-    srcs = ["boot_darwin_test.go"],
+    srcs = [
+        "boot_darwin_test.go",
+        "boot_test.go",
+    ],
     # keep
     pure = "off",
-    rundir = ".",
     # no-go-lint: the linter can't type-check the vz driver.
     tags = [
         "local",
@@ -32,6 +30,7 @@ go_test(
     visibility = ["//:__pkg__"],
     # keep
     deps = [
+        "//api/guest/v1",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/adapters/imagedisk",
