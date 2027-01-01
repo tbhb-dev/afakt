@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+rule: Service outage alarm rule
+service: Service unavailable
+registry: Image registry unavailable
+
+rule -> service: names
+rule -> registry: excepts
+service -> registry: caused by
