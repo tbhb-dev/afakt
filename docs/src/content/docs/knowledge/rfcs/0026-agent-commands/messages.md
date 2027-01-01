@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Messages to a run
-description: Open question about messages to a run over the Agent Client Protocol, with the proposed send command and the abilities of each harness.
+description: Proposes agent send, which gives a running task a further message, and says what ends such a task and what each harness still has to show.
 x-afakt-id: 01mb7stka8eshas9etrdv6np2k
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -11,6 +11,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T04:58:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:00:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli]
 sidebar: {label: Messages to a run, order: 4}
@@ -21,48 +25,112 @@ sidebar: {label: Messages to a run, order: 4}
 
 # Messages to a run
 
-**Open.** Is a run over the Agent Client Protocol (ACP) by default, so that it can take messages?
+**A running agent task takes messages, with `af agent send`.** The rest of this page is a proposal for how. It covers tasks only, and not what `send` does for a conversation.
 
-## Print mode and ACP
+A message needs a run over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP), where afakt stays connected to the harness and can give it another prompt. A run in print mode (`Headless`) gets one prompt and takes no further input. `main` has no ACP code yet.
 
-afakt can run a harness in either way:
+## `af agent send`
 
-- **Print mode** (`Headless`): the harness gets one prompt, and afakt reads what it prints. The run can't take any further input.
-- **[ACP](https://agentclientprotocol.com/):** afakt stays connected to the harness. After a turn, it can give it another prompt. During a turn, it can cancel it.
-
-An approved ruling already has every harness run over ACP by default, and afakt keeps support for print mode. `main` has no ACP code yet.
-
-**ACP alone doesn't let a run take a message.** The architecture pages give messages to conversations: [a task takes none](../../engineering/architecture/agents/spec/later-launches.md#messages), and [a conversation takes them](../../engineering/architecture/agents/execution.md#more-work-for-an-agent). Should a running task take them too?
-
-## Proposed `send`
-
-```sh
-af agent send agent_01mb7f0000e008000000000000 -p "Run the unit tests before you edit more."
+```console
+$ af agent send agent_01mb7f0000e008000000000000 -p "Run the unit tests before you edit more."
+agent_message_01mb7f0000e008000000000002
+next: af agent wait agent_01mb7f0000e008000000000000
 ```
 
-- **`send`** stores the message, and the harness gets it as its **next turn**, once the current one has ended. It doesn't add text to a turn that's under way.
-- **`send --interrupt`** **cancels the current turn,** and the message is the next turn. Files that the cancelled turn had half changed don't change back.
-- **End of the run.** The run ends when a turn ends and no message waits (proposed). The server refuses a message to a run that has ended, or to one in print mode.
-- **Sender.** The server records it, and a message from an agent never counts as a person's approval.
+```sh
+af agent send ID (-p TEXT | -f FILE) [--interrupt]
+```
+
+- **`ID`** is one agent or launch. The message goes to the run, whichever launch the ID names.
+- **Text.** `-p TEXT` or `-f FILE`, as for `run`, because [a flag means the same in every command](../../../../../rules/design/ux-cli-human.yaml). `-f -` reads standard input. A call takes one of the two, and not both. The text arrives unchanged, and has the [limits of a prompt](../../engineering/architecture/agents/spec/fields.md#fields-of-the-agent-spec).
+- **`--interrupt`** cancels the current turn first. See [Interrupts](#interrupts).
+
+`send` returns once the server has **stored** the message. It doesn't wait for the harness to get it or to answer, and has no option that does: [`wait`](wait-and-events.md#af-agent-wait) reports the end. Standard output has only the message's ID. With `--json`, it gets one object:
+
+```json
+{"schema_version":"v1","message":{"messageID":"agent_message_01mb7f0000e008000000000002","agentID":"agent_01mb7f0000e008000000000000","state":"Queued","interrupt":false},"hint":"af agent wait agent_01mb7f0000e008000000000000"}
+```
+
+### The state of a run
+
+| Run | `send` |
+| --- | --- |
+| Queued, or its harness is starting | Stores the message. The first turn is still the run's prompt |
+| A turn runs | Stores the message. It gets the **next turn**, after any message that waits already, and adds nothing to the current one |
+| Between two launches, after a crash or a provider's limit | Stores the message. The new launch gets it after its own first prompt |
+| Ending, ended, or stopped | Refuses with `run-closed`. The hint is `af agent result ID` |
+| In print mode, also while queued | Refuses with `run-headless` |
+| With a harness that hasn't [passed its trials](#harness-abilities) | Refuses with `messages-unsupported` |
+
+At most 16 messages wait for one run. One more gets `too-many-messages`. After a refusal, the server doesn't have the message.
+
+### The state of a message
+
+[`view`](commands.md#af-agent-list-view-stop-and-delete) lists each message of a run with its ID, state, sender, time, and whether it interrupts, but without its text. The states are those of a conversation's message:
+
+| State | Meaning |
+| --- | --- |
+| `Queued` | It waits for its turn |
+| `Delivered` | afakt gave it to the harness. The server records this first, so no restart sends it twice |
+| `Answered` | Its turn ended with an answer |
+| `Interrupted` | Its turn didn't finish, for example because of an interrupt or a crash. The agent may have acted on it. afakt doesn't send it again |
+| `Refused` | The run ended before the harness got it |
+
+### Interrupts
+
+`--interrupt` makes the server send [`session/cancel`](https://agentclientprotocol.com/protocol/prompt-turn) for the turn that runs when it stores the message. That message is next. It goes ahead of every message that waits without the option, even one that arrived hours earlier. Should no turn run at that moment, there's nothing to cancel. Careful: a cancel doesn't restore files that the turn had half changed.
+
+**A harness that ignores the cancel leaves the turn running.** What then? After 30 seconds, afakt ends the harness. The launch ends as `Failed` with the reason `CancelIgnored`, and the task [continues as after a crash](../../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash), with the message still waiting. This counts against `interruptionLimit`, which is 1 by default. With none left, the task fails with `Interrupted`, and the message is `Refused`.
+
+### Two senders
+
+Each message gets its own turn, and afakt never merges two. Those with `--interrupt` go first. Within each of the two groups, the order in which the server stored them counts. What about two interrupts? During a pending cancel, a second one doesn't cancel again. Later it can, and then it cancels the turn of the first, also if another sender wrote that one.
+
+For each sender, the server keeps the same record as for [the starter](programs-and-plan.md#the-starter-of-a-run). No message from an agent counts as a person's approval. Messages change neither the task's rights nor its time limit, and they can't ask for root.
+
+### A repeated request
+
+`send` gives its request an `Idempotency-Key`. After a broken answer, it sends the request again with that key, and gets the same message, also if the run has closed meanwhile. Such a repeat never cancels a second turn. If the result is still in doubt, the error is `send-unconfirmed` with the hint `af agent view ID`. **A second `send` that a caller types is a second message.**
+
+### Exit statuses
+
+`0` once the server has stored the message. `1` for a refusal, `launch-not-found`, `server-unreachable`, or `send-unconfirmed`. `2` for an interrupt of the command, which may leave the message stored. `4` for missing credentials.
+
+## The end of a task
+
+Proposed: when a turn ends, the server takes the next waiting message. **If none waits, it closes the run to messages, and the task ends.** Unlike a conversation, a task doesn't wait idle for a further one.
+
+What if a message arrives at that moment? One transaction in the server decides. If it stores the message first, that message gets the next turn. After the close, `send` gets `run-closed`. This race never loses a message that `send` accepted. afakt collects the results after it closes the run, so `view` can still show `Running` for a run that refuses messages.
+
+A waiting message follows a turn that succeeded or that an interrupt cancelled. A `stop`, the time limit, or a turn that fails for any reason but a crash or a provider's limit ends the task, and each waiting message becomes `Refused`. The turns share one time limit. After a crash or a provider's limit, waiting messages go to the new launch. A launch that starts a new conversation doesn't get the earlier messages again.
+
+[`wait`](wait-and-events.md#the-end-of-a-run) returns after the last turn, and counts the messages without an answer. [`events`](wait-and-events.md#af-agent-events) has nothing for a message or a turn. [`result`](results.md#af-agent-result) gives the answer of the last turn.
+
+## Differences from conversations
+
+The architecture pages [give messages to conversations only](../../engineering/architecture/agents/execution.md#more-work-for-an-agent). A task's messages use the same store and states, with these differences:
+
+| Case | Conversation, as planned there | Task |
+| --- | --- | --- |
+| The conversation or task doesn't have an open launch | The message starts one | No message starts one. It waits for a continuation, or the server refuses it |
+| Print mode | The message waits for the next launch | Refused |
+| Between turns, without a message | The instance waits, and afakt suspends it later | The task ends |
+| `root` on a message | Allowed | Not allowed |
 
 ## Harness abilities
 
-| Harness | Over ACP | Next turn | Cancel a turn |
+What's known comes from trials outside any afakt server. In a comparison of the three harnesses, `session/cancel` cancelled a running turn, and the adapter closed it with a cancelled result. Claude Code also took a second prompt in one ACP session.
+
+| Harness | Over ACP | Cancel of a running turn | Second turn |
 | --- | --- | --- | --- |
-| Claude Code | Through the adapter `claude-agent-acp` | Part of ACP | Part of ACP |
-| Codex | Through the adapter `codex-acp` | Part of ACP | Part of ACP |
-| `agy` | Built in, as `agy acp` | Part of ACP | Part of ACP |
+| Claude Code | Adapter `claude-agent-acp` | Tried | Tried |
+| Codex | Adapter `codex-acp` | Tried | No trial says plainly that it took one |
+| `agy` | Built in, as `agy acp` | Tried | Not shown |
 
-In print mode, none of the three takes a message. Older versions of all three have [run over ACP in trials](../../engineering/architecture/agents/spec/rendering.md#evidence-and-what-the-first-build-accepts). The protocol itself defines [a further prompt and a cancel](https://agentclientprotocol.com/protocol/prompt-turn), but no trial that this RFC cites has run either one with any of the three. Each harness needs such a trial before `send` works with it.
+Before a build offers `send` for a harness, it tries these in a workload, with the versions of the image:
 
-## Measurements
+- a second turn after one that ended, which is new for Codex and `agy`, and a repeat for Claude Code
+- a further prompt after a cancelled turn, in the same session
+- how long a cancel takes while a tool runs, to check the 30 seconds
 
-In one spike, file checks passed in 43 of 45 runs with every harness on ACP, and in 30 of 45 with every harness in print mode. ACP took about 116 to 172 MiB more memory for Claude Code, and 70 to 75 MiB more for Codex. Codex's turns without work came from the prompt, which a later spike fixed.
-
-## Recommendation
-
-**ACP by default, and a running task takes `send`.** This changes the [tasks page](../../engineering/architecture/agents/tasks-and-conversations.md), which says that tasks don't take messages and gives them no route for any, [agent execution](../../engineering/architecture/agents/execution.md#more-work-for-an-agent), and [later launches](../../engineering/architecture/agents/spec/later-launches.md).
-
-ACP has a price, with or without `send`. It needs more memory. A restart of the server also [interrupts the running turn](../../engineering/architecture/agents/execution.md#a-lost-session-owner), while a run in print mode goes on. A task then continues in a new launch, and [`wait`](wait-and-events.md#the-end-of-a-run) follows it.
-
-Suppose that tasks don't take messages. To change a run's instructions, a session then has to stop it and start a new one, and this RFC drops `send` while the task pages keep their present text.
+ACP has a price. A restart of the server [interrupts the running turn](../../engineering/architecture/agents/execution.md#a-lost-session-owner), while a run in print mode goes on.

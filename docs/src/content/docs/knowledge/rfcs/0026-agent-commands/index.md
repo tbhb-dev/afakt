@@ -18,6 +18,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T04:58:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:00:00Z"
 tags: [agents, cli, events, workloads]
 sidebar: {label: Overview, order: 0}
 ---
@@ -33,7 +37,7 @@ Agent sessions in Claude Code, Codex, and Antigravity (`agy`) give work to other
 
 Such a session runs outside any [workload](../../engineering/architecture/workloads/model.md). People can run the same commands, but their needs don't shape any.
 
-A **run** here is an [agent task](../../engineering/architecture/agents/tasks-and-conversations.md): one prompt, with a result at the end. Each start of the harness for a run is a [launch](../../engineering/architecture/agents/execution.md#terms). After an interruption, afakt can start another one.
+A **run** here is an [agent task](../../engineering/architecture/agents/tasks-and-conversations.md): a prompt with one result at the end. While it runs, it can take [further messages](messages.md). Each start of the harness for a run is a [launch](../../engineering/architecture/agents/execution.md#terms). After an interruption, afakt can start another one.
 
 ## Problem
 
@@ -44,11 +48,12 @@ A **run** here is an [agent task](../../engineering/architecture/agents/tasks-an
 
 ## Proposal
 
-![On the computer of the calling session, an agent session passes a command to the command line and gets an exit status and JSON back. The command line sends requests about runs to the REST API of afakt-server over HTTPS or the Unix socket, and gets IDs, states, and results back. The API reads and writes runs, launches, and launch events in the server database. It keeps prompts, output, and patches in the content store. A worker sends the API its reports with output and patches over HTTPS, and gets reservations and stops back. It passes the prompt and any stop to the agent workload over the control socket.](./overview.d2)
+![On the computer of the calling session, an agent session passes a command to the command line and gets an exit status and JSON back. The command line sends requests and messages for runs to the REST API of afakt-server over HTTPS or the Unix socket, and gets IDs, states, and results back. The API reads and writes runs, launches, messages, and launch events in the server database. It keeps prompts, messages, output, and patches in the content store. A worker sends the API its reports with output and patches over HTTPS, and gets reservations and stops back. It passes the prompt and any stop to the agent workload over the control socket. Over the Agent Client Protocol, the API also sends messages and cancels to the workload through the workload proxy, and gets the updates of each turn back.](./overview.d2)
 
 | Command | What the session gets |
 | --- | --- |
 | [`af agent run`](commands.md#af-agent-run) | The ID of a new run, as soon as the server accepts it |
+| [`af agent send`](messages.md#af-agent-send) | A further message to a run that's under way |
 | [`af agent wait`](wait-and-events.md#af-agent-wait) | An exit status when the run, or the first of a group, has ended |
 | [`af agent result`](results.md#af-agent-result) | The outcome, the answer, the results, and the files |
 | [`af agent diff`](results.md#af-agent-diff) | The changes in the workspace, as one patch |
@@ -69,6 +74,7 @@ It builds on [RFC 0003](../0003-workload-commands/index.md) for the workload com
 - **`af` is the everyday program** for agents and the operator, and `afakt` is for [administration](programs-and-plan.md#af-and-afakt).
 - **Losing the client doesn't stop a run.** It goes on when the command or the session that started it ends. A `workload run` in RFC 0003 can stop after a disconnect, unlike an agent run.
 - **`agent wait` is the one way to learn of an end.** `agent run` returns without waiting for it.
+- **A running task takes messages,** with `af agent send`.
 - **The verb for one run is `view`,** as for a workload.
 - **Every harness runs over the Agent Client Protocol (ACP) by default,** and afakt keeps support for print mode. `main` has no ACP code yet.
 
@@ -76,7 +82,6 @@ It builds on [RFC 0003](../0003-workload-commands/index.md) for the workload com
 
 | Question | Recommendation | What another answer changes |
 | --- | --- | --- |
-| [Is a run ACP by default, so that it can take messages?](messages.md) | ACP by default, and a running task takes `send` | Without `send`, a session stops a run and starts a new one to add an instruction, and the task pages don't change |
 | [What happens to a run on a silent worker?](wait-and-events.md#a-silent-worker) | `wait` returns after a limit, the server raises an alarm, and no second copy starts by itself | An automatic new start changes the scheduling page, and two copies can run |
 | [What does a caller get from uncommitted edits at a time limit?](results.md#uncommitted-edits-at-a-time-limit) | One patch with committed and uncommitted changes, without a commit by afakt | A commit by afakt changes who writes the agent's history, and the patch design |
 
@@ -87,5 +92,5 @@ It builds on [RFC 0003](../0003-workload-commands/index.md) for the workload com
 | [Commands](commands.md) | Shared behavior, `run`, `list`, `view`, `stop`, `delete`, and `logs` |
 | [Wait and events](wait-and-events.md) | `wait` in full, its use in each harness, silent workers, and `events` |
 | [Results and changes](results.md) | `result` and `diff` |
-| [Messages to a run](messages.md) | The open question about `send` |
+| [Messages to a run](messages.md) | `send`, interrupts, the end of a task, and what each harness has to show |
 | [Programs and plan](programs-and-plan.md) | `af` and `afakt`, the order of the work, later work, and drafts of requirements, faults, and alarms |

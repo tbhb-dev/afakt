@@ -16,6 +16,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T04:58:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:00:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, events]
 sidebar: {label: Wait and events, order: 2}
@@ -39,6 +43,8 @@ It takes 1 to 100 IDs of agents or launches. Without `--any`, it returns once ev
 ### The end of a run
 
 **A run is over when its task has its result,** which means that the server has recorded an outcome and starts no further launch. Suppose that a crash or a provider's limit interrupts a task. [afakt then continues it](../../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash) in a new launch, and `wait` goes on with that one, also if it got the ID of the first launch. In the answer, `launchID` is the launch that ended last.
+
+**A [waiting message](messages.md#the-end-of-a-task) keeps the run going,** so `wait` returns after its last turn.
 
 **Only an outcome from the server is an end.** A time-out, a lost connection, or an error of the server never becomes one.
 
@@ -67,10 +73,12 @@ Proposed: the server keeps each read open until the state changes or a short lim
 An agent gets one object of bounded size on standard output, also when the exit status isn't `0`. Each entry has fixed fields, without any text that an agent wrote.
 
 ```json
-{"schema_version":"v1","timedOut":false,"runs":[{"id":"agent_launch_01mb7f0000e008000000000001","agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001","state":"Ended","outcome":"Succeeded","reason":"","exitCode":0},{"id":"agent_launch_01mb7f0000e008000000000004","agentID":"agent_01mb7f0000e008000000000005","launchID":"agent_launch_01mb7f0000e008000000000004","state":"Running","outcome":"","reason":"","exitCode":null}]}
+{"schema_version":"v1","timedOut":false,"runs":[{"id":"agent_launch_01mb7f0000e008000000000001","agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001","state":"Ended","outcome":"Succeeded","reason":"","exitCode":0,"unansweredMessages":0},{"id":"agent_launch_01mb7f0000e008000000000004","agentID":"agent_01mb7f0000e008000000000005","launchID":"agent_launch_01mb7f0000e008000000000004","state":"Running","outcome":"","reason":"","exitCode":null,"unansweredMessages":1}]}
 ```
 
 `state`, `outcome`, and `reason` are those of [a launch](../../engineering/architecture/agents/spec/states.md). The answer and the files come from [`result`](results.md#af-agent-result). With `--plain`, each run is one line.
+
+`unansweredMessages` counts the [messages](messages.md#the-state-of-a-message) that aren't `Answered`, and [`view`](commands.md#af-agent-list-view-stop-and-delete) shows which. It doesn't change the exit status. A `Succeeded` run has no `Queued` or `Refused` message, but can have an `Interrupted` one.
 
 ### Exit statuses
 
@@ -132,7 +140,7 @@ $ af agent events --after h1:4820 --session SESSION_ID
 ```
 
 - **One bounded read.** It returns at most 100 events by default, takes `--limit`, `--session`, and `--label`, and doesn't wait for more. `more` says that the next read has further events. A `--watch` option belongs to the later work on streaming.
-- **Source.** The events are the [agent launch events](../../terms/agent-launch-event.md) that the architecture pages plan to commit with each [change of a launch](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database). Each one has IDs, a state, and codes, but no prompt or output. An unreachable worker isn't a change of state, so it doesn't make an event.
+- **Source.** The events are the [agent launch events](../../terms/agent-launch-event.md) that the architecture pages plan to commit with each [change of a launch](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database). Each one has IDs, a state, and codes, but no prompt or output. Neither an unreachable worker nor a [message](messages.md) or turn is a change of state, so none makes an event. With messages, a run ends only after its last turn. Only an ignored cancel adds one, when afakt ends that launch as `CancelIgnored`.
 - **Cursor.** It's opaque, and `list --json` gives the first one.
 - **Order.** Each event gets its position from one counter row, which the transaction updates as its last write. A plain database sequence hands out numbers before the commit, and a reader could pass a number that appears later.
 - **Store.** The read doesn't use NATS, whose [stream](../../engineering/architecture/events/delivery.md#streams) keeps events for at most 24 hours.

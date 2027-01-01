@@ -16,6 +16,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T04:58:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:00:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Results and changes, order: 3}
@@ -54,6 +58,7 @@ The fields come from a workload's [input and output](../../engineering/architect
 
 **One command for the result and the files.** Proposed: `result` also covers what an `agent output` command would do. `--output-dir DIR` writes the stored files of the output folder to a new folder, and `--workspace-dir DIR` those of a workspace without a repository. `af` unpacks them by the [fixed rules for a person](../../engineering/architecture/workspaces/trust.md#unpacking-for-a-person), and reports the number of entries that it left out. Also proposed: `run` turns on the output folder for every run, and a caller doesn't have to ask for it.
 
+- **After [messages](messages.md),** `answer` is that of the last turn. The patch and the stored files include the work of earlier turns, and afakt checks the results schema once, after the last one. A file from an earlier turn can still be there.
 - **A run that isn't over** doesn't print anything on standard output, and fails with `launch-running`, as on `main`.
 - **Any outcome but `Succeeded`** prints what there is, and then one error line with the outcome, the reason, whether output is missing, and whether the workload may still run.
 - **Plain text** prints the answer on standard output, and the harness's errors on standard error.

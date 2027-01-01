@@ -5,7 +5,7 @@ classes: {
   ...@../../engineering/data-flow.classes
 }
 
-direction: right
+direction: down
 
 caller: Computer of the calling session {
   class: trust-boundary
@@ -24,9 +24,9 @@ server: afakt-server {
   db: "Server database" {class: data-store}
   content: "Content store" {class: data-store}
 
-  api -> db: "runs, launches,\nlaunch events, SQL"
+  api -> db: "runs, launches, messages,\nlaunch events, SQL"
   db -> api: "states and\nevents, SQL"
-  api -> content: "prompts, output,\npatches, JetStream"
+  api -> content: "prompts, messages, output,\npatches, JetStream"
   content -> api: "stored output,\nJetStream"
 }
 
@@ -40,7 +40,9 @@ host: Worker computer {
   workload -> worker: "output and patch,\ncontrol socket"
 }
 
-caller.cli -> server.api: "create, read, wait, stop,\nHTTPS or Unix socket"
+caller.cli -> server.api: "create, read, wait, send, stop,\nHTTPS or Unix socket"
 server.api -> caller.cli: "IDs, states, results,\nHTTPS or Unix socket"
 host.worker -> server.api: "reports, output, patches,\nHTTPS"
 server.api -> host.worker: "reservations, stops,\nHTTPS"
+server.api -> host.workload: "messages and cancels,\nACP through the proxy"
+host.workload -> server.api: "turn updates,\nACP through the proxy"
