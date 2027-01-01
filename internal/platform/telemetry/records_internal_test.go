@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -44,6 +45,49 @@ func (*memory) ForceFlush(context.Context) error { return nil }
 type hidden struct {
 	Name  string `json:"name"`
 	token string
+}
+
+// kept is a value that only standard error gets as it is.
+type kept string
+
+func (k kept) MarshalText() ([]byte, error) { return []byte(k), nil }
+func (kept) Exported() string               { return "[present]" }
+
+// Both formats of standard error have the value of an exporter, and the collector doesn't.
+func TestExportedValues(t *testing.T) {
+	t.Parallel()
+
+	const chosen = "made-up"
+
+	var lines strings.Builder
+
+	sent := new(memory)
+	provider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(sent)))
+	log := slog.New(slog.NewMultiHandler(slog.NewJSONHandler(&lines, nil),
+		slog.NewTextHandler(&lines, nil), bridged(provider, slog.LevelInfo)))
+
+	log.With("with", kept(chosen)).InfoContext(t.Context(), "a line",
+		slog.Group("group", "value", kept(chosen)))
+
+	for _, want := range []string{
+		`"with":"made-up"`, `"value":"made-up"`, "with=made-up", "group.value=made-up",
+	} {
+		if !strings.Contains(lines.String(), want) {
+			t.Errorf("standard error has no %s: %s", want, lines.String())
+		}
+	}
+
+	var got string
+
+	sent.records[0].WalkAttributes(func(attr attribute.KeyValue) bool {
+		got += string(attr.Key) + "=" + attr.Value.String() + " "
+
+		return true
+	})
+
+	if want := `with=[present] group={"value":"[present]"} `; got != want {
+		t.Errorf("the collector gets %s, want %s", got, want)
+	}
 }
 
 // A record has the trace of the span that's active, and of a value only what a line on standard error has. A value
