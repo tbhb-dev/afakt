@@ -144,7 +144,9 @@ func (m *Machines) Cause(
 }
 
 // Stop ends the virtual machine. Its disk stays.
-func (m *Machines) Stop(_ context.Context, instance workloads.Folder) error {
+func (m *Machines) Stop(
+	_ context.Context, instance workloads.Folder, _ workloads.Claim,
+) error {
 	return m.change(instance, func(one *machine) {
 		if one.running {
 			one.running, one.stopped, one.finished = false, true, time.Now()

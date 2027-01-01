@@ -88,6 +88,27 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 	})
 }
 
+// identify notes who this worker is from here on.
+func (r Reporter) identify(workerID string, run int64) {
+	var self workloads.Claim
+
+	self.WorkerID, self.Run = workerID, run
+	r.self.Store(&self)
+}
+
+// worker returns who this worker is, or nobody before it has a server's ID.
+func (r Reporter) worker() workloads.Claim {
+	var self workloads.Claim
+
+	if r.self != nil {
+		if known := r.self.Load(); known != nil {
+			self = *known
+		}
+	}
+
+	return self
+}
+
 // halt has the machine of an instance with a stored reason stopped. After another
 // last word of the server, the machine stays, unless the server removed the worker.
 func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
@@ -96,8 +117,13 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 		return
 	}
 
+	worker := d.worker()
+	if worker.WorkerID == "" || worker.Run == 0 {
+		return
+	}
+
 	d.work.start(ctx, "stop "+instance.Dir,
-		func() error { return d.Folders.Stop(ctx, instance) },
+		func() error { return d.Folders.Stop(ctx, instance, worker) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",
 				"instance", instance.InstanceID, "error", err)

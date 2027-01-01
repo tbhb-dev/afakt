@@ -85,6 +85,14 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
+// nobody is a worker without an identity, which a folder without a supervisor
+// never hears of.
+func nobody() workloads.Claim {
+	var none workloads.Claim
+
+	return none
+}
+
 // outputInstance is the instance of the tests of output.
 const outputInstance = "workload_instance_01kc000000e008000000000001"
 
@@ -259,7 +267,7 @@ func TestServerRoundTrip(t *testing.T) {
 
 	instance = server.Scan(t.Context()).Instances[0]
 
-	mustOK(t, server.Stop(t.Context(), instance))
+	mustOK(t, server.Stop(t.Context(), instance, nobody()))
 	mustOK(t, server.Clean(t.Context(), instance))
 	mustOK(t, server.Answered(t.Context(), instance, domain.EndedAnswer))
 
@@ -293,7 +301,7 @@ func refuses(t *testing.T, server local.Server, dir string) {
 		"input":    server.Input(t.Context(), instance, nil),
 		"drop":     server.DropInput(t.Context(), instance),
 		"boot":     server.Boot(t.Context(), instance, 1, nil, nil),
-		"stop":     server.Stop(t.Context(), instance),
+		"stop":     server.Stop(t.Context(), instance, nobody()),
 	} {
 		if err == nil {
 			t.Errorf("%s: no error", name)

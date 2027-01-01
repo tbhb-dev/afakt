@@ -26,8 +26,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-// graceOp stops a workload from the server. A byte with the grace period in
-// seconds follows it, and the supervisor acknowledges it before anything ends.
+// graceOp stops a workload from the server. A [caller] with the grace period
+// follows it, and the supervisor acknowledges it before anything ends.
 const graceOp byte = 'T'
 
 // otherKind says whether opcode ends a workload of the other kind. One from the server

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ type workerDisk struct {
 	outputDir            string
 	boots, stops, causes int
 	bootRun              int64 // The run that the last boot names.
+	stopWorker           workloads.Claim
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -278,8 +280,11 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
+func (d *workerDisk) Stop(
+	_ context.Context, instance workloads.Folder, worker workloads.Claim,
+) error {
 	d.stops++
+	d.stopWorker = worker
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
@@ -432,6 +437,7 @@ func workerLoop(disk *workerDisk, server *workerServer) *delivery {
 	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
 	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
 	reporter.taken = new(taken)
+	reporter.self = new(atomic.Pointer[workloads.Claim])
 
 	loop := new(delivery)
 	loop.Reporter, loop.log = reporter, log
@@ -456,6 +462,11 @@ func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workload
 
 func workerPass(t *testing.T, loop *delivery, sender *workloads.Claim) {
 	t.Helper()
+
+	if sender != nil {
+		loop.identify(sender.WorkerID, sender.Run)
+	}
+
 	loop.pass(t.Context(), sender)
 	loop.work.wait()
 }

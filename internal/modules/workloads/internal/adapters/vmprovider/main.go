@@ -79,33 +79,35 @@ func attach(life io.Reader, discard, turnOff func()) attachment {
 const killWait = 2 * time.Second
 
 // take serves one request that has presented the workload's key.
-func take(conn net.Conn, opcode byte, room *reception, attached attachment, stopping *halt) {
+func take(
+	conn net.Conn, opcode byte, room *reception, attached attachment,
+	records *recorder, stopping *halt,
+) {
 	// Only commands wait for boot. A stop is served at any step.
 	switch opcode {
 	case control.CommandOp:
 		room.serve(stopping.stopped, conn)
 	case graceOp:
-		takeGraceful(conn, attached, stopping)
+		takeGraceful(conn, attached, records, stopping)
 	default:
 		handleRequest(conn, opcode, stopping.request)
 	}
 }
 
-// takeGraceful reads the grace period of a stop on conn, acknowledges the stop,
-// and then ends the main process and the machine.
-func takeGraceful(conn net.Conn, attached attachment, stopping *halt) {
-	var grace [1]byte
-
-	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
-
-	_, err := io.ReadFull(conn, grace[:])
-	if err != nil {
+// takeGraceful reads a stop on conn and acknowledges it, unless it comes from a
+// worker that the workload doesn't listen to. Then it ends the main process and
+// the machine.
+func takeGraceful(conn net.Conn, attached attachment, records *recorder, stopping *halt) {
+	sender, accepted := accept(conn, records)
+	if !accepted {
 		return
 	}
 
 	_, _ = conn.Write([]byte{graceOp})
 
-	go attached.endMain(stopping, time.Duration(grace[0])*time.Second)
+	grace := min(max(time.Duration(sender.Grace)*time.Second, 0), workloads.MaxTerminationGrace)
+
+	go attached.endMain(stopping, grace)
 }
 
 // endMain ends a main process that has started within grace, and then stops the

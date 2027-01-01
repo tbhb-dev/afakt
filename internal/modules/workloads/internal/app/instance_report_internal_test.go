@@ -41,7 +41,7 @@ func (noFolders) Answered(context.Context, workloads.Folder, string) error { ret
 
 func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error { return nil }
 
-func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
+func (noFolders) Stop(context.Context, workloads.Folder, workloads.Claim) error { return nil }
 
 func (noFolders) Input(context.Context, workloads.Folder, []byte) error { return nil }
 
