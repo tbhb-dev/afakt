@@ -96,7 +96,7 @@ func setHome(t *testing.T, home string) {
 // bundle has shell scripts as programs, so that no test starts a copy of itself.
 func bundle(version string) map[string]string {
 	files := map[string]string{"LICENSE": "a text"}
-	for _, name := range []string{afakt, "afakt-server", "afakt-workload"} {
+	for _, name := range []string{afakt, "afakt-server", "afakt-worker", "afakt-workload"} {
 		files[name] = "#!/bin/sh\n# " + name + "\necho " + version + "\n"
 	}
 
@@ -308,10 +308,10 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 	}
 
 	files := bundle(site.Next())
-	delete(files, "afakt-workload")
+	delete(files, "afakt-server")
 
 	third := site.Publish(t, files, false).Version
-	run(t, site, 1, "error: failure: install "+third+": afakt-workload of "+third, "install")
+	run(t, site, 1, "error: failure: install "+third+": afakt-server of "+third, "install")
 
 	// Only afaktup has moved.
 	run(t, site, 100, "afakt    "+first+"\nafaktup  "+third+"\n", "check", "--plain")
