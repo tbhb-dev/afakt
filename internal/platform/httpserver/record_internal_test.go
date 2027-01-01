@@ -41,12 +41,12 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 		&slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}))
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /things/{id}", func(writer http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /things/{id}", func(writer http.ResponseWriter, request *http.Request) {
 		if marked, ok := writer.(interface{ Problem(code string) }); ok {
 			marked.Problem("InternalError")
 		}
 
-		writer.WriteHeader(http.StatusInternalServerError)
+		made.server.problems.Response(writer, request, errNoRoute) // Any unmarked error.
 	})
 	mux.HandleFunc("GET /stream", func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte("one"))
@@ -92,6 +92,7 @@ func (r recorded) ask(t *testing.T, path, traceparent string) (string, map[strin
 	line := map[string]any{}
 
 	requireOK(t, json.Unmarshal([]byte(rows[len(rows)-1]), &line))
+	line["body"] = answered.Body.String()
 
 	return answered.Header().Get(telemetry.TraceHeader), line
 }
@@ -123,7 +124,8 @@ func (r recorded) wantSpan(t *testing.T, want string) (string, string, string) {
 	return ids.TraceID().String(), ids.SpanID().String(), span.Parent().SpanID().String()
 }
 
-// A failed request has one span, one duration, and one log line matching its header.
+// A failed request has one span, one duration, and one ID: in its header, its body, both
+// of its log lines, and its span.
 func TestRecordFailure(t *testing.T) {
 	t.Parallel()
 
@@ -133,7 +135,8 @@ func TestRecordFailure(t *testing.T) {
 		" http.route=/things/{id} http.response.status_code=500 error.type=InternalError")
 
 	if header != traceID || line["msg"] != "request ended" ||
-		line["trace_id"] != header || line["span_id"] != spanID {
+		line["trace_id"] != header || line["span_id"] != spanID ||
+		strings.Count(made.log.String()+fmt.Sprint(line["body"]), header) != 3 {
 		t.Fatalf("header %s, span %s/%s, log %v", header, traceID, spanID, line)
 	}
 

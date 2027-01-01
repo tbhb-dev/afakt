@@ -16,7 +16,7 @@ properties:
     maxLength: 64
     pattern: "^[A-Z][A-Za-z]*$"
   traceID:
-    description: Unique to this answer. The server's log has it beside a failure of the server.
+    description: A trace ID. The server's log has it beside a failure of the server.
     type: string
     maxLength: 32
     pattern: "^[0-9a-f]{32}$"
