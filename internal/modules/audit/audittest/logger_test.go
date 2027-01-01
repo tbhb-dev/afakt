@@ -5,7 +5,7 @@ package audittest_test
 
 import (
 	"errors"
-	"slices"
+	"reflect"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/audit"
@@ -37,7 +37,7 @@ func TestLogger(t *testing.T) {
 	}
 
 	got := logger.Records()
-	if !slices.Equal(got, []audit.Record{first, next}) {
+	if !reflect.DeepEqual(got, []audit.Record{first, next}) {
 		t.Errorf("Records = %+v", got)
 	}
 }
