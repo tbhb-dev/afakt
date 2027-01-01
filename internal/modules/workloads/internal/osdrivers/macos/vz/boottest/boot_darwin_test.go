@@ -47,7 +47,6 @@ const (
 	signedCopy = "AFAKT_SIGNED_TEST"
 	// fetchedImages tells the process that a case kills where the images are.
 	fetchedImages = "AFAKT_TEST_IMAGES"
-	image         = "ghcr.io/tbhb-dev/afakt-base-alpine:latest"
 	limit         = 3 * time.Minute // For a fetch of the images and a boot.
 )
 
@@ -62,10 +61,7 @@ func TestMain(m *testing.M) {
 
 // runSigned signs the copy with the entitlements of the signed supervisor.
 func runSigned() int {
-	ctx := context.Background()
-	codesign := func(args ...string) error {
-		return exec.CommandContext(ctx, "/usr/bin/codesign", args...).Run()
-	}
+	codesign := func(args ...string) error { return exec.Command("/usr/bin/codesign", args...).Run() }
 
 	dir, errDir := os.MkdirTemp("", "signed")
 	defer func() { _ = os.RemoveAll(dir) }()
@@ -80,7 +76,7 @@ func runSigned() int {
 		panic(fmt.Sprint("sign a copy of the tests: ", err))
 	}
 
-	child := exec.CommandContext(ctx, self, os.Args[1:]...)
+	child := exec.Command(self, os.Args[1:]...)
 	child.Env = append(os.Environ(), signedCopy+"=1")
 	child.Stdout, child.Stderr = os.Stdout, os.Stderr
 	_ = child.Run()
@@ -107,6 +103,7 @@ func fetch(t *testing.T) guestImages {
 		fetcher := vmimage.Fetcher{Cache: filepath.Join(dir, "cache"), Published: true}
 		pin, err := vmimage.Pinned("arm64")
 		_, _, errVM := fetcher.Archive(ctx, pin, "arm64", dir)
+		image := "ghcr.io/tbhb-dev/afakt-base-alpine:latest"
 		_, errImage := fetcher.Image(ctx, image, "arm64", filepath.Join(dir, "oci"))
 
 		check(t, errors.Join(err, errVM, errImage))
@@ -363,10 +360,8 @@ func start(t *testing.T, script string) supervised {
 	check(t, s.provider.Intend(intent))
 	s.folder = s.now(t)
 
-	var answer workloads.ClaimAnswer
-
-	answer.Receipt.Control, answer.Receipt.Run, answer.Receipt.ClaimedAt = 1, 1, time.Now()
-	answer.Receipt.Command = []string{"sh", "-c", script}
+	answer := workloads.ClaimAnswer{Receipt: workloads.Receipt{
+		Control: 1, Run: 1, ClaimedAt: time.Now(), Command: []string{"sh", "-c", script}}}
 	check(t, s.provider.Received(s.folder, answer))
 
 	access := workloadapitest.Serve(t, http.NotFoundHandler())
@@ -505,10 +500,9 @@ func TestSupervisorCrash(t *testing.T) {
 	s := start(t, mark)
 	s.awaitMark(t)
 
-	data, err := os.ReadFile(s.file("pid"))
-	check(t, err)
+	data, errRead := os.ReadFile(s.file("pid"))
 	pid, err := strconv.Atoi(string(data))
-	check(t, err)
+	check(t, errors.Join(errRead, err))
 
 	//nolint:gosec // The test's own program.
 	proxies := func() bool { return exec.Command("/usr/bin/pgrep", "-f", s.proxy).Run() == nil }
