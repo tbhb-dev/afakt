@@ -16,21 +16,24 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	workloadsmodule "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -42,6 +45,8 @@ const (
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
 	mainContainer  = "main"
+	jobType        = "job"
+	desktop        = "desktop"
 	testArch       = "amd64"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -69,18 +74,13 @@ func (objects) RemoveLeftovers(context.Context, string, time.Time, app.Recorded)
 	return nil
 }
 
-// noGrants stands in for the secrets module, which no route here calls.
-type noGrants struct{}
+// signatures is a check of signatures that answers each image with its error.
+type signatures struct{ err error }
 
-func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]secrets.Data, error) {
-	return nil, secrets.ErrNotFound
-}
+func (s signatures) VerifyImage(context.Context, string, [][]byte, string) error { return s.err }
 
-func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
-	return secrets.ErrNotAllowed
-}
-
-func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+// noSignatures is a check that no test here reaches.
+func noSignatures() signatures { return signatures{err: afaktdistrib.ErrSignature} }
 
 // records answers what the handler asks of a proven worker. The test's server knows
 // its caller by itself, so nothing here joins or proves anything over HTTP.
@@ -110,7 +110,7 @@ func join(t *testing.T, joins *app.AuditedJoins, name string) string {
 
 	joined, err := joins.Join(t.Context(), workloadsmodule.Join{
 		TokenID: token.ID, LastingKey: key.Public(), Name: name, Version: testVersion,
-		OS: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
+		OS: "linux", Architecture: runtime.GOARCH, Hypervisor: "cloud-hypervisor",
 	}, "127.0.0.1")
 	if err != nil {
 		panic(err)
@@ -160,12 +160,8 @@ type server struct {
 func start(t *testing.T) *server {
 	t.Helper()
 
-	if !filepath.IsAbs("/tmp") {
-		t.Skip("the server's sockets here are Unix paths under /tmp")
-	}
-
 	log := slog.New(slog.DiscardHandler)
-	module, stop := run(t, log)
+	module, stop := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
 
 	workerID := join(t, module.Joins(), "stand-in")
 	forWorkers := workerRoutes(module, log)
@@ -195,7 +191,10 @@ func start(t *testing.T) *server {
 }
 
 // run starts the module on a database of its own, and returns how to stop it.
-func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
+func run(
+	t *testing.T, log *slog.Logger, grants secrets.WorkloadGrants, cache string,
+	signed afaktdistrib.ImageSignatures, registry http.RoundTripper,
+) (*afaktserver.Module, func()) {
 	t.Helper()
 
 	opened, err := sqlite.Open(
@@ -208,8 +207,9 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: testVersion, Log: log,
+		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: grants,
+		Content: objects{}, Signatures: signed, CacheDir: cache, Registry: registry,
+		Project: project, Version: testVersion, Log: log,
 		Audit: new(audittest.Logger),
 	})
 	if err != nil {
@@ -266,10 +266,6 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 }
 
-// shortFolder is a folder for a socket, whose path has a short limit that a
-// test's own folder is over.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
-
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
 func serve(
 	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string,
@@ -277,12 +273,7 @@ func serve(
 ) sdk.Config {
 	t.Helper()
 
-	folder, err := shortFolder()
-	if err != nil {
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+	folder := folderstest.Short(t)
 
 	socket := filepath.Join(folder, name)
 	served := httpserver.New(log, mux, httpserver.Options{
@@ -338,7 +329,7 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 		Run: 1, Sequence: srv.sequence, Version: testVersion,
 		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
-			Os: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
+			Os: linux, Architecture: runtime.GOARCH, Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},

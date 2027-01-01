@@ -224,7 +224,7 @@ func newWorkerAPI(
 		addresses: listenAt(deps.server.WorkerAPIAddresses, deps.server.WorkerAPIPort),
 		portFlag:  workerAPIPortFlag,
 		limits:    workerapi.Limits(),
-		streams:   []string{workerapi.ReportRoute},
+		streams:   []string{workerapi.ReportRoute, workerapi.ImageFileRoute},
 	}, nil
 }
 

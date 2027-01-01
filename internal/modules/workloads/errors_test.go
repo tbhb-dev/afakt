@@ -75,6 +75,8 @@ func comparableSentinels() []sentinel {
 		{workloads.ErrImageRefused, "image-token-refused"},
 		{workloads.ErrImageUnsigned, "image-not-signed"},
 		{workloads.ErrImagePull, "image-pull-failed"},
+		{workloads.ErrImageUnreachable, "image-registry-unreachable"},
+		{workloads.ErrImageProcessor, "image-for-other-processor"},
 		{
 			workloads.ErrPrivateTarget,
 			"needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, or " +
