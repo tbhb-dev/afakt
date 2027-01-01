@@ -21,6 +21,11 @@ import (
 )
 
 const (
+	deleteWord = "delete"
+	listWord   = "list"
+	dryRunFlag = "--dry-run"
+	jsonFlag   = "--json"
+
 	recordsPath = "/api/v1/auth/tokens"
 	unusedID    = "af_token_01mb7mge0qe4eb9yd34x0xpyg3"
 	usedID      = "af_token_01mb7mge0qe4eb9yd34x0xpyg4"
@@ -87,18 +92,16 @@ func TestTokenAdministration(t *testing.T) {
 	)
 	defer server.Close()
 
-	const deleteWord = "delete"
-
 	for _, test := range []struct {
 		args            []string
 		status          int
 		out, diagnostic string
 		deletes         int32
 	}{
-		{[]string{"list"}, 0, `studio\x1b[2J\nnext`, "", 0},
-		{[]string{"list", "--json"}, 0, sessionID, "", 0},
-		{[]string{deleteWord, unusedID, "--dry-run"}, 0, "Would delete sign-in token " + unusedID, "", 0},
-		{[]string{deleteWord, usedID, "--dry-run"}, 1, "", "afakt-next auth delete " + sessionID, 0},
+		{[]string{listWord}, 0, `studio\x1b[2J\nnext`, "", 0},
+		{[]string{listWord, jsonFlag}, 0, sessionID, "", 0},
+		{[]string{deleteWord, unusedID, dryRunFlag}, 0, "Would delete sign-in token " + unusedID, "", 0},
+		{[]string{deleteWord, usedID, dryRunFlag}, 1, "", "afakt-next auth delete " + sessionID, 0},
 		{[]string{deleteWord, usedID}, 1, "", "afakt-next auth delete " + sessionID, 1},
 		{[]string{deleteWord, pasted}, 1, "", "usage", 1},
 		{[]string{deleteWord, unusedID}, 0, "Deleted sign-in token " + unusedID, "", 2},

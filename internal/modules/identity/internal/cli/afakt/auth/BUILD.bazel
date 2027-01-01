@@ -12,6 +12,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
+        "//internal/modules/identity/internal/cli/afakt/auth/delete",
+        "//internal/modules/identity/internal/cli/afakt/auth/list",
         "//internal/modules/identity/internal/cli/afakt/auth/token",
         "//internal/modules/identity/internal/cli/afakt/auth/token/create",
         "//internal/platform/cli",
@@ -21,7 +23,10 @@ go_library(
 
 go_test(
     name = "auth_test",
-    srcs = ["auth_test.go"],
+    srcs = [
+        "auth_test.go",
+        "session_test.go",
+    ],
     deps = [
         ":auth",
         "//internal/modules/identity/internal/cli/afakt/auth/client",
