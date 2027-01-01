@@ -15,8 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/attribution"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/attribution"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/typeid"

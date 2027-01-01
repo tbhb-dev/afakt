@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "attribution",
     srcs = ["attribution.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/attribution",
+    importpath = "go.tbhb.dev/afakt/internal/platform/cli/attribution",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/platform/cli",

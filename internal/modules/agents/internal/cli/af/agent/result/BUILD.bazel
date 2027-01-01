@@ -12,8 +12,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
-        "//internal/modules/agents/internal/cli/af/agent/attribution",
         "//internal/platform/cli",
+        "//internal/platform/cli/attribution",
         "//internal/platform/cli/serverfailure",
         "//internal/platform/cli/shellword",
         "//internal/platform/typeid",

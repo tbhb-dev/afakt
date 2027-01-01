@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/attribution"
+	"go.tbhb.dev/afakt/internal/platform/cli/attribution"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
 
