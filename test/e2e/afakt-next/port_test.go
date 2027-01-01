@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -69,9 +70,38 @@ func TestPortTaken(t *testing.T) {
 		t.Fatalf("the start on the free port: %v", err)
 	}
 
+	t.Run("same data folder", func(t *testing.T) {
+		checkSharedDataFolder(t, binary, folder)
+	})
+
 	_, err = testutil.Get(restart, address, "/healthz")
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func checkSharedDataFolder(t *testing.T, binary, folder string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	cmd := serverCommand(ctx, binary, folder, anyAddress)
+	output, err := cmd.CombinedOutput()
+
+	if ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+		t.Fatalf("second server: want exit 1, got %v: %s", err, output)
+	}
+
+	// The lock resolves symlinks, including /tmp on macOS.
+	resolved, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "server-already-running: another afakt server uses the folder " + resolved
+	if !strings.Contains(string(output), want) {
+		t.Errorf("second server: want %q in %s", want, output)
 	}
 }
 
