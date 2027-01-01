@@ -3,7 +3,7 @@
 
 // Package afaktworkloadproxy is what a workload's proxy gets from the module of models:
 // the model proxy of one workload, with its certificate authority, the endpoint of
-// llm.afakt.internal, and the client of the server's socket.
+// llm.afakt.internal, and the client that sends model requests to the server.
 package afaktworkloadproxy
 
 import (
@@ -22,18 +22,17 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-var errIncomplete = errors.New("the model proxy needs a log, a workload, and the server")
+var errIncomplete = errors.New("the model proxy needs a log and the server")
 
 // Deps is what the module needs from the workload's proxy.
 type Deps struct {
 	Log *slog.Logger
-	// WorkloadID names the workload in each model request.
-	WorkloadID string
 	// Profile is the workload's LLM profile, as PROVIDER:NAME, or empty without one.
+	// Only its provider counts here, and nothing of it reaches the server.
 	Profile string
-	// Server opens a connection to the server's socket for model requests. Whoever
-	// passes it in checks who listens there.
-	Server func(context.Context) (net.Conn, error)
+	// Server sends a request to the server with the proxy's token for models. It's
+	// the client for models of the proxy's link.
+	Server http.RoundTripper
 	// Hosts are the names that the proxy answers besides llm.afakt.internal, each with
 	// what answers its requests. The certificate authority signs these names too.
 	Hosts map[string]http.Handler
@@ -49,7 +48,7 @@ type Module struct {
 // New returns the proxy, with a certificate authority of its own. It opens no file and no
 // connection.
 func New(deps Deps) (*Module, error) {
-	if deps.Log == nil || deps.WorkloadID == "" || deps.Server == nil {
+	if deps.Log == nil || deps.Server == nil {
 		return nil, errIncomplete
 	}
 
@@ -70,7 +69,7 @@ func New(deps Deps) (*Module, error) {
 			tokenHosts = []string{egress.AgyOAuthHost}
 		}
 
-		link = llmlink.New(llmlink.Logged(deps.Log, deps.Server), deps.WorkloadID, deps.Profile,
+		link = llmlink.New(deps.Server, deps.Log,
 			llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
 
 		modelHosts = append([]string{egress.ModelName}, tokenHosts...)
