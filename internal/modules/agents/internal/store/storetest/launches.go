@@ -88,8 +88,7 @@ func record(launchID string) agents.LaunchRecord {
 	return agents.LaunchRecord{
 		ProjectID: project, Launch: launch,
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", InstanceID: "",
-		TraceParent: "",
-		Result:      result(""),
+		TraceParent: "", Result: result(""),
 	}
 }
 

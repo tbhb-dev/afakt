@@ -23,7 +23,6 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -33,12 +32,10 @@ import (
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
-	apitrace "go.opentelemetry.io/otel/trace"
 )
 
 const (
-	endpoint    = "OTEL_EXPORTER_OTLP_ENDPOINT"
-	traceParent = "traceparent"
+	endpoint = "OTEL_EXPORTER_OTLP_ENDPOINT"
 
 	unsent = "can't send telemetry to the collector: check that " + endpoint + " has the URL of its gRPC port"
 )
@@ -219,19 +216,4 @@ func (r recorded) Export(ctx context.Context, all *metricdata.ResourceMetrics) e
 	}
 
 	return nil
-}
-
-// TraceParent returns the W3C traceparent of the span of ctx, for [Resume]. It's empty without one.
-func TraceParent(ctx context.Context) string {
-	carrier := propagation.MapCarrier{}
-	propagation.TraceContext{}.Inject(ctx, carrier)
-
-	return carrier.Get(traceParent)
-}
-
-// Resume returns ctx in the trace of a saved traceparent, and of no span that ctx already has.
-func Resume(ctx context.Context, saved string) context.Context {
-	ctx = apitrace.ContextWithSpanContext(ctx, apitrace.SpanContext{})
-
-	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParent: saved})
 }

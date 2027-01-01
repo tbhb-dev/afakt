@@ -415,26 +415,29 @@ func TestGateSerializesDiskIntentAndLaunch(t *testing.T) {
 func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	t.Parallel()
 
-	server, disk := new(workerServer), new(workerDisk)
-	disk.dir = t.TempDir()
-	disk.prepareError = workloads.PreparationError{
-		Reason: workloads.ImageReason,
-		Cause:  workloads.ErrNoScope, // Its words go to the person.
-	}
-	claim := loopClaim()
-	server.offer.Reserved = []workloads.Offer{
-		{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
-	}
-	server.offer.Control = 9
-	loop := workerLoop(disk, server)
+	// Their words go to the person.
+	for _, cause := range []workloads.Error{workloads.ErrNoScope, workloads.ErrNoBreakaway} {
+		server, disk := new(workerServer), new(workerDisk)
+		disk.dir = t.TempDir()
+		disk.prepareError = workloads.PreparationError{
+			Reason: domain.PreparationFailed,
+			Cause:  cause,
+		}
+		claim := loopClaim()
+		server.offer.Reserved = []workloads.Offer{
+			{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
+		}
+		server.offer.Control = 9
+		loop := workerLoop(disk, server)
 
-	workerReport(t, loop, claim)
-	workerPass(t, loop, &claim)
+		workerReport(t, loop, claim)
+		workerPass(t, loop, &claim)
 
-	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
-		server.refusal.Message != workloads.ErrNoScope.Error() ||
-		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
-		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
+		if server.refusal.Claim != claim || server.refusal.Reason != domain.PreparationFailed ||
+			server.refusal.Message != cause.Error() ||
+			len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
+			t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
+		}
 	}
 }
 

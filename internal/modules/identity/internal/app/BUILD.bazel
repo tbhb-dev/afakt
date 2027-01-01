@@ -10,6 +10,7 @@ go_library(
     name = "app",
     srcs = [
         "afsignin.go",
+        "aftoken.go",
         "authority.go",
         "certificate.go",
         "names.go",
@@ -35,6 +36,7 @@ go_test(
     name = "app_test",
     srcs = [
         "afsignin_test.go",
+        "aftoken_test.go",
         "authority_test.go",
         "certificate_test.go",
         "checks_test.go",

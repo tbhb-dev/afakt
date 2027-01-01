@@ -231,14 +231,11 @@ func (s Store) EndLaunch(ctx context.Context, result agents.Result) (bool, error
 		s.db.TimeValue(time.Now()), patchSize, patchDigest, key, running),
 		errEnded)
 
-	switch {
-	case errors.Is(err, errEnded):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("end agent launch: %w", err)
+	if err == nil || errors.Is(err, errEnded) {
+		return err == nil, nil
 	}
 
-	return true, nil
+	return false, fmt.Errorf("end agent launch: %w", err)
 }
 
 // UnendedLaunches returns the IDs of the project's launches without a result, the

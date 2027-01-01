@@ -14,12 +14,15 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	nometric "go.opentelemetry.io/otel/metric/noop"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
@@ -29,6 +32,8 @@ const (
 	TraceHeader = "Afakt-Trace-Id"
 	// Panicked is the code of an answer that a panic cut.
 	Panicked = "panic"
+	// Aborted is the code of an answer that its handler broke off.
+	Aborted = "aborted"
 
 	// unmatched names the span and the route of a request that no route takes.
 	unmatched = "unmatched"
@@ -36,18 +41,52 @@ const (
 	scope     = "go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
-// HTTP records the requests that a server receives: each in a span and a log line.
+const traceParent = "traceparent"
+
+// HTTP records the requests that a server receives: each in a span, a log line and the
+// histogram of durations.
 type HTTP struct {
-	tracer trace.Tracer
+	tracer   trace.Tracer
+	duration metric.Float64Histogram
 }
 
-// NewHTTP returns the recorder that uses this provider. A nil one records no span.
-func NewHTTP(tracers trace.TracerProvider) *HTTP {
+// NewHTTP returns the recorder that uses these providers. A nil one records nothing of its
+// kind.
+func NewHTTP(tracers trace.TracerProvider, meters metric.MeterProvider) *HTTP {
 	if tracers == nil {
 		tracers = noop.NewTracerProvider()
 	}
 
-	return &HTTP{tracer: tracers.Tracer(scope)}
+	if meters == nil {
+		meters = nometric.NewMeterProvider()
+	}
+
+	duration, err := meters.Meter(scope).Float64Histogram("http.server.request.duration",
+		metric.WithUnit("s"), metric.WithDescription("Duration of HTTP server requests."),
+		metric.WithExplicitBucketBoundaries(buckets()...))
+	if err != nil {
+		otel.Handle(err) // The name is constant, and the instrument still works.
+	}
+
+	return &HTTP{tracer: tracers.Tracer(scope), duration: duration}
+}
+
+// buckets are the limits in seconds that OpenTelemetry's conventions advise for a server,
+// and longer ones for long polls and model requests.
+func buckets() []float64 {
+	return []float64{
+		.005, .01, .025, .05, .075, .1, .25, .5, .75, 1, 2.5, 5, 7.5, 10, 30, 60, 120, 300,
+	}
+}
+
+// Requests returns the recorder of a server's requests that sends to the collector. Without
+// providers, it sends nothing.
+func (p *Providers) Requests() *HTTP {
+	if p == nil {
+		return NewHTTP(nil, nil)
+	}
+
+	return NewHTTP(p.Tracers, p.Meters)
 }
 
 // requestKey is where the context of a request has its record.
@@ -56,8 +95,8 @@ type requestKey struct{}
 // Request is the record of one request, from HTTP.Start until End.
 type Request struct {
 	span          trace.Span
+	duration      metric.Float64Histogram
 	own           bool // The span isn't the caller's, so its ID names this request.
-	ended         bool // The span has ended.
 	recorded      bool // Another line of the log ends the request.
 	method, route string
 	began         time.Time
@@ -92,8 +131,8 @@ func (h *HTTP) Start(
 		trace.WithAttributes(semconv.HTTPRequestMethodKey.String(method), semconv.HTTPRoute(route)))
 	made := span.SpanContext()
 	record := &Request{
-		span: span, own: made.IsValid() && made.SpanID() != parent.SpanID(),
-		ended: false, recorded: false, method: method, route: route, began: began,
+		span: span, duration: h.duration, own: made.IsValid() && made.SpanID() != parent.SpanID(),
+		recorded: false, method: method, route: route, began: began,
 	}
 
 	if !made.HasTraceID() { // No provider, and no caller with a trace.
@@ -116,26 +155,9 @@ func Recorded(ctx context.Context) string {
 	return TraceID(ctx)
 }
 
-// Answered ends the span as the answer starts, for a route that streams and would keep it
-// open. The code is the one of the answer's problem, or empty.
-func (r *Request) Answered(status int, code string) {
-	if r.ended {
-		return
-	}
-
-	r.ended = true
-	r.span.SetAttributes(r.attributes(status, code)...)
-
-	if failed := errorType(status, code); failed != "" {
-		r.span.SetStatus(codes.Error, failed)
-	}
-
-	r.span.End()
-}
-
-// End ends the record of a request with the status of its answer and the code of its
-// problem, or an empty one. It writes the log line while the span is active, unless
-// Answered has ended it. The line is at debug after Recorded.
+// End ends the record of a request with the status of its answer, or 0 if none went out, and
+// the code of its problem, or an empty one. It writes the log line while the span is active,
+// and then ends the span. The line is at debug after Recorded.
 func (r *Request) End(
 	ctx context.Context, log *slog.Logger, level slog.Level, status int, code string,
 ) {
@@ -143,29 +165,40 @@ func (r *Request) End(
 		level = slog.LevelDebug
 	}
 
-	attrs := r.attributes(status, code)
+	attrs, took := r.attributes(status, code), time.Since(r.began)
 
 	line := make([]slog.Attr, 0, len(attrs))
 	for _, one := range attrs {
 		line = append(line, slog.Any(string(one.Key), one.Value.AsInterface()))
 	}
 
-	line = append(line, slog.Int64("afakt.request.duration_ms", time.Since(r.began).Milliseconds()),
+	line = append(line, slog.Int64("afakt.request.duration_ms", took.Milliseconds()),
 		slog.String(traceKey, TraceID(ctx)))
 	if r.own {
 		line = append(line, slog.String("span_id", r.span.SpanContext().SpanID().String()))
 	}
 
 	log.LogAttrs(ctx, level, "request ended", line...)
-	r.Answered(status, code)
+	r.span.SetAttributes(attrs...)
+
+	if failed := errorType(status, code); failed != "" {
+		r.span.SetStatus(codes.Error, failed)
+	}
+
+	r.span.End()
+	r.duration.Record(ctx, took.Seconds(), metric.WithAttributes(attrs...))
 }
 
-// attributes are all that any signal says of a request, besides its time and its IDs.
+// attributes are all that any signal says of a request, besides its time and its IDs. Each
+// has a value from a closed set.
 func (r *Request) attributes(status int, code string) []attribute.KeyValue {
 	attrs := []attribute.KeyValue{
 		semconv.HTTPRequestMethodKey.String(r.method), semconv.HTTPRoute(r.route),
-		semconv.HTTPResponseStatusCode(status),
 	}
+	if status != 0 {
+		attrs = append(attrs, semconv.HTTPResponseStatusCode(status))
+	}
+
 	if failed := errorType(status, code); failed != "" {
 		attrs = append(attrs, semconv.ErrorTypeKey.String(failed))
 	}
@@ -176,7 +209,7 @@ func (r *Request) attributes(status int, code string) []attribute.KeyValue {
 // errorType is the class of a failure of the server, or empty for any other end.
 func errorType(status int, code string) string {
 	switch {
-	case code == Panicked:
+	case code == Panicked || code == Aborted:
 		return code
 	case status < http.StatusInternalServerError || code == "Cancelled":
 		return ""
@@ -215,4 +248,19 @@ func TraceID(ctx context.Context) string {
 	}
 
 	return traceID.String()
+}
+
+// TraceParent returns the W3C traceparent of the span of ctx, for [Resume]. It's empty without one.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+
+	return carrier.Get(traceParent)
+}
+
+// Resume returns ctx in the trace of a saved traceparent, and of no span that ctx already has.
+func Resume(ctx context.Context, saved string) context.Context {
+	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
+
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParent: saved})
 }

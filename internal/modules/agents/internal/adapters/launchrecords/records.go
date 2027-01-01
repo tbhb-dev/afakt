@@ -41,8 +41,8 @@ func New(providers *telemetry.Providers, log *slog.Logger) *Records {
 }
 
 // Accept records the acceptance of a launch, in the trace of ctx if there's one. It calls
-// keep to save the launch with the traceparent of its span, which is empty without a
-// collector. A launch that keep fails to save isn't accepted, and gets no log line.
+// keep to save the launch with its span's traceparent, or the caller's traceparent
+// without a collector. A launch that keep fails to save gets no acceptance log line.
 func (r *Records) Accept(
 	ctx context.Context, record agents.LaunchRecord, keep func(context.Context, string) error,
 ) error {

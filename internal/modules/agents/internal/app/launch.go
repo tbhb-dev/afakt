@@ -56,8 +56,7 @@ type Workflows interface {
 // Records says in telemetry when each launch is accepted and when it ends.
 type Records interface {
 	// Accept calls keep to save the launch with the trace context of its acceptance.
-	Accept(ctx context.Context, record agents.LaunchRecord,
-		keep func(context.Context, string) error) error
+	Accept(ctx context.Context, record agents.LaunchRecord, keep func(context.Context, string) error) error
 	// End records the result of an ended launch, once. refusal is the code of a refused
 	// workload, and empty otherwise.
 	End(ctx context.Context, record agents.LaunchRecord, refusal string)
@@ -100,12 +99,11 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		},
 	}
 
-	err = s.Records.Accept(ctx, record,
-		func(ctx context.Context, traceParent string) error {
-			record.TraceParent = traceParent
+	err = s.Records.Accept(ctx, record, func(ctx context.Context, traceParent string) error {
+		record.TraceParent = traceParent
 
-			return s.Store.InsertLaunch(ctx, record)
-		})
+		return s.Store.InsertLaunch(ctx, record)
+	})
 	if err != nil {
 		return "", fmt.Errorf("record the launch: %w", err)
 	}
