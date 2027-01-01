@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -135,17 +134,11 @@ func (p Provider) CheckScope(ctx context.Context) error {
 
 // leaveService is [osdrivers.LeaveService], or what a test has in its place.
 func (p Provider) leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
-	leave := osdrivers.LeaveService
 	if p.leave != nil {
-		leave = p.leave
+		return p.leave(ctx, command, unit)
 	}
 
-	err := leave(ctx, command, unit)
-	if err != nil {
-		err = fmt.Errorf("%w: %w", workloads.ErrNoScope, err)
-	}
-
-	return err
+	return osdrivers.LeaveService(ctx, command, unit)
 }
 
 func (p Provider) controlSocket(dir string) string {

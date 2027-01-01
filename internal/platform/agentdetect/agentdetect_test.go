@@ -20,6 +20,8 @@ import (
 
 const linked = "AFAKT_TEST_LINK"
 
+const codexName = "codex"
+
 // TestMain is also each program of a chain: it starts the next one that its arguments
 // name, and the last one prints the agent that it finds.
 func TestMain(m *testing.M) {
@@ -92,8 +94,16 @@ func below(t *testing.T, env []string, program string, rest []string) agentdetec
 	child.Args = append(append(child.Args, rest...), self)
 	child.Env = env
 
+	var said bytes.Buffer
+
+	child.Stderr = &said
+
 	out, err := child.Output()
 	check(t, err)
+
+	if said.Len() > 0 {
+		t.Errorf("below %s, the programs say %q", filepath.Base(program), said.String())
+	}
 
 	var found agentdetect.Agent
 
@@ -109,14 +119,15 @@ func TestDetect(t *testing.T) {
 
 	claude := agentdetect.Agent{
 		Harness: "claude-code:2.1.346", Session: "c-root", Subagent: "",
-		Effort: "high", Surface: "cli",
+		Model: "", Effort: "high", Surface: "cli",
 	}
 	codex := agentdetect.Agent{
-		Harness: "codex:0.180.0", Session: "x-root", Subagent: "x-thread", Effort: "", Surface: "",
+		Harness: "codex:0.180.0", Session: "x-root", Subagent: "x-thread",
+		Model: "", Effort: "", Surface: "",
 	}
 	agy := agentdetect.Agent{
 		Harness: "antigravity:1.6.7", Session: "a-root", Subagent: "a-child",
-		Effort: "", Surface: "",
+		Model: "", Effort: "", Surface: "",
 	}
 
 	paths := programs(t, "claude", "codex", "agy", "sh", "codex-code-mode-host", "agy-egress")
@@ -156,6 +167,36 @@ func TestDetect(t *testing.T) {
 				t.Errorf("below %s, the agent is %+v, want %+v", chain, got, want)
 			}
 		})
+	}
+}
+
+// Detect reads the model and effort from a session file, and nothing else of the file
+// is in a value, an error or a log line.
+func TestDetectReadsSessionFiles(t *testing.T) {
+	t.Parallel()
+
+	const thread = "01a2ce8b-d400-7000-8000-000000000000" // One that started on 2027-01-01.
+
+	home, codex := t.TempDir(), programs(t, codexName)[codexName]
+	file := filepath.Join(home, "sessions", "2027", "01", "01", "rollout-"+thread+".jsonl")
+	content := `{"type":"turn_context","payload":{"model":"m","effort":"low","x":"secret"}}` +
+		"\n" + `{"content":"a secret prompt`
+
+	check(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	check(t, os.WriteFile(file, []byte(content), 0o600))
+
+	variables := append(os.Environ(), linked+"=1", "CODEX_HOME="+home, "CODEX_THREAD_ID="+thread)
+
+	var got agentdetect.Agent
+
+	// A busy machine can miss the time that a file has.
+	for tries := 0; got.Model == "" && tries < 20; tries++ {
+		got = below(t, variables, codex, nil)
+	}
+
+	if got.Model != "openai:m" || got.Effort != "low" ||
+		strings.Contains(fmt.Sprint(got), "secret") {
+		t.Errorf("below codex, the agent is %+v", got)
 	}
 }
 
