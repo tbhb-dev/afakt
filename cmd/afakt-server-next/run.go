@@ -250,7 +250,7 @@ func startListeners(
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
 			Runtime:       cfg.dataDir,
-			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
+			Open:          []string{"GET /api/v1/system/health", system.VersionRoute},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
@@ -317,6 +317,7 @@ func registerSystemRoutes(
 
 	if afAPI != nil {
 		systemHandler.RegisterVersion(afAPI.mux)
+		afAPI.limits[system.VersionRoute] = remoteAPIBody
 	}
 
 	err = systemHandler.RegisterWeb(webRoutes)
@@ -364,6 +365,12 @@ func (srv listeners) start(ctx context.Context) error {
 	for _, entry := range entries {
 		err := entry.s.Start(ctx)
 		if err != nil {
+			if afService, isolated := entry.s.(*afListener); isolated && afService != nil {
+				afService.log.ErrorContext(ctx, "start listener", "error", err)
+
+				continue
+			}
+
 			closeStarted(ctx, started)
 
 			return fmt.Errorf("start %s listener%s: %w", entry.name, entry.hint, err)

@@ -143,6 +143,7 @@ func (h *Handler) withCertificate(request *http.Request) (httpserver.Caller, err
 		err = h.deps.Audit.Access(entered, signIn, request.Pattern, apiwire.CallerAddress(request))
 		if err != nil {
 			cause := context.Cause(entered)
+
 			done()
 			release()
 

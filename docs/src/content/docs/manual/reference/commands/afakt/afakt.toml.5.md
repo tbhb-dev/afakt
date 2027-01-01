@@ -136,7 +136,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 `webhook_port`
 : The port of that address, 8084 by default. With 0, the system picks a free port.
 
-## The worker, workload, and af APIs of afakt-server-next
+## Authenticated listeners in afakt-server-next
 
 `afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, of the address for supervisors and proxies, and of the address for `af`, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
 
@@ -162,13 +162,13 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : The port of the workload API, 9441 by default. A 0 works as it does for `worker_api_port`. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
 
 `af_api_origin`
-: Where `af` on another computer reaches the server, such as `https://af-api.example.com:9442`, in the same form as `worker_api_origin`. A person gets this address inside the string that signs `af` in. Set it to open the `af` API and enable creation of sign-in tokens. A sign-in token proves a login, and an `af` SPIFFE certificate proves each later request. The server terminates TLS itself. Flag: `--af-api-origin`. Variable: `AFAKT_NEXT_SERVER_AF_API_ORIGIN`.
+: Where `af` on another computer reaches the server, such as `https://af-api.example.com:9442`, in the same form as `worker_api_origin`. A person gets this address inside the string that signs `af` in. Set it to open the `af` API and enable creation of sign-in tokens. A sign-in token proves a login, and an `af` SPIFFE certificate proves each later request. The server terminates Transport Layer Security itself. Flag: `--af-api-origin`. Variable: `AFAKT_NEXT_SERVER_AF_API_ORIGIN`.
 
 `af_api_addresses`
 : Which IP addresses the `af` API listens on, `["127.0.0.1", "::1"]` by default. Use addresses on a private network. Flag: `--af-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_AF_API_ADDRESSES`, with commas between them.
 
 `af_api_port`
-: Which port those addresses use, 9442 by default. With 0, the system picks a free one. Flag: `--af-api-port`. Variable: `AFAKT_NEXT_SERVER_AF_API_PORT`.
+: The listener uses port 9442 by default. Set this key to `0` to let the operating system choose. Flag: `--af-api-port`. Variable: `AFAKT_NEXT_SERVER_AF_API_PORT`.
 
 ## The web UI
 

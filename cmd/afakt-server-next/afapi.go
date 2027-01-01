@@ -115,9 +115,7 @@ func newAFListener(log *slog.Logger, api *remoteAPI, checks *health.Checklist) *
 func (l *afListener) Start(ctx context.Context) error {
 	err := l.server.Start(ctx)
 	if err != nil {
-		l.log.ErrorContext(ctx, "start listener", "error", err)
-
-		return nil
+		return fmt.Errorf("open af API addresses: %w", err)
 	}
 
 	l.ready.Store(true)

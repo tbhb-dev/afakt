@@ -33,7 +33,7 @@ func TestAFAPIBindFailureLeavesOtherListenersRunning(t *testing.T) {
 		"--af-api-port="+strconv.Itoa(portOf(t, busy.Addr())))...)
 
 	status, body := doRequest(t, tcpClient(), http.MethodGet,
-		"http://"+server.await("health")+"/readyz")
+		"http://"+server.await(healthListener)+"/readyz")
 	if status != http.StatusServiceUnavailable || !strings.Contains(body, `"af-api":false`) {
 		t.Errorf("readiness after a bind failure: %d %s", status, body)
 	}
@@ -71,7 +71,12 @@ func TestAFAPIDoesNotListenWithoutAnOrigin(t *testing.T) {
 	server.start("--secrets-key-file="+server.key, afLoopbackFlag,
 		"--af-api-port="+strconv.Itoa(portOf(t, address)))
 
-	_, body := doRequest(t, tcpClient(), http.MethodGet, "http://"+server.await("health")+"/readyz")
+	_, body := doRequest(
+		t,
+		tcpClient(),
+		http.MethodGet,
+		"http://"+server.await(healthListener)+"/readyz",
+	)
 	if strings.Contains(body, `"af-api"`) {
 		t.Errorf("readiness without an af origin: %s", body)
 	}

@@ -35,8 +35,12 @@ func afWorkloadRoutes() []string {
 // mountAFWorkloadRoutes adds the named handlers from the socket to the af API. The
 // af mux fills path values and its server supplies the proved caller.
 func mountAFWorkloadRoutes(
-	af *remoteAPI, socket *http.ServeMux, limits map[string]int64,
+	api *remoteAPI, socket *http.ServeMux, limits map[string]int64,
 ) error {
+	if api == nil {
+		return nil
+	}
+
 	for _, route := range afWorkloadRoutes() {
 		method, path, _ := strings.Cut(route, " ")
 		probe := new(http.Request)
@@ -52,11 +56,11 @@ func mountAFWorkloadRoutes(
 			handler = whileAFRequest(handler)
 		}
 
-		af.mux.Handle(route, handler)
-		af.limits[route] = cmp.Or(limits[route], remoteAPIBody)
+		api.mux.Handle(route, handler)
+		api.limits[route] = cmp.Or(limits[route], remoteAPIBody)
 	}
 
-	af.streams = append(af.streams, afOutputRoute)
+	api.streams = append(api.streams, afOutputRoute)
 
 	return nil
 }

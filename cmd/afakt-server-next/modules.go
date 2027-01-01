@@ -192,13 +192,6 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	if hooks.afAPI != nil {
-		err = mountAFWorkloadRoutes(hooks.afAPI, deps.apiMux, hooks.apiLimits)
-		if err != nil {
-			return nil, moduleHooks{}, err
-		}
-	}
-
 	return secretsMod, hooks, nil
 }
 
@@ -400,7 +393,7 @@ func registerAgents(
 	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
 	hooks.runners = append(hooks.runners, module.Run)
 
-	return nil
+	return mountAFWorkloadRoutes(hooks.afAPI, deps.apiMux, hooks.apiLimits)
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built

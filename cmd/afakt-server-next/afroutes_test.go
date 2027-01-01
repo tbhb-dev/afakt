@@ -15,6 +15,7 @@ import (
 
 type recordedRoutes struct {
 	http.ServeMux
+
 	patterns []string
 }
 
@@ -75,6 +76,7 @@ func TestAFOnlyAllowedRoutes(t *testing.T) {
 
 	for _, route := range deniedAFRoutes() {
 		method, path, _ := strings.Cut(route, " ")
+
 		got := server.askAF(client, method, origin+path, nil)
 		if got.status != http.StatusNotFound {
 			t.Errorf("disallowed route %s %s: %s", method, path, got)
@@ -124,7 +126,7 @@ func checkAFWorkloadAudit(t *testing.T, server *testServer) {
 
 	const query = `SELECT count(*) FROM audit_events
 		WHERE action='af-api.request' AND proof='certificate' AND route='GET /api/v1/workloads'
-		AND actor='operator' AND af_kind='superuser' AND computer_name='studio'
+		AND actor='operator' AND af_kind='superuser' AND computer_name='` + afTestComputer + `'
 		AND af_signin_id='` + studioAF + `'`
 
 	if got := server.count("audit", query); got != 1 {

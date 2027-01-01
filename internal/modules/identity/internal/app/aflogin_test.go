@@ -127,6 +127,7 @@ func TestAFLoginRecords(t *testing.T) {
 
 	want[0].Actor, want[0].Serial = superuser, first.SerialNumber.Text(16)
 	want[1].Actor, want[1].Serial = superuser, again.SerialNumber.Text(16)
+
 	for index := range want[:2] {
 		want[index].AFKind, want[index].Proof = superuser, "sign-in-token"
 		want[index].Route = "POST /v1/auth/login"

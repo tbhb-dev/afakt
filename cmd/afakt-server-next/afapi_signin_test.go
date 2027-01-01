@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -24,10 +25,11 @@ import (
 )
 
 const (
-	afLoginPath   = "/v1/auth/login"
-	afWhoamiPath  = "/v1/auth/whoami"
-	afSessionPath = "/v1/auth/session"
-	afVersionPath = "/api/v1/system/version"
+	afLoginPath    = "/v1/auth/login"
+	afWhoamiPath   = "/v1/auth/whoami"
+	afSessionPath  = "/v1/auth/session"
+	afVersionPath  = "/api/v1/system/version"
+	afTestComputer = "af-studio"
 )
 
 func (s *testServer) loginAF(
@@ -36,6 +38,7 @@ func (s *testServer) loginAF(
 	s.t.Helper()
 
 	_, _, paste := s.newAFToken()
+
 	domain, err := spiffe.ParseTrustDomain(paste.TrustDomain)
 	if err != nil {
 		s.t.Fatal(err)
@@ -47,13 +50,14 @@ func (s *testServer) loginAF(
 	}
 
 	got := s.askAF(s.client(bundle, nil), http.MethodPost, origin+afLoginPath, afs.LoginRequest{
-		Id: studioAF, Computer: "studio", CertificateRequest: s.request(key),
+		Id: studioAF, Computer: afTestComputer, CertificateRequest: s.request(key),
 	}, "Bearer "+paste.JoinToken.Reveal())
 	if got.status != http.StatusCreated {
 		s.t.Fatalf("login: %s", got)
 	}
 
 	var signed afs.LoginAnswer
+
 	err = json.Unmarshal(got.body, &signed)
 	if err != nil {
 		s.t.Fatal(err)
@@ -94,7 +98,8 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 	client := server.client(bundle, certificate)
 
 	who := server.askAF(client, http.MethodGet, origin+afWhoamiPath, nil)
-	if who.status != http.StatusOK || !containsAll(string(who.body), []string{studioAF, "studio"}) {
+	if who.status != http.StatusOK ||
+		!containsAll(string(who.body), []string{studioAF, afTestComputer}) {
 		t.Errorf("whoami: %s", who)
 	}
 
@@ -103,20 +108,7 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 		t.Errorf("list workloads: %s %s", list, list.body)
 	}
 
-	version := server.askAF(client, http.MethodGet, origin+afVersionPath, nil)
-	socketVersion := server.admin(http.MethodGet, afVersionPath)
-
-	if version.status != http.StatusOK || string(version.body) != string(socketVersion.body) {
-		t.Errorf("version over af: %s, over the socket: %s", version, socketVersion)
-	}
-
-	for _, name := range []string{"health", "status"} {
-		path := "/api/v1/system/" + name
-		got := server.askAF(client, http.MethodGet, origin+path, nil)
-		if got.status != http.StatusNotFound {
-			t.Errorf("%s: %s", path, got)
-		}
-	}
+	checkAFVersion(t, server, client, origin)
 
 	logout := server.askAF(client, http.MethodDelete, origin+afSessionPath, nil)
 	if logout.status != http.StatusNoContent {
@@ -126,11 +118,38 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 	checkAFEnded(t, server, origin, client, bundle, certificate)
 }
 
+func checkAFVersion(t *testing.T, server *testServer, client *http.Client, origin string) {
+	t.Helper()
+
+	version := server.askAF(client, http.MethodGet, origin+afVersionPath, nil)
+	socketVersion := server.admin(http.MethodGet, afVersionPath)
+
+	if version.status != http.StatusOK || string(version.body) != string(socketVersion.body) {
+		t.Errorf("version over af: %s, over the socket: %s", version, socketVersion)
+	}
+
+	large := server.askAF(client, http.MethodGet, origin+afVersionPath,
+		strings.Repeat("x", remoteAPIBody))
+	if large.status != http.StatusRequestEntityTooLarge {
+		t.Errorf("version with an oversized body: %s", large)
+	}
+
+	for _, name := range []string{healthListener, "status"} {
+		path := "/api/v1/system/" + name
+
+		got := server.askAF(client, http.MethodGet, origin+path, nil)
+		if got.status != http.StatusNotFound {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+}
+
 func startBuiltAF(t *testing.T) (*testServer, string) {
 	t.Helper()
 
 	server := new(testServer)
 	server.t, server.dir = t, shortfoldertest.Data(t)
+
 	root, err := os.OpenRoot(server.dir)
 	if err != nil || root == nil {
 		panic(err)
@@ -171,9 +190,11 @@ func checkAFEnded(
 	t.Helper()
 
 	var reused atomic.Bool
+
 	trace := new(httptrace.ClientTrace)
 	trace.GotConn = func(info httptrace.GotConnInfo) { reused.Store(info.Reused) }
 	ctx := httptrace.WithClientTrace(t.Context(), trace)
+
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+workloadsPath, nil)
 	if err != nil || request == nil {
 		t.Fatal(err)

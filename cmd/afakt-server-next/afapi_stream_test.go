@@ -19,6 +19,7 @@ import (
 const (
 	afTestOutputPath  = "/api/v1/workloads/test/instances/test/output/Stdout"
 	afTestOutputRoute = "GET " + afTestOutputPath
+	certificateExpiry = "certificate expiry"
 )
 
 func TestAFOutputEndsWithSignInOrCertificate(t *testing.T) {
@@ -33,7 +34,7 @@ func TestAFOutputEndsWithSignInOrCertificate(t *testing.T) {
 		afLoopbackFlag, afFreePortFlag)
 	origin := "https://" + server.await(afAPIListener)
 
-	for _, end := range []string{"socket deletion", "different key", "certificate expiry"} {
+	for _, end := range []string{"socket deletion", "different key", certificateExpiry} {
 		checkAFOutputEnd(t, server, origin, end, started)
 	}
 }
@@ -70,18 +71,11 @@ func checkAFOutputEnd(
 		return
 	}
 
-	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
-	if err != nil || leaf == nil {
-		t.Fatal(err)
-
-		return
-	}
-
 	client := server.client(bundle, certificate)
 
 	defer server.clock.set(0)
 
-	if end == "certificate expiry" {
+	if end == certificateExpiry {
 		// Keep a connection whose handshake took place before moving the server clock.
 		got := server.askAF(client, http.MethodGet, origin+afWhoamiPath, nil)
 		if got.status != http.StatusOK {
@@ -99,8 +93,8 @@ func checkAFOutputEnd(
 		server.says(http.MethodDelete, afSessions+"/"+studioAF, http.StatusNoContent)
 	case "different key":
 		server.loginAF(origin, newKey(t))
-	case "certificate expiry":
-		wait += leaf.NotAfter.Sub(server.clock.Now())
+	case certificateExpiry:
+		wait += afCertificateEnd(certificate).Sub(server.clock.Now())
 	}
 
 	select {
@@ -108,6 +102,15 @@ func checkAFOutputEnd(
 	case <-time.After(wait):
 		t.Fatalf("the output was still writing %s after %s", wait, end)
 	}
+}
+
+func afCertificateEnd(certificate *tls.Certificate) time.Time {
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil || leaf == nil {
+		panic(err)
+	}
+
+	return leaf.NotAfter
 }
 
 func openAFOutput(
@@ -135,6 +138,7 @@ func openAFOutput(
 	}
 
 	t.Cleanup(func() { _ = response.Body.Close() })
+
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("open output: %s", response.Status)
 	}
@@ -168,6 +172,7 @@ func TestAFAPIConnectionLimitsAreIndependent(t *testing.T) {
 
 	dialer := new(tls.Dialer)
 	dialer.Config = spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
+
 	connection, err := dialer.DialContext(ctx, "tcp", address)
 	if err == nil {
 		_ = connection.Close()
