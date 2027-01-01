@@ -10,19 +10,39 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 
+	logs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metrics "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
 )
 
-const room = 100
+const (
+	room = 100
+	wait = time.Minute
+)
 
-// Collector takes metrics over gRPC, and keeps the first requests.
+// Collector takes log records and metrics over gRPC, and keeps the first requests.
 type Collector struct {
 	URL     string
+	Logs    chan *logs.ExportLogsServiceRequest
 	Metrics chan *metrics.ExportMetricsServiceRequest
+}
+
+type logService struct {
+	logs.UnimplementedLogsServiceServer
+
+	got chan *logs.ExportLogsServiceRequest
+}
+
+func (s logService) Export(
+	_ context.Context, sent *logs.ExportLogsServiceRequest,
+) (*logs.ExportLogsServiceResponse, error) {
+	keep(s.got, sent)
+
+	return new(logs.ExportLogsServiceResponse), nil
 }
 
 type metricService struct {
@@ -50,14 +70,20 @@ func keep[T any](into chan T, sent T) {
 func Start(t *testing.T) Collector {
 	t.Helper()
 
-	got := Collector{URL: "", Metrics: make(chan *metrics.ExportMetricsServiceRequest, room)}
+	got := Collector{
+		URL: "", Logs: make(chan *logs.ExportLogsServiceRequest, room),
+		Metrics: make(chan *metrics.ExportMetricsServiceRequest, room),
+	}
 	listener := listen(t)
 	server := grpc.NewServer()
 
+	var logged logService
+
 	var measured metricService
 
-	measured.got = got.Metrics
+	logged.got, measured.got = got.Logs, got.Metrics
 
+	logs.RegisterLogsServiceServer(server, logged)
 	metrics.RegisterMetricsServiceServer(server, measured)
 
 	go func() { _ = server.Serve(listener) }()
@@ -85,6 +111,46 @@ func Broken(t *testing.T) map[string]string {
 		"stalled":   "http://" + stalled.Addr().String(),
 		"HTTP only": web.URL,
 	}
+}
+
+// LogRecord waits for the first log record with body, and returns the attributes of its resource and its own.
+func (c Collector) LogRecord(t *testing.T, body string) (map[string]string, map[string]string) {
+	t.Helper()
+
+	deadline := time.After(wait)
+
+	for {
+		select {
+		case sent := <-c.Logs:
+			resource, record, found := find(sent, body)
+			if found {
+				return resource, record
+			}
+		case <-deadline:
+			t.Fatalf("no log record %q reached the collector", body)
+		}
+	}
+}
+
+func find(
+	sent *logs.ExportLogsServiceRequest,
+	body string,
+) (map[string]string, map[string]string, bool) {
+	for _, source := range sent.GetResourceLogs() {
+		for _, scope := range source.GetScopeLogs() {
+			for _, line := range scope.GetLogRecords() {
+				if line.GetBody().GetStringValue() == body {
+					return Texts(
+							source.GetResource().GetAttributes(),
+						), Texts(
+							line.GetAttributes(),
+						), true
+				}
+			}
+		}
+	}
+
+	return nil, nil, false
 }
 
 // Texts returns the attributes that are texts.

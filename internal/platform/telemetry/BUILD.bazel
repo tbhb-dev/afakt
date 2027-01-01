@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "telemetry",
     srcs = [
+        "records.go",
         "requests.go",
         "telemetry.go",
     ],
@@ -16,14 +17,18 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//vendor/github.com/go-logr/logr",
+        "//vendor/go.opentelemetry.io/contrib/bridges/otelslog",
         "//vendor/go.opentelemetry.io/otel",
         "//vendor/go.opentelemetry.io/otel/attribute",
         "//vendor/go.opentelemetry.io/otel/codes",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+        "//vendor/go.opentelemetry.io/otel/log",
         "//vendor/go.opentelemetry.io/otel/metric",
         "//vendor/go.opentelemetry.io/otel/metric/noop",
         "//vendor/go.opentelemetry.io/otel/propagation",
+        "//vendor/go.opentelemetry.io/otel/sdk/log",
         "//vendor/go.opentelemetry.io/otel/sdk/metric",
         "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
         "//vendor/go.opentelemetry.io/otel/sdk/resource",
@@ -38,9 +43,15 @@ go_library(
 
 go_test(
     name = "telemetry_test",
-    srcs = ["telemetry_test.go"],
+    srcs = [
+        "records_internal_test.go",
+        "telemetry_test.go",
+    ],
+    embed = [":telemetry"],
     deps = [
-        ":telemetry",
         "//internal/platform/testutil/otlptest",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/sdk/log",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
     ],
 )
