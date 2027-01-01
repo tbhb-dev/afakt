@@ -44,6 +44,9 @@ type ServerInterface interface {
 	// HydrateWorkspace Set the guest's clock, and put a repository's files into the workspace.
 	// (POST /v1/workspace/hydrate)
 	HydrateWorkspace(w http.ResponseWriter, r *http.Request)
+	// MakePatch Get the patch of the workspace.
+	// (POST /v1/workspace/patch)
+	MakePatch(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -195,6 +198,20 @@ func (siw *ServerInterfaceWrapper) HydrateWorkspace(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// MakePatch operation middleware
+func (siw *ServerInterfaceWrapper) MakePatch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MakePatch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -317,6 +334,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/input", wrapper.SendInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/signal", wrapper.SignalContainer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workspace/patch", wrapper.MakePatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/save", wrapper.SaveWorkspace)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/name-servers", wrapper.SetNameServers)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/access", wrapper.ReplaceAccess)
