@@ -231,3 +231,37 @@ func TestLoadInWorkload(t *testing.T) {
 		t.Errorf("%v, calls %v", err, desk.store.called())
 	}
 }
+
+func TestInspectWithoutReadingKey(t *testing.T) {
+	t.Parallel()
+
+	for name, inFile := range places() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			desk := newComputer(t)
+			want, _ := desk.save(t, inFile)
+			desk.store.fails["get"] = secret.ErrLocked
+			location := "system store item " + item
+
+			if inFile {
+				location = desk.path("af.key")
+				must(t, os.Remove(location))
+			}
+
+			got, place, err := desk.state.Inspect()
+			must(t, err)
+
+			if !reflect.DeepEqual(got, want) || place != location || len(desk.store.called()) != 0 {
+				t.Errorf("inspect returned %s and called the store %v", place, desk.store.called())
+			}
+
+			desk.state.Inside(t.TempDir())
+
+			_, _, err = desk.state.Inspect()
+			if !errors.Is(err, identity.ErrInWorkload) {
+				t.Errorf("inspect inside a workload: %v", err)
+			}
+		})
+	}
+}
