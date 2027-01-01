@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "capture",
+    srcs = ["capture.go"],
+    importpath = "go.tbhb.dev/afakt/pdk/go/capture",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "capture_test",
+    srcs = ["capture_test.go"],
+    deps = [":capture"],
+)

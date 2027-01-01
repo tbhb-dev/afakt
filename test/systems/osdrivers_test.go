@@ -18,7 +18,7 @@ var (
 
 	// The folders of RFC 0018's tree.
 	modular = regexp.MustCompile(
-		`^(internal/(modules|platform|httpapi|guestclient)|sdk|cmd/[^/]+-next)(/|$)`,
+		`^(internal/(modules|platform|httpapi|guestclient)|pdk|sdk|cmd/[^/]+-next)(/|$)`,
 	)
 )
 
@@ -212,6 +212,11 @@ func osdriversMistakes() map[string]struct{ file, text, want string } {
 		"nothing else": {"", "", ""},
 		"a driver outside osdrivers": {
 			inModule + "adapters/a/a_linux.go",
+			shared,
+			"into a folder below",
+		},
+		"a driver outside PDK osdrivers": {
+			"pdk/go/bytesize/a_linux.go",
 			shared,
 			"into a folder below",
 		},

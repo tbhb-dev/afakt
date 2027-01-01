@@ -5,7 +5,7 @@
 set -euo pipefail
 tool="$PWD/$1"
 # Stage only first-party packages, even when the checkout has vendor/.
-cp -RL api cmd internal sdk test "$TEST_TMPDIR/"
+cp -RL api cmd internal pdk sdk test "$TEST_TMPDIR/"
 cp go.mod .go-arch-lint.yml "$TEST_TMPDIR/"
 cd "$TEST_TMPDIR"
 
@@ -40,6 +40,9 @@ boot_server internal/bootstrap/server go.temporal.io/sdk/worker"
 cases+="
 out_nats internal/adapter/outbound/nats go.tbhb.dev/afakt/internal/adapter/outbound/egress
 app_update internal/app/update go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
+pdk_bytesize pdk/go/bytesize go.tbhb.dev/afakt/internal/domain/workload
+pdk_bytesize pdk/go/bytesize go.tbhb.dev/afakt/pdk/go/health
+pdk_bytesize pdk/go/bytesize golang.org/x/sys/windows
 domain_typeid internal/domain/typeid go.tbhb.dev/afakt/internal/domain/workload
 control internal/adapter/control go.tbhb.dev/afakt/api/server/v1"
 # The worker's code must not reach the Linux sandbox.

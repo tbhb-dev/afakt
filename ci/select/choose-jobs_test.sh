@@ -43,6 +43,8 @@ bazel() {
     [[ $* != *//internal/adapter/outbound/imagedisk:imagedisk_test* ]] ||
       echo //internal/adapter/outbound/imagedisk:disk_test.go
     [[ $* != *//test/e2e/af:af_test* ]] || echo //internal/app/kb:query.go
+    [[ $* != *//pdk/go/osdrivers/...* ]] ||
+      printf '%s\n' //pdk/go/osdrivers/files:files{,_windows,_linux}.go
     printf '%s\n' "$*" >"$RUNNER_TEMP/binary-query"
     ;;
   *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
@@ -235,6 +237,9 @@ change internal/driver/windows/programs/programs_windows.go
 # Below an osdrivers folder, a file's name says if macOS builds it, also in a package
 # with a file for macOS. A file that names no system is for all three.
 change internal/platform/osdrivers/job/job_darwin.go mac
+change pdk/go/osdrivers/files/files.go binary mac
+change pdk/go/osdrivers/files/files_windows.go binary
+change pdk/go/osdrivers/files/files_linux.go binary
 for file in job.go job_unix.go job_unix_test.go testdata/input.txt; do
   change "internal/platform/osdrivers/job/$file" mac
 done

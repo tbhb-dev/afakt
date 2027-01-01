@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+
+repo_files()
+
+go_library(
+    name = "typeid",
+    srcs = ["id.go"],
+    importpath = "go.tbhb.dev/afakt/pdk/go/typeid",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "typeid_test",
+    srcs = [
+        "id_test.go",
+        "property_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    deps = [
+        ":typeid",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+# Every condition here must be both true and false in the tests (go-testing-008).
+gobco_test(
+    name = "typeid_gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":typeid_test"],
+)

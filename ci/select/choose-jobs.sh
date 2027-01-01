@@ -68,7 +68,7 @@ unlisted() {
     .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json | */pnpm-*.yaml)
       return 0
       ;;
-    internal/* | cmd/* | docs/* | test/* | design/* | .github/workflows/*) ;;
+    internal/* | cmd/* | pdk/* | docs/* | test/* | design/* | .github/workflows/*) ;;
     # The jobs don't run the tests of the rules.
     rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
     # Only design/ loads these, and no job builds anything there.

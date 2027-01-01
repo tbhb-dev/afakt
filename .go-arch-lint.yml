@@ -320,6 +320,30 @@ components:
   # RFC 0018's API, for every group
   api_schema: {in: api}
   sdk: {in: [sdk/go, sdk/go/*]}
+  pdk_atomicfile: {in: pdk/go/atomicfile}
+  pdk_bytesize: {in: pdk/go/bytesize}
+  pdk_capture: {in: pdk/go/capture}
+  pdk_errs: {in: pdk/go/errs}
+  pdk_health: {in: pdk/go/health}
+  pdk_idbytes: {in: pdk/go/idbytes}
+  pdk_osdrivers_files: {in: pdk/go/osdrivers/files}
+  pdk_osdrivers_files_filestest: {in: pdk/go/osdrivers/files/filestest}
+  pdk_osdrivers_folders: {in: pdk/go/osdrivers/folders}
+  pdk_osdrivers_folders_folderstest: {in: pdk/go/osdrivers/folders/folderstest}
+  pdk_osdrivers_jobobject_host: {in: pdk/go/osdrivers/jobobject/host}
+  pdk_osdrivers_process: {in: pdk/go/osdrivers/process}
+  pdk_osdrivers_process_processtest: {in: pdk/go/osdrivers/process/processtest}
+  pdk_osdrivers_programs: {in: pdk/go/osdrivers/programs}
+  pdk_osdrivers_programs_programstest: {in: pdk/go/osdrivers/programs/programstest}
+  pdk_osdrivers_signals: {in: pdk/go/osdrivers/signals}
+  pdk_osdrivers_sockets: {in: pdk/go/osdrivers/sockets}
+  pdk_osdrivers_windows_jobobject: {in: pdk/go/osdrivers/windows/jobobject}
+  pdk_ownership: {in: pdk/go/ownership}
+  pdk_privatefolder: {in: pdk/go/privatefolder}
+  pdk_problemdetails: {in: pdk/go/problemdetails}
+  pdk_safego: {in: pdk/go/safego}
+  pdk_typeid: {in: pdk/go/typeid}
+  pdk_webroutes: {in: pdk/go/webroutes}
   guestclient: {in: internal/guestclient}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -778,6 +802,34 @@ deps:
   cmd_launch: {mayDependOn: [guest_launch]}
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  pdk_atomicfile: {mayDependOn: [pdk_atomicfile, pdk_osdrivers_files]}
+  pdk_bytesize: {mayDependOn: [pdk_bytesize], canUse: [rapid]}
+  pdk_capture: {mayDependOn: [pdk_capture]}
+  pdk_health: {mayDependOn: [pdk_health], canUse: [rapid]}
+  pdk_idbytes: {mayDependOn: [pdk_idbytes]}
+  pdk_osdrivers_files:
+    mayDependOn: [pdk_atomicfile, pdk_osdrivers_files, pdk_osdrivers_programs]
+    canUse: [rapid, xsys]
+  pdk_osdrivers_files_filestest: {canUse: [xsys]}
+  pdk_osdrivers_folders: {mayDependOn: [pdk_osdrivers_files, pdk_osdrivers_folders], canUse: [rapid, xsys]}
+  pdk_osdrivers_folders_folderstest: {mayDependOn: [pdk_osdrivers_files, pdk_osdrivers_folders], canUse: [xsys]}
+  pdk_osdrivers_jobobject_host: {mayDependOn: [pdk_osdrivers_windows_jobobject]}
+  pdk_osdrivers_process: {mayDependOn: [pdk_osdrivers_jobobject_host, pdk_osdrivers_process], canUse: [xsys]}
+  pdk_osdrivers_process_processtest: {mayDependOn: [pdk_osdrivers_process]}
+  pdk_osdrivers_programs:
+    mayDependOn: [pdk_osdrivers_programs, pdk_osdrivers_programs_programstest]
+    canUse: [winio, xsys]
+  pdk_osdrivers_programs_programstest: {mayDependOn: [pdk_osdrivers_programs]}
+  pdk_osdrivers_signals: {mayDependOn: [pdk_osdrivers_signals]}
+  pdk_osdrivers_sockets:
+    mayDependOn: [pdk_osdrivers_files, pdk_osdrivers_folders, pdk_osdrivers_sockets]
+    canUse: [xsys]
+  pdk_osdrivers_windows_jobobject: {mayDependOn: [pdk_osdrivers_windows_jobobject], canUse: [xsys]}
+  pdk_ownership: {mayDependOn: [pdk_ownership]}
+  pdk_privatefolder: {mayDependOn: [pdk_osdrivers_folders, pdk_privatefolder]}
+  pdk_problemdetails: {mayDependOn: [pdk_errs, pdk_problemdetails], canUse: [jsonschema_go]}
+  pdk_safego: {mayDependOn: [pdk_safego]}
+  pdk_typeid: {mayDependOn: [pdk_typeid], canUse: [rapid]}
   # RFC 0018: the guest's HTTP API.
   guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   cmd_apigen: {mayDependOn: [apigen_command]}

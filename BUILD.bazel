@@ -149,6 +149,7 @@ repo_layout_test(
         "docs",
         "images",
         "internal",
+        "pdk",
         "rules",
         "sdk",
         "test",
@@ -387,6 +388,7 @@ exports_files(
         "//internal/domain:__pkg__",
         "//internal/modules:__subpackages__",
         "//internal/platform:__subpackages__",
+        "//pdk/go:__subpackages__",
         "//test/lint:__pkg__",
     ],
 )
@@ -479,6 +481,7 @@ go_deadcode_test(
         "internal/httpapi",
         "internal/modules",
         "internal/platform",
+        "pdk/go",
         "sdk",
     ],
     filter = "^go[.]tbhb[.]dev/afakt/",

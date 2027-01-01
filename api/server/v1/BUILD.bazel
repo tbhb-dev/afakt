@@ -18,7 +18,10 @@ api_types()
 # Its test compares a written problem document with the schema of Error.
 exports_files(
     ["secret.json"],
-    visibility = ["//internal/platform/problemdetails:__pkg__"],
+    visibility = [
+        "//internal/platform/problemdetails:__pkg__",
+        "//pdk/go/problemdetails:__pkg__",
+    ],
 )
 
 go_library(

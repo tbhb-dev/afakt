@@ -34,7 +34,7 @@ const (
 
 var (
 	// newTree is what RFC 0018 adds. The rest of internal and cmd is the present tree.
-	newTree = regexp.MustCompile(`^(internal/(modules|platform|httpapi|guestclient)|sdk|` +
+	newTree = regexp.MustCompile(`^(internal/(modules|platform|httpapi|guestclient)|pdk|sdk|` +
 		`cmd/([^/]+-next|afakt-release|afakt-dev|afakt-entrypoint))(/|$)`)
 	presentTree = regexp.MustCompile(`^(internal|cmd)(/|$)`)
 
@@ -148,6 +148,8 @@ func refusal(name, local string) (string, string) {
 	mine, its := treeOf(path.Dir(name)), treeOf(local)
 
 	switch {
+	case strings.HasPrefix(name, "pdk/go/") && strings.HasPrefix(local, "internal/"):
+		return sdkRule, "Public packages do not import internal packages"
 	case mine != "" && its != "" && mine != its:
 		return trees, "The new tree and the present one don't import each other. Each has " +
 			"its own copy of the code until the switch"
@@ -433,6 +435,7 @@ func TestModuleRules(t *testing.T) {
 		{platformRule, platFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
+		{sdkRule, "pdk/go/bytesize/x_test.go", "pdk/go/typeid", "internal/platform/typeid"},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
 		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
 		{guestRule, "internal/httpapi/g/x.go", mineRoot, client},

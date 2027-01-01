@@ -50,7 +50,7 @@ build --workspace_status_command=cmd/afakt/status.sh
 # job uses it for every command, so that pull requests reuse main's results.
 # Only afakt's own packages are instrumented, so the dependencies come from the
 # cache as usual. Each test writes go.cover.
-common:cover --@rules_go//go/config:cover_packages=internal,sdk
+common:cover --@rules_go//go/config:cover_packages=internal,pdk,sdk
 common:cover --nozip_undeclared_test_outputs
 common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
 # That job turns on `ci` and `cover` here. A test that starts its own Bazel
