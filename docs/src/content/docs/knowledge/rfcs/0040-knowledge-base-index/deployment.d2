@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+git: GitHub {class: external-entity}
+af: "af\n(worktree)" {class: external-entity}
+server: "afakt-server\n(REST, webhook receiver, model APIs)" {class: process}
+stream: "NATS\n(hosted or built-in)" {class: data-store}
+worker: "afakt-kb worker\n(hosted daemon or inside server)" {class: process}
+database: "afakt database\n(PostgreSQL or SQLite)" {class: data-store}
+inference: "Inference server\n(embedding VM)" {class: process}
+
+git -> server: "Push webhook"
+af -> server: "Fragments and embedding requests"
+server -> stream: "Push event"
+stream -> worker: "Delivery"
+worker -> database: "Publishes index"
+server -> database: "Reads fragments"
+worker -> server: "Model API"
+server -> inference: "gRPC"
