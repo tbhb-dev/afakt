@@ -21,29 +21,33 @@ sidebar: {order: 1}
 ## One comment per pair
 
 ```text
-afakt:verifies <requirement ID> <check name> <requirement hash> <test hash>
+//afakt:verifies <requirement ID> <check name> <requirement hash> <test hash>
 ```
 
-Use the permanent requirement ID and the check name from `x-afakt-verification`. The check must have method `test`. Keep one line per pair. A test for two checks gets two adjacent tags. In Go, put a `//afakt:verifies` directive directly above the function. Use `//` in TypeScript and JavaScript and `#` in Python and shell. A tag must be a line comment in the specified position. Refuse duplicates and tags with missing fields. The first release uses this form.
+In Go, put the tag directly above the test declaration, with adjacent lines for other pairs. Use the permanent requirement ID and a check from `x-afakt-verification` with method `test`. Report malformed, misplaced, or duplicate tags. Each hash is the first 16 lowercase hexadecimal digits of a SHA-256 digest. A random change has a 1 in 2⁶⁴ chance of matching the previous prefix.
 
-Use lowercase, full SHA-256 for both hashes. Encode the requirement fields as a fixed-order array of the sentence parts (`where`, `while`, `when`, `if`, `system`, `shall`) followed by the selected check's name, method, level, platforms, and `shows`. Use compact UTF-8 JSON with fixed escaping. Encode absent optional fields as null, except an omitted platform list means all three. Sort platforms. YAML layout, other checks, and status fall outside this hash.
+On `main`, the longest requirement ID has 26 characters and the longest check name, `private-image-without-server`, has 28. With four spaces and the 16-character Go prefix, the longest line is 106 characters. Full hashes would give 202. The short form fits Go's 120-character limit. With a `#` and a space in Python, the same tag is 106 characters before indentation, above its 88-character limit. Keep Python out of the pilot and require a narrow line-length exception for its tag before adding it.
 
-Hash the UTF-8 span of the test after removing any tag lines. Normalize CRLF to LF on every platform. Keep the other bytes, including indentation, comments, literals, and punctuation. Edits to imports can affect behavior outside this span. A path or build constraint can change where the test runs. Show changes in location or known platforms even when the test hash matches.
+The spelling checker can flag parts of the ID and some hexadecimal words. Before adding the first Go tags, exempt only the ID and hash fields in well-formed tag lines and keep checking the check name. Leave the spelling dictionary for words.
 
-## Test boundaries
+## Bytes to hash
 
-| Language | Proposed unit |
-| --- | --- |
-| Go, first version | Parse a top-level Go test declaration in a `_test.go` file. Take the bytes from `func` through the closing brace. Table rows and nested tests belong to their enclosing function. |
-| TypeScript and JavaScript | Parse the full `test` or `it` call statement, including a supported parameterized call and its callback. Attach inside a suite directly above the call. Flag registrations that the parser can't resolve. |
-| Python | Parse the complete test function or method, from its first decorator through its last body line. Attach above the decorator or definition. Parameter cases share the function. |
-| Shell | For a script run as one test, take the whole file and place tags in its leading comments after any interpreter line. For a runner with named cases, parse the whole named case and attach directly above it. |
-| Script with companion files | Put the tag in the entry script's leading comments. It initially covers that file. A later version can hash an explicit list of companion files with the entry script. |
+### Requirement
 
-Start with Go, where one parser provides the boundaries. Flag unsupported placements. Shared helpers and test data can change without invalidating a pair. Show that limit during the pilot. If it hides changes reviewers need, try including fixtures and companion scripts that the test target lists. Hash their sorted paths and contents and count the pairs each input affects before adopting it. A general dependency walk would bring in unrelated edits.
+For the requirement, encode one compact UTF-8 JSON array, without a byte order mark, whitespace between values, or a final newline. Its fields in order are `where`, `while`, `when`, `if`, `system`, `shall`, then the selected check's name, method, level, platforms, and `shows`. Encode missing optional fields as JSON `null`, except a missing platform list means all three. Sort the platform strings by ascending UTF-8 byte order (`Linux`, `Windows`, `macOS` when all apply). Preserve the order of `while` entries.
 
-## Current pairs and coverage
+Encode a quote as `\"` and a backslash as `\\`. Escape each control character from U+0000 through U+001F as `\u00xx` with lowercase hexadecimal digits. Write every other character as literal UTF-8, including slashes and characters above U+007F. Preserve the decoded strings without Unicode normalization. YAML layout, status, and other checks fall outside the hash.
 
-A pair is current when both hashes match and its check still exists on a live requirement. Confirm each pair independently. For each platform in `platforms`, the check needs at least one current pair whose test can run there. Show every stale pair. Read the operating system suffix and build constraints from the file, plus restrictions from the test target. Mark uncertain eligibility as unknown. List each uncovered platform as a gap. A Linux-only test leaves gaps for macOS and Windows when the check expects all three. A test can still skip on a platform where it can run.
+### Test
 
-A maker may confirm their own pair after reading both sides. They claim that the test exercises the check for the current sentence. The independent reviewer still judges the claim for the submitted head. Each sentence change returns the requirement to `draft`. An agent who didn't write it approves it under [Manage requirements](../../processes/requirements-management/manage-requirements.md). A draft can have current pairs. Approval can't make a stale hash current.
+Normalize CRLF to LF on every platform and preserve all other bytes. Remove each tag line inside the test span, including its indentation and its terminating LF if present. In Go, hash from the `func` token of the top-level test in a `_test.go` file through its closing brace. This includes nested tests and inline tables. The span starts after the tags above the declaration.
+
+Shared helpers, imports, skips in suite setup, and tables or fixtures outside the declaration can change behavior without changing the test hash. Report changes in known platform eligibility or location even if the hash matches. Measure during the pilot whether the hash misses changes that reviewers care about.
+
+## Validity and coverage
+
+A pair is current when both hashes match a check on a live requirement. Confirm pairs independently. Under [Manage requirements](../../processes/requirements-management/manage-requirements.md#change-a-requirement), spelling corrections can leave the requirement approved. Because the check compares bytes regardless of meaning, a spelling fix to hashed text invalidates pairs. It doesn't block the change on its own.
+
+For each required platform, show whether a current pair can run there. Use file and target constraints, marking uncertain eligibility as unknown. A Linux-only test leaves a gap on macOS and Windows for a check that expects all three. A current pair can still skip at run time.
+
+Makers confirm after reading both sides. Independent reviewers judge whether the test exercises the check for the submitted head. A change of meaning returns an approved requirement to draft so an independent reviewer can approve it again. The status comes from the record. Approval leaves the hashes as they were.

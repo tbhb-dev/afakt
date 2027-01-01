@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Changes and briefs
-description: Proposes how commands report and confirm test links, how the merge gate finds removals, and what to build first.
+description: Proposes how commands report and confirm test links, what the merge gate blocks, and what to build first.
 x-afakt-id: 01mb99svrkev2836bydftg4ph0
 x-afakt-relations: {part-of: [index.md]}
 generated:
@@ -18,42 +18,45 @@ sidebar: {order: 2}
 
 **Proposed** throughout this page.
 
-## Commands
+## Commands and repair
 
-| Command | Behavior |
+| Interface | Behavior |
 | --- | --- |
-| `af kb trace <requirement ID>` or `af kb trace --path <file>` | Follow recorded links in either direction. Show requirement status, checks, current and invalid pairs, paths and test names, and platform gaps. A requirement page on the site uses the same index for its commit. Say when a check has no tagged test. |
-| `af kb confirm --path <file> --test <name> <requirement ID> <check name>` | After the caller reads both sides, update both hashes in that one existing tag. Refuse ambiguous or missing pairs and writes against a file or requirement that changed during confirmation. Leave staging to the caller. |
-| `af kb check` | Add findings to the knowledge base linter for malformed, misplaced, or duplicate tags. Also report absent or retired targets and hash mismatches. Given a base and head, fail for an invalid pair when its test span or tag changed, or for a removal without acknowledgment. Report findings from requirement-only changes and let the changes proceed. |
-| `af kb assemble` | Add a complete affected-pairs section to reviewer and fixer briefs from the same comparison as the check, including pairs whose hashes now match. |
+| `af kb trace <requirement ID>` or `af kb trace --path <file>` | Follow links in either direction. Show requirement status, check names, test paths and names, current and open pairs, and platform gaps. Say when a check has no tagged test. |
+| `af kb confirm --path <file> --test <name> <requirement ID> <check name>` | After the caller reads both sides, write both hashes for one pair. Insert the first tag or refresh the existing one and say which happened. Refuse an ambiguous test, an invalid target, or a write if either side changed during confirmation. Leave staging to the caller. |
+| `af kb check` | Report malformed, misplaced, and duplicate tags, missing or retired requirements, missing checks, and hash mismatches. A single-tree check reports these as advice, including on `main` and in `//docs:kb_check_test`. With a base and head, also apply the trace gate below. Existing knowledge base checks still apply. |
+| Requirement page | Use the trace index for the page's commit to show open pairs alongside current ones. Give the affected test and the reason each pair is open. |
 
-Add `trace` and `confirm` to the allowed verbs in the [command standard's vocabulary](../../../../../rules/engineering/go/cli.yaml). Use structured reads and short write acknowledgments. Report an input that moved during confirmation with the shared exit class for concurrent changes. [Agent output rules](../../../../../rules/design/ux-cli-agent.yaml)
+The author of a requirement change must resolve each pair the edit leaves open or hand it to the test's maintainer. Read both sides before confirming. Update the test if the check changed. If the author retires the requirement, check whether to remove the tag or link the test to a live check.
 
 ## Compare two trees
 
-Read the tags from both sides of the diff. Match by requirement ID, check name, repository-relative path, and test name. Follow an unambiguous Git file rename.
+Read both trees and match pairs by requirement ID, check name, path, and test name. Follow unambiguous file renames. Include every pair affected by edits to the requirement, test, or tag, as well as additions, moves, and removals. Distinguish requirement edits that leave the hash inputs unchanged. Ignore line shifts from unrelated edits. Include both commits, available source locations, the change reason, and validity. Sort by requirement ID, check name, path, and test name.
 
-Include all edits to requirement records. Mark which edits affect hash inputs. For tests and tags, include edits as well as moves, additions, and removals. Ignore shifts in line numbers due to unrelated edits. Include both commits and source locations with the reason for each row and its current validity. Sort the complete list by requirement ID, check, path, and test name. The same inputs and assembler version produce identical rows and citations.
+`af kb check --base <commit> --head <commit>` fails the trace gate only when a test declaration changed and the edited test keeps a pair nobody confirmed. A changed hash input with a mismatching tag leaves the pair unconfirmed. A requirement-only edit, untagged test, or removed pair by itself never blocks. The base tree identifies a removed pair even when the maker deletes the whole test. Print removals in the check and brief for independent review.
 
-A test's tag disappears with the test. Only the base tree shows the old link. Require a `Trace-Remove` Git trailer with the old path, test name, requirement ID, and check as a JSON array. Use it also when removing a tag from a surviving test. CI matches trailers in submitted commits to removals. An unmatched rename becomes a removal and an addition. The brief lists each removal with its acknowledgment, if any.
+In the CI **Check docs and prose** job, use the commit CI tests for the pull request and its first parent. For a merge group, use its candidate head and the base SHA from the merge-group event. The workflow already supplies that base as `BASE_SHA`. The gate uses those fixed commits even if `main` moves.
 
-For a pull request, use its merge base with `main` and its submitted head. In the queue, compare current `main` with the candidate tree and read acknowledgments from the queued commits.
+### Merge order
 
-Suppose one pull request edits the sentence and another confirms an edited test against the old sentence. When the queue merges the requirement first, the test change fails with a requirement hash mismatch. In the other order the requirement-only candidate reports the invalid pair and can proceed. If the queue combines the changes, the test change rule applies.
+One pull request edits the requirement. Another confirms an edited test against the old requirement.
 
-## Local hook
+| Queue order | Outcome |
+| --- | --- |
+| Requirement first | The test candidate edits the declaration and its tag has the old requirement hash. The gate fails. |
+| Test first | The next group starts with the confirmed test in its base. Since the requirement change leaves the declaration intact, the gate reports the open pair and passes. |
+| Both in one group against the earlier base | The candidate edits the test and the hashes disagree. The gate fails. |
 
-Use pre-push. It sees the commits the maker sends, including deletions and confirmations after the first commit. Compare the pushed commits with the available local base. Run installed `af` with a deadline under five seconds. The hook reads only files and local Git objects. It prints pairs without confirming them. Bazel and network calls stay outside the hook. If `af` or the base is missing, print the reason and allow the push. Do the same at the deadline. CI checks with the full inputs. Time the hook with a cold cache before enabling it.
+## Briefs and local hook
+
+`af kb assemble` takes `--file`, `--id`, and `--at` today. Add paired `--base` and `--head` inputs. When building a reviewer or fixer brief, pass the commits from the trace gate. The output includes the reasons and citations for every affected pair, including confirmed and removed pairs. Repeating those inputs with the same assembler version yields identical rows.
+
+The pre-push hook reports the comparison for pushed commits using local Git objects. Confirmation is the maker's job. If the comparison can't finish, allow the push and print the reason. That includes a missing `af`, a missing base, or a timeout. CI checks with the full inputs.
 
 ## Build order after approval
 
-Each step adds at most 400 lines of code, including tests. Split a step before it exceeds that limit.
-
-1. Parse Go tags and hash both sides. Cover two pairs for one check, either side changing, and CRLF.
-2. List pairs and gaps in the read command. Include a fixture with one current pair, one invalid pair, and a platform gap.
-3. Confirm one pair per call. The command edits one tag and refuses a concurrent change.
-4. Compare Git trees and print affected pairs. Fixtures cover removals and a pair whose hashes the maker already updated.
-5. Exercise both merge orders as part of adding the gate. Build the brief section in its own step and verify replay.
-6. Integrate and time the pre-push report. Build the site's reverse list in a separate step.
-
-Pilot on existing Go tests when someone already has a reason to read them. A bulk pass would create claims faster than reviewers could check them. After the pilot, add other languages one at a time with fixtures for their boundaries. When the server stores results, keep the commit, test identity, platform, outcome, and hashes with each result.
+1. Add parsing, hashing, and confirmation for Go test authors, including first tags. Handle the new tag fields in the spelling check. Replace or remove all seven existing test comments that name requirements. Keep one tag format.
+2. Requirement owners get `af kb trace` and the page's list of tests, including open pairs and platform gaps.
+3. Makers use the `af kb check` findings and two-tree report. Add the gate to the CI docs job and verify both merge orders.
+4. Pass both commits to `af kb assemble` for reviewer and fixer briefs. Verify identical rows on replay, including confirmed edits and removals.
+5. Makers get the pre-push report. Time it with a cold cache before the Go pilot. Try another language after the pilot.

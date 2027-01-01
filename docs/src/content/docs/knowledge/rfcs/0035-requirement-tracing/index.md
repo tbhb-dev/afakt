@@ -17,35 +17,50 @@ sidebar: {label: Overview, order: 0}
 
 # Trace requirements to tests
 
-A reviewer needs to know which test to read when a requirement changes, and which requirement to read when a test changes. The checks listed in a [requirement](../../processes/requirements-management/manage-requirements.md) give reviewers no link to the individual tests.
+## Problem
+
+Requirements list their checks. Reviewers need the tests for those checks, and they need to know when either side changes.
+
+Makers may refresh hashes without reading both sides. This is the main risk, and no automated check can observe it. In a [sample of 200 merged pull requests](requirements.md#go-test-edits), 97 changed an existing Go test body, at about six bodies per affected pull request. The proposed pilot counts pairs per change and measures time spent reading and confirming. Independent reviewers record confirmations they disagree with and harmless edits that required confirmation.
+
+## Proposal
+
+### Editing a tagged test
+
+A pair links a test to a requirement's check. After an edit, the check prints the affected pair. Read both sides, then run `af kb confirm` to update the tag or write the first one. Reviewer and fixer briefs still include the pair after confirmation.
+
+Only a test edit that keeps an unconfirmed pair fails the trace check. Requirement edits alone can leave open pairs, which appear on the requirement page for the author of the edit to resolve. For removals, the check and brief list the old pairs for the reviewer to judge.
+
+### Finding tests and evidence
+
+Follow recorded links from the need or other origin to its requirement and describing pages, then from each check to its tests. A page's existing paths can lead to code. Page and record links use relative targets in `x-afakt-relations`. Code tags and requiring every change to name a requirement are outside this proposal.
+
+A current tag shows that somebody confirmed the link. Passing evidence also needs a recorded run on the required platform for the confirmed versions. A skip supplies no evidence, and a pass covers only what the test exercised. [Verifications in work management](../../engineering/architecture/work-management/requirements.md#verifications)
 
 ## Decided
 
-- Design tags in tests now. Only the storage of test run results waits for the server.
-- A change to either side invalidates the pair until somebody confirms it.
-- The brief for a reviewer or fixer automatically lists every affected pair.
-- Any number of tests may tag the same check.
+- Design test tags now. Storage of test run results waits for the server.
+- Either side changing invalidates the pair. A tag contains both hashes, and any number of tests can tag the same check.
+- The reviewer and fixer briefs automatically list every affected pair. The hook lists pairs, and a separate command confirms them.
 
-## Proposed
+## Decisions to make
 
-A pair links a test to a check of a requirement. Keep both hashes in one `afakt:verifies` comment above the test. A requirement-side hash alone misses edits to the test, and listing tests in the requirement would make edits to different tests compete for the same file. The command and site derive the reverse list from tags.
+**Proposed** recommendations
 
-Follow recorded links from the requirement to its origin and the pages that describe it, then from each check to its tagged tests. Relations between records and pages use relative targets in `x-afakt-relations`. Show the missing steps. A page's existing paths may point readers to code. Code-level tags and rules for tracing changes to requirements are outside this RFC. The tag prefix leaves room for another word beside `afakt:verifies` for code.
-
-Say a maker edits a tagged test. The check reports the pair and which side changed. After reading the requirement and test, the maker confirms the pair with a separate command. The reviewer sees it in the brief even after both hashes match.
-
-The diff also shows deleted tests.
-
-The hook prints the list without writing hashes. A requirement-only change can proceed even if it invalidates pairs. Untagged tests and changes without requirements stay outside the gate. Start with Go.
-
-Coverage means that each required platform has a current pair. Passing evidence needs a recorded run on that platform for the confirmed versions. A skipped test doesn't count. A pass establishes only what the test exercised. [Verifications in work management](../../engineering/architecture/work-management/requirements.md#verifications)
-
-The same `af` behavior applies on Linux, macOS, and Windows. Build after approval. As changes take effect, put the approved choices in the requirements procedure, the command reference, and the work management architecture. Then move the RFC to the archive.
+| Choice | Recommendation | Strongest reason against it |
+| --- | --- | --- |
+| Where to put the two hashes | Keep both in one comment above the test so a move can preserve the link. | Source comments become wider, and a test for two checks needs two lines. |
+| Hash length | Use 16 hexadecimal digits from each SHA-256 digest. | A shorter hash can miss a change that a full digest would catch, and the longest line still exceeds Python's limit. |
+| Who confirms | Let makers confirm after reading both sides. Independent reviewers judge the claim. | A maker can refresh the hashes without reading, and the check can pass. |
+| What blocks | Fail only for a test edit that keeps an unconfirmed pair. Report other trace findings as advice. | An open pair can persist if nobody edits the test. |
+| Removals | List removed pairs for review with no automatic block. | A Git trailer could make removals block until acknowledged, catching accidental loss even when a reviewer misses the row. |
+| When the hook runs | Report before a push so the list describes the commits the maker pushes. | The maker gets feedback later than with a commit hook, and CI still has to check the submitted change. |
+| Pilot scope | Start with Go and tag tests as people read them for other work. | Other languages wait, and coverage depends on how often people revisit existing tests. |
 
 ## Pages
 
-| Page | Covers |
-| --- | --- |
-| [Tags and checks](tags.md) | Test boundaries, hashes, platforms, and confirmation |
-| [Changes and briefs](changes.md) | Commands, the hook, merge checks, and the build order |
-| [Research and requirements](requirements.md) | The Git sample, related tools, and draft requirements |
+- [Tags and checks](tags.md)
+- [Changes and briefs](changes.md)
+- [Research and requirements](requirements.md)
+
+Build after approval. As the changes take effect, document tagging and repair in the requirements procedure, commands in the command reference, and evidence in the work management architecture. Then archive the RFC.
