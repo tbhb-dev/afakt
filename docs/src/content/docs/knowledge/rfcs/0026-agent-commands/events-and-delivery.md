@@ -86,8 +86,8 @@ Push delivery works as one more reader of `GET /api/v1/agent-events` backed by d
 
 When a caller starts an agent (`POST /api/v1/agent-tasks` or `POST /api/v1/agent-conversations`) with session attributes present and without `--no-subscribe`, the server creates or updates a durable subscription for that session in the **same database transaction as the launch**:
 
-- The subscription stores the target session (`harness`, `session_id`), filter criteria (defaulting to launches started by that session, or custom `--label` filters), and `acked_cursor` initialized to the position right before the new launch's `queued` row.
-- Because launch creation and subscription creation share one commit, a caller can never launch an agent and forget or fail to subscribe before the agent finishes.
+- The subscription stores the target session (`harness`, `session_id`), filter criteria (defaulting to launches started by that session, or custom `--label` filters), and `acked_cursor`. When creating a new subscription, the server initializes `acked_cursor` to the position right before the new launch's `queued` row. When updating an existing subscription for a later launch, the server never moves `acked_cursor`: only an explicit acknowledgment moves `acked_cursor`. Earlier unread events remain behind it until the session acknowledges them.
+- Because launch creation and subscription creation or update share one commit, a caller can never launch an agent and forget or fail to subscribe before the agent finishes.
 
 ### Ack-gated cursor and repeatable wake-ups
 
@@ -107,13 +107,15 @@ A wake-up is a knock on the door, never proof of delivery:
 
 ### Wake-up mechanism by harness
 
-Each harness offers a different way to wake an idle session on the operator's computer. Every claim below comes from checking the installed command-line tool's `--help` output and documentation:
+Each harness offers a different way to wake an idle session on the operator's computer. Every claim below states the check behind it:
 
 | Harness | Wake-up mechanism in v1 | Verified source | Behavior when idle or busy |
 | --- | --- | --- | --- |
-| **Claude Code** | Local MCP channel served by `af` (`af agent channel`) | MCP server settings in Claude Code (`claude --help`) | Pushes a structured channel notification into an idle session without polling. The session calls the MCP `read_events` tool to advance `acked_cursor` |
+| **Claude Code** | Local MCP channel served by `af` (`af agent channel`), requiring `--dangerously-load-development-channels server:<NAME>` (research preview, operator's call whether the flag is acceptable) or an approved plugin. Fallback without the flag: one background `af agent wait --session <ID> --any` | Checked Anthropic's Claude Code channels documentation (`code.claude.com`, documentation only). `--channels` accepts only allowlisted or organization-approved plugins, while a custom local server requires `--dangerously-load-development-channels server:<NAME>` in an interactive session with startup confirmation | With the flag (or an approved plugin), pushes a structured channel notification into an idle session without polling, and the session calls the MCP `read_events` tool to advance `acked_cursor`. Without the flag, the session doesn't receive channel push notifications from the custom `af` server. Running one `af agent wait --session <ID> --any` in the background wakes an idle Claude Code session when the command exits, after which it reads and acknowledges events via `af agent watch --ack` |
 | **Codex** | `codex queue --thread <CODEX_THREAD_ID> --message <TEXT> --resume` | Verified with `codex queue --help` (`codex-cli 0.171.0`) | Queues the notice for delivery at the end of the current turn. `--resume` wakes an idle thread on the local Codex daemon |
-| **Antigravity (`agy`)** | One blocking `af agent wait --session <ID> --any` per session (no external push hook exists yet) | Verified with `agy --help` and `agy server --help` (`1.6.7`): no external message-queue or channel-push command exists | One wait call replaces one background task per run. Native external push waits for upstream `agy` support |
+| **Antigravity (`agy`)** | One blocking `af agent wait --session <ID> --any` per session, moved by `agy` to a background task after its wait window (no external push hook exists yet) | Verified with `agy --help` and `agy server --help` (`1.6.7`, no external queue or push command), plus a live trial in `agy` 1.6.7 (`--no-server -p --output-format stream-json`) running a 25-second shell command that moved to a background task while the session ended its turn idle | Proven in the live trial: when the background command finished 25 seconds later, `agy` automatically woke the idle session with a high-priority system message containing the exit status and output (interactive terminal sessions use the same background-task runtime, not separately tried in a terminal). One wait call replaces one background task per run. Native external push waits for upstream `agy` support |
+
+**Claude Code custom channels are a research preview.** Anthropic's channels documentation (`code.claude.com`) restricts `--channels` to plugins on Anthropic's allowlist or an organization's `allowedChannelPlugins` list. Loading a custom local MCP channel server such as `af agent channel` requires starting interactive Claude Code with `--dangerously-load-development-channels server:<NAME>` and confirming the startup warning. Claude Code ignores the flag in non-interactive (`-p`) mode. A session started without that flag doesn't receive channel push notifications from `af`, so it falls back to running one `af agent wait --session <ID> --any` in the background (which works today because Claude Code wakes an idle session when a background command ends). Whether `--dangerously-load-development-channels server:<NAME>` is acceptable for everyday sessions is the operator's call.
 
 ### Fit with the Conversations RFC
 

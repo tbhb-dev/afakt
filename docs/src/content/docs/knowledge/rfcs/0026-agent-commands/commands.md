@@ -26,7 +26,7 @@ Every command here follows the [human command-line rules](../../../../../rules/d
 
 ## Shared rules
 
-- **Output mode resolution (`ux-cli-agent-001`, `ux-cli-agent-014`).** `af` resolves format once per invocation from explicit flags (`--json`, `--format`, `--plain`), nonempty `AFAKT_OUTPUT`, recognized agent markers (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_CONVERSATION_ID`), and terminal detection. Structured reads print compact JSON in agent mode. Write acknowledgments print one short plain line unless `--json` asks for JSON.
+- **Output mode resolution (`ux-cli-agent-001`, `ux-cli-agent-014`).** `af` resolves format once per invocation from explicit flags (`--json`, `--format`, `--plain`), nonempty `AFAKT_OUTPUT`, recognized agent markers (`AI_AGENT`, `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `ANTIGRAVITY_CONVERSATION_ID`), and terminal detection. Structured reads print compact JSON in agent mode. Write acknowledgments print one short plain line unless `--json` asks for JSON.
 - **JSON envelope (`ux-cli-agent-008`, `ux-cli-agent-009`).** Every JSON response includes `"schema_version": "v1"`. In JSON mode, errors go to `stderr` as one JSON object with `code`, `message`, `hint` (a runnable next command or empty string), and `exit_code`. In human or plain mode, errors go to `stderr` as `error: <code>: <message>`.
 - **IDs: agent ID versus launch ID.** Callers create an agent (a task or conversation), and the server creates launches for that agent. Commands that inspect, read logs, collect output, wait, or attach accept either an `agent_…` ID (targeting its current or newest launch) or a specific `agent_launch_…` ID. `af agent stop` acts on the agent: when given a launch ID, it resolves the parent agent and stops both the active launch and any automatic retry.
 - **Retries and safety (`ux-cli-agent-011`, `ux-cli-agent-012`).** Every write command generates a client `Idempotency-Key` and reuses it on retry. Every delete command provides `--dry-run` with zero write effects. Commands that force past a safety check use `--force` (`ux-cli-human-030`).
@@ -58,7 +58,7 @@ agent_launch_01mb7f0000e008000000000001
 When foreground `run --json` finishes, the object adds `outcome`, `reason`, `exit_code`, `answer`, and `stderr`.
 
 - **Options:** `-p`/`--prompt TEXT`, `-f`/`--file PATH` (or `-` for stdin), `--profile NAME`, `--harness claude|codex|agy`, `--llm-profile PROVIDER:NAME`, `--image DIGEST`, `--repo PATH_OR_URL`, `--ref COMMIT_OR_REF`, `--model NAME`, `--effort low|medium|high|xhigh|max`, `--timeout DURATION` (default `30m`, up to `6h` for builds), `--cpus N`, `--memory SIZE`, `--worker-selector K=V` (repeatable), `--priority low|normal|urgent`, `--label K=V` (repeatable), `-d`/`--detach`, `--detach-keys KEYS`, `--mode acp|headless`, `--no-subscribe` (skip automatic wake-up subscription), `--json`, `--plain`, `--format`.
-- **Agent-mode default (proposed):** when an agent runs `af agent run` without `-d` and without `--follow`, `af` warns on `stderr` only if streaming would flood context, or callers pass `-d` to receive wake-up delivery instead of holding a foreground process.
+- **Agent mode:** `af agent run` still runs in the foreground when `-d` isn't passed. Behavior doesn't change by caller, and only output format and bounds change. In agent mode without `-d`, `af` waits for completion and writes one bounded JSON object to `stdout` without streaming raw logs. Passing `--plain` or `--format human` caps foreground output at 64 KiB with a truncation notice on `stderr` pointing to `af agent logs --offset N ID` (`ux-cli-agent-010`). Agent sessions starting concurrent or long runs pass `-d` and rely on wake-ups or `af agent wait` ([context cost](lifecycle-and-output.md#context-cost-for-an-agent-caller)).
 - **ACP behavior:** `--mode acp` (default once ACP merges) lets `af agent send` steer the running task mid-flight.
 - **Exit statuses:** `0` (`Succeeded` in foreground, or accepted with `-d`), `1` (any other outcome, admission refusal, or unconfirmed start), `2` (detached via Ctrl+C, detach keys, or detach signal, while the launch keeps running), `4` (authentication required).
 
@@ -125,7 +125,8 @@ agent_launch_01mb7f0000e008000000000001  Succeeded  0  4m12s
 ```
 
 - **ACP behavior:** waits for the active turn to finish or request permission (`needs_input: true`).
-- **Exit statuses:** `0` (all waited launches ended `Succeeded`, or matched event with `--any` succeeded), `1` (any waited launch ended non-`Succeeded`, `--timeout` expired without recording a fake outcome, or unknown ID), `2` (Ctrl+C prints `af agent wait` hint and leaves agents running), `4` (auth error).
+- **Exit statuses:** `0` (all waited launches ended `Succeeded`, or the matched launch with `--any` ended `Succeeded`), `1` (any waited launch ended non-`Succeeded`, any waited launch stopped at `needs-input`, `--timeout` expired without recording a fake outcome, or unknown ID), `2` (Ctrl+C prints `af agent wait` hint and leaves agents running), `4` (auth error).
+- **Telling `needs-input` apart from failure:** both return exit status `1` within the classes of `errors-and-exit-codes-001` so scripts never continue as if the launch succeeded. In JSON output, a launch needing input has `needs_input: true`, `state: "Running"`, and empty `outcome`, with `stderr` error code `launch-needs-input` and hint `af agent attach ID` (a failed launch has `state: "Ended"`, a non-empty `outcome`, `needs_input: false`, and an error code such as `launch-failed`). In human or plain mode, `stdout` prints `NeedsInput` instead of a terminal outcome and `stderr` prints `error: launch-needs-input: …`.
 
 ## `af agent logs`
 
@@ -238,7 +239,7 @@ $ af agent watch --after h1:4820 --session "$SESSION" --follow
 {"schema_version":"v1","cursor":"h1:4821","kind":"launch.ended","agent_id":"agent_01...","launch_id":"agent_launch_01...","revision":4,"state":"Ended","outcome":"Succeeded","reason":"","exit_code":0,"needs_input":false}
 ```
 
-- **Options:** `--after CURSOR`, `--follow` (`-f`), `--owner`, `--session ID`, `--label K=V`, `--kind launch.queued|launch.started|launch.ended|launch.needs_input`, `--limit N` (default 100 in one-shot mode), `--ack SUBSCRIPTION_ID` (advance a durable wake-up subscription cursor after reading).
+- **Options:** `--after CURSOR`, `--follow` (`-f`), `--owner`, `--session ID`, `--label K=V`, `--kind launch.queued|launch.started|launch.ended|launch.needs_input|launch.unreachable`, `--limit N` (default 100 in one-shot mode), `--ack SUBSCRIPTION_ID` (advance a durable wake-up subscription cursor after reading).
 - **Expiry handling:** on HTTP `410 cursor-expired`, `watch` exits `1` with code `cursor-expired` and hint `af agent list --json` (with the same filters) so callers reload state cleanly instead of restarting without notice.
 - **Exit statuses:** `0` (one-shot batch returned), `1` (cursor expired or error), `2` (Ctrl+C during `--follow`), `4` (auth error).
 
@@ -264,6 +265,6 @@ Agent commands stay within the shared classes of [`errors-and-exit-codes-001`](.
 | Exit status | Meaning across `af agent` |
 | --- | --- |
 | `0` | Success, help, `Succeeded` launch outcome, or already-ended `stop` |
-| `1` | Non-`Succeeded` launch outcome, command failure, refused request, `cursor-expired`, or `wait` timeout |
+| `1` | Non-`Succeeded` launch outcome, launch waiting at `needs-input` on `wait` (distinguished by `needs_input: true` / `state: "Running"` in JSON and `error: launch-needs-input` on `stderr`), command failure, refused request, `cursor-expired`, or `wait` timeout |
 | `2` | Caller interrupted or detached (`SIGINT`, detach keys, or detach signal). The agent keeps running |
 | `4` | Missing credentials or HTTP `401` on an authenticated route |
