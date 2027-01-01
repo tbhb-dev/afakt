@@ -6,6 +6,7 @@ package jobobject_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -34,6 +35,19 @@ func TestMain(m *testing.M) {
 	// Wait until the test has put this process into its job.
 	line := bufio.NewReader(os.Stdin)
 	_, _ = line.ReadString('\n')
+
+	if mode == "breakaway" {
+		allowed, err := jobobject.CurrentAllowsBreakaway()
+		if err != nil {
+			_, _ = fmt.Fprintln(os.Stdout, err)
+
+			os.Exit(1)
+		}
+
+		_, _ = fmt.Fprintln(os.Stdout, allowed)
+
+		os.Exit(0)
+	}
 
 	if mode == "greedy" {
 		for range 2 * limit / (16 << 20) {
@@ -92,6 +106,28 @@ func check(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCurrentAllowsBreakaway(t *testing.T) {
+	t.Parallel()
+
+	var limits jobobject.Limits
+
+	job, err := jobobject.NewLimited(limits)
+	check(t, err)
+	t.Cleanup(func() { check(t, job.Close()) })
+
+	cmd, input, output := helper(t, "breakaway", job)
+	check(t, input.Close())
+
+	line, err := output.ReadString('\n')
+	check(t, err)
+
+	if got := strings.TrimSpace(line); got != "false" {
+		t.Errorf("CurrentAllowsBreakaway in a restrictive job = %q, want false", got)
+	}
+
+	check(t, cmd.Wait())
 }
 
 // Safety: a process that asks for more memory than its job allows is told about, so that someone can end it.

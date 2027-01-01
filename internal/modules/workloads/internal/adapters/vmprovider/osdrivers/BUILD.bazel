@@ -31,6 +31,7 @@ go_library(
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads",
             "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
+            "//internal/platform/osdrivers/windows/jobobject",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
