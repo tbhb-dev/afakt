@@ -60,7 +60,7 @@ Each call has one span, whatever its number of tries. The span has the name of t
 
 The server records each agent launch when it accepts it, and again when it gets its result. At the accept, the span `agent_launch.accept` is a child of the request's span, if there is one. Its W3C `traceparent` goes into the database with the launch, so that `agent_launch.end` joins the same trace, also after a restart. Both spans are short, and nothing is open while the agent runs. A log line goes with each of them, `agent launch accepted` or `agent launch ended`. It has the `trace_id` if there's a trace.
 
-Without a collector, the acceptance line has the request's trace ID. The completion line has that ID when the request carried a valid `traceparent`.
+Without a collector, the acceptance line has the request's trace ID. The completion line has that ID when the request includes a valid `traceparent`.
 
 A span and its line have these attributes, as far as the launch has them:
 

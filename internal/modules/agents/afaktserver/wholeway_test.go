@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -21,6 +20,8 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/worker"
+
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 
 	agentshttp "go.tbhb.dev/afakt/internal/httpapi/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents"
@@ -506,8 +507,8 @@ func (srv server) restarted(
 ) (server, *telemetry.HTTP, func()) {
 	t.Helper()
 
-	_, providers, startErr := telemetry.Start(t.Context(), telemetry.Program{
-		Service: "test", Version: "test", Stderr: io.Discard, Level: slog.LevelInfo, Format: "json",
+	logger, providers, startErr := telemetry.Start(t.Context(), telemetry.Program{
+		Service: "test", Version: "test", Stderr: log, Level: slog.LevelInfo, Format: "json",
 		Lookup: func(name string) (string, bool) {
 			return got.URL, name == "OTEL_EXPORTER_OTLP_ENDPOINT"
 		},
@@ -515,14 +516,13 @@ func (srv server) restarted(
 	module, newErr := afaktserver.New(afaktserver.Deps{
 		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
 		Profiles: ready{}, Workloads: work, ProjectID: project,
-		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
+		Log: logger, Telemetry: providers,
 	})
 
 	srv.module = module
 
-	err := errors.Join(startErr, newErr)
-	if err != nil {
-		panic(err)
+	if startErr != nil || newErr != nil {
+		panic(errors.Join(startErr, newErr))
 	}
 
 	stop := srv.startWorker(t)
@@ -537,6 +537,7 @@ func (srv server) submitHTTP(t *testing.T, recorder *telemetry.HTTP) (string, st
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
+
 	handler, err := agentshttp.New(agentshttp.Deps{Log: log, Launches: srv.module})
 	if err != nil {
 		panic(err)
@@ -545,14 +546,18 @@ func (srv server) submitHTTP(t *testing.T, recorder *telemetry.HTTP) (string, st
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 	client := apitest.Serve(t, log, mux, httpserver.Options{Record: recorder})
-	api := wire.ClientWithResponses{
-		ClientInterface: &wire.Client{Server: client.URL() + "/", Client: client, RequestEditors: nil},
+
+	api, err := wire.NewClientWithResponses(client.URL(), wire.WithHTTPClient(client))
+	if err != nil {
+		panic(err)
 	}
 
-	body := strings.NewReader(`{"harness":"claude","llmProfile":"claude-code:primary","imageDigest":"` +
-		launch().ImageDigest + `","prompt":"` + prompt + `","workspace":{"git":{"repository":"` +
-		launch().Workspace.Git.Repository + `"}}}`)
-	got, err := api.SubmitAgentLaunchWithBodyWithResponse(t.Context(), "application/json", body)
+	body := `{"harness":"claude","llmProfile":"claude-code:primary","prompt":"` + prompt + `",` +
+		`"imageDigest":"` + launch().ImageDigest + `","workspace":{"git":{"repository":"` +
+		launch().Workspace.Git.Repository + `"}}}`
+	input := strings.NewReader(body)
+	got, err := api.SubmitAgentLaunchWithBodyWithResponse(t.Context(), "application/json", input)
+
 	if err != nil || got == nil || got.JSON202 == nil {
 		t.Fatalf("submit: %v, %v", got, err)
 
@@ -602,14 +607,22 @@ func TestLaunchRecords(t *testing.T) {
 		t.Errorf("the warning: %q", warning)
 	}
 
-	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""),
-		map[string]string{refused: "image-not-found", failed: "failed", ran: ""}, ran, requestTrace)
+	spans, found, marked := spansOf(got)
+
+	ids := bytes.Join(slices.Concat(found[agentshttp.SubmitRoute], found[ran]), nil)
+	if hex.EncodeToString(ids) != strings.Repeat(requestTrace, 3) {
+		t.Errorf("trace %s, request and launch spans %x", requestTrace, ids)
+	}
+
+	lines := warned.ReplaceAllString(log.String(), "")
+	checkOneTrace(t, found, marked, lines,
+		map[string]string{refused: "image-not-found", failed: "failed", ran: ""})
 
 	for _, hidden := range []string{
 		prompt, "ready", result.Message, "harness-failed", "https:", "hunter2", "hidden-",
 	} {
-		if strings.Contains(kept+warning, hidden) {
-			t.Errorf("a record holds %q: %s", hidden, kept)
+		if strings.Contains(spans, hidden) || strings.Contains(log.String(), hidden) {
+			t.Errorf("a record holds %q: %s", hidden, spans+lines)
 		}
 	}
 }
@@ -625,29 +638,15 @@ func spansOf(got otlptest.Collector) (string, map[string][][]byte, map[string]st
 		sent := <-got.Traces
 		text.WriteString(sent.String())
 
-		for _, source := range sent.GetResourceSpans() {
-			for _, scope := range source.GetScopeSpans() {
-				for _, span := range scope.GetSpans() {
-					if span.GetName() == agentshttp.SubmitRoute {
-						found[agentshttp.SubmitRoute] = append(found[agentshttp.SubmitRoute], span.GetTraceId())
-
-						continue
-					}
-
-					launchID := span.GetAttributes()[0].GetValue().GetStringValue()
-					found[launchID] = append(found[launchID], span.GetTraceId())
-
-					mark := []string{span.GetStatus().GetCode().String()}
-					for _, field := range span.GetAttributes() {
-						if field.GetKey() == "error.type" {
-							mark = append(mark, field.GetValue().GetStringValue())
-						}
-					}
-
-					if all := strings.Join(mark, " "); all != "STATUS_CODE_UNSET" {
-						marked[launchID] += span.GetName() + " " + all
-					}
+		for _, scope := range sent.GetResourceSpans()[0].GetScopeSpans() {
+			for _, span := range scope.GetSpans() {
+				launchID := agentshttp.SubmitRoute
+				if span.GetName() != agentshttp.SubmitRoute {
+					launchID = span.GetAttributes()[0].GetValue().GetStringValue()
 				}
+
+				found[launchID] = append(found[launchID], span.GetTraceId())
+				marked[launchID] += spanMark(span)
 			}
 		}
 	}
@@ -655,20 +654,28 @@ func spansOf(got otlptest.Collector) (string, map[string][][]byte, map[string]st
 	return text.String(), found, marked
 }
 
-// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
-// error.type of its failure on the end of each, and returns them all as text.
-func checkOneTrace(
-	t *testing.T, got otlptest.Collector, log string, launches map[string]string,
-	tracedLaunch, requestTrace string,
-) string {
-	t.Helper()
-
-	text, found, marked := spansOf(got)
-	request, traced := found[agentshttp.SubmitRoute], found[tracedLaunch]
-	if len(request) != 1 || len(traced) != 2 || hex.EncodeToString(request[0]) != requestTrace ||
-		!slices.Equal(request[0], traced[0]) || !slices.Equal(request[0], traced[1]) {
-		t.Errorf("request trace %s, request spans %x, launch spans %x", requestTrace, request, traced)
+func spanMark(span *tracepb.Span) string {
+	mark := []string{span.GetStatus().GetCode().String()}
+	for _, field := range span.GetAttributes() {
+		if field.GetKey() == "error.type" {
+			mark = append(mark, field.GetValue().GetStringValue())
+		}
 	}
+
+	if all := strings.Join(mark, " "); all != "STATUS_CODE_UNSET" {
+		return span.GetName() + " " + all
+	}
+
+	return ""
+}
+
+// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
+// error.type of its failure on the end of each.
+func checkOneTrace(
+	t *testing.T, found map[string][][]byte, marked map[string]string,
+	log string, launches map[string]string,
+) {
+	t.Helper()
 
 	errorType := regexp.MustCompile(`"error\.type":"[^"]*"`)
 
@@ -695,6 +702,4 @@ func checkOneTrace(
 				launchID, failure, marked[launchID], lines)
 		}
 	}
-
-	return log + text
 }

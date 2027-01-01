@@ -41,8 +41,6 @@ const (
 	scope     = "go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
-const traceParent = "traceparent"
-
 // HTTP records the requests that a server receives: each in a span, a log line and the
 // histogram of durations.
 type HTTP struct {
@@ -255,12 +253,12 @@ func TraceParent(ctx context.Context) string {
 	carrier := propagation.MapCarrier{}
 	propagation.TraceContext{}.Inject(ctx, carrier)
 
-	return carrier.Get(traceParent)
+	return carrier.Get("traceparent")
 }
 
 // Resume returns ctx in the trace of a saved traceparent, and of no span that ctx already has.
 func Resume(ctx context.Context, saved string) context.Context {
 	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
 
-	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParent: saved})
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": saved})
 }

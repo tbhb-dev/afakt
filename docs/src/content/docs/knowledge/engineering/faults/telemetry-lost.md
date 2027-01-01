@@ -40,7 +40,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Reproduced | Stand in |
 
-If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call and its duration](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
+If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call and its duration](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector can go down. It can also refuse records or stop responding while the program waits for an answer.
 
 `afakt-server-next` and `afakt-worker-next` read the same variable, and send their [log records](../architecture/observability/instrumentation.md#records-of-the-server-and-worker), and the [span and duration of each request](../architecture/observability/instrumentation.md#requests-of-the-server-and-worker), to it.
 
@@ -48,17 +48,17 @@ If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a recor
 
 ## Effect
 
-The records are gone, so somebody who looks for a slow or failed download at the collector doesn't find it. The command itself gives the same output and status as without a collector. It ends at most half a second later. Severity is 1.
+Operators lose the collector's record of a slow or failed download. The command gives its usual output and status. It can take up to half a second longer to end. Severity is 1.
 
 For the server and worker, a lost record leaves a gap at the collector. It doesn't mean that the request failed, or that it never arrived.
 
-- A search for the trace ID of an answer doesn't find a span or a log record there. The completion line stays on standard error, unless it's at debug and `--log-level` isn't.
+- A search for the trace ID of an answer doesn't find a span or a log record there. Standard error still has the completion line, unless it's at debug and `--log-level` isn't.
 - afakt can't send a lost span again. Standard error still has the log records.
-- Each send of the durations has the totals since the program started. A later send covers a lost one. The last send before a stop has no later one.
+- Each send of the durations has the totals since the program started. A later send covers a lost one. After a stop, there is no later send.
 
 Requests get the same answers as without a collector. A stop waits at most five seconds for the last sends.
 
-After the server stops, the launch and any saved result stay in the database. Any spans and logs still held by the server are lost.
+After the server stops, the launch and any saved result stay in the database. The server loses any spans and logs it still has in memory.
 
 ## Cause
 

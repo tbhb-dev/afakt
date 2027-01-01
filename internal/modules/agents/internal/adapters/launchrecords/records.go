@@ -32,12 +32,11 @@ type Records struct {
 
 // New records to providers and log. Without providers, it only writes the log lines.
 func New(providers *telemetry.Providers, log *slog.Logger) *Records {
-	tracer := notrace.NewTracerProvider().Tracer(scope)
-	if providers != nil {
-		tracer = providers.Tracers.Tracer(scope)
+	if providers == nil {
+		return &Records{tracer: notrace.NewTracerProvider().Tracer(scope), log: log}
 	}
 
-	return &Records{tracer: tracer, log: log}
+	return &Records{tracer: providers.Tracers.Tracer(scope), log: log}
 }
 
 // Accept records the acceptance of a launch, in the trace of ctx if there's one. It calls

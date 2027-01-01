@@ -31,8 +31,6 @@ const (
 // quote the prompt.
 var errRecord = errors.New("a stored agent launch can't be read")
 
-var errEnded = errors.New("the agent launch already has its result")
-
 // InsertLaunch records a launch that has no workload yet.
 func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) error {
 	key, keyErr := s.db.ID(launchPrefix, record.Launch.LaunchID)
@@ -229,9 +227,9 @@ func (s Store) EndLaunch(ctx context.Context, result agents.Result) (bool, error
 		string(result.Outcome), database.Optional(result.Reason), database.Optional(result.Message),
 		worker, exitCode, []byte(result.Stdout), []byte(result.Stderr),
 		s.db.TimeValue(time.Now()), patchSize, patchDigest, key, running),
-		errEnded)
+		sql.ErrNoRows)
 
-	if err == nil || errors.Is(err, errEnded) {
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
 		return err == nil, nil
 	}
 
