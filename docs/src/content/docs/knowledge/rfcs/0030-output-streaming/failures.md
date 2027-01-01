@@ -1,0 +1,78 @@
+---
+type: RFC Page
+title: Failures
+description: What becomes of the output when a part of the path fails, and what differs on Linux, macOS, and Windows.
+x-afakt-id: 01mb81t6vjerpbag8pb3gaa4fq
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2027-01-01T07:18:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [workloads, server]
+sidebar: {label: Failures, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Failures
+
+## Outcomes
+
+| What fails | What happens to the output | The log |
+| --- | --- | --- |
+| **The connection to the guest drops** | The virtual machine ends with it, [for now](#a-second-sign-in-of-the-guest). The host keeps what it had received. The output that was still in the guest doesn't arrive. That's 16 MiB at most | `Incomplete`, `GuestLost` |
+| **The guest crashes or restarts** | The same. A restart in the guest ends the virtual machine | `Incomplete`, `GuestLost` |
+| **The workload proxy ends** | The supervisor ends the virtual machine. The same | `Incomplete`, `GuestLost` |
+| **The supervisor crashes** | The virtual machine ends with it, and the host's files stay. The worker sends them, without a last line that's only half there. Then it ends the log | `Incomplete`, `SupervisorLost` |
+| **The worker ends or restarts** | The supervisor writes on. The next worker sends from the server's position. Nobody loses anything, as long as the host's log isn't full | Goes on |
+| **The worker's computer fails** | The server stores what it has in memory. The last second or so never arrived, and more if the connection was slow | `Open` until the instance counts as lost. Then `Incomplete`, `WorkerLost` |
+| **The server restarts** | It stores its memory first, for at most 5 seconds. After a crash, the worker sends again from the position that's stored. Readers connect again and see each byte once | Goes on |
+| **The server is away for longer** | The host collects up to 50 MiB for each log. After that, `Newest` loses its oldest part, and `Whole` makes the program wait | Goes on, perhaps with a gap `Dropped` |
+| **The object store refuses a write** | The same. The worker gets an error and tries again. It waits for 1 second at first, and later for 30. [This fault](../../engineering/faults/content-store-unavailable.md) exists already for the store of today | The same |
+| **The database is away** | The same | The same |
+| **The guest's system disk is full** | The guest counts what it can't write, and tries again with the next piece. The program doesn't wait, apart from an agent with `Whole` | A gap, `NotWritten`. An `exec` fails with an error that says so |
+| **The host's disk is full** | The supervisor does the same. It writes one line to its own log | The same |
+| **A stored segment has wrong bytes** | The server notices by the digest. A reader gets an error at that position, and never a shorter answer. A read with an `offset` after it still works | Doesn't change |
+| **A log never ends,** because a process hangs | More can come until the workload ends | `Open` |
+
+- **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end.
+- **No failure of the path ends a program,** apart from an agent that has to wait. Its run also needs the server for each request to its model, so it can't go on without it anyway.
+- **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
+
+**The exit status goes its own way.** A lost part of the output doesn't change the outcome of the instance, and a known exit status doesn't make a log complete.
+
+## Why nothing arrives twice
+
+- **The supervisor only appends,** so the same position always has the same bytes.
+- **The server adds entries only at the end of a log.** It compares the offset, and answers `409` with the right one.
+- **After a lost answer,** the worker sends the same entries again. It gets `409` with the right position, and goes on from that one.
+- **A second worker program** has a higher run number, and the server refuses the old one.
+- **A segment and its row** become valid in one transaction. An object without a row goes away in the next cleanup.
+
+## A second sign-in of the guest
+
+Today, a guest signs in once for each boot. If its session ends, the virtual machine does too. For that reason, output that the host has received counts as taken, and the guest can delete it without an answer.
+
+Once a guest can sign in again, this changes:
+
+- **The supervisor confirms a position** after it has written the entries to its file. The guest then deletes only what's confirmed. The call exists as a proposal, [`confirmOutput`](../../engineering/architecture/workloads/vm-control-api.md#tasks).
+- **After the new sign-in, the host asks with its position,** and the log goes on without a gap. Programs run on meanwhile, and wait if 16 MiB aren't confirmed.
+- **If the guest agent restarts,** it finds the end of its logs in their files.
+- **Another boot is another instance.** Its logs start at 0.
+
+The worker, the server, and the readers don't change.
+
+## Linux, macOS, and Windows
+
+The design is the same on each system. It doesn't need the system's messages about changed files, or a feature of a hypervisor. These points differ:
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Deleting a host log that the worker has open | Works | Works | Works only if each program opens it through Go's `os.Root`. A file from `os.Open` refuses it |
+| The end of the virtual machine without its supervisor | The kernel ends it | The framework ends it | Hyper-V ends it, as planned |
+| The guest | The same program on each one | | |
+
+- **For Windows,** this is from the source of Go 1.27.5: `syscall.Open` shares a file for reading and writing, and the functions behind `os.Root` also for deleting. Today's code [already opens the output through a root](../../../../../../../internal/modules/workloads/internal/adapters/vmprovider/managedstreams.go). If a delete fails anyway, the supervisor tries again with the next file.
+- **For the end without a supervisor,** it's from the measurements in [Supervision](../../engineering/architecture/workloads/supervision.md#dead-processes).
+- **The server stores logs in the same way everywhere,** but the speed of the disk differs. On macOS, Go asks the disk to empty its cache with each sync. The [trial](limits.md#trial-of-the-store) ran on macOS only.
+- **Nobody has run this design** on any of the three. [Step 7](steps.md#steps) needs the test with a real workload on each.
