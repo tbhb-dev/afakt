@@ -134,11 +134,14 @@ func killedWorker(ctx context.Context, t *testing.T) Provider {
 		_ = worker.Wait()
 	}()
 
-	line, err := bufio.NewReader(output).ReadString('\n')
+	reader := bufio.NewReader(output)
+	line, err := reader.ReadString('\n')
 
 	said := strings.Fields(line)
 	if err != nil || len(said) != 3 || said[0] != "up" {
-		t.Fatalf("the worker said %q, %v", line, err)
+		// A worker that failed says why, and then ends by itself.
+		rest, _ := io.ReadAll(reader)
+		t.Fatalf("the worker said, %v:\n%s%s", err, line, rest)
 	}
 
 	later := managedProvider(t)
