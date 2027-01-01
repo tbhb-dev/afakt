@@ -55,6 +55,7 @@ linked_test(
         "github.com/apapsch/go-jsonmerge/v2",
         "github.com/go-jose/go-jose/v4",
         "github.com/go-jose/go-jose/v4/cipher",
+        "github.com/go-jose/go-jose/v4/jose-util/generator",
         "github.com/go-jose/go-jose/v4/json",
         "github.com/go-jose/go-jose/v4/jwt",
         "github.com/google/uuid",
