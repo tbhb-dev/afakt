@@ -544,11 +544,11 @@ func TestEveryRuleHasExample(t *testing.T) {
 		nameMissing: func(page *kb.Page) {
 			page.Data[codeKey] = []any{map[string]any{fileKey: "code.go", namesKey: []any{"gone"}}}
 		},
-		testMissing:             func(page *kb.Page) { page.Data["test"] = "gone_test.go#TestA" },
-		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
-		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
-		"relation.broken":       relation("part-of", missingMarkdown),
-		"relation.loop":         relation("superseded-by", "page.md"),
+		testMissing:       func(page *kb.Page) { page.Data["test"] = "gone_test.go#TestA" },
+		"link.broken":     func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
+		"path.missing":    func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
+		"relation.broken": relation("part-of", missingMarkdown),
+		"relation.loop":   relation("superseded-by", "page.md"),
 		"relation.undeclared": func(page *kb.Page) {
 			page.Data[typeKey], page.Links = architectureType, []kb.Link{{Target: "first.md"}}
 		},
