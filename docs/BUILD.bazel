@@ -3,6 +3,7 @@
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
 # gazelle:exclude testdata
+# gazelle:exclude src/bibliography
 # gazelle:exclude src/components
 # gazelle:exclude src/content
 # gazelle:exclude src/content.config.ts
