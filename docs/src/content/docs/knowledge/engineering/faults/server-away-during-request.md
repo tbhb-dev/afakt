@@ -74,11 +74,11 @@ For the new programs, the proxy logs `model requests don't reach the server` wit
 
 ### What afakt does
 
-If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
+The supervisor sends a 503 if it can't connect. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
 
-When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
+As the server shuts down, it closes the connection and pending requests end with a connection error. Anyone reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
-The new proxy answers with 503 `server-unavailable` and `Retry-After: 5` if it has waited five seconds without a usable connection. If its connection breaks after the request reaches the server, the harness sees the failure and can send a new request. The proxy does not replay the request.
+After five seconds without a usable connection, the new proxy returns 503 `server-unavailable` with `Retry-After: 5`. If its connection breaks after the request reaches the server, the proxy leaves the failure visible to the harness and any retry up to it.
 
 Claude Code tries 10 more times, and waits longer before each try:
 
@@ -93,7 +93,7 @@ The new server has to read the secret from the keychain again. If [macOS has loc
 
 ### What to do
 
-With the new programs, check the workload API's address, whether the supervisor can reach it, and whether the proxy's trust bundle matches the server.
+With the new programs, check the workload API's address, whether the supervisor can connect to it, and whether the proxy's trust bundle matches the server.
 
 For the programs in use today, if the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests and can end a running agent launch, and a built-in Temporal without a folder for data [loses all launches and their results](agent-result-lost.md).
 

@@ -278,6 +278,7 @@ func TestModelRequestIsNotReplayedAfterDisconnect(t *testing.T) {
 	defer cancel()
 
 	var calls atomic.Int64
+
 	arrived := make(chan struct{})
 	upstream := llmupstreamtest.ServeTLS(t, "api.anthropic.com",
 		func(_ http.ResponseWriter, _ *http.Request) {
@@ -288,6 +289,7 @@ func TestModelRequestIsNotReplayedAfterDisconnect(t *testing.T) {
 		})
 	server := serverFor(t, models.ClaudeCode, claudeSignIn, upstream)
 	client := workloadClient(t, "claude-code:try", server)
+
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"https://"+egress.ModelName+"/v1/messages", strings.NewReader(`{"stream":true}`))
 	if err != nil || request == nil {
@@ -312,7 +314,8 @@ func TestModelRequestIsNotReplayedAfterDisconnect(t *testing.T) {
 	}
 
 	if err == nil || ctx.Err() != nil || calls.Load() != 1 {
-		t.Fatalf("after disconnect: response=%v, error=%v, provider calls=%d", response, err, calls.Load())
+		t.Fatalf("after disconnect: response=%v, error=%v, provider calls=%d",
+			response, err, calls.Load())
 	}
 }
 

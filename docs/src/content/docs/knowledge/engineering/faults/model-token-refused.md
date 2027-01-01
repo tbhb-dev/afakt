@@ -36,7 +36,7 @@ A workload's proxy needs a token for models each time it sends a request to the 
 
 ## Effect
 
-The workload keeps running. Its model request fails before the gateway asks the secret store or the provider. Severity is 2 because the harness can send a new request once the proxy has a usable token.
+The workload keeps running. Its model request fails before the gateway contacts the secret store or the provider. Severity is 2 because the harness can send a new request once the proxy has a usable token.
 
 ## Cause
 
@@ -48,18 +48,18 @@ The supervisor gets the token for the proxy's instance when it starts the worklo
 
 ## Detection
 
-The workload API answers a request with a missing or invalid token with 401 and `Afakt-Llm-Gateway-Error: token-invalid`. The harness sees 503 `server-unavailable` and `Retry-After: 5` if the proxy has no usable token or the server sends its own 401.
+For a missing or invalid token, the workload API returns 401 with `Afakt-Llm-Gateway-Error: token-invalid`. The harness sees 503 `server-unavailable` and `Retry-After: 5` if the proxy has no usable token or the server sends its own 401.
 
 ## Handling
 
 ### What afakt does
 
-The proxy waits up to five seconds for a usable token. If it gets the server's 401, it stops using that token, signals the supervisor once, and fails the request. It leaves any retry to the harness. The supervisor can give the proxy a new token for a current instance.
+The proxy waits up to five seconds for a usable token. If it gets the server's 401, it stops using that token and signals the supervisor once. The request fails, and the harness can retry. The supervisor can give the proxy a new token for a current instance.
 
 ### What to do
 
-Check that the instance is current and the supervisor can reach the workload API to request the token.
+Check that the instance is current and the supervisor can connect to the workload API to request the token.
 
 ### Not built yet
 
-[Renewal before a token expires](../../rfcs/0023-spiffe-identities/lifecycle.md#renewal) is planned.
+The RFC calls for [renewal before a token expires](../../rfcs/0023-spiffe-identities/lifecycle.md#renewal).

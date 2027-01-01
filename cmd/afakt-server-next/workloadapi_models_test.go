@@ -503,6 +503,7 @@ func TestWorkloadAPIModelRefusesOldHeadersWithoutToken(t *testing.T) {
 			)
 			if err != nil || request == nil {
 				t.Fatal(err)
+
 				return
 			}
 
