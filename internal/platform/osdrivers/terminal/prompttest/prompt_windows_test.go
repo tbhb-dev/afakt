@@ -438,8 +438,13 @@ type secretCase struct {
 }
 
 func secretCases() map[string]secretCase {
+	const repeats = 2100
+
+	long := "afakt_af_" + strings.Repeat("x", repeats)
+
 	return map[string]secretCase{
-		"typed": {typed("token-1\x04"), "token-1", nil},
+		"typed":            {typed("token-1\x04"), "token-1", nil},
+		"af sign-in paste": {typed(pasteStart + long + pasteEnd + "\r"), long, nil},
 		"marked paste, line breaks": {
 			typed(pasteStart + "ab\r\ncd\ref\n" + pasteEnd + "\r"),
 			"abcdef",

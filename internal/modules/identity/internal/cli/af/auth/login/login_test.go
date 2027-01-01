@@ -107,7 +107,13 @@ func checkLogin(t *testing.T, trial loginCase, paste joinstring.JoinString, text
 
 	opts := loginOptions(t, trial, input, &out, flags, file, &called)
 
-	root.AddCommand(login.NewCmdLogin(opts, login.Run))
+	root.AddCommand(login.NewCmdLogin(opts, func(
+		ctx context.Context, options login.Options, request login.Request,
+	) error {
+		request.Width = 60
+
+		return login.Run(ctx, options, request)
+	}))
 	root.SetArgs(append([]string{"login"}, trial.args...))
 
 	err := root.ExecuteContext(t.Context())
@@ -129,7 +135,22 @@ func checkLogin(t *testing.T, trial loginCase, paste joinstring.JoinString, text
 		t.Error(errors.Join(err))
 	}
 
+	if err == nil && trial.name != "json" {
+		checkOutputWidth(t, shown)
+	}
+
 	t.Log(shown)
+}
+
+func checkOutputWidth(t *testing.T, shown string) {
+	t.Helper()
+
+	const width = 60
+	for line := range strings.SplitSeq(shown, "\n") {
+		if len(line) > width {
+			t.Errorf("login output exceeds %d columns: %q", width, line)
+		}
+	}
 }
 
 func loginOptions(
