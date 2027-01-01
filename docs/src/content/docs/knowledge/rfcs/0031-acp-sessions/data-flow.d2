@@ -63,7 +63,7 @@ host: Worker host {
 
   worker -> supervisor: "claim, adopt, stop, JSON-RPC"
   supervisor -> sandbox.proxy: "passed sockets, orders, and tokens, pipe"
-  sandbox.proxy -> supervisor: "stderr and passed-on stdout count, pipe"
+  sandbox.proxy -> supervisor: "stderr, pipe"
   supervisor -> worker: "stderr log, local file"
   sandbox.proxy -> guest.agent: "taskInput and endTaskInput, HTTP/2 over TLS/vsock"
   guest.agent -> sandbox.proxy: "taskOutput events and exit, HTTP/2 over TLS/vsock"
