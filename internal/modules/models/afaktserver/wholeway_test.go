@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func (secretFake) Refresh(context.Context, string, uint64) error { return errNoR
 // its requests through.
 func serverFor(
 	t *testing.T, provider models.Provider, value string, upstream llmupstream.Options,
-) http.RoundTripper {
+) *toServer {
 	t.Helper()
 
 	var secret secretFake
@@ -112,7 +113,7 @@ func serverFor(
 }
 
 // serve puts the module's model requests on a server, as the workload API does once it has checked who asks.
-func serve(t *testing.T, module *afaktserver.Module, profile string) http.RoundTripper {
+func serve(t *testing.T, module *afaktserver.Module, profile string) *toServer {
 	t.Helper()
 
 	server := httptest.NewUnstartedServer(http.HandlerFunc(
@@ -124,7 +125,7 @@ func serve(t *testing.T, module *afaktserver.Module, profile string) http.RoundT
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
-	return toServer{server}
+	return &toServer{server}
 }
 
 // toServer sends each request to the server, as the proxy's link does.
@@ -267,6 +268,52 @@ func TestWholeWayCodex(t *testing.T) {
 		models.Codex, codexFile, "chatgpt.com", "/backend-api/codex/responses",
 		"Bearer " + codexAccess, account,
 	})
+}
+
+// A lost answer after the provider gets the request must not cause a second call.
+func TestModelRequestIsNotReplayedAfterDisconnect(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	var calls atomic.Int64
+	arrived := make(chan struct{})
+	upstream := llmupstreamtest.ServeTLS(t, "api.anthropic.com",
+		func(_ http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				close(arrived)
+				<-ctx.Done()
+			}
+		})
+	server := serverFor(t, models.ClaudeCode, claudeSignIn, upstream)
+	client := workloadClient(t, "claude-code:try", server)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"https://"+egress.ModelName+"/v1/messages", strings.NewReader(`{"stream":true}`))
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	request.Header.Set("Authorization", "Bearer "+models.ModelPlaceholder)
+
+	go func() {
+		select {
+		case <-arrived:
+			server.server.CloseClientConnections()
+		case <-ctx.Done():
+		}
+	}()
+
+	response, err := client.Do(request)
+	if response != nil {
+		_ = response.Body.Close()
+	}
+
+	if err == nil || ctx.Err() != nil || calls.Load() != 1 {
+		t.Fatalf("after disconnect: response=%v, error=%v, provider calls=%d", response, err, calls.Load())
+	}
 }
 
 func wholeWay(t *testing.T, test way) {
