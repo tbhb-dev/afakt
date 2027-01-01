@@ -123,7 +123,7 @@ x-afakt-rules:
     reason: Liquid Glass can pick up the color behind a control, while alarm levels and selection marks have fixed meanings.
     verification:
       - method: inspection
-        shows: As a log scrolls behind the toolbar in both appearances with Increase Contrast and Reduce Transparency, the operator can read alarm symbols and text on an opaque surface.
+        shows: As a log scrolls behind the toolbar in both appearances with Increase Contrast and Reduce Transparency, the operator can read alarm symbols and text on a solid background.
   apple-017:
     level: must
     rule: Save a test report for each affected layout.
