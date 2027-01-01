@@ -27,9 +27,9 @@ type BundleSource func() Bundle
 // The server's side checks its peer in VerifyConnection, which also runs for a
 // resumed session, unlike VerifyPeerCertificate. A client's side keeps no sessions.
 
-// ClientConfig is for a caller of the worker API or the workload API. It accepts only
-// a server that shows a certificate with the server's own ID, and checks that before
-// it sends anything. A nil certificate shows none, as at a join.
+// ClientConfig is for a caller of the worker API, the workload API or the af API. It
+// accepts only a server that shows a certificate with the server's own ID, and checks
+// that before it sends anything. A nil certificate shows none, as at a join.
 func ClientConfig(trust BundleSource, certificate CertificateSource) *tls.Config {
 	config := newConfig()
 	config.SessionTicketsDisabled = true

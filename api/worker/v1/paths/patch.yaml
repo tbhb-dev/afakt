@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+put:
+  operationId: storeInstancePatch
+  summary: Store the workspace patch of a claimed instance.
+  description: >-
+    Accepts the whole workspace patch as raw bytes, verifies its size and digest, and stores it in the content store.
+    No log line contains any byte of the patch. A repeat with the same digest answers as the first did. Another digest
+    for the same instance is refused and the first stays. After the instance's end is confirmed, a new patch is refused.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+    - {$ref: ../parameters/Run.yaml}
+    - {$ref: ../parameters/Reservation.yaml}
+    - name: digest
+      in: query
+      required: true
+      description: 'The SHA-256 digest of the patch, as sha256: and 64 hexadecimal digits.'
+      schema: {type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}
+  requestBody:
+    required: true
+    description: The raw bytes of the patch, at most 8 MiB.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary, maxLength: 8388608}
+  responses:
+    '200':
+      description: The patch is stored.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/InstanceReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidRequest: a parameter is missing or malformed. ContentSizeMismatch: the body broke off.
+        ContentDigestMismatch: the patch doesn't match digest.
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance, or it belongs to another worker.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        PatchNotAccepted: this worker and run don't hold this instance's claim with this reservation, or the instance
+        has ended. PatchConflict: the instance already has a patch with another digest.
+    '413':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RequestTooLarge: the patch is over 8 MiB.'
+    '503':
+      description: 'WorkersUnavailable, ContentStoreUnavailable, or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '507':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ContentStoreFull: the store is full.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: Patch bytes belong to the instance's content store and grant no credential, so this writes no ledger record.

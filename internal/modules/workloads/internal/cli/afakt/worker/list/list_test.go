@@ -47,6 +47,10 @@ func answer(t *testing.T, text string) []workers.Worker {
 	return found
 }
 
+func fixedNow() time.Time {
+	return time.Date(2027, 1, 1, 12, 0, 12, 0, time.UTC)
+}
+
 // execute runs the command below a root with the output flags, and returns its status,
 // standard output and standard error.
 func execute(t *testing.T, server list.Server, args ...string) (int, string, string) {
@@ -65,7 +69,7 @@ func execute(t *testing.T, server list.Server, args ...string) (int, string, str
 
 	root.AddCommand(list.NewCmdList(list.Options{
 		Connect: func() (list.Server, error) { return server, nil },
-		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"), Now: fixedNow,
 	}, list.Run))
 	root.SetArgs(append([]string{"list"}, args...))
 	root.SetOut(&stdout)
@@ -81,7 +85,7 @@ func execute(t *testing.T, server list.Server, args ...string) (int, string, str
 func two(t *testing.T) []workers.Worker {
 	t.Helper()
 
-	recent := time.Now().Add(-12 * time.Second).UTC().Format(time.RFC3339)
+	recent := fixedNow().Add(-12 * time.Second).Format(time.RFC3339)
 
 	return answer(t, `[{"id":"worker_1","name":"linux","labels":{"os":"linux",
 		"architecture":"amd64","hypervisor":"cloud-hypervisor","network":"home"},

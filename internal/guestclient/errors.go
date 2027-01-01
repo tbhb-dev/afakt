@@ -26,6 +26,8 @@ var (
 	ErrOutputLost = errors.New("the guest gave up the task's output")
 	// ErrPatch is a patch that broke off, or whose size or digest isn't what the guest said.
 	ErrPatch = errors.New("the patch is not whole")
+	// ErrPatchTooLarge is a patch over its limit. Only the call fails, because an honest guest can have that much.
+	ErrPatchTooLarge = errors.New("the patch is over its limit")
 	// ErrHandshake is a TLS handshake with the guest that didn't complete, so no session started on the connection.
 	ErrHandshake = errors.New("the handshake with the guest didn't complete")
 )

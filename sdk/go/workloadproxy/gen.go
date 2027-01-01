@@ -328,6 +328,12 @@ type MessageStream string
 // MessageType What happened.
 type MessageType string
 
+// PatchOrder The commit that a patch of the workspace starts from.
+type PatchOrder struct {
+	// From The full ID of the commit.
+	From string `json:"from"`
+}
+
 // Refusal Why an order didn't get done. The reason and the message can be the guest's words.
 type Refusal struct {
 	// Kind What the supervisor can act on.
@@ -369,6 +375,9 @@ type SignalContainerJSONRequestBody = Signal
 
 // HydrateWorkspaceJSONRequestBody defines body for HydrateWorkspace for application/json ContentType.
 type HydrateWorkspaceJSONRequestBody = Hydrate
+
+// MakePatchJSONRequestBody defines body for MakePatch for application/json ContentType.
+type MakePatchJSONRequestBody = PatchOrder
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -552,6 +561,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
 	HydrateWorkspace(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MakePatchWithBody Get the patch of the workspace.
+	//
+	// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+	MakePatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MakePatch Get the patch of the workspace.
+	//
+	// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+	MakePatch(ctx context.Context, body MakePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ReplaceAccessWithBody Replace what the proxy needs to reach the server.
@@ -783,6 +810,44 @@ func (c *Client) HydrateWorkspaceWithBody(ctx context.Context, contentType strin
 // Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
 func (c *Client) HydrateWorkspace(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewHydrateWorkspaceRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MakePatchWithBody Get the patch of the workspace.
+//
+// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+func (c *Client) MakePatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMakePatchRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MakePatch Get the patch of the workspace.
+//
+// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+func (c *Client) MakePatch(ctx context.Context, body MakePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMakePatchRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1090,6 +1155,46 @@ func NewHydrateWorkspaceRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
+// NewMakePatchRequest calls the generic MakePatch builder with application/json body
+func NewMakePatchRequest(server string, body MakePatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMakePatchRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMakePatchRequestWithBody constructs an http.Request for the MakePatch method, with any body, and a specified content type
+func NewMakePatchRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workspace/patch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1250,6 +1355,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
 	HydrateWorkspaceWithResponse(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*HydrateWorkspaceResponse, error)
+
+	// MakePatchWithBodyWithResponse Get the patch of the workspace.
+	//
+	// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+	MakePatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MakePatchResponse, error)
+
+	// MakePatchWithResponse Get the patch of the workspace.
+	//
+	// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+	MakePatchWithResponse(ctx context.Context, body MakePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*MakePatchResponse, error)
 }
 
 type ReplaceAccessResponse struct {
@@ -1628,6 +1751,47 @@ func (r HydrateWorkspaceResponse) ContentType() string {
 	return ""
 }
 
+type MakePatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Refusal
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r MakePatchResponse) GetJSONDefault() *Refusal {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MakePatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MakePatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MakePatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MakePatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ReplaceAccessWithBodyWithResponse Replace what the proxy needs to reach the server.
 //
 // The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
@@ -1821,6 +1985,36 @@ func (c *ClientWithResponses) HydrateWorkspaceWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseHydrateWorkspaceResponse(rsp)
+}
+
+// MakePatchWithBodyWithResponse Get the patch of the workspace.
+//
+// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+func (c *ClientWithResponses) MakePatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MakePatchResponse, error) {
+	rsp, err := c.MakePatchWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMakePatchResponse(rsp)
+}
+
+// MakePatchWithResponse Get the patch of the workspace.
+//
+// Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workspace/patch (the `MakePatch` operationId).
+func (c *ClientWithResponses) MakePatchWithResponse(ctx context.Context, body MakePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*MakePatchResponse, error) {
+	rsp, err := c.MakePatch(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMakePatchResponse(rsp)
 }
 
 // ParseReplaceAccessResponse parses an HTTP response from a ReplaceAccessWithResponse call
@@ -2058,6 +2252,32 @@ func ParseHydrateWorkspaceResponse(rsp *http.Response) (*HydrateWorkspaceRespons
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Refusal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMakePatchResponse parses an HTTP response from a MakePatchWithResponse call
+func ParseMakePatchResponse(rsp *http.Response) (*MakePatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MakePatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Refusal
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

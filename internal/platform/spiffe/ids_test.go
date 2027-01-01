@@ -136,6 +136,28 @@ func TestWorkerPath(t *testing.T) {
 	}
 }
 
+// The issuer lists an af sign-in's certificate as af/ID, apart from the entry of a worker
+// with the same ID.
+func TestAFPath(t *testing.T) {
+	t.Parallel()
+
+	const part = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+
+	signIn, err := spiffe.AFID(prodTrustDomain(t), part)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spiffe.AFPath(part)
+	if got != "af/"+part || signIn.URL().Path != "/"+got {
+		t.Errorf("got %q, and the ID has %q", got, signIn.URL().Path)
+	}
+
+	if got == spiffe.WorkerPath(part) {
+		t.Errorf("a worker with the same ID has the entry %q too", got)
+	}
+}
+
 func TestInvalidIDs(t *testing.T) {
 	t.Parallel()
 

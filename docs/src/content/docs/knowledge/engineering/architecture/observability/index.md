@@ -104,5 +104,7 @@ Everything else on these pages is a proposal.
 
 - The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
+- If `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector, `afakt-server-next` and `afakt-worker-next` also send their logger's records there. [Records of the server and worker](instrumentation.md#records-of-the-server-and-worker) lists the contents.
+- Both send straight to that collector, and not through the server as [the table of paths](#the-path-from-each-source) proposes.
 - On main today, `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
 - afakt's own code doesn't send spans or metrics for anything else. The server and worker can send them, and don't record any yet.

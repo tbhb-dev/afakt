@@ -48,6 +48,18 @@ type testGuest struct {
 	workspace workloads.WorkspaceStatus
 	refusal   error
 	hydrated  chan workloads.GuestHydration
+
+	// diff is what the guest does for a patch.
+	//exhaustruct:optional
+	diff func(from string, out io.Writer) error
+}
+
+func (g *testGuest) Diff(
+	_ context.Context, from string, out io.Writer,
+) (workloads.GuestDiff, error) {
+	var left workloads.GuestDiff
+
+	return left, g.diff(from, out)
 }
 
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {

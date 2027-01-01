@@ -309,7 +309,8 @@ type raw struct{ *exchange }
 
 func (r *raw) Read(data []byte) (int, error) { return r.read(data, nil) }
 
-// patchBody is the body of a diff: raw bytes, at most MaxPatch of them.
+// patchBody is the body of a diff: raw bytes. It gives at most one byte more than MaxPatch, by which its caller sees
+// that the patch is over.
 type patchBody struct {
 	*exchange
 
@@ -317,13 +318,14 @@ type patchBody struct {
 }
 
 func (p *patchBody) Read(data []byte) (int, error) {
-	idle := patchIdle
-	count, err := p.read(data, &idle)
-
-	p.total += count
-	if p.total > MaxPatch {
-		return 0, p.violate(errLong)
+	left := MaxPatch + 1 - p.total
+	if left <= 0 {
+		return 0, ErrPatchTooLarge
 	}
+
+	idle := patchIdle
+	count, err := p.read(data[:min(len(data), left)], &idle)
+	p.total += count
 
 	return count, err
 }

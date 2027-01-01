@@ -542,7 +542,10 @@ func TestRoutesNeedTheirDependencies(t *testing.T) {
 		},
 	} {
 		_, err := worker.NewHandler(worker.Deps{
-			Workloads: unused{Workloads: nil}, Log: slog.New(slog.DiscardHandler), Join: join,
+			Workloads: unused{Workloads: nil, Patches: nil},
+			Patches:   unused{Workloads: nil, Patches: nil},
+			Log:       slog.New(slog.DiscardHandler),
+			Join:      join,
 		})
 		if err == nil {
 			t.Errorf("a handler with %+v", join)

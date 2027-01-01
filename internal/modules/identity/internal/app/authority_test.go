@@ -139,12 +139,14 @@ func TestBeforeStart(t *testing.T) {
 	_, keys := issuer.TokenKeys(t.Context())
 	_, server := issuer.ServerCertificate(t.Context())
 	_, workerErr := issuer.WorkerCertificate(t.Context(), worker, asked)
+	_, afErr := issuer.AFCertificate(t.Context(), worker, asked)
 	_, workloadErr := issuer.WorkloadCertificate(t.Context(), workload, asked)
 	_, join := issuer.JoinToken(t.Context(), "t")
+	_, afToken := issuer.AFToken(t.Context(), "t")
 	_, tokenErr := issuer.WorkloadToken(t.Context(), token)
 
 	for index, err := range []error{
-		bundle, keys, server, workerErr, workloadErr, join, tokenErr,
+		bundle, keys, server, workerErr, afErr, workloadErr, join, afToken, tokenErr,
 	} {
 		if !errors.Is(err, identity.ErrNotStarted) {
 			t.Errorf("call %d before Start: %v", index, err)
