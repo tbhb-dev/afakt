@@ -39,7 +39,7 @@ The prompt goes to the agent unchanged. Its limit is 256 KiB, or 184 KiB for `ag
 
 With `--repo`, the agent starts in a clone of a public repository. A run has no credentials for a forge, so the server can't give it a private one, and the agent can't push. Without `--repo`, it starts in an empty folder. For `agent run` to work with `--repo`, the worker's virtual machine image has to be one that can clone a repository.
 
-The command never sends the request twice. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`afakt-next agent result`](afakt-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `afakt-next workload list` shows the workload of a launch that has one.
+The command never sends the request twice. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`afakt-next agent result`](afakt-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `af-next workload list` shows the workload of a launch that has one.
 
 ## Options
 

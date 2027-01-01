@@ -43,7 +43,7 @@ func present() []string {
 // them.
 func next() []string {
 	return []string{
-		"afakt-next", "afakt-server-next", "afakt-worker-next", "afakt-workload-next",
+		"af-next", "afakt-next", "afakt-server-next", "afakt-worker-next", "afakt-workload-next",
 		"afakt-workload-proxy-next", "afaktup-next",
 	}
 }

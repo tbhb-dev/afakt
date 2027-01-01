@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afakt/afakt/afakt_test.go#TestOlderServer"
     shows: stand-in
-  - test: "cmd/afakt-next/server_test.go#TestOtherVersionWorkloadRun"
+  - test: "cmd/af-next/server_test.go#TestOtherVersionWorkloadRun"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
@@ -60,7 +60,8 @@ Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, w
 These commands call the server:
 
 - **`afakt`,** which calls `afakt server start`: `llm profile create`, `worker list`, `label`, `cordon`, `uncordon`, and `remove`, and `workload create` and `run` with `--llm-profile` or with [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image).
-- **`afakt-next`,** which calls `afakt-server-next`: `secret create`, `llm profile create`, `workload create`, `run`, `list`, `view`, `logs`, and `stop`, and `worker list`, `label`, `cordon`, `uncordon`, and `remove`.
+- **`afakt-next`,** which calls `afakt-server-next`: `secret create`, `llm profile create`, and `worker list`, `label`, `cordon`, `uncordon`, and `remove`.
+- **`af-next`,** which calls `afakt-server-next`: `workload create`, `run`, `list`, `view`, `logs`, and `stop`.
 
 `afakt server healthcheck` and a worker with a name call a server too, but don't compare versions.
 
@@ -83,9 +84,9 @@ error: version-mismatch: The running afakt server (v0.1.0-dev.3839+34fcbfc) is o
 
 A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, for an answer `that this command can't read`, and the log that it mentions doesn't help.
 
-`afakt-next` asks for the version the same way, after an answer that it can't read, which gets the code `version-mismatch`, and after `invalid-request`, `not-found`, `method-not-allowed`, `unknown-provider`, or `unknown-type`, which keep their code. Its advice is to start the server again with `afakt-server-next --data-dir DIR`. For `afakt-next workload run` at `34d3ee340`, a stand-in test returns `not-found` for the workload route and reports an older version. `run` prints the error and restart advice and exits with 125.
+`afakt-next` and `af-next` ask for the version the same way, after an answer that they can't read, which gets the code `version-mismatch`, and after `invalid-request`, `not-found`, `method-not-allowed`, `unknown-provider`, or `unknown-type`, which keep their code. Their advice is to start the server again with `afakt-server-next --data-dir DIR`. For `af-next workload run` at `34d3ee340`, a stand-in test returns `not-found` for the workload route and reports an older version. `run` prints the error and restart advice and exits with 125.
 
-`GET /api/v1/server` on the socket of `afakt server start` shows its version, and so does `GET /api/v1/system/status` on the socket of `afakt-server-next`. `afakt version` and `afakt-next version` show the version of the commands.
+`GET /api/v1/server` on the socket of `afakt server start` shows its version, and so does `GET /api/v1/system/status` on the socket of `afakt-server-next`. `afakt version`, `afakt-next version`, and `af-next version` show the version of the commands.
 
 ## Handling
 
@@ -95,9 +96,9 @@ The command fails and doesn't send its request again. It waits up to 4 seconds f
 
 ### What to do
 
-- **`afakt-server-next` is older than `afakt-next`, or the error doesn't say which one is:** stop the server and start it again. Keep the data folder and the flags.
+- **`afakt-server-next` is older than `afakt-next` or `af-next`, or the error doesn't say which one is:** stop the server and start it again. Keep the data folder and the flags.
 - **The server of `afakt` is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. A worker that started before the update also keeps its old version, and [may refuse a launch](worker-older-than-server.md). A restart of a worker ends what it runs. Before you stop anything, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then stop the server and start it again with `afakt server start`, and restart such a worker after it. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). The error has its process number, except for a server in a container.
-- **`afakt` or `afakt-next` is older:** update it.
+- **`afakt`, `afakt-next`, or `af-next` is older:** update it.
 
 Then run the command again. The server may have saved something the first time. In that case, the command now says that the name exists already.
 
