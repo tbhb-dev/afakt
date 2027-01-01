@@ -1,6 +1,6 @@
 ---
 type: RFC Page
-title: Proposed requirements
+title: Draft requirements
 description: Draft requirements in docs/src/requirements/ for what Agent Client Protocol sessions and `af agent send` promise, with their conditions and verification tests.
 x-afakt-id: 01mb82fgqdftk8k862taaa5221
 generated:
@@ -14,7 +14,7 @@ sidebar: {label: Requirements, order: 8}
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Proposed requirements
+# Draft requirements
 
 These draft requirements live under `docs/src/requirements/` with status `draft` and move to `approved` with the code of their step. Words in bold are the fields of `x-afakt-ears`.
 
@@ -27,7 +27,7 @@ Existing approved and draft requirements that continue to bind without change:
 - [`repeated-request`](../../../../../requirements/server/repeated-request.yaml): repeated requests with one `Idempotency-Key` return the original record or `422` on mismatch.
 - [`agent-control-sequences`](../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml): terminal output escapes control sequences and directional characters before display.
 
-[`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml), by which the server never sends an interrupted turn's message again, binds too. The first of the [decisions to make](index.md#decisions-to-make) proposes to change it for a task's `spec.prompt`.
+[`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml), by which the server never sends an interrupted turn's message again, binds too. This RFC changes its sentence, so that the server may send a task's own `spec.prompt` again where the new conversation doesn't hold the task. It stays `draft` until another agent approves the new sentence.
 
 ## For the server
 

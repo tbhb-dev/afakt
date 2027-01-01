@@ -71,7 +71,7 @@ An earlier design of this factory had more workflows, and so did the first desig
 | A turn to repair an invalid final message | The caller sends a conversation a message, or creates another task, if it wants another try |
 | Room on a model account that each run reserves, bands before the limit, and an alarm for a meter that stops reporting | afakt reacts to the limit that the provider reports. With launches in parallel, this can be too late |
 | `CapacityProbe`, a scheduled workflow that asks each provider how close an account is to its limit | The same |
-| The archive of a session's transcript, on a schedule and at the end of the session | The transcript stays in its stream, up to the stream's limit. [Archives belong to the session](../execution.md#sessions-and-agent-start) |
+| The archive of a session's transcript, on a schedule and at the end of the session | The transcript stays in the shared streams, up to the session's limits. [Archives belong to the session](../execution.md#sessions-and-agent-start) |
 | `KBEmbed`, which prepares a knowledge base for searches by meaning when its main branch changes | An agent searches the pages by their words |
 | Blocking an account by hand, and an LLM profile that somebody removes while launches wait | The design of accounts has to decide this |
 

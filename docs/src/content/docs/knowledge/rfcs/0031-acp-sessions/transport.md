@@ -51,7 +51,7 @@ A separate proposal specifies how workload container output gets to the server a
 1. **Live two-way task streams with offset replay.** The workloads layer bridges `taskInput`, `endTaskInput`, and `taskOutput` between `afakt-guest-agent` and `afakt-server` through `afakt-workload-proxy` over `serverlink`. It also replays output from `tasklog` by `offset` after a guest-proxy break and confirms stored output so long ACP launches don't hit the 16 MiB guest log cap.
 2. **Disconnects never close standard input.** Only an explicit `endTaskInput` call closes the adapter's standard input. A dropped `taskInput` stream leaves the adapter running and its standard input open.
 3. **Always emit `exit` last.** `taskOutput` delivers the `exit` event (or `lost`) when the adapter terminates, matching `container.exited`.
-4. **Separate ACP stdout from container stderr (proposed).** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's subjects in the [transcript streams](storage.md#shared-streams). `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
+4. **Separate ACP stdout from container stderr.** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's subjects in the [transcript streams](storage.md#shared-streams). `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
 
 What enters the ACP session transcript:
 
@@ -111,11 +111,11 @@ For a fatal protocol error or `CancelIgnored`, the owner skips step 1 and starts
 
 ## Go ACP client
 
-An earlier ruling wrapped `coder/acp-go-sdk` behind an internal interface, with a thin internal client as the fallback. That choice needs a fresh look here, because `main` has no ACP dependency in `go.mod` and hostile-input testing exposed how much validation sits on the wire boundary.
+An earlier ruling wrapped `coder/acp-go-sdk` behind an internal interface, with a thin internal client as the fallback. This RFC builds the thin client instead, because `main` has no ACP dependency in `go.mod` and hostile-input testing exposed how much validation sits on the wire boundary.
 
 | Option | Strengths | Weaknesses |
 | --- | --- | --- |
-| **Thin internal client (proposed)** | Uses afakt's strict `jsontext` scanner and `google/jsonschema-go` checker directly. Keeps third-party parsing code off hostile guest bytes. Covers the seven outbound and two inbound methods in about 500 lines behind a small `acp.Client` interface | Must track ACP schema updates inside afakt's own `api/acp/` schemas |
+| **Thin internal client (chosen)** | Uses afakt's strict `jsontext` scanner and `google/jsonschema-go` checker directly. Keeps third-party parsing code off hostile guest bytes. Covers the seven outbound and two inbound methods in about 500 lines behind a small `acp.Client` interface | Must track ACP schema updates inside afakt's own `api/acp/` schemas |
 | **Wrap `coder/acp-go-sdk`** | Upstream maintains Go structs for ACP methods | Decodes with standard `encoding/json`, which accepts duplicate keys and deep nesting. Untested against the 21 hostile-input failures. Still requires an outer framing, UTF-8, depth, and schema wrapper before touching the SDK |
 
-**Recommendation:** build the thin internal client behind an `acp.Client` interface in `internal/modules/agents/internal/adapters/acp/`. Keeping the interface narrow lets afakt swap in an SDK adapter later if ACP grows large enough to justify it and if that adapter passes the full hostile-input suite.
+**The build is the thin internal client** behind an `acp.Client` interface in `internal/modules/agents/internal/adapters/acp/`. Keeping the interface narrow lets afakt swap in an SDK adapter later if ACP grows large enough to justify it and if that adapter passes the full hostile-input suite.

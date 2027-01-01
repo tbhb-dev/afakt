@@ -16,7 +16,7 @@ sidebar: {label: Storage and room, order: 4}
 
 # Transcript storage and room
 
-The transcripts of all sessions share two JetStream streams of a fixed size (proposed). The room that NATS sets aside then doesn't grow with the number of sessions.
+The transcripts of all sessions share two JetStream streams of a fixed size. The room that NATS sets aside then doesn't grow with the number of sessions.
 
 ## Why not a stream for each session
 
@@ -28,7 +28,7 @@ NATS doesn't set room aside for a stream without `MaxBytes`. Such a stream could
 
 ## Shared streams
 
-| Stream | Subject of one session | Size (proposed) | What it holds |
+| Stream | Subject of one session | Size | What it holds |
 | --- | --- | --- | --- |
 | `AFAKT_SESSION_CONTROL` | `afakt.sessions.control.<session ID>` | 256 MiB | Control events |
 | `AFAKT_SESSION_OUTPUT` | `afakt.sessions.output.<session ID>` | 2 GiB | Coalesced `update` envelopes |
@@ -60,23 +60,23 @@ NATS limits the bytes of a whole stream. For one subject, it can only limit the 
 | `AFAKT_EVENTS` | 256 MiB | `main` |
 | `AFAKT_EXTERNAL_EVENTS` | 64 MiB | `main` |
 | `AFAKT_CONTENT` | 512 MiB | `main` |
-| `AFAKT_LOGS` | 8 GiB | Draft RFC-0030, for process output |
-| `AFAKT_SESSION_CONTROL` | 256 MiB | This proposal |
-| `AFAKT_SESSION_OUTPUT` | 2 GiB | This proposal |
-| **Together** | **11,328 MiB** | |
+| `AFAKT_LOGS` | Set by draft RFC-0030 | Draft RFC-0030, for process output |
+| `AFAKT_SESSION_CONTROL` | 256 MiB | This RFC |
+| `AFAKT_SESSION_OUTPUT` | 2 GiB | This RFC |
+| **Together, without `AFAKT_LOGS`** | **3,136 MiB** | |
 
-- **The built-in store may use 12 GiB** (proposed), in place of 1 GiB. Without `AFAKT_LOGS`, the sum is 3,136 MiB, and 4 GiB are enough. The proposal that somebody builds second sets the limit for the sum.
-- **The limit is a count, not disk space.** The server's disk needs room for what's stored, and not 12 GiB at once. A disk can also fill before NATS reaches its limit, which this proposal doesn't design.
+- **The built-in store's size is the sum of its parts,** and no longer 1 GiB. Without `AFAKT_LOGS`, they're 3,136 MiB together, and a limit of 4 GiB covers them. The part for logs follows draft RFC-0030, and the limit grows by it. Whichever of the two RFCs somebody builds second sets the limit for the sum.
+- **The limit is a count, not disk space.** The server's disk needs room for what's stored, and not for the whole limit at once. A disk can also fill before NATS reaches its limit, which this RFC doesn't design.
 - **An outside NATS** needs an account with this room for each copy. With three copies, the two session streams take 6,912 MiB.
 - **Room for sessions.** 20 sessions at both limits of a session take 720 MiB. Below 90% of each stream, 57 such sessions fit. Smaller sessions take less room. Nobody has measured how large a usual transcript is.
 
-**Prompt and message texts are in `AFAKT_CONTENT`,** up to 256 KiB each. Workloads use the same bucket, which keeps its size of 512 MiB. The database keeps a reference for each message and turn, and the content sweep has to count those, or it deletes the texts after a day. A full bucket refuses a message with `507 ContentStoreFull`.
+**Prompt and message texts are in `AFAKT_CONTENT`,** up to 256 KiB each. Workloads use the same bucket, which keeps its size of 512 MiB. The database keeps a reference for each message and turn, and the content sweep has to count those, or it deletes the texts after a day. They're also the texts that the transcript's `prompt` events refer to. [Step `4c`](steps.md#ordered-build-plan) makes the sweep count them. A full bucket refuses a message with `507 ContentStoreFull`.
 
 ## A full store
 
-The server reads the size of both streams every 5 seconds (proposed).
+The server reads the size of both streams every 5 seconds.
 
-| Level of either stream | What the server does (proposed) |
+| Level of either stream | What the server does |
 | --- | --- |
 | Past 80% | Raises an alarm that says that deleting tasks and conversations frees room |
 | Past 90% | Refuses a new task or conversation over the Agent Client Protocol (ACP), and a new message, with `507 TranscriptStoreFull`. It doesn't launch a conversation anew. Accepted tasks and running turns go on, and `Headless` doesn't change |
@@ -89,9 +89,11 @@ The server reads the size of both streams every 5 seconds (proposed).
 
 ## What deletes a transcript
 
-**Only deleting its task or conversation** (proposed), apart from the oldest output of a session past its 32 MiB. The end of a session, of a launch, or of a workload doesn't, and neither does an age or a full store. [Storage](../../engineering/architecture/workloads/storage.md#deletion-by-age) already keeps transcripts until somebody deletes them.
+**Only deleting its task or conversation,** apart from the oldest output of a session past its 32 MiB. The end of a session, of a launch, or of a workload doesn't, and neither does an age or a full store. [Storage](../../engineering/architecture/workloads/storage.md#deletion-by-age) already keeps transcripts until somebody deletes them.
 
-The delete routes are in [the design for tasks](../../engineering/architecture/agents/tasks-and-conversations.md#routes). `main` doesn't have them yet. Once the last launch has ended, the server:
+The delete routes are in [the design for tasks](../../engineering/architecture/agents/tasks-and-conversations.md#routes). `main` doesn't have them yet. Without a command, only the API can free room, so [Steps `6e` and `11d`](steps.md#ordered-build-plan) add an `af` command that deletes a task or a conversation with its transcript.
+
+Once the last launch has ended, the server:
 
 1. marks the sessions deleted in the database, and from then on nobody can read them,
 2. purges both subjects of each session,
@@ -104,7 +106,7 @@ After a crash, the next cleanup goes on from the mark. A purge frees the room in
 A trial ran the NATS library of `go.mod` on Linux, outside afakt's own code, with the sizes of `main`'s stream and buckets:
 
 - With 1 GiB and streams of 4 MiB and 32 MiB for each session, NATS refused the sixth session with error `10047`.
-- With 12 GiB, the sizes in [the table](#how-much-room) were all set aside, 11,328 MiB, while the streams were empty.
+- With 12 GiB, the sizes in [the table](#how-much-room), and 8 GiB for `AFAKT_LOGS`, were all set aside, 11,328 MiB, while the streams were empty.
 - 20 sessions wrote to one shared stream. An append with a stale subject sequence got error `10071`. A purge of one subject below a sequence didn't remove another subject's messages.
 - A full stream with `discard: new` refused a write of every subject with error `10077`, until a purge of one subject made room.
 

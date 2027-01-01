@@ -25,7 +25,7 @@ The table compares Claude Code, Codex, and Antigravity (`agy`) over the Agent Cl
 | **ACP program** | `claude-agent-acp` (external adapter, `CLAUDE_CODE_EXECUTABLE`) | `codex-acp` (external adapter, `CODEX_PATH`) | `agy acp --stdio --dangerously-skip-permissions --sandbox=false` (built in) |
 | **Versions: `main` image vs tried** | Image pins `claude` `2.1.352` without an adapter yet. Tried `claude-agent-acp` `0.120.1` (and earlier `0.118.1`) | Image pins `codex` `0.180.0` (`codex app-server`, full `musl` package) without an adapter yet. Tried `codex-acp` `2.18.0` (and earlier `2.16.1` with `codex-code-mode-host`) | Image pins `agy` `1.6.4`. Tried `agy acp` `1.6.4` (and earlier `1.6.0`) |
 | **Extra image / sandbox needs** | Root-owned `/opt/claude-acp` layer and existing `.claude.json` onboarding file | Root-owned `/opt/codex-acp` layer and full Codex package including `codex-code-mode-host` beside `codex` | Existing placeholder OAuth token and onboarding files. Under strict Landlock, loopback port bind failed in earlier trials and needs verification against `common` port `0` and `60000` to `61023` |
-| **Unattended mode** | `session/set_mode` -> `bypassPermissions` | `session/set_mode` -> full-access mode | Open: offers `default`, `accept-edits`, `auto`, and `plan`. Trials haven't settled an unattended mode yet |
+| **Unattended mode** | `session/set_mode` -> `bypassPermissions` | `session/set_mode` -> full-access mode | Untried: offers `default`, `accept-edits`, `auto`, and `plan`. Step 10 tests `auto` |
 | **Config options (`model` / `effort`)** | `model`, `effort` | `model`, `reasoning_effort` | `model`, `thought_level` (`effort` stays refused on `agy` ACP until a trial maps the values) |
 | **Prompt size cap** | 256 KiB | 256 KiB | 184 KiB (longer prompts truncated without error in headless trial) |
 | **Model Context Protocol (MCP) server delivery** | `mcpServers` + `strictMcpConfig` in `session/new` | `~/.codex/config.toml` with `tool_timeout_sec = 960` (and `/etc/codex/requirements.toml` allowlist once proven) | `~/.gemini/config/mcp_config.json` with `timeoutSeconds: 960` (no switch blocks repo MCP servers) |
@@ -59,7 +59,7 @@ ACP returns token usage with each `session/prompt` result, and trials on `vz` sh
 - ACP counters reset after `session/load`.
 - An interrupted `agy` turn returns no ACP usage at all.
 
-**Proposed rule: the LLM gateway is authoritative.** The server's LLM gateway already observes every model HTTP request and response across launches, restarts, and `session/load` boundaries. For ACP launches, the server binds each model request to both the `launch_id` and the active `turn_id` on the session owner.
+**The LLM gateway is authoritative.** The server's LLM gateway already observes every model HTTP request and response across launches, restarts, and `session/load` boundaries. For ACP launches, the server binds each model request to both the `launch_id` and the active `turn_id` on the session owner.
 
 - Spend caps, rate-limit tracking, inclusive input and output totals, cache and reasoning splits, and per-model breakdowns come from the LLM gateway.
 - The server stores ACP per-prompt usage on the turn record as secondary diagnostic metadata only. If gateway accounting is incomplete for a turn, `result` marks incomplete coverage and labels any ACP count explicitly as harness-reported.
@@ -73,9 +73,9 @@ ACP returns token usage with each `session/prompt` result, and trials on `vz` sh
 | `exitCode`, `stderr` | Adapter exit code and up to 16 KiB of container standard error | Recorded on the launch |
 | `ranWith` | Harness, image digest, adapter version, LLM profile, confirmed model, confirmed effort, settings digests | Recorded on the launch |
 | `patch` or `workspaceFiles` | Collected once after the adapter exits at the end of the task | Collected on idle suspension or instance end |
-| `output` (`/mnt/workload/output`) | Collected once after the adapter exits | Collected after each `Completed` turn (skipped on `Cancelled` turns, proposed), with `results.json` and `failure` cleared before each new turn |
+| `output` (`/mnt/workload/output`) | Collected once after the adapter exits | Collected after each `Completed` turn (skipped on `Cancelled` turns), with `results.json` and `failure` cleared before each new turn |
 
-#### Conversation output after a cancel (proposed)
+#### Conversation output after a cancel
 
 Files in `/mnt/workload/output` can keep changing after `session/cancel` settles, because a finished cancel doesn't end processes that the cut turn started ([Interrupts](turns-and-messages.md#interrupts)).
 
@@ -133,4 +133,4 @@ The single-run `send` trial on Linux `x86-64` under Cloud Hypervisor (and outsid
 - **End-to-end `af agent send` and live workload standard input on `main`:** the trial used a vsock stand-in wrapper instead of `afakt-workload-proxy` and `serverlink`.
 - **Server restarts and `session/load`:** fresh-VM restored-disk recall for Codex and `agy`, plus prompt after `session/load` and owner takeover for `agy`.
 - **Longer and richer sessions:** compaction, subagents, Model Context Protocol (MCP) tools during send and cancel, elicitation, and long conversation histories.
-- **Open harness settings:** `agy acp` behavior across `default`, `accept-edits`, `auto`, and `plan` on unattended permission requests. Exact `thought_level` values on `agy acp` (without which `effort` stays refused there) and real Claude Code and Codex reactions to answering `session/request_permission` with `cancelled` without cancelling the turn also lack trial evidence.
+- **Untried harness settings:** `agy acp` behavior across `default`, `accept-edits`, `auto`, and `plan` on unattended permission requests. Exact `thought_level` values on `agy acp` (without which `effort` stays refused there) and real Claude Code and Codex reactions to answering `session/request_permission` with `cancelled` without cancelling the turn also lack trial evidence.
