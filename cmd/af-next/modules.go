@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	agentsaf "go.tbhb.dev/afakt/internal/modules/agents/af"
+	identityaf "go.tbhb.dev/afakt/internal/modules/identity/af"
 	knowledgeaf "go.tbhb.dev/afakt/internal/modules/knowledge/af"
 	workloadsaf "go.tbhb.dev/afakt/internal/modules/workloads/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -46,6 +47,8 @@ func registerModules(
 	if err != nil {
 		return fmt.Errorf("build the module agents: %w", err)
 	}
+
+	identityaf.New(identityaf.Deps{Process: process, Output: output}).RegisterCLI(root)
 
 	agents.RegisterCLI(root)
 
