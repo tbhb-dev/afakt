@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
@@ -46,6 +47,7 @@ type Runner struct {
 	Store     Store
 	Workloads Workloads
 	Records   *telemetry.AgentLaunches
+	Log       *slog.Logger
 }
 
 // Create gives a launch its workload. A refusal of the workload ends the launch.
@@ -65,6 +67,9 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 
 	switch {
 	case reason != "":
+		r.Log.WarnContext(ctx, "no workload for an agent launch",
+			"launch_id", launchID, "reason", err)
+
 		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason), time.Time{})
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
 		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken),

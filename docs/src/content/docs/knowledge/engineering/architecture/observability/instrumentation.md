@@ -74,7 +74,7 @@ A span and its line have these attributes, as far as the launch has them:
 | `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
 | `process.exit.code` | The harness's exit status, at the end |
 
-Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these records.
+Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these spans, their two lines, and the durations. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the text of the error, which tells the cause.
 
 For durations, the server has histograms in seconds, labeled only with the harness and the outcome:
 

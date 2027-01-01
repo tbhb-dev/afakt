@@ -447,14 +447,27 @@ func (srv server) restarted(
 
 // A launch has its two spans and two log lines in one trace, also with a restart of the
 // server between them, and without a workload. None of them holds the prompt, the output,
-// why it failed, or a URL.
+// why it failed, or a URL. A refused workload also gets a warning with the error, which
+// doesn't hold the value that was refused.
 func TestLaunchRecords(t *testing.T) {
 	t.Parallel()
 
 	var log bytes.Buffer
 
+	const password = "hunter2"
+
+	refusal := workloads.CheckWorkspace(&workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: "https://user:" + password + "@example.test/widgets.git",
+		Ref:        "", Branch: "", CreateBranch: false,
+	}})
+	if refusal == nil {
+		t.Fatal("the address with a password wasn't refused")
+
+		return // nilaway doesn't see that t.Fatal ends the test.
+	}
+
 	got, work := otlptest.Start(t), new(fakeWorkloads)
-	work.refusal = workloads.ErrInvalidWorkload
+	work.refusal = refusal
 	first := open(t, work)
 	srv, stop := first.restarted(t, work, got, &log)
 	refused := srv.submit(t)
@@ -476,14 +489,36 @@ func TestLaunchRecords(t *testing.T) {
 		t.Errorf("the durations: %s", points)
 	}
 
-	kept := checkOneTrace(t, got, log.String(), refused, ran) + points
+	lines, warnings := apart(log.String(), `"msg":"no workload for an agent launch"`)
+	if !strings.Contains(warnings, `"launch_id":"`+refused+`"`) ||
+		!strings.Contains(warnings, `"reason":"`+refusal.Error()+`"`) ||
+		strings.Contains(warnings, password) {
+		t.Errorf("the warning: %q", warnings)
+	}
+
+	kept := checkOneTrace(t, got, lines, refused, ran) + points
 	for _, hidden := range []string{
-		prompt, "ready", reason, "https:", workloads.ErrInvalidWorkload.Error(),
+		prompt, "ready", reason, "https:", refusal.Error(), password,
 	} {
 		if strings.Contains(kept, hidden) {
 			t.Errorf("a record holds %q: %s", hidden, kept)
 		}
 	}
+}
+
+// apart splits log into the lines without mark, and the lines with it.
+func apart(log, mark string) (string, string) {
+	var without, with strings.Builder
+
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, mark) {
+			with.WriteString(line)
+		} else {
+			without.WriteString(line)
+		}
+	}
+
+	return without.String(), with.String()
 }
 
 // checkOneTrace looks for both spans and both lines of each launch in one trace, and

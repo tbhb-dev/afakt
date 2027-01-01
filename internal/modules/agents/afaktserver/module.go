@@ -83,6 +83,7 @@ func New(deps Deps) (*Module, error) {
 		},
 		runner: app.Runner{
 			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Records: records,
+			Log: deps.Log,
 		},
 	}, nil
 }
