@@ -103,6 +103,9 @@ async function causes() {
   return (href: string) => all.filter(({ origins }) => origins.some(origin => origin.href === href))
 }
 
+/** The label of a row of needs or constraints that counts the requirements which come from it. */
+export const requirementCount = ({ length }: unknown[]) => length ? `${length} requirement${length === 1 ? "" : "s"}` : "No requirements yet"
+
 /** Every need by title, each with the requirements that come from it. */
 export const needs = once(async () => {
   const from = await causes()
@@ -134,6 +137,7 @@ export const constraints = once(async () => {
       title: text("Constraint", constraint.data),
       imposedBy: constraint.data["x-afakt-constraint"]["imposed-by"],
       consequence: constraint.data["x-afakt-consequence"],
+      systems: constraint.data["x-afakt-platforms"],
       platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
       again: constraint.data["x-afakt-look-again"],
       sources: constraint.data.sources,

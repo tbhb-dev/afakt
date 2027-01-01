@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 // said collects each text that the worker makes: its log and its errors.
@@ -194,7 +195,7 @@ func TestNoSecretInText(t *testing.T) {
 	secret := append(lastingKey(t, computer), computer.made...)
 
 	for _, pasted := range invited {
-		text, err := workloads.ParseJoinString(pasted.Reveal())
+		text, err := joinstring.Parse(workloads.WorkerJoinPrefix, pasted.Reveal())
 		if err != nil {
 			t.Fatal(err)
 		}
