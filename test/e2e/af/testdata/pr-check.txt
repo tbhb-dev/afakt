@@ -38,7 +38,7 @@ stderr '--base'
 -- bin/bazelisk --
 #!/bin/sh
 case $1 in
-query) echo //p:p_test ;;
+query) case $2 in --output=*) ;; *) echo //p:p_test ;; esac ;;
 cquery) echo logs/p/p_test/test.outputs/go.cover ;;
 info) echo "$WORK" ;;
 test)
