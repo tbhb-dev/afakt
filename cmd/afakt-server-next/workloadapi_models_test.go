@@ -8,7 +8,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -229,15 +231,29 @@ func (r cutRig) endsAtTheSecret() {
 
 	mine := r.claims(primary)
 	hold := make(chan struct{})
+	release := sync.OnceFunc(func() {
+		r.store.hold.Store(nil)
+		close(hold)
+	})
+
+	// Also a test that fails before the release leaves no request waiting.
+	r.t.Cleanup(release)
 	r.store.hold.Store(&hold)
 
 	calls := r.provider.calls.Load()
 	done := r.later(r.modelToken(mine), harnessRequest("stream"))
-	<-r.store.waiting
+
+	select {
+	case <-r.store.waiting:
+	case got := <-done:
+		r.t.Fatalf("the request ended before it waited for a secret: %s", got)
+	case <-time.After(startLimit):
+		r.t.Fatalf("no request waited for a secret within %s", startLimit)
+	}
+
 	mine.end()
 	r.broken("while it waits for a secret", done)
-	r.store.hold.Store(nil)
-	close(hold)
+	release()
 
 	if now := r.provider.calls.Load(); now != calls {
 		r.t.Errorf("%d requests reached the provider", now-calls)
@@ -365,6 +381,34 @@ func (s *starts) check() int {
 	return refused
 }
 
+// confirmEnd is [claimed.end] for a goroutine that isn't the test's own, which can't
+// stop the test. The test's goroutine makes client, the one of the worker.
+func confirmEnd(ctx context.Context, client *worker.ClientWithResponses, mine claimed) error {
+	at := time.Now().UTC().Format(time.RFC3339)
+	stream := worker.InstanceStreamResult{Size: 0, Missing: false}
+	result := worker.InstanceResult{
+		ExitCode: new(0), StartedAt: &at, FinishedAt: &at, Reason: nil,
+		Stdout: stream, Stderr: stream,
+	}
+
+	got, err := client.ConfirmInstanceEndWithResponse(ctx, mine.instance,
+		worker.InstanceEndReport{
+			Run: mine.holder.run, Reservation: mine.reservation, Result: result,
+			CreationMarker: true,
+		})
+	if err != nil {
+		return fmt.Errorf("end %s: %w", mine.instance, err)
+	}
+
+	if got.JSON200 == nil {
+		return fmt.Errorf("%w %s: %s %s", errNoEnd, mine.instance, got.Status(), got.Body)
+	}
+
+	return nil
+}
+
+var errNoEnd = errors.New("the server didn't confirm the end of")
+
 // Never: a request that stays open because its instance ended while it started. Many
 // ends and many starts happen at the same moment, with other requests already open.
 // No answer of the provider ever ends, so a complete one would be a clean end of
@@ -395,12 +439,16 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	var ends sync.WaitGroup
 
 	begin := make(chan struct{})
+	failed := make([]error, instances)
 
 	for instance, mine := range many.mine {
+		client := mine.holder.wire()
+
 		ends.Go(func() {
 			<-begin
 			time.Sleep(time.Duration(instance) * 10 * time.Millisecond)
-			mine.end()
+
+			failed[instance] = confirmEnd(t.Context(), client, mine)
 		})
 
 		for request := range late {
@@ -410,6 +458,11 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 
 	close(begin)
 	ends.Wait()
+
+	err := errors.Join(failed...)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	refused := many.check()
 
