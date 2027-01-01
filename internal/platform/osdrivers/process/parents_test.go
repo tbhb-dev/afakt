@@ -48,7 +48,11 @@ func copyProgram(t *testing.T, folder, name string) string {
 	content, err := os.ReadFile(filepath.Clean(self))
 	check(t, err)
 
-	name += filepath.Ext(self)
+	// Windows runs only a file with this ending.
+	if filepath.Ext(self) == ".exe" {
+		name += ".exe"
+	}
+
 	root, err := os.OpenRoot(folder)
 	check(t, err)
 

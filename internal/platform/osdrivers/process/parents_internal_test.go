@@ -59,7 +59,7 @@ func TestWalk(t *testing.T) {
 func TestNamed(t *testing.T) {
 	t.Parallel()
 
-	got := named("claude", "", "claude", "1.2.3")
+	got := named("claude", "", "1.2.3", "claude")
 	if want := []string{"claude", "1.2.3"}; !slices.Equal(got, want) {
 		t.Errorf("named = %q, want %q", got, want)
 	}

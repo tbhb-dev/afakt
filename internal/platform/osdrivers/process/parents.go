@@ -24,8 +24,8 @@ const mostParents = 32
 type entry struct {
 	parent int
 	names  []string
-	// started is when the process started, on a system that can give a dead parent's ID
-	// to a new process, as Windows can. Elsewhere it's zero.
+	// started is when the process started, on macOS and Windows, where the walk compares
+	// it to find a new process that has a dead parent's ID. On Linux it's zero.
 	started int64
 }
 
@@ -61,7 +61,13 @@ func walk(self int, read func(pid int) (entry, bool)) []Parent {
 
 // named returns the names that a system tells, without the empty ones and repeats.
 func named(names ...string) []string {
-	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
+	kept := make([]string, 0, len(names))
 
-	return slices.Compact(names)
+	for _, name := range names {
+		if name != "" && !slices.Contains(kept, name) {
+			kept = append(kept, name)
+		}
+	}
+
+	return kept
 }

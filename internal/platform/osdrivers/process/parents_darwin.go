@@ -5,66 +5,60 @@ package process
 
 import (
 	"bytes"
-	"encoding/binary"
-	"syscall"
-	"unsafe"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
-// From <sys/proc_info.h>: what proc_pidinfo and proc_pidpath of libproc ask for.
-const (
-	pidInfoCall  = 2  // PROC_INFO_CALL_PIDINFO
-	pidPath      = 11 // PROC_PIDPATHINFO
-	shortBSDInfo = 13 // PROC_PIDT_SHORTBSDINFO
-	maxPath      = 4096
-)
-
 func reader() func(int) (entry, bool) { return procEntry }
 
-// procEntry reads a process through libproc's system call, which Codex's sandbox allows.
+// procEntry reads a process with sysctl.
 func procEntry(pid int) (entry, bool) {
-	// A proc_bsdshortinfo: the parent's ID at byte 4, and the name at byte 16.
-	var info [64]byte
-
-	if !procInfo(pid, shortBSDInfo, info[:]) {
+	found, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
 		return entry{parent: 0, names: nil, started: 0}, false
 	}
 
-	var file [maxPath]byte
-
-	// Without the path, the process still has its other names.
-	procInfo(pid, pidPath, file[:])
-
-	// The name and the path are those of the file that runs, so of a link's target.
+	// The name of the system is that of the file that runs, so of a link's target, cut to
+	// 16 bytes. The path and the first argument keep the name of a link.
 	path, first := startedWith(pid)
+	names := named(text(found.Proc.P_comm[:]), base(path), base(first))
+	started := found.Proc.P_starttime.Nano()
 
-	parent := int(binary.NativeEndian.Uint32(info[4:]))
-	names := named(text(info[16:32]), base(path), base(first), base(text(file[:])))
-
-	return entry{parent: parent, names: names, started: 0}, true
+	return entry{parent: int(found.Eproc.Ppid), names: names, started: started}, true
 }
 
-func procInfo(pid, flavor int, buffer []byte) bool {
-	_, _, errno := syscall.Syscall6(syscall.SYS_PROC_INFO, pidInfoCall, uintptr(pid),
-		uintptr(flavor), 0, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)))
-
-	return errno == 0
-}
-
-// startedWith returns the path and the first argument that the process started with,
-// which keep the name of a link. Codex's sandbox refuses this, so the walk does without
-// them there.
+// startedWith returns the path and the first argument that the process started with, and
+// nothing if the system refuses to tell them.
 func startedWith(pid int) (string, string) {
-	// The count of arguments, the path, zeros, and then the arguments.
+	// The result also holds the process's variables: keep only the path and first argument.
 	args, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil || len(args) < 4 {
+	if err != nil {
 		return "", ""
 	}
 
-	path, rest, _ := bytes.Cut(args[4:], []byte{0})
+	return pathAndFirst(args)
+}
 
-	return string(path), text(bytes.TrimLeft(rest, "\x00"))
+// pathAndFirst reads the count of arguments, the path, zeros, and then the arguments and
+// the variables.
+func pathAndFirst(args []byte) (string, string) {
+	const count = 4 // The count's bytes.
+
+	if len(args) < count {
+		return "", ""
+	}
+
+	path, rest, _ := bytes.Cut(args[count:], []byte{0})
+	first := text(bytes.TrimLeft(rest, "\x00"))
+
+	// An empty first argument looks like more zeros, so what follows them can be a
+	// variable.
+	if strings.Contains(first, "=") {
+		first = ""
+	}
+
+	return string(path), first
 }
 
 // text returns the bytes before the first zero.
