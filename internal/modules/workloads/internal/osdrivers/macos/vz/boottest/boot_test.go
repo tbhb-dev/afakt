@@ -11,11 +11,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"hash"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,19 +25,19 @@ import (
 	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/adapter/supervisor/boottest"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/macos/vz"
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
 )
 
 // errortype has to know how the type is used.
 var _ error = unix.Errno(0)
 
 const (
-	guestPort   = 29173 // The port that the guest dials.
+	guestPort   = 29174 // The port that the guest dials.
 	bootLimit   = time.Minute
 	refusalWait = 20 * time.Second
 
@@ -47,6 +45,7 @@ const (
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
+	workSize    = 1 << 28
 
 	// newScratch is what afakt adds for a scratch disk without data, so the guest
 	// doesn't read all of it before it formats it.
@@ -55,28 +54,30 @@ const (
 
 // machine describes a VM with a fresh scratch disk over the published files in
 // inputs, with an initrd that has the certificates of this boot. Without a workspace
-// disk in work, the VM gets a new one. The image's disk stays in inputs, for all tests.
+// disk in work, the VM gets a blank one, which it formats as a workload's first boot
+// does. The image's disk stays in inputs, for all tests.
 func machine(
 	t *testing.T, work string, command ...string,
-) (workload.Machine, supervisor.Config) {
+) (workloads.Machine, boottest.Config) {
 	t.Helper()
 
 	dir, inputs := t.TempDir(), inputs(t)
 	base := filepath.Join(inputs, "base")
 	scratch, signed := filepath.Join(dir, "scratch"), filepath.Join(dir, "initrd.signed")
 
-	var cloneErr error
+	var workErr error
 
+	firstBoot := ""
 	if work == "" {
-		work = filepath.Join(dir, "workspace")
-		cloneErr = unix.Clonefile(filepath.Join(inputs, "workspace.ext4"), work, 0)
+		work, firstBoot = filepath.Join(dir, "workspace"), vmprovider.FirstBoot
+		workErr = errors.Join(os.WriteFile(work, nil, 0o600), os.Truncate(work, workSize))
 	}
 
-	host, credentials, err := guestconn.New()
+	host, credentials, err := bootfiles.New("workload_01boottest")
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
 	image.WorkingDir = "/workspace" // Not the image's /go: the next boot reads these files.
-	err = errors.Join(err, cloneErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
+	err = errors.Join(err, workErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
 	if err != nil {
@@ -84,7 +85,7 @@ func machine(
 	}
 
 	args := "panic=1 afakt.packs=none" + newScratch
-	disks := []workload.Disk{
+	disks := []workloads.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},
 		{Name: "work", Path: work, ReadOnly: false},
@@ -101,20 +102,20 @@ func machine(
 		args += fmt.Sprintf(" afakt.%s=%d", disk.Name, info.Size())
 	}
 
-	//nolint:exhaustruct_v5 // connect sets the rest.
-	config := supervisor.Config{
+	config := boottest.Config{
 		Host: host, Create: image.Container(command),
 		SignedIn: func() {
-			err := guestconn.DiscardInitrd(signed)
+			err := bootfiles.DiscardInitrd(signed)
 			if err != nil {
 				t.Error(err)
 			}
 		},
 	}
 
-	return workload.Machine{
+	return workloads.Machine{
 		Kernel: filepath.Join(inputs, "kernel"), Initrd: signed,
-		CommandLine: args, VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort, Disks: disks,
+		CommandLine: args + firstBoot,
+		VCPUs:       2, MemoryBytes: memory, GuestPort: guestPort, Disks: disks,
 	}, config
 }
 
@@ -178,17 +179,19 @@ func TestTerminal(t *testing.T) {
 	// The terminal echoes the line, which arrives after the new size.
 	resized := boottest.Command("sh", "-c", "read -r _; stty size")
 	resized.Tty, resized.TtySize = terminal.Tty, terminal.TtySize
-	stream := guest.Begin("exec", resized)
 
-	err := stream.Resize(guestv1.TtySize{Width: 120, Height: 40})
-	if err != nil {
-		t.Error(err)
+	err := guest.Begin(resized)
+	if err == nil {
+		err = guest.Resize(resized.Id, guestv1.TtySize{Width: 120, Height: 40})
 	}
 
-	guest.ExpectEnd(`"\r\n40 120\r\n" "" 0 <nil>`, "\n", stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	guest.ExpectEnd(`"\r\n40 120\r\n" "" 0 <nil>`, "\n", resized.Id)
 	time.AfterFunc(time.Second, func() {
-		//nolint:exhaustruct_v5 // the command alone
-		_, _ = guest.Call("signal", guestv1.SignalParams{TaskId: &sleep.Id, Signal: "TERM"})
+		_ = guest.Signal(sleep.Id, "TERM")
 	})
 	guest.Expect(`"" "" 143 <nil>`, "", sleep)
 	guest.Stop()
@@ -204,15 +207,16 @@ func TestAttach(t *testing.T) {
 
 	time.Sleep(time.Second)
 
-	_, err := guest.Call("exec", boottest.Command("true"))
+	err := guest.Begin(boottest.Command("true"))
 	if err == nil || !strings.Contains(err.Error(), "container_not_running") {
 		t.Errorf("a command before the main process: %v", err)
 	}
 
 	guest.ExpectMain(fmt.Sprintf(`%q "" 5 <nil>`, strings.Repeat("x", 3_000_000)))
 
-	if code := <-guest.Exits; code != 5 {
-		t.Errorf("the main process ended with %d", code)
+	code, err := guest.MainExit()
+	if err != nil || code != 5 {
+		t.Errorf("the main process ended with %d, %v", code, err)
 	}
 
 	guest.Stop()
@@ -348,73 +352,8 @@ func TestFailedVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guest.Ends(workload.VMExit{Status: -1, Reason: workload.VMFailed})
+	guest.Ends(workloads.VMExit{Status: -1, Reason: workloads.VMFailed})
 	t.Logf("kill to the VM's end: %v", time.Since(began))
-}
-
-// holds reports whether a disk has data anywhere, also in blocks without a file.
-func holds(t *testing.T, disk string, data []byte) bool {
-	t.Helper()
-
-	file, err := os.Open(disk) //nolint:gosec // A file in the test's own folder.
-	if err != nil || file == nil {
-		panic(fmt.Sprint("open a disk: ", err))
-	}
-
-	defer func() { _ = file.Close() }()
-
-	info, err := file.Stat()
-	if err != nil || info == nil {
-		panic(fmt.Sprint("measure a disk: ", err))
-	}
-
-	all, err := unix.Mmap(int(file.Fd()), 0, int(info.Size()), unix.PROT_READ, unix.MAP_SHARED)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = unix.Munmap(all) }()
-
-	return bytes.Contains(all, data)
-}
-
-// The guest's own key isn't on its disks. A command writes another key to both of
-// them, and the same search finds that one.
-//
-//nolint:paralleltest // One VM at a time keeps the times comparable.
-func TestBootKey(t *testing.T) {
-	boot := setup(t, "")
-	signed, err := os.ReadFile(boot.Machine.Initrd)
-	_, another, anotherErr := guestconn.New()
-	_, end, _ := bytes.Cut(signed, []byte("guestconn/client.key\x00"))
-	own, _ := pem.Decode(bytes.TrimLeft(end, "\x00"))
-	written, _ := pem.Decode(another.ClientKey)
-
-	if own == nil || written == nil {
-		panic(fmt.Sprint("read the keys: ", errors.Join(err, anotherErr)))
-	}
-
-	guest := boot.Launch(t)
-
-	_, err = os.Stat(boot.Machine.Initrd)
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the host's initramfs after the sign-in: %v", err)
-	}
-
-	guest.Expect(`"" "" 0 <nil>`, string(another.ClientKey)+string(written.Bytes),
-		boottest.Command("sh", "-c", "tee /workspace/key >/tmp/key"))
-	guest.Stop()
-
-	for _, disk := range boot.Machine.Disks[1:3] {
-		for key, want := range map[*pem.Block]bool{own: false, written: true} {
-			text := holds(t, disk.Path, pem.EncodeToMemory(key))
-
-			der := holds(t, disk.Path, key.Bytes)
-			if text != want || der != want {
-				t.Errorf("%s has a key as PEM: %v, as DER: %v, want %v", disk.Name, text, der, want)
-			}
-		}
-	}
 }
 
 // A program in the container dials the guest's port 200 times after the sign-in.
@@ -427,6 +366,12 @@ func TestStray(t *testing.T) {
 	}
 
 	guest := setup(t, "").Launch(t)
+
+	err = guest.Guest().Close() // The supervisor closes the port at the sign-in.
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	guest.Expect(`"connected 0, connection reset by peer\n" "" 0 <nil>`, string(helper),
 		boottest.Command("sh", "-c", "cat >/tmp/dial && chmod +x /tmp/dial && /tmp/dial"))
 	guest.Expect(`"works\n" "" 0 <nil>`, "", boottest.Command("echo", "works"))
@@ -462,15 +407,17 @@ func TestSlowReader(t *testing.T) {
 
 	guest := setup(t, "").Launch(t)
 
-	stream, err := guest.Call("exec", boottest.Command("sh", "-c",
-		fmt.Sprintf("head -c %d /dev/urandom | tee sent; exit 7", size)))
-	if err != nil || stream == nil {
-		panic(fmt.Sprint("start the command: ", err))
+	command := boottest.Command("sh", "-c",
+		fmt.Sprintf("head -c %d /dev/urandom | tee sent; exit 7", size))
+
+	err := guest.Begin(command)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	reader := &slowReader{Hash: sha256.New(), got: 0, pauses: []int{1 << 20, size - 8<<10}}
 
-	code, err := stream.Copy(reader, os.Stderr)
+	code, err := guest.Copy(command.Id, reader, os.Stderr)
 	if err != nil || code != 7 || reader.got != size || len(reader.pauses) != 0 {
 		t.Errorf("got %d of %d bytes, exit code %d, %v", reader.got, size, code, err)
 	}

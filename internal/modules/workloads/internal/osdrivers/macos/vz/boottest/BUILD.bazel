@@ -25,12 +25,12 @@ go_test(
     # keep
     deps = [
         "//api/guest/v1",
-        "//internal/adapter/outbound/imagedisk",
-        "//internal/adapter/supervisor",
-        "//internal/adapter/supervisor/boottest",
-        "//internal/domain/workload",
-        "//internal/driver/macos/vz",
-        "//internal/support/guestconn",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
+        "//internal/modules/workloads/internal/adapters/imagedisk",
+        "//internal/modules/workloads/internal/adapters/supervisor/boottest",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/osdrivers/macos/vz",
         "//vendor/golang.org/x/sys/unix",
     ],
 )

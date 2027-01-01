@@ -32,7 +32,6 @@ internal/adapter/outbound/vmprovider/stage_test.go: needs vmimage, or the hyperv
 internal/adapter/outbound/vmprovider/stop_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
