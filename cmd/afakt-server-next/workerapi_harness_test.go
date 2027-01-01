@@ -138,9 +138,10 @@ type testServer struct {
 	db     *database.DB
 	issuer authorityIssuer
 
-	address   string // Of the worker API, as https://host:port.
-	workloads string // Of the workload API, in the same form.
-	health    string // Of the health listener, as http://host:port.
+	address   string     // Of the worker API, as https://host:port.
+	front     *portRelay // The port in front of the worker API, or nil.
+	workloads string     // Of the workload API, in the same form.
+	health    string     // Of the health listener, as http://host:port.
 	cancel    context.CancelFunc
 	done      chan int
 	code      int
@@ -302,6 +303,11 @@ func (s *testServer) start(args ...string) {
 		case healthListener:
 			s.health = "http://" + address
 		case workerAPIListener:
+			if s.front != nil {
+				s.front.lead(address)
+				address = s.front.address
+			}
+
 			s.address = "https://" + address
 		case workloadAPIListener:
 			s.workloads = "https://" + address
@@ -367,6 +373,11 @@ func (s *testServer) exit() int {
 func (s *testServer) stop() {
 	if s.cancel == nil || s.ended {
 		return
+	}
+
+	// No new connection goes to a port that the server is about to give up.
+	if s.front != nil {
+		s.front.lead("")
 	}
 
 	s.cancel()
