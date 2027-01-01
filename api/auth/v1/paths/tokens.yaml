@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: createAuthToken
+  summary: Create a token that signs af in on one computer.
+  description: >-
+    The request has no body. Only this answer has the string to paste, whose token works once and ends after a few
+    minutes. Only for the server's own user on its Unix socket. Others get NotAllowed.
+  responses:
+    '201':
+      description: The new token, with the string to paste on the computer of af.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/NewAuthToken.yaml}
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'AFAPIOriginNotSet: the server has no address for af, so set server.af_api_origin.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [auth-tokens.create]
+    when: In the transaction that creates the token.
+    holds: The token's ID, its end, and who created it, as the caller's user ID.
+    never_holds: The token itself, or the string to paste.
+    on_failure: The request fails, and the server creates no token.
+get:
+  operationId: listAuthTokens
+  summary: List the sign-in tokens.
+  description: >-
+    No answer has the token itself. Only for the server's own user on its Unix socket. Others get NotAllowed.
+  responses:
+    '200':
+      description: The tokens, the oldest first.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/AuthTokenList.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.

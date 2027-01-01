@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: id
+in: path
+required: true
+description: The sign-in token's ID.
+schema: {type: string, maxLength: 64}
