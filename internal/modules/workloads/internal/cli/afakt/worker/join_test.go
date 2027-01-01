@@ -44,6 +44,7 @@ const (
 	// The codes of the failures at the question. An interrupt has no code of its own.
 	refused     = "not-confirmed"
 	interrupted = "interrupted"
+	notAbsolute = "worker-folder-not-absolute"
 	// The marks that the prompt has the terminal put around a paste.
 	marksOn  = "\x1b[?2004h"
 	question = marksOn + "Join it? [y/N] "
@@ -655,7 +656,8 @@ func TestSocket(t *testing.T) {
 		"no worker":    {empty, trusted, "no-worker"},
 		"another user": {stand.folder, other, "worker-socket-refused"},
 		"no folder":    {"", trusted, "worker-folder-required"},
-		"relative":     {"here", trusted, "worker-folder-not-absolute"},
+		"relative":     {"here", trusted, notAbsolute},
+		"placeholder":  {"FOLDER", trusted, notAbsolute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -696,6 +698,11 @@ func reachesNothing(t *testing.T, test unreached, text string) {
 
 	if test.code == "no-worker" && (!strings.Contains(err.Error(), "afakt worker start") ||
 		!strings.Contains(err.Error(), "token still works")) {
+		t.Errorf("got %v", err)
+	}
+
+	if test.code == notAbsolute && (!strings.Contains(err.Error(), "--data-dir") ||
+		!strings.Contains(err.Error(), "FOLDER") || !strings.Contains(err.Error(), "absolute path")) {
 		t.Errorf("got %v", err)
 	}
 }
