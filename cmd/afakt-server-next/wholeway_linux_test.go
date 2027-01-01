@@ -13,6 +13,10 @@
 // The value is how long the program in the machine runs at least. A token of the
 // proxy lasts 5 minutes, so 12m covers two new ones. Such a run also needs
 // --test_timeout=1800.
+//
+// It is part of the server's one test target. In a target of its own with only the
+// harness files that it needs, golangci_lint_test finds what only the other tests
+// call there unused.
 
 package main
 
