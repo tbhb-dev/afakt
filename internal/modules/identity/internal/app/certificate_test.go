@@ -10,12 +10,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
-	"encoding/hex"
 	"errors"
 	"math/big"
 	"net"
@@ -72,6 +70,7 @@ func hostileRequest(t *testing.T, key crypto.Signer) secrets.Bytes {
 // the request asked for.
 func ordinary(
 	t *testing.T, certificate, authority *x509.Certificate, want string, key crypto.Signer,
+	lifetime time.Duration,
 ) {
 	t.Helper()
 
@@ -81,7 +80,7 @@ func ordinary(
 	}
 
 	ordinaryNames(t, certificate, want)
-	ordinaryRights(t, certificate)
+	ordinaryRights(t, certificate, lifetime)
 
 	for _, use := range []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth} {
 		err := verify(certificate, authority, noon(), use)
@@ -102,7 +101,7 @@ func ordinaryNames(t *testing.T, certificate *x509.Certificate, want string) {
 	}
 }
 
-func ordinaryRights(t *testing.T, certificate *x509.Certificate) {
+func ordinaryRights(t *testing.T, certificate *x509.Certificate, lifetime time.Duration) {
 	t.Helper()
 
 	both := []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
@@ -114,7 +113,7 @@ func ordinaryRights(t *testing.T, certificate *x509.Certificate) {
 	}
 
 	if !certificate.NotBefore.Equal(noon().Add(-10*time.Minute)) ||
-		!certificate.NotAfter.Equal(noon().Add(time.Hour)) {
+		!certificate.NotAfter.Equal(noon().Add(lifetime)) {
 		t.Errorf("valid from %v to %v", certificate.NotBefore, certificate.NotAfter)
 	}
 
@@ -136,11 +135,24 @@ func TestNameFromARequest(t *testing.T) {
 
 	certificate, err := issuer.WorkerCertificate(t.Context(), worker, hostileRequest(t, key))
 	certificate = must(t, certificate, err)
-	ordinary(t, certificate, authority, "spiffe://"+trustDomain+"/worker/"+worker, key)
+	ordinary(
+		t, certificate, authority, "spiffe://"+trustDomain+"/worker/"+worker, key,
+		identity.CertificateLifetime,
+	)
+
+	certificate, err = issuer.AFCertificate(t.Context(), worker, hostileRequest(t, key))
+	certificate = must(t, certificate, err)
+	ordinary(
+		t, certificate, authority, "spiffe://"+trustDomain+"/af/"+worker, key,
+		identity.AFCertificateLifetime,
+	)
 
 	certificate, err = issuer.WorkloadCertificate(t.Context(), workload, hostileRequest(t, key))
 	certificate = must(t, certificate, err)
-	ordinary(t, certificate, authority, "spiffe://"+trustDomain+"/workload/"+workload, key)
+	ordinary(
+		t, certificate, authority, "spiffe://"+trustDomain+"/workload/"+workload, key,
+		identity.CertificateLifetime,
+	)
 
 	// The certificate can't sign one, even for somebody who has its key.
 	child := signBy(t, certificate, key, newKey(t).Public(), big.NewInt(1))
@@ -192,12 +204,14 @@ func TestPartyIDs(t *testing.T) {
 		string(make([]byte, 129)), strings.Repeat("w", 129),
 	} {
 		_, workerErr := issuer.WorkerCertificate(t.Context(), bad, plainRequest(t))
+		_, afErr := issuer.AFCertificate(t.Context(), bad, plainRequest(t))
 		_, workloadErr := issuer.WorkloadCertificate(t.Context(), bad, plainRequest(t))
 		_, join := issuer.JoinToken(t.Context(), bad)
+		_, afToken := issuer.AFToken(t.Context(), bad)
 		_, token := issuer.WorkloadToken(t.Context(),
 			wanted(bad, 1, identity.AudienceAPI, noZeroTime))
 
-		for _, err := range []error{workerErr, workloadErr, join, token} {
+		for _, err := range []error{workerErr, afErr, workloadErr, join, afToken, token} {
 			if !errors.Is(err, identity.ErrInvalid) {
 				t.Errorf("ID %q: %v", bad, err)
 			}
@@ -216,6 +230,8 @@ func TestIDs(t *testing.T) {
 	own = must(t, own, err)
 	worker, err := issuer.WorkerCertificate(t.Context(), "w_1", plainRequest(t))
 	worker = must(t, worker, err)
+	afCert, err := issuer.AFCertificate(t.Context(), "a_1", plainRequest(t))
+	afCert = must(t, afCert, err)
 	workload, err := issuer.WorkloadCertificate(t.Context(), "W-2.x", plainRequest(t))
 	workload = must(t, workload, err)
 
@@ -225,6 +241,7 @@ func TestIDs(t *testing.T) {
 		base:                     server.authority(t),
 		base + "/server":         must(t, own.Leaf, nil),
 		base + "/worker/w_1":     worker,
+		base + "/af/a_1":         afCert,
 		base + "/workload/W-2.x": workload,
 	} {
 		if !slices.Equal(uris(got), []string{want}) {
@@ -285,9 +302,10 @@ func TestRefusedRequests(t *testing.T) {
 
 	for name, refused := range refusedRequests(t) {
 		_, workerErr := issuer.WorkerCertificate(t.Context(), worker, refused)
+		_, afErr := issuer.AFCertificate(t.Context(), worker, refused)
 		_, workloadErr := issuer.WorkloadCertificate(t.Context(), workload, refused)
 
-		for _, err := range []error{workerErr, workloadErr} {
+		for _, err := range []error{workerErr, afErr, workloadErr} {
 			if !errors.Is(err, identity.ErrRequest) {
 				t.Errorf("%s: %v", name, err)
 			}
@@ -309,25 +327,6 @@ func TestWorkerCertificateIsListed(t *testing.T) {
 	err = issuer.CheckWorkerCertificate(ctx, worker, certificate)
 	if err != nil {
 		t.Error(err)
-	}
-
-	// An entry under another subject kind with the same raw ID doesn't pass as a worker.
-	afCert, err := issuer.WorkloadCertificate(ctx, worker, plainRequest(t))
-	afCert = must(t, afCert, err)
-
-	err = server.records.ListCertificate(ctx, identity.ListedCertificate{
-		SubjectID:  "af/" + worker,
-		Serial:     afCert.SerialNumber.Text(16),
-		KeySHA256:  keyHashHex(afCert),
-		ValidUntil: afCert.NotAfter,
-	}, noon())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = issuer.CheckWorkerCertificate(ctx, worker, afCert)
-	if !errors.Is(err, identity.ErrCertificateUnknown) {
-		t.Errorf("an af-listed certificate passed for a worker: %v", err)
 	}
 
 	err = issuer.CheckWorkerCertificate(ctx, worker, nil)
@@ -353,11 +352,55 @@ func TestWorkerCertificateIsListed(t *testing.T) {
 	if !errors.Is(err, identity.ErrCertificateUnknown) {
 		t.Errorf("after forgetting: %v", err)
 	}
+}
+
+// An af certificate with the same raw ID is listed apart from a worker's.
+func TestAFCertificateIsListed(t *testing.T) {
+	t.Parallel()
+
+	issuer := newServer(t).start(t)
+	ctx := t.Context()
+
+	workerCert, err := issuer.WorkerCertificate(ctx, worker, plainRequest(t))
+	workerCert = must(t, workerCert, err)
+
+	afCert, err := issuer.AFCertificate(ctx, worker, plainRequest(t))
+	afCert = must(t, afCert, err)
+
+	err = issuer.CheckAFCertificate(ctx, worker, afCert)
+	if err != nil {
+		t.Error(err)
+	}
+
+	err = issuer.CheckWorkerCertificate(ctx, worker, afCert)
+	if !errors.Is(err, identity.ErrCertificateUnknown) {
+		t.Errorf("an af certificate passed for a worker: %v", err)
+	}
+
+	err = issuer.CheckAFCertificate(ctx, worker, workerCert)
+	if !errors.Is(err, identity.ErrCertificateUnknown) {
+		t.Errorf("a worker certificate passed for af: %v", err)
+	}
+
+	err = issuer.ForgetWorkerCertificates(ctx, worker)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Forgetting the worker leaves the af entry with the same raw ID intact.
-	entry, err := server.records.ReadCertificate(ctx, afCert.SerialNumber.Text(16))
-	if err != nil || entry.SubjectID != "af/"+worker {
-		t.Errorf("forgetting worker affected af entry: %+v, %v", entry, err)
+	err = issuer.CheckAFCertificate(ctx, worker, afCert)
+	if err != nil {
+		t.Errorf("forgetting worker affected af entry: %v", err)
+	}
+
+	err = issuer.ForgetAFCertificates(ctx, worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = issuer.CheckAFCertificate(ctx, worker, afCert)
+	if !errors.Is(err, identity.ErrCertificateUnknown) {
+		t.Errorf("after forgetting af: %v", err)
 	}
 }
 
@@ -568,10 +611,4 @@ func peer(t *testing.T, now time.Time) (tls.Certificate, *x509.CertPool) {
 	made.Certificate, made.PrivateKey = [][]byte{der}, key
 
 	return made, roots
-}
-
-func keyHashHex(certificate *x509.Certificate) string {
-	sum := sha256.Sum256(certificate.RawSubjectPublicKeyInfo)
-
-	return hex.EncodeToString(sum[:])
 }

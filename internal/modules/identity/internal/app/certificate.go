@@ -71,21 +71,44 @@ func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error
 func (i *Issuer) WorkerCertificate(
 	ctx context.Context, workerID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
-	certificate, now, err := i.fromRequest(
-		ctx, spiffe.WorkerID, workerID, request, identity.CertificateLifetime,
+	return i.listedCertificate(
+		ctx, "a worker", spiffe.WorkerID, workerID, workerSubject(workerID),
+		request, identity.CertificateLifetime,
 	)
+}
+
+// AFCertificate signs a 24-hour certificate for the af sign-in that the caller names, with
+// the public key of the request. It lists the certificate before it returns it.
+func (i *Issuer) AFCertificate(
+	ctx context.Context, afID string, request secrets.Bytes,
+) (*x509.Certificate, error) {
+	return i.listedCertificate(
+		ctx, "an af", spiffe.AFID, afID, afSubject(afID),
+		request, identity.AFCertificateLifetime,
+	)
+}
+
+func (i *Issuer) listedCertificate(
+	ctx context.Context,
+	party string,
+	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
+	partyID, subjectID string,
+	request secrets.Bytes,
+	lifetime time.Duration,
+) (*x509.Certificate, error) {
+	certificate, now, err := i.fromRequest(ctx, build, partyID, request, lifetime)
 	if err != nil {
-		return nil, fmt.Errorf("issue a worker's certificate: %w", err)
+		return nil, fmt.Errorf("issue %s's certificate: %w", party, err)
 	}
 
 	err = i.deps.Records.ListCertificate(ctx, identity.ListedCertificate{
-		SubjectID:  workerSubject(workerID),
+		SubjectID:  subjectID,
 		Serial:     certificate.SerialNumber.Text(serialBase),
 		KeySHA256:  keyHash(certificate),
 		ValidUntil: certificate.NotAfter,
 	}, now)
 	if err != nil {
-		return nil, fmt.Errorf("list a worker's certificate: %w", err)
+		return nil, fmt.Errorf("list %s's certificate: %w", party, err)
 	}
 
 	return certificate, nil
@@ -112,6 +135,21 @@ func (i *Issuer) WorkloadCertificate(
 func (i *Issuer) CheckWorkerCertificate(
 	ctx context.Context, workerID string, presented *x509.Certificate,
 ) error {
+	return i.checkCertificate(ctx, "a worker", workerSubject(workerID), presented)
+}
+
+// CheckAFCertificate says whether the server issued this certificate to this af sign-in.
+// It fails with identity.ErrCertificateUnknown if the list doesn't say so. The caller has
+// checked the signature, the times and the ID before.
+func (i *Issuer) CheckAFCertificate(
+	ctx context.Context, afID string, presented *x509.Certificate,
+) error {
+	return i.checkCertificate(ctx, "an af", afSubject(afID), presented)
+}
+
+func (i *Issuer) checkCertificate(
+	ctx context.Context, party, subjectID string, presented *x509.Certificate,
+) error {
 	if presented == nil || presented.SerialNumber == nil {
 		return identity.ErrCertificateUnknown
 	}
@@ -122,10 +160,10 @@ func (i *Issuer) CheckWorkerCertificate(
 	}
 
 	if err != nil {
-		return fmt.Errorf("check a worker's certificate: %w", err)
+		return fmt.Errorf("check %s's certificate: %w", party, err)
 	}
 
-	if entry.SubjectID != workerSubject(workerID) || entry.KeySHA256 != keyHash(presented) {
+	if entry.SubjectID != subjectID || entry.KeySHA256 != keyHash(presented) {
 		return identity.ErrCertificateUnknown
 	}
 
@@ -134,15 +172,26 @@ func (i *Issuer) CheckWorkerCertificate(
 
 // ForgetWorkerCertificates ends all entries of one worker.
 func (i *Issuer) ForgetWorkerCertificates(ctx context.Context, workerID string) error {
-	err := i.deps.Records.DeleteSubjectCertificates(ctx, workerSubject(workerID))
+	return i.forgetCertificates(ctx, "a worker", workerSubject(workerID))
+}
+
+// ForgetAFCertificates ends all entries of one af sign-in.
+func (i *Issuer) ForgetAFCertificates(ctx context.Context, afID string) error {
+	return i.forgetCertificates(ctx, "an af", afSubject(afID))
+}
+
+func (i *Issuer) forgetCertificates(ctx context.Context, party, subjectID string) error {
+	err := i.deps.Records.DeleteSubjectCertificates(ctx, subjectID)
 	if err != nil {
-		return fmt.Errorf("forget a worker's certificates: %w", err)
+		return fmt.Errorf("forget %s's certificates: %w", party, err)
 	}
 
 	return nil
 }
 
 func workerSubject(workerID string) string { return "worker/" + workerID }
+
+func afSubject(afID string) string { return "af/" + afID }
 
 // fromRequest issues a certificate whose ID comes from the caller's ID, and whose public
 // key comes from the request.
