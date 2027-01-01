@@ -79,7 +79,7 @@ func TestRestartKeepsTheAuthority(t *testing.T) {
 	key := server.keys.value(t)
 	block := decode(t, key)
 
-	for _, row := range databaseFiles(t, server.path) {
+	for _, row := range databaseFiles(t, server.path, certificate.Raw) {
 		if contains(row, key, block.Bytes) {
 			t.Error("the database has the authority's key")
 		}
