@@ -142,6 +142,7 @@ repo_layout_test(
         ".vale",
         "LICENSES",
         "api",
+        "apple",
         "ci",
         "cmd",
         "deploy",

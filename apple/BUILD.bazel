@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_swift//swift:swift_library.bzl", "swift_library")
+load("@rules_swift//swift:swift_test.bzl", "swift_test")
+
+repo_files()
+
+# Name Apple targets explicitly so ordinary cross-platform wildcard builds
+# don't analyze the Apple toolchains. The iOS app transitions this dependency.
+swift_library(
+    name = "FactoryViews",
+    srcs = ["Sources/FactoryViews/FactoryStatus.swift"],
+    copts = [
+        "-swift-version",
+        "6",
+    ],
+    module_name = "FactoryViews",
+    tags = ["manual"],
+    target_compatible_with = select({
+        "@platforms//os:ios": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["//apple:__subpackages__"],
+)
+
+swift_test(
+    name = "factory_views_test",
+    size = "small",
+    srcs = ["Tests/FactoryStatusTests.swift"],
+    copts = [
+        "-swift-version",
+        "6",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":FactoryViews"],
+)
