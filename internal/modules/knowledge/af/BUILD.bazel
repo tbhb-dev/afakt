@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -26,5 +26,20 @@ go_library(
         "//internal/platform/cli",
         "//internal/platform/idbytes",
         "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "af_test",
+    size = "small",
+    srcs = ["module_test.go"],
+    data = ["//:skills"],
+    rundir = ".",
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":af",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
     ],
 )

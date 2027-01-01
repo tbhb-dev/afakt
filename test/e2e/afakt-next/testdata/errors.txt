@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! afakt-next version extra
+! stdout .
+stderr '^error: usage:'
+
+! afakt-next completion
+! stdout .
+stderr '^error: usage:'
+
+! afakt-next worker --unknown
+! stdout .
+stderr '^error: usage: unknown flag: --unknown$'
+
+! afakt-server-next start
+! stdout .
+stderr '^error: usage: unknown command "start" for "afakt-server-next"$'
+
+! afakt-worker-next start
+! stdout .
+stderr '^error: usage: unknown command "start" for "afakt-worker"$'
+
+! afakt-server-next --data-dir=$WORK --health-address=127.0.0.1:65536
+! stdout .
+stderr '^error: usage: health address must be IP:port with port in 0\.\.65535:'
+
+! afakt-worker-next --data-dir=$WORK --health-address=127.0.0.1:65536
+! stdout .
+stderr '^error: usage: health address must be IP:port with port in 0\.\.65535:'
+
+# The client reports that it could not connect before it can look up the secret.
+! afakt-next --socket $WORK/server.sock llm profile create claude-code primary --secret work
+! stdout .
+stderr '^error: server-unreachable: '

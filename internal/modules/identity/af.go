@@ -43,3 +43,9 @@ type AFLogin struct {
 	Computer, Address string
 	Request           secrets.Bytes // The certificate request, in PEM.
 }
+
+// AFCaller is the sign-in that a request on the af API comes from.
+type AFCaller struct {
+	ID, Computer     string
+	CertificateUntil time.Time // The end of the certificate that the request has.
+}
