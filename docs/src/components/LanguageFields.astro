@@ -1,0 +1,15 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { steps } from "../records/language"
+interface Props { fields: typeof steps[number]["fields"] }
+const { fields } = Astro.props
+---
+{fields.map(field => (
+  <details>
+    <summary><code>{field.key}</code> {field.type} · {field.optional ? "optional" : "required"}</summary>
+    <p id={field.path}>{field.text} <a href={"#" + field.path}>Link to field</a></p>
+    {field.children.length > 0 && <Astro.self fields={field.children} />}
+  </details>
+))}

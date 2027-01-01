@@ -5,8 +5,10 @@
 set -euo pipefail
 cue=$PWD/$1
 cd docs/src/records/language
-"$cue" vet -c -d '#Call' steps.cue call.json
-"$cue" vet -c -d '#Return' steps.cue return.json
+"$cue" fmt --diff steps.cue
+for file in examples/*.json; do
+  "$cue" vet -c -d '#Step' steps.cue "$file"
+done
 for invalid in '{"kind":"return","outcome":"passed","retry":{"maxAttempts":2}}' \
   '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","maxVisits":3}'; do
   if echo "$invalid" | "$cue" vet -c -d '#Step' steps.cue json: -; then

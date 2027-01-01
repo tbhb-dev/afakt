@@ -4,11 +4,11 @@
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Catalog from "../../../../../../components/Catalog.astro"
-import { lead, steps } from "../../../../../../records/language"
+import { lead, steps, flatten } from "../../../../../../records/language"
 
 const rows = steps.map(({ name, href, fields, lead }) => ({
   href, title: name, facts: [fields.length + " fields"], text: [[{ kind: "text" as const, value: lead }]],
-  search: fields.flatMap(f => [f.key, ...f.children.map(c => c.key)]).join(" "), values: {},
+  search: flatten(fields).map(f => f.key).join(" "), values: {},
 }))
 ---
 <StarlightPage frontmatter={{ type: "Schema List", title: "Language", description: lead, header: { note: "Workflow engine · Draft", lead }, tableOfContents: false }}>

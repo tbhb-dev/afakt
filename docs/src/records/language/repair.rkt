@@ -18,8 +18,8 @@
 
 (module+ main
   (define (load-file path) (call-with-input-file path read-json))
-  (define call (load-file "call.json"))
-  (define end (load-file "return.json"))
+  (define call (load-file "examples/call.json"))
+  (define end (load-file "examples/return.json"))
   (define step (rules (hash-ref (hash-ref call 'retry) 'maxAttempts)
                       (hash-ref call 'maxVisits) (hash-ref end 'outcome)))
   (define trace (load-file "trace.json"))
