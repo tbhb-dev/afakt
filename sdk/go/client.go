@@ -505,8 +505,14 @@ func problem(response *http.Response, body []byte) *Error {
 	var refused Error
 
 	refused.Status, refused.Body, refused.Header = response.StatusCode, body, response.Header
-	// What doesn't decode leaves the code empty, which Error says.
-	_ = json.Unmarshal(body, &refused.Problem)
+
+	// A failed decode can leave fields populated. Keep only a fully decoded problem.
+	var decoded common.Error
+
+	err := json.Unmarshal(body, &decoded)
+	if err == nil {
+		refused.Problem = decoded
+	}
 
 	return &refused
 }

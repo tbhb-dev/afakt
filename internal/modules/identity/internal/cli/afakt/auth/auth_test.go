@@ -22,7 +22,7 @@ const (
 	sessionID  = "e56f87e7-e705-59d8-9329-c037113715d0"
 	pasted     = "afakt_af_example_string_to_paste"
 	signedPart = "eyJhbGciOiJFUzI1NiIs"
-	hostname   = `studio\u001b[2J\nnext`
+	hostname   = `studio\u001b[2J\nnext\u0430`
 )
 
 func execute(t *testing.T, server *httptest.Server, args ...string) (int, string, string) {
@@ -57,8 +57,5 @@ func execute(t *testing.T, server *httptest.Server, args ...string) (int, string
 	mode := output.UsageMode(command, err, args, process.Getenv)
 	status := cli.Exit(err, &diagnostic, mode)
 
-	stdout, stderr := out.String(), diagnostic.String()
-	t.Logf("auth %v exited %d, stdout %q, stderr %q", args, status, stdout, stderr)
-
-	return status, stdout, stderr
+	return status, out.String(), diagnostic.String()
 }

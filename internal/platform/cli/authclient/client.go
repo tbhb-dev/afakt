@@ -7,8 +7,6 @@ package authclient
 import (
 	"errors"
 	"fmt"
-	"net/http"
-	"uuid"
 
 	"github.com/spf13/cobra"
 
@@ -54,40 +52,4 @@ func (opts Options) call(format string, run func(*auth.ClientWithResponses, stri
 	}
 
 	return run(server, format)
-}
-
-// SessionID reports whether id is a canonical sign-in ID.
-func SessionID(id string) bool {
-	parsed, err := uuid.Parse(id)
-
-	return err == nil && parsed.String() == id
-}
-
-// Failure reports a request failure without including the response or transport error.
-// Both of those can contain a secret when the answer is malformed.
-func Failure(err error) error {
-	refused, answered := errors.AsType[*sdk.Error](err)
-
-	switch {
-	case cli.Interrupted(err):
-		return new(cli.CancelError)
-	case errors.Is(err, sdk.ErrUnreachable):
-		return cli.NewCodeError("server-unreachable", "Couldn't reach the afakt server.")
-	case errors.Is(err, sdk.ErrUnknownResult):
-		return cli.NewCodeError("unknown-result", "The server's answer didn't arrive.")
-	case answered && refused.Status == http.StatusNotFound:
-		return cli.NewCodeError("not-found", "The server couldn't find the requested resource.")
-	case answered && refused.Status == http.StatusForbidden:
-		return cli.NewCodeError(
-			"not-allowed",
-			"The server refused access to the requested resource.",
-		)
-	default:
-		return AnswerError()
-	}
-}
-
-// AnswerError reports an unusable answer without exposing any of its fields.
-func AnswerError() error {
-	return cli.NewCodeError("server-answer", "Couldn't read the afakt server's answer.")
 }

@@ -35,6 +35,8 @@ afakt-next auth list [--socket PATH] [--json]
 
 The list shows the sign-in ID, computer name, sign-in time, and certificate expiry when available. JSON output has `schema_version` and a `sessions` array of the same records.
 
+When the list is empty, human output says `No sign-ins.` on standard error. With `--json`, the `sessions` array is empty.
+
 Run the command on the server's computer. Use `--socket PATH` or `AFAKT_NEXT_SOCKET` to name the server's Unix socket.
 
 ## Exit status

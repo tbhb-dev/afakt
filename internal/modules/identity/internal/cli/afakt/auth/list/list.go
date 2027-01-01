@@ -19,7 +19,7 @@ import (
 )
 
 // Runner lists sign-ins in the requested format.
-type Runner func(ctx context.Context, server *auth.ClientWithResponses, format string, out io.Writer) error
+type Runner func(ctx context.Context, server *auth.ClientWithResponses, format string, out, diagnostic io.Writer) error
 
 // NewCmdList constructs the sign-in list command.
 func NewCmdList(opts authclient.Options, run Runner) *cobra.Command {
@@ -31,7 +31,7 @@ func NewCmdList(opts authclient.Options, run Runner) *cobra.Command {
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(0))
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return opts.Run(cmd, func(server *auth.ClientWithResponses, format string) error {
-			return run(cmd.Context(), server, format, cmd.OutOrStdout())
+			return run(cmd.Context(), server, format, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		})
 	}
 
@@ -43,7 +43,7 @@ func Run(
 	ctx context.Context,
 	server *auth.ClientWithResponses,
 	format string,
-	out io.Writer,
+	out, diagnostic io.Writer,
 ) error {
 	records, err := authclient.ReadSessions(ctx, server)
 	if err != nil {
@@ -54,6 +54,12 @@ func Run(
 		return errors.Join(cli.WriteJSON(out, map[string]any{
 			"schema_version": "v1", "sessions": records,
 		}))
+	}
+
+	if len(records) == 0 {
+		_, err := fmt.Fprintln(diagnostic, "No sign-ins.")
+
+		return errors.Join(err)
 	}
 
 	return writeTable(out, records)
@@ -71,7 +77,7 @@ func writeTable(out io.Writer, records []auth.AuthSession) error {
 			expires = *record.CertificateExpiresAt
 		}
 
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", record.Id, cli.Escape(record.Computer),
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", record.Id, cli.EscapeASCII(record.Computer),
 			record.SignedInAt, expires)
 	}
 
