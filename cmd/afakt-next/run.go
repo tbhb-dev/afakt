@@ -39,7 +39,7 @@ func run(ctx context.Context, process cli.Process) int {
 	err = build(root, shared{
 		client:             server.Client,
 		invocation:         server.Invocation,
-		workloadInvocation: func() string { return server.InvocationFor("af-next") },
+		workloadInvocation: func() string { return server.SiblingInvocation("af-next") },
 		serverFlags:        serverFlags(root.PersistentFlags()),
 		process:            process,
 		output:             output,

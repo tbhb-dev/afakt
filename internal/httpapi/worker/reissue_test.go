@@ -4,7 +4,10 @@
 package worker_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -133,5 +136,73 @@ func TestReissueRecordsTheToken(t *testing.T) {
 	}
 	if !slices.Equal(world.reissued, []worker.Reissued{want}) {
 		t.Errorf("records: %+v", world.reissued)
+	}
+}
+
+type patchWorkloads struct {
+	err, refused error
+	calls        int
+	upload       workloads.PatchUpload
+	body         []byte
+}
+
+func (p *patchWorkloads) AdmitPatch(context.Context, workloads.PatchUpload) error {
+	return p.refused
+}
+
+func (p *patchWorkloads) StorePatch(
+	_ context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	p.calls, p.upload = p.calls+1, upload
+	p.body, _ = io.ReadAll(body)
+
+	return p.err
+}
+
+func TestStorePatchRoute(t *testing.T) {
+	t.Parallel()
+
+	fake, world := new(patchWorkloads), newStand(t)
+	world.patches = fake
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	using := client(t, server, world.identity("/worker/"+oldWorker))
+
+	const digest = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+
+	payload, big := []byte("hello"), make([]byte, workloads.MaxPatchSize+1)
+	address := server.URL + "/v1/workload-instances/" + heldInstance +
+		"/patch?run=2&reservation=3&digest=" + digest
+
+	got := world.send(using, http.MethodPut, address, big)
+	if got.String() != "413 RequestTooLarge" || fake.calls != 0 {
+		t.Fatalf("over limit: got %s (calls=%d)", got, fake.calls)
+	}
+
+	// A run without changes sends an empty patch.
+	got = world.send(using, http.MethodPut, address, []byte{})
+	if got.String() != "200 " || len(fake.body) != 0 {
+		t.Errorf("an empty patch: got %s %s", got, got.body)
+	}
+
+	for err, want := range map[error]string{
+		nil: "200 ", workloads.ErrWorkloadNotFound: "404 NotFound",
+		workloads.ErrContentDigest:           "400 ContentDigestMismatch",
+		workloads.ErrPatchConflict:           "409 PatchConflict",
+		workloads.ErrPatchRefused:            "409 PatchNotAccepted",
+		workloads.ErrContentStoreUnavailable: "503 ContentStoreUnavailable",
+		workloads.ErrContentStoreFull:        "507 ContentStoreFull",
+	} {
+		fake.err = err
+		if got := world.send(using, http.MethodPut, address, payload); got.String() != want {
+			t.Errorf("%v: got %s %s, want %s", err, got, got.body, want)
+		}
+	}
+
+	claim := workloads.Claim{InstanceID: heldInstance, WorkerID: oldWorker, Run: 2, Reservation: 3}
+	want := workloads.PatchUpload{Claim: claim, Digest: digest}
+
+	if fake.upload != want || !bytes.Equal(fake.body, payload) {
+		t.Errorf("got upload %+v body=%q", fake.upload, fake.body)
 	}
 }

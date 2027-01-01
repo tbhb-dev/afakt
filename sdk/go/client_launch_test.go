@@ -75,10 +75,11 @@ func TestAnswerKeepsLocation(t *testing.T) {
 	t.Parallel()
 
 	address, requests := server(t, unconfirmed(true))
+	err := submit(t, address)
 
-	refused, answered := errors.AsType[*sdk.Error](submit(t, address))
+	refused, answered := errors.AsType[*sdk.Error](err)
 	if !answered || refused.Header.Get("Location") != resultPath || requests.Load() != 1 {
-		t.Errorf("%v, %d requests", refused, requests.Load())
+		t.Errorf("%v, %d requests", err, requests.Load())
 	}
 }
 

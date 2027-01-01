@@ -11,6 +11,7 @@ go_test(
     srcs = [
         "admin_test.go",
         "agents_test.go",
+        "auth_test.go",
         "join_test.go",
         "models_test.go",
         "redact_test.go",
@@ -30,6 +31,7 @@ go_test(
         "//api/secrets/v1/data",
         "//internal/httpapi/admin",
         "//internal/httpapi/agents",
+        "//internal/httpapi/auth",
         "//internal/httpapi/models",
         "//internal/httpapi/secrets",
         "//internal/httpapi/worker",
@@ -48,6 +50,7 @@ go_test(
         "//sdk/go",
         "//sdk/go/admin",
         "//sdk/go/agents",
+        "//sdk/go/auth",
         "//sdk/go/common",
         "//sdk/go/models",
         "//sdk/go/secrets",

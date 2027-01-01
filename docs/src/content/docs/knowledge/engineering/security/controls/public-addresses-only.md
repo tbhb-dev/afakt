@@ -107,6 +107,8 @@ The user can make one kind of exception. With `--allow-private ADDRESS:PORT`, a 
 
 These checks also apply to a guest that somebody took over, because the supervisor doesn't rely on the resolver inside the guest.
 
+In the new tree of [RFC-0018](../../../rfcs/0018-module-layout/index.md), which isn't the one in use yet, the workload proxy does the same at each [name lookup](../../architecture/workloads/network-egress.md#name-lookups). It asks the computer's name servers itself, and one refused address in the answer makes the name not exist. The guest gets a virtual address, and the proxy connects only to addresses that it checked. It doesn't ask a name server for a name under `afakt.internal`, `localhost`, or `local`. `TestOneRefusedAddressRefusesTheName`, `TestKeptAnswersEnd`, and `TestLocalNamesStay` cover that. A name leaves the computer at the lookup there, also if no program connects.
+
 ## Requirements
 
 | What must be true | Tests |

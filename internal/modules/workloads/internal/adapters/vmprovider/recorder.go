@@ -43,6 +43,9 @@ type recorder struct {
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
+
+	commit  string // The one that the workspace started with, if it did.
+	patched bool   // The record of the patch has been made.
 }
 
 // openRecords gives plan the recorder of this boot in the folder dir, if the
@@ -103,34 +106,24 @@ func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
 	return attempt, err
 }
 
-// claim returns what names the sender to the server, with the worker's newest
-// run, and the receipt from the claim's record.
-func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
-	var (
-		claim   workloads.Claim
-		receipt workloads.Receipt
-	)
+// claim returns the ID of the instance, and the receipt from the claim's record.
+func (r *recorder) claim() (string, workloads.Receipt, error) {
+	var receipt workloads.Receipt
 	if r == nil {
-		return claim, receipt, errNoInstance
+		return "", receipt, errNoInstance
 	}
 
 	var received claimed
 
 	found, err := readRecord(r.dir, claimRecord, &received)
 	if err != nil {
-		return claim, receipt, err
+		return "", receipt, err
 	}
 
 	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
-		return claim, receipt, errNotDue
+		return "", receipt, errNotDue
 	}
 
-	claim = workloads.Claim{
-		InstanceID:  r.boot.Instance,
-		WorkerID:    r.worker,
-		Run:         r.newestRun(),
-		Reservation: r.boot.Reservation,
-	}
 	receipt = workloads.Receipt{
 		Control:    received.Control,
 		Run:        received.Run,
@@ -145,7 +138,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		StdinContent: received.StdinContent,
 	}
 
-	return claim, receipt, nil
+	return r.boot.Instance, receipt, nil
 }
 
 // accept says whether the workload listens to the worker with this run, and keeps a
@@ -184,13 +177,6 @@ func (r *recorder) runFailure() error {
 	defer r.owner.Unlock()
 
 	return errors.Join(r.unrecorded)
-}
-
-func (r *recorder) newestRun() int64 {
-	r.owner.Lock()
-	defer r.owner.Unlock()
-
-	return r.run
 }
 
 // fail stores why the host ends the instance. A reason that's there already
@@ -260,7 +246,7 @@ func (r *recorder) watch(config *Boot) {
 	}
 
 	exited := config.Exited
-	config.Created, config.Ran = r.mark, r.ranNow
+	config.Created, config.Ran, config.Hydrated = r.mark, r.ranNow, r.hydrated
 	config.Exited = func(code int) {
 		r.exitedNow()
 		exited(code)

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -41,6 +42,12 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
+	// NameServers returns the host's name servers. Nil looks them up as the host is set.
+	//exhaustruct:optional
+	NameServers func(context.Context) []netip.AddrPort
+	// LookEvery is how often the supervisor looks at them again. Zero uses 5 s.
+	//exhaustruct:optional
+	LookEvery time.Duration
 	// Server gives the proxy the server. Without it, a boot with a worker's document makes one from that document,
 	// and the proxy of another boot gets no server.
 	//exhaustruct:optional
@@ -102,6 +109,8 @@ func (s Supervisor) Supervise(
 		go session.feed(ctx, instance.Input, s.Stderr)
 	}
 
+	go s.tellNameServers(ctx, booted.orders, booted.nameServers)
+
 	return session, nil
 }
 
@@ -153,6 +162,8 @@ type booted struct {
 	messages *inbox
 	// environment is what the main container gets for its model and its credentials.
 	environment containerEnvironment
+	// nameServers are the ones that the handover has.
+	nameServers []netip.AddrPort
 	// servers is the socket that the sockets connected to the server go over.
 	servers net.Conn
 }
@@ -187,6 +198,8 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 	made.environment.github = len(document.Credentials) != 0
 	made.environment.placeholders = placeholders
+	made.nameServers = s.nameServers(ctx)
+	document.NameServers = made.nameServers
 
 	// The port stays open until the guest has signed in.
 	limit := cmp.Or(s.SignInLimit, signInLimit)
@@ -309,7 +322,7 @@ func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, 
 		return none, nil, err
 	}
 
-	answer, err := credentials(ctx, instance.ServerSocket, instance.Claim)
+	answer, err := credentials(ctx, instance.Access, instance.InstanceID)
 	if err != nil {
 		return none, nil, err
 	}
@@ -342,6 +355,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		HostKey:         handover.NewKey(key),
 		AllowPrivate:    nil,
 		Credentials:     nil,
+		NameServers:     nil,
 		Inherited:       nil,
 	}, nil
 }

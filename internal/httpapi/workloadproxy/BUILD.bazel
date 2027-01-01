@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "gen.go",
         "handler.go",
+        "patch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workloadproxy",
     visibility = ["//:__subpackages__"],

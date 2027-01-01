@@ -9,6 +9,8 @@ repo_files()
 go_library(
     name = "store",
     srcs = [
+        "af_signin_repo.go",
+        "af_token_repo.go",
         "authority_repo.go",
         "certificate_repo.go",
         "store.go",
@@ -23,6 +25,10 @@ go_library(
         "migrate/sqlite/20261231033501_create_identity_certificates.sql",
         "migrate/sqlite/20261231054000_create_identity_token_keys.sql",
         "migrate/sqlite/20270101093500_rename_identity_certificates_subject_id.sql",
+        "migrate/postgresql/20270101123000_create_af_sign_ins.sql",
+        "migrate/postgresql/20270101123001_create_af_tokens.sql",
+        "migrate/sqlite/20270101123000_create_af_sign_ins.sql",
+        "migrate/sqlite/20270101123001_create_af_tokens.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/store",
     visibility = ["//internal/modules/identity:__subpackages__"],
@@ -31,6 +37,7 @@ go_library(
         "//internal/modules/identity/internal/app",
         "//internal/platform/database",
         "//internal/platform/idbytes",
+        "//internal/platform/spiffe",
         "//internal/platform/typeid",
     ],
 )

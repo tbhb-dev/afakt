@@ -22,7 +22,7 @@ type Error struct {
 	// Title The name of the HTTP status.
 	Title string `json:"title"`
 
-	// TraceID Unique to this answer. The server's log has it beside a failure of the server.
+	// TraceID A trace ID. The server's log has it beside a failure of the server.
 	TraceID string `json:"traceID"`
 }
 

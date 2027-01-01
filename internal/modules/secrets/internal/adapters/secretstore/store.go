@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 )
 

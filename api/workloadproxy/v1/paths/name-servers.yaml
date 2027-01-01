@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+put:
+  operationId: setNameServers
+  summary: Give the proxy the host's name servers.
+  description: >-
+    Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the
+    supervisor sends them again when they change.
+  requestBody:
+    required: true
+    description: The name servers.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/NameServers.yaml}
+  responses:
+    '204':
+      description: The proxy uses these from now on.
+    default:
+      description: The proxy didn't take them.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The host's own settings grant no credential and change no record.

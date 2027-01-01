@@ -83,6 +83,7 @@ func TestCheckShape(t *testing.T) {
 		full  string
 		cases []shapeCase
 	}{
+		{"agent namespace", "af agent", namespaceShapeCases("af agent", true)},
 		{"workload namespace", "af workload", namespaceShapeCases("af workload", true)},
 		{
 			"worker token namespace",

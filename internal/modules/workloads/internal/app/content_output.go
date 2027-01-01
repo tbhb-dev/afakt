@@ -242,3 +242,128 @@ func (s *ContentService) readPart(ctx context.Context, part workloads.StoredPart
 
 	return data, nil
 }
+
+// AdmitPatch says whether a worker may send a patch, before its bytes arrive. It
+// fails as [ContentService.StorePatch] does for a sender that doesn't hold the
+// instance, and for another digest than the stored one. StorePatch asks again.
+func (s *ContentService) AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error {
+	return errors.Join(s.records.InTx(ctx, func(ctx context.Context) error {
+		_, err := s.placePatch(ctx, upload, domain.PatchSizeUnsent)
+
+		return err
+	}))
+}
+
+// StorePatch stores the workspace patch of a claimed instance. A repeat with
+// the same digest succeeds without writing a second object.
+func (s *ContentService) StorePatch(
+	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	content, data, err := s.preparePatch(ctx, upload.Digest, body)
+	if err != nil {
+		return err
+	}
+
+	var done bool
+
+	err = s.records.InTx(ctx, func(ctx context.Context) error {
+		var txErr error
+
+		done, txErr = s.placePatch(ctx, upload, content.Size)
+		if txErr != nil || done {
+			return txErr
+		}
+
+		return errors.Join(s.records.BeginContent(ctx, content))
+	})
+	if err != nil || done {
+		return errors.Join(err)
+	}
+
+	err = s.commitPatch(ctx, upload, content, data)
+	if err != nil {
+		return s.release(ctx, content, err)
+	}
+
+	return nil
+}
+
+func (s *ContentService) preparePatch(
+	ctx context.Context, digest string, body io.Reader,
+) (workloads.Content, []byte, error) {
+	var none workloads.Content
+
+	data, err := io.ReadAll(io.LimitReader(body, workloads.MaxPatchSize+1))
+
+	switch {
+	case len(data) > workloads.MaxPatchSize:
+		return none, nil, workloads.ErrContentTooLarge
+	case err != nil:
+		return none, nil, workloads.ErrContentSize
+	case domain.Digest(data) != digest:
+		return none, nil, workloads.ErrContentDigest
+	}
+
+	content, err := s.describe(ctx, data)
+	content.Kind = workloads.PatchContent
+
+	return content, data, err
+}
+
+func (s *ContentService) commitPatch(
+	ctx context.Context, upload workloads.PatchUpload, content workloads.Content, data []byte,
+) error {
+	nuid, err := s.write(ctx, content, data)
+	if err != nil {
+		return err
+	}
+
+	now := s.now()
+
+	return errors.Join(s.records.InTx(ctx, func(ctx context.Context) error {
+		done, err := s.placePatch(ctx, upload, content.Size)
+		switch {
+		case err != nil:
+			return err
+		case done:
+			return errors.Join(s.records.DiscardContent(ctx, content.ID, now))
+		}
+
+		err = s.records.CompleteContent(ctx, content.ID, nuid, now)
+		if err == nil {
+			err = s.records.SavePatch(ctx, upload.InstanceID, content)
+		}
+
+		return errors.Join(err)
+	}))
+}
+
+func (s *ContentService) placePatch(
+	ctx context.Context, upload workloads.PatchUpload, size int64,
+) (bool, error) {
+	var worker domain.WorkerRow
+
+	var stored *workloads.PatchRef
+
+	instance, err := s.records.LockInstance(ctx, upload.InstanceID)
+	if err == nil && instance.WorkerID != upload.WorkerID {
+		err = workloads.ErrWorkloadNotFound
+	}
+
+	if err == nil {
+		worker, err = s.records.ReadWorkerRow(ctx, upload.WorkerID)
+	}
+
+	if err == nil {
+		stored, err = s.records.PatchRef(ctx, upload.InstanceID)
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	done, err := domain.PlacePatch(size, upload.Digest,
+		domain.Hold(domain.OutputMessage, instance, worker, upload.Claim), stored)
+
+	return done, errors.Join(err)
+}

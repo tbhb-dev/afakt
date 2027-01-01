@@ -84,7 +84,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | The lease and the quarantine flag | Supervisor. A proxy under the guest's control can't extend its own life |
 | Files: the highest run of its worker, the quarantine flag, logs, the state of the reconcile loop, and a journal of calls (proposed) | Supervisor. It picks the names and limits the sizes |
 
-In the first version, the proxy adds one kind of credential, for GitHub's API, and passes model requests on. Name lookups through the proxy, network rules, and more kinds come in [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
+In the first version, the proxy adds one kind of credential, for GitHub's API, and passes model requests on. It also [looks up the names](network-egress.md#name-lookups) of the programs, at the name servers that the supervisor gives it. Network rules and more kinds come in [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
 
 **The supervisor passes sockets on, and stays out of the traffic.** The proxy opens each connection to a site itself. From the supervisor, it gets three kinds of socket:
 
@@ -94,7 +94,7 @@ In the first version, the proxy adds one kind of credential, for GitHub's API, a
 
 The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). On Windows, the supervisor passes it with `WSADuplicateSocket`. A Hyper-V socket got there that way, without a sandbox.
 
-**Each process has its own connection to the server.** At first, credentials and model requests go over the server's Unix socket, as the same user, and the supervisor shows the worker's claim for the credentials. With its own token on the workload API, the supervisor already records what a workspace started with and gets a token for models, which it gives the proxy alone with the server's address. Later, each has a token for one service, as [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md) describes. Credentials, network rules, and audit records use the supervisor's [connection](network-egress.md#supervisor-server-connection). On the proxy's are model requests, signatures, name lookups, and the commands and ports that the server opens. Unlike the guest-proxy connection, these two get [HTTP/2 pings](../../../rfcs/0019-workload-trust-boundary/processes.md#connections-to-the-server).
+**Each process has its own connection to the server.** At first, model requests go over the server's Unix socket, as the same user. Requests for credentials and the record of what a workspace started with already go over the workload API with the supervisor's token. Over the same API, the supervisor also gets a token for models and gives it alone to the proxy with the server's address. Later, each has a token for one service, as [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md) describes. Credentials, network rules, and audit records use the supervisor's [connection](network-egress.md#supervisor-server-connection). On the proxy's are model requests, signatures, name lookups, and the commands and ports that the server opens. Unlike the guest-proxy connection, these two get [HTTP/2 pings](../../../rfcs/0019-workload-trust-boundary/processes.md#connections-to-the-server). The proxy's connection to the workload API opens only when a request needs it, and the server ends it after 2 minutes without a request. A workload without requests doesn't connect, also after the server has started again. If the request that asked has given up before the socket arrives, the proxy still connects, and the server ends that connection after 10 seconds unless a request comes.
 
 **The messages between the two processes** are a small, fixed set, and each has a size limit. The supervisor never takes a path or a command from them. Anything unknown ends the workload. The supervisor also [limits what the proxy can make it write](vm-hardening.md#supervisor).
 
@@ -121,7 +121,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 | 5 | Make the certificate and key for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Lock itself in its sandbox, and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
-| 8 | Open its connection to the server and the one for the proxy, and pass that socket on | Supervisor |
+| 8 | Open its own connection to the server. The proxy's socket comes when the proxy first has a request for the server | Supervisor |
 | 9 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 10 | Request the values of the credentials, and pass them on to the proxy | Supervisor |
 | 11 | Boot the virtual machine | Supervisor |
