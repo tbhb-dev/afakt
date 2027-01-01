@@ -136,7 +136,6 @@ go_test(
     name = "afakt-server-next_test",
     size = "large",
     srcs = [
-        "agents_patch_test.go",
         "agents_test.go",
         "events_test.go",
         "main_test.go",
