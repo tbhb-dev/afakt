@@ -31,7 +31,9 @@ go_library(
         "//internal/modules/models",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
+        "//internal/platform/agentheader",
         "//internal/platform/apiroute",
+        "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//sdk/go/agents",
         "//vendor/github.com/oapi-codegen/runtime",
@@ -47,6 +49,7 @@ go_test(
         "//internal/modules/models",
         "//internal/modules/workloads",
         "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/sockets",
         "//internal/platform/testutil/apitest",
     ],
 )

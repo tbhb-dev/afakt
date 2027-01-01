@@ -51,7 +51,11 @@ func (agentServer) submitAgentLaunch(request server.SubmitAgentLaunchRequestObje
 	}
 
 	return server.SubmitAgentLaunch202JSONResponse{
-		Body:    agents.AgentLaunchAccepted{LaunchID: launchID},
+		Body: agents.AgentLaunchAccepted{
+			LaunchID:        launchID,
+			Requester:       nil,
+			RequesterClaims: nil,
+		},
 		Headers: server.SubmitAgentLaunch202ResponseHeaders{Location: launchLocation},
 	}, nil
 }
@@ -70,6 +74,7 @@ func (agentServer) getAgentLaunchResult(
 	case pendingID:
 		return server.GetAgentLaunchResult202JSONResponse{
 			LaunchID: pendingID, Outcome: agents.AgentLaunchPendingOutcomeRunning,
+			Requester: nil, RequesterClaims: nil,
 		}, nil
 	default:
 		var answer server.GetAgentLaunchResult404ApplicationProblemPlusJSONResponse
