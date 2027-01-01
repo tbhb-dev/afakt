@@ -6,13 +6,16 @@ package vmprovider
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
@@ -22,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
@@ -119,46 +121,6 @@ func TestManagedPrivateImageReadsCache(t *testing.T) {
 			t.Fatalf("unmanaged fetchContainer without PullImage: %v", err)
 		}
 	})
-}
-
-func TestManagedPrepareReadsCache(t *testing.T) {
-	t.Parallel()
-
-	cache := t.TempDir()
-	cachedRef := seedPrivateCache(t, cache)
-	missingRef := workloads.PrivateImage +
-		"@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-
-	provider := managedProvider(t)
-	provider.Assets = t.TempDir()
-	provider.Cache = cache
-	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
-
-	err := preparePrivateImage(t, provider, missingRef)
-	if !errors.Is(err, vmimage.ErrNotCached) || errors.Is(err, workloads.ErrUnsupported) ||
-		PreparationReason(err) == domain.ImageInvalid {
-		t.Fatalf("managed Prepare with uncached private image: err=%v reason=%s",
-			err, PreparationReason(err))
-	}
-
-	// The synthetic test layer can fail later when the provider writes the disk.
-	err = preparePrivateImage(t, provider, cachedRef)
-	if errors.Is(err, vmimage.ErrNotCached) || errors.Is(err, workloads.ErrUnsupported) ||
-		PreparationReason(err) == domain.ImageInvalid {
-		t.Fatalf("managed Prepare with cached private image: err=%v reason=%s",
-			err, PreparationReason(err))
-	}
-}
-
-func preparePrivateImage(t *testing.T, provider Provider, reference string) error {
-	t.Helper()
-
-	var prep workloads.Preparation
-
-	prep.Image = workloads.PrivateImage
-	prep.ImageDigest = strings.TrimPrefix(reference, workloads.PrivateImage+"@")
-
-	return provider.Prepare(t.Context(), prep, func(int64) {})
 }
 
 // roundTrip answers the requests of a test's registry client.
@@ -350,5 +312,63 @@ func TestProviderPrepareLocalVMErrorNamesFile(t *testing.T) {
 	err := preparePrivateImage(t, provider, cachedRef)
 	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), missing) {
 		t.Fatalf("Prepare with missing local VM image: %v", err)
+	}
+}
+
+// preparePrivateImage prepares the image of reference from the cache alone.
+func preparePrivateImage(t *testing.T, provider Provider, reference string) error {
+	t.Helper()
+
+	var prep workloads.Preparation
+
+	prep.Image = workloads.PrivateImage
+	prep.ImageDigest = strings.TrimPrefix(reference, workloads.PrivateImage+"@")
+
+	return provider.Prepare(t.Context(), prep, nil, func(int64) {})
+}
+
+// pullingImage is an image that the server is still pulling, and then refuses.
+type pullingImage struct {
+	polls *atomic.Int32
+}
+
+func (i pullingImage) Pull(context.Context, string) (workloads.ImagePull, error) {
+	if i.polls.Add(1) < 3 {
+		return workloads.ImagePull{Done: false, Progress: 1000, Files: nil}, nil
+	}
+
+	return workloads.ImagePull{}, &workloads.ImageError{Kind: workloads.ErrImageRefused, Reason: ""}
+}
+
+func (pullingImage) Open(context.Context, string) (io.ReadCloser, error) {
+	return nil, errors.ErrUnsupported
+}
+
+// Liveness: while the server pulls, its bytes count as the preparation's progress, so that
+// the server doesn't take the reservation back.
+func TestManagedPrepareReportsServerProgress(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	provider.Assets, provider.Cache = t.TempDir(), t.TempDir()
+	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
+
+	var (
+		needs workloads.Preparation
+		most  atomic.Int64
+	)
+
+	needs.Image = workloads.PrivateImage
+	needs.ImageDigest = "sha256:" + strings.Repeat("0", 64)
+
+	err := provider.Prepare(t.Context(), needs, pullingImage{new(atomic.Int32)},
+		func(done int64) { most.Store(max(most.Load(), done)) })
+	if !errors.Is(err, workloads.ErrImageRefused) ||
+		PreparationReason(err) != "image-token-refused" {
+		t.Errorf("prepare: %v", err)
+	}
+
+	if most.Load() < 1000 {
+		t.Errorf("progress %d", most.Load())
 	}
 }

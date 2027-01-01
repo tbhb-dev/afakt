@@ -18,6 +18,7 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
@@ -74,7 +75,7 @@ func overTCP(t *testing.T) (string, string) {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	module, _ := run(t, log)
+	module, _ := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
 	workerID := join(t, module.Joins(), "studio")
 
 	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})

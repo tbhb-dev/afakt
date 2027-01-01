@@ -7,10 +7,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	distribserver "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -18,6 +20,10 @@ import (
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
+
+// imageCacheDir is the folder of the images, in the server's data folder. A worker with the
+// same data folder has the same cache.
+const imageCacheDir = "cache"
 
 func registerWorkloads(
 	deps moduleDeps, grants secrets.WorkloadGrants, records audit.Logger, hooks *moduleHooks,
@@ -27,11 +33,18 @@ func registerWorkloads(
 	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
 	defer cancel()
 
-	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
+	server := workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
-		Version: deps.version, Audit: records, Now: deps.now, Log: log,
-	})
+		Signatures: distribserver.New(), Registry: nil,
+		CacheDir: filepath.Join(deps.folder, imageCacheDir),
+		Version:  deps.version, Audit: records, Now: deps.now, Log: log,
+	}
+	if deps.standIn != nil {
+		deps.standIn(&server)
+	}
+
+	module, err := workloadsserver.NewWithContent(ctx, deps.bus, server)
 	if err != nil {
 		return nil, fmt.Errorf("build workloads module: %w", err)
 	}

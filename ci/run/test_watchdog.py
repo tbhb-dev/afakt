@@ -18,13 +18,6 @@ def binary() -> dict[str, Any]:
     ]
 
 
-def restored(value: object, *, cache: bool) -> str:
-    """Fill in what depends on a restored disk cache, as GitHub would."""
-    output = r"steps\.caches\.outputs\.disk-cache"
-    choice = rf"\$\{{\{{ {output} == 'true' && (\d+) \|\| (\d+) \}}\}}"
-    return re.sub(choice, lambda found: found[1 if cache else 2], str(value))
-
-
 def test_windows_workspace_status_override() -> None:
     """Windows sets the empty command after the workspace's build options."""
     job = binary()
@@ -56,14 +49,14 @@ def test_windows_workspace_status_override() -> None:
 def test_binary_watchdog(
     name: str, guarded: str, target: str, dump_interval: int
 ) -> None:
-    """Each guarded step retries within its time budget, with a cache and without."""
+    """Each guarded step retries within its time budget."""
     job = binary()
     for os in ("macos-latest", "windows-latest"):
         assert f'"{os}"' in job["strategy"]["matrix"]["os"]
     steps = {step["if"]: step for step in job["steps"] if step["name"] == name}
     step = steps[guarded]
     assert step["shell"] == "pwsh"
-    args = shlex.split(restored(step["run"], cache=True))
+    args = shlex.split(step["run"])
     assert args[0] == "ci/run/hang-watchdog.ps1"
     assert "-noretry" not in step["run"].lower()
     assert "--experimental_enable_thread_dump" in args
@@ -75,32 +68,23 @@ def test_binary_watchdog(
         job["timeout-minutes"],
     ).groups()
     assert int(linux) == 30
-    for cache in (True, False):
-        filled = shlex.split(restored(step["run"], cache=cache))
-        minutes = int(filled[filled.index("-Minutes") + 1])
-        limit = int(restored(step["timeout-minutes"], cache=cache))
-        assert minutes > dump_interval
-        assert 2 * minutes < limit < int(others)
+    minutes = int(args[args.index("-Minutes") + 1])
+    limit = int(step["timeout-minutes"])
+    assert minutes > dump_interval
+    assert 2 * minutes < limit < int(others)
 
 
-@pytest.mark.parametrize(
-    ("cache", "minutes", "limit"), [(True, "10", 22), (False, "25", 52)]
-)
-def test_only_a_job_without_a_disk_cache_gets_more_time(
-    *, cache: bool, minutes: str, limit: int
-) -> None:
+def test_test_afakt_gets_25_minutes_per_attempt() -> None:
+    """Test afakt gets 25 minutes per attempt even when a disk cache exists."""
     steps = binary()["steps"]
-    [caches] = [step for step in steps if step.get("id") == "caches"]
-    assert caches["uses"] == "./.github/actions/remote-cache"
     [step] = [
         s
         for s in steps
         if s["name"] == "Test afakt" and "hang-watchdog" in s.get("run", "")
     ]
-    assert steps.index(caches) < steps.index(step)
-    args = shlex.split(restored(step["run"], cache=cache))
-    assert args[args.index("-Minutes") + 1] == minutes
-    assert int(restored(step["timeout-minutes"], cache=cache)) == limit
+    args = shlex.split(step["run"])
+    assert args[args.index("-Minutes") + 1] == "25"
+    assert step["timeout-minutes"] == 52
 
 
 def test_the_cache_action_says_whether_it_restored_a_disk_cache() -> None:

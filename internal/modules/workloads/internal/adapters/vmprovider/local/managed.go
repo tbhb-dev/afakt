@@ -140,7 +140,8 @@ func (s Server) KeepParts(
 // Prepare gets the images of an instance, without booting. It refuses an instance whose
 // disks the computer has too little space for.
 func (s Server) Prepare(
-	ctx context.Context, needs workloads.Preparation, progress func(int64),
+	ctx context.Context, needs workloads.Preparation, image workloads.InstanceImage,
+	progress func(int64),
 ) error {
 	provider, err := s.readied(ctx)
 	if err != nil {
@@ -149,7 +150,7 @@ func (s Server) Prepare(
 
 	err = s.space(provider.State)
 	if err == nil {
-		err = provider.Prepare(ctx, needs, progress)
+		err = provider.Prepare(ctx, needs, image, progress)
 	}
 
 	if err != nil && ctx.Err() == nil {

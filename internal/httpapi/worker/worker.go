@@ -297,7 +297,7 @@ func failure(err error, refused string) error {
 		{workloads.ErrRunSuperseded, http.StatusConflict, "RunSuperseded", err.Error()},
 		{workloads.ErrRemoved, http.StatusForbidden, "WorkerRemoved", "somebody removed it"},
 		{workloads.ErrClaimRefused, http.StatusConflict, refused, err.Error()},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such instance"},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, notFound, unknownInstance},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
 		{workloads.ErrNameInUse, http.StatusConflict, "NameInUse", "another worker has this name"},
 		{workloads.ErrOutputRefused, http.StatusConflict, "OutputNotAccepted", "not this instance's output"},
