@@ -69,28 +69,31 @@ func (p *proxyProcess) why(err error) error {
 	return err
 }
 
-// run starts the proxy, limits it, and waits for its end.
-func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
+// run starts the proxy of instance, limits it, and waits for its end.
+func (p *proxyProcess) run(
+	ctx context.Context, cmd *exec.Cmd, instance string, started chan<- error,
+) {
 	// Linux ties the parent-death signal to this thread.
 	runtime.LockOSThread()
 
 	defer runtime.UnlockOSThread()
 	defer close(p.done)
 
-	err := cmd.Start()
+	proxy, err := proxyproc.Start(ctx, cmd, instance)
 	if err != nil {
-		started <- fmt.Errorf("start the workload proxy: %w", err)
+		started <- err
 
 		return
 	}
 
-	p.process = cmd.Process
+	p.process = proxy.Process
 
-	limit, err := proxyproc.LimitMemory(cmd.Process)
+	limit, err := proxyproc.LimitMemory(proxy.Process)
 	//coverage:ignore Only Windows limits memory, so this never fails on Linux.
 	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		_ = proxy.Process.Kill()
+
+		proxy.Wait()
 
 		started <- fmt.Errorf("limit the workload proxy: %w", err)
 
@@ -99,14 +102,30 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 
 	started <- nil
 
-	_ = cmd.Wait()
+	proxy.Wait()
+
 	p.overMemory, _ = limit.Close()
 }
 
-// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it, and where
-// connections to the server go.
+// startFunc is [startProxy].
+type startFunc func(
+	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error)
+
+func (s Supervisor) start(
+	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	if s.startWith != nil {
+		return s.startWith(ctx, path, log, instance, document)
+	}
+
+	return startProxy(ctx, path, log, instance, document)
+}
+
+// startProxy starts the proxy of instance, and hands it the document. It returns where the guest's connections go to
+// it, and where those to the server go.
 func startProxy(
-	ctx context.Context, path string, log io.Writer, document handover.Document,
+	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
 ) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	links, control, err := proxyproc.NewLinks()
 	if err != nil {
@@ -125,7 +144,7 @@ func startProxy(
 	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
+	proxy, guests, servers, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		_ = control.Close()
 
@@ -136,29 +155,36 @@ func startProxy(
 }
 
 func launchProxy(
+	ctx context.Context,
 	cmd *exec.Cmd,
+	instance string,
 	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
 ) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
-	toChild, err := cmd.StdinPipe()
+	fromSupervisor, toChild, err := os.Pipe()
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
+	defer func() { _ = fromSupervisor.Close() }()
 	defer func() { _ = toChild.Close() }()
 
+	cmd.Stdin = fromSupervisor
 	proxy := &proxyProcess{
 		control: control, done: make(chan struct{}), process: nil, overMemory: false,
 	}
 	started := make(chan error, 1)
 
-	go proxy.run(cmd, started)
+	go proxy.run(ctx, cmd, instance, started)
 
 	err = <-started
 	if err != nil {
 		return nil, nil, nil, err
 	}
+
+	// Close the supervisor's copy, so that a write fails once the proxy is gone.
+	_ = fromSupervisor.Close()
 
 	described, guests, servers, err := links.Describe(proxy.process)
 	if err == nil {

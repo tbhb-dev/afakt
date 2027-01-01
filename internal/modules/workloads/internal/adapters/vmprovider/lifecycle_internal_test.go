@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,6 +204,48 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 	return plan
 }
 
+// fixtureSupervise is a supervisor that signs in at once, and checks that the machine boots when it powers it on.
+func fixtureSupervise(
+	t *testing.T,
+	boots *atomic.Int32,
+	machine *endingVM,
+	started chan<- Boot,
+	signaled chan guestv1.SignalName,
+) Supervise {
+	t.Helper()
+
+	return func(_ context.Context, instance Boot) (Session, error) {
+		// The machine waits for the supervisor, which shuts its proxy in first.
+		if boots.Load() != 0 {
+			t.Error("the machine booted before the supervisor powered it on")
+		}
+
+		_, err := instance.PowerOn()
+		if err != nil || boots.Load() != 1 {
+			t.Error("powering on didn't boot the machine", err)
+		}
+
+		instance.SignedIn()
+
+		err = instance.Created()
+		if err != nil {
+			return nil, err
+		}
+
+		instance.Ran()
+
+		started <- instance
+
+		guest := guestThat(func(context.Context) error {
+			machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+			return nil
+		})
+
+		return fixtureSession{standIn: guest, exited: instance.Exited, signaled: signaled}, nil
+	}
+}
+
 func serveFixture(
 	t *testing.T,
 	dir string,
@@ -221,32 +264,17 @@ func serveFixture(
 		return nil, nil, nil
 	}
 
-	supervise := func(_ context.Context, instance Boot) (Session, error) {
-		instance.SignedIn()
+	var boots atomic.Int32
 
-		err := instance.Created()
-		if err != nil {
-			return nil, err
-		}
-
-		instance.Ran()
-
-		started <- instance
-
-		guest := guestThat(func(context.Context) error {
-			machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
-
-			return nil
-		})
-
-		return fixtureSession{standIn: guest, exited: instance.Exited, signaled: signaled}, nil
-	}
+	supervise := fixtureSupervise(t, &boots, machine, started, signaled)
 
 	go func() {
 		defer close(done)
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
+			boots.Add(1) // The provider asks for a driver only to boot with it.
+
 			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()

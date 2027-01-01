@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
 // Names under which the test binary stands in for a proxy that fails during boot.
@@ -142,8 +144,38 @@ func dialBoot(ctx context.Context, t *testing.T) (net.Listener, net.Conn) {
 	return listener, guest
 }
 
+// refusedWith boots instance, and checks that the start fails with one of want and without the token.
+func refusedWith(
+	ctx context.Context, t *testing.T, fixture *world, instance vmprovider.Boot, want ...string,
+) {
+	t.Helper()
+
+	got, err := fixture.supervisor.Supervise(ctx, instance)
+	if got != nil {
+		t.Cleanup(got.Close)
+	}
+
+	if got != nil || err == nil || !hasReason(err, want) {
+		t.Fatalf("Supervise() = %v, %v; want one of %q", got, err, want)
+	}
+
+	if leaks([]byte(err.Error())) {
+		t.Error("the error exposed the token")
+	}
+}
+
+// guestGone checks that nobody holds the other end of the guest's connection anymore.
+func guestGone(t *testing.T, guest net.Conn) {
+	t.Helper()
+
+	_, err := io.Copy(io.Discard, guest)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the guest's connection stayed open")
+	}
+}
+
 // A boot whose proxy can't take the guest fails with the reason, and leaves
-// nobody holding the guest's connection.
+// nobody holding the guest's connection. Without a proxy, no machine boots.
 func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 	t.Parallel()
 
@@ -154,20 +186,24 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 		proxy  func(*testing.T, string) string
 		listen func(net.Listener) net.Listener
 		want   []string
+		boots  bool
 	}{
-		{"no proxy program", absent, whole, []string{"start the workload proxy"}},
+		{"no proxy program", absent, whole, []string{"start the workload proxy"}, false},
 		{
 			"a proxy that says nothing", standIn(silentFixture), whole,
 			[]string{"did not report the guest's sign-in"},
+			true,
 		},
 		{
 			"a proxy that exits before it answers", standIn(exitingFixture), whole,
 			[]string{"did not report the guest's sign-in", "start the workload proxy's connection"},
+			true,
 		},
 		{
 			"a guest's connection without a socket", realProxy,
 			func(l net.Listener) net.Listener { return opaque{l} },
 			[]string{"pass the guest's socket to the workload proxy"},
+			true,
 		},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
@@ -177,24 +213,22 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 			instance := fixture.instance(ctx, http.StatusOK)
 			listener, guest := dialBoot(ctx, t)
 			held := &holder{Listener: listener, accepted: nil}
-			instance.Guest = variant.listen(held)
+			booted, listening := false, variant.listen(held)
+			instance.PowerOn = func() (net.Listener, error) {
+				booted = true
 
-			got, err := fixture.supervisor.Supervise(ctx, instance)
-			if got != nil {
-				t.Cleanup(got.Close)
+				return listening, nil
 			}
 
-			if got != nil || err == nil || !hasReason(err, variant.want) {
-				t.Fatalf("Supervise() = %v, %v; want one of %q", got, err, variant.want)
+			refusedWith(ctx, t, fixture, instance, variant.want...)
+
+			if booted != variant.boots {
+				t.Fatalf("the machine booted: %v", booted)
 			}
 
-			if leaks([]byte(err.Error())) {
-				t.Error("the error exposed the token")
-			}
-
-			_, err = io.Copy(io.Discard, guest)
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				t.Error("the guest's connection stayed open")
+			// A machine that never booted has no guest's connection.
+			if variant.boots {
+				guestGone(t, guest)
 			}
 
 			runtime.KeepAlive(held)
@@ -231,4 +265,31 @@ func TestSuperviseWithoutARecord(t *testing.T) {
 	if got != nil || !errors.Is(err, errRecord) || ran {
 		t.Fatalf("Supervise() = %v, %v, and the process ran: %v", got, err, ran)
 	}
+}
+
+// A proxy that has already exited before the supervisor opens its HTTP/2 control connection still fails with the
+// sign-in error, and leaves nobody holding the guest's connection.
+func TestSuperviseWhenProxyExitsBeforeOrders(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, standIn(exitingFixture))
+	fixture.supervisor.startWith = func(
+		ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+	) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+		proxy, guests, servers, err := startProxy(ctx, path, log, instance, document)
+		if err == nil {
+			<-proxy.done
+		}
+
+		return proxy, guests, servers, err
+	}
+
+	instance := fixture.instance(ctx, http.StatusOK)
+	listener, guest := dialBoot(ctx, t)
+	held := &holder{Listener: listener, accepted: nil}
+	instance.PowerOn = func() (net.Listener, error) { return held, nil }
+
+	refusedWith(ctx, t, fixture, instance, "did not report the guest's sign-in")
+	guestGone(t, guest)
+	runtime.KeepAlive(held)
 }

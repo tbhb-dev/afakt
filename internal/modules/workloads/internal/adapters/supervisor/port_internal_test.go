@@ -195,11 +195,12 @@ func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
 	for name, broken := range map[string]struct {
 		proxy func(*world)
 		want  error
+		boots bool // Nothing of a guest exists before the machine boots.
 	}{
 		"before the handover": {
-			func(fixture *world) { fixture.supervisor.Proxy = fixture.dir + "/absent" }, os.ErrNotExist,
+			func(fixture *world) { fixture.supervisor.Proxy = fixture.dir + "/absent" }, os.ErrNotExist, false,
 		},
-		"during the handover": {func(*world) {}, vmprovider.ErrDisconnected},
+		"during the handover": {func(*world) {}, vmprovider.ErrDisconnected, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -209,8 +210,14 @@ func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
 			broken.proxy(fixture)
 
 			instance := fixture.instance(ctx, http.StatusOK)
+			listener, booted := guestOf(t, instance), false
+			instance.PowerOn = func() (net.Listener, error) {
+				booted = true
 
-			guest, err := dialPort(ctx, instance.Guest)
+				return listener, nil
+			}
+
+			guest, err := dialPort(ctx, listener)
 			if err != nil || guest == nil {
 				panic(err) // nilaway doesn't know that t.Fatal ends the test.
 			}
@@ -222,7 +229,13 @@ func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
 				t.Fatalf("got %v", err)
 			}
 
-			guestConnectionCloses(t, guest)
+			if booted != broken.boots {
+				t.Fatalf("the machine booted: %v", booted)
+			}
+
+			if booted {
+				guestConnectionCloses(t, guest)
+			}
 		})
 	}
 }
@@ -257,7 +270,7 @@ func TestNoGuestWithinTheLimit(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 
-	_, err = dialPort(ctx, instance.Guest)
+	_, err = dialPort(ctx, guestOf(t, instance))
 	if err == nil {
 		t.Error("the port still takes connections")
 	}
@@ -278,7 +291,7 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 	asked := false
 	instance.SignedIn = func() {
 		asked = true
-		_, open = dialPort(ctx, instance.Guest)
+		_, open = dialPort(ctx, guestOf(t, instance))
 	}
 
 	session, err := fixture.supervisor.Supervise(ctx, instance)

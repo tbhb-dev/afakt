@@ -6,6 +6,7 @@
 package proxyproc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -139,6 +140,16 @@ type Guests struct{ net.Conn }
 
 // Pass sends socket to the proxy, and returns once the proxy has it.
 func (g *Guests) Pass(socket *Socket) error { return sockets.Pass(g.Conn, socket.File) }
+
+// Start starts cmd, the proxy's program, as the caller set it up. The instance names a sandbox on Windows alone.
+func Start(_ context.Context, cmd *exec.Cmd, _ string) (*Proxy, error) {
+	err := cmd.Start()
+	if err != nil {
+		return nil, fmt.Errorf("start the workload proxy: %w", err)
+	}
+
+	return &Proxy{Process: cmd.Process, wait: func() { _ = cmd.Wait() }}, nil
+}
 
 // SocketPair returns the supervisor's connection and the descriptor for the proxy. A descriptor that the proxy sends
 // over them doesn't stay open in the supervisor.

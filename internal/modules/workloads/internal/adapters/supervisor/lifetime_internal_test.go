@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -294,7 +295,10 @@ func runFixtureParent() error {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
+	// The two cases run at once, so each names a sandbox of its own, as each instance does.
+	instance := "lifetime-" + strconv.Itoa(os.Getpid())
+
+	proxy, guests, servers, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		return err
 	}
@@ -363,8 +367,9 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
-	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	listener := &observedListener{Listener: guestOf(t, instance), accepts: 0}
+	instance.ServerSocket = filepath.Join(fixture.dir, "unreachable.sock")
+	instance.PowerOn = on(listener)
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "proxysandbox",
+    srcs = [
+        "doc_windows.go",
+        "sandbox_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/proxysandbox",
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "proxysandbox_test",
+    srcs = [
+        "names_windows_test.go",
+        "refusals_windows_test.go",
+        "sandbox_windows_test.go",
+    ],
+    tags = ["windows"],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            ":proxysandbox",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
