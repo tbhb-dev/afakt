@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: object
+required: [type, offset, reason, leftRunning]
+properties:
+  type: {const: End}
+  offset: {$ref: ./LogOffset.yaml}
+  reason:
+    type: string
+    enum: [NotStarted, Exited, GuestLost, SupervisorLost, WorkerLost]
+  leftRunning:
+    description: The command left other processes running when its log ended.
+    type: boolean
+if:
+  properties:
+    reason: {const: NotStarted}
+then:
+  properties:
+    offset: {const: 0}
+    leftRunning: {const: false}
