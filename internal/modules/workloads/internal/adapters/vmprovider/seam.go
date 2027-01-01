@@ -35,8 +35,6 @@ type Session interface {
 	Ended() <-chan struct{}
 	Err() error
 	Save(ctx context.Context) error
-	// Patch writes the patch from the commit to the files of the workspace to out.
-	Patch(ctx context.Context, from string, out io.Writer) error
 	Watch(ctx context.Context, every time.Duration, log io.Writer)
 	MainOutputDone() <-chan struct{}
 	Close()
@@ -63,9 +61,6 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
-	// Hydrated gets the commit that the workspace started with.
-	//exhaustruct:optional
-	Hydrated func(commit string)
 }
 
 // Supervise starts the workload of a booted machine.

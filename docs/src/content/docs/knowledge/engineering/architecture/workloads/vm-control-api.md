@@ -419,7 +419,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 
 #### `workspaceDiff`
 
-`workspaceDiff` sends one patch from a commit to the files in `/workspace`. The workload proxy calls it for the supervisor at the end of an instance that started from a commit. So far, it differs from the table in these points:
+`workspaceDiff` sends one patch from a commit to the files in `/workspace`. The guest and the host's end of the connection have it, and no supervisor calls it yet. So far, it differs from the table in these points:
 
 | Part | Now |
 | --- | --- |

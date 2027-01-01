@@ -3,21 +3,14 @@
 
 package workloads
 
-import (
-	"errors"
-	"time"
-)
+import "errors"
 
-// The limits of the patch of a workspace at the end of an instance, and why
-// there's none.
+// The limit of the patch of a workspace, and why there's none over it.
 const (
 	// MaxPatch is the most bytes of a patch.
 	MaxPatch = 8 << 20
-	// PatchLimit is the longest that the supervisor waits for a patch.
-	PatchLimit = time.Minute
 
 	PatchTooLargeReason = "PatchTooLarge"
-	PatchMissingReason  = "PatchMissing"
 )
 
 // ErrPatchTooLarge is a patch of more than [MaxPatch] bytes.

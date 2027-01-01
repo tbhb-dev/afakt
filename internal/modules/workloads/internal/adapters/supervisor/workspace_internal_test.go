@@ -93,13 +93,9 @@ func TestSuperviseWithRepository(t *testing.T) {
 		Commit: strings.Repeat("a", 40), Branch: "agent/fix",
 	}
 
-	var started string
-
-	instance.Hydrated = func(commit string) { started = commit }
-
 	booted, err := fixture.supervisor.Supervise(ctx, instance)
-	if err != nil || booted == nil || started != fixture.guest.workspace.Commit {
-		t.Fatalf("started from %q, %v", started, err)
+	if err != nil || booted == nil {
+		t.Fatal(err)
 
 		return
 	}
