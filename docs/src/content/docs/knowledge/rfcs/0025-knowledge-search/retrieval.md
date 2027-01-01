@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Retrieval and context assembly
-description: Describes context assembly and field queries today, then the merge of graph, text, and semantic results, ways to show the graph, replay manifests, and the links between pages and code.
+description: Describes context assembly and field queries today, then the merge of graph, text, and semantic results, graph forms, manifests, replay, and the links between pages and code.
 x-afakt-id: 01mb75esf4fs5ss2ah923mrs67
 generated:
   by: antigravity/gemini-4-neon
@@ -157,7 +157,7 @@ This RFC preserves replay through explicit freshness metadata and two replay mod
 
 Search covers semantic and missing-link gaps, but clean front matter relations remain the foundation for binding rules and requirements.
 
-Each check of the links between pages and code in this table is **decided**. The second column says what `main` has.
+The operator **decided** each check in this table. Its second column says what `main` has.
 
 | Decided check | On `main` |
 | --- | --- |
@@ -165,18 +165,18 @@ Each check of the links between pages and code in this table is **decided**. The
 | `af pr check` also runs it when a branch deletes or renames any file, not only when it changes a page. | No. It runs it for a change under `docs/src/content/docs` or `docs/cue` |
 | A function or type that a page names in `x-afakt-code`, and that its file doesn't have anymore, is a finding too. | Only for `Security Control` records, through `//docs:security_test`, and not in `af kb check` |
 | On a `wip` or retired page, a link to code that's gone is advice. On a `draft` or approved page it's an error. `draft` means finished, but not approved. | No. A missing file or folder is an error on every page, whatever its status |
-| A page without any link to code gets no error. | Yes, except for `Security Control` and `Fault` records, whose schemas require `x-afakt-code` |
+| A page without any link to code doesn't get an error. | Yes, except for `Security Control` and `Fault` records, whose schemas require `x-afakt-code` |
 | Before each push, a quick version of the check runs offline and without Bazel, and refuses a push that leaves a page pointing at code that's gone. | No |
-| Two warnings look only at the diff: a path that a page mentions in its text and that the change removes, and a new folder of code that no page names. | No |
+| The diff alone raises a warning for a path that a page mentions in its text and that the change removes. It raises one for a new folder of code that no page names, too. | No |
 
-A relation to a page that isn't there is an error in `af kb check` already, and stays one. Suggestions for links from pages that a reviewer used and the brief didn't have are **decided** too. This RFC **proposes** how they arrive, and a further hint, in an advisory pass such as `af kb links`:
+`af kb check` already fails on a relation to a page that isn't there, and that doesn't change. The operator also **decided** that pages that a reviewer used and the brief didn't have become suggestions for links. This RFC **proposes** how they arrive: an advisory pass such as `af kb links`. It has one more hint too.
 
 - **Suggested missing relations (advisory report).** Lists those pages from reviews. It also compares Markdown body links, co-edited files in recent pull requests, and high-similarity search pairs against `x-afakt-relations` and `x-afakt-paths`, emitting concrete suggestions for a person or agent to review. It never edits files automatically.
 - **Outdated relations (reviewer hint, non-blocking).** Flags pages whose linked code changed heavily since the page's last edit, reporting them to reviewers without failing CI checks.
 
 ## Links that no relation can say
 
-The [first step of building](index.md#proposed-order-of-building), better links in the pages, has begun, because the operator asked for it. It showed that 107 of the missed pages outside the rule files were still missed. One change gave 32 of them a link. Another 28 had other reasons. The remaining 47 stayed without one, because `docs/cue/relations.cue` has no relation that fits the two types of page:
+The [first step of building](index.md#proposed-order-of-building), better links in the pages, has begun, because the operator asked for it. It showed that the answer still lacked 107 of the missed pages outside the rule files. One change gave 32 of them a link. Another 28 had other reasons. The remaining 47 stayed without one, because `docs/cue/relations.cue` has no relation that fits the two types of page:
 
 | From and to | Pages |
 | --- | --- |
@@ -186,7 +186,7 @@ The [first step of building](index.md#proposed-order-of-building), better links 
 
 Links also have a cost. On five merged changes, the new links alone raised what binds from 1 to 3 entries to 8 to 24, and added 5 to 14 KB to a brief.
 
-**Open, for the operator to settle.** How does a link between two architecture pages get into an answer? The text has many: on `main`, 217 of the 218 `Architecture` pages link to another one, and half of them to 7 or more.
+**Open, for the operator to settle.** How does a link between two architecture pages get into an answer? Such links are common in the text. On `main`, 217 of the 218 `Architecture` pages link to another one. Half of them link to at least 7.
 
 | Way | Cost to the writer of a page | Cost to the reader of an answer |
 | --- | --- | --- |
@@ -194,18 +194,18 @@ Links also have a cost. On five merged changes, the new links alone raised what 
 | `af kb assemble` follows a link in the text one step, and lists the page as linked, never as binding | None | Pages that the text only mentions arrive too, and nothing tells them apart |
 | Neither, and text search finds these pages | None | No link shows. A page has to share words with the task and win one of about 10 places |
 
-**Recommendation (proposed).** Let `depends-on` go from one `Architecture` page to another, with the meaning "this page's design relies on what that one decides". Requirements and RFCs have it already, and it reads "needs" and "Needed by". `see-also` ("is related to"), which only `Rules` have, wouldn't say why to open the page.
+**Recommendation (proposed).** Let `depends-on` go from one `Architecture` page to another. It would mean that the design on one page relies on what the other decides. Requirements and RFCs have this relation already, and the site shows it as *needs* and *Needed by*. Only `Rules` have `see-also`, which reads *is related to* and wouldn't say why to open the page.
 
-[Command execution](../../engineering/architecture/workloads/command-execution.md) needs [Launchers](../../engineering/architecture/workloads/launchers.md#exclusive-use), because `exec` fails while a launcher uses the workload alone. In contrast, [Artifacts](../../engineering/architecture/artifacts/model.md) mentions [agent tasks and conversations](../../engineering/architecture/agents/tasks-and-conversations.md) to say that they're separate records, which is a weaker case for a relation.
+[Command execution](../../engineering/architecture/workloads/command-execution.md) needs [Launchers](../../engineering/architecture/workloads/launchers.md#exclusive-use), because `exec` fails while a launcher uses the workload alone. But [Artifacts](../../engineering/architecture/artifacts/model.md) points to [the page on agent tasks](../../engineering/architecture/agents/tasks-and-conversations.md) only to say that they're separate records, which is a weaker case for a relation.
 
-This keeps the earlier ruling: the link stands in `x-afakt-relations`, on one side only, and links in the text stay weak hints. The second way would depart from it. Today's walk already lists the neighbors of a starting page in both directions, whatever the relation. The new pages would show as linked without a change to that walk, and wouldn't bind or bring requirements with them.
+This fits the earlier ruling. A writer records the link in `x-afakt-relations`, on one side only, and links in the text remain weak hints. The second way goes against that. Today's walk already lists the neighbors of a starting page in both directions, whatever the relation. Pages that the new relation reaches would show as linked without a change to that walk, and wouldn't bind or bring requirements with them. If two pages need each other, one of them records it, because the walk follows it both ways.
 
-**How the answer stays short (proposed).** The walk takes one step from a starting page. Linked items come in this order:
+**A short answer (proposed).** The walk takes one step from a starting page. Linked items come in this order:
 
 1. What today's relations and fields bring.
 2. Pages that a starting page needs. One author chose them.
 3. Pages that need a starting page, at most 10, because a central page can have dozens.
 
-Within the second and third groups, a page that more starting pages link to comes first, then the order of `x-afakt-id`. When the answer runs out of room, items drop from the end of this list, after the search results. The answer names what it left out, as [above](#4-order-labels-and-limits).
+Within the second and third groups, a page that more starting pages link to comes first, then the order of `x-afakt-id`. When the answer runs out of room, items drop from the end of this list, after the search results. As [above](#4-order-labels-and-limits), the answer lists what it left out.
 
-Nothing here gets built before the operator has ruled.
+Building any of this waits for the operator's ruling.

@@ -26,11 +26,12 @@ sidebar: {label: Evaluation harness, order: 7}
 
 # Evaluation harness
 
-**Decided.** The knowledge base gets a standing evaluation harness with a clear process around it. Agent comparisons include a control with built-in search only and no `af`, and gains in design, planning, or review count as a win even when finished code only breaks even.
+**Decided.** A standing evaluation harness measures the knowledge base, with a clear process around it. Agent comparisons include a control with built-in search only and no `af`, and gains in design, planning, or review count as a win even when finished code only breaks even.
 
-**Decided.** The real evaluation uses the models that afakt's work really uses, and runs them through their coding harnesses, not through a provider's raw API. A coding harness brings its own system prompt and tools, and these are part of what gets measured.
+The operator also **decided** how to run it:
 
-**Decided.** For now there are only small pilots, and they're there to get the method right. Nothing broader runs until the operator says so.
+- In the real evaluation, agents use the models that do afakt's work, through their coding harnesses and not through a provider's raw API. Each coding harness brings its own system prompt and tools, which a measurement has to include.
+- Only small pilots run at this stage, to get the method right. Anything broader waits for the operator.
 
 The evaluation harness has two tiers: a fast deterministic Go test in Bazel on every code change, and a scheduled agent suite that measures end-to-end work. The suite is for after the pilots.
 
@@ -62,7 +63,7 @@ The 50 pages split by the kind of issue that each case linked:
 
 Every setup did far better where the issue was about the task. Only three cases had a broad epic, which is too few to say anything about broad epics.
 
-Each session of the first trial listed about 70 pages, and about 60 of them were in neither of the two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below. It also means that the precision of either trial's lists says nothing until they have pooled, blind grades.
+Each session of the first trial listed about 70 pages, and about 60 of them were in neither of the two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below. Until the pages have pooled, blind grades, the precision of either trial's lists says nothing.
 
 An agent read the session records of the first trial and sorted its 77 misses:
 
@@ -82,12 +83,12 @@ Both trials have limits. Each had one session for each case and setup. They meas
 
 ## Pilots first
 
-Two small pilots are **proposed**.
+This RFC **proposes** to start small. One pilot tests the grading, and the other measures noise.
 
-1. **Grading.** *Do two graders agree on what a page is worth?* Graders from two providers judge the same pages blind, without seeing how a page was found or what the other said. The report says how often they agree, also corrected for chance, and where they don't. Somebody names the bar before the run.
-   - If agreement meets the bar, these grades can score later runs.
-   - If it doesn't, the grading instructions get better first and the pilot runs again, because every later score rests on these grades.
-2. **Spread between runs.** *How much of a difference between setups is only chance from one run to the next?* The same few cases and the same setup run several times. Until now each case had one session, so nobody knows.
+1. **Grading.** *Do two graders give a page the same grade?* Graders from two providers judge the same pages blind, without seeing which method found a page or what the other grader said. The report shows how often they agree, also corrected for chance, and where they don't. Before the run, somebody sets the lowest agreement that's good enough.
+   - With agreement at or above that, later runs use these grades.
+   - Below it, the grading instructions get better first and the pilot runs again, because every later score rests on these grades.
+2. **Spread between runs.** *How much of a difference between setups is only chance from one run to the next?* One setup runs a small set of cases more than once. Until now each case had one session, so nobody knows.
    - If runs of one case differ a lot, later evaluations add runs for each case.
    - If they differ little next to how much the cases differ, later evaluations add cases.
 
@@ -195,9 +196,11 @@ Every evaluation report states the number of cases (`n`), the 95% confidence int
 
 ### Assumptions checked
 
-Each setup runs on the same `n` cases (paired design), tested with a two-sided paired test at `alpha = 0.05` and 80% power (`t` critical sum `t_{n-1, 0.975} + t_{n-1, 0.80}` = `3.01` at `n = 15`, `2.90` at `n = 30`, `2.87` at `n = 45`, `2.85` at `n = 60`). The smallest gap is that sum times `sigma_d`, the standard deviation of the paired difference, divided by `sqrt(n)`.
+Each setup runs on the same `n` cases (paired design), tested with a two-sided paired test at `alpha = 0.05` and 80% power (`t` critical sum `t_{n-1, 0.975} + t_{n-1, 0.80}` = `3.01` at `n = 15`, `2.90` at `n = 30`, `2.87` at `n = 45`, `2.85` at `n = 60`).
 
-- **Continuous paired score.** The two [agent trials](#agent-trials) give the measurement: for the recall of the 50 pages in each case, each setup against the control, `sigma_d` was 0.16, 0.26, and 0.29. With 15 cases that's only a rough estimate, and the plan takes the larger two. Nobody has measured it for another score, such as a rubric on a review.
+The smallest gap is that sum times `sigma_d`, the standard deviation of the paired difference, divided by `sqrt(n)`.
+
+- **Continuous paired score.** The [agent trials](#agent-trials) give the measurement: for the recall of the 50 pages in each case, each setup against the control, `sigma_d` was 0.16, 0.26, and 0.29. With 15 cases that's only a rough estimate, and the plan takes the larger two. Nobody has measured it for another score, such as a rubric on a review.
 - **Binary paired outcome** (such as catching one confirmed fault in a PR, or triggering a false block on a clean PR): each paired difference is `-1`, `0`, or `+1`, so its standard deviation is `sqrt(p_d - delta^2) ≈ sqrt(p_d)`, where `p_d` is the share of cases where two setups disagree. The table assumes `p_d = 0.20` to `0.25`.
 
 | Cases `n` | Total runs (5 setups) | Continuous smallest gap (`sigma_d = 0.26..0.29`) | Binary smallest gap (`p_d = 0.20..0.25`) |
@@ -207,13 +210,15 @@ Each setup runs on the same `n` cases (paired design), tested with a two-sided p
 | 45 | 225 | 11.1 to 12.4 pts | 19.1 to 21.4 pts |
 | 60 | 300 | 9.6 to 10.7 pts | 16.4 to 18.4 pts |
 
-Comparing four setups against the control divides `alpha` by 4, which makes each gap in the table about a fifth to a quarter larger. Showing a continuous gap of 5 points takes about 215 to 265 cases, without that correction. A binary gap of 10 points takes **155 to 194 faulty cases** (775 to 970 runs across 5 setups), which exceeds what one weekly batch can afford.
+Comparing four setups against the control divides `alpha` by 4, which makes each gap in the table about a fifth to a quarter larger.
 
-**Cases aren't equal.** In the trials, 24 of the 50 pages come from 2 of the 15 cases, so by weight the 15 cases count like about 7. A run names its main measure beforehand. The **proposed** one is the mean of each case's recall, with the count over all pages beside it.
+Showing a continuous gap of 5 points takes about 215 to 265 cases, without that correction. A binary gap of 10 points takes **155 to 194 faulty cases** (775 to 970 runs across 5 setups), which exceeds what one weekly batch can afford.
+
+**Cases aren't equal.** In the trials, 24 of the 50 pages come from 2 of the 15 cases, so by weight the 15 cases count like about 7. This RFC **proposes** that somebody chooses the main measure before a run: the mean of each case's recall, with the count over all pages beside it.
 
 ### Recommended case counts
 
-These counts are **proposed** for after the pilots.
+This RFC **proposes** these counts for after the pilots.
 
 1. **Routine weekly review suite: 45 pull requests** (30 faulty cases plus 15 clean controls, 225 agent runs). On single-fault binary outcomes, this detects large shifts (about 24 to 27 points on recall and 35 to 39 points on false blocks). On continuous rubric scores, it detects about 11 to 12 points if they spread like the page recall above.
 2. **Promotion gate before major ranking, model, or code-graph changes: 60 pull requests** (45 faulty cases plus 15 clean controls, 300 agent runs including the held-out split). This narrows the binary recall threshold to about 19 to 21 points and the continuous threshold to about 10 to 11 points, both without the correction.
@@ -232,7 +237,7 @@ The person or agent whose work an evaluation scores never alters that evaluation
 
 ### Cadence, cost caps, and priority
 
-These batches and their costs are **proposed** for after the pilots. The first agent trial gives a measure of cost. Its 45 sessions took about 6 hours of agent time, 11.8 million new input tokens, 2.3 million output tokens and 175 million cached ones. At that rate:
+This RFC **proposes** these batches and their costs for after the pilots. The first agent trial gives a measure of cost. Its 45 sessions took about 6 hours of agent time, 11.8 million new input tokens, 2.3 million output tokens and 175 million cached ones. At that rate:
 
 | Batch | Runs | Agent time | New input | Output | Cached input |
 | --- | --- | --- | --- | --- | --- |

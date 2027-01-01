@@ -77,8 +77,8 @@ Settled by the operator:
 8. Gains in design and planning, or in review, count as a win even when finished code only breaks even.
 9. The knowledge base gets a standing evaluation harness, and each agent comparison includes a control with built-in search only and no `af`.
 10. This RFC proposes test tags now. Only stored results wait for the server.
-11. The real evaluation uses the models that afakt's work really uses, and runs them through their coding harnesses, not through a provider's raw API, because a harness's own system prompt and tools are part of what gets measured.
-12. For now there are only small [pilots](evals.md#pilots-first), to get the method right. Nothing broader runs until the operator says so.
+11. The real evaluation uses the models that do afakt's work, through their coding harnesses and not a provider's raw API, because a measurement has to include each harness's system prompt and tools.
+12. For now, only small [pilots](evals.md#pilots-first) run, to get the method right. Anything broader waits for the operator.
 13. [Checks of the links between pages and code](retrieval.md#maintaining-relations), and suggestions for links from pages that a reviewer used and the brief didn't have.
 
 ## Awaiting approval
