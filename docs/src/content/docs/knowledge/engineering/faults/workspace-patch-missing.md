@@ -58,11 +58,10 @@ The caller doesn't get the change. The files stay on the workload's disk until s
 - A broken connection to the guest.
 - An agent that deleted `.git`, or put a link into it. The guest then can't read the commit of `HEAD`, or the start commit is missing from the workspace's own objects.
 - A `HEAD` whose commit the guest can't read, as with `reftable` or a broken ref.
-- A pipe, a socket, a device, or a repository without a commit in place of a tracked file, or a link with the name `.gitmodules`. Git refuses to add these.
 - A full scratch disk, where the guest can't make its temporary Git folder.
 - A main process that may still run, because nobody knows how it ended.
 
-At commit `8ae5b2030`, tests reproduced all but the full disk, a socket, and a device. A trial in a real virtual machine, with the guest's own Git as root, also reproduced a patch over 8 MiB, the pipe, and a link in each place. The full disk comes from reading the code. The probability is a guess.
+At commit `8ae5b2030`, tests reproduced all but the full disk. A trial in a real virtual machine, with the guest's own Git as root, also reproduced a patch over 8 MiB, the pipe, and a link in each place. The full disk comes from reading the code. The probability is a guess.
 
 ## Prevention
 

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -48,6 +49,77 @@ func (w workspace) moveOut(name string) string {
 	must(w.t, os.Rename(filepath.Join(w.source.Workspace, name), to))
 
 	return to
+}
+
+// has checks which names the tree of the applied patch has and lacks.
+func (w workspace) has(diff string, present, absent []string) {
+	w.t.Helper()
+
+	tree := w.applied(diff)
+
+	for _, name := range present {
+		if !strings.Contains(tree, "\t"+name+"\n") {
+			w.t.Errorf("no %q in:\n%s", name, tree)
+		}
+	}
+
+	for _, name := range absent {
+		if strings.Contains(tree, "\t"+name+"\n") {
+			w.t.Errorf("%q in:\n%s", name, tree)
+		}
+	}
+}
+
+// Property: a file that the agent added by force and committed is in the patch,
+// as it is on the disk, wherever the ref of HEAD is.
+func TestForcedCommit(t *testing.T) {
+	t.Parallel()
+
+	for name, prepare := range map[string]func(workspace){
+		"loose ref": func(workspace) {},
+		"packed ref": func(repo workspace) {
+			repo.git("tag", "-a", "-m", "tag", "v1") // A tag has a peeled line.
+			repo.git("pack-refs", "--all", "--prune")
+			branch := strings.TrimSpace(repo.git("symbolic-ref", "HEAD"))
+
+			_, err := os.Lstat(filepath.Join(repo.source.Workspace, ".git", branch))
+			if !errors.Is(err, fs.ErrNotExist) {
+				repo.t.Fatalf("the ref isn't packed: %v", err)
+			}
+		},
+		"detached HEAD": func(w workspace) { w.git("checkout", "-q", "--detach") },
+		"ref that names a ref": func(w workspace) {
+			w.git("symbolic-ref", "refs/heads/other", strings.TrimSpace(w.git("symbolic-ref", "HEAD")))
+			w.git("symbolic-ref", "HEAD", "refs/heads/other")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := ignoring(t)
+			repo.force("x.log", "forced\n")
+			prepare(repo)
+
+			diff, left := repo.patchAndLeft()
+			repo.has(diff, []string{"x.log"}, nil)
+
+			if !strings.Contains(diff, "+forced\n") || left.Ignored != 0 {
+				t.Errorf("%d files ignored, patch:\n%s", left.Ignored, diff)
+			}
+
+			repo.write("x.log", "changed\n") // Without a commit.
+
+			if diff = repo.patch(); !strings.Contains(diff, "+changed\n") {
+				t.Errorf("patch:\n%s", diff)
+			}
+
+			repo.remove("x.log")
+
+			if diff = repo.patch(); diff != "" {
+				t.Errorf("patch of a committed file that was deleted:\n%s", diff)
+			}
+		})
+	}
 }
 
 // refusesHead checks that there's no patch, because of HEAD.
