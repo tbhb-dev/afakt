@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 When the image registry is unavailable, afakt can lose a service it needs to start work. The registry outage and the loss of service are two **failure modes**. One outage is a **failure**. An **alarm rule** says which failures can call for action. Each **alarm** is one occurrence of that rule. Severity rates the harm from a failure mode. Priority tells the operator when to act on an alarm.
 
-**Settled.** Define failure modes, alarm rules, and systems in Go. Build their pages from Go and keep procedures as pages. Give each mode one written local effect and put the hierarchy in the first version. Give each failure mode a response, a series of steps that may include an agent running a procedure under an authority level, plus a concurrency limit. Giving up, or having no response, makes an alarm possible, but a rule raises one only if someone has to act. Without a covering rule, afakt records and counts the failure and does nothing else. Some cases can't wait for the response, such as a credential that may have leaked or damage that's happening now. For those and the other cases that [alarm management](../../engineering/architecture/alarms/index.md#levels) always treats as `now`, afakt raises the alarm at the same moment as containment, beside the response. A `High` alarm reaches the operator and an agent at once. Passing an unanswered alarm to the next responder is **escalation**, and the alarm rule's escalation chain can skip the agent if one already tried (proposed: only below `High`). This amends the earlier ruling that brought agents in only through alarms. Review every definition as it moves. Merging the reviewed change approves it. See [what moves and what goes](changes.md).
+**Settled.** Define failure modes, alarm rules, and systems in Go. Build their pages from Go and keep procedures as pages. Give each mode one written local effect and put the hierarchy in the first version. Give each failure mode a response, a series of steps that may include an agent running a procedure under an authority level, plus a concurrency limit. Giving up, or having no response, makes an alarm possible, but a rule raises one only if someone has to act. Without a covering rule, afakt records and counts the failure and does nothing else. Some cases can't wait for the response, such as a credential that may have leaked or damage that's happening now. For those and the other cases that [alarm management](../../engineering/architecture/alarms/index.md#levels) always treats as `now`, afakt raises the alarm at the same moment as containment, beside the response. A `High` alarm reaches the operator and an agent at once. Passing an unanswered alarm to the next responder is **escalation**, and the alarm rule's escalation chain can skip the agent if one already tried, but only below `High`. This amends the earlier ruling that brought agents in only through alarms. Review every definition as it moves. Merging the reviewed change approves it. See [what moves and what goes](changes.md).
 
 ## Go packages
 
@@ -95,7 +95,7 @@ Use the [Common Defect Enumeration (CDE) published by `Waru`](https://www.waru.e
 
 ## Failure mode responses
 
-**Settled.** Each failure mode has a response made of ordered steps. A step can be a retry or a cleanup, and any step can also start an agent with its own procedure and authority level. A response limits concurrent agents so a burst of failures doesn't launch a burst of agents. While it runs, afakt is still handling the failure. When it gives up, afakt records and counts the failure, and a covering rule can raise an alarm. From there, the alarm rule's escalation chain continues and can skip the agent if one already tried (proposed: only below `High`). Without such a rule, the record is the end of it.
+**Settled.** Each failure mode has a response made of ordered steps. A step can be a retry or a cleanup, and any step can also start an agent with its own procedure and authority level. A response limits concurrent agents so a burst of failures doesn't launch a burst of agents. While it runs, afakt is still handling the failure. When it gives up, afakt records and counts the failure, and a covering rule can raise an alarm. From there, the alarm rule's escalation chain continues and can skip the agent if one already tried, but only below `High`. Without such a rule, the record is the end of it.
 
 ![A flow from a reported failure through retry, cleanup, and agent steps to recovery or to giving up. After giving up, a covering rule raises or joins an alarm, and without one the failure is only recorded. An urgent rule goes straight to the alarm.](./response-flow.d2)
 
@@ -141,7 +141,9 @@ After a server restart, the server loads every `running` response run from the d
 
 ### Limits for a shared outage
 
-**Proposed.** Subjects share agents. `MaxAgents` counts agents per failure mode, across all its subjects. Its zero value means one at a time. At the limit, a new subject joins the running response with the fewest subjects, at its present step. Each still has its own action and check. The procedure has the agent read the whole list. In the end the run succeeds for the confirmed subjects and gives up for the rest. One cap for the whole server, the key `responses.max_agents` (proposed default 3, a guess), counts every agent that `responses` starts. A step that waits for a free place keeps its time limit running, and fails when it passes. The agents of a `High` alarm's chain count toward the cap but never wait for it.
+**Proposed.** Subjects share agents. `MaxAgents` counts agents per failure mode, across all its subjects. Its zero value means one at a time. At the limit, a new subject joins the running response with the fewest subjects, at its present step. Each still has its own action and check. The procedure has the agent read the whole list. In the end the run succeeds for the confirmed subjects and gives up for the rest. One cap for the whole server, the key `responses.max_agents` (proposed default 3, a guess), counts every agent that `responses` starts. A step that waits for a free place keeps its time limit running, and fails when it passes.
+
+**Settled.** The agents of a `High` alarm's chain count toward the server's cap on running agents and never wait for it.
 
 ### Climbing and coverage
 
@@ -170,7 +172,9 @@ This RFC keeps the ladder from local handling to an agent to the operator, and b
 
 **Settled.** A `High` alarm reaches the operator and an agent at once, and goes to every responder of its chain. The build refuses a `High` rule whose chain has no `AgentResponder`, and with it every [urgent rule](#alarms-that-dont-wait) without one.
 
-**Proposed.** A skipped agent doesn't hear of the alarm. For that reason, the build also refuses `SkipIfAgentTried` on a `High` rule. Where no agent can start, as [without the database](../../engineering/architecture/alarms/index.md#while-the-server-is-down) or from the observer, the operator still hears at once.
+**Settled.** A `High` alarm always reaches an agent, even if the failure's response already tried one. A skipped agent doesn't hear of the alarm. For that reason, the build refuses `SkipIfAgentTried` on a `High` rule.
+
+**Proposed.** Where no agent can start, as [without the database](../../engineering/architecture/alarms/index.md#while-the-server-is-down) or from the observer, the operator still hears at once.
 
 **Proposed exceptions.** `RuleSpec.Except` keeps a lower mode out of an upper rule. An entry is a mode and a written reason. It takes that mode out of the rule's coverage, along with every lower mode that the rule reaches only through it, though another rule can still cover them. An excepted failure still shows as a cause in an alarm that another failure raised. The build refuses an entry without a reason, or for a mode that isn't below one of the rule's modes.
 
