@@ -17,6 +17,7 @@ go_test(
         "workload_test.go",
     ],
     data = [
+        "//cmd/af-next",  # keep
         "//cmd/afakt",  # keep: the script stages the release files
         "//cmd/afakt-next",  # keep
         "//cmd/afakt-server-next",  # keep
@@ -28,6 +29,7 @@ go_test(
     ],
     embedsrcs = ["testdata/local.txt"],
     env = {
+        "AFAKT_NEXT_TEST_AF": "$(rootpath //cmd/af-next)",
         "AFAKT_NEXT_TEST_CLI": "$(rootpath //cmd/afakt-next)",
         "AFAKT_NEXT_TEST_PROXY": "$(rootpath //cmd/afakt-workload-proxy-next)",
         "AFAKT_NEXT_TEST_SERVER": "$(rootpath //cmd/afakt-server-next)",

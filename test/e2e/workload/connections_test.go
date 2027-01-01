@@ -52,6 +52,7 @@ func install(t *testing.T) installation {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
 	for name, variable := range map[string]string{
+		"af-next":    "AFAKT_NEXT_TEST_AF",
 		"afakt-next": "AFAKT_NEXT_TEST_CLI", "afakt-server-next": "AFAKT_NEXT_TEST_SERVER",
 		"afakt-worker-next":         "AFAKT_NEXT_TEST_WORKER",
 		"afakt-workload-next":       "AFAKT_NEXT_TEST_SUPERVISOR",
@@ -99,7 +100,7 @@ func (i installation) daemon(t *testing.T, name string, args ...string) {
 	t.Cleanup(func() { _ = command.Wait() })
 }
 
-// ask runs the command line program against the server, until it succeeds.
+// ask runs the administration program against the server, until it succeeds.
 func (i installation) ask(t *testing.T, input string, args ...string) []byte {
 	t.Helper()
 
@@ -227,7 +228,7 @@ func TestSupervisorConnections(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), runLimit)
 	defer cancel()
 
-	run := installed.command(ctx, "afakt-next", server, "workload", "run", "--image="+image,
+	run := installed.command(ctx, "af-next", server, "workload", "run", "--image="+image,
 		"--memory=1GiB", "--vcpus=2", "--llm-profile=claude-code:try", "--interactive",
 		"--", "sh", "-c", guestScript)
 	run.Stdin, run.Stderr = strings.NewReader("piped\n"), os.Stderr
