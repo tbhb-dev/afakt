@@ -24,13 +24,6 @@ type Agent struct {
 	Effort, Surface   string
 }
 
-// Marked reports whether the environment has a variable that agents set. Commands ask
-// it before they choose a format or ask a question, so an inherited variable counts too:
-// at worst that costs a person a question, while a missed agent would wait at one.
-func Marked(getenv func(string) string) bool {
-	return getenv("AI_AGENT")+getenv("CLAUDECODE")+getenv("CODEX_THREAD_ID") != ""
-}
-
 // Detect finds the nearest parent of this process whose program is a harness, and reads
 // the variables of that harness only, because everything below a harness inherits them.
 // Without such a parent, it finds no agent.

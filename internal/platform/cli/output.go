@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-
-	"go.tbhb.dev/afakt/internal/platform/agentdetect"
 )
 
 // Supported output formats.
@@ -53,7 +51,7 @@ type OutputMode struct {
 
 // Mode resolves output for a structured read from flags, environment and stdout.
 func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (OutputMode, error) {
-	agent := agentdetect.Marked(getenv)
+	agent := marked(getenv)
 	format, err := opts.resolveFormat(getenv(opts.variable()), agent, stdoutTTY)
 
 	return OutputMode{Format: format, Agent: agent}, err
@@ -102,6 +100,13 @@ func readOutputFlags(ran *cobra.Command, args []string, prefix string) *OutputFl
 	}
 
 	return flags
+}
+
+// marked reports whether the environment has a variable that agents set. Commands ask
+// it before they choose a format or ask a question, so an inherited variable counts too:
+// at worst that costs a person a question, while a missed agent would wait at one.
+func marked(getenv func(string) string) bool {
+	return getenv("AI_AGENT")+getenv("CLAUDECODE")+getenv("CODEX_THREAD_ID") != ""
 }
 
 func (opts *OutputFlags) resolveFormat(output string, agent, stdoutTTY bool) (string, error) {

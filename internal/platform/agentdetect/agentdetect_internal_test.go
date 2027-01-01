@@ -89,9 +89,14 @@ func TestLeftOut(t *testing.T) {
 			map[string]string{aiKey: "2-1-346_agent"},
 			Agent{bare, "", "", "", ""},
 		},
-		"a comma, a space, and no ASCII": {cxName, map[string]string{
-			"CODEX_VERSION": "1,2", rootKey: "a b", threadKey: "é",
+		"a comma and a space": {cxName, map[string]string{
+			"CODEX_VERSION": "1,2", rootKey: "a b",
 		}, Agent{cxName, "", "", "", ""}},
+		"a thread outside ASCII": {
+			cxName,
+			map[string]string{rootKey: one, threadKey: "é"},
+			Agent{cxName, one, "", "", ""},
+		},
 		"a version that makes the harness too long": {
 			cxName,
 			map[string]string{"CODEX_VERSION": long},
@@ -109,7 +114,12 @@ func TestLeftOut(t *testing.T) {
 func TestNoHarness(t *testing.T) {
 	t.Parallel()
 
-	for _, parents := range [][]process.Parent{nil, {{ID: 1, Names: []string{"bash"}}}} {
+	for _, parents := range [][]process.Parent{
+		nil,
+		{{ID: 1, Names: []string{"bash"}}},
+		// Only whole names count.
+		{{ID: 1, Names: []string{"claude-something", "codex-code-mode-host", "agy-egress"}}},
+	} {
 		if got, found := detect(parents, func(string) string { return one }); found {
 			t.Errorf("detect(%+v) = %+v, want no agent", parents, got)
 		}

@@ -56,6 +56,12 @@ func programs(t *testing.T, names ...string) map[string]string {
 	check(t, err)
 
 	folder, paths := t.TempDir(), map[string]string{}
+	// Only Windows needs a suffix. Any other one would be part of the program's name.
+	suffix := filepath.Ext(self)
+	if suffix != ".exe" {
+		suffix = ""
+	}
+
 	root, err := os.OpenRoot(folder)
 	check(t, err)
 
@@ -65,7 +71,7 @@ func programs(t *testing.T, names ...string) map[string]string {
 	defer syscall.ForkLock.RUnlock()
 
 	for _, name := range names {
-		file := name + filepath.Ext(self)
+		file := name + suffix
 		paths[name] = filepath.Join(folder, file)
 		check(t, root.WriteFile(file, content, 0o700))
 	}
@@ -96,7 +102,8 @@ func below(t *testing.T, env []string, program string, rest []string) agentdetec
 	return found
 }
 
-// Every program inherits the variables of all three harnesses.
+// Every program inherits the variables of all three harnesses. Each chain has one: a
+// chain without would find a harness that runs this test.
 func TestDetect(t *testing.T) {
 	t.Parallel()
 
@@ -112,10 +119,7 @@ func TestDetect(t *testing.T) {
 		Effort: "", Surface: "",
 	}
 
-	var none agentdetect.Agent
-
-	paths := programs(t, "claude", "codex", "agy", "sh", "claude-something",
-		"codex-code-mode-host", "agy-egress")
+	paths := programs(t, "claude", "codex", "agy", "sh", "codex-code-mode-host", "agy-egress")
 
 	variables := append(os.Environ(), linked+"=1",
 		"AI_AGENT=claude-code_2-1-346_agent", "CLAUDE_CODE_SESSION_ID=c-root",
@@ -125,7 +129,6 @@ func TestDetect(t *testing.T) {
 		"ANTIGRAVITY_CONVERSATION_ID=a-child")
 
 	for chain, want := range map[string]agentdetect.Agent{
-		"sh":     none, // A plain terminal.
 		"claude": claude,
 		"codex":  codex,
 		"agy":    agy,
@@ -139,8 +142,7 @@ func TestDetect(t *testing.T) {
 		"claude codex agy": agy,
 		"codex sh":         codex,
 		// Only whole names count.
-		"claude-something codex-code-mode-host agy-egress": none,
-		"claude codex-code-mode-host agy-egress":           claude,
+		"claude codex-code-mode-host agy-egress": claude,
 	} {
 		t.Run(chain, func(t *testing.T) {
 			t.Parallel()
@@ -164,22 +166,6 @@ func TestDetectWithoutVariables(t *testing.T) {
 	got, _ := agentdetect.Detect(func(string) string { return "" })
 	if got.Session+got.Subagent+got.Effort+got.Surface != "" {
 		t.Errorf("without variables, the agent is %+v", got)
-	}
-}
-
-func TestMarked(t *testing.T) {
-	t.Parallel()
-
-	for key, want := range map[string]bool{
-		"AI_AGENT": true, "CLAUDECODE": true, "CODEX_THREAD_ID": true,
-		"CLAUDE_CODE_SESSION_ID": false, "TERM": false,
-	} {
-		got := agentdetect.Marked(func(name string) string {
-			return map[string]string{key: "1"}[name]
-		})
-		if got != want {
-			t.Errorf("with %s, Marked = %t, want %t", key, got, want)
-		}
 	}
 }
 
