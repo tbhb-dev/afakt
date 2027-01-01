@@ -38,9 +38,7 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 
 	for _, logName := range []string{"first.log", "restart.log"} {
 		stop := startProcess(t, dir, binary, logName, os.DevNull)
-		assertPrivatePaths(
-			t, dir, filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile),
-		)
+		assertPrivatePaths(t, dir, filepath.Join(dir, apiSocketFile))
 		stop()
 	}
 
@@ -115,11 +113,9 @@ func TestProgramStartsAfterKill(t *testing.T) {
 
 	<-finished
 
-	for _, socket := range []string{apiSocketFile, linkSocketFile} {
-		_, err = os.Lstat(filepath.Join(dir, socket))
-		if err != nil {
-			t.Fatalf("the killed server left no socket: %v", err)
-		}
+	_, err = os.Lstat(filepath.Join(dir, apiSocketFile))
+	if err != nil {
+		t.Fatalf("the killed server left no socket: %v", err)
 	}
 
 	stop := startProcess(t, dir, binary, "after.log", os.DevNull)

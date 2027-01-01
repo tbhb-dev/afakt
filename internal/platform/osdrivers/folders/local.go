@@ -16,7 +16,6 @@ type Folders struct {
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
 	Store                               string // The server's database folder.
-	Link                                string // The socket for supervisors. Empty means none.
 	Socket                              string // The server's default socket. Empty means none.
 }
 

@@ -85,10 +85,6 @@ func (f *found) platform(lookup Lookup, override string) {
 		}
 	}
 
-	if filepath.IsAbs(f.Store) {
-		f.Link = filepath.Join(f.Store, "link.sock")
-	}
-
 	if f.Assets != "" || !filepath.IsAbs(home) {
 		return
 	}

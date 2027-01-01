@@ -86,7 +86,7 @@ An `http` address leaves records unencrypted, and an `https` one encrypts them. 
 
 ### Requests of the server and worker
 
-Both programs record each request that their HTTP servers receive, including refused ones and ones that no route takes. The web UI's listener and the GitHub webhook listener don't record requests this way.
+`afakt-server-next` records requests on the API, worker API, workload API, and health listeners. `afakt-worker-next` records requests on its local API and health listeners. This includes refused requests and ones that no route takes. The web UI's listener and the GitHub webhook listener don't record requests this way.
 
 | Record | Holds |
 | --- | --- |

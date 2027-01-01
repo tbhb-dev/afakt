@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,9 +140,9 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	server.start(server.workerAPIArgs()...)
 
 	dir := server.dir
-	apiSocket, linkSocket := server.apiSocket(), filepath.Join(dir, linkSocketFile)
-	assertPrivatePaths(t, dir, apiSocket, linkSocket)
-	assertWorkloadSocketPeers(t, apiSocket, linkSocket)
+	apiSocket := server.apiSocket()
+	assertPrivatePaths(t, dir, apiSocket)
+	assertWorkloadSocketPeers(t, apiSocket)
 
 	api, err := sdk.New(workloadSocket(apiSocket))
 	if err != nil {

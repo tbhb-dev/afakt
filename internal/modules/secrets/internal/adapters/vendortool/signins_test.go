@@ -79,7 +79,9 @@ func TestPrepareSignIns(t *testing.T) {
 		left := filepath.Join(store, signIns, "home-left")
 
 		requireOK(t, os.MkdirAll(left, private))
-		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), test.prepare(store)))
+		requireOK(t, errors.Join(
+			os.WriteFile(store+"/server.sock", nil, 0o600), test.prepare(store),
+		))
 
 		if test.noFolder {
 			store = ""
@@ -108,10 +110,10 @@ func checkLeft(t *testing.T, name, left string, swept bool, logs string) {
 	t.Helper()
 
 	_, statErr := os.Stat(left)
-	_, linkErr := os.Stat(filepath.Join(filepath.Dir(left), "..", "link.sock"))
+	_, sockErr := os.Stat(filepath.Join(filepath.Dir(left), "..", "server.sock"))
 
-	if errors.Is(statErr, fs.ErrNotExist) != swept || (swept && linkErr != nil) || logs != "" {
-		t.Errorf("%s: left %v, link %v, log %s", name, statErr, linkErr, logs)
+	if errors.Is(statErr, fs.ErrNotExist) != swept || (swept && sockErr != nil) || logs != "" {
+		t.Errorf("%s: left %v, socket %v, log %s", name, statErr, sockErr, logs)
 	}
 }
 
