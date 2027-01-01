@@ -49,7 +49,7 @@ func TestSubmitDeadline(t *testing.T) {
 
 	request.Streams = run.Streams{
 		Format: "plain", Out: &out, ErrOut: &out,
-		Invocation: func() string { return "afakt-next" },
+		Invocation:         func() string { return "afakt-next" },
 		WorkloadInvocation: func() string { return "af-next" },
 	}
 
