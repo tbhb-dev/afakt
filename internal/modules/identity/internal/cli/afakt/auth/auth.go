@@ -9,19 +9,21 @@ import (
 
 	remove "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/delete"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/list"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 )
 
 // NewCmdAuth constructs the sign-in command group.
-func NewCmdAuth(opts authclient.Options) *cobra.Command {
+func NewCmdAuth(opts create.Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "auth", "Manage sign-ins"
 	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 	cmd.AddCommand(
-		list.NewCmdList(opts, list.Run),
-		remove.NewCmdDelete(opts, remove.Run),
+		token.NewCmdToken(opts),
+		list.NewCmdList(opts.Client, list.Run),
+		remove.NewCmdDelete(opts.Client, remove.Run),
 	)
 
 	return cmd

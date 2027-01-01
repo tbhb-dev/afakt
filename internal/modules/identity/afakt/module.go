@@ -5,9 +5,13 @@
 package afakt
 
 import (
+	"path/filepath"
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -28,7 +32,19 @@ func New(deps Deps) *Module { return &Module{deps: deps} }
 
 // RegisterCLI adds the identity commands to the root.
 func (m *Module) RegisterCLI(root *cobra.Command) {
-	root.AddCommand(auth.NewCmdAuth(authclient.Options{
-		Connect: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
+	root.AddCommand(auth.NewCmdAuth(create.Options{
+		Client: authclient.Options{
+			Connect: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
+		},
+		LoginProgram: loginProgram(m.deps.Process.Program),
 	}))
+}
+
+func loginProgram(path string) string {
+	switch strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".exe") {
+	case "afakt-next":
+		return "af-next"
+	default:
+		return "af"
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
@@ -54,6 +55,13 @@ func (opts Options) call(format string, run func(*auth.ClientWithResponses, stri
 	}
 
 	return run(server, format)
+}
+
+// TokenID reports whether id is a canonical sign-in token ID.
+func TokenID(id string) bool {
+	canonical, err := typeid.Parse("af_token", id)
+
+	return err == nil && canonical == id
 }
 
 // SessionID reports whether id is a canonical sign-in ID.

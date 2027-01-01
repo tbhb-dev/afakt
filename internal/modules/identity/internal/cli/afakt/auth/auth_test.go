@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -49,15 +50,18 @@ func execute(t *testing.T, server *httptest.Server, args ...string) (int, string
 	var process cli.Process
 
 	process.LookupEnv = func(string) (string, bool) { return "", false }
-	root.AddCommand(auth.NewCmdAuth(authclient.Options{
-		Connect: func() (*sdk.Client, error) {
-			var config sdk.Config
+	root.AddCommand(auth.NewCmdAuth(create.Options{
+		Client: authclient.Options{
+			Connect: func() (*sdk.Client, error) {
+				var config sdk.Config
 
-			config.Address = server.URL
+				config.Address = server.URL
 
-			return sdk.New(config)
+				return sdk.New(config)
+			},
+			Process: process, Output: output,
 		},
-		Process: process, Output: output,
+		LoginProgram: "af-next",
 	}))
 
 	root.SetArgs(append([]string{"auth"}, args...))

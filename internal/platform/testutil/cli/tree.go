@@ -56,7 +56,7 @@ const (
 func helpOnly(full string) bool {
 	return slices.Contains([]string{
 		"af agent", "af workload", "afakt worker token",
-		"afakt auth",
+		"afakt auth", "afakt auth token",
 	}, full)
 }
 

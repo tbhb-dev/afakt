@@ -13,6 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/identity/internal/cli/afakt/auth",
+        "//internal/modules/identity/internal/cli/afakt/auth/token/create",
         "//internal/platform/cli",
         "//internal/platform/cli/authclient",
         "//sdk/go",
