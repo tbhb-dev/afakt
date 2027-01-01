@@ -7,6 +7,7 @@ package af_test
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -54,6 +55,10 @@ type stand struct {
 	requests     identity.AFRequests
 	afterCheck   func()
 	beforeLogout func()
+
+	// What each login handed over, and what the next one fails with.
+	logins     []identity.AFLogin
+	loginError error
 }
 
 type logBuffer struct {
@@ -86,6 +91,7 @@ func newStand(t *testing.T) (*stand, *af.Handler) {
 		mu: sync.Mutex{}, keys: map[string]string{}, listed: map[string]bool{},
 		refusals: nil, database: nil, noRecords: nil,
 		requests: identity.AFRequests{}, afterCheck: func() {}, beforeLogout: func() {},
+		logins: nil, loginError: nil,
 	}
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
 
@@ -107,6 +113,31 @@ func (s *stand) Bundle() (identity.Bundle, error) {
 	return identity.Bundle{
 		TrustDomain: domain, Authorities: []*x509.Certificate{s.ca.Certificate}, Sequence: 1,
 	}, nil
+}
+
+// TokenKeys implements af.Authority.
+func (s *stand) TokenKeys(context.Context) (map[string]crypto.PublicKey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key, _ := s.ca.TokenKeys()(s.ca.KeyID)
+
+	return map[string]crypto.PublicKey{s.ca.KeyID: key}, s.database
+}
+
+// Login implements af.SignIns.
+func (s *stand) Login(
+	_ context.Context, login identity.AFLogin,
+) (*x509.Certificate, identity.Bundle, error) {
+	certificate := s.ca.AF(s.t, login.AFID).Leaf
+	bundle, err := s.Bundle()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.logins = append(s.logins, login)
+
+	return certificate, bundle, errors.Join(err, s.loginError)
 }
 
 // EnterRequest implements af.SignIns.
