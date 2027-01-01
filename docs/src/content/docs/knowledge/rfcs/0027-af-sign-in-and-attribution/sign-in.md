@@ -7,6 +7,15 @@ x-afakt-relations: {part-of: [index.md]}
 generated:
   by: antigravity/gemini-neon
   at: "2027-01-01T03:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T03:30:00Z"
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T06:15:00Z"
 tags: [security, cli]
 sidebar: {label: Sign-in, order: 1}
 ---
@@ -29,7 +38,7 @@ One paste signs `af` in. Without user accounts, `af` signs in to a remote server
 | `afakt auth token create` | Creates a one-time sign-in token valid for 5 minutes and prints the command to paste. `--plain` (proposed, also for `afakt worker token create`) prints only the encoded string for scripts. `--json` prints the structured object |
 | `afakt auth token list` | Shows each token with its ID, when it ends, and which sign-in ID and computer name used it. Never prints the token itself |
 | `afakt auth token delete ID` | Deletes an unused token (with `--dry-run` support). Refuses a token that somebody already used |
-| `afakt auth list` | Lists active `af` sign-ins with their ID, computer hostname, sign-in time, and certificate expiry |
+| `afakt auth list` | Lists active `af` sign-ins with their ID, sign-in kind (superuser or person), computer hostname, sign-in time, and certificate expiry |
 | `afakt auth delete ID` | Ends a sign-in on the server at once (with `--dry-run` support). It revokes the certificates and cancels open streams |
 
 The server routes live on the Unix socket only, never on the `af` API listener: `POST` and `GET /api/v1/auth/tokens`, `DELETE /api/v1/auth/tokens/{id}`, `GET /api/v1/auth/sessions`, and `DELETE /api/v1/auth/sessions/{id}`.
@@ -44,8 +53,8 @@ The server routes live on the Unix socket only, never on the `af` API listener: 
 
 **Fitting beside [RFC-0022](../0022-passkeys-and-oauth/oauth.md#commands).**
 
-- `af auth login -` (or `--token` / `--token-file` with no positional argument) signs in with a pasted one-time token string.
-- Later, `af auth login https://afakt.example.com` (an `https://` address as the positional argument, with no token flag) runs RFC-0022's person sign-in.
+- `af auth login -` (or `--token` / `--token-file` with no positional argument) creates a **superuser sign-in** using a pasted one-time token from the server's computer. Only somebody who can run `afakt` on the server's computer can create that token, matching `afakt admin passkey create`. It stays permanently beside passkey sign-in: until accounts exist, it stands for the operator without an account. Once RFC-0022's operator account exists, it's a sign-in of that account, and never of another person's. On the `af` API's allowlisted routes, it may act on any run or workload whoever started it, while secrets, workers, sign-in tokens, and administration stay refused on the `af` API.
+- Later, `af auth login https://afakt.example.com` (an `https://` address as the positional argument, with no token flag) runs RFC-0022's passkey-approved person sign-in and exchanges its grant for the same kind of `af` X.509-SVID, bound to that person's user ID. The server tells a superuser sign-in apart from a person's sign-in from its own `af_signins` record, never from anything the client sends.
 - Giving both an address and a token source is a flag usage error. Because `-` is never an `https://` address, both forms coexist cleanly on one command.
 - `afakt admin passkey`, `afakt admin session`, and `afakt secret` remain on `afakt`. As in RFC-0022, `af` targets one server at a time.
 
@@ -87,7 +96,7 @@ A signed-in `af` gets the SPIFFE ID `spiffe://DOMAIN/af/ID`, where `DOMAIN` is t
 - **Cloned virtual machines.** Cloned virtual machines that haven't reset their machine ID produce the same UUIDv5 for the same user name. A clone made before the first sign-in makes its own key. Its sign-in ends the original's [at once](#the-key-and-lifetime). A clone made after it has a copy of the key, so both stay signed in as one and nothing stops either. The audit record of each sign-in has the hostname and network address. To separate them, reset the clone's machine ID, run `af auth logout` and sign in again on it, and then sign in again on the original, because that logout ended the shared sign-in.
 - **The hash doesn't prove anything.** The one-time token is the proof that authorizes the sign-in. The UUIDv5 only identifies which record it belongs to.
 - **Human-readable hostname.** `af auth login` also sends the computer's sanitized hostname (lowercase ASCII letters, digits, dots, and hyphens, up to 63 characters, stripping control characters as in RFC-0022) so `afakt auth list` and audit records show a name people can read.
-- **Audit records.** Until RFC-0022 adds user accounts, the server records requests over the `af` API as the operator from that computer (`afakt.proof` is `certificate`, `actor.session.uid` is the `af` sign-in ID, and `src_endpoint.hostname` is the recorded computer name), plus the claimed agent attributes in `afakt.claims`.
+- **Audit records.** Until RFC-0022 adds user accounts, the server records requests from a superuser sign-in over the `af` API as the operator from that computer (`afakt.proof` is `certificate`, `actor.session.uid` is the `af` sign-in ID, and `src_endpoint.hostname` is the recorded computer name), plus the claimed agent attributes in `afakt.claims`. Once accounts exist, a superuser sign-in records the operator's account and a person's passkey sign-in records that person's user ID, and each audit record specifies whether the sign-in is a superuser sign-in or a person's passkey sign-in.
 
 ## The key and lifetime
 
@@ -173,7 +182,7 @@ Run these trials on real systems before releasing `af`'s key storage. The first 
 1. **Signed release update on macOS.** Sign in with signed release `N`, then upgrade to signed release `N+1` with the same Developer ID and identifier. Confirm `af` reads the Keychain item with `ForbidPrompts()` enabled and no dialog.
 2. **Locally built `af` on macOS.** Build `af` locally twice (changing its ad-hoc signature) and confirm the second build fails cleanly with `keychain-denied` rather than hanging or prompting. Confirm that `af auth logout` and then `--key-in-file` recover, and that `--key-in-file` works across local rebuilds. See whether that logout can delete the item.
 3. **SSH session with a locked keychain on macOS.** Over SSH with the login keychain locked, confirm `af` fails at once with `keychain-locked` and no hang. Confirm that `security unlock-keychain` recovers, and also `af auth logout` followed by `--key-in-file`.
-4. **Codex's sandbox on macOS and Linux.** Run `af` inside Codex's sandbox to test Keychain access on macOS and private file reads on Linux, along with outbound TLS to the `af` API.
+4. **Codex's sandbox and `allow` rule in a live session on macOS and Linux.** Run `af agent` and `af workload` in a live Codex session with the `~/.codex/rules` `allow` rule, verifying that both run outside the sandbox without asking and reach the `af` API over TLS using the macOS Keychain or Linux `af.key`, while `af auth login` remains outside the rule.
 
 ### Codex's sandbox
 
@@ -185,13 +194,15 @@ A prior trial on Linux ran probes under `codex sandbox` (Codex 0.171.0) without 
 | Create a lock file outside the writable folders | Refused | Not tried |
 | Read a file there | Works | Not tried |
 
-By default, `af` can't reach a remote server from inside Codex's sandbox. Proposed: the operator adds an `allow` rule to `~/.codex/rules` so Codex [runs `af` outside the sandbox](https://learn.chatgpt.com/docs/agent-configuration/rules) without asking:
+Codex documents no way to give one command network access inside its sandbox, so by default `af` can't reach a remote server from inside it. With Codex, the user puts one `allow` rule in `~/.codex/rules` so Codex [runs `af agent` and `af workload` outside the sandbox](https://learn.chatgpt.com/docs/agent-configuration/rules) without asking:
 
 ```python
 prefix_rule(pattern = ["af", ["agent", "workload"]], decision = "allow")
 ```
 
 - **afakt doesn't write Codex's settings.**
+- **Policy check on macOS.** A check with `codex execpolicy check` of Codex 0.180.0 on macOS showed that this rule matches `af` by its name and not by its full path, and doesn't allow `af auth login`.
+- **Live session trial pending.** A trial in a live Codex session hasn't run yet and stays in the [required trials above](#required-trials-before-a-release).
 - **Because readers take no lock,** `af` on Linux can still read `signin.json` and `af.key` when the user enables `network_access = true` without the rule, whereas `af auth login` needs write access outside the sandbox.
 - **When `CODEX_SANDBOX_NETWORK_DISABLED` exists in the environment** and a connection fails, `af`'s error advises running `af` outside the sandbox.
 - **Nobody has checked the sandboxes of Claude Code and agy yet.**

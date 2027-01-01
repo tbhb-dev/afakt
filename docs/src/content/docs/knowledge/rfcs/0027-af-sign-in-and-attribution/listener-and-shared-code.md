@@ -7,6 +7,15 @@ x-afakt-relations: {part-of: [index.md]}
 generated:
   by: antigravity/gemini-neon
   at: "2027-01-01T03:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T03:30:00Z"
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T06:15:00Z"
 tags: [security, go, server]
 sidebar: {label: Listener and code, order: 2}
 ---
@@ -35,16 +44,15 @@ Putting both on one listener doesn't work when a proxy ends TLS in front of the 
 
 ### After person sign-in arrives
 
-Once [RFC-0022](../0022-passkeys-and-oauth/index.md) adds passkeys and OAuth for people, there are two options for this listener:
+Once [RFC-0022](../0022-passkeys-and-oauth/index.md) adds passkeys and OAuth for people, the `af` API keeps a separate listener and X.509-SVID transport. Switching `af` to bearer tokens on RFC-0022's REST API would throw away this listener and transport and give up key-bound proof of possession until afakt builds RFC-0022's deferred proof-of-possession work. RFC-0022's REST API listener still serves workloads (with `afaktAPI` JWT-SVIDs) and any future non-`af` bearer-token clients.
 
-| | Option A, keep the `af` API listener and exchange person sign-in for an `af` X.509-SVID (proposed) | Option B, retire the `af` API listener and switch `af` to RFC-0022's bearer-token REST API |
-| --- | --- | --- |
-| How `af auth login ADDRESS` works | Runs RFC-0022's passkey-approved Proof Key for Code Exchange (PKCE) or device code flow, then exchanges the grant to bind the person's user ID and issue the same `af` X.509-SVID | Gets OAuth access and refresh tokens (`afakt_at_` / `afakt_rt_`) and sends bearer tokens on every call |
-| Proof of possession | **Yes, from day one.** Every API call proves possession of the computer's private key | No, until afakt builds RFC-0022's deferred proof-of-possession work |
-| Code thrown away | Only the one-time token paste path if retired. The `af` listener, client transport, and key storage stay | afakt deletes the `af` API listener, `af` X.509-SVID transport, and `af` certificate checks |
-| User attribution | The server binds `user_id` to the `af` sign-in record when the OAuth exchange creates or refreshes it | Comes from the OAuth access token lookup |
+**The sign-in with a one-time token is a superuser sign-in.** It stays beside person sign-in when passkeys arrive, and isn't replaced by them:
 
-**Recommendation (proposed), Option A.** Keeping the `af` API listener and having RFC-0022's person sign-in exchange its OAuth grant for an `af` X.509-SVID avoids building a throwaway transport. It gives `af` one remote transport with key-bound proof of possession from the start. RFC-0022's REST API listener still serves workloads (with `afaktAPI` JWT-SVIDs) and any future non-`af` bearer-token clients.
+- **Operator account binding.** Until accounts exist, it stands for the operator without an account. Once RFC-0022's operator account exists (the account with every right), it's a sign-in of that account, and never of another person's. Only somebody who can run `afakt` on the server's computer can create its one-time token, matching `afakt admin passkey create` (which enrolls the operator's passkey).
+- **Full access on the `af` API's routes.** On the routes that the `af` API mounts, a superuser sign-in has full access to all runs and workloads regardless of who started them. Rights that later belong to a person don't limit it.
+- **Same route allowlist.** Even with superuser access, secrets, workers, sign-in tokens, and administration remain on the server's Unix socket only and stay refused on the `af` API listener, while actions that need a passkey under RFC-0022 still require one.
+- **Person sign-in beside it.** Later, `af auth login ADDRESS` runs RFC-0022's passkey-approved Proof Key for Code Exchange (PKCE) or device code flow and exchanges the OAuth grant for the same kind of `af` X.509-SVID, bound to that person's `user_id` and limited to that person's rights.
+- **Server-side distinction and audit.** The server records the sign-in kind (`superuser` or `person`, plus `user_id` once accounts exist) in its own `af_signins` record when issuing the certificate. On every request, it tells the two apart from `af_signins`, never from anything the client sends. Each audit record specifies whether the sign-in is a superuser sign-in or a person's passkey sign-in.
 
 ## The routes
 
@@ -67,7 +75,7 @@ The `af` API listener mounts an **explicit allowlist** on its own `http.ServeMux
 - `admin` (`internal/httpapi/admin`: authority rotation, passkeys, sessions)
 - `models` administration (`internal/httpapi/models`)
 
-With a stolen `af` private key, an attacker can start, read, follow, and stop runs and workloads, and **can't** read or change secrets, enroll or remove workers, rotate the authority, or create another sign-in token.
+Even a superuser sign-in doesn't open any route outside this allowlist: on the `agent` and `workload` routes it may act on any run or workload whoever started it, while secrets, workers, sign-in tokens, and administration stay refused on the `af` API. With a stolen superuser `af` private key and certificate, an attacker can start, read, follow, and stop any run or workload on the server, and **can't** read or change secrets, enroll or remove workers, rotate the authority, or create another sign-in token.
 
 ## Shared code with worker join
 
@@ -84,21 +92,12 @@ Everything `af` shares with `worker join` moves into shared packages before `af`
 
 ### One-time tokens and their tables
 
-Reading the code on `main` reveals a concrete boundary conflict with moving `worker_tokens` straight into `internal/modules/identity`:
+Each one-time token table belongs in the module whose record commits in the same transaction: `worker_tokens` stays in `internal/modules/workloads` beside `workers`, and `af_tokens` goes to `internal/modules/identity` beside `af_signins`. `worker join` uses up the token and creates or updates the worker in one database transaction, and `worker_tokens` refers to `workers` with a foreign key. Keeping each table beside the record it commits with preserves that transaction and respects [RFC-0018's module boundaries](../0018-module-layout/rules.md#records-and-events), where foreign keys and transactions never cross modules.
 
-1. In `internal/modules/workloads/internal/store/migrate/*/20261231041501_create_worker_tokens.sql`, `worker_tokens` has a foreign key `worker_id REFERENCES workers (id)`.
-2. In `internal/modules/workloads/internal/app/worker_join.go`, `Joins.Join` runs one database transaction (`j.store.InTx`). Inside that transaction, it locks `worker_tokens` and checks `domain.JudgeJoin`. Then it inserts or renames the row in `workers` and updates `worker_tokens` (`used_at`, `worker_id`, `lasting_public_key`).
-3. That transaction upholds two invariants tested in `workloads`: a refused join (`ErrNameInUse`) rolls back and leaves the token unused, and a removed worker replaying its old token within 5 minutes gets `ErrRemoved` instead of creating a second worker because `token.WorkerID` committed atomically with the worker row.
-4. Under [RFC-0018 rules M30, M32, M34, M35, and M53](../0018-module-layout/rules.md#records-and-events), a module's SQL touches only its own tables, and foreign keys and transactions never cross modules. Records that must commit together belong in one module.
+Both flows share the rules for checking a token and the rest of the sign-in plumbing:
 
-Moving the `worker_tokens` table into `identity` would force a behavior change in `worker join`. It would drop the foreign key and split the join into two transactions (one to spend the token in `identity`, and another to enroll in `workloads` with compensation on `NameInUse`). `workers` would also need a `join_token_id` column so the replay check for a removed worker still works after a crash.
-
-**Recommendation (proposed).** Keep each one-time token table in the module whose record commits in the same transaction (`worker_tokens` stays beside `workers` in `workloads`, and `af_tokens` lives beside `af_signins` in `identity`), and share everything else:
-
-- Pure token-use validation rules (expiry, repeat-key idempotency, and error semantics, which today live in `domain.JudgeJoin` in `workloads/internal/domain/worker_join.go`) move to `internal/modules/identity` (which `workloads` already imports via the root package without a cycle).
+- Pure token-use validation rules (expiry, repeat-key idempotency, and error semantics, which today live in `domain.JudgeJoin` in `workloads/internal/domain/worker_join.go`) move to `internal/modules/identity` (which `workloads` already imports through its root package without a cycle).
 - Both flows share JWT-SVID signing in `identity` and token checks in `internal/platform/spiffe`, along with string encoding in `internal/platform/joinstring` and command-line prompting in `internal/platform/cli`.
-
-That preserves single-transaction atomicity and zero-behavior-change refactoring for `worker join`, at the small cost of about 120 lines of straightforward SQL in `identity`'s store for `af_tokens`. It departs from what the operator agreed to, which is both tables in `identity`. Following that takes a two-step compensation in `worker join`, and the [questions](index.md#questions-for-the-operator) put the choice to the operator.
 
 ### What stays apart
 
@@ -129,12 +128,12 @@ Each step fits in one pull request of at most 400 added code lines with its test
 | --- | --- | --- |
 | 6 | Add `internal/platform/osdrivers/machineid` (Linux `/etc/machine-id`, macOS `IOPlatformUUID`, Windows `MachineGuid`) and deterministic UUIDv5 derivation | Unit tests on all three OSes verify stability and fail closed on missing IDs |
 | 7 | Add `KindAF`, `KindAFToken`, `ServiceAFAPI`, `AFCertificateLifetime` (24 hours), `AFAPIConfig`, `AFAtRequest`, and `CheckAFToken` to `internal/platform/spiffe` and `identity` | Tests pass for every cell of the cross-proof matrix across workers, workloads, the server, and `af` |
-| 8 | Add `af_tokens` and `af_signins` tables (SQLite and PostgreSQL), token create/list/delete, login exchange with the public-key check, sign-in list/delete, and audit records in `identity` | Store contract tests pass on SQLite and PostgreSQL, including 100 concurrent logins with one token, and a sign-in with another key ends the one before |
-| 9 | Add socket-only `afakt auth` routes and the `af` API listener (`server.af_api_*`) with `/v1/auth/login`, `/v1/auth/whoami`, `/v1/auth/session`, and allowlisted `agents` and `workloads` routes with per-request checks and stream cancellation | Integration tests confirm allowlist, revocation at once, expiry cancellation, and refusal of secrets, workers, and administration routes |
+| 8 | Add `af_tokens` and `af_signins` tables (SQLite and PostgreSQL, recording sign-in kind), token create/list/delete, login exchange with the public-key check, sign-in list/delete, and audit records in `identity` | Store contract tests pass on SQLite and PostgreSQL, including 100 concurrent logins with one token, server-side sign-in kind and audit recording, and a sign-in with another key ending the one before |
+| 9 | Add socket-only `afakt auth` routes and the `af` API listener (`server.af_api_*`) with `/v1/auth/login`, `/v1/auth/whoami`, `/v1/auth/session`, and allowlisted `agents` and `workloads` routes with per-request checks (reading sign-in kind from `af_signins`, never from client input) and stream cancellation | Integration tests confirm allowlist (including for superuser sign-ins), server-side sign-in kind lookup, revocation at once, expiry cancellation, and refusal of secrets, workers, and administration routes |
 | 10 | Add `afakt auth token create|list|delete` (with `--plain` and `--dry-run`) and `afakt auth list|delete` on `afakt` | End-to-end tests pass, including lost-answer handling and log redaction |
 | 11 | Add `af`'s state store (`signin.json`, replaced atomically, and one key via `keystore`, with `ForbidPrompts` on macOS and `--key-in-file`), `af auth login|status|logout`, `/.afakt` workload refusal, and `af`'s TLS client wiring | 20 simultaneous `af` readers during a daily sign-in pass on Linux, macOS, and Windows, and a certificate from before a sign-out is refused. Signed-in `af agent run` works against a remote server |
 | 12 | Add `af` to the programs that a release builds and that `ci/release/macos-sign.sh` signs | A release has an `af` for macOS that passes the script's checks |
-| 13 | Run the four [Keychain and Codex sandbox trials](sign-in.md#required-trials-before-a-release), with an update from one signed release to the next | All four trials pass and have recorded evidence |
+| 13 | Run the four [Keychain and Codex sandbox trials](sign-in.md#required-trials-before-a-release), with an update from one signed release to the next and a live Codex session | All four trials pass and have recorded evidence |
 
 ### Automatic agent attribution
 
@@ -148,6 +147,6 @@ These steps don't wait for sign-in and can run in parallel. The first starts aft
 ### Later
 
 - Automatic 24-hour certificate renewal by `af` commands via `POST /v1/auth/token` (same key, locked writer, skipped in read-only sandboxes).
-- Person sign-in via [RFC-0022](../0022-passkeys-and-oauth/index.md) (`af auth login ADDRESS`), binding `user_id` to the `af` sign-in record and issuing the same `af` X.509-SVID.
+- Person sign-in via [RFC-0022](../0022-passkeys-and-oauth/index.md) (`af auth login ADDRESS`), which binds the person's `user_id` and `person` sign-in kind in `af_signins` and issues the same `af` X.509-SVID alongside the superuser one-time-token sign-in (which then binds to the operator's account).
 - Linux Secret Service adapter in `internal/platform/osdrivers/secretstore`.
 - Planned 90-day authority rotation with bundle updates on renewal.
