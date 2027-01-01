@@ -5,5 +5,6 @@
 openapi: 3.2.0
 info: {title: afakt af, version: v1}
 paths:
+  /v1/auth/login: {$ref: ./paths/login.yaml}
   /v1/auth/session: {$ref: ./paths/session.yaml}
   /v1/auth/whoami: {$ref: ./paths/whoami.yaml}
