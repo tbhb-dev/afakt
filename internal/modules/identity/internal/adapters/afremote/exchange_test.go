@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,11 +26,12 @@ import (
 )
 
 const (
-	trialRefused = "refused"
-	trialWhoami  = "whoami"
-	clientID     = "9d00a6a6-2a67-516f-a002-8c11ecd4c4c0"
-	domain       = "example.test"
-	sampleProof  = "made-up-sign-in-token"
+	trialRefused  = "refused"
+	trialWrongKey = "wrong-key"
+	trialWhoami   = "whoami"
+	clientID      = "9d00a6a6-2a67-516f-a002-8c11ecd4c4c0"
+	domain        = "example.test"
+	sampleProof   = "made-up-sign-in-token"
 )
 
 func TestExchange(t *testing.T) {
@@ -43,11 +45,14 @@ func TestExchange(t *testing.T) {
 		{"success", nil, 1},
 		{"retry", nil, 3},
 		{"lost", identity.ErrAFUncertain, 3},
+		{"redirect", identity.ErrAFRemoteRefused, 1},
 		{trialRefused, identity.ErrAFRemoteTokenUsed, 1},
 		{"partial", identity.ErrAFAnswer, 1},
+		{trialWrongKey, identity.ErrAFAnswer, 1},
 		{trialWhoami, identity.ErrAFWhoami, 1},
 		{"issuer", identity.ErrAFUntrusted, 0},
 		{"subject", identity.ErrAFUntrusted, 0},
+		{"no-certificate", identity.ErrAFNoAnswer, 0},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			t.Parallel()
@@ -92,6 +97,10 @@ func serve(
 		t.Fatal(err)
 	}
 
+	if trial == trialWrongKey {
+		_, public = spiffetest.NewKey(t)
+	}
+
 	leaf := authority.IssueFor(t, public, []string{party.String()})
 	certificate := pem.EncodeToMemory(
 		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: leaf.Raw},
@@ -106,9 +115,10 @@ func serve(
 		attempt := requests.Add(1)
 
 		receiveLogin(t, request)
-		reply(t, out, trial, attempt, bundle, certificate)
+		reply(t, out, request, trial, attempt, bundle, certificate)
 	})
 	server := httptest.NewUnstartedServer(handler)
+	server.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
 	server.EnableHTTP2 = true
 	shown := authority.Server(t)
 
@@ -122,6 +132,10 @@ func serve(
 	server.TLS = spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(shown))
 
 	server.TLS.Certificates = []tls.Certificate{*shown}
+	if trial == "no-certificate" {
+		server.TLS.Certificates[0].PrivateKey = nil
+		server.TLS.GetCertificate = nil
+	}
 
 	server.StartTLS()
 	t.Cleanup(server.Close)
@@ -151,12 +165,14 @@ func receiveLogin(t *testing.T, request *http.Request) {
 }
 
 func reply(
-	t *testing.T, out http.ResponseWriter, trial string,
+	t *testing.T, out http.ResponseWriter, request *http.Request, trial string,
 	attempt int32, bundle, certificate []byte,
 ) {
 	t.Helper()
 
 	switch {
+	case trial == "redirect":
+		http.Redirect(out, request, "/another", http.StatusTemporaryRedirect)
 	case trial == trialRefused:
 		out.WriteHeader(http.StatusConflict)
 		_, _ = io.WriteString(out, sampleProof)
@@ -191,4 +207,19 @@ func bundleAt(t *testing.T, authority *spiffetest.Authority, sequence uint64) []
 	}
 
 	return raw
+}
+
+func TestComputer(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"Lab.\n-Desk":           "lab.-desk",
+		"!#_":                   "unknown",
+		strings.Repeat("a", 70): strings.Repeat("a", 63),
+	} {
+		got := afremote.Computer(name)
+		if got != want {
+			t.Errorf("computer name = %q, want %q", got, want)
+		}
+	}
 }

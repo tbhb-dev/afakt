@@ -26,13 +26,21 @@ go_library(
 go_test(
     name = "afremote_test",
     srcs = [
+        "end_test.go",
         "exchange_test.go",
+        "handler_test.go",
+        "preserve_test.go",
         "revoke_test.go",
     ],
     deps = [
         ":afremote",
+        "//internal/httpapi/af",
         "//internal/modules/identity",
+        "//internal/modules/identity/internal/adapters/afstate",
+        "//internal/modules/identity/internal/adapters/afstate/afstatetest",
+        "//internal/platform/httpserver",
         "//internal/platform/joinstring",
+        "//internal/platform/osdrivers/secretstore/secret",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
         "//sdk/go/af",
