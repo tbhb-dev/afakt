@@ -34,7 +34,7 @@ func (h *Handler) GetInstanceCredentials(
 		return h.refuse(ctx, none, invalidRequest()), nil
 	}
 
-	credentials, err := h.claims.Credentials(ctx, claim)
+	credentials, err := h.claims.ClaimCredentials(ctx, claim)
 	if err != nil {
 		response = h.refuse(ctx, claim, refusalOf(ctx, err))
 	} else {
