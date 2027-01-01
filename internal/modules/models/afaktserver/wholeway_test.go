@@ -8,12 +8,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"path/filepath"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,11 +73,11 @@ func (f secretFake) GrantForProfile(context.Context, string) (secrets.Grant, err
 
 func (secretFake) Refresh(context.Context, string, uint64) error { return errNoRenewal }
 
-// serverFor runs a server with one profile of the provider, on a socket, until the
-// test ends. It returns what connects to the socket.
+// serverFor runs a server with one profile of the provider until the test ends. It returns what the model proxy sends
+// its requests through.
 func serverFor(
 	t *testing.T, provider models.Provider, value string, upstream llmupstream.Options,
-) func(context.Context) (net.Conn, error) {
+) *toServer {
 	t.Helper()
 
 	var secret secretFake
@@ -107,55 +109,51 @@ func serverFor(
 		return nil // For the nil analyzer.
 	}
 
-	return serve(t, module)
+	return serve(t, module, string(provider)+":try")
 }
 
-// serve puts the module's route on a socket, as the server's local one, and returns
-// what connects to it.
-func serve(t *testing.T, module *afaktserver.Module) func(context.Context) (net.Conn, error) {
+// serve puts the module's model requests on a server, as the workload API does once it has checked who asks.
+func serve(t *testing.T, module *afaktserver.Module, profile string) *toServer {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "s")
+	server := httptest.NewUnstartedServer(http.HandlerFunc(
+		func(writer http.ResponseWriter, request *http.Request) {
+			module.ServeModelRequest(writer, request, "workload-1", profile)
+		},
+	))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
 
-	var config net.ListenConfig
+	return &toServer{server}
+}
 
-	listener, err := config.Listen(t.Context(), "unix", path)
+// toServer sends each request to the server, as the proxy's link does.
+type toServer struct{ server *httptest.Server }
+
+func (s toServer) RoundTrip(request *http.Request) (*http.Response, error) {
+	sent := request.Clone(request.Context())
+	sent.URL.Host = s.server.Listener.Addr().String()
+
+	response, err := s.server.Client().Transport.RoundTrip(sent)
 	if err != nil {
-		t.Fatal(err)
+		return nil, fmt.Errorf("send to the server: %w", err)
 	}
 
-	mux := http.NewServeMux()
-	module.RegisterHTTP(mux)
-
-	var (
-		protocols http.Protocols
-		server    http.Server
-	)
-
-	protocols.SetUnencryptedHTTP2(true)
-	server.Handler, server.Protocols, server.ReadHeaderTimeout = mux, &protocols, time.Minute
-
-	go func() { _ = server.Serve(listener) }()
-
-	t.Cleanup(func() { _ = server.Close() })
-
-	return func(ctx context.Context) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, "unix", path)
-	}
+	return response, nil
 }
 
 // workloadClient runs the model proxy of a workload, and returns a client in that
 // workload: it trusts the proxy's authority alone, and every connection goes to the proxy.
 func workloadClient(
-	t *testing.T, profile string, server func(context.Context) (net.Conn, error),
+	t *testing.T, profile string, server http.RoundTripper,
 ) *http.Client {
 	t.Helper()
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Log:        slog.New(slog.DiscardHandler),
-		WorkloadID: "workload-1",
-		Profile:    profile,
-		Server:     server,
+		Log:     slog.New(slog.DiscardHandler),
+		Profile: profile,
+		Server:  server,
 		Hosts: map[string]http.Handler{
 			githubHost: http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 				_, _ = io.WriteString(writer, "the caller's handler")
@@ -254,8 +252,7 @@ type way struct {
 // A model request of a Claude Code workload reaches the provider with the sign-in in
 // place of the placeholder, and the answer comes back.
 func TestWholeWayClaudeCode(t *testing.T) {
-	// A socket's path has to be short, also under Bazel.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	wholeWay(t, way{
 		models.ClaudeCode, claudeSignIn, "api.anthropic.com", "/v1/messages",
@@ -265,12 +262,58 @@ func TestWholeWayClaudeCode(t *testing.T) {
 
 // A Codex request also gets the account of its sign-in.
 func TestWholeWayCodex(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	wholeWay(t, way{
 		models.Codex, codexFile, "chatgpt.com", "/backend-api/codex/responses",
 		"Bearer " + codexAccess, account,
 	})
+}
+
+// A lost answer after the provider gets the request must not cause a second call.
+func TestModelRequestIsNotReplayedAfterDisconnect(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	var calls atomic.Int64
+	arrived := make(chan struct{})
+	upstream := llmupstreamtest.ServeTLS(t, "api.anthropic.com",
+		func(_ http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				close(arrived)
+				<-ctx.Done()
+			}
+		})
+	server := serverFor(t, models.ClaudeCode, claudeSignIn, upstream)
+	client := workloadClient(t, "claude-code:try", server)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"https://"+egress.ModelName+"/v1/messages", strings.NewReader(`{"stream":true}`))
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	request.Header.Set("Authorization", "Bearer "+models.ModelPlaceholder)
+
+	go func() {
+		select {
+		case <-arrived:
+			server.server.CloseClientConnections()
+		case <-ctx.Done():
+		}
+	}()
+
+	response, err := client.Do(request)
+	if response != nil {
+		_ = response.Body.Close()
+	}
+
+	if err == nil || ctx.Err() != nil || calls.Load() != 1 {
+		t.Fatalf("after disconnect: response=%v, error=%v, provider calls=%d", response, err, calls.Load())
+	}
 }
 
 func wholeWay(t *testing.T, test way) {
