@@ -144,8 +144,7 @@ func (p Provider) leaveService(ctx context.Context, command *exec.Cmd, unit stri
 	}
 
 	err := leave(ctx, command, unit)
-	// That one has its own words.
-	if err != nil && !errors.Is(err, workloads.ErrNoBreakaway) {
+	if err != nil {
 		err = fmt.Errorf("%w: %w", workloads.ErrNoScope, err)
 	}
 

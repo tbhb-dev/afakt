@@ -23,9 +23,6 @@ const (
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
 	// ErrNoScope says why a Linux worker takes no workload, and what to do about it.
 	ErrNoScope Error = "no scope from a systemd user manager: run the worker as a systemd user service, with linger on"
-	// ErrNoBreakaway says the same of a Windows worker.
-	ErrNoBreakaway Error = "the worker's job object allows no breakaway, so a workload would end " +
-		"with it: start the worker from outside that job"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
