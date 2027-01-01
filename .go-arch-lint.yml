@@ -32,6 +32,7 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
+  - test/e2e/afakt-next
   - test/e2e/afakt-release
   - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next
@@ -456,7 +457,7 @@ deps:
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
+  afakt_e2e: {mayDependOn: [driver_process, s_testkit]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}

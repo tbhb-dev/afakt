@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The sign-ins of af.
+type: object
+additionalProperties: false
+required: [sessions]
+properties:
+  sessions: {description: The sign-ins., type: array, maxItems: 10000, items: {$ref: ./AuthSession.yaml}}

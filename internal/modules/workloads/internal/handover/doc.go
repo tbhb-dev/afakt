@@ -5,7 +5,8 @@
 // afakt-workload-proxy, which it starts. Each has secrets, which go over a pipe or a socket.
 //
 // The worker writes one [Access] as JSON into a pipe that only the supervisor inherits. The supervisor reads it before
-// anything boots, with [ReceiveAccess]. The pipe then stays open and silent, and its end says that the worker is gone.
+// anything boots, with [ReceiveAccess]. The pipe's end before the whole document means no boot, and after it nothing:
+// the supervisor runs on without its worker.
 //
 // The supervisor gives the proxy:
 //

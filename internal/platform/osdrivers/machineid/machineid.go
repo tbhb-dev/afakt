@@ -52,6 +52,9 @@ func ID() (string, error) { return read() }
 //  2. The computer's normalized machine ID from [ID].
 //  3. The running user's account name from the operating system (never USER or USERNAME
 //     from the environment, and without a Windows host-name domain prefix).
+//
+// On Windows, a local account and a domain account with the same name on one computer
+// share one ID.
 func AFID() (string, error) {
 	machineID, err := ID()
 	if err != nil {
@@ -89,7 +92,8 @@ func readFiles(paths []string) (string, error) {
 	for _, path := range paths {
 		data, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
-			reasons = append(reasons, fmt.Sprintf("%s (%v)", path, err))
+			// The error of [os.ReadFile] names the path too, and what it wraps doesn't.
+			reasons = append(reasons, fmt.Sprintf("%s (%v)", path, errors.Unwrap(err)))
 
 			continue
 		}
@@ -99,7 +103,7 @@ func readFiles(paths []string) (string, error) {
 			return value, nil
 		}
 
-		reasons = append(reasons, err.Error())
+		reasons = append(reasons, strings.TrimPrefix(err.Error(), ErrUnavailable.Error()+": "))
 	}
 
 	return "", fmt.Errorf("%w: checked %s", ErrUnavailable, strings.Join(reasons, "; "))

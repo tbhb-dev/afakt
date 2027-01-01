@@ -6,11 +6,13 @@ package app_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -68,14 +70,16 @@ func (m *memory) SetLaunchWorkload(
 	return nil
 }
 
-func (m *memory) EndLaunch(_ context.Context, result agents.Result) error {
+func (m *memory) EndLaunch(_ context.Context, result agents.Result) (bool, error) {
 	record := m.records[result.LaunchID]
-	if !record.Ended() {
+	ended := !record.Ended()
+
+	if ended {
 		record.Result = result
 		m.records[result.LaunchID] = record
 	}
 
-	return nil
+	return ended, nil
 }
 
 func (m *memory) UnendedLaunches(context.Context, string) ([]string, error) {
@@ -136,7 +140,15 @@ func asked() agents.Launch {
 }
 
 func service(store *memory, found *profiles, temporal *workflows) app.Service {
-	return app.Service{ProjectID: project, Store: store, Profiles: found, Workflows: temporal}
+	return app.Service{
+		ProjectID: project, Store: store, Profiles: found, Workflows: temporal, Records: records(),
+		Patches: nil,
+	}
+}
+
+// records writes only log lines, to nowhere.
+func records() *launchrecords.Records {
+	return launchrecords.New(nil, slog.New(slog.DiscardHandler))
 }
 
 // refused submits a launch that the service has to refuse, and checks that nothing was

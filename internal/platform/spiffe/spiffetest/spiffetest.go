@@ -99,6 +99,31 @@ func (a *Authority) TokenKeys() spiffe.TokenKeys {
 	return func(keyID string) (crypto.PublicKey, bool) { return a.tokenPublic, keyID == a.KeyID }
 }
 
+// FillEncoders signs a token of each kind and a statement, and writes a trust bundle.
+// Call it before [testing/synctest.Test] opens a bubble that does one of these. go-jose
+// keeps an encoder for each type in a global table, behind a [sync.WaitGroup]. One that
+// a bubble made crashes a later Wait from outside every bubble.
+func FillEncoders(tb testing.TB) {
+	tb.Helper()
+
+	const subject = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+
+	authority := NewAuthority(tb, "prod.example.com")
+	_, err := authority.Bundle(tb).Marshal()
+	check(tb, err)
+
+	authority.WorkloadToken(tb, subject, spiffe.ServiceWorkloadAPI) // With each claim.
+	authority.JoinToken(tb, subject)
+	authority.AFToken(tb, subject)
+
+	worker, err := spiffe.WorkerID(authority.Domain, subject)
+	check(tb, err)
+
+	key, _ := NewKey(tb)
+	_, err = spiffe.SignStatement(key, worker, NewCertificateRequest(tb), time.Now())
+	check(tb, err)
+}
+
 // Change makes a certificate wrong, or different, before the authority signs it.
 type Change func(*x509.Certificate)
 
@@ -119,6 +144,20 @@ func (a *Authority) Issue(tb testing.TB, names []string, changes ...Change) *tls
 	tb.Helper()
 
 	key, public := NewKey(tb)
+	signed := a.IssueFor(tb, public, names, changes...)
+	certificate := new(tls.Certificate)
+	certificate.Certificate = [][]byte{signed.Raw}
+	certificate.PrivateKey, certificate.Leaf = key.Reveal(), signed
+
+	return certificate
+}
+
+// IssueFor is [Authority.Issue] for a public key that the caller already has.
+func (a *Authority) IssueFor(
+	tb testing.TB, public crypto.PublicKey, names []string, changes ...Change,
+) *x509.Certificate {
+	tb.Helper()
+
 	now := time.Now()
 	template := new(x509.Certificate)
 	template.SerialNumber = serial(tb)
@@ -134,12 +173,7 @@ func (a *Authority) Issue(tb testing.TB, names []string, changes ...Change) *tls
 		change(template)
 	}
 
-	signed := sign(tb, template, a.Certificate, public, a.key)
-	certificate := new(tls.Certificate)
-	certificate.Certificate = [][]byte{signed.Raw}
-	certificate.PrivateKey, certificate.Leaf = key.Reveal(), signed
-
-	return certificate
+	return sign(tb, template, a.Certificate, public, a.key)
 }
 
 // Server issues the server's certificate.

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+otel: "go.opentelemetry.io/otel/*\n(depguard allows only platform/telemetry\nin the RFC-0018 tree)"
+
+platform: "internal/platform/" {
+  schema: "telemetry/schema\n(declarations only,\nno OTel SDK)"
+  tel: "telemetry\n(Runtime, Scope, [telemetry] settings,\nHTTP/Temporal/CLI/Call wrappers,\notelslog, bounded labels)"
+  teltest: "telemetry/telemetrytest\n(in-memory Recorder)"
+  wrappers: "httpserver, retry,\ntemporalworker,\ncli, database"
+
+  tel -> schema
+  teltest -> tel
+  wrappers -> tel
+}
+
+cmd: "cmd/afakt-server" {
+  conn: "connections.go\ntelemetry.New(cfg.Telemetry)\nStop(limit) in close()"
+  mods: "modules.go\nc.Telemetry.For(All())"
+}
+
+module: "internal/modules/<area>/" {
+  label.near: bottom-left
+  decl: "telemetry/\nAll(), typed Span, Metric,\nEvent, and Attr handles"
+  prog: "afaktserver/\nDeps{Log, Telemetry}"
+  app: "internal/app, adapters,\nstore, activities\n(*telemetry.Scope + slog)"
+  wf: "internal/workflows\nworkflow.GetLogger only\n(no telemetry import)"
+  drv: "internal/osdrivers\nhost/VMM telemetry via\n*telemetry.Scope"
+
+  prog -> app
+  prog -> decl
+  app -> decl
+  drv -> decl
+}
+
+m28: "RFC-0018 M28 (no OTel SDK)" {
+  guest: "afakt-guest / init / entrypoint\n(parses HTTP traceparent)"
+  proxy: "afakt-workload-proxy\n(sandboxed; emits\ncompact records)"
+
+  proxy -> guest: "HTTP traceparent\n(api/guest/v1)"
+}
+
+sup: "afakt-workload (supervisor)\n(exports its own OTLP\nvia platform/telemetry)"
+
+docs: "docs/src/telemetry/<area>/*.yaml\n(CUE records.telemetry;\n//docs:telemetry_test)"
+
+platform.tel -> otel: "only importer"
+cmd.conn -> platform.tel
+cmd.conn -> platform.wrappers
+cmd.mods -> module.prog: "passes *telemetry.Scope\n+ *slog.Logger"
+cmd.mods -> module.decl: "registers All()"
+module.decl -> platform.schema: "declaration types only"
+module.app -> platform.tel: "uses *telemetry.Scope"
+m28.proxy -> platform.schema: "zero-SDK types only"
+m28.proxy -> cmd: "workload/v1:\ncompact records"
+sup -> platform.tel: "OTLP export"
+docs -> module.decl: "parity check in CI" {style.stroke-dash: 4}

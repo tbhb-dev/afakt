@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// homeVariable names the user's home folder.
+const homeVariable = "HOME"
+
 // Linux keeps 108 bytes for a socket's path, with the zero byte at its end.
 const socketLimit = 107
 

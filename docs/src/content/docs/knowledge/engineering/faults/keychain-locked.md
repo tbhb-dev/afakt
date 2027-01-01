@@ -39,7 +39,7 @@ x-afakt-code:
     names: [reconcileVersions]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [notReady]
-  - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/keychain_darwin.go
+  - file: internal/platform/osdrivers/secretstore/macos/keychain_darwin.go
     names: [unlocked, Status]
   - file: internal/modules/secrets/internal/app/secret_start.go
     names: [Start]

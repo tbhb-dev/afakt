@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The sign-in that a request comes from.
+type: object
+additionalProperties: false
+required: [id, computer, expiresAt]
+properties:
+  id: {description: "The sign-in's ID.", type: string, maxLength: 36}
+  computer: {description: "The computer's name.", type: string, maxLength: 63}
+  expiresAt: {description: "When the request's certificate ends, in RFC 3339.", type: string, maxLength: 32}

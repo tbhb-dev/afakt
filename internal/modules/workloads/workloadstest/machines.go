@@ -172,6 +172,11 @@ type nopCloser struct{ *bytes.Reader }
 
 func (nopCloser) Close() error { return nil }
 
+// Patch has no record of a patch.
+func (*Machines) Patch(context.Context, workloads.Folder) (workloads.KeptPatch, error) {
+	return workloads.KeptPatch{}, nil
+}
+
 // Parts returns the sizes of the parts of a stream that are set out.
 func (m *Machines) Parts(
 	_ context.Context, instance workloads.Folder, stream workloads.Stream,

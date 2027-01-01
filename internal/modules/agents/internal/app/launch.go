@@ -33,8 +33,9 @@ type Store interface {
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
 	// SetLaunchWorkload records the workload of a launch that hasn't ended.
 	SetLaunchWorkload(ctx context.Context, launchID, workloadID, instanceID string) error
-	// EndLaunch records the result of a launch. The first result stays.
-	EndLaunch(ctx context.Context, result agents.Result) error
+	// EndLaunch records the result of a launch. The first result stays. It says whether
+	// this call was that one.
+	EndLaunch(ctx context.Context, result agents.Result) (bool, error)
 	// UnendedLaunches returns the IDs of the project's launches without a result.
 	UnendedLaunches(ctx context.Context, projectID string) ([]string, error)
 }
@@ -52,12 +53,24 @@ type Workflows interface {
 	Ensure(ctx context.Context, launchID string) error
 }
 
+// Records says in telemetry when each launch is accepted and when it ends.
+type Records interface {
+	// Accept calls the function that saves the launch with the trace context of its acceptance.
+	Accept(ctx context.Context, record agents.LaunchRecord,
+		save func(context.Context, string) error) error
+	// End records the result of an ended launch, once. refusal is the code of a refused
+	// workload, and empty otherwise.
+	End(ctx context.Context, record agents.LaunchRecord, refusal string)
+}
+
 // Service has the agent launches of one project.
 type Service struct {
 	ProjectID string
 	Store     Store
 	Profiles  Profiles
 	Workflows Workflows
+	Patches   Patches
+	Records   Records
 }
 
 // Submit gives the launch an ID, and records and starts it if its LLM profile is ready.
@@ -80,13 +93,18 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 
 	record := agents.LaunchRecord{
 		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
+		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
 		},
 	}
 
-	err = s.Store.InsertLaunch(ctx, record)
+	err = s.Records.Accept(ctx, record, func(ctx context.Context, traceParent string) error {
+		record.TraceParent = traceParent
+
+		return s.Store.InsertLaunch(ctx, record)
+	})
 	if err != nil {
 		return "", fmt.Errorf("record the launch: %w", err)
 	}
@@ -108,18 +126,13 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 func (s Service) Result(ctx context.Context, launchID string) (agents.Result, error) {
 	var none agents.Result
 
-	parsed, err := typeid.Parse(idPrefix, launchID)
-	if err != nil || parsed != launchID {
-		return none, agents.ErrLaunchNotFound
-	}
-
 	wait, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
 
 	for {
-		record, err := s.Store.GetLaunch(ctx, s.ProjectID, launchID)
+		record, err := s.launch(ctx, launchID)
 		if err != nil {
-			return none, fmt.Errorf("read the launch: %w", err)
+			return none, err
 		}
 
 		if record.Ended() {
@@ -164,6 +177,23 @@ func (s Service) Sweep(ctx context.Context) error {
 	}
 
 	return errors.Join(failed...)
+}
+
+// launch reads a launch of the project by its full ID.
+func (s Service) launch(ctx context.Context, launchID string) (agents.LaunchRecord, error) {
+	var none agents.LaunchRecord
+
+	parsed, err := typeid.Parse(idPrefix, launchID)
+	if err != nil || parsed != launchID {
+		return none, agents.ErrLaunchNotFound
+	}
+
+	record, err := s.Store.GetLaunch(ctx, s.ProjectID, launchID)
+	if err != nil {
+		return none, fmt.Errorf("read the launch: %w", err)
+	}
+
+	return record, nil
 }
 
 func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {

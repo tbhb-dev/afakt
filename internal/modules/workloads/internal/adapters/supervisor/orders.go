@@ -13,10 +13,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -31,6 +33,7 @@ const (
 	startLimit   = 2 * time.Minute
 	signalLimit  = 8 * time.Second
 	healthLimit  = 4 * time.Second
+	serverLimit  = 4 * time.Second
 	saveLimit    = 75 * time.Second // A save of 10 s, and the longest grace period of 60 s.
 )
 
@@ -46,16 +49,16 @@ type orders struct {
 
 // openOrders starts HTTP/2 on conn, without TLS. It dials nothing.
 func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
+	accepted := make(chan net.Conn, 1)
+	accepted <- conn
+
 	var protocols http.Protocols
 
 	protocols.SetUnencryptedHTTP2(true)
 
-	accepted := make(chan net.Conn, 1)
-	accepted <- conn
-
-	dialer := new(http.Transport) //nolint:forbidigo // It dials nothing, so no fault can apply.
-	dialer.Protocols, dialer.DisableCompression = &protocols, true
-	dialer.DialContext = func(context.Context, string, string) (net.Conn, error) {
+	// A socket of this computer has no faults, so it gets no pings and no limit on a write.
+	transport := serverlink.NewTransport(&protocols, 0, 0, 0)
+	transport.DialContext = func(context.Context, string, string) (net.Conn, error) {
 		select {
 		case conn := <-accepted:
 			return conn, nil
@@ -64,7 +67,7 @@ func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
 		}
 	}
 
-	started, err := dialer.NewClientConn(ctx, "http", "proxy:80")
+	started, err := transport.NewClientConn(ctx, "http", "proxy:80")
 	if err != nil {
 		return nil, fmt.Errorf("start the workload proxy's connection: %w", err)
 	}
@@ -430,4 +433,16 @@ func (o *orders) save(ctx context.Context) (bool, error) {
 	})
 
 	return said.Workspace, err
+}
+
+// nameServers gives the proxy the host's name servers.
+func (o *orders) nameServers(ctx context.Context, servers []netip.AddrPort) error {
+	listed := make([]string, len(servers))
+	for i, server := range servers {
+		listed[i] = server.String()
+	}
+
+	return o.give(ctx, serverLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SetNameServers(ctx, api.NameServers{Servers: listed})
+	})
 }

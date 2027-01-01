@@ -95,6 +95,8 @@ A command declares the calls that it needs, in an options struct that its constr
 | --- | --- |
 | `af pr` | `cli/af/pr/pr.go` |
 | `af pr check` | `cli/af/pr/check/check.go` |
+| `af workload create` | `cli/af/workload/create/create.go` |
+| `af agent run` | `cli/af/agent/run/run.go` |
 | `afakt llm profile create` | `cli/afakt/llm/profile/create/create.go` |
 | `afakt-dev gen-api` | `cli/afaktdev/gen-api/gen_api.go` |
 

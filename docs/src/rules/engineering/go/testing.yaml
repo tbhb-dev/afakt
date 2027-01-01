@@ -135,7 +135,7 @@ x-afakt-rules:
         shows: A Bazel test with a result that Bazel can cache runs the pinned generator and finds the same content as in the copy that's checked in.
   go-testing-020:
     level: must
-    rule: Use `testing/synctest.Test` for in-process tests of deadlines, retries, and goroutine coordination.
+    rule: Use `testing/synctest.Test` for in-process tests of deadlines, retries, and goroutine coordination. Where a bubble signs with go-jose or writes a trust bundle, first do that outside every bubble, as `spiffetest.FillEncoders` does, because go-jose keeps a `sync.WaitGroup` for each type in a global table, and one that a bubble made crashes a later `Wait` from outside.
     reason: Virtual time advances when the goroutines in the bubble block durably.
     verification:
       - method: inspection

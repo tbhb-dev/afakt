@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+delete:
+  operationId: deleteAuthToken
+  summary: End a sign-in token that nobody has used.
+  description: >-
+    Only for the server's own user on its Unix socket. Others get NotAllowed.
+  parameters:
+    - {$ref: ../parameters/AuthTokenID.yaml}
+  responses:
+    '204':
+      description: The token works no longer.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no sign-in token has this ID.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'TokenUsed: somebody has signed in with it. To end that sign-in, delete it.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [auth-tokens.delete]
+    when: In the transaction that deletes the token.
+    holds: The token's ID, its end, and who deleted it.
+    never_holds: The token itself.
+    on_failure: The request fails, and the token stays.

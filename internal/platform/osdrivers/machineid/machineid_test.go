@@ -57,16 +57,17 @@ func TestDeriveAFIDInvalid(t *testing.T) {
 	}
 }
 
+// A failure leaves the computer's own IDs out of its message.
 func TestIDAndAFIDStableAndIgnoreEnv(t *testing.T) {
 	firstID, err := machineid.ID()
 	if err != nil || firstID == "" || firstID != strings.ToLower(firstID) ||
 		strings.ContainsFunc(firstID, unicode.IsSpace) {
-		t.Fatalf("ID() = (%q, %v): want lowercase without white space", firstID, err)
+		t.Fatalf("ID() failed, or isn't lowercase without white space (err=%v)", err)
 	}
 
 	secondID, err := machineid.ID()
 	if err != nil || secondID != firstID {
-		t.Fatalf("ID() not stable: %q then %q (err=%v)", firstID, secondID, err)
+		t.Fatalf("ID() failed the second time, or isn't stable (err=%v)", err)
 	}
 
 	firstAFID, err := machineid.AFID()
@@ -80,6 +81,6 @@ func TestIDAndAFIDStableAndIgnoreEnv(t *testing.T) {
 
 	after, err := machineid.AFID()
 	if err != nil || after != firstAFID {
-		t.Errorf("AFID() changed with USER/USERNAME: %q then %q (%v)", firstAFID, after, err)
+		t.Errorf("AFID() failed, or changed with USER and USERNAME (err=%v)", err)
 	}
 }
