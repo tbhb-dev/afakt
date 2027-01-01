@@ -808,7 +808,9 @@ func TestNeedsToBeShutIn(t *testing.T) {
 	module := buildWithPrivateTargets(t, nil)
 	module.RegisterModels(noModels{Models: nil})
 
-	err := module.RegisterSupervisor(func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	err := module.RegisterSupervisor(func(
+		workloads.GuestContainers, workloads.HostNameServers,
+	) (http.Handler, error) {
 		return http.NotFoundHandler(), nil
 	})
 	if err != nil {
@@ -960,7 +962,11 @@ func TestShieldsBeforeTheHandover(t *testing.T) {
 	}
 }
 
-func buildWithPrivateTargets(t *testing.T, allow []netip.AddrPort, networks ...netip.Prefix) *Module {
+func buildWithPrivateTargets(
+	t *testing.T,
+	allow []netip.AddrPort,
+	networks ...netip.Prefix,
+) *Module {
 	t.Helper()
 
 	document, _ := linkKeys(t)

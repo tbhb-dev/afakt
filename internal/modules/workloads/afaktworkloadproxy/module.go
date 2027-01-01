@@ -10,8 +10,8 @@
 // The supervisor starts the process, and package handover says what it gives it. On Linux and macOS the proxy shuts
 // itself in first, with the sandbox of its system, and only then takes the values of the workload's credentials. It
 // signs the guest in, and reads everything that the guest sends. It starts and watches the containers on the
-// supervisor's orders, looks up the names of the workload's programs, and gives each connection that a program of the workload makes its way. A request to
-// api.github.com gets the workload's token.
+// supervisor's orders, looks up names for the workload's programs, and gives their connections a way out.
+// A request to api.github.com gets the workload's token.
 // When the guest's connection ends, the proxy says so and stays: only the supervisor knows why it ended, and ends the
 // proxy. It ends by itself when the supervisor's socket does, or when it can't go on.
 package afaktworkloadproxy
@@ -171,17 +171,7 @@ func New(deps Deps) (*Module, error) {
 		lookups:    nil,
 	}
 
-	own := func() ([]netip.Prefix, error) { return document.Networks, nil }
-	policy := egress.NewPolicy(own, document.AllowPrivate...)
-	module.lookups = lookups.New(lookups.Config{
-		Servers: document.NameServers,
-		Check:   checkAnswer(policy, document.AllowPrivate),
-		Log:     deps.Log,
-	})
-
-	if module.outside == nil {
-		module.outside = egress.New(egress.Config{Policy: policy, Resolver: module.lookups, Timeout: 0})
-	}
+	module.configureEgress()
 
 	return module, nil
 }
@@ -303,6 +293,23 @@ func (m *Module) Run(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// configureEgress uses the handover's host networks and the same resolver for lookups and outbound connections.
+func (m *Module) configureEgress() {
+	document := m.document
+	own := func() ([]netip.Prefix, error) { return document.Networks, nil }
+	policy := egress.NewPolicy(own, document.AllowPrivate...)
+
+	m.lookups = lookups.New(lookups.Config{
+		Servers: document.NameServers,
+		Check:   checkAnswer(policy, document.AllowPrivate),
+		Log:     m.log,
+	})
+
+	if m.outside == nil {
+		m.outside = egress.New(egress.Config{Policy: policy, Resolver: m.lookups, Timeout: 0})
+	}
 }
 
 // serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else

@@ -63,6 +63,7 @@ func (s Supervisor) nameServers(ctx context.Context) []netip.AddrPort {
 	}
 
 	servers := make([]netip.AddrPort, 0, maxServers)
+
 	for _, server := range read(ctx) {
 		if server.Addr().Zone() != "" {
 			continue

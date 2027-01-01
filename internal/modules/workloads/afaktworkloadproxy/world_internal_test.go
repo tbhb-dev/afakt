@@ -660,7 +660,9 @@ func start(t *testing.T, change func(*handover.Values), nameServers ...netip.Add
 }
 
 // launch is [start]. With early, the guest's connection is gone before the guest signs in.
-func launch(t *testing.T, change func(*handover.Values), early bool, nameServers ...netip.AddrPort) *world {
+func launch(
+	t *testing.T, change func(*handover.Values), early bool, nameServers ...netip.AddrPort,
+) *world {
 	t.Helper()
 
 	around := new(world)

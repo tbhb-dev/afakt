@@ -429,11 +429,6 @@ type world struct {
 	noTokens bool
 }
 
-// machineAt is a machine that boots at once, with listener as its port.
-func machineAt(listener net.Listener) func(context.Context) (net.Listener, error) {
-	return func(context.Context) (net.Listener, error) { return listener, nil }
-}
-
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
@@ -466,7 +461,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 		recorded: make(chan string, 1),
 		host:     host,
 		peer:     peer,
-		dialed:   nil, stray: false, silent: false, port: nil, valuesAsked: func() {}, noTokens: false,
+		dialed:   nil, stray: false, silent: false, port: nil,
+		valuesAsked: func() {}, noTokens: false,
 	}
 }
 
@@ -494,7 +490,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		ID:           "wl_1",
 		InstanceID:   "instance-1",
 		Access:       api,
-		Machine:      machineAt(guest),
+		Machine:      func(context.Context) (net.Listener, error) { return guest, nil },
 		Identity:     fixture.host,
 		Create:       containerCreate(),
 		Input:        nil,

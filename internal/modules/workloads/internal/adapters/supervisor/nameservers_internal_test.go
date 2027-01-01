@@ -21,7 +21,7 @@ import (
 func TestHostNameServers(t *testing.T) {
 	t.Parallel()
 
-	got := (Supervisor{}).nameServers(t.Context())
+	got := new(Supervisor).nameServers(t.Context())
 	// Every system has one, or Go's resolver takes the one on loopback.
 	if len(got) == 0 || len(got) > maxServers {
 		t.Fatalf("got %v", got)
