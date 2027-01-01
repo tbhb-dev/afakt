@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	testWorkerID = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
-	testProfile  = "claude-code:primary"
+	testProfile = "claude-code:primary"
 )
 
 type workerServer struct {
@@ -493,6 +492,7 @@ func checkWorkerLifecycle(
 		Reservation:    2,
 		Result:         result,
 		CreationMarker: true,
+		PatchFailure:   nil,
 	})
 	if err != nil || endResp == nil || endResp.JSON200 == nil {
 		t.Fatalf("confirm end: resp=%v err=%v", endResp, err)

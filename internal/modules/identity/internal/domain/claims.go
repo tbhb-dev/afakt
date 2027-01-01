@@ -51,6 +51,11 @@ func JoinClaims(subject, audience, tokenID string, now time.Time) Claims {
 	return claims(subject, audience, tokenID, now, identity.JoinTokenLifetime)
 }
 
+// AFTokenClaims are the claims of an af sign-in token.
+func AFTokenClaims(subject, audience, tokenID string, now time.Time) Claims {
+	return claims(subject, audience, tokenID, now, identity.AFTokenLifetime)
+}
+
 // WorkloadClaims are the claims of a workload's token. The subject and the audience are
 // the IDs for what wanted names.
 func WorkloadClaims(

@@ -56,16 +56,16 @@ bazel() {
     [[ $* != *osdrivers/linux/vmsandbox/hostile:hostile_test* ]] ||
       echo //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go
     ;;
-  *boottest_test*)
+  *'//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test'*)
     printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
-      //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-      //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
+      //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:images.txt \
+      //internal/adapter/outbound/vmimage:{,hyperv/}images.txt \
+      //internal/modules/workloads/internal/adapters/vmimage:{,hyperv/}images.txt \
+      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go \
+      //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor:driver_linux.go
     if [[ $* == *//test/e2e/workload:workload_test* ]]; then
       printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
     fi
-    [[ $* != *osdrivers/hypervisor/host* ]] ||
-      printf '%s\n' //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go \
-        //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor:driver_linux.go
     ;;
   *) return 1 ;;
   esac
@@ -142,11 +142,12 @@ change docs/src/content/docs/page.md
 # The guest in the VM images, and the hypervisor's driver.
 change internal/guest/hostconn/session.go amd64_image arm_image
 change internal/driver/linux/vmsandbox/launcher.go hostile boot
-change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
+change internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
 change internal/adapter/outbound/vmimage/images.txt boot
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot
+change internal/modules/workloads/internal/adapters/vmimage/images.txt boot
 change design/a.tsx
 # The af program in the image with the agents.
 change cmd/af/main.go binary agents

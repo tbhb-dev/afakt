@@ -9,6 +9,10 @@ generated:
   at: "2026-12-29T08:21:49Z"
 tags: [afakt, release-management, workflows, architecture]
 sidebar: {label: Attempts and withdrawals, order: 2}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/integration-service/refused-credentials.yaml
+    - ../../../../../../../../requirements/server/integration-service/version-stays-the-same.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
