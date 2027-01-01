@@ -6,12 +6,79 @@ package testutil
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
 
 const programMode = 0o700
+
+// played makes a copy that [InstallTestProgram] made run as the program under test.
+const played = "TEST_PROGRAM_PLAYED"
+
+// ProgramMain is the TestMain of a program's package. A copy that [InstallTestProgram]
+// made runs program, which has to end the process, and no test.
+func ProgramMain(m *testing.M, program func()) {
+	if os.Getenv(played) != "" {
+		program()
+	}
+
+	os.Exit(m.Run())
+}
+
+// InstallTestProgram copies the running test program as name into a folder whose path has
+// a space, beside an empty file as sibling. It returns both paths, with links resolved.
+func InstallTestProgram(t *testing.T, name, sibling string) (string, string) {
+	t.Helper()
+
+	folder := filepath.Join(t.TempDir(), "a folder")
+
+	err := os.Mkdir(folder, programMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	folder, err = filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	suffix := "" // A program of Windows keeps its own.
+	if ext := filepath.Ext(os.Args[0]); strings.EqualFold(ext, ".exe") {
+		suffix = ext
+	}
+
+	own := filepath.Join(folder, name+suffix)
+	beside := filepath.Join(folder, sibling+suffix)
+
+	CopyTestProgram(t, own)
+	WriteProgram(t, beside, nil)
+
+	return own, beside
+}
+
+// FailTestProgram runs a command line of the copy at path with stdin, and returns what it
+// writes. The command has to exit with status 1.
+func FailTestProgram(t *testing.T, stdin, path string, args ...string) (string, string) {
+	t.Helper()
+
+	var stdout, stderr strings.Builder
+
+	command := exec.CommandContext(t.Context(), path)
+	command.Args = append(command.Args, args...)
+	command.Env = []string{played + "=1"}
+	command.Stdin = strings.NewReader(stdin)
+	command.Stdout, command.Stderr = &stdout, &stderr
+
+	err := command.Run()
+	if command.ProcessState == nil || command.ProcessState.ExitCode() != 1 {
+		t.Fatalf("%v: %v, stderr %q", args, err, &stderr)
+	}
+
+	return stdout.String(), stderr.String()
+}
 
 // WriteProgram writes a stand-in program that only its owner can change.
 //

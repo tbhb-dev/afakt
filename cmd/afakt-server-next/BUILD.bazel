@@ -22,6 +22,7 @@ go_binary(
         "//:__pkg__",
         "//deploy:__pkg__",
         "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -144,6 +145,7 @@ go_test(
         "process_test.go",
         "refusals_test.go",
         "routes_test.go",
+        "telemetry_test.go",
         "temporal_test.go",
         "web_test.go",
         "workerapi_harness_test.go",
@@ -221,6 +223,7 @@ go_test(
         "//internal/platform/spiffe/spiffetest",
         "//internal/platform/temporalserver",
         "//internal/platform/testutil",
+        "//internal/platform/testutil/otlptest",
         "//internal/platform/testutil/vmimagetest",
         "//internal/platform/typeid",
         "//sdk/go",

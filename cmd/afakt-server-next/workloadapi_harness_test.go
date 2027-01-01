@@ -220,6 +220,7 @@ func (c claimed) end() {
 	_, err := c.holder.wire().ConfirmInstanceEndWithResponse(t.Context(), c.instance,
 		worker.InstanceEndReport{
 			Run: c.holder.run, Reservation: c.reservation, Result: result, CreationMarker: true,
+			PatchFailure: nil,
 		})
 	if err != nil {
 		t.Fatalf("end: %v", err)

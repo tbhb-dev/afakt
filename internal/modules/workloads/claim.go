@@ -103,6 +103,10 @@ type EndReport struct {
 	// CreationMarker says whether the worker had a marker for the creation of the
 	// virtual machine. Only this proves later that a command never ran.
 	CreationMarker bool
+	// PatchFailure says why the worker couldn't store the workspace patch, if it
+	// couldn't. Empty means none was reported.
+	//exhaustruct:optional
+	PatchFailure PatchFailure
 }
 
 // Verdict returns the outcome of a result, and the exit code that stands.
