@@ -4,7 +4,7 @@ title: Essential agent commands
 description: Proposes the commands with which agent sessions start runs, wait for their end, and read what they left.
 x-afakt-id: 01mb7fhdw9es6twqyy2grsk1hv
 x-afakt-label: RFC-0026
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: antigravity/gemini-4-neon
   at: "2027-01-01T02:05:00Z"
@@ -30,6 +30,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:57:00Z"
 tags: [agents, cli, events, workloads]
 sidebar: {label: Overview, order: 0}
 ---
@@ -41,7 +45,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-Agent sessions in Claude Code, Codex, and Antigravity (`agy`) give work to other agents. Such a session starts runs, and then it goes on with its own work until it has to know how they went. This RFC proposes the `af agent` commands for that.
+Agent sessions in Claude Code, Codex, and Antigravity (`agy`) give work to other agents. Such a session starts runs, and then it goes on with its own work until it has to know how they went. This RFC designs the `af agent` commands for that. The operator approved it, with the proposals on its pages.
 
 Such a session runs outside any [workload](../../engineering/architecture/workloads/model.md). People can run the same commands, but their needs don't shape any.
 

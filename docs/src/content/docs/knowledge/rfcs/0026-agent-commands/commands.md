@@ -28,6 +28,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:57:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli]
 sidebar: {label: Commands, order: 1}
@@ -38,13 +42,13 @@ sidebar: {label: Commands, order: 1}
 
 # Commands
 
-This page is a proposal. The commands follow the [agent command-line rules](../../../../../rules/design/ux-cli-agent.yaml), the [human command-line rules](../../../../../rules/design/ux-cli-human.yaml), and the [exit code rules](../../../../../rules/engineering/errors-and-exit-codes.yaml). Their verbs are Docker's where they fit. They differ here: `run` returns without the run's output, `stop` is the word for ending a run, and `events` reads once.
+This page is the approved design. The commands follow the [agent command-line rules](../../../../../rules/design/ux-cli-agent.yaml), the [human command-line rules](../../../../../rules/design/ux-cli-human.yaml), and the [exit code rules](../../../../../rules/engineering/errors-and-exit-codes.yaml). Their verbs are Docker's where they fit. They differ here: `run` returns without the run's output, `stop` is the word for ending a run, and `events` reads once.
 
 ## Shared behavior
 
 **Command types.** `logs`, `events`, `create`, `delete`, `list`, and `view` appear in other command groups too. Paging, filters, bounds, and `--dry-run` belong to shared rules for each type, and not to this RFC. The descriptions here only go as far as the agent group needs.
 
-**Output for agents is automatic.** `af` picks it when it finds that it runs in a harness ([`ux-cli-agent-001`](../../../../../rules/design/ux-cli-agent.yaml)): compact JSON for a read, and short plain text for a write. [`output.go`](../../../../../../../internal/platform/cli/output.go) looks for `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. That finds Claude Code and Codex. A shell of `agy` 1.6.7 has variables that start with `ANTIGRAVITY_`, which the check doesn't read, and nobody has tried whether it also sets `AI_AGENT`. Proposed: add `ANTIGRAVITY_AGENT` to the rule and the check. Until then, an `agy` session passes `--json`.
+**Output for agents is automatic.** `af` picks it when it finds that it runs in a harness ([`ux-cli-agent-001`](../../../../../rules/design/ux-cli-agent.yaml)): compact JSON for a read, and short plain text for a write. [`output.go`](../../../../../../../internal/platform/cli/output.go) looks for `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. That finds Claude Code and Codex. A shell of `agy` 1.6.7 has variables that start with `ANTIGRAVITY_`, which the check doesn't read, and nobody has tried whether it also sets `AI_AGENT`. The design adds `ANTIGRAVITY_AGENT` to the rule and the check. Until then, an `agy` session passes `--json`.
 
 **IDs.** Commands take the ID of an agent (`agent_…`) or of a launch (`agent_launch_…`). For a read, an agent ID means the newest launch. A read of an old launch also shows [its successor](wait-and-events.md#the-end-of-a-run). [`wait`](wait-and-events.md#the-end-of-a-run) and `stop` act on the run, whichever ID they get.
 

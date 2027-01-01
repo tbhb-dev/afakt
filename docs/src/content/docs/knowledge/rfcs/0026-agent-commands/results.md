@@ -32,6 +32,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T08:10:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:57:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Results and changes, order: 3}
@@ -42,7 +46,7 @@ sidebar: {label: Results and changes, order: 3}
 
 # Results and changes
 
-A caller learns of the end of a run in one step, and reads its output, result, and changes separately. This page is a proposal on top of the planned designs that it links.
+A caller learns of the end of a run in one step, and reads its output, result, and changes separately. This page is the approved design, on top of the planned designs that it links.
 
 ## `af agent result`
 
@@ -68,7 +72,7 @@ The fields come from a workload's [input and output](../../engineering/architect
 | `output.phase` and `output.reason` | The same `phase` and `reason` as in [`status.output`](../../engineering/architecture/workloads/input-output.md#output). A task has the same object at `status.result.output` |
 | `patch`, `workspaceFiles` | The size and digest of the [patch](#af-agent-diff), or of the archive of the files for a workspace without a repository |
 
-**One command for the result and the files.** Proposed: `result` also covers what an `agent output` command would do. `--output-dir DIR` writes the stored files of the output folder to a new folder, and `--workspace-dir DIR` those of a workspace without a repository. `af` unpacks them by the [fixed rules for a person](../../engineering/architecture/workspaces/trust.md#unpacking-for-a-person), and reports the number of entries that it left out. Also proposed: `run` turns on the output folder for every run, and a caller doesn't have to ask for it.
+**One command for the result and the files.** `result` also covers what an `agent output` command would do. `--output-dir DIR` writes the stored files of the output folder to a new folder, and `--workspace-dir DIR` those of a workspace without a repository. `af` unpacks them by the [fixed rules for a person](../../engineering/architecture/workspaces/trust.md#unpacking-for-a-person), and reports the number of entries that it left out. Also, `run` turns on the output folder for every run, and a caller doesn't have to ask for it.
 
 - **A run that isn't over** doesn't print anything on standard output, and fails with `launch-running`, as on `main`. That includes the time between two launches. The ID of a launch that another one continues gives that old launch, with `continuedBy`.
 - **Any outcome but `Succeeded`** prints what there is, and then one error line with the outcome, the reason, whether output is missing, and whether the workload may still run.
@@ -88,9 +92,9 @@ af agent diff --stat agent_01mb7f0000e008000000000000
 af agent diff agent_launch_01mb7f0000e008000000000001 | git apply --check
 ```
 
-It reads only that stored patch (proposed). That works without the workload and its worker. An agent ID means the newest launch, and a launch ID picks one. The launches of an agent share a workspace and its start commit, so a later patch has the earlier changes too.
+It reads only that stored patch. That works without the workload and its worker. An agent ID means the newest launch, and a launch ID picks one. The launches of an agent share a workspace and its start commit, so a later patch has the earlier changes too.
 
-- **Options** are `--stat`, `--name-only`, and `--json`. `af` works out the first two from the stored patch. `--from REV` and `-c NAME` belong to [`workload diff`](../../engineering/architecture/workloads/command-execution.md#changes), which compares on the workload's disks, and `agent diff` doesn't have them (proposed).
+- **Options** are `--stat`, `--name-only`, and `--json`. `af` works out the first two from the stored patch. `--from REV` and `-c NAME` belong to [`workload diff`](../../engineering/architecture/workloads/command-execution.md#changes), which compares on the workload's disks, and `agent diff` doesn't have them.
 - **Output** is the patch, byte for byte, also for an agent, because a patch isn't a structured read. For an empty patch, `af` doesn't print anything. `af` never prints a part of a patch, because [a part can still apply](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part), and so it has no default bound. A large patch can fill an agent's context, so look with `--stat` first. On a terminal, control characters show as text, as for [`logs`](commands.md#af-agent-logs).
 - **With `--json`,** standard output gets one object:
 
@@ -125,7 +129,7 @@ Exit statuses: `0` with a patch, also an empty one, `1` for each case above and 
 
 [The patch in the first part](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part) says who makes it and when. The guest agent makes it at the end of each instance that started from a commit. A stop or a deadline doesn't change that. Its limits are 8 MiB and one minute. On `main`, the guest can make one, and the supervisor doesn't ask for it yet.
 
-It goes from the start commit to the files on disk. A file counts as committed if the commit that the workspace's `HEAD` names at the end has it (proposed):
+It goes from the start commit to the files on disk. A file counts as committed if the commit that the workspace's `HEAD` names at the end has it:
 
 - **It has each committed file as it's on disk,** also one that the agent added by force although an ignore rule matches it.
 - **An uncommitted file is in it unless an ignore rule matches it.**

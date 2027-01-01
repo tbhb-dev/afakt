@@ -28,6 +28,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:57:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Programs and plan, order: 5}
@@ -69,7 +73,7 @@ A real build needs each of these. The commands also rely on the last two, for a 
 | --- | --- | --- |
 | More than one workload on a worker | One at a time | [Scheduling](../../engineering/architecture/workloads/scheduling.md#more-than-one-workload-on-a-worker) |
 | CPUs and memory for each run | Fixed at 4 CPUs and 6 GiB | [Needs of a workload](../../engineering/architecture/workloads/scheduling.md#needs-of-a-workload) |
-| Time limits over 2 hours | At most 2 hours. Proposed: 6 hours | [Agent spec](../../engineering/architecture/agents/spec/fields.md) |
+| Time limits over 2 hours | At most 2 hours. In this design: 6 hours | [Agent spec](../../engineering/architecture/agents/spec/fields.md) |
 | A provider's account at its limit | The run fails | [An account at its limit](../../engineering/architecture/agents/execution.md#an-account-at-its-limit) |
 | A repository in the run | `--repo` clones a public one, without a credential | [Workspace contents](../../engineering/architecture/workspaces/contents.md) |
 | A task with a state of its own, which continues in a new launch | The server stores a launch without a task, and none continues another | [After a crash](../../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash) and [the end of a run](wait-and-events.md#the-end-of-a-run) |
@@ -77,7 +81,7 @@ A real build needs each of these. The commands also rely on the last two, for a 
 
 ## Order of the work
 
-1. **The first slice is the patch.** At the end of a run in a repository, the supervisor gets a [patch](results.md#the-patch) from the guest, with each committed file. The worker sends it to the server, which keeps it on the launch, and `GET /api/v1/agent-launches/{id}/patch` returns it (proposed). It doesn't need the task record, and the route can work before the commands move. The [`diff`](results.md#af-agent-diff) command comes with the move.
+1. **The first slice is the patch.** At the end of a run in a repository, the supervisor gets a [patch](results.md#the-patch) from the guest, with each committed file. The worker sends it to the server, which keeps it on the launch, and `GET /api/v1/agent-launches/{id}/patch` returns it. It doesn't need the task record, and the route can work before the commands move. The [`diff`](results.md#af-agent-diff) command comes with the move.
 2. **Move** `agent` and `workload` to `af`, and add `diff`.
 3. **Server:** give a run a task with a state of its own, above its launches. Each request has a key. An old launch's row points to the one that continues it. Launch events get a cursor, and patches and output stay after every end.
 4. **Commands:** `wait`, `list`, `view`, and `stop` come first. Then come `result` with files, `logs`, `events`, and `delete`.

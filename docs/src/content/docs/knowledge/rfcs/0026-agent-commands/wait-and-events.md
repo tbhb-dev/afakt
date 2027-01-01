@@ -28,6 +28,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:57:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, events]
 sidebar: {label: Wait and events, order: 2}
@@ -38,7 +42,7 @@ sidebar: {label: Wait and events, order: 2}
 
 # Wait and events
 
-This page is a proposal. `wait` is the one way to learn that a run has ended.
+This page is the approved design. `wait` is the one way to learn that a run has ended.
 
 ## `af agent wait`
 
@@ -50,11 +54,11 @@ It takes 1 to 100 IDs of agents or launches. Without `--any`, it returns once ev
 
 ### The end of a run
 
-**A run is over when its task has ended,** and not when one launch does. Proposed: the task has a state of its own in the server's database, apart from its launches. Only the task's outcome ends it.
+**A run is over when its task has ended,** and not when one launch does. The task has a state of its own in the server's database, apart from its launches. Only the task's outcome ends it.
 
 Suppose that a provider's limit ends a launch, and the account resets at night. That launch has ended, and no launch that continues it exists yet. `wait` reads the task, so it goes on, and shows the run as `Queued` with a reason such as `AccountAtLimit`. [After a crash or a limit](../../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash), `wait` follows the new launch, also if it got the ID of the first one. In the answer, `launchID` is the newest launch.
 
-**An old launch ID names its successor.** A read of a launch that another one continues shows that one's ID as `continuedBy` (proposed), in `view`, `list`, and `result`, as [`retried-launch`](../../../../../requirements/server/retried-launch.yaml) requires.
+**An old launch ID names its successor.** A read of a launch that another one continues shows that one's ID as `continuedBy`, in `view`, `list`, and `result`, as [`retried-launch`](../../../../../requirements/server/retried-launch.yaml) requires.
 
 **Only what the server has recorded is an end.** A time-out, a lost connection, or an error of the server never becomes one.
 
@@ -77,7 +81,7 @@ Suppose that a provider's limit ends a launch, and the account resets at night. 
 
 Note that `wait --timeout` limits the wait, and `run --timeout` limits the run.
 
-**Long poll** (proposed): `wait` reads `GET /api/v1/agent-task-states?id=ID&id=ID&holdSeconds=30`. The server answers at once if one of the listed runs is over. Otherwise, it answers when one ends, or after the hold of at most 30 seconds, with the state of each. A `wait` for all runs leaves the ended IDs out of its next read. An end then arrives soon, without a stream of requests. The run's output isn't part of the answer.
+**Long poll:** `wait` reads `GET /api/v1/agent-task-states?id=ID&id=ID&holdSeconds=30`. The server answers at once if one of the listed runs is over. Otherwise, it answers when one ends, or after the hold of at most 30 seconds, with the state of each. A `wait` for all runs leaves the ended IDs out of its next read. An end then arrives soon, without a stream of requests. The run's output isn't part of the answer.
 
 ### While the worker is down
 
@@ -139,7 +143,7 @@ $ af agent events --after h1:4820 --session SESSION_ID
 {"schema_version":"v1","cursor":"h1:4822","more":false,"events":[{"cursor":"h1:4822","time":"2030-01-01T00:00:00Z","agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001","state":"Ended","outcome":"Succeeded","reason":"","exitCode":0}]}
 ```
 
-- **One bounded read** of `GET /api/v1/agent-launch-events?after=CURSOR` (proposed). It returns at most 100 events by default, takes `--limit`, `--session`, and `--label`, and doesn't wait for more. `more` says that the next read has further events. A `--watch` option belongs to the later work on streaming.
+- **One bounded read** of `GET /api/v1/agent-launch-events?after=CURSOR`. It returns at most 100 events by default, takes `--limit`, `--session`, and `--label`, and doesn't wait for more. `more` says that the next read has further events. A `--watch` option belongs to the later work on streaming.
 - **Source.** The events are the [agent launch events](../../terms/agent-launch-event.md) that the architecture pages plan to commit with each [change of a launch](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database). Each one has IDs, a state, and codes, but no prompt or output. A worker that's down isn't a change of state, so it doesn't make an event. The end of a launch doesn't say that the run is over, because another launch can follow. [`wait`](#the-end-of-a-run) says that.
 - **Cursor.** It's opaque, and `list --json` gives the first one.
 - **Order.** Each event gets its position from one counter row, which the transaction updates as its last write. A plain database sequence hands out numbers before the commit, and a reader could pass a number that appears later.
