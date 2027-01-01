@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3ztffn9t10x6n0vtpng
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: supervisor
   shall: interpret a workload's data only in a process that can't open the person's files or start a program
