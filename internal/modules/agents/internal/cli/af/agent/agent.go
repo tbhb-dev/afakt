@@ -42,7 +42,7 @@ func NewCmdAgent(opts Options) *cobra.Command {
 	cmd.AddCommand(
 		checkcommand.NewCmdCheckCommand(checkcommand.Options{
 			Process: opts.Process, Refused: opts.Refused, LogRefusal: opts.LogRefusal,
-		}),
+		}, checkcommand.Run),
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 			Invocation: opts.Invocation,

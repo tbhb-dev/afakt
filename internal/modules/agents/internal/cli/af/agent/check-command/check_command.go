@@ -5,6 +5,7 @@
 package checkcommand
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -36,8 +37,11 @@ type Options struct {
 	LogRefusal func(line string)
 }
 
+// Runner answers one hook call.
+type Runner func(context.Context, Options, io.Reader, io.Writer) error
+
 // NewCmdCheckCommand constructs the hook command.
-func NewCmdCheckCommand(opts Options) *cobra.Command {
+func NewCmdCheckCommand(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "check-command", "Check every Bash command against a list"
 	cmd.Long = cmd.Short + ". Exit 0 for silence or a JSON denial, and 2 to block on error" +
@@ -46,7 +50,7 @@ func NewCmdCheckCommand(opts Options) *cobra.Command {
     AFAKT_ALLOWED_COMMANDS='[{"command":"cat"}]' af agent check-command`
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		err := opts.run(command)
+		err := run(command.Context(), opts, command.InOrStdin(), command.OutOrStdout())
 		if err != nil {
 			return cli.ChildExit(block, cli.NewCodeError("check-failed", err.Error()))
 		}
@@ -57,17 +61,19 @@ func NewCmdCheckCommand(opts Options) *cobra.Command {
 	return cmd
 }
 
+// Run reads the hook call and writes a denial, within 5 seconds.
+//
 // Even opening the log can block. The process exits without waiting for
 // the worker, and a late answer never blocks the worker on the send.
-func (opts Options) run(command *cobra.Command) error {
+func Run(ctx context.Context, opts Options, input io.Reader, out io.Writer) error {
 	done := make(chan error, 1)
 
-	go func() { done <- opts.answer(command.InOrStdin(), command.OutOrStdout()) }()
+	go func() { done <- opts.answer(input, out) }()
 
 	select {
 	case err := <-done:
 		return err
-	case <-command.Context().Done():
+	case <-ctx.Done():
 		return new(cli.CancelError)
 	case <-time.After(limit):
 		return errTimeout

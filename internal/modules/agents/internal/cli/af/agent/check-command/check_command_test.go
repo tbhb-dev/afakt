@@ -70,7 +70,7 @@ func stalledHook(t *testing.T, stall string) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	cmd := checkcommand.NewCmdCheckCommand(opts)
+	cmd := checkcommand.NewCmdCheckCommand(opts, checkcommand.Run)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{})
 	cmd.SetIn(strings.NewReader(hook))
@@ -111,7 +111,7 @@ func FuzzHook(f *testing.F) {
 
 		opts := options()
 		opts.LogRefusal = func(line string) { log.WriteString(line) }
-		cmd := checkcommand.NewCmdCheckCommand(opts)
+		cmd := checkcommand.NewCmdCheckCommand(opts, checkcommand.Run)
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs([]string{})
 		cmd.SetIn(strings.NewReader(input))
