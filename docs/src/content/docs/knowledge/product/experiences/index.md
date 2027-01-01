@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Experiences
-description: How each screen of the web UI gets designed before anyone builds it, starting with its objects.
+description: How each screen gets designed before anyone builds it, starting with its objects.
 status: draft
 tags: [web-ui, experiences]
 sidebar: {label: Overview, order: 0}
@@ -17,7 +17,7 @@ generated:
 
 # Experiences
 
-An experience describes one screen of the web UI. It starts with the question that the screen answers, and lists everything on it in the order of importance. It also has the words for an empty list, old data, and errors. **Nobody builds a screen before its page exists here,** as rule [`web-041`](../../../../../rules/engineering/web.yaml#web-041) says. [Some changes need an RFC too](../../processes/knowledge-management/web-ui-mockups.md).
+An experience describes one screen. It starts with the question that the screen answers, and lists everything on it in the order of importance. It also has the words for an empty list, old data, and errors. **Nobody builds a screen before its page exists here,** as rule [`web-041`](../../../../../rules/engineering/web.yaml#web-041) says. [Some changes need an RFC too](../../processes/knowledge-management/web-ui-mockups.md).
 
 | Experience | The question it answers |
 | --- | --- |
@@ -25,6 +25,10 @@ An experience describes one screen of the web UI. It starts with the question th
 | [LLM profiles](llm-profiles.md) | Which profiles can agents use, and what do the others need? |
 | [Secrets](secrets.md) | Which secret stops working next, and what stops with it? |
 | [Workers](workers.md) | Which computers can take agents' work, and which of them need a person? |
+
+## Planning screens for Apple devices
+
+Use the same objects and actions as the web UI. Start with setup and recovery on the Mac, triage on iPhone, and reviewing evidence on iPad. Before building each new screen, write its experience and get approval for an RFC with a [runnable mockup](../../processes/knowledge-management/web-ui-mockups.md). See the [Apple client charter](../../rfcs/0032-apple-clients/index.md).
 
 ## Objects first
 

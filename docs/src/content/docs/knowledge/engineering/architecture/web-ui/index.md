@@ -39,6 +39,12 @@ The web UI shows what afakt is doing, in a browser. It's a single-page app, and 
 - **`afakt.localhost` works without an entry in DNS.** Browsers send a name that ends in `localhost` to the computer itself.
 - **On a Mac, the address loses its port in a later step.** An ordinary program can't open port 80 on `127.0.0.1`, but launchd can open it for the server. It also keeps the port while the server is down, so no other program can take the web UI's place in that time. That works only while launchd runs the server as a service.
 
+### The web view on Mac (planned)
+
+The [Mac app](../../../rfcs/0032-apple-clients/index.md) loads the selected server's web UI. Until afakt supports sign-in, the view shows public pages and opens work that needs sign-in in the system browser. Once sign-in works, the view also shows signed-in pages. How it obtains a session needs a separate design.
+
+For [each approval](../../../rfcs/0022-passkeys-and-oauth/sessions.md#approvals), open the server page in the system browser for a fresh passkey check. This still applies when the web view has a session.
+
 ## First version
 
 It goes through every layer once, from the browser to the use cases, and only reads.

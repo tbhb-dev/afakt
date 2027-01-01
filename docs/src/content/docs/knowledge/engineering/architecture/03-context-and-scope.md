@@ -35,6 +35,8 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Telemetry stack | Receives afakt's OpenTelemetry data in hosted mode. Embedded mode keeps telemetry in afakt's own store. |
 | Internet | Package indexes and other sites a workload may connect to. The workload's proxy checks each connection against the egress floor and policy, and makes it. |
 
+The [planned Apple clients](../../rfcs/0032-apple-clients/index.md) connect to the server the operator selects. Only the Mac app controls local services. If the operator selects a different server in a window, the local worker still takes work from the server it joined. The iPhone and iPad apps let the operator review evidence and answer requests away from the Mac.
+
 ## Technical context
 
 | Interface | Transport |

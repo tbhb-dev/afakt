@@ -163,7 +163,9 @@ Nobody notices a broken alarm path until it's needed. Earlier detection comes fr
 
 ## Requirements for the iOS app
 
-The app also handles approvals, and has no design yet. For alarms, these are the proposed requirements:
+The [planned phone app](../../../rfcs/0032-apple-clients/index.md#supervision-away-from-the-mac) keeps text messages and calls in place until an outage trial shows that the phone receives a notice and whoever controls escalation receives the operator's answer. Opening a notice alone can't stop a call.
+
+The proposed alarm requirements cover these tasks.
 
 - show a notification, also while the server is down,
 - acknowledge and shelve from the notification,

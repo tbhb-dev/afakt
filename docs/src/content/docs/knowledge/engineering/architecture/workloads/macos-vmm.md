@@ -153,6 +153,12 @@ This profile has parameters:
 
 Apple's documented alternative is the [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox). It's too weak for the proxy. In tests, a hostile program inside it started a shell, read the supervisor's arguments and environment, reached the system's security service, and read files of another workload. All programs with one App Sandbox identity share one folder there. A profile also can't combine with the App Sandbox because `sandbox_init` fails within the App Sandbox.
 
+In the [planned direct download](../../../rfcs/0032-apple-clients/index.md), the Mac app and its local services run outside App Sandbox.
+
+Otherwise the worker would pass its sandbox to the supervisor and proxy. Each needs its own profile, with tighter limits on the proxy.
+
+The [helper trial](../../../rfcs/0032-apple-clients/findings.md) covers how the jobs start. A sandboxed Mac App Store client would connect to an existing server without local jobs.
+
 | If Apple | Then | What notices |
 | --- | --- | --- |
 | Removes the call | The proxy can't lock itself in, and no virtual machine starts | The start |

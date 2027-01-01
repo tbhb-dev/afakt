@@ -81,6 +81,7 @@ The adapter uses the `SecItem` functions and the user's login keychain. Each ite
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
+- **Planned Mac app.** The [helper trial](../../../rfcs/0032-apple-clients/findings.md) left two checks open. From the login job, verify that the server can find the installed [sign-in tools](providers.md) and reach the login keychain with the operator's consent. If the store returns `locked`, ask the operator to open the keychain and retry.
 - **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests lock a keychain of their own, but none covers the time before a login.
 
 ### Linux desktop

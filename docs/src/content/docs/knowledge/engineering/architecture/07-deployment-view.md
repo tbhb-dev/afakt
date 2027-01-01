@@ -28,6 +28,12 @@ Under `nats/` in the server's data folder, NATS keeps the stream for external ev
 
 If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
+### Installation on a Mac (planned)
+
+The [direct download](../../rfcs/0032-apple-clients/index.md#what-runs-on-this-mac) can connect to an existing server without running a local service. The operator can enable the worker and the embedded server independently. Even on the same Mac, the worker [enrolls with the server](../../rfcs/0023-spiffe-identities/joining.md).
+
+Each service runs as a separate job in the user's login session. Ask for each service separately whether it should start at login and whether it should keep running after Quit. Logging out ends the session. A Mac App Store edition would connect to an existing server without local jobs.
+
 ## Hosted mode
 
 ![Clients connect to the servers through the ingress gateway. Workers send reports to the servers through a TCP passthrough connection balancer, and reservations and stops come back. Workload supervisors use it too. Values and rules come down to them, and records go back. Each supervisor passes sockets, keys, and values to its proxy. The guest connects to the proxy, which connects to sites on the Internet and to a server through the balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
@@ -72,4 +78,5 @@ Besides local development, afakt runs in two shared environments, `dqt` and `prd
 
 - **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
 - **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. The scheduler assigns new workloads to workers on the server's version. Who sets the desired version is open.
+- **Planned Mac app.** Leave standalone installations to `afaktup`. Check for an existing service before registering another. If the server requests a different worker version, show the mismatch. Account for running jobs before replacing the whole signed bundle. Neither the worker nor `afaktup` can replace a file inside it. Only the store updates a store installation.
 - **Handover.** On macOS and Linux, a process upgrades in place by handing its listening sockets to its successor. On Windows, the listeners close and reopen, and clients retry. See [the upgrade scenario](06-runtime-view.md#upgrade).

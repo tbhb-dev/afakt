@@ -19,6 +19,8 @@ Edit the sources in `design/packages/tokens/`. The `tokens.resolver.json` file a
 
 Import `@afakt/tokens` to load the styles and read the values of each mode from `light` and `dark` by path, such as `light['color.highlight.bg']`. For JavaScript without CSS imports, import the same two objects from `@afakt/tokens/values`. Replace dots with hyphens and add the prefix `--afakt-` in CSS. Use `var(--afakt-color-highlight-bg)` as the CSS form of that path. The browser follows its preferred color scheme until a container sets `data-mode="light"` or `data-mode="dark"`.
 
+For the [planned Apple clients](/knowledge/rfcs/0032-apple-clients/), generate Swift values for light and dark appearances from these same sources. A token gives an alarm its color. See the [notification pattern](../patterns/notifications.mdx) for when it interrupts.
+
 ## Behavior rules
 
 These rules describe interface behavior. They’re outside the token bundle.

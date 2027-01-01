@@ -95,7 +95,7 @@ Everything else on these pages is a proposal.
 
 | Choice | Recommendation |
 | --- | --- |
-| Which store embedded mode uses | VictoriaLogs for logs and spans, and VictoriaMetrics for metrics, as two programs that the server starts. Nobody has tested them on all three systems yet. |
+| Which store embedded mode uses | Prefer VictoriaMetrics for metrics after the [detector query trial](embedded-trials.md#embedded-metrics). Consider VictoriaLogs for logs. Decide where to keep spans separately. The [Mac trial](../../../rfcs/0032-apple-clients/findings.md) leaves tests on the other hosts open. |
 | Whether the collector is the official one, linked into the server | Yes. It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal. |
 
 **Nobody has to decide any of these before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work.
