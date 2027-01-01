@@ -16,14 +16,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
 
-const (
-	// slowLink is the slowest link, in bytes a second, over which a patch of
-	// patchLimit has to arrive: 512 kbit/s.
-	slowLink = 64 << 10
-	// patchReadLimit is how long a patch gets to arrive, in place of the server's
-	// limit: 128 seconds.
-	patchReadLimit = patchLimit / slowLink * time.Second
-)
+// patchReadLimit is how long a patch gets to arrive, in place of the server's
+// limit. A patch of patchLimit needs 131 s at 512 kbit/s, which is 64,000 bytes
+// a second. The rest is room for the headers and a slow start.
+const patchReadLimit = 3 * time.Minute
 
 var errNoControl = errors.New("a patch ran without the control of its request")
 

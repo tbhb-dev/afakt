@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,14 +23,17 @@ const (
 )
 
 // sendSlowly sends body in two halves with pause between them, as a slow link does. It
-// returns an error if the server cut the request instead of answering it.
+// says whether the answer came before it began to write the second half, and returns an
+// error if the server cut the request instead of answering it.
 func sendSlowly(
 	t *testing.T, using *http.Client, method, address string, body []byte, pause time.Duration,
-) (int, error) {
+) (int, bool, error) {
 	t.Helper()
 
 	reader, writer := io.Pipe()
 	answered := make(chan struct{})
+
+	var rest atomic.Bool
 
 	go func() {
 		half := len(body) / 2
@@ -38,6 +42,8 @@ func sendSlowly(
 		select {
 		case <-answered:
 		case <-time.After(pause):
+			rest.Store(true)
+
 			if err == nil {
 				_, err = writer.Write(body[half:])
 			}
@@ -50,7 +56,7 @@ func sendSlowly(
 
 	request, err := http.NewRequestWithContext(t.Context(), method, address, reader)
 	if err != nil || request == nil {
-		return 0, fmt.Errorf("make the request: %w", err)
+		return 0, false, fmt.Errorf("make the request: %w", err)
 	}
 
 	request.ContentLength = int64(len(body))
@@ -58,17 +64,19 @@ func sendSlowly(
 
 	response, err := using.Do(request)
 	if err != nil {
-		return 0, fmt.Errorf("send the request: %w", err)
+		return 0, false, fmt.Errorf("send the request: %w", err)
 	}
+
+	early := !rest.Load()
 
 	defer func() { _ = response.Body.Close() }()
 
 	_, err = io.Copy(io.Discard, response.Body)
 	if err != nil {
-		return 0, fmt.Errorf("read the answer: %w", err)
+		return 0, false, fmt.Errorf("read the answer: %w", err)
 	}
 
-	return response.StatusCode, nil
+	return response.StatusCode, early, nil
 }
 
 // patchServer is a worker API with a short time limit, and a client of a worker of it.
@@ -98,7 +106,7 @@ func TestSlowPatchIsTaken(t *testing.T) {
 	server, using := patchServer(t, fake)
 	patch := bytes.Repeat([]byte("a line of a patch\n"), 3<<20/18)
 
-	status, err := sendSlowly(t, using, http.MethodPut, patchAddress(server), patch, slowBody)
+	status, _, err := sendSlowly(t, using, http.MethodPut, patchAddress(server), patch, slowBody)
 	if status != http.StatusOK || err != nil {
 		t.Fatalf("got %d %v", status, err)
 	}
@@ -118,7 +126,7 @@ func TestSlowBodyOfAnotherRouteIsCut(t *testing.T) {
 		"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
 	// The server answers 400, or resets the stream at its limit for the answer.
-	status, err := sendSlowly(t, using, http.MethodPost, address, make([]byte, 1<<10), slowBody)
+	status, _, err := sendSlowly(t, using, http.MethodPost, address, make([]byte, 1<<10), slowBody)
 	if err == nil && status != http.StatusBadRequest {
 		t.Errorf("got %d", status)
 	}
@@ -132,10 +140,14 @@ func TestRefusedPatchIsNotWaitedFor(t *testing.T) {
 	fake.refused = workloads.ErrWorkloadNotFound
 	server, using := patchServer(t, fake)
 
-	status, err := sendSlowly(
+	status, early, err := sendSlowly(
 		t, using, http.MethodPut, patchAddress(server), make([]byte, 1<<20), time.Minute,
 	)
 	if status != http.StatusNotFound || err != nil || fake.calls != 0 {
 		t.Errorf("got %d %v with %d calls to store", status, err, fake.calls)
+	}
+
+	if !early {
+		t.Error("the answer waited for the second half of the body")
 	}
 }
