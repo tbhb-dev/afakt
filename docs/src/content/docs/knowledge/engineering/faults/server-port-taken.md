@@ -47,7 +47,7 @@ x-afakt-code:
 
 The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too. With `web_origin`, it also listens on port 8082 of `127.0.0.1` and `::1` for the web UI, and it needs each of those addresses. With `webhook_address`, it also needs port 8084 of that address for GitHub's webhooks.
 
-In `afakt-server-next`, the health listener takes a free port on `127.0.0.1` by default. The port you specify with `--health-address` might already be taken.
+In `afakt-server-next`, the health listener takes a free port on `127.0.0.1` by default. If another program uses the port you specify with `--health-address`, the server exits.
 
 ## Effect
 

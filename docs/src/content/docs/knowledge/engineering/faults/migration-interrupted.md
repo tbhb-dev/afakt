@@ -68,11 +68,9 @@ How often any of them happens is a guess.
 
 ## Prevention
 
-The database rolls back a failed step's changes.
+Run one server per database. On PostgreSQL, a second server exits with `server-already-running: another afakt server uses this database`. With SQLite, the error gives the data folder's path.
 
-Only one server at a time can open a database. On PostgreSQL, a second one exits with `server-already-running: another afakt server uses this database`. With the built-in database, the error has the path of the folder instead. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
-
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
+When using PgBouncer or a similar service, set `AFAKT_POSTGRES_DIRECT_URL` to an address that connects directly to PostgreSQL so the server can hold the lock for its lifetime. Without a direct connection, servers can start against the same database and take turns applying migrations.
 
 ## Detection
 
