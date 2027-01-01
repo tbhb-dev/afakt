@@ -5,6 +5,11 @@ load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_swift//swift:swift_library.bzl", "swift_library")
 load("@rules_swift//swift:swift_test.bzl", "swift_test")
 
+package(features = [
+    "swift.layering_check_swift",
+    "swift.layering_check_unused_deps",
+])
+
 repo_files()
 
 # Name Apple targets explicitly so ordinary cross-platform wildcard builds
