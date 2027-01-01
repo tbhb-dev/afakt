@@ -32,6 +32,7 @@ const (
 	nestedName = "inner"
 	newName    = "new"
 	entryA     = "\ta\n" // of a tree
+	entrySub   = "sub\n" // the end of one
 )
 
 // workspace is an agent's repository, and where its patches are made.
@@ -487,7 +488,7 @@ func changes(module workspace, submodule string) map[string]change {
 		"removed submodule": {
 			func(w workspace, _ string) { remove(w, "sub") },
 			"\ta\n",
-			"sub\n",
+			entrySub,
 			nil,
 		},
 		"files in the submodule": {func(w workspace, _ string) {
@@ -534,11 +535,11 @@ func committedChanges(submodule string) map[string]change {
 		"committed removal of the submodule": {func(w workspace, _ string) {
 			must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, "sub")))
 			w.commit()
-		}, entryA, "sub\n", nil},
+		}, entryA, entrySub, nil},
 		"committed removal of the empty submodule": {func(w workspace, _ string) {
 			w.git("rm", "-q", "--cached", "sub")
 			w.git("commit", "-q", "-m", "without")
-		}, entryA, "sub\n", nil},
+		}, entryA, entrySub, nil},
 		"committed repository": {func(w workspace, p string) {
 			w.repositoryIn(nestedName, p)
 			w.git("-c", "core.fsmonitor=false", "add", nestedName)
