@@ -174,6 +174,27 @@ func TestPrivateOpen(t *testing.T) {
 	expect(layer.Digest.String(), "image-not-found")
 }
 
+// Only a digest that somebody asks for is unknown for good. The registry can briefly say
+// "not found" about a configuration that a manifest names, so another try can get past that.
+func TestProcessorsNotFound(t *testing.T) {
+	t.Parallel()
+
+	const absent = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
+	config := site.Registry.Put("", []byte("{}"))
+	config.Digest = absent
+	named := site.Registry.Manifest(t, config).Digest.String()
+	images, token := newPrivate(site, nil), secretToken(vmimagetest.PrivateToken)
+
+	_, err := images.Processors(t.Context(), token, t.TempDir(), named)
+	_, unknown := images.Processors(t.Context(), token, t.TempDir(), absent)
+
+	if !errors.Is(err, workloads.ErrImagePull) || !errors.Is(unknown, workloads.ErrImageNotFound) {
+		t.Errorf("%v, %v", err, unknown)
+	}
+}
+
 // unwatched takes no look at how far a download is.
 func unwatched(func() int64) {}
 

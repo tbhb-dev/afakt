@@ -38,13 +38,14 @@ type Options struct {
 	Limit       int
 	Output      factory.ReadOutput
 	Out, Errors io.Writer
+	Now         func() time.Time
 }
 
 // Runner lists workloads.
 type Runner func(context.Context, factory.LocalWorkloads, Options) error
 
 // NewCmdList constructs the list command.
-func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
+func NewCmdList(deps factory.Factory, now func() time.Time, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List workloads"
 	cmd.Long = "List the local workloads, newest first. An exited workload is one whose main " +
@@ -80,7 +81,7 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 
 		err = run(command.Context(), local, Options{
 			Quiet: *quiet, Limit: *limit, Output: mode,
-			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(),
+			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(), Now: now,
 		})
 		if err != nil {
 			return &cmdutil.ModeError{Err: err, Mode: mode.OutputMode}
@@ -148,6 +149,7 @@ func exitStatus(item workload.Local) string {
 func writeTable(opts Options, found []workload.Local) error {
 	const gap, image, least, mark = 2, 3, 8, "..."
 
+	now := opts.Now()
 	rows := make([][]string, 1, 1+len(found))
 	rows[0] = []string{"ID", "STATE", "EXIT", "IMAGE", "LLM PROFILE", "AGE"}
 
@@ -156,7 +158,7 @@ func writeTable(opts Options, found []workload.Local) error {
 			cmdutil.Escape(item.ID), string(item.State), exitStatus(item),
 			cmdutil.Escape(item.Image),
 			cmp.Or(cmdutil.Escape(item.LLMProfile), "-"),
-			cmdutil.Age(time.Since(item.CreatedAt)),
+			cmdutil.Age(now.Sub(item.CreatedAt)),
 		})
 	}
 

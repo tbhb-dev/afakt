@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T08:23:03Z"
 tags: [afakt, incident-management, workflows, architecture]
 sidebar: {label: Gaps in the model, order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

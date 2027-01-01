@@ -346,7 +346,7 @@ func (s *testServer) textRows(query string) string {
 func TestWorkerAPINoWorkerActsForAnother(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	one, two := server.joined("one"), server.joined("two")
 	mine, theirs := one.held(), two.held()
 

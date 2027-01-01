@@ -9,6 +9,11 @@ generated:
   at: "2026-12-28T20:45:00Z"
 tags: [afakt, work-management, architecture]
 sidebar: {order: 1.5}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/server/work-service/work-needs-a-yes.yaml
+    - ../../../../../../requirements/server/work-service/loops-share-of-launches.yaml
+    - ../../../../../../requirements/server/work-service/loops-open-items.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

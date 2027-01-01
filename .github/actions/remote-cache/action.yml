@@ -48,11 +48,6 @@ inputs:
     required: false
     default: ""
 
-outputs:
-  disk-cache:
-    description: Whether GitHub restored a disk cache, `true` or `false`.
-    value: ${{ steps.disk.outputs.cache-matched-key != '' }}
-
 runs:
   using: composite
   steps:

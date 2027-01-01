@@ -35,8 +35,9 @@ type delivery struct {
 
 	log  *slog.Logger
 	work attempts
-	// told has the folders whose outcome the server has taken in this run.
-	told marks
+	// told has the folders whose outcome the server has taken in this run, and
+	// cleaned those whose cleanup has succeeded.
+	told, cleaned marks
 	// sent has how far the output of each stream is sent.
 	sent progresses
 }
@@ -69,6 +70,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.clean(ctx, instance)
 		d.drop(ctx, instance)
 		d.limit(ctx, instance)
+		d.adopt(ctx, instance)
 		d.halt(ctx, instance)
 
 		if len(found.Unread) == 0 {
@@ -88,18 +90,25 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 	}
 }
 
-// clean has a dead instance's virtual machine proven gone.
+// clean has a dead instance's virtual machine proven gone, and the room of its
+// disk released. An instance that its supervisor cleaned up gets this once, too.
 func (d *delivery) clean(ctx context.Context, instance workloads.Folder) {
-	if instance.Held || instance.Gone || instance.Waits() {
+	ended := instance.Dir + instance.InstanceID
+	if instance.Held || instance.Waits() || d.cleaned.has(ended) {
 		return
 	}
 
-	d.work.start(ctx, "clean "+instance.Dir,
-		func() error { return d.Folders.Clean(ctx, instance) },
-		func(err error) {
-			d.log.WarnContext(ctx, "virtual machine not proven gone",
-				"folder", instance.Dir, "error", err)
-		})
+	d.work.start(ctx, "clean "+instance.Dir, func() error {
+		err := d.Folders.Clean(ctx, instance)
+		if err == nil {
+			d.cleaned.add(ended)
+		}
+
+		return errors.Join(err)
+	}, func(err error) {
+		d.log.WarnContext(ctx, "dead instance not cleaned up",
+			"folder", instance.Dir, "error", err)
+	})
 }
 
 // send sends what's due for an instance: its end once the virtual machine is gone,

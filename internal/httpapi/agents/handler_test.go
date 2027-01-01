@@ -355,6 +355,19 @@ func TestResult(t *testing.T) {
 		t.Errorf("an ended launch: %+v", got)
 	}
 
+	refused := agents.Result{
+		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: agents.Failed,
+		ExitCode: nil, Stdout: "", Stderr: "", Reason: "image-token-missing",
+		Message: "store a token with afakt-next secret create github-packages-token NAME",
+	}
+
+	got = serve(t, ends(refused)).call(t, http.MethodGet, result, "")
+	if want := `{"exitCode":null,"launchID":"` + launchID + `","message":"` + refused.Message +
+		`","outcome":"Failed","reason":"ImageTokenMissing","stderr":"","stdout":"",` +
+		`"worker":"","workloadID":""}`; got.status != http.StatusOK || !sameJSON(got.body, want) {
+		t.Errorf("a refused launch: %+v", got)
+	}
+
 	got = serve(t, fails("", agents.ErrLaunchPending)).call(t, http.MethodGet, result, "")
 	if got.status != http.StatusAccepted ||
 		!sameJSON(got.body, `{"launchID":"`+launchID+`","outcome":"Running"}`) {

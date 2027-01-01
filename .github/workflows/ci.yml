@@ -223,7 +223,7 @@ jobs:
           fi
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
-            boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
+            boot=//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test
             workload=//test/e2e/workload:workload_test
             bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
@@ -477,7 +477,7 @@ jobs:
     runs-on: ${{ matrix.os == 'macos-latest' && 'xcode-27' || matrix.os }}
     # Choosing can take 15 minutes. On Linux, leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout. macOS and Windows need room
-    # for two long attempts of Test afakt, and a job's limit can't depend on a step.
+    # for two 25-minute attempts of Test afakt plus setup and the steps around it.
     timeout-minutes: ${{ matrix.os == 'ubuntu-26.04' && 30 || 75 }}
     permissions:
       contents: read
@@ -503,7 +503,6 @@ jobs:
             build:macos --jobs=32
             build:windows --jobs=32
       - name: Configure the remote cache
-        id: caches
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -552,8 +551,9 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
           //test/e2e/bundle:bundle_test
-      # Room for two 25-minute attempts and two minutes for diagnostics and restart.
-      # A disk cache after a wide change can still leave most packages to compile.
+      # Room for two 25-minute attempts and two minutes for diagnostics, waiting
+      # for killed processes, and restart. A disk cache after a wide change can
+      # still leave most packages to compile.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 52
@@ -588,8 +588,10 @@ jobs:
           ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
-          //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/platform/cli/serverclient:serverclient_test
+          //cmd/af-next:af-next_test
+          ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
+          //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
@@ -638,9 +640,7 @@ jobs:
           //cmd/afakt-worker-next:afakt-worker-next_test
           //internal/modules/workloads/afaktserver:afaktserver_test
           //internal/modules/workloads/internal/app:app_test //internal/modules/workloads/internal/store:store_test
-          //internal/modules/workloads/internal/cli/afakt/workload:workload_test
-          //internal/modules/workloads/internal/cli/afakt/workload/create:create_test
-          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
+          //internal/modules/workloads/internal/cli/af/workload/...
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...

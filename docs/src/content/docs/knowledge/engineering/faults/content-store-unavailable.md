@@ -32,6 +32,8 @@ x-afakt-code:
     names: [NewWithContent]
   - file: internal/platform/events/nats/streams.go
     names: [enableJetStream]
+  - file: internal/modules/workloads/internal/adapters/nats/content.go
+    names: [Open, ensureContent, createContent]
 ---
 
 # NATS can't keep the store for workload content
@@ -47,7 +49,7 @@ The server can't open or create the `AFAKT_CONTENT` bucket in JetStream with the
 `afakt server start` and `afakt-server-next` behave differently:
 
 - **`afakt server start`** starts without the bucket, and can use the stream for external events. Neither `/healthz` nor `/readyz` checks the bucket. An upload of a workload's input then fails with `content-store-unavailable` or `content-store-full`, and everything that the server has confirmed stays. No workload on this server uses the content yet.
-- **`afakt-server-next`** doesn't start without the bucket. It keeps the input of a run there, from `afakt-next workload run -i`, and the output of workloads. Until it starts, `afakt-next` commands and workers can't use it.
+- **`afakt-server-next`** doesn't start without the bucket. It keeps the input of a run there, from `af-next workload run -i`, and the output of workloads. Until it starts, `af-next`, `afakt-next`, and workers can't use it.
 
 Work stops until a person acts, without any loss, so severity is 2.
 

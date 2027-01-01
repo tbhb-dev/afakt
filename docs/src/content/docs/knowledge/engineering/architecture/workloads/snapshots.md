@@ -6,6 +6,9 @@ x-afakt-id: 01mb1n65bjeqdr32v2mt3scj4b
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/work-service/build-failed-hook.yaml
+    - ../../../../../../requirements/server/work-service/build-secret-in-any-commit.yaml
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T19:37:00Z"

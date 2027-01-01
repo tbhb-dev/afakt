@@ -8,13 +8,14 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,82 +30,105 @@ import (
 // patience is how long a test waits for what a worker does within a few reports.
 const patience = 45 * time.Second
 
-// startReachable starts a server whose pasted string leads to its worker API, at a
-// port that stays the same when it starts again.
+// startReachable starts a server whose pasted string leads to its worker API, also
+// after it starts again. The port in that string is a relay's, which the test holds
+// all along, and the server listens behind it on any free port. It and its worker's
+// programs report every [quickCycle].
 func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
 	server := newTestServer(t)
-
-	// Something else can take a port between the look for a free one and the start.
-	for range portTries {
-		port := freePort(t)
-		server.launch(
-			"--secrets-key-file="+server.key,
-			"--worker-api-origin=https://127.0.0.1:"+port,
-			"--worker-api-address=127.0.0.1",
-			"--worker-api-port="+port,
-			"--workload-api-origin="+supervisorOrigin,
-			"--workload-api-address=127.0.0.1",
-			"--workload-api-port=0",
-		)
-
-		if !server.lostItsPort() {
-			break
-		}
-
-		server.exit()
-	}
-
-	server.address = "https://" + server.await(workerAPIListener)
+	server.cycle, server.front = quickCycle, newPortRelay(t)
+	server.start(
+		"--secrets-key-file="+server.key,
+		"--worker-api-origin=https://"+server.front.address,
+		"--worker-api-address=127.0.0.1",
+		"--worker-api-port=0",
+		"--workload-api-origin="+supervisorOrigin,
+		"--workload-api-address=127.0.0.1",
+		"--workload-api-port=0",
+	)
 
 	return server
 }
 
-// portTries is how often a server starts again on another port.
-const portTries = 5
+// portRelay is a port that stays the test's own, in front of a server that listens on
+// another port at each start. Without a server, it closes each connection.
+type portRelay struct {
+	address string
+	server  atomic.Pointer[string] // The server's own address, or empty or nil.
+}
 
-// freePort is a port of this computer that nothing has for now.
-func freePort(t *testing.T) string {
+// newPortRelay listens until the test and what it started have ended.
+func newPortRelay(t *testing.T) *portRelay {
 	t.Helper()
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return "" // For the nil analyzer.
+		return new(portRelay) // For the nil analyzer.
 	}
 
-	address, ok := listener.Addr().(*net.TCPAddr)
+	front := &portRelay{address: listener.Addr().String(), server: atomic.Pointer[string]{}}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 
-	err = listener.Close()
-	if !ok || err != nil {
-		t.Fatal("no free port", err)
-	}
+	var serving sync.WaitGroup
 
-	return strconv.Itoa(address.Port)
+	serving.Go(func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			serving.Go(func() { front.forward(ctx, conn) })
+		}
+	})
+	t.Cleanup(func() {
+		cancel()
+
+		_ = listener.Close()
+
+		serving.Wait()
+	})
+
+	return front
 }
 
-// lostItsPort says whether the server that has just been launched ended because
-// something else has its port.
-func (s *testServer) lostItsPort() bool {
-	s.t.Helper()
+// lead sends the connections from now on to the server at this address, or with an
+// empty one nowhere. Those that are open stay as they are.
+func (r *portRelay) lead(server string) { r.server.Store(&server) }
 
-	for deadline := time.Now().Add(startLimit); time.Now().Before(deadline); {
-		if strings.Contains(s.log.String(), `"listener":"`+workerAPIListener+`"`) {
-			return false
-		}
+// forward carries the bytes of one connection both ways, until one side closes it.
+func (r *portRelay) forward(ctx context.Context, worker net.Conn) {
+	defer func() { _ = worker.Close() }()
 
-		select {
-		case code := <-s.done:
-			s.done <- code
-
-			return strings.Contains(s.log.String(), "choose another with --worker-api-port")
-		case <-time.After(10 * time.Millisecond):
-		}
+	address := r.server.Load()
+	if address == nil || *address == "" {
+		return
 	}
 
-	return false
+	server, err := new(net.Dialer).DialContext(ctx, "tcp", *address)
+	if err != nil || server == nil {
+		return
+	}
+
+	closeBoth := func() { _, _ = worker.Close(), server.Close() }
+	defer context.AfterFunc(ctx, closeBoth)()
+
+	var back sync.WaitGroup
+
+	back.Go(func() {
+		_, _ = io.Copy(worker, server)
+
+		closeBoth()
+	})
+
+	_, _ = io.Copy(server, worker)
+
+	closeBoth()
+	back.Wait()
 }
 
 // restart stops the server, and starts it again with the same settings.
@@ -179,7 +203,7 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
-		Unlinked: p.unlinked,
+		Unlinked: p.unlinked, ReportInterval: p.server.cycle,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})

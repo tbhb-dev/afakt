@@ -51,6 +51,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/modules/workloads/internal/app",
         "//internal/platform/atomicfile",
+        "//internal/platform/joinstring",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
         "//sdk/go",
