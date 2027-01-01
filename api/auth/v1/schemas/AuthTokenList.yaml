@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The sign-in tokens.
+type: object
+additionalProperties: false
+required: [tokens]
+properties:
+  tokens: {description: The tokens., type: array, maxItems: 10000, items: {$ref: ./AuthToken.yaml}}

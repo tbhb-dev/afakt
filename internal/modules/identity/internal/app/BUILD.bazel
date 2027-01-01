@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "afsignin.go",
         "authority.go",
         "certificate.go",
         "names.go",
@@ -18,7 +19,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/app",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
+        "//internal/modules/audit",
         "//internal/modules/identity",
+        "//internal/modules/identity/actions",
         "//internal/modules/identity/internal/domain",
         "//internal/modules/secrets",
         "//internal/platform/idbytes",
@@ -31,6 +34,7 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "afsignin_test.go",
         "authority_test.go",
         "certificate_test.go",
         "checks_test.go",
@@ -42,7 +46,10 @@ go_test(
     ],
     deps = [
         ":app",
+        "//internal/modules/audit",
+        "//internal/modules/audit/audittest",
         "//internal/modules/identity",
+        "//internal/modules/identity/actions",
         "//internal/modules/identity/internal/adapters/pki",
         "//internal/modules/identity/internal/store",
         "//internal/modules/secrets",

@@ -46,8 +46,8 @@ type Folders interface {
 	// Adopt has the instance's supervisor listen to the worker with this run, which
 	// refuses every lower run from then on. It fails without a supervisor that listens.
 	Adopt(ctx context.Context, instance workloads.Folder, run int64) error
-	// Stop ends a supervisor with the grace of the stored cause, in the name of the
-	// worker with this run.
+	// Stop ends a supervisor with the grace of the instance's cause, in the name of
+	// the worker with this run. A cause that is a limit leaves the patch its time.
 	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
@@ -56,6 +56,15 @@ type Folders interface {
 		instance workloads.Folder,
 		stream workloads.Stream,
 	) (io.ReadSeekCloser, error)
+	// Patch returns what the supervisor has left of the patch of an instance whose
+	// virtual machine is gone.
+	Patch(ctx context.Context, instance workloads.Folder) (workloads.KeptPatch, error)
+	PartRecords
+	Taking
+}
+
+// PartRecords has the sizes of the parts of each stream that the worker sends.
+type PartRecords interface {
 	// Parts returns the sizes, in order, of the parts of a stream that the worker
 	// has set out to send.
 	Parts(ctx context.Context, instance workloads.Folder, stream workloads.Stream) ([]int64, error)
@@ -67,7 +76,6 @@ type Folders interface {
 		stream workloads.Stream,
 		sizes []int64,
 	) error
-	Taking
 }
 
 // Taking prepares an instance and boots it from its durable claim receipt.
@@ -88,7 +96,7 @@ type Taking interface {
 	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
-	// The supervisor's lifetime is bound to ctx. run is the current one of the
+	// The supervisor outlives ctx and this program. run is the current one of the
 	// worker's program, which the boot names to the server. reissue gets what the
 	// supervisor needs for the workload API, right before it starts.
 	Boot(

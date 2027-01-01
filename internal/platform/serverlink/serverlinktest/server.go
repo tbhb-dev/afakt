@@ -42,6 +42,7 @@ type Server struct {
 	requests  []Request
 	answer    http.HandlerFunc
 	connected int
+	idle      time.Duration
 }
 
 // NewServer starts a server that shows this certificate.
@@ -50,7 +51,7 @@ func NewServer(tb testing.TB, certificate *tls.Certificate) *Server {
 
 	made := &Server{
 		Address: "127.0.0.1:0", tb: tb, certificate: spiffetest.Source(certificate),
-		mutex: sync.Mutex{}, web: nil, requests: nil, answer: nil, connected: 0,
+		mutex: sync.Mutex{}, web: nil, requests: nil, answer: nil, connected: 0, idle: 0,
 	}
 	made.Start()
 	tb.Cleanup(made.Stop)
@@ -100,9 +101,18 @@ func (s *Server) Start() {
 
 	s.mutex.Lock()
 	s.Address, s.web = listener.Addr().String(), web
+	web.IdleTimeout = s.idle
 	s.mutex.Unlock()
 
 	go func() { _ = web.ServeTLS(listener, "", "") }()
+}
+
+// IdleAfter has the server end a connection that has had no request for this long, from the next [Server.Start] on.
+func (s *Server) IdleAfter(limit time.Duration) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	s.idle = limit
 }
 
 // Stop ends the server and each of its connections.

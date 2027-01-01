@@ -6,7 +6,6 @@ package vmprovider
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -167,24 +166,21 @@ func (s *stubborn) Signal(
 
 // secondEnd is another end of a workload than its limit.
 type secondEnd struct {
-	at   time.Duration // Zero is no second end.
-	gone bool          // The worker's program ends, in place of a stop.
+	at time.Duration // Zero is no second end.
 }
 
 const stoppedLimit = time.Minute + time.Second/2
 
 // Safety: a second end sends no second TERM and cuts no grace period: a worker's
-// stop for the same limit, before or after it, or the end of the worker's
-// program. Liveness: a process that ignores TERM is killed within a second of the
+// stop for the same limit, before or after it. Liveness: a process that ignores TERM is killed within a second of the
 // limit plus its grace period, and then the machine goes.
 func TestLimitSendsTermOnceAndGivesTheGrace(t *testing.T) {
 	t.Parallel()
 
 	for name, second := range map[string]secondEnd{
-		"the limit alone":           {0, false},
-		"a worker's stop after":     {stoppedLimit + 2*time.Second, false},
-		"a worker's stop before":    {stoppedLimit - time.Second/4, false},
-		"the worker's program ends": {stoppedLimit + 2*time.Second, true},
+		"the limit alone":        {0},
+		"a worker's stop after":  {stoppedLimit + 2*time.Second},
+		"a worker's stop before": {stoppedLimit - time.Second/4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -197,39 +193,33 @@ func TestLimitSendsTermOnceAndGivesTheGrace(t *testing.T) {
 // limit and the second end come.
 func (second secondEnd) run(t *testing.T) {
 	process := newStubborn(0)
-	life, worker := io.Pipe()
-	stopping, machine := newHalt(), newEndingVM()
-	attached := attach(life, func() {}, stopping.stop)
+	stopping, machine, gate := newHalt(), newEndingVM(), new(mainGate)
 	records := limited(t, after(stoppedLimit), time.Time{})
 	exit, over := newMainExit(), make(chan struct{})
 	process.exit = sync.OnceFunc(func() { exit.report(137) })
 
-	if !attached.start() {
+	if !gate.start() {
 		t.Fatal("the main process may not start")
 	}
 
-	watched := watchLimit(stopping, attached, records)
+	watched := watchLimit(stopping, gate, records)
 
 	if second.at != 0 {
 		time.AfterFunc(second.at, func() {
-			if second.gone {
-				_ = worker.Close()
-			} else {
-				attached.endMain(stopping, workloads.DefaultTerminationGrace)
-			}
+			gate.endMain(stopping, workloads.DefaultTerminationGrace)
 		})
 	}
 
 	var plan boot
 
-	plan.Managed, plan.Client = true, new(Client)
-	err := plan.finish(newReception(), attached, stopping)(
+	plan.Managed = true
+	err := plan.finish(newReception(), stopping)(
 		machine, process, exit, over, nil, func() error { return nil },
 	)
 
 	close(over)
 
-	err = errors.Join(err, worker.Close(), watched())
+	err = errors.Join(err, watched())
 	if err != nil || !machine.destroyed.Load() {
 		t.Fatalf("the machine didn't end cleanly: %v", err)
 	}

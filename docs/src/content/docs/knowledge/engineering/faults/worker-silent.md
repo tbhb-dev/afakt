@@ -39,7 +39,7 @@ A worker has a reserved or claimed instance, and the server doesn't get its repo
 
 ## Effect
 
-Before the claim, the instance waits again, before any command has run. After the claim, the instance keeps its room for as long as the worker doesn't report. Severity is 2, because it costs time and no work.
+Before the claim, the instance waits again, before any command has run. After the claim, the instance keeps its room for as long as the worker doesn't report. With `afakt-worker-next`, the workload runs on meanwhile, and its supervisor ends it at its deadline or time to live. Severity is 2, because it costs time and no work.
 
 ## Cause
 

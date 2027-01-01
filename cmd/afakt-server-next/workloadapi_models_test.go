@@ -414,6 +414,11 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	close(begin)
 	ends.Wait()
 
+	// An end that the server didn't take leaves its requests open.
+	if t.Failed() {
+		t.FailNow()
+	}
+
 	refused := many.check()
 
 	rig.provider.onlyOpen(t, 1)

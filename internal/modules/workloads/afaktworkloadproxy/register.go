@@ -20,11 +20,11 @@ import (
 func (m *Module) RegisterModels(models connections.Models) { m.models = models }
 
 // RegisterSupervisor gives the proxy what serves the supervisor's orders: the handler that serve makes for the
-// containers in the guest. Call it before Run.
+// containers in the guest, and for the name servers that the guest's lookups go to. Call it before Run.
 func (m *Module) RegisterSupervisor(
-	serve func(workloads.GuestContainers) (http.Handler, error),
+	serve func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error),
 ) error {
-	handler, err := serve(m.containers)
+	handler, err := serve(m.containers, m.lookups)
 	if err != nil {
 		return err
 	}
