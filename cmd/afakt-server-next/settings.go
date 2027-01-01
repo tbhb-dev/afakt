@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // The settings of the table [server]: the trust domain, the listeners of the worker API
-// and the workload API, and the address of the af API.
+// and the workload API, and the listener of the af API.
 
 package main
 
@@ -31,6 +31,8 @@ const (
 	workloadAPIAddressFlag = "workload-api-address"
 	workloadAPIPortFlag    = "workload-api-port"
 	afAPIOriginFlag        = "af-api-origin"
+	afAPIAddressFlag       = "af-api-address"
+	afAPIPortFlag          = "af-api-port"
 
 	trustDomainEnv          = "AFAKT_NEXT_SERVER_TRUST_DOMAIN"
 	workerAPIOriginEnv      = "AFAKT_NEXT_SERVER_WORKER_API_ORIGIN"
@@ -40,9 +42,12 @@ const (
 	workloadAPIAddressesEnv = "AFAKT_NEXT_SERVER_WORKLOAD_API_ADDRESSES"
 	workloadAPIPortEnv      = "AFAKT_NEXT_SERVER_WORKLOAD_API_PORT"
 	afAPIOriginEnv          = "AFAKT_NEXT_SERVER_AF_API_ORIGIN"
+	afAPIAddressesEnv       = "AFAKT_NEXT_SERVER_AF_API_ADDRESSES"
+	afAPIPortEnv            = "AFAKT_NEXT_SERVER_AF_API_PORT"
 
 	defaultWorkerAPIPort   = 9440
 	defaultWorkloadAPIPort = 9441
+	defaultAFAPIPort       = 9442
 )
 
 var (
@@ -63,17 +68,17 @@ type serverSettings struct {
 	// TrustDomain is the name in each identity. Empty means that the server makes one.
 	TrustDomain string `toml:"trust_domain"`
 	// WorkerAPIOrigin is the address that workers use, and WorkloadAPIOrigin the
-	// one that supervisors and proxies use. Without them, there's neither API, and
-	// the server never starts the authority. It takes both or neither.
+	// one that supervisors and proxies use. Set both or neither.
 	WorkerAPIOrigin      string   `toml:"worker_api_origin"`
 	WorkerAPIAddresses   []string `toml:"worker_api_addresses"`
 	WorkerAPIPort        uint16   `toml:"worker_api_port"`
 	WorkloadAPIOrigin    string   `toml:"workload_api_origin"`
 	WorkloadAPIAddresses []string `toml:"workload_api_addresses"`
 	WorkloadAPIPort      uint16   `toml:"workload_api_port"`
-	// AFAPIOrigin is the address that af uses. Without it, the server creates no
-	// sign-in token.
-	AFAPIOrigin string `toml:"af_api_origin"`
+	// AFAPIOrigin enables the listener and the creation of sign-in tokens.
+	AFAPIOrigin    string   `toml:"af_api_origin"`
+	AFAPIAddresses []string `toml:"af_api_addresses"`
+	AFAPIPort      uint16   `toml:"af_api_port"`
 }
 
 func defaultServerSettings() serverSettings {
@@ -86,6 +91,8 @@ func defaultServerSettings() serverSettings {
 		WorkloadAPIAddresses: bothLoopbacks(),
 		WorkloadAPIPort:      defaultWorkloadAPIPort,
 		AFAPIOrigin:          "",
+		AFAPIAddresses:       bothLoopbacks(),
+		AFAPIPort:            defaultAFAPIPort,
 	}
 }
 
@@ -121,6 +128,13 @@ func (s *serverSettings) apis() []apiSettings {
 			portEnvName: workloadAPIPortEnv, origin: &s.WorkloadAPIOrigin,
 			addresses: &s.WorkloadAPIAddresses, port: &s.WorkloadAPIPort,
 		},
+		{
+			key: "server.af_api", originFlag: afAPIOriginFlag,
+			addressFlag: afAPIAddressFlag, portFlag: afAPIPortFlag,
+			originEnv: afAPIOriginEnv, addressesEnv: afAPIAddressesEnv,
+			portEnvName: afAPIPortEnv, origin: &s.AFAPIOrigin,
+			addresses: &s.AFAPIAddresses, port: &s.AFAPIPort,
+		},
 	}
 }
 
@@ -146,11 +160,9 @@ func addServerFlags(cmd *cobra.Command) {
 	addAPIFlags(flags, "workload API", "supervisors use it", defaultWorkloadAPIPort,
 		workloadAPIOriginFlag, workloadAPIAddressFlag, workloadAPIPortFlag,
 		workloadAPIOriginEnv, workloadAPIAddressesEnv, workloadAPIPortEnv)
-	flags.String(
-		afAPIOriginFlag, "",
-		"Address of the af API as af uses it, without which there's no sign-in token ("+
-			afAPIOriginEnv+")",
-	)
+	addAPIFlags(flags, "af API", "af uses it", defaultAFAPIPort,
+		afAPIOriginFlag, afAPIAddressFlag, afAPIPortFlag,
+		afAPIOriginEnv, afAPIAddressesEnv, afAPIPortEnv)
 }
 
 func addAPIFlags(
@@ -223,7 +235,6 @@ func checkListeners(settings serverSettings) error {
 // unset.
 func applyServerEnv(settings *serverSettings, lookup func(string) (string, bool)) error {
 	settings.TrustDomain = pickValue(false, "", trustDomainEnv, lookup, settings.TrustDomain)
-	settings.AFAPIOrigin = pickValue(false, "", afAPIOriginEnv, lookup, settings.AFAPIOrigin)
 
 	for _, api := range settings.apis() {
 		*api.origin = pickValue(false, "", api.originEnv, lookup, *api.origin)
@@ -261,13 +272,6 @@ func applyServerFlags(settings *serverSettings, flags *pflag.FlagSet) error {
 		failed = append(failed, err)
 	}
 
-	if flags.Changed(afAPIOriginFlag) {
-		var err error
-
-		settings.AFAPIOrigin, err = flags.GetString(afAPIOriginFlag)
-		failed = append(failed, err)
-	}
-
 	for _, api := range settings.apis() {
 		var originErr, addressErr, portErr error
 
@@ -302,11 +306,6 @@ func checkServerForms(settings serverSettings) error {
 	err := config.Validate()
 	if err != nil {
 		return fmt.Errorf("trust domain: %w", err)
-	}
-
-	err = checkOrigin("server.af_api", settings.AFAPIOrigin)
-	if err != nil {
-		return err
 	}
 
 	for _, api := range settings.apis() {
