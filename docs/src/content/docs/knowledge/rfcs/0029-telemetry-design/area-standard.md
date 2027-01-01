@@ -33,7 +33,7 @@ Every area `observability.md` page has `type: Area Observability` and **seven re
 | 4 | `Metrics` | Table of every metric with its name, instrument and unit, bucket profile (for histograms), questions answered, labels with closed value counts, Cartesian max series, and alarms or service level objectives (SLOs) that read it |
 | 5 | `Attributes` | Only attributes owned by this area's `telemetry/` package that the shared registry in `architecture/observability/` doesn't already define, with OTel semantic convention status, or why none fits |
 | 6 | `Never recorded` | Area-specific sensitive values, bodies, or open sets that must never enter telemetry (linking to the shared list), and any untrusted inputs handled here |
-| 7 | `Not built yet` | Which listed spans, log events, metrics, and checks aren't on `main` yet, and which later items (such as Agent Client Protocol (ACP) spans or harness telemetry) wait for later work |
+| 7 | `Not built yet` | Which listed spans, log events, metrics, and checks aren't on `main` yet, and which later items (such as Agent Client Protocol (ACP) spans or agy's telemetry) wait for later work |
 
 If an area doesn't introduce custom attributes of its own, keep the `Attributes` section and say so explicitly rather than dropping the heading.
 
@@ -46,7 +46,7 @@ A CUE outline schema (like `docs/cue/fault.cue`) enforces that every `observabil
 - In `internal/adapter/outbound/kbcue/check.go` (on `main`), the knowledge base checker selects a YAML record's schema from `records[folder]`, where `folder` is the **first path segment after `docs/src/`**. For `docs/src/telemetry/<area>/*.yaml`, that key is `telemetry`, so the planned `docs/cue/observability.cue` registers one disjunction `records: telemetry: #TelemetrySpan | #TelemetryMetric | #TelemetryLogEvent | #TelemetryAttribute` discriminated by each record's `type` field.
 - The planned `docs/cue/observability.cue` also checks Markdown page outlines under `pages: "Area Observability"`.
 - A planned Go test (`//docs:telemetry_test`) compares every module's `All()` declarations in `internal/modules/<area>/telemetry` against the YAML records to catch unlisted names and drift in CI.
-- [Harness telemetry](semantic-conventions.md#harness-telemetry) has no YAML records and stays out of that test, because a harness chooses its names and no afakt Go code declares them. The `agents` page lists what the intake accepts from each harness (proposed).
+- [Harness telemetry](semantic-conventions.md#harness-telemetry) has no YAML records and stays out of that test, because a harness chooses its names and no afakt Go code declares them. Which of a harness's names and fields pass has a proposal of its own.
 
 ## Proposed CUE schema (`docs/cue/observability.cue`)
 

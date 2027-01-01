@@ -28,6 +28,7 @@ cmd: "cmd/afakt-server" {
 }
 
 module: "internal/modules/<area>/" {
+  label.near: bottom-left
   decl: "telemetry/\nAll(), typed Span, Metric,\nEvent, and Attr handles"
   prog: "afaktserver/\nDeps{Log, Telemetry}"
   app: "internal/app, adapters,\nstore, activities\n(*telemetry.Scope + slog)"

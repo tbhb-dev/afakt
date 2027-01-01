@@ -147,7 +147,7 @@ Documentation drifts when code can pass arbitrary strings to `tracer.Start`, `me
 2. **Typed declarations in `internal/modules/<area>/telemetry/` (planned).** Each span, metric, log event, and custom attribute is a typed value defined in the module's `telemetry` package and returned by `All()`. Because `telemetry.Scope` accepts only registered handles and metric labels require closed-set enum types, a bare `string` doesn't compile.
 3. **Catalog parity test (`//docs:telemetry_test`, planned).** A test compares the Go `All()` declarations from every module against the CUE-validated YAML signal records under `docs/src/telemetry/`. Adding a span, metric, log event, or attribute in Go without its matching YAML record (or keeping a `built` record after removing its Go handle) fails CI.
 
-These controls cover afakt's own names. A harness chooses the names in its own telemetry, and the intake's [list of accepted names](#untrusted-telemetry-from-a-workload) bounds them.
+These controls cover afakt's own names. A harness chooses the names in its own telemetry, and the [limits of the intake](#untrusted-telemetry-from-a-workload) bound them.
 
 ## What's never recorded
 
@@ -161,10 +161,10 @@ Following `observability-010`, `observability-018`, and `go-observability-003`, 
 
 ## Untrusted telemetry from a workload
 
-A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, and each harness's own [telemetry](semantic-conventions.md#harness-telemetry)) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017):
+A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, and each harness's own [telemetry](semantic-conventions.md#harness-telemetry)) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017). The path of a harness's telemetry, the proof of its sender, and which of its fields pass have a proposal of their own.
 
-1. **Identity comes from the host (planned).** The supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)) and stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Planned intake drops any `afakt.*` or `service.name` claim sent by the guest.
-2. **Allowlist of fields and instruments (planned).** Planned intake accepts the documented GenAI attributes, and the metric names, event names, span names, and attributes that it lists for each harness. It drops everything else, including arbitrary resource labels, and counts it in `afakt.telemetry.workload.rejected`. It takes identifiers, such as a harness session ID, off metric data points (`observability-009`).
+1. **Identity comes from the host (planned).** The host side stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Planned intake drops any `afakt.*` or `service.name` claim sent by the guest. For guest disk stats and guest logs, the supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)).
+2. **The intake drops what it doesn't accept (planned).** It counts that in `afakt.telemetry.workload.rejected`, and takes identifiers, such as a harness session ID, off metric data points (`observability-009`).
 3. **Hard quotas per workload instance (planned).** Planned intake caps the byte size of each batch and the rate of records per second, along with attribute counts, string length, and distinct metric series. Exceeding a cap drops excess records and increments `afakt.telemetry.workload.rejected`.
 4. **Content omitted by default (planned).** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`.
 5. **Recovery ignores workload telemetry.** Fault detectors, alarm escalations, quarantine latches, and automated recovery never read untrusted workload telemetry.

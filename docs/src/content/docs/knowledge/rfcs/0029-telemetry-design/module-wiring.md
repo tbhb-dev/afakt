@@ -134,7 +134,7 @@ Planned destination routing for each binary under this design:
 | `afakt-worker` | Defaults to the server's authenticated `worker/v1` telemetry route over its existing mTLS connection, or a worker-configured `telemetry.endpoint` / `OTEL_EXPORTER_OTLP_ENDPOINT` (for example, host Grafana Alloy) |
 | `afakt-workload` | Supervisors don't inherit the worker's environment ([Keeping the trace together](../../engineering/architecture/observability/instrumentation.md#keeping-the-trace-together)). `afakt-worker` writes the supervisor's telemetry destination (the server's `workload/v1` telemetry route address and environment name, or the configured local collector address if set) into the supervisor start record beside the launch anchor `traceparent` |
 | `afakt-workload-proxy` | Doesn't need a collector address. Sends compact structured telemetry records to the server on `workload/v1`, and the server records them (see [Guest and sandboxed binaries](#guest-and-sandboxed-binaries-m28)) |
-| A harness in a workload | The worker's telemetry endpoint, named in [the harness's own settings](semantic-conventions.md#what-afakt-sets-for-each-harness) |
+| A harness in a workload | Not set here. The path and the exporter settings have a proposal of their own ([harness telemetry](semantic-conventions.md#harness-telemetry)) |
 | `afakt` / `af` | Uses the connected server's telemetry route (falling back to a bounded local file when offline, or loopback `127.0.0.1:4318` for `--local` runs unless the operator sets `OTEL_EXPORTER_OTLP_ENDPOINT`) |
 
 ## Program wiring and module dependencies
