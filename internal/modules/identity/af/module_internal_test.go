@@ -112,3 +112,30 @@ func TestAuthHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStatusWiring(t *testing.T) {
+	t.Parallel()
+
+	var deps Deps
+
+	deps.Process.LookupEnv = func(string) (string, bool) { return "", false }
+	module := New(deps)
+	options := module.statusOptions()
+	_ = options.Computer()
+	_ = options.Agent()
+
+	folder := stateFolder(t)
+	module.state = func() (*afstate.State, error) { return afstate.New(folder, nil), nil }
+	_, _, err := options.Inspect()
+
+	if !errors.Is(err, identity.ErrNotSignedIn) {
+		t.Fatalf("inspect without a sign-in: %v", err)
+	}
+
+	module.state = func() (*afstate.State, error) { return nil, os.ErrInvalid }
+	_, _, err = options.Inspect()
+
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("inspect with an invalid folder: %v", err)
+	}
+}

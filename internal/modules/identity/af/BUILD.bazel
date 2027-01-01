@@ -12,10 +12,12 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/af",
     visibility = ["//cmd/af-next:__pkg__"],
     deps = [
+        "//internal/modules/identity",
         "//internal/modules/identity/internal/adapters/afremote",
         "//internal/modules/identity/internal/adapters/afstate",
         "//internal/modules/identity/internal/cli/af/auth",
         "//internal/modules/identity/internal/cli/af/auth/login",
+        "//internal/modules/identity/internal/cli/af/auth/status",
         "//internal/platform/agentdetect",
         "//internal/platform/cli",
         "//internal/platform/cli/confirm",

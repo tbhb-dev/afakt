@@ -114,6 +114,27 @@ func (s *State) Load(ctx context.Context) (identity.LocalSignIn, spiffe.Key, err
 	return saved.LocalSignIn, key, nil
 }
 
+// Inspect returns the sign-in record and the name of its key's location. It
+// reads no key, so status also works when the store is locked.
+func (s *State) Inspect() (identity.LocalSignIn, string, error) {
+	err := s.outsideWorkload()
+	if err != nil {
+		return identity.LocalSignIn{}, "", err
+	}
+
+	record, err := s.read()
+	if err != nil {
+		return identity.LocalSignIn{}, "", err
+	}
+
+	location := "system store item " + itemName
+	if record.KeyInFile {
+		location = s.path(keyName)
+	}
+
+	return record.LocalSignIn, location, nil
+}
+
 func (s *State) path(name string) string { return filepath.Join(s.folder, name) }
 
 // OutsideWorkload fails before the command reads credentials inside a workload.

@@ -10,13 +10,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afremote"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/status"
 	"go.tbhb.dev/afakt/internal/platform/agentdetect"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/confirm"
@@ -47,7 +50,10 @@ func New(deps Deps) *Module {
 
 // RegisterCLI adds the auth namespace to af.
 func (m *Module) RegisterCLI(root *cobra.Command) {
-	root.AddCommand(auth.NewCmdAuth(m.loginOptions()))
+	root.AddCommand(auth.NewCmdAuth(auth.Options{
+		Login:  m.loginOptions(),
+		Status: m.statusOptions(),
+	}))
 }
 
 func (m *Module) programs() (string, string) {
@@ -93,4 +99,42 @@ func (m *Module) localState() (*afstate.State, error) {
 	}
 
 	return afstate.New(folder, host.New()), nil
+}
+
+func (m *Module) statusOptions() status.Options {
+	return status.Options{
+		Process: m.deps.Process, Output: m.deps.Output, Inspect: m.inspect, Agent: m.agent,
+		Computer: func() string {
+			host, _ := os.Hostname()
+
+			return afremote.Computer(host)
+		},
+		Now: time.Now,
+	}
+}
+
+func (m *Module) inspect() (identity.LocalSignIn, string, error) {
+	err := afstate.OutsideWorkload()
+	if err != nil {
+		return identity.LocalSignIn{}, "", err
+	}
+
+	state, err := m.state()
+	if err != nil {
+		return identity.LocalSignIn{}, "", err
+	}
+
+	return state.Inspect()
+}
+
+func (m *Module) agent() *status.Agent {
+	found, ok := agentdetect.Detect(m.deps.Process.Getenv)
+	if !ok {
+		return nil
+	}
+
+	return &status.Agent{
+		Harness: found.Harness, Session: found.Session, Subagent: found.Subagent,
+		Effort: found.Effort, Surface: found.Surface,
+	}
 }
