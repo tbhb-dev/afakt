@@ -98,12 +98,10 @@ internal/platform/osdrivers/files/files.go CloneFile
 internal/platform/osdrivers/files/files.go MarkSparse
 internal/platform/osdrivers/files/files.go NextData
 internal/platform/osdrivers/files/files.go OwnedDir
-internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
 internal/platform/osdrivers/files/files.go wrap
 internal/platform/osdrivers/files/private_unix.go checkOwnedDir
 internal/platform/osdrivers/files/private_unix.go ownedDir
-internal/platform/osdrivers/files/private_unix.go owner
 internal/platform/osdrivers/files/sparse_linux.go cloneFile
 internal/platform/osdrivers/files/sparse_unix.go markSparse
 internal/platform/osdrivers/files/sparse_unix.go nextData

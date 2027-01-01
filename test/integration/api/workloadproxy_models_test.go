@@ -93,13 +93,12 @@ func (s onlySite) Dial(ctx context.Context, _ string, _ uint16) (interface {
 
 // document is the handover as the supervisor writes it on its proxy's standard input.
 type document struct {
-	WorkloadID       string       `json:"workloadId"`
-	LLMProfile       string       `json:"llmProfile"`
-	ServerSocket     string       `json:"serverSocket"`
-	HostCertificate  []byte       `json:"hostCertificate"`
-	HostKey          []byte       `json:"hostKey"`
-	GuestCertificate []byte       `json:"guestCertificate"`
-	Credentials      []credential `json:"credentials"`
+	WorkloadID      string       `json:"workloadId"`
+	LLMProfile      string       `json:"llmProfile"`
+	ServerSocket    string       `json:"serverSocket"`
+	HostCertificate []byte       `json:"hostCertificate"`
+	HostKey         []byte       `json:"hostKey"`
+	Credentials     []credential `json:"credentials"`
 }
 
 type credential struct {
@@ -142,7 +141,6 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 	handover, err := json.Marshal(document{
 		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
 		HostCertificate: identity.Certificate[0], HostKey: key,
-		GuestCertificate: identity.Certificate[0],
 		Credentials: []credential{
 			{Name: "github", Kind: workloads.GitHubTokenKind, Token: githubToken},
 		},

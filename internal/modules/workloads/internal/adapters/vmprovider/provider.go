@@ -86,6 +86,8 @@ type Provider struct {
 	vouch func(context.Context) (handover.Access, error)
 	//exhaustruct:optional
 	reissue Reissue // Asks the server once, for vouch.
+	//exhaustruct:optional
+	start func(*exec.Cmd) error // Set only by tests, in place of (*exec.Cmd).Start.
 }
 
 type guest struct {

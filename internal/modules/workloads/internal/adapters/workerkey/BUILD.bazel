@@ -39,6 +39,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files/filestest",
+        "//internal/platform/osdrivers/folders",
         "//internal/platform/spiffe",
     ],
 )

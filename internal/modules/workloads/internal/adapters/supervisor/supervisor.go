@@ -293,7 +293,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	cert := instance.Identity.Certificate
-	if len(cert.Certificate) == 0 || len(instance.Identity.Guest) == 0 {
+	if len(cert.Certificate) == 0 {
 		return none, errGuestIdentity
 	}
 
@@ -305,15 +305,14 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID:       instance.ID,
-		LLMProfile:       instance.Receipt.LLMProfile,
-		ServerSocket:     instance.ServerSocket,
-		HostCertificate:  cert.Certificate[0],
-		HostKey:          handover.NewKey(key),
-		GuestCertificate: instance.Identity.Guest,
-		AllowPrivate:     nil,
-		Credentials:      nil,
-		Inherited:        nil,
+		WorkloadID:      instance.ID,
+		LLMProfile:      instance.Receipt.LLMProfile,
+		ServerSocket:    instance.ServerSocket,
+		HostCertificate: cert.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		AllowPrivate:    nil,
+		Credentials:     nil,
+		Inherited:       nil,
 	}, nil
 }
 

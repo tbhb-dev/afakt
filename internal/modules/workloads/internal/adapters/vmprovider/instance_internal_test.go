@@ -40,6 +40,7 @@ func instancePlan(t *testing.T) boot {
 	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
 	plan.Image.Disk = filepath.Join(t.TempDir(), "image.erofs")
 	plan.files = vmfiles.FixedVHD
+	plan.Spec.Labels = map[string]string{idLabel: "workload_01made0up"}
 	plan.Spec.Resources.Disks = workloads.DiskSizes{Workspace: grownSize, Scratch: grownSize}
 
 	newWorkspace := filepath.Join(plan.Templates, workspaceDisk) + newMark
