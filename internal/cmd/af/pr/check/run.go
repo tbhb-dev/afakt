@@ -234,13 +234,17 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	return ctx.Err()
 }
 
-// checkDocs checks the knowledge base if the branch changes a page or its schema.
+// checkDocs checks the knowledge base if the branch changes anything of it, or
+// changes, deletes or renames another file, because a page may name code there.
 // The second test finds invalid MDX and inline exceptions without a reason.
 func (c *checker) checkDocs(ctx context.Context, base string) {
-	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
+	changed, err := c.read(ctx, "git", "diff", "--name-only", base, "--", "docs/src", "docs/cue")
+	if err == nil && changed == "" {
+		// A lowercase letter leaves that kind out, here the added files.
+		changed, err = c.read(ctx, "git", "diff", "--name-only", "--diff-filter=a", base)
+	}
 
-	pages, err := c.read(ctx, "git", docs...)
-	if err != nil || pages != "" {
+	if err != nil || changed != "" {
 		named, testErr := c.test(ctx, "//docs:kb_check_test", "//docs:records_test")
 		c.report.add("knowledge base", named, errors.Join(err, testErr))
 	}
