@@ -176,8 +176,7 @@ func TestARefusingSupervisorIsLoggedOnce(t *testing.T) {
 
 		reporter.Run(ctx, slog.New(slog.NewTextHandler(&said, nil)))
 
-		tries := strings.Count(strings.Join(folders.calls, ","), "stop 7")
-		log := said.String()
+		tries, log := strings.Count(strings.Join(folders.calls, ","), "stop 7"), said.String()
 
 		if tries < 2 || strings.Count(log, "refuses this worker's stops") != 1 ||
 			!strings.Contains(log, "workload=workload") ||
