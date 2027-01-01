@@ -37,6 +37,7 @@ import (
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -45,6 +46,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
@@ -118,7 +120,9 @@ func verifyRestart(t *testing.T, test restartCase) {
 		}
 	}
 
-	err := world.worker.RunInstance(ctx, instance, test.run, always, madeUpAccess)
+	access := madeUpAccess(t)
+
+	err := world.worker.RunInstance(ctx, instance, test.run, always, access)
 	if !test.ran {
 		world.expectRefusal(ctx, err)
 
@@ -132,7 +136,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 	world.expectExit(ctx, test.token)
 
 	// The attempt is stored, so a later pass boots nothing.
-	err = world.worker.RunInstance(ctx, instance, test.run, always, madeUpAccess)
+	err = world.worker.RunInstance(ctx, instance, test.run, always, access)
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
 	}
@@ -142,12 +146,15 @@ func always(context.Context) bool { return true }
 
 // madeUpAccess answers a boot's request for a token with a whole document, without
 // which a supervisor doesn't boot. It reaches no server, because this workload has
-// no repository to record.
-func madeUpAccess(context.Context) (handover.Access, error) {
-	return handover.Access{
-		Token: handover.NewToken("made-up"), TrustDomain: "example.test",
-		TrustBundle: []byte("{}"), Origin: "https://workload-api.example.test",
-	}, nil
+// no repository to record and no model account.
+func madeUpAccess(t *testing.T) vmprovider.Reissue {
+	t.Helper()
+
+	access := workloadapitest.AccessTo(
+		t, spiffetest.NewAuthority(t, workloadapitest.Domain), "https://127.0.0.1:1",
+	)
+
+	return func(context.Context) (handover.Access, error) { return access, nil }
 }
 
 // restart is a server with one claimed instance, and the worker that claimed it.

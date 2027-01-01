@@ -37,7 +37,7 @@ type Records interface {
 	ListCertificate(ctx context.Context, entry identity.ListedCertificate, now time.Time) error
 	// ReadCertificate fails with identity.ErrCertificateUnknown without an entry.
 	ReadCertificate(ctx context.Context, serial string) (identity.ListedCertificate, error)
-	DeleteWorkerCertificates(ctx context.Context, workerID string) error
+	DeleteSubjectCertificates(ctx context.Context, subjectID string) error
 	// ReadTokenKeys returns the rows of the token keys, the newest first.
 	ReadTokenKeys(ctx context.Context) ([]identity.TokenKey, error)
 	InsertTokenKey(ctx context.Context, key identity.TokenKey) error

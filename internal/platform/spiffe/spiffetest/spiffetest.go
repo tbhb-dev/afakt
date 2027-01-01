@@ -169,6 +169,16 @@ func (a *Authority) Workload(tb testing.TB, id string) *tls.Certificate {
 	return a.Issue(tb, []string{workload.String()})
 }
 
+// AF issues the certificate of the af sign-in with this ID in the server.
+func (a *Authority) AF(tb testing.TB, id string) *tls.Certificate {
+	tb.Helper()
+
+	af, err := spiffe.AFID(a.Domain, id)
+	check(tb, err)
+
+	return a.Issue(tb, []string{af.String()})
+}
+
 // Source returns a certificate that doesn't change.
 func Source(certificate *tls.Certificate) spiffe.CertificateSource {
 	return func() (*tls.Certificate, error) { return certificate, nil }
@@ -237,6 +247,16 @@ func (a *Authority) JoinToken(tb testing.TB, id string) spiffe.Secret {
 	check(tb, err)
 
 	return a.SignToken(tb, a.TokenHeader(), a.TokenClaims(tb, subject, spiffe.ServiceWorkerAPI))
+}
+
+// AFToken returns a right af sign-in token with this ID.
+func (a *Authority) AFToken(tb testing.TB, id string) spiffe.Secret {
+	tb.Helper()
+
+	subject, err := spiffe.AFTokenID(a.Domain, id)
+	check(tb, err)
+
+	return a.SignToken(tb, a.TokenHeader(), a.TokenClaims(tb, subject, spiffe.ServiceAFAPI))
 }
 
 // StatementHeader returns the header of a right statement of a worker.

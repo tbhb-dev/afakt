@@ -19,6 +19,9 @@ common:ci --remote_download_outputs=minimal
 # Most hosts hold a read-only cache token. CI's remote-cache action turns uploads
 # back on in ~/.bazelrc, which Bazel reads after this file.
 common:ci --noremote_upload_local_results
+# Bazel skips a test log over 1 MiB instead of printing it, such as the stacks of
+# a hung test. A person who reads CI's job log needs the whole of it.
+test:ci --experimental_ui_max_stdouterr_bytes=-1
 test --test_output=errors
 test --test_timeout=60,180,300,900
 # `bazel run` refuses a sharded test, so it runs every shard in one process.
