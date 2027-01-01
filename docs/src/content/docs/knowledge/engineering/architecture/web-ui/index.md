@@ -5,6 +5,7 @@ description: The parts of afakt's web UI, how they get to the browser, and the o
 x-afakt-paths:
   - web/
   - internal/adapter/inbound/web/
+  - internal/modules/web/
 status: draft
 updated: "2026-12-28"
 tags: [afakt, web-ui, architecture]

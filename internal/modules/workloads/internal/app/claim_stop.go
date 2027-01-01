@@ -97,7 +97,7 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 	}
 
 	d.work.start(ctx, "stop "+instance.Dir,
-		func() error { return d.Folders.Stop(ctx, instance) },
+		func() error { return d.Folders.Stop(ctx, instance, d.run) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",
 				"instance", instance.InstanceID, "error", err)

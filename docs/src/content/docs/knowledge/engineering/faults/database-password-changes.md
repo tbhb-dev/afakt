@@ -20,6 +20,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [Connect]
+  - file: internal/platform/database/postgres/store.go
+    names: [Connect]
 ---
 
 # The database password changes while the server runs
