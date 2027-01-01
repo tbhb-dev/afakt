@@ -26,13 +26,37 @@ func TestCheckWorkloads(t *testing.T) {
 const lifeReader = "AFAKT_TEST_LIFE_READER"
 
 // actAsHost stands in for a supervisor with the variable set: it copies what it
-// reads from the worker's pipe. It returns the exit code, and whether it did.
+// reads from the worker's pipe, or starts a child that tries to read it. It
+// returns the exit code, and whether it did.
 func actAsHost() (int, bool) {
-	if os.Getenv(lifeReader) == "" {
+	mode := os.Getenv(lifeReader)
+	if mode == "" {
 		return 0, false
 	}
 
-	_, err := io.Copy(os.Stdout, osdrivers.Life())
+	life := osdrivers.Life()
+	defer func() { _ = life.Close() }()
+
+	if mode == "spawn" {
+		self, err := os.Executable()
+		if err != nil {
+			return 1, true
+		}
+
+		child := new(exec.Cmd)
+		child.Path, child.Args = self, []string{self}
+
+		child.Env = append(os.Environ(), lifeReader+"=1")
+
+		err = child.Start()
+		if err != nil {
+			return 1, true
+		}
+
+		_ = child.Wait()
+	}
+
+	_, err := io.Copy(os.Stdout, life)
 	if err != nil {
 		return 1, true
 	}
@@ -40,9 +64,8 @@ func actAsHost() (int, bool) {
 	return 0, true
 }
 
-// A supervisor reads the worker's pipe at the descriptor after the owner lock.
-func TestShareLife(t *testing.T) {
-	t.Parallel()
+func checkLifeHost(t *testing.T, mode string) {
+	t.Helper()
 
 	life, lifeEnd, err := os.Pipe()
 	if err != nil {
@@ -69,7 +92,7 @@ func TestShareLife(t *testing.T) {
 	command := new(exec.Cmd)
 	command.Path, command.Args = self, []string{self}
 
-	command.Env = append(os.Environ(), lifeReader+"=1")
+	command.Env = append(os.Environ(), lifeReader+"="+mode)
 	command.ExtraFiles = []*os.File{lock}
 
 	osdrivers.ShareLife(command, life)
@@ -87,11 +110,25 @@ func TestShareLife(t *testing.T) {
 	if err != nil || string(got) != "from the worker\n" {
 		t.Fatalf("read %q and %v", got, err)
 	}
+}
 
-	err = osdrivers.StartError(nil)
+// A supervisor reads the worker's pipe at the descriptor after the owner lock.
+func TestShareLife(t *testing.T) {
+	t.Parallel()
+
+	checkLifeHost(t, "1")
+
+	err := osdrivers.StartError(nil)
 	if err != nil {
 		t.Fatal("no error became one:", err)
 	}
+}
+
+// Never: a program that a supervisor starts reads from the worker's pipe.
+func TestChildCannotReadLife(t *testing.T) {
+	t.Parallel()
+
+	checkLifeHost(t, "spawn")
 }
 
 func TestVMImageName(t *testing.T) {

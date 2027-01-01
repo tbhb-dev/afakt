@@ -42,6 +42,7 @@ go_test(
             "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/process",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),
