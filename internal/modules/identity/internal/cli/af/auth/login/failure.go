@@ -53,10 +53,13 @@ func remoteFailure(opts advice, err error) error {
 	case errors.Is(err, identity.ErrAFRemoteToken):
 		return cli.NewCodeError("invalid-token", "The token is invalid or expired. Run "+create+".")
 	case errors.Is(err, identity.ErrAFRemoteTokenUsed):
-		return cli.NewCodeError(
-			"token-used",
-			"Another sign-in used this token. Check "+opts.admin+" auth token list, then run "+create+".",
-		)
+		message := "Another sign-in used this token."
+		if used, ok := errors.AsType[*identity.AFUsedTokenError](err); ok {
+			message = "Another sign-in used token " + used.ID + "."
+		}
+
+		return cli.NewCodeError("token-used", message+
+			" Check "+opts.admin+" auth token list, then run "+create+".")
 	case errors.Is(err, identity.ErrAFWhoami), errors.Is(err, identity.ErrAFAnswer):
 		return cli.NewCodeError("invalid-sign-in-answer",
 			"The server did not confirm a usable certificate. Get a fresh string with "+create+".")

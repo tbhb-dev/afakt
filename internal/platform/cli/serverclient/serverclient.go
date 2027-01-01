@@ -41,7 +41,7 @@ const (
 // AddFlags registers the server socket flag on flags.
 func AddFlags(flags *pflag.FlagSet) {
 	flags.String(SocketFlag, "",
-		"Absolute path of the server's Unix socket (or set "+SocketVariable+")")
+		"Unix socket ("+SocketVariable+")")
 }
 
 // SameUser refuses a socket whose process runs as another user, because a request can hold

@@ -94,7 +94,8 @@ func checkLogout(t *testing.T, trial logoutCase) {
 	}
 
 	root.SetArgs(args)
-	cli.Exit(root.ExecuteContext(t.Context()), &out, mode)
+	err := root.ExecuteContext(t.Context())
+	cli.Exit(err, &out, mode)
 	shown := out.String()
 
 	for want := range strings.SplitSeq(trial.want, "|") {
@@ -103,5 +104,20 @@ func checkLogout(t *testing.T, trial logoutCase) {
 		}
 	}
 
+	if err == nil && mode.Format == cli.ModeHuman {
+		checkOutputWidth(t, shown)
+	}
+
 	t.Log(shown)
+}
+
+func checkOutputWidth(t *testing.T, shown string) {
+	t.Helper()
+
+	const width = 60
+	for line := range strings.SplitSeq(shown, "\n") {
+		if len(line) > width {
+			t.Errorf("logout output exceeds %d columns: %q", width, line)
+		}
+	}
 }
