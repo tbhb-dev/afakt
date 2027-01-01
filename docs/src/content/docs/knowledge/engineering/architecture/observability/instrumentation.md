@@ -94,13 +94,13 @@ Both programs record each request that their HTTP servers receive, including ref
 | Completion line, `request ended` | The same values, the duration in milliseconds, the trace ID, and the span ID |
 | Histogram `http.server.request.duration` | The duration in seconds, with buckets from 5 ms to 5 minutes. Its only labels are the method, the route, the status and `error.type`. |
 
-Each label has a value from a fixed set. No record has the request's path, query, headers or body, the caller's token, or the text of an error.
+Each label has a value from a fixed set. The span, the `request ended` line and the histogram don't have the request's path, query, headers or body, the caller's token, or the text of an error.
 
-- **`error.type`** is there for status 500 and above, unless the code of the problem is `Cancelled`. It's that code, or the status for an answer without one. It's `panic` for an answer that a panic cut, and `aborted` for one that the handler broke off. Both count as failures with any status. An answer that never started has no status.
+- **`error.type`** is there for status 500 and above, unless the code of the problem is `Cancelled`. It's that code, or the status for an answer without one. It's `panic` for an answer that a panic cut, and `aborted` for one that the handler broke off, such as a file of a private image that stops before its end. Both count as failures with any status. An answer that never started has no status.
 - **A switch of protocols** has status 101.
 - **A stream's span and duration** end with the answer, as its completion line does. Until then, the collector has no span of it.
 - **Health checks and worker reports** repeat all the time, so their completion lines are at debug unless the status is 400 or above. Their spans and durations go out like any other.
-- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug.
+- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug. Unlike the records above, the gateway's line has the path for the provider that the guest wrote. The line leaves off the path's query, and has at most 300 characters of the path. When the gateway fails with status 500 or above and knows the cause, the line also has the text of that error.
 
 ## Spans
 
