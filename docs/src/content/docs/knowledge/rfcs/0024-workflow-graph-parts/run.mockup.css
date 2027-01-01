@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+/* Layout, and stand-ins for parts that the design system lacks. Colors and fonts come from its tokens. */
+.scroll { overflow: auto; border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); border-radius: var(--afakt-shape-panel-corner); }
+.canvas { position: relative; width: 632px; height: 636px; margin-inline: auto; }
+.canvas > svg { display: block; overflow: visible; }
+.node {
+  position: absolute;
+  box-sizing: border-box;
+  width: 184px;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--afakt-space-2);
+  padding: var(--afakt-space-8);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  border-radius: var(--afakt-shape-panel-corner);
+  background: var(--afakt-color-surface-level-1);
+  font: var(--afakt-text-label-medium);
+  text-align: start;
+}
+button.node:hover:not(:disabled) { background: var(--afakt-color-surface-level-1-hover); }
+button.node:active:not(:disabled) { background: var(--afakt-color-surface-level-1-pressed); }
+button.node[aria-pressed='true']:not(:focus-visible),
+.node-head[aria-pressed='true']:not(:focus-visible) { outline: none; }
+.node.selected {
+  box-shadow:
+    inset 0 0 0 var(--afakt-stroke-selection-width) var(--afakt-color-surface-level-1),
+    inset 0 0 0 calc(2 * var(--afakt-stroke-selection-width)) var(--afakt-color-border-selection-mark);
+}
+.node.failed { border: var(--afakt-stroke-emphasis-width) solid var(--afakt-color-border-emphasis); }
+.node.unknown { border-style: dashed; }
+.node-head {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--afakt-space-2);
+  width: 100%;
+  padding: 0;
+  text-align: start;
+  border-radius: var(--afakt-shape-control-corner);
+}
+.node-head:hover:not(:disabled), .node-route:hover:not(:disabled) { background: var(--afakt-color-surface-level-1-hover); }
+.node-head:active:not(:disabled), .node-route:active:not(:disabled) { background: var(--afakt-color-surface-level-1-pressed); }
+.node ol { list-style: none; margin: 0; padding: 0; width: 100%; font: var(--afakt-text-label-small); }
+.node li { margin: 0; border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.node-route {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  padding: var(--afakt-space-2) var(--afakt-space-4);
+  text-align: start;
+  border-radius: var(--afakt-shape-control-corner);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.pairing { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--afakt-space-4) var(--afakt-space-8); }
+.quiet { color: var(--afakt-color-fg-muted); }
+.stack { display: grid; gap: var(--afakt-space-16); }
+.fault, .old {
+  display: grid;
+  gap: var(--afakt-space-12);
+  padding: var(--afakt-space-16);
+  border-radius: var(--afakt-shape-panel-corner);
+}
+.fault { border: calc(2 * var(--afakt-stroke-rule-width)) solid var(--afakt-color-fg-default); }
+.old { border: var(--afakt-stroke-rule-width) dashed var(--afakt-color-fg-muted); }
+.fault :is(h2, p), .old :is(h2, p) { margin: 0; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--afakt-space-8) var(--afakt-space-16); }
+.rails, .gap, .preview polyline { fill: none; }
+.rails { stroke: var(--afakt-color-border-selected); stroke-width: var(--afakt-space-12); }
+.gap { stroke: var(--afakt-color-surface-canvas); stroke-width: var(--afakt-space-8); }
+.preview polyline { stroke: var(--afakt-color-border-focus); stroke-width: var(--afakt-stroke-selection-width); stroke-dasharray: var(--afakt-space-8) var(--afakt-space-4); }
+.preview text { font: var(--afakt-text-code-small); fill: var(--afakt-color-fg-default); stroke: var(--afakt-color-surface-canvas); stroke-width: var(--afakt-space-4); paint-order: stroke; }
+.key { display: flex; flex-wrap: wrap; gap: var(--afakt-space-8) var(--afakt-space-16); padding: 0; list-style: none; }
+.key li { display: flex; align-items: center; gap: var(--afakt-space-8); margin: 0; }
+.list { display: none; margin: 0; padding: var(--afakt-space-4); list-style: none; }
+.list.list-always { display: block; }
+.list > li { display: grid; justify-items: stretch; gap: var(--afakt-space-4); padding-block: var(--afakt-space-8); border-block-end: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.row-btn {
+  display: grid;
+  justify-items: start;
+  gap: var(--afakt-space-4);
+  width: 100%;
+  padding: var(--afakt-space-8);
+  text-align: start;
+  border-radius: var(--afakt-shape-control-corner);
+}
+.route-list { list-style: none; margin: var(--afakt-space-4) 0 0; padding: 0 0 0 var(--afakt-space-16); display: grid; gap: var(--afakt-space-8); }
+.route-btn { font: var(--afakt-text-label-small); }
+.inspector { display: grid; gap: var(--afakt-space-8); padding: var(--afakt-space-8); overflow-wrap: anywhere; }
+.inspector :is(h2, h3, p) { margin: 0; }
+.change { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--afakt-space-16); }
+.change > div { display: grid; align-content: start; justify-items: start; gap: var(--afakt-space-8); }
+.field { display: grid; gap: var(--afakt-space-8); justify-items: start; }
+.field:hover { text-decoration: none; }
+.field:hover > span:first-child { text-decoration: underline; }
+.work, .work > * { min-width: 0; }
+.split { display: grid; gap: var(--afakt-space-16); align-items: start; }
+/* Tall enough for the decision and the steps that it routes to. In editing, short enough to leave the change in view. */
+.split .scroll { max-height: 24rem; }
+.edit .scroll { max-height: var(--afakt-layout-height-stream); }
+@media (max-height: 40rem) {
+  .scroll { max-height: 24rem; }
+}
+@media (min-width: 66rem) {
+  .split { grid-template-columns: minmax(0, 1fr) var(--afakt-layout-width-lane); }
+  .split .scroll { max-height: none; }
+}
+/* Narrower than the canvas, the steps show as a list. */
+@media (max-width: 40rem) {
+  .work :is(.scroll, .key) { display: none; }
+  .work .list { display: block; }
+}
