@@ -168,9 +168,6 @@ func TestARefusingSupervisorIsLoggedOnce(t *testing.T) {
 		folders.refusal = fmt.Errorf("stop the instance: %w", workloads.ErrRunSuperseded)
 		reporter := serving().reporter()
 		reporter.Folders = folders
-		reporter.Serve = func(ctx context.Context, _ func(context.Context, Attachment)) {
-			<-ctx.Done()
-		}
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
@@ -179,9 +176,7 @@ func TestARefusingSupervisorIsLoggedOnce(t *testing.T) {
 
 		reporter.Run(ctx, slog.New(slog.NewTextHandler(&said, nil)))
 
-		tries := len(slices.DeleteFunc(slices.Clone(folders.calls), func(call string) bool {
-			return call != "stop 7"
-		}))
+		tries := strings.Count(strings.Join(folders.calls, ","), "stop 7")
 		log := said.String()
 
 		if tries < 2 || strings.Count(log, "refuses this worker's stops") != 1 ||

@@ -223,10 +223,8 @@ type marks struct {
 	set map[string]bool
 }
 
-func (m *marks) add(key string) { m.first(key) }
-
-// first adds key, and says whether it wasn't there yet.
-func (m *marks) first(key string) bool {
+// add puts key in the set, and says whether it wasn't there yet.
+func (m *marks) add(key string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

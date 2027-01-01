@@ -53,21 +53,21 @@ func (d *delivery) adopt(ctx context.Context, instance workloads.Folder) {
 	d.work.start(ctx, "adopt "+instance.Dir, func() error {
 		return d.adoptOne(ctx, d.log, instance)
 	}, func(err error) {
-		if !d.turnedAway(ctx, instance, err) {
-			d.log.WarnContext(ctx, "supervisor not adopted",
-				"instance", instance.InstanceID, "error", err)
+		if d.turnedAway(ctx, instance, err) {
+			return
 		}
+
+		d.log.WarnContext(ctx, "supervisor not adopted",
+			"instance", instance.InstanceID, "error", err)
 	})
 }
 
 // turnedAway says whether err is a supervisor's refusal of this run of the worker,
 // and logs the first one about an instance. A lost worker.json starts the numbers
 // of the runs again, and then no stop reaches a workload that has heard a higher one.
-func (d *delivery) turnedAway(
-	ctx context.Context, instance workloads.Folder, err error,
-) bool {
+func (d *delivery) turnedAway(ctx context.Context, instance workloads.Folder, err error) bool {
 	refused := errors.Is(err, workloads.ErrRunSuperseded)
-	if refused && d.turned.first(instance.InstanceID) {
+	if refused && d.turned.add(instance.InstanceID) {
 		d.log.WarnContext(ctx, "a supervisor refuses this worker's stops, because it "+
 			"has heard a later run of the worker, as after a loss of worker.json",
 			"workload", instance.WorkloadID, "instance", instance.InstanceID, "run", d.run)
