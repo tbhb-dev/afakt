@@ -8,8 +8,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 func managedOnly(state string, failure error) local.Server {
@@ -83,6 +87,79 @@ func mustOK(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestPrepareRefusesWithoutScope runs beside a stand-in supervisor, so Prepare
+// reaches the Linux scope probe through the same entry point as the worker.
+func TestPrepareRefusesWithoutScope(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS != "linux" {
+		t.Skip("the scope probe runs on Linux")
+	}
+
+	const child = "AFAKT_TEST_PREPARE_SCOPE"
+	if os.Getenv(child) == "1" {
+		checkScopeRefusal(t)
+
+		return
+	}
+
+	const name = "worker-test"
+
+	worker, _ := testutil.InstallTestProgram(t, name, "afakt-workload-next")
+	dir := filepath.Dir(worker)
+	mustOK(t, os.Symlink("/bin/false", filepath.Join(dir, "systemd-run")))
+
+	command := exec.CommandContext(t.Context(), "./"+name,
+		"-test.run=^TestPrepareRefusesWithoutScope$")
+	command.Dir = dir
+	command.Env = append(command.Environ(), child+"=1", "PATH="+dir)
+
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("worker test: %v\n%s", err, output)
+	}
+}
+
+func checkScopeRefusal(t *testing.T) {
+	t.Helper()
+
+	dir := t.TempDir()
+	server := local.Server{Folders: func(context.Context) (folders.Folders, error) {
+		var paths folders.Folders
+
+		paths.State, paths.Assets = dir, filepath.Join(dir, "assets")
+
+		return paths, nil
+	}, Free: nil, VMImage: filepath.Join(dir, "unused-vm-image.tar")}
+
+	var needs workloads.Preparation
+
+	needs.Image = workloads.PrivateImage
+	err := server.Prepare(t.Context(), needs, untouchedImage{t: t}, func(int64) {
+		t.Error("image preparation started after the failed scope probe")
+	})
+
+	refusal, ok := errors.AsType[workloads.PreparationError](err)
+	if !ok || refusal.Reason != domain.PreparationFailed || !errors.Is(err, workloads.ErrNoScope) ||
+		!strings.Contains(err.Error(), "no systemd user manager") {
+		t.Fatalf("Prepare() = %v, want a scope refusal", err)
+	}
+}
+
+type untouchedImage struct{ t *testing.T }
+
+func (image untouchedImage) Pull(context.Context, string) (workloads.ImagePull, error) {
+	image.t.Error("the worker requested a private image pull")
+
+	return workloads.ImagePull{}, os.ErrInvalid
+}
+
+func (image untouchedImage) Open(context.Context, string) (io.ReadCloser, error) {
+	image.t.Error("the worker requested a private image file")
+
+	return nil, os.ErrInvalid
 }
 
 // outputInstance is the instance of the tests of output.

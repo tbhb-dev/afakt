@@ -34,5 +34,6 @@ go_test(
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/testutil",
     ],
 )

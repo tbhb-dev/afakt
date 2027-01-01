@@ -20,6 +20,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/vmprovider/osdrivers/scope_linux_test.go#TestLeaveServiceWithoutUserManager"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/vmprovider/local/managed_test.go#TestPrepareRefusesWithoutScope"
+    shows: stand-in
   - test: "internal/modules/workloads/internal/app/claim_loop_internal_test.go#TestWorkerRefusesFailedPreparation"
     shows: stand-in
 x-afakt-relations:

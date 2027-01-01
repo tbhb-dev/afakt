@@ -58,7 +58,7 @@ func TestLeaveService(t *testing.T) {
 	}
 }
 
-// Safety: without a user manager, the program starts as it would have.
+// Safety: without a user manager, the probe returns an error and the caller refuses the workload.
 func TestLeaveServiceWithoutUserManager(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)

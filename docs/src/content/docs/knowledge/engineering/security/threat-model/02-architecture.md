@@ -88,6 +88,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
 9. **Webhook.** GitHub → a proxy or tunnel → `afakt-server`, which checks the signature and keeps only identifiers and times → NATS.
 
+For a managed workload on Linux, `afakt-worker-next` finds `systemd-run` through its `PATH` and uses it to start `afakt-workload-next` in its own scope. The launcher inherits the supervisor's files, including the workload's owner lock and the read end of the workload API token pipe. The selected executable is part of the trusted launch path.
+
 ## Resume from saved memory
 
 The design lets a conversation that waits [suspend its instance](../../architecture/workloads/instances.md#idle-conversations). `main` doesn't have this yet. It adds one asset at rest and one path:

@@ -46,7 +46,7 @@ func superviseWithoutAMachine() int {
 	return Status(err)
 }
 
-func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
+func prepareLaunch(t *testing.T, deadline time.Time) (Provider, workloads.Folder) {
 	t.Helper()
 
 	provider := managedProvider(t)
@@ -91,7 +91,7 @@ func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
 
 	instance := onlyInstance(t, provider)
 
-	err = provider.Received(instance, aReceipt(time.Time{}))
+	err = provider.Received(instance, aReceipt(deadline))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	provider, instance := prepareLaunch(t)
+	provider, instance := prepareLaunch(t, time.Time{})
 
 	var startedPID int
 
@@ -148,7 +148,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 func TestRefusalWithoutAScope(t *testing.T) {
 	t.Parallel()
 
-	provider, instance := prepareLaunch(t)
+	provider, instance := prepareLaunch(t, time.Time{})
 	provider.leave = func(context.Context, *exec.Cmd, string) error { return errGone }
 
 	err := provider.RunInstance(t.Context(), instance, 1, free, madeUpAccess)
@@ -176,7 +176,7 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 		return
 	}
 
-	provider, instance := prepareLaunch(t)
+	provider, instance := prepareLaunch(t, time.Time{})
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
 
 	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
