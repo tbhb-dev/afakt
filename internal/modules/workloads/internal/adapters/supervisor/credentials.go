@@ -9,28 +9,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"time"
 	"unicode/utf8"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
-// The contract allows 32 tokens of 32768 characters each. Even with JSON
-// escapes, a valid answer fits in this buffer.
-const maxCredentials = 8 << 20
-
 var (
 	errCredentialAnswer  = errors.New("the server returned an invalid credentials answer")
-	errLinkPath          = errors.New("the claimed instance needs an absolute path to link.sock")
-	errCredentialLink    = errors.New("get the claimed instance's credentials from link.sock")
 	errCredentialRefused = errors.New("the server refused the claimed instance's credentials")
 )
 
@@ -41,50 +36,25 @@ type credentialAnswer struct {
 
 var placeholderValue = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
 
+// credentials asks the workload API for the credentials of the instance's workload,
+// with the token that the worker gave.
 func credentials(
-	ctx context.Context,
-	socket string,
-	claim workloads.Claim,
+	ctx context.Context, access handover.Access, instanceID string,
 ) (credentialAnswer, error) {
 	const requestLimit = 10 * time.Second
 
-	if !filepath.IsAbs(socket) {
-		return credentialAnswer{}, errLinkPath
-	}
-
-	transport := localTransport(dialLink(socket))
-	defer transport.CloseIdleConnections()
-
-	transport.DisableKeepAlives = true
-
-	client, err := workload.NewClient(
-		"http://afakt",
-		workload.WithHTTPClient(socketRequest{transport}),
-	)
+	client, err := workloadapi.New(access, faults.LogReporter{Log: slog.Default()})
 	if err != nil {
-		return credentialAnswer{}, fmt.Errorf("make the credentials client: %w", err)
+		return credentialAnswer{}, fmt.Errorf("get the claimed instance's credentials: %w", err)
 	}
+	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	answer, err := client.GetInstanceCredentials(
-		ctx,
-		claim.InstanceID,
-		&workload.GetInstanceCredentialsParams{
-			Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
-		},
-	)
+	answer, err := client.Credentials(ctx, instanceID)
 	if err != nil {
-		// The transport error can contain the address or invalid response bytes.
-		cause := context.Cause(ctx)
-		if cause != nil {
-			return credentialAnswer{}, fmt.Errorf(
-				"get the claimed instance's credentials: %w", cause,
-			)
-		}
-
-		return credentialAnswer{}, errCredentialLink
+		return credentialAnswer{}, fmt.Errorf("get the claimed instance's credentials: %w", err)
 	}
 
 	defer func() { _ = answer.Body.Close() }()
@@ -104,7 +74,7 @@ func decodeCredentialResponse(answer *http.Response) (credentialAnswer, error) {
 		return credentialAnswer{}, errCredentialAnswer
 	}
 
-	buffer := make([]byte, maxCredentials+1)
+	buffer := make([]byte, workloadapi.MaxAnswer+1)
 	defer clear(buffer)
 
 	count, err := io.ReadFull(answer.Body, buffer)
@@ -129,38 +99,6 @@ func localTransport(dial func(context.Context) (net.Conn, error)) *http.Transpor
 	}
 
 	return transport
-}
-
-// dialLink connects to the server's socket, if the server there is this user's.
-func dialLink(socket string) func(context.Context) (net.Conn, error) {
-	return func(ctx context.Context) (net.Conn, error) {
-		conn, err := sockets.Dial(ctx, socket)
-		if err != nil {
-			return nil, fmt.Errorf("connect to link.sock: %w", err)
-		}
-
-		err = sockets.CheckPeer(conn)
-		if err != nil {
-			_ = conn.Close()
-
-			return nil, err
-		}
-
-		return conn, nil
-	}
-}
-
-// socketRequest uses the generated client's request without following redirects
-// or buffering another copy of the credential answer.
-type socketRequest struct{ http.RoundTripper }
-
-func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
-	answer, err := r.RoundTrip(request)
-	if err != nil {
-		return nil, fmt.Errorf("send the credential request: %w", err)
-	}
-
-	return answer, nil
 }
 
 func takeCredentials(data []byte) (credentialAnswer, error) {

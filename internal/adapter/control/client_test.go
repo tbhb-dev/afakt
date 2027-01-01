@@ -94,11 +94,13 @@ func TestCallResults(t *testing.T) {
 func TestCallGuestError(t *testing.T) {
 	t.Parallel()
 
-	//nolint:exhaustruct_v5 // fixture
-	conn := connect(t, &fakeBackend{execErr: &guestconn.GuestError{
+	backend := new(fakeBackend)
+	backend.execErr = &guestconn.GuestError{
 		Code: guestv1.ErrorCodeNotFound, Message: "no \x1b[2Jmain",
 		Data: guestv1.ErrorData{Reason: "no_such_container"},
-	}})
+	}
+
+	conn := connect(t, backend)
 	err := control.Call(t.Context(), conn, execMethod, execParams(), nil)
 
 	got, ok := errors.AsType[*control.Error](err)

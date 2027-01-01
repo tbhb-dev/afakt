@@ -128,11 +128,10 @@ func TestEarlierRunCannotStop(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Join(instance.Dir, runRecord))
-	claim, _, claimErr := running.records.claim()
+	got := recorderRun(running.records)
 
-	if errors.Join(err, claimErr) != nil || string(data) != "5" || claim.Run != 5 {
-		t.Errorf("run on disk = %q, claim run = %d, %v",
-			data, claim.Run, errors.Join(err, claimErr))
+	if err != nil || string(data) != "5" || got != 5 {
+		t.Errorf("run on disk = %q, recorder run = %d, %v", data, got, err)
 	}
 
 	if running.records.accept(worker, 4) {
@@ -250,8 +249,8 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 		t.Fatal("a full disk refused a newer run")
 	}
 
-	if !errors.Is(rec.runFailure(), os.ErrPermission) || rec.newestRun() != 2 {
-		t.Errorf("run = %d, failure = %v", rec.newestRun(), rec.runFailure())
+	if !errors.Is(rec.runFailure(), os.ErrPermission) || recorderRun(rec) != 2 {
+		t.Errorf("run = %d, failure = %v", recorderRun(rec), rec.runFailure())
 	}
 
 	other := strings.Replace(rec.worker, "01kc", "01kd", 1)
@@ -263,4 +262,11 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 	if none.accept(rec.worker, 1) || none.runFailure() != nil {
 		t.Error("a nil recorder accepted a run or reported a failure")
 	}
+}
+
+func recorderRun(r *recorder) int64 {
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return r.run
 }
