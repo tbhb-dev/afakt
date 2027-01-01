@@ -17,3 +17,9 @@ var (
 	ErrAFRemoteToken     = errors.New("the sign-in token is invalid or expired")
 	ErrAFRemoteTokenUsed = errors.New("another sign-in has used this token")
 )
+
+// AFUsedTokenError reports the public ID of a one-time token the server already used.
+type AFUsedTokenError struct{ ID string }
+
+func (e *AFUsedTokenError) Error() string { return ErrAFRemoteTokenUsed.Error() }
+func (e *AFUsedTokenError) Unwrap() error { return ErrAFRemoteTokenUsed }

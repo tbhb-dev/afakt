@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 func TestLoginWiring(t *testing.T) {
@@ -138,9 +139,41 @@ func TestStatusWiring(t *testing.T) {
 	if !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("inspect with an invalid folder: %v", err)
 	}
+}
 
-	_, _, local := module.end(t.Context(), endRemote)
+func TestLogoutWiring(t *testing.T) {
+	t.Parallel()
+
+	var deps Deps
+
+	module := New(deps)
+	folder := stateFolder(t)
+
+	err := os.WriteFile(filepath.Join(folder, "af.key"), []byte("unused fixture"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	module.state = func() (*afstate.State, error) { return afstate.New(folder, nil), nil }
+	_, remote, local := module.end(t.Context(), endRemote)
+
+	err = errors.Join(remote, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	module.state = func() (*afstate.State, error) { return nil, os.ErrInvalid }
+	_, _, local = module.end(t.Context(), endRemote)
+
 	if !errors.Is(local, os.ErrInvalid) {
 		t.Fatalf("sign out with an invalid folder: %v", local)
+	}
+
+	var absent identity.LocalSignIn
+
+	err = endRemote(t.Context(), absent, spiffe.Key{})
+
+	if !errors.Is(err, identity.ErrBrokenSignIn) {
+		t.Fatalf("end a missing sign-in: %v", err)
 	}
 }
