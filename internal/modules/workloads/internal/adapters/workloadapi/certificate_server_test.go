@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +42,8 @@ import (
 
 // theirs is a second workload of the same server.
 const theirs = "workload_01kc000000e008000000000000b2"
+
+var errBusy = errors.New("the store is busy")
 
 // serverKeys stands for the server's secret store.
 type serverKeys struct {
@@ -93,6 +96,20 @@ type deployment struct {
 	handler *http.ServeMux
 	caller  func(*http.Request) (httpserver.Caller, error)
 	address string
+	// unsigned is how many certificate requests the authority can't sign for now.
+	unsigned atomic.Int32
+}
+
+func (d *deployment) WorkloadCertificate(
+	ctx context.Context, workloadID string, request secrets.Bytes,
+) (*x509.Certificate, error) {
+	if d.unsigned.Add(-1) >= 0 {
+		return nil, errBusy
+	}
+
+	certificate, err := d.issuer.WorkloadCertificate(ctx, workloadID, request)
+
+	return certificate, errors.Join(err)
 }
 
 func (d *deployment) TrustBundle(context.Context) ([]byte, error) {
@@ -482,4 +499,40 @@ func askNaming(t *testing.T, access handover.Access, other string) x509.Certific
 	}
 
 	return *signed
+}
+
+// Never: a start that fails for no reason. A server that's away for 5 seconds, that
+// restarts, or that can't sign for a moment still gives the certificate.
+func TestCertificateAfterAnOutage(t *testing.T) {
+	t.Parallel()
+
+	const outage = 5 * time.Second
+
+	server := newDeployment(t)
+	access := server.access(t, mine)
+	began := time.Now()
+	answered := make(chan error, 1)
+
+	go func() {
+		_, err := obtain(t, access, mine)
+		answered <- err
+	}()
+
+	time.Sleep(outage)
+
+	stop := server.run(t)
+
+	err := <-answered
+	if err != nil || time.Since(began) < outage {
+		t.Fatalf("after %s: %v", time.Since(began), err)
+	}
+
+	stop()
+	server.unsigned.Store(2)
+	server.run(t)
+
+	_, err = obtain(t, access, mine)
+	if err != nil || server.unsigned.Load() >= 0 {
+		t.Fatalf("after a restart and two answers with 503: %v", err)
+	}
 }
