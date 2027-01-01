@@ -182,8 +182,6 @@ func (h *Handler) SubmitAgentLaunch(
 		return nil, &unacknowledgedError{location: location, cause: err}
 	}
 
-	h.deps.Log.InfoContext(ctx, "agent launch accepted", "launch_id", launchID)
-
 	return SubmitAgentLaunch202JSONResponse{
 		Body:    sdk.AgentLaunchAccepted{LaunchID: launchID},
 		Headers: SubmitAgentLaunch202ResponseHeaders{Location: location},
