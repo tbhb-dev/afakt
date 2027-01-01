@@ -71,6 +71,8 @@ go_test(
         "images_internal_test.go",
         "input_internal_test.go",
         "instance_internal_test.go",
+        "instance_internal_unix_test.go",
+        "instance_windows_internal_test.go",
         "launch_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",

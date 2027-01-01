@@ -9,18 +9,24 @@ package vmprovider
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
 const (
@@ -285,4 +291,176 @@ func TestInstanceFilesKeepTheWorkspace(t *testing.T) {
 			"end": workload.end, "crash": workload.crash,
 		})
 	})
+}
+
+const (
+	endedDiskSize   = 4 << 20
+	endedDataOffset = 2 << 20
+	endedPayload    = "workspace-data"
+)
+
+type endMode struct {
+	name      string
+	stop      bool
+	failStart bool
+}
+
+// Properties 1, 2, 3: After a workload ends by itself, by a stop, or by a failed
+// start, its kept disk is released while preserving every byte, and nothing is
+// released while a VM has the disk.
+func TestEndedWorkloadsReleaseDisk(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	checkEndedWorkload(t, endMode{name: "by itself", stop: false, failStart: false})
+	checkEndedWorkload(t, endMode{name: "by a stop", stop: true, failStart: false})
+	checkEndedWorkload(t, endMode{name: "failed start", stop: false, failStart: true})
+}
+
+func checkEndedWorkload(t *testing.T, mode endMode) {
+	t.Helper()
+
+	workPath := prepareEndedWorkload(t, endedDiskSize)
+
+	err := runEndedWorkload(t, workPath, mode, endedPayload)
+	if mode.stop && err != nil || mode.failStart && err == nil {
+		t.Fatalf("%s: serve err = %v", mode.name, err)
+	}
+
+	verifyKeptDisk(t, workPath, !mode.failStart)
+	assertDiskReleased(t, workPath, true)
+
+	if !mode.stop && !mode.failStart {
+		_ = runEndedWorkload(t, workPath, mode, "")
+		verifyKeptDisk(t, workPath, true)
+	}
+}
+
+func verifyKeptDisk(t *testing.T, path string, checkData bool) {
+	t.Helper()
+
+	got, err := contents(path)
+	if err != nil || int64(len(got)) != endedDiskSize ||
+		(checkData && string(got[endedDataOffset:endedDataOffset+len(endedPayload)]) != endedPayload) {
+		t.Fatalf("%s: len=%d err=%v", path, len(got), err)
+	}
+}
+
+func prepareEndedWorkload(t *testing.T, logicalSize int64) string {
+	t.Helper()
+
+	_, instance := claimedInstance(t, time.Time{})
+	plan := instancePlan(t)
+	plan.Managed, plan.Spec.ImageRef, plan.Key = true, fixtureImage, make([]byte, 32)
+	plan.Spec.Resources.Disks = workloads.DiskSizes{Workspace: logicalSize, Scratch: logicalSize}
+
+	move := func(name string) error {
+		return os.Rename(filepath.Join(plan.Templates, name), filepath.Join(plan.Assets, name))
+	}
+
+	imgJSON, err := json.Marshal(plan.Image)
+
+	err = errors.Join(
+		err, move(scratchDisk), move(workspaceDisk), move(workspaceDisk+newMark),
+		os.MkdirAll(filepath.Join(plan.Assets, "oci", "blobs"), privateDir),
+		writeBoot(instance.Dir, plan),
+		os.WriteFile(filepath.Join(instance.Dir, imageSettings), imgJSON, privateFile),
+		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
+			attempted{ManagedInstance: anInstance(), Boot: "fixture", Run: 1}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(instance.Dir)
+
+	return filepath.Join(instance.Dir, vmfiles.Host().DiskName(workDisk))
+}
+
+func runEndedWorkload(t *testing.T, workPath string, mode endMode, payload string) error {
+	t.Helper()
+
+	input, err := os.Open("spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldStdin := os.Stdin
+	os.Stdin = input
+
+	defer func() { os.Stdin = oldStdin; _ = input.Close() }()
+
+	stopping, machine := newHalt(), newEndingVM()
+	end := workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+	drv := func(string) hypervisor.Driver {
+		if mode.failStart {
+			return hypervisor.None{}
+		}
+
+		return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
+	}
+
+	supervise := func(_ context.Context, _ Boot) (Session, error) {
+		assertDiskReleased(t, workPath, false)
+
+		if payload != "" {
+			file, openErr := os.OpenFile(filepath.Clean(workPath), os.O_WRONLY, 0)
+			if openErr != nil {
+				return nil, errors.Join(openErr)
+			}
+
+			_, writeErr := file.WriteAt([]byte(payload), endedDataOffset)
+
+			writeErr = errors.Join(writeErr, file.Close())
+			if writeErr != nil {
+				return nil, writeErr
+			}
+		}
+
+		if mode.stop {
+			stopping.stop()
+		} else {
+			machine.exited <- end
+		}
+
+		exit := func(context.Context) error {
+			machine.exited <- end
+
+			return nil
+		}
+
+		return guestThat(exit), nil
+	}
+
+	return serve(stopping, supervise, drv)
+}
+
+// Property 4: If releasing fails, the boot files still go, the disk stays raw
+// and usable for a later boot, and the log records why.
+func TestReleaseFailureLogsAndKeepsUsable(t *testing.T) {
+	plan, dir := instancePlan(t), t.TempDir()
+
+	t.Chdir(dir)
+
+	_, _, err := plan.signedMachine(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var logged bytes.Buffer
+
+	prev := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+
+	removeBootWith(dir, vmfiles.FixedVHD, func(vmfiles.Shape, string) error { return errFull })
+	got, err := contents(filepath.Join(dir, vmfiles.FixedVHD.DiskName(workDisk)))
+	_, bootStat := os.Stat(filepath.Join(dir, bootDir))
+	_, _, rebootErr := plan.signedMachine(t.Context())
+
+	if !strings.Contains(logged.String(), errFull.Error()) || err != nil ||
+		len(got) != grownSize || !errors.Is(bootStat, os.ErrNotExist) || rebootErr != nil {
+		t.Fatalf("after failed release: log=%q len=%d err=%v boot=%v reboot=%v",
+			logged.String(), len(got), err, bootStat, rebootErr)
+	}
 }

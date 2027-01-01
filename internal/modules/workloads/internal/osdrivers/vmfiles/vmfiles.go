@@ -59,15 +59,8 @@ func (s Shape) Give(machine workloads.Machine, dir string) (workloads.Machine, e
 
 	for i := range machine.Disks {
 		disk := &machine.Disks[i]
-
-		if err == nil && disk.ReadOnly {
-			own := filepath.Join(dir, s.DiskName(disk.Name))
-			err = copyWhole(disk.Path, own)
-			disk.Path = own
-		}
-
 		if err == nil {
-			err = addFooter(disk.Path)
+			err = s.prepareDisk(disk, dir)
 		}
 
 		files = append(files, disk.Path)
@@ -97,6 +90,18 @@ func (s Shape) Cut(path string) error {
 	return cut(path)
 }
 
+// Release marks the raw disk at path sparse and releases its zero ranges, so an
+// ended workload's kept disk takes only about what was written to it. Call it
+// once the VM is gone, after [Shape.Cut]. On systems that keep raw disks, or if
+// the file isn't there, it does nothing.
+func (s Shape) Release(path string) error {
+	if s == Raw {
+		return nil
+	}
+
+	return release(path)
+}
+
 // Discard removes the disk at path, which one instance had to itself. Where the
 // files are raw, it stays.
 func (s Shape) Discard(path string) error {
@@ -110,6 +115,24 @@ func (s Shape) Discard(path string) error {
 	}
 
 	return errors.Join(err)
+}
+
+func (s Shape) prepareDisk(disk *workloads.Disk, dir string) error {
+	var err error
+
+	if disk.ReadOnly {
+		own := filepath.Join(dir, s.DiskName(disk.Name))
+		err = copyWhole(disk.Path, own)
+		disk.Path = own
+	} else {
+		err = materialize(disk.Path)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	return addFooter(disk.Path)
 }
 
 // copyWhole writes every byte of source to the new file dest, so that dest has
