@@ -99,7 +99,8 @@ const anyAddress = "127.0.0.1:0"
 // and with its health listener at address.
 func serverCommand(ctx context.Context, binary, folder, address string) *exec.Cmd {
 	args := []string{"--data-dir=" + folder, "--health-address=" + address}
-	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
+	// #nosec G204 G702 -- Bazel supplies the server used for the startup tests.
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = []string{"HOME=" + folder, "AFAKT_NEXT_CONFIG=" + os.DevNull}
 
 	return cmd
