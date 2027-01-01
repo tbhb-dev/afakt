@@ -42,11 +42,7 @@ func (s *patchStand) StorePatch(
 	data, err := io.ReadAll(body)
 	s.messages = append(s.messages, upload.Digest+" "+string(data))
 
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return s.answer
+	return errors.Join(err, s.answer)
 }
 
 func (s *patchStand) End(_ context.Context, report workloads.EndReport) error {
@@ -78,6 +74,7 @@ func TestSendPatch(t *testing.T) {
 	t.Parallel()
 
 	whole := workloads.KeptPatch{Data: []byte("diff"), Digest: "d"}
+	tooLarge := workloads.KeptPatch{Failure: workloads.PatchTooLarge}
 	refused := workloads.RefusalError{Answer: "NotFound"}
 	ended, answered, sent := sentEnd+" ", domain.EndedAnswer, "d diff"
 	missing := ended + string(workloads.PatchMissing)
@@ -95,20 +92,13 @@ func TestSendPatch(t *testing.T) {
 		{"conflict", whole, workloads.ErrPatchConflict, []string{sent, missing, answered}},
 		{"instance refused", whole, refused, []string{sent, refused.Answer}},
 		{"no record", workloads.KeptPatch{}, nil, []string{ended, answered}},
-		{
-			"failure",
-			workloads.KeptPatch{Failure: workloads.PatchTooLarge},
-			nil,
-			[]string{ended + string(workloads.PatchTooLarge), answered},
-		},
+		{"failure", tooLarge, nil, []string{ended + string(tooLarge.Failure), answered}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			stand := &patchStand{
-				Taking: nil, Ends: nil,
-				kept: test.kept, answer: test.answer, messages: nil,
-			}
+			stand := new(patchStand)
+			stand.kept, stand.answer = test.kept, test.answer
 
 			if got := stand.try(t); !slices.Equal(got, test.want) {
 				t.Errorf("messages = %q, want %q", got, test.want)

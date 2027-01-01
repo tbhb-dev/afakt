@@ -299,12 +299,9 @@ func TestEndNamesPatchFailure(t *testing.T) {
 		reply(t, writer, `{}`)
 	})
 
-	var result workloads.Result
+	var end workloads.EndReport
 
-	end := workloads.EndReport{
-		Claim: testClaim(), Result: result, CreationMarker: false,
-		PatchFailure: workloads.PatchTooLarge,
-	}
+	end.Claim, end.PatchFailure = testClaim(), workloads.PatchTooLarge
 
 	err := client.End(t.Context(), end)
 	if err != nil {
@@ -331,7 +328,6 @@ func TestStorePatch(t *testing.T) {
 		reply(t, writer, `{}`)
 	})
 	upload := workloads.PatchUpload{Claim: testClaim(), Digest: digest}
-	upload.InstanceID, upload.Run, upload.Reservation = instanceID, 2, 5
 
 	err := client.StorePatch(t.Context(), upload, strings.NewReader("bytes"))
 	if err != nil {
