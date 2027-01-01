@@ -116,6 +116,30 @@ func (r *Relay) AppendOutput(
 	return server.AppendOutput(ctx, part, body)
 }
 
+// Image asks how far the server is with the private image of a reserved instance.
+func (r *Relay) Image(
+	ctx context.Context, claim workloads.Claim, arch string,
+) (workloads.ImagePull, error) {
+	server, err := r.server()
+	if err != nil {
+		return workloads.ImagePull{}, err
+	}
+
+	return server.Image(ctx, claim, arch)
+}
+
+// ImageFile opens one file of the private image of a reserved instance.
+func (r *Relay) ImageFile(
+	ctx context.Context, claim workloads.Claim, digest string,
+) (io.ReadCloser, error) {
+	server, err := r.server()
+	if err != nil {
+		return nil, err
+	}
+
+	return server.ImageFile(ctx, claim, digest)
+}
+
 // to sends from now on to server, or to nobody for nil.
 func (r *Relay) to(server WorkerServer) {
 	if server == nil {

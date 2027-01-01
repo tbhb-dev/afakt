@@ -15,6 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/releasebundle",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/afaktdistrib",
         "//internal/modules/afaktdistrib/internal/domain:release",
         "//vendor/github.com/sigstore/sigstore-go/pkg/bundle",
         "//vendor/github.com/sigstore/sigstore-go/pkg/root",
@@ -36,6 +37,7 @@ go_test(
     embed = [":releasebundle"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/modules/afaktdistrib",
         "//internal/modules/afaktdistrib/internal/domain:release",
         "//internal/platform/testutil",
         "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1:bundle",

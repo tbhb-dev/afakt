@@ -17,9 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/pflag"
-
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
@@ -40,7 +39,7 @@ const (
 	workloadWord    = "workload"
 	createWord      = "create"
 	versionFlag     = "--" + versionWord
-	socketOption    = "--" + socketFlag
+	socketOption    = "--" + serverclient.SocketFlag
 	broken          = "broken"
 	shortName       = "afakt"
 	e2eImage        = "example.test/agent@sha256:" +
@@ -158,46 +157,6 @@ func TestVariables(t *testing.T) {
 	}
 }
 
-// The socket has no default, and comes from the flag before the variable.
-func TestSocket(t *testing.T) {
-	t.Parallel()
-
-	const relative, refused = "server.sock", "socket-not-absolute"
-
-	// Windows wants a drive in an absolute path.
-	absolute := filepath.VolumeName(t.TempDir()) + filepath.FromSlash("/run/server.sock")
-
-	for _, test := range []struct{ flag, variable, code string }{
-		{"", "", "socket-required"},
-		{relative, "", refused},
-		{"", relative, refused},
-		{relative, absolute, refused},
-		{absolute, relative, ""},
-		{"", absolute, ""},
-	} {
-		var process cli.Process
-
-		process.LookupEnv = func(key string) (string, bool) {
-			return test.variable, key == "AFAKT_NEXT_SOCKET" && test.variable != ""
-		}
-
-		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-		addFlags(flags)
-
-		if test.flag != "" {
-			err := flags.Set("socket", test.flag)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		_, err := connections(process, flags)()
-		if code, _ := cli.ErrorCode(err); code != test.code || (err != nil) != (test.code != "") {
-			t.Errorf("--socket %q and %q: %v", test.flag, test.variable, err)
-		}
-	}
-}
-
 // skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
 // client can't name the user at the other end of a socket yet, so it sends nothing.
 func skipWhileCallersAreRefused(t *testing.T) {
@@ -249,40 +208,6 @@ func TestHintsHaveTheSocket(t *testing.T) {
 		if status != 1 || !strings.HasSuffix(stderr.String(), "run: "+test.hint+"\n") {
 			t.Errorf("%q: exit %d, stderr %q", test.args, status, &stderr)
 		}
-	}
-}
-
-// A request can hold a secret, so it goes only to a process of the same user.
-func TestSameUser(t *testing.T) {
-	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
-	folder, err := testutil.ShortFolder(shortName)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(folder, "s"))
-	if err != nil {
-		panic(err) // nilaway doesn't see that t.Fatal ends the test
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	at := &net.UnixAddr{Name: listener.Addr().String(), Net: "unix"}
-
-	conn, err := net.DialUnix(at.Net, nil, at)
-	if err != nil {
-		panic(err) // nilaway doesn't see that t.Fatal ends the test
-	}
-
-	t.Cleanup(func() { _ = conn.Close() })
-
-	err = sameUser(conn)
-	if err != nil {
-		t.Errorf("refused a socket of the same user: %v", err)
 	}
 }
 

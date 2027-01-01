@@ -66,8 +66,8 @@ func firstInvalid(checks []fieldCheck) error {
 	return nil
 }
 
-// promptLimit returns the most bytes of a prompt for a harness.
-func promptLimit(harness string) int {
+// PromptLimit returns the most bytes of a prompt for a harness.
+func PromptLimit(harness string) int {
 	if harness == Agy {
 		return maxAgyPrompt
 	}
