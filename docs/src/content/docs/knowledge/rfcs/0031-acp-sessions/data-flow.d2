@@ -30,7 +30,7 @@ server: afakt-server {
   api -> owner: "wake and cancel signal, in-process"
   owner -> db: "owner_epoch and turn state, SQL"
   owner -> ctrl: "control envelopes, JetStream"
-  owner -> out: "coalesced ACP updates and purges, JetStream"
+  owner -> out: "coalesced ACP updates, JetStream"
   api -> ctrl: "purge of a deleted session, JetStream"
   api -> out: "purge of a deleted session, JetStream"
   ctrl -> api: "control replay and live, JetStream"

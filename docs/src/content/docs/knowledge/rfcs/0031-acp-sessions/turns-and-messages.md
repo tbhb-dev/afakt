@@ -36,7 +36,7 @@ One Agent Client Protocol (ACP) launch runs one prompted turn at a time. Turn 1 
 | `Completed` | The adapter answered `session/prompt` with `end_turn`, `max_tokens`, or `max_turn_requests` | Terminal |
 | `Cancelled` | The adapter answered `session/prompt` with `cancelled` | Terminal |
 | `Interrupted` | afakt lost the owner, tunnel, guest, or adapter mid-turn, ended an adapter that ignored a cancel, or the model provider [stopped the turn](security-and-limits.md#distinct-failure-reasons). The agent may have acted, so afakt doesn't resend the prompt. [A task's `spec.prompt`](ownership-and-restarts.md#loading-a-session-in-a-new-launch) in a new conversation is the exception | Terminal |
-| `Failed` | The adapter answered `session/prompt` with `refusal` or an error, or a protocol violation, stall timeout, or output budget limit ended the turn | Terminal |
+| `Failed` | The adapter answered `session/prompt` with `refusal` or an error, or a protocol violation, a stall timeout, `TranscriptFull`, or `TranscriptStoreFull` ended the turn | Terminal |
 
 **When has the adapter taken a message?** ACP answers `session/prompt` only when the turn finishes, with no earlier acknowledgement, and `session/update` notifications have no prompt ID. The `send` trial showed that a first `session/update` doesn't prove receipt. Codex sends `session_info_update` and (on turn 1) `available_commands_update` before issuing the model request, and Claude Code's `session_info_update` can trail the previous turn.
 
@@ -124,6 +124,7 @@ The `--help` entry for `--interrupt` states plainly what keeps running:
 | Run state | `POST /messages` result |
 | --- | --- |
 | Queued, or adapter starting | Stores the message (`Queued`). The task's `spec.prompt` still runs as turn 1 |
+| Waiting for the transcript store | Stores the message (`Queued`). It runs once [the disk has room](storage.md#a-disk-with-little-free-room) |
 | A turn is running | Stores the message (`Queued`). It runs after any earlier waiting message, never merged into the current turn |
 | Between two launches (after a crash, `AgentStalled`, `CancelIgnored`, `SessionOwnerLost`, or a provider's limit or outage) | Stores the message (`Queued`). The new launch runs it in order after its continuation prompt |
 | Intake closed, ending, ended, or stopped | Refuses with `409 RunClosed` and hint `af agent result ID` |
@@ -170,7 +171,7 @@ Each message gets its own turn, and afakt keeps separate messages apart. The ser
 
 ## Turn deadlines and ignored cancels
 
-These independent timers bound every ACP run:
+These independent timers bound every ACP run. While a run [waits for the transcript store](storage.md#a-disk-with-little-free-room), only the task's and the conversation's time limits run:
 
 | Timer | Scope | Default | On expiry |
 | --- | --- | --- | --- |
@@ -199,7 +200,7 @@ The `send` trial exposed three distinct harness behaviors when an agent leaves a
 
 **Rules for a Claude Code unsolicited turn:**
 
-1. **Recording.** When no prompted turn is open and an `agent_message_chunk` or `tool_call` update arrives, the session owner appends `unsolicited_turn` to the control stream (`origin: "harness"`, `message_id: null`) and tags later updates with its `turn_seq`. All hostile-input caps (768 KiB line cap, 256 events/s rate cap, and 16 MiB per-turn byte budget) apply to it. When updates stop for a 2-second quiet settle window, or when cancelled, superseded by a prompted turn, or ended by shutdown, the owner appends `turn_end` (`origin: "harness"`).
+1. **Recording.** When no prompted turn is open and an `agent_message_chunk` or `tool_call` update arrives, the session owner appends `unsolicited_turn` to the control stream (`origin: "harness"`, `message_id: null`) and tags later updates with its `turn_seq`. The hostile-input caps, such as the 768 KiB line cap and the 256 events/s rate cap, apply to it. When updates stop for a 2-second quiet settle window, or when cancelled, superseded by a prompted turn, or ended by shutdown, the owner appends `turn_end` (`origin: "harness"`).
 2. **Interrupting it.** `af agent send --interrupt` sends `session/cancel` and repeats it once after 0.5 s if updates continue. Once updates stop for 1 s (up to 45 s `CancelIgnored`), the owner closes the unsolicited turn as `Cancelled` and delivers queued messages cleanly.
 3. **Permission requests inside it.** Refuse every `session/request_permission` outside a prompted `Running` turn with `cancelled` and record `permission_refused` (`no_prompted_turn`). Unattended tasks run Claude Code in `bypassPermissions` anyway, and refusing unprompted permission requests keeps the permission fence strict against rogue or unexpected background actions.
 4. **A message sent meanwhile (without `--interrupt`).** Sending `session/prompt` without `--interrupt` lets Claude Code finish its background follow-up and then answer the new prompt rather than cancelling background work the caller didn't interrupt. Because updates have no prompt ID, updates before `session/prompt` belong to the unsolicited turn record. Updates after `session/prompt` belong to the prompted turn, with `overlapWithUnsolicitedTurn: true` on both the turn and its result. The server keeps the message in `Delivering` until `session/prompt` settles so trailing unsolicited chunks don't falsely confirm receipt, and callers know the turn's output may begin with the tail of Claude's own turn. Callers who want a clean separation pass `--interrupt`.
@@ -223,7 +224,7 @@ After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and th
 
 **Background commands at the end of a task.** A task doesn't wait for background commands after its last prompted turn ends and intake closes. Calling `endTaskInput` ends the adapter (container PID 1), and container teardown (sending `SIGTERM` and then `SIGKILL` on the container cgroup after the 10-second shutdown deadlines if a background child keeps the adapter open) kills every background and `setsid` process before workspace patch and output collection. Agents running in ACP tasks must wait for any background command whose result they need before ending their turn. On `agy`, where a background command keeps the turn open, the task can't close intake until the background command exits. An idle background server or watcher trips the 20-minute `AgentStalled` deadline or `spec.timeLimit` unless the agent stops it or a caller interrupts or stops the task.
 
-A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolOversize`, `ProtocolError`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, `TranscriptStoreFull`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A [provider's limit or outage](security-and-limits.md#distinct-failure-reasons) keeps them too, and doesn't count against the limit.
+A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolOversize`, `ProtocolError`, `AgentUnresponsive`, `TranscriptFull`, `TranscriptStoreFull`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A [provider's limit or outage](security-and-limits.md#distinct-failure-reasons) keeps them too, and doesn't count against the limit.
 
 ## Permission requests
 

@@ -34,18 +34,26 @@ Every limit below applies per ACP session or per turn unless marked otherwise. T
 | Inbound adapter methods | Only `session/request_permission` (request) and `session/update` (notification) | Reply `-32601` to unknown requests. After 8 unexpected methods in one turn, end adapter (`Failed`, `ProtocolError`) |
 | Output coalescing window | 100 ms or 64 KiB per contiguous message or tool chunk, whichever comes first | Flush one coalesced `update` envelope to the output stream |
 | Session output append rate | 256 coalesced events/s | Pause reading the adapter's output tunnel (back-pressure into guest `tasklog` and adapter) rather than dropping events |
-| Per-turn accepted ACP output | 16 MiB (matching the planned 16 MiB ceiling in [Rendering](../../engineering/architecture/agents/spec/rendering.md#a-stored-copy-and-its-limits), including unsolicited turns) | Append `detached` (`OutputBudgetExceeded`), end adapter (`Failed`, `OutputBudgetExceeded`) |
-| Output of one session | 32 MiB (up from the 8 MiB trial value) | The session owner [removes that session's oldest output](storage.md#who-enforces-each-limit), and control events stay |
+| Output of one turn or one session | [No size cap](storage.md#no-size-cap) | The server [records the size](storage.md#the-size-of-a-transcript) |
 | Pending permission requests | 16 concurrent per session | Refuse the seventeenth with `cancelled`, record `permission_refused` |
 | Options per permission request | 1 to 8 entries, valid ACP `kind` enum, unique IDs, option name <= 256 bytes | Refuse with `cancelled`, record `permission_refused` |
 | `permission_refused` events per turn | 16 per turn | Further invalid requests end the adapter (`Failed`, `ProtocolError`) so a flood can't fill the control stream |
 | Control events of one session | 4 MiB | The session owner keeps room for the terminal `ended` event. Reaching the limit ends the adapter (`Failed`, `TranscriptFull`) |
-| All session transcripts | 256 MiB of control events and 2 GiB of output | [A full store](storage.md#a-full-store) |
+| All session transcripts | 256 MiB of control events and 1 TiB of output | [A full store](storage.md#a-full-store) |
+| Free room on the disk of the built-in NATS | At least 10 GiB (proposed) | [The server refuses new launches, and running ones wait](storage.md#a-disk-with-little-free-room) |
 | Silent turn (zero valid ACP frames) | 20 m | End adapter (`Failed`, `AgentStalled`) |
 | Repeated `session/cancel` | 0.5 s after first cancel if `session/prompt` remains unanswered | Send one second `session/cancel` (covers 0 ms cancel drops observed in `agy`) |
 | Ignored `session/cancel` | 45 s after first cancel (clearing `claude-agent-acp`'s 30 s forced-cancel timer) | End adapter (`Failed`, `CancelIgnored`) |
 | Queued messages per run | 16 waiting in `Queued` | `POST /messages` refuses with `409 TooManyMessages` |
 | Attach reader unacknowledged window | 64 events for 1 s | Close slow reader with dedicated slow-reader close code without blocking writer or other readers |
+
+## Lost output and slower programs
+
+| Cap | Does it lose output? |
+| --- | --- |
+| One line of 768 KiB | **Yes.** The run ends, and the server doesn't store that line or anything after it |
+| 4 MiB of control events for one session | **It ends the run** with `TranscriptFull`. The stored transcript stays, and the run loses what it had yet to print |
+| 256 coalesced events a second | **No, it only slows the program.** The owner reads later, and the program waits at a write once the guest's task log is full. The log doesn't drop output while the output stream is open |
 
 ## Parsing, matching, and panic safety
 
@@ -72,10 +80,12 @@ JetStream applies `max_bytes` across an entire stream, not per subject inside on
 
 - **Control stream** (low volume, never evicted by agent output): stores `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `unsolicited_turn`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`. Each session gets at most 4 MiB, with reserved headroom for `ended`, and each turn records at most 16 `permission_refused` events.
 - **No prompt text in control events.** A `prompt` event holds the turn, the message ID if there is one, and a reference (digest and size) to the text in `AFAKT_CONTENT`, never the text itself. The attach endpoint reads the text from there when it sends the event. With the text inline, 17 prompts of 256 KiB would pass the 4 MiB cap.
-- **Output stream** (high volume, at most 32 MiB of it for one session): stores coalesced `update` envelopes only, each tagged with the control sequence (`turn_seq`) of its turn so readers reconstruct exact order.
-- **Rejected: one stream for each session,** because NATS [sets each stream's size aside](storage.md#why-not-a-stream-for-each-session). Control events and output stay apart, so a verbose build log in a long conversation removes only its own old output, and never a prompt, an approval, or a turn boundary.
+- **Output stream** (high volume, with no size cap for a session): stores coalesced `update` envelopes only, each tagged with the control sequence (`turn_seq`) of its turn so readers reconstruct exact order.
+- **Rejected: one stream for each session,** because NATS [sets each stream's size aside](storage.md#why-not-a-stream-for-each-session). Control events and output stay apart, so a verbose build log in a long conversation never takes the room of a prompt, an approval, or a turn boundary.
 
-**Distinct resync close codes.** When an attach connection closes because a client can't keep up, the WebSocket close code distinguishes **evicted output cursor** from **slow reader window exceeded** so clients know whether to fetch a snapshot or reconnect at the next retained sequence.
+**A slow reader has a close code of its own.** When an attach connection closes because a client can't keep up, the WebSocket close code says **slow reader window exceeded**, and the client reconnects after its last entry.
+
+**One agent can fill the output stream or the disk,** because the limit of 256 a second is for envelopes and not for bytes. With up to 768 KiB in each, the worst case is about 190 MiB a second, which fills 1 TiB in about an hour and a half. That's arithmetic from the limits, and nobody has measured it. A [full store](storage.md#a-full-store) or a [nearly full disk](storage.md#a-disk-with-little-free-room) then stops ACP work for everyone. It starts again after somebody deletes tasks or conversations, or frees room on the disk.
 
 ## Permission request fencing
 
@@ -103,7 +113,6 @@ In the hostile-input trial, an adapter exit, malformed JSON, and an oversize lin
 | `AgentUnresponsive` | Outbound write timed out (10 s) or `initialize` / `session/new` / `session/load` timed out |
 | `HarnessFailed` | Adapter answered `session/prompt` with `refusal`, or with an error, that doesn't match another reason |
 | `CancelIgnored` | Adapter didn't settle `session/prompt` within 45 s of `session/cancel` (or updates didn't stop during an unsolicited-turn cancel) |
-| `OutputBudgetExceeded` | Turn exceeded 16 MiB of accepted ACP output |
 | `TranscriptFull` | The session's control events reached 4 MiB |
 | `TranscriptStoreFull` | The [room for all transcripts](storage.md#a-full-store) ran out |
 | `ProviderLimit`, `ProviderUnavailable` | A usage limit or an outage of the model provider stopped the turn |
@@ -111,7 +120,7 @@ In the hostile-input trial, an adapter exit, malformed JSON, and an oversize lin
 | `SessionOwnerLost` | Server restarted or another server took over the owner lease mid-turn |
 | `HarnessRefusedSetting` | Adapter rejected mode, model, or effort before the first prompt |
 
-Each reason also sets the end state of a running turn. With `AdapterExited`, `RelayLost`, `SessionOwnerLost`, `CancelIgnored`, `ProviderLimit`, or `ProviderUnavailable`, the turn is `Interrupted`. With `ProtocolOversize`, `ProtocolError`, `AgentStalled`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, `TranscriptStoreFull`, or `HarnessFailed`, it's `Failed`. Its message [follows the turn](turns-and-messages.md#message-states).
+Each reason also sets the end state of a running turn. With `AdapterExited`, `RelayLost`, `SessionOwnerLost`, `CancelIgnored`, `ProviderLimit`, or `ProviderUnavailable`, the turn is `Interrupted`. With `ProtocolOversize`, `ProtocolError`, `AgentStalled`, `AgentUnresponsive`, `TranscriptFull`, `TranscriptStoreFull`, or `HarnessFailed`, it's `Failed`. Its message [follows the turn](turns-and-messages.md#message-states).
 
 **A provider's limit or outage isn't `HarnessFailed`.** When the LLM gateway saw the turn's last model request refused for a usage limit, or couldn't reach the provider, the turn ends for that cause, whatever the adapter answers, and also without an answer. The task or conversation keeps its `Queued` messages and [goes on in a new launch](../../../../../requirements/server/agent-goes-on.yaml), without counting against `interruptionLimit`. Nobody has tried how each harness reports such a turn over ACP.
 

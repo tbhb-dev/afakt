@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb9jn28kfp1rcjvwbbtt157s
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server stores a transcript of an Agent Client Protocol (ACP) session
+  system: server
+  shall: record the size of each turn's and the session's transcript, and show it for as long as the transcript exists
+x-afakt-reason: A later limit on transcripts can only rest on the measured sizes of real runs.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  sizes-match:
+    method: test
+    level: part
+    shows: A stand-in adapter runs two turns, with a takeover in the second. The sizes of each turn and of the session match the bytes of the appended envelopes, and they're gone only after somebody deletes the task.

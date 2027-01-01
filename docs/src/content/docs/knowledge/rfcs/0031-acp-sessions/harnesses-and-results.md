@@ -110,7 +110,7 @@ Runs in unit and integration tests against the server's `acp.Client` and session
 
 - **Framing and parsing:** lines of 768 KiB+ and 2 MiB (`ProtocolOversize`) alongside invalid UTF-8 on load and on attach. Also covers nesting depth 65+, duplicate JSON keys, trailing garbage, and a 1-hour fuzz run of the line scanner with zero panics.
 - **RPC spoofing:** fake `end_turn` responses on unknown IDs and duplicate `session/prompt` responses. Also tests replayed `session/new` calls trying to swap `acp_session_id`, alongside foreign `sessionId` notifications and unexpected inbound method floods.
-- **Flow control and flooding:** 400 unread replies while the adapter stops reading standard input (10 s write deadline trips `AgentUnresponsive`), a 14,700 events/s output flood (coalescing, 256 events/s rate cap, intact control events, and distinct slow-reader vs evicted-cursor close codes), and exceeding the 16 MiB per-turn byte budget (`OutputBudgetExceeded`).
+- **Flow control and flooding:** 400 unread replies while the adapter stops reading standard input (10 s write deadline trips `AgentUnresponsive`), a 14,700 events/s output flood (coalescing, 256 events/s rate cap, intact control events, and the slow-reader close code).
 - **Permission attacks:** requests outside a turn or for an unannounced or completed `toolCallId`, plus foreign `sessionId` values and malformed `options`. Also tests duplicate `requestId` values, 17 concurrent pending requests, 17+ refused requests triggering `ProtocolError`, and `allow_always` behind a label `Reject`.
 - **Resilience:** silent turn hitting `AgentStalled`, post-`recover` cleanup while NATS stops (server stays up), and concurrent `POST /messages` racing task intake close (every `202` message runs, and every post-close request gets `409 RunClosed`).
 
@@ -119,7 +119,8 @@ Runs in unit and integration tests against the server's `acp.Client` and session
 Runs against the built-in NATS with a stand-in adapter.
 
 - **20 ACP tasks and conversations** start one after another, and people can read each earlier transcript. The room that NATS sets aside is the same after the twentieth as before the first.
-- **A session past 32 MiB** loses only its own oldest output. A viewer behind that point gets the close code for an evicted cursor.
+- **Without a size cap,** a turn that writes 100 MiB completes, and people can read every envelope after two more turns. The recorded sizes match the appended bytes, also after a takeover in the middle of a turn.
+- **With little free disk room,** a new task gets `507 TranscriptDiskLow`, and a running turn waits and says so for longer than the silent-turn deadline. A stop still ends it. With room again, it reads on and loses nothing.
 - **With small streams,** new work gets `507 TranscriptStoreFull` once a stream is past 90%. Running turns end with their terminal events. A delete lets new work start, and every other transcript is unchanged.
 
 ### What the `send` trial proved and what stays untried

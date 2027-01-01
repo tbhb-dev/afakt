@@ -5,10 +5,13 @@ tags:
 x-afakt-id: 01mb8h1nehf6xvf3sk16jm7zsm
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a caller starts an Agent Client Protocol (ACP) task or conversation while both transcript streams are at most 90% full
+  while:
+    - both transcript streams are at most 90% full
+    - the disk has at least 10 GiB free
+  when: a caller starts an Agent Client Protocol (ACP) task or conversation
   system: server
   shall: start it without setting more room aside in NATS
-x-afakt-reason: The built-in NATS sets the size of each stream aside, so a stream for each session leaves room for only five.
+x-afakt-reason: NATS sets the size of each stream aside. A stream for each session needs a size cap for each transcript.
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
