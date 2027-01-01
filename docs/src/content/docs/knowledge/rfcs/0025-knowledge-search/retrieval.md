@@ -139,9 +139,9 @@ The runs should test an expectation. The tree probably helps most in review, whe
 
 ## Replay and manifest
 
-An earlier context-assembly design, which this RFC keeps to, makes assembly a pure function of its inputs: the same inputs give the same manifest, byte for byte. Vectors arrive late, the model can be out of reach, and asking it again needn't give the same numbers. For that reason vectors are inputs too, and a repeated run never asks the model.
+An earlier context-assembly design, which this RFC keeps to, makes assembly a pure function of its inputs: the same inputs give the same manifest, byte for byte. Vectors arrive late, the model can be unreachable, and asking it again needn't give the same numbers. For that reason vectors are inputs too, and a repeated run doesn't call the model.
 
-Every `af kb assemble` run emits a manifest. It holds the exact ordered `binding`, `index`, `search`, `gaps` and left-out lists with where each item came from, and the form that showed them. It also holds each input, or its digest (**proposed**):
+Every `af kb assemble` run emits a manifest. It holds the exact ordered `binding`, `index`, `search`, `gaps` and left-out lists with where each item came from, and the form that showed them. It also records each input, or its digest (**proposed**):
 
 | Input | The manifest holds | Kept beside it |
 | --- | --- | --- |
@@ -152,13 +152,13 @@ Every `af kb assemble` run emits a manifest. It holds the exact ordered `binding
 | Model | `model`, `revision`, `dimensions`, `query_prefix`, `passage_prefix`, `chunking_version` | Nothing |
 | Vectors | The coverage state with its reason, the hashes of sections that had no vector, and digests of the query's vector and of the section vectors used | The query's vector. Section vectors stay in the local cache |
 
-The coverage state is `complete` (every section had a vector), `lagging` (some had none), or `unavailable` (no vector was used, because of `offline`, `model_mismatch`, or `service_unreachable`). Vectors of another model, revision, dimension count, prefix set or chunking version count as `model_mismatch`. Retrieval ignores them, warns in the answer, and goes on with text search. A re-ranker's scores would be inputs like vectors.
+The coverage state is `complete` (every section had a vector), `lagging` (some had none), or `unavailable` (the run didn't use a vector, because of `offline`, `model_mismatch`, or `service_unreachable`). Vectors of another model, revision, dimension count, prefix set or chunking version count as `model_mismatch`. Retrieval ignores them, with a warning in the answer, and uses text search. A re-ranker's scores would be inputs like vectors.
 
-**Exact replay** reads the saved manifest, without an index or a model. A **repeated run**, `af kb assemble --replay MANIFEST` (**proposed**), takes its inputs from that manifest. A section that had no vector stays without one, even if a vector has arrived since, and `unavailable` uses none at all. That way all three states give the same manifest. Ties break by `x-afakt-id`, then path. A different result from the same inputs is a fault in the assembler, and the command says so.
+**Exact replay** reads only the saved manifest. A **repeated run**, `af kb assemble --replay MANIFEST` (**proposed**), takes its inputs from that manifest. A section that had no vector stays without one, even if a vector has arrived since, and `unavailable` uses none at all. That way all three states give the same manifest. Ties break by `x-afakt-id`, then path. A different result from the same inputs is a fault in the assembler, and the command says so.
 
-**Inputs can be gone.** Cleanup deletes old vectors, a new indexer version deletes old fragments and can't remake them, uncommitted text expires, Git can drop a rebased commit, and the assembler itself changes. A vector that was made again can have other numbers, which its digest shows. Then the command names that input and refuses, and never returns a manifest that looks like the old one. Exact replay still works for as long as somebody keeps the manifest. The earlier design has the same limit for records whose source has expired.
+**Inputs can disappear.** Cleanup deletes old vectors, a new indexer version deletes old fragments and can't remake them, uncommitted text expires, Git can drop a rebased commit, and the assembler itself changes. A second embedding of a section can give other numbers, which the digest shows. Then the command names that input and refuses, and never returns a manifest that looks like the old one. Exact replay still works for as long as somebody keeps the manifest. The earlier design has the same limit for records whose source has expired.
 
-**Where inputs stay (proposed).** `af` writes them to the user's cache folder, readable only by that user, because uncommitted text can be private. It sends none of them to the server to be kept. After 14 days it deletes the uncommitted text and query vectors, plus the section vectors that nothing has read. The manifest can quote that text, so it stays with the same user unless they pass it on, and the caller keeps it as long as the record of its run. `af` also reuses a query's vector for the same text and model. A run on the server reads committed text only, and keeps the manifest and the query's vector with the run.
+**Where inputs stay (proposed).** `af` writes them to the user's cache folder, readable only by that user, because uncommitted text can be private. It doesn't send them to the server for keeping. After 14 days it deletes the uncommitted text and query vectors, plus the section vectors that nothing has read. The manifest can quote that text and is then just as private. The caller keeps it as long as the record of its run. `af` also reuses a query's vector for the same text and model. A run on the server reads committed text only, and keeps the manifest and the query's vector with the run.
 
 ## Maintaining relations
 

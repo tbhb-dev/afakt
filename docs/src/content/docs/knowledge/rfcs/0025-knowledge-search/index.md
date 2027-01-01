@@ -70,7 +70,7 @@ Settled by the operator:
 1. afakt stores the central index in its database. No Bazel cache takes part, nor a cache's wire format.
 2. Every index entry belongs to one repository, whether it's a page or a file of code.
 3. afakt's REST API serves pieces of the index called fragments.
-4. `af kb index` and `af kb watch` first fetch the newest central index, then put the worktree's own changes on top. The [proposal differs from these words](protocol.md#which-files-a-worktrees-answer-covers) (**proposed**): the central index only supplies fragments for the files that the worktree has, which still reuses the central work and shows each change, without text that only `main` has.
+4. `af kb index` and `af kb watch` first fetch the newest central index, then put the worktree's own changes on top. The [proposal differs from these words](protocol.md#which-files-a-worktrees-answer-covers) (**proposed**) in taking from the central index only fragments for the files in the worktree, and the result still meets the decision's aim of reusing central work under the worktree's changes, without text that only `main` has.
 5. A daemon `afakt-kb` in `internal/modules/knowledge` listens on NATS for pushes to `main` and indexes them. It serves embeddings for queries and local indexing, and any re-ranking model runs behind it.
 6. The virtual machine with the embedding model stays within 8 GB of RAM. Its GPU use has no cap.
 7. The code index belongs to afakt, on tree-sitter or a similar parser, without a third-party code graph.

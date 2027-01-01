@@ -52,7 +52,7 @@ In both modes, one store package serves SQLite and PostgreSQL, keeping fragment 
 **Decided.** The virtual machine hosting the embedding model stays within **8 GB of RAM**, while its GPU use has no cap. Separating the indexing daemon from the GPU host keeps search available around the clock:
 
 - **`afakt-kb` runs on an always-on Linux host** (no GPU required). It handles push events and parses changed files into text and link fragments, then updates index status and coordinates embedding requests.
-- **Only the inference server and model run in the virtual machine on a host with a GPU.** If the GPU host sleeps, restarts, or goes offline, `afakt-kb` keeps indexing text and links on every push, and `af` keeps serving full-text search and links. Semantic search also needs a vector for the query, which only the model makes, so without the model it works only for a query whose vector is cached already (**proposed**). Answers report that embeddings lag or are unavailable until the GPU host returns and drains the queue.
+- **Only the inference server and model run in the virtual machine on a host with a GPU.** If the GPU host sleeps, restarts, or goes offline, `afakt-kb` keeps indexing text and links on every push, and `af` keeps serving full-text search and links. Semantic search also needs a vector for the query, which only the model makes, so without the model it works only for a query with a vector in the local cache (**proposed**). Answers report that embeddings lag or are unavailable until the GPU host returns and drains the queue.
 
 ## Model API boundary
 

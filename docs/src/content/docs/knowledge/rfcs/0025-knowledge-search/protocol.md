@@ -34,7 +34,7 @@ The central index stores one **fragment** per indexed file for both knowledge ba
 
 1. `repository_id`, because every entry belongs to one repository (decided).
 2. `blob_id`, the lowercase hexadecimal Git blob object ID (40 characters for SHA-1 repositories, 64 for SHA-256).
-3. `parse_kind`, how the file gets read, such as `markdown`, `mdx`, `yaml` or `go` (proposed). One rule in `af` and the daemon derives it from the path's extension, because the parser on `main` reads `.md` and `.mdx` differently. The path itself stays out.
+3. `parse_kind`, the way of reading the file, such as `markdown`, `mdx`, `yaml` or `go` (proposed). One rule in `af` and the daemon derives it from the path's extension, because the parser on `main` reads `.md` and `.mdx` differently. The path itself stays out.
 4. `indexer_version`, an integer that increments whenever parsing, chunking, symbol extraction, fragment encoding, or the rule for `parse_kind` changes.
 
 **Contents (awaiting approval).** A fragment holds everything derivable from that file's bytes and parse kind, with **no path** stored inside:
@@ -52,7 +52,7 @@ Leaving the path out means that moving or renaming a file keeps its fragment, as
 
 - **Tracked, unmodified files.** `af` reads blob IDs directly from Git (`git ls-files -s` or the Git index file), which already stores the repository's canonical object ID.
 - **Uncommitted or untracked files on disk.** `af` converts local paths to forward-slash repository-relative paths (`/` separators, cleaned without leading `./`). Before hashing file bytes as `blob <len>\0<bytes>`, `af` applies the repository's Git line-ending normalization rules (`.gitattributes` text attributes and `core.autocrlf`), normalizing CRLF to LF for text files the same way `git hash-object` does, while leaving binary files untouched.
-- **Positions (proposed).** Byte spans count in the text of the blob, where Git has normalized line endings to LF, and `af` parses that text for uncommitted files too. The file on disk can have CRLF on Windows, so an answer names a place by its line numbers, which are the same in both.
+- **Positions (proposed).** Byte spans count in the text of the blob, where Git has normalized line endings to LF, and `af` parses that text for uncommitted files too. On Windows, the file on disk can have CRLF. For that reason an answer gives line numbers, which are the same in both.
 - **Path case sensitivity.** On case-insensitive filesystems (macOS and Windows), `af` resolves on-disk paths against Git's tracked casing so one file doesn't show up twice under two spellings.
 
 ### Indexer version and no backwards compatibility
@@ -185,7 +185,7 @@ An alternative design builds one compressed snapshot file of the entire index on
 
 **Decided.** `af kb index` and `af kb watch` first fetch the newest central index, then put the worktree's own changes on top.
 
-**Proposed.** The worktree's own files decide the answer. This differs from the decision's words: the central index isn't a base with the worktree's changes on top, only a source of fragments for files that the worktree has, which still reuses the central work and shows each change, without text that only `main` has.
+**Proposed.** The worktree's own files decide the answer. This differs from the decision's words in taking from the central index only fragments for the files in the worktree, and the result still meets the decision's aim of reusing central work under the worktree's changes, without text that only `main` has.
 
 `af` lists each path of the worktree with its blob ID and parse kind:
 
@@ -211,7 +211,7 @@ The note says in the same way that `main` removed or renamed the file. A page th
 
 ### Deleted and renamed files
 
-The central index never adds a path, and so it can't bring back a file that the branch or the worktree removed, and no mark has to hide one. Marks have one job left. The index of each worktree keeps rows from its last run, so `index` and `watch` remove the text, vectors and links of every path that left the list. That covers files that a commit of the branch removed as well as uncommitted ones. A rename that keeps the parse kind removes the old path and attaches the same fragment to the new one, and nothing gets parsed or embedded twice. A rename that changes the kind parses the file again, and embeds only sections whose hash changed.
+The central index never adds a path, and so it can't bring back a file that the branch or the worktree removed, and no mark has to hide one. Marks have one job left. The index of each worktree keeps rows from its last run, so `index` and `watch` remove the text, vectors and links of every path that left the list. That covers files that a commit of the branch removed as well as uncommitted ones. A rename that keeps the parse kind removes the old path and attaches the same fragment to the new one, and nothing gets parsed or embedded twice. If the kind changes, `af` parses the file again and embeds only sections with a new hash.
 
 ### `af kb index` against `af kb watch`
 

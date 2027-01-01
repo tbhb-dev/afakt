@@ -179,7 +179,7 @@ It runs when tracing changes, not every week.
 
 **Blind cross-provider agent grading.**
 
-1. Grading agents from **two different model providers** read each candidate page alongside the task prompt and diff, without seeing which method retrieved the page or which setup produced a review. No grader judges work that its own model produced, as far as two other providers are available (**proposed**). When they aren't, the report says so, names each grader that judged its own model's work, and shows those scores apart.
+1. Grading agents from **two different model providers** read each candidate page alongside the task prompt and diff, without seeing which method retrieved the page or which setup produced a review. No grader judges work that its own model produced, as far as two other providers are available (**proposed**). When they aren't, the report lists each grader that judged its own model's work. Those scores appear apart from the rest.
 2. Each grader assigns a graded relevance score (`0` = irrelevant, `1` = useful context, `2` = directly governs or answers the task). For review traces, it checks whether the confirmed fault and governing rule appear accurately.
 3. Ungraded pages discovered in later runs enter a grading queue. Until graded, only the condensed measures leave them out.
 4. The operator spot-checks a small sample of each batch, focusing on cases where the two graders disagree.
