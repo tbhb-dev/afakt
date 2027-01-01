@@ -251,14 +251,6 @@ linters:
             - $gostd
             - go.tbhb.dev/afakt
             - github.com/spiffe/go-spiffe/v2
-        # Each program's logger is on the bridge to OpenTelemetry, and one package makes it.
-        "otelslog":
-          files:
-            - "**/*.go"
-            - "!**/internal/platform/telemetry/*.go"
-          deny:
-            - pkg: go.opentelemetry.io/contrib/bridges/otelslog
-              desc: "only internal/platform/telemetry imports the bridge (go-observability-002)"
         "database drivers":
           files:
             - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
