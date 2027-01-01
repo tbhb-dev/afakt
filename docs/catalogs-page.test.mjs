@@ -174,6 +174,33 @@ try {
   await page.locator(".catalog .best").waitFor()
   assert.deepEqual(await listed(), ["/knowledge/engineering/faults/socket-left-behind/"])
   assert.equal(page.url(), list)
+  const language = "knowledge/engineering/architecture/workflow-engine/language/"
+  await page.setViewportSize({ width: 375, height: 812 })
+  for (const slug of ["", "call/", "return/"]) {
+    await page.goto(address(language + slug))
+    const sidebar = page.locator(`.sidebar-content a[href^="/${language}"]`)
+    assert.equal(await sidebar.count(), 1)
+    assert.equal(await sidebar.getAttribute("aria-current"), "page")
+    assert.equal(await sidebar.getAttribute("href"), "/" + language)
+    if (!slug) {
+      await page.getByRole("searchbox", { name: "Search step kinds" }).fill("maxAttempts")
+      await page.locator(".catalog .best").waitFor()
+      assert.deepEqual(await listed(), ["/" + language + "call/"])
+      continue
+    }
+    await accessible()
+    for (const view of ["example", "semantics", "invariants", "source", "links"]) {
+      await page.locator(`a[href="#view-${view}"]`).click()
+      await page.locator("#view-" + view).waitFor()
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      if (view === "semantics") {
+        await page.locator(".trace button").last().click()
+        await page.locator(".trace code:visible", { hasText: "(fix 1 2)" }).waitFor()
+      }
+    }
+  }
+  await page.goto(address(language + "call/#retry.maxAttempts"))
+  await page.locator('[id="retry.maxAttempts"]').waitFor()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

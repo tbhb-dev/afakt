@@ -1,0 +1,16 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import LanguageReference from "../../../../../../components/LanguageReference.astro"
+import { steps } from "../../../../../../records/language"
+
+export function getStaticPaths() {
+  return steps.map(step => ({ params: { kind: step.kind }, props: { step } }))
+}
+const { step } = Astro.props
+---
+<StarlightPage frontmatter={{ type: "Schema", title: step.name, description: step.lead, header: { note: "Step kind · Draft", lead: step.lead }, tableOfContents: false }}>
+  <LanguageReference {step} />
+</StarlightPage>

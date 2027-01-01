@@ -1,0 +1,8 @@
+[
+  ["(fix 1 1)", "Start the first attempt in visit 1. The operation reports a transient fault."],
+  ["(fix 1 2)", "Retry in the same visit. Attempt 2 produces a patch."],
+  ["(verify 1)", "Check the patch. Verification fails and routes back to fix."],
+  ["(fix 2 1)", "Visit 2 starts with a fresh attempt budget. The repair succeeds."],
+  ["(verify 2)", "Verification passes and routes to done."],
+  ["(done \"passed\")", "Return the outcome passed. This graph has no further transition."]
+]
