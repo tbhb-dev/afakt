@@ -16,7 +16,6 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 24}
 x-afakt-paths:
-  - internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/
   - internal/driver/linux/cloudhypervisor/
   - internal/driver/linux/vmsandbox/
   - internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/
@@ -366,7 +365,7 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. Its boot test starts the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
+On `main`, the first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. The boot test doesn't use it: it starts the `amd64` guest that the new module tree pins through [that tree's driver](https://github.com/tbhb-dev/afakt/tree/1fbf175c8d9383fa91085457ccb456ef84ae2760/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor), with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
 
 The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 
