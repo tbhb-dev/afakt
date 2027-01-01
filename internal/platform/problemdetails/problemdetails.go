@@ -6,6 +6,7 @@
 package problemdetails
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -101,7 +102,9 @@ func write(writer http.ResponseWriter, problem *Error) string {
 	trace := [16]byte{}
 	rand.Read(trace[:])
 
-	traceID := hex.EncodeToString(trace[:])
+	// A server that records requests has set the request's ID on the answer. The web UI's
+	// listener records none, so an answer of it gets an ID of its own.
+	traceID := cmp.Or(writer.Header().Get("Afakt-Trace-Id"), hex.EncodeToString(trace[:]))
 	// These are the fields of Error in api/common/v1/schemas.
 	body := map[string]any{
 		"title": http.StatusText(problem.Status), "status": problem.Status,
