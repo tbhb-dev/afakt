@@ -12,6 +12,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// homeVariable names the user's home folder.
+const homeVariable = "USERPROFILE"
+
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
 
