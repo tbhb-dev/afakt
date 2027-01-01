@@ -426,7 +426,7 @@ func TestPastedCommand(t *testing.T) {
 	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), 5*time.Minute)})
 
 	status, stdout, stderr := execute(
-		t.Context(), t, at(t, server.address), tokenLine(create, plain),
+		t.Context(), t, at(t, server.address), tokenLine(create, "--format=human"),
 	)
 
 	want := "Run this on the worker's computer within 5 minutes. It works once.\n" +
@@ -590,7 +590,7 @@ func TestCreate(t *testing.T) {
 		server := serve(t, map[string]answer{http.MethodPost: made(pasted(), life)})
 
 		status, stdout, _ := execute(
-			t.Context(), t, at(t, server.address), tokenLine(create, plain),
+			t.Context(), t, at(t, server.address), tokenLine(create, "--format=human"),
 		)
 		if status != 0 || !strings.Contains(stdout, want) {
 			t.Errorf("%v: exit %d, %q", life, status, stdout)
@@ -831,7 +831,7 @@ func TestHintsKeepTheServer(t *testing.T) {
 
 	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), time.Minute)})
 	status, stdout, _ := execute(t.Context(), t, given(t, server.address, serverFlags),
-		tokenLine(create, plain))
+		tokenLine(create, "--format=human"))
 
 	if status != 0 || !strings.HasSuffix(stdout, " | afakt worker join - --data-dir FOLDER\n") {
 		t.Errorf("exit %d, %q", status, stdout)
@@ -865,5 +865,21 @@ func TestCreateForAnAgent(t *testing.T) {
 	if err != nil || !strings.HasPrefix(stdout.String(), `{"expiresAt":`) ||
 		!strings.Contains(stdout.String(), `"token":"`+pasted()+`"`) {
 		t.Errorf("%v, %q", err, stdout.String())
+	}
+}
+
+func TestCreatePlainWritesOnlyTheString(t *testing.T) {
+	t.Parallel()
+
+	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), time.Minute)})
+	status, stdout, stderr := execute(
+		t.Context(),
+		t,
+		at(t, server.address),
+		tokenLine(create, plain),
+	)
+
+	if status != 0 || stdout != pasted()+"\n" || stderr != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
 }
