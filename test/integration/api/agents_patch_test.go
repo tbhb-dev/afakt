@@ -64,6 +64,7 @@ type patchCase struct {
 func patchCases() []patchCase {
 	succeeded, failed := agents.AgentLaunchResultOutcomeSucceeded, agents.AgentLaunchResultOutcomeFailed
 	tooLarge := worker.InstanceEndReportPatchFailurePatchTooLarge
+
 	return []patchCase{
 		{"empty", new(""), nil, succeeded, ""},
 		{"content", new("diff --git a/f b/f\r\n\x00\xff"), nil, succeeded, ""},
@@ -72,28 +73,25 @@ func patchCases() []patchCase {
 	}
 }
 
-// Both starts open the same database and object store. The worker only connects to
-// the first server. The second server reads the results and patches from storage.
-//
-//nolint:paralleltest // Each start has to release the stores before the next one opens them.
+// The first start's cleanup releases the shared stores before the restart.
 func TestAgentLaunchPatch(t *testing.T) {
+	t.Parallel()
+
 	folder := t.TempDir()
 	image := vmimagetest.PrivateSite(t, patchArch)
 	cases := patchCases()
 	results := make([]agents.AgentLaunchResult, len(cases))
 
-	imageDigest := image.Registry.Tagged(vmimagetest.PrivateRepo, "latest").Digest.String()
-
 	var request agents.AgentLaunchRequest
 
-	request.Harness, request.LlmProfile = "claude", "claude-code:patch"
+	request.Harness, request.LlmProfile, request.Prompt = "claude", "claude-code:patch", "say ready"
 
-	request.ImageDigest, request.Prompt = imageDigest, "say ready"
+	request.ImageDigest = image.Registry.Tagged(vmimagetest.PrivateRepo, "latest").Digest.String()
 	request.Workspace = new(agents.WorkloadWorkspace)
 
 	request.Workspace.Git.Repository = patchRepo
 
-	t.Run("first start", func(t *testing.T) {
+	if !t.Run("first start", func(t *testing.T) {
 		client, module := openPatchServer(t, folder, image)
 		work, workerID := patchWorker(t, module)
 		report := newPatchReport()
@@ -118,13 +116,13 @@ func TestAgentLaunchPatch(t *testing.T) {
 
 			results[index] = got
 		}
-	})
-
-	if t.Failed() {
+	}) {
 		return
 	}
 
 	t.Run("after restart", func(t *testing.T) {
+		t.Parallel()
+
 		client, _ := openPatchServer(t, folder, image)
 		for index, want := range results {
 			t.Log(cases[index].name)
@@ -178,6 +176,7 @@ func (w patchWorkloads) CreateWorkload(
 ) (workloads.WorkloadRecord, error) {
 	text := string(input)
 	digest := "sha256:" + patchHash(text)
+
 	stored, err := w.StoreInput(ctx, int64(len(text)), digest, strings.NewReader(text))
 	if err != nil {
 		return workloads.WorkloadRecord{}, err
