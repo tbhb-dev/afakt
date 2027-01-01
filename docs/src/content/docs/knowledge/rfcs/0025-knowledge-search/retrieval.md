@@ -40,7 +40,7 @@ sidebar: {label: Results, order: 1}
 
 ## Search availability
 
-**Proposed.** Continue to use local text search regardless of embedding coverage. When semantic search runs with partial coverage, report the count of pending sections and use compatible vectors where available. Each vector applies only to the content it represents. If the query vector is unavailable or the model revision is incompatible, use text alone and give the reason. When the local text index is missing or stale, use grep against the selected files and label the answer with the fallback and cause. The fallback answer uses those matches and, for assembly, the recorded links. Report server reachability separately from local text and embedding coverage.
+**Proposed.** Continue to use local text search regardless of embedding coverage. When semantic search runs with partial coverage, report the count of pending sections and use compatible vectors where available. Each vector applies only to the content it represents. If the embedding service or query vector is unavailable or the model revision is incompatible, use text alone and give the reason. When the local text index is missing or stale, use grep against the selected files and label the answer with the fallback and cause. The fallback answer uses those matches and, for assembly, the recorded links. Report server reachability separately from local text and embedding coverage.
 
 ## Ranking and presentation
 
