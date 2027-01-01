@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 const (
@@ -302,6 +303,10 @@ func checkServerForms(settings serverSettings) error {
 
 // isOrigin says whether raw is https, a host and perhaps a port, and nothing more.
 func isOrigin(raw string) bool {
+	if !joinstring.ValidAddress(raw) {
+		return false
+	}
+
 	origin, err := url.Parse(raw)
 	if err != nil || origin.Hostname() == "" || raw != "https://"+origin.Host {
 		return false

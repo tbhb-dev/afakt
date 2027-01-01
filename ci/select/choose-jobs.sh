@@ -247,12 +247,10 @@ needs() {
     feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
       //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
     ;;
-  # The Linux guest boot and local workload tests. None of them runs the module's
-  # drivers yet, but a change to one picks what a change to the old one does.
+  # The Linux guest boot and local workload tests.
   boot)
-    feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
-      //test/e2e/workload:workload_test +
-      //internal/modules/workloads/internal/osdrivers/hypervisor/host'
+    feeds '//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test +
+      //test/e2e/workload:workload_test'
     ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.

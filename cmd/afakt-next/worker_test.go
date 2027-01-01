@@ -22,7 +22,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
@@ -62,7 +64,7 @@ func (w *programOfWorker) Server(context.Context) (workloads.WorkerServer, bool,
 }
 
 func (w *programOfWorker) Join(
-	_ context.Context, join workloads.JoinString, name string,
+	_ context.Context, join joinstring.JoinString, name string,
 ) (workloads.WorkerServer, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -70,7 +72,7 @@ func (w *programOfWorker) Join(
 	w.note("join " + name)
 
 	if w.err != nil {
-		text, _ := join.Encode()
+		text, _ := join.Encode(workloads.WorkerJoinPrefix)
 
 		return workloads.WorkerServer{}, w.err(text)
 	}
@@ -197,11 +199,11 @@ func typed(t *testing.T, folder, stdin string, args ...string) (int, string, str
 func joinText(t *testing.T) string {
 	t.Helper()
 
-	text, err := workloads.JoinString{
+	text, err := joinstring.JoinString{
 		Address: workerAddress, TrustDomain: workerDomain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(planted),
-	}.Encode()
+		JoinToken:   spiffe.NewSecret(planted),
+	}.Encode(workloads.WorkerJoinPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}

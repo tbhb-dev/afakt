@@ -117,6 +117,7 @@ func (w *wrongStatements) subjects() {
 	for name, subject := range map[string]string{
 		nameServer:                    "spiffe://" + prodDomain + "/server",
 		nameWorkload:                  "spiffe://" + prodDomain + "/workload/" + workloadA,
+		nameAF:                        "spiffe://" + prodDomain + "/af/" + afA,
 		"a longer path":               w.dep.worker.String() + "/a",
 		"another deployment's worker": "spiffe://" + otherDomain + "/worker/" + workerA,
 		"no ID":                       "worker",
@@ -305,6 +306,9 @@ func TestCannotSign(t *testing.T) {
 	workload, err := spiffe.WorkloadID(dep.Domain, workloadA)
 	must(t, err)
 
+	afToken, err := spiffe.AFTokenID(dep.Domain, afSignInA)
+	must(t, err)
+
 	var (
 		nobody  spiffe.ID
 		nothing spiffe.Secret
@@ -318,6 +322,8 @@ func TestCannotSign(t *testing.T) {
 	}{
 		"for the server":    {dep.lasting, spiffe.ServerID(dep.Domain), dep.request},
 		"for a workload":    {dep.lasting, workload, dep.request},
+		"for an af sign-in": {dep.lasting, dep.af, dep.request},
+		"for an af token":   {dep.lasting, afToken, dep.request},
 		"for nobody":        {dep.lasting, nobody, dep.request},
 		"without a request": {dep.lasting, dep.worker, nothing},
 		"without a key":     {noKey, dep.worker, dep.request},
@@ -340,6 +346,7 @@ func TestReadJoinToken(t *testing.T) {
 		want  spiffe.Check
 	}{
 		"a workload's token":         {dep.WorkloadToken(t, workloadA, spiffe.ServiceAPI), spiffe.CheckSubject},
+		"an af sign-in token":        {dep.AFToken(t, afSignInA), spiffe.CheckSubject},
 		"another deployment's token": {other.JoinToken(t, joinA), spiffe.CheckSubject},
 		"a statement":                {dep.statement(t, dep.joinSubject(t)), spiffe.CheckHeader},
 		"a text":                     {spiffe.NewSecret("token"), spiffe.CheckForm},

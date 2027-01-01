@@ -103,6 +103,9 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `path.missing`
 : A page or record names code that isn't there, in `x-afakt-paths` or `x-afakt-code`. A folder in `x-afakt-paths` ends in a slash, and has to have a file. Correct the path, or remove the entry.
 
+`relation.undeclared`
+: The text of an `Architecture` page links a requirement that no relation in `x-afakt-relations` names, so [`af kb assemble`](af-kb-assemble.1.md) leaves it out. Add the requirement to `describes`. The rule is an error on a `wip` page too, and gives one finding for each requirement.
+
 `relation.loop`
 : Following `superseded-by` from a page leads back to it. Point the relation to the page that's current.
 

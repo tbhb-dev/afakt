@@ -22,10 +22,14 @@ const (
 	workerB    = "01kd2y8m3zf5s9q7v4x6n0t1cd"
 	workloadA  = "01kd2y9a7wq3e5r8t2y6u4i0pb"
 	joinA      = "01kd2yb2c4d6f8g0h2j4k6m8n0"
+	afA        = "01kd2yc3d5e7f9g1h3j5k7m9n1"
+	afSignInA  = "01kd2yd4e6f8g0h2j4k6m8n0p2"
 
 	nameServer      = "the server"
 	nameWorkload    = "a workload"
 	nameWorkloadAPI = "workload API"
+	nameAF          = "an af"
+	nameNoURI       = "no URI"
 
 	otherDomain = "other.example.com"
 )
@@ -35,6 +39,7 @@ type deployment struct {
 	*spiffetest.Authority
 
 	worker  spiffe.ID
+	af      spiffe.ID
 	lasting spiffe.Key
 	public  crypto.PublicKey
 	request spiffe.Secret
@@ -49,8 +54,11 @@ func newDeployment(tb testing.TB) deployment {
 	worker, err := spiffe.WorkerID(authority.Domain, workerA)
 	must(tb, err)
 
+	afID, err := spiffe.AFID(authority.Domain, afA)
+	must(tb, err)
+
 	return deployment{
-		Authority: authority, worker: worker, lasting: lasting, public: public,
+		Authority: authority, worker: worker, af: afID, lasting: lasting, public: public,
 		request: spiffetest.NewCertificateRequest(tb),
 	}
 }
@@ -141,6 +149,12 @@ func (dep deployment) checkWorkload(authorization spiffe.Secret, service spiffe.
 
 func (dep deployment) checkJoinHeader(authorization spiffe.Secret) error {
 	_, err := spiffe.CheckJoinToken(authorization, dep.Domain, dep.TokenKeys())
+
+	return err
+}
+
+func (dep deployment) checkAFToken(authorization spiffe.Secret) error {
+	_, err := spiffe.CheckAFToken(authorization, dep.Domain, dep.TokenKeys())
 
 	return err
 }

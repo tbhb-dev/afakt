@@ -41,6 +41,10 @@ func (g *guest) Diff(
 		return result, failure(workloads.GuestInvalid, "bad_from", err)
 	}
 
+	if errors.Is(err, patch.ErrBadHead) {
+		return result, failure(workloads.GuestFailedPrecondition, "bad_head", err)
+	}
+
 	result.NestedRepositories, result.IgnoredNewFiles = folders(left.Nested), left.Ignored
 
 	return result, err

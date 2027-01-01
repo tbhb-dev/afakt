@@ -36,8 +36,6 @@ const (
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
-
-	pastedPrefix = "afakt_wt_"
 )
 
 var errNoWorkerLock = errors.New(
@@ -239,8 +237,7 @@ func newWorkloadAPI(
 	trust authority,
 ) (*remoteAPI, error) {
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: nil,
-		Log:    deps.log.With("api", "workload"),
+		Log: deps.log.With("api", "workload"),
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),

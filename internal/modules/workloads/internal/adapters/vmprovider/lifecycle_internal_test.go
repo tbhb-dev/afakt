@@ -104,7 +104,18 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, instance.Dir, processRecord)
 
+	// A later run of the worker takes the supervisor over, and then only it stops it.
+	err = provider.Adopt(ctx, instance, 2)
+	if err != nil {
+		t.Fatalf("Adopt() = %v", err)
+	}
+
 	err = provider.Stop(ctx, instance, 1, time.Second)
+	if !errors.Is(err, errRefused) {
+		t.Fatalf("Stop() of the run before = %v, want %v", err, errRefused)
+	}
+
+	err = provider.Stop(ctx, instance, 2, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +128,9 @@ func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instance
 
 	select {
 	case got := <-started:
-		if got.Claim.InstanceID != instanceID ||
+		if got.InstanceID != instanceID ||
 			!slices.Equal(got.Receipt.Command, []string{"make"}) {
-			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+			t.Fatalf("the supervisor got a different instance: %s", got.InstanceID)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())

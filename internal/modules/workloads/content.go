@@ -14,6 +14,7 @@ type ContentKind string
 const (
 	InputContent  ContentKind = "input"
 	OutputContent ContentKind = "output"
+	PatchContent  ContentKind = "patch"
 )
 
 // Content is one stored object and its record. Only its state ever changes.
@@ -24,7 +25,7 @@ type Content struct {
 	// ObjectNUID is the object store's own ID of the bytes, known once they're stored.
 	ObjectNUID string
 	Kind       ContentKind
-	// InstanceID and Stream say what an output counts for. An input has neither.
+	// InstanceID and Stream say what an output counts for. An input or patch has neither.
 	InstanceID string
 	Stream     Stream
 	Size       int64
