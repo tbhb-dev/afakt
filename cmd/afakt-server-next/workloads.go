@@ -7,11 +7,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
-	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	distribserver "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -19,6 +20,10 @@ import (
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
+
+// imageCacheDir is the folder of the images, in the server's data folder. A worker with the
+// same data folder has the same cache.
+const imageCacheDir = "cache"
 
 func registerWorkloads(
 	deps moduleDeps, grants secrets.WorkloadGrants, records audit.Logger, hooks *moduleHooks,
@@ -28,20 +33,20 @@ func registerWorkloads(
 	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
 	defer cancel()
 
-	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
+	server := workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
-		Version: deps.version, Audit: records, Now: deps.now, Log: log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build workloads module: %w", err)
+		Signatures: distribserver.New(), Registry: nil,
+		CacheDir: filepath.Join(deps.folder, imageCacheDir),
+		Version:  deps.version, Audit: records, Now: deps.now, Log: log,
+	}
+	if deps.standIn != nil {
+		deps.standIn(&server)
 	}
 
-	worker, err := workerapi.NewHandler(workerapi.Deps{
-		Workloads: workerReports{Module: module}, Log: log,
-	})
+	module, err := workloadsserver.NewWithContent(ctx, deps.bus, server)
 	if err != nil {
-		return nil, fmt.Errorf("build worker routes: %w", err)
+		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
 
 	workload, err := workloadapi.New(workloadapi.Deps{Claims: module.Claims(), Log: log})
@@ -54,11 +59,9 @@ func registerWorkloads(
 		return nil, err
 	}
 
-	worker.RegisterHTTP(deps.linkMux)
 	// Per-supervisor authorization on the link socket is deferred.
 	workload.RegisterHTTP(deps.linkMux)
 
-	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute)
 	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
 
@@ -96,7 +99,7 @@ func registerPeopleRoutes(
 	return nil
 }
 
-// workerReports ends the wait of a report when the link listener begins to stop.
+// workerReports ends the wait of a report when the worker API begins to stop.
 type workerReports struct {
 	*workloadsserver.Module
 }

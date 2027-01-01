@@ -50,13 +50,14 @@ Skip adding a term in these cases:
 
 1. Search [Terms](/knowledge/terms/) for the word and for other words with the same meaning. If an entry already covers that meaning, add the new wording under `x-afakt-synonyms` with `status: admitted` or `deprecated`, and stop there.
 2. Pick the singular noun form in lowercase unless the word is a proper name or an initialism. Create `<slug>.md` in `docs/src/content/docs/knowledge/terms/` so the filename matches the slug of `title`. `terms.mjs` reserves `index.md` and `drafts.md`.
-3. Run `bazelisk run //cmd/af -- kb generate-id` and paste the result into `x-afakt-id`. Record `generated` with `by` and `at`, and omit `updated` because the site reads dates from Git.
+3. Run `bazelisk run //cmd/af-next -- kb generate-id` and paste the result into `x-afakt-id`. Record `generated` with `by` and `at`, and omit `updated` because the site reads dates from Git.
 4. Write `description` as one plain-text sentence ending with a period. Leave out Markdown syntax and keep it at most 300 characters. State what the thing is and what sets it apart. Below the frontmatter, add concise context without repeating `description` verbatim and without a top-level `#` heading.
 5. Choose one or more areas for `tags` from `#TermArea` in `docs/cue/term.cue`. When a term starts a new area, add that area in alphabetical order to `#TermArea` in the same pull request, along with any test fixtures that mirror the closed list.
 6. If two terms are easy to mix up, list the other file under `distinct-from` in `x-afakt-relations` on one page only. Link that page in the body and explain how the two differ. The site shows the comparison on both pages.
-7. Set `x-afakt-term-status` to `draft`. The pull request merges with the term as a draft, and the term appears on [Term drafts](/knowledge/terms/drafts/) until the maintainer confirms it.
-8. For an initialism or acronym, create a `Term Alias` page in `docs/src/content/docs/knowledge/terms/` with its own `x-afakt-id`, `x-afakt-alias-kind: initialism` or `acronym`, `x-afakt-term-alias-status: draft`, and `alias-of: [<term>.md]` under `x-afakt-relations`. Give it one paragraph with no headings, whose plain text matches `description` and links only to that term.
-9. Run the [checks](#check-a-term) and open a pull request.
+7. If the word is also ordinary English and more than about one use in ten means something else, set `x-afakt-everyday-word: true`. The site then shows its card only where an author links the term.
+8. Set `x-afakt-term-status` to `draft`. The pull request merges with the term as a draft, and the term appears on [Term drafts](/knowledge/terms/drafts/) until the maintainer confirms it.
+9. For an initialism or acronym, create a `Term Alias` page in `docs/src/content/docs/knowledge/terms/` with its own `x-afakt-id`, `x-afakt-alias-kind: initialism` or `acronym`, `x-afakt-term-alias-status: draft`, and `alias-of: [<term>.md]` under `x-afakt-relations`. Give it one paragraph with no headings, whose plain text matches `description` and links only to that term.
+10. Run the [checks](#check-a-term) and open a pull request.
 
 ### Check a term
 

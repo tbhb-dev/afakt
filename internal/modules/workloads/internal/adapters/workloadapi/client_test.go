@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
@@ -158,6 +159,49 @@ func TestNoTokenForAWrongServer(t *testing.T) {
 	}
 }
 
+// Never: a proxy from the environment, which would learn where the server is.
+func TestNoProxyFromTheEnvironment(t *testing.T) {
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	var reached atomic.Bool
+
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			reached.Store(true)
+
+			_ = conn.Close()
+		}
+	}()
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	proxy := "http://" + listener.Addr().String()
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"} {
+		t.Setenv(name, proxy)
+	}
+
+	t.Setenv("NO_PROXY", "")
+
+	// A name that no computer has, and not this computer's own address, for which no
+	// client would ask a proxy.
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	access := workloadapitest.AccessTo(t, authority, "https://workload-api.invalid:8444")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	_, err = ask(ctx, t, access)
+	if !errors.Is(err, workloadapi.ErrAway) || reached.Load() {
+		t.Fatalf("got %v, and the proxy was reached: %t", err, reached.Load())
+	}
+}
+
 // Another try gets past a server that isn't ready, until the caller's deadline, and
 // past no other refusal. Never: a token after a redirect, also to a server that could
 // be trusted.
@@ -241,6 +285,95 @@ func TestNewRefuses(t *testing.T) {
 			t.Errorf("took %v", access)
 		}
 	}
+}
+
+// A request for a token for models has one try, also while the server isn't ready.
+func TestModelTokenTriesOnce(t *testing.T) {
+	t.Parallel()
+
+	handler := &counted{serve: func(writer http.ResponseWriter, _ *http.Request) {
+		answer(writer, http.StatusServiceUnavailable)
+	}}
+	access := workloadapitest.Serve(t, handler)
+
+	client, err := workloadapi.New(access, nil)
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer client.Close()
+
+	status, body, err := client.ModelToken(t.Context())
+	if !errors.Is(err, workloadapi.ErrRefused) || status != http.StatusServiceUnavailable ||
+		string(body) != answered || handler.requests.Load() != 1 {
+		t.Fatalf("got %d %q, %v after %d requests", status, body, err, handler.requests.Load())
+	}
+
+	saysNothingSecret(t, access, err)
+}
+
+func workspaceServer(t *testing.T, bodies chan<- string, calls *atomic.Int32) handover.Access {
+	t.Helper()
+
+	codes := [...]int{http.StatusServiceUnavailable, http.StatusNoContent, http.StatusUnauthorized}
+	serve := func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		bodies <- string(body)
+
+		status := codes[min(int(calls.Add(1))-1, len(codes)-1)]
+
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(status)
+
+		if status != http.StatusNoContent {
+			_, _ = io.WriteString(writer, `{"code":"Refused","detail":"quoted-by-the-server"}`)
+		}
+	}
+
+	return workloadapitest.Serve(t, http.HandlerFunc(serve))
+}
+
+// RecordWorkspace asks again after 503 with the same body, and a refusal holds neither
+// the server's text nor the token.
+func TestRecordWorkspaceAsksAgain(t *testing.T) {
+	t.Parallel()
+
+	branch := "agent/fix"
+	want := workload.InstanceWorkspace{Commit: strings.Repeat("a", 40), Branch: &branch}
+	wantBody := `{"branch":"agent/fix","commit":"` + want.Commit + `"}`
+	bodies := make(chan string, 3)
+
+	var calls atomic.Int32
+
+	access := workspaceServer(t, bodies, &calls)
+
+	client, err := workloadapi.New(access, nil)
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer client.Close()
+
+	err = client.RecordWorkspace(t.Context(), instanceID, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := [2]string{<-bodies, <-bodies}
+	if calls.Load() != 2 || got != [2]string{wantBody, wantBody} {
+		t.Fatalf("got %d requests: %q", calls.Load(), got)
+	}
+
+	err = client.RecordWorkspace(t.Context(), instanceID, want)
+	if err == nil || !errors.Is(err, workloadapi.ErrRefused) || calls.Load() != 3 {
+		t.Fatalf("got %v after %d requests", err, calls.Load())
+	}
+
+	saysNothingSecret(t, access, err)
 }
 
 // loopback listens at address for a server, which closes it.

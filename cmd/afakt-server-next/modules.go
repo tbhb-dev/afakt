@@ -70,12 +70,18 @@ type moduleDeps struct {
 	home          string
 	version       string
 	server        serverSettings
+	// models changes what the gateway for model requests gets, which only a test
+	// does. It's nil otherwise.
+	models func(*modelsserver.Deps) //exhaustruct:optional
 	// now is the clock of the authority, of joins and of the worker API's proofs.
 	now func() time.Time
 	// vouchClock is the clock of the 24 hours for which a supervisor renews without
 	// its worker. A test moves it alone, because the check of a token's own times
 	// reads the computer's clock, so a token can't be signed hours away from it.
 	vouchClock func() time.Time
+	// standIn changes what the module of workloads gets, such as what it reaches on the
+	// internet, in a test of the whole program. Nil changes nothing.
+	standIn func(*workloadsserver.Deps)
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -91,7 +97,6 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
-	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
 	// workerAPI and workloadAPI are what the addresses for workers and for
@@ -149,14 +154,9 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	modelsMod, err := modelsserver.New(modelsserver.Deps{
-		DB:        deps.db.For("models"),
-		Secrets:   secretsMod.ForGateway(),
-		ProjectID: projects.DefaultID,
-		Log:       deps.log.With("module", "models"),
-	})
+	modelsMod, err := buildModelsModule(deps, secretsMod)
 	if err != nil {
-		return nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, moduleHooks{}, err
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
@@ -180,7 +180,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	workloadsMod, err := registerWorkers(deps, secretsMod, auditMod, &hooks)
+	workloadsMod, err := registerWorkers(deps, secretsMod, modelsMod, auditMod, &hooks)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -214,6 +214,7 @@ func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) 
 func registerWorkers(
 	deps moduleDeps,
 	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
 	auditMod *auditserver.Module,
 	hooks *moduleHooks,
 ) (*workloadsserver.Module, error) {
@@ -227,7 +228,9 @@ func registerWorkers(
 		return nil, err
 	}
 
-	err = registerWorkerAPI(deps, secretsMod.ForIdentity(), module, auditMod, records, hooks)
+	err = registerWorkerAPI(
+		deps, secretsMod.ForIdentity(), module, modelsMod, auditMod, records, hooks,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +256,27 @@ func buildSecretsModule(
 	}
 
 	return secretsMod, nil
+}
+
+func buildModelsModule(
+	deps moduleDeps, secretsMod *secretsserver.Module,
+) (*modelsserver.Module, error) {
+	gateway := modelsserver.Deps{
+		DB:        deps.db.For("models"),
+		Secrets:   secretsMod.ForGateway(),
+		ProjectID: projects.DefaultID,
+		Log:       deps.log.With("module", "models"),
+	}
+	if deps.models != nil {
+		deps.models(&gateway)
+	}
+
+	modelsMod, err := modelsserver.New(gateway)
+	if err != nil {
+		return nil, fmt.Errorf("build models module: %w", err)
+	}
+
+	return modelsMod, nil
 }
 
 func registerGitHub(hooks *moduleHooks, deps moduleDeps) error {
@@ -371,8 +395,7 @@ func registerAgents(
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
-// by modules.go. The link mux stays separate from its listener so a future TLS
-// listener for remote workers can serve the same mux.
+// by modules.go.
 type program struct {
 	bus         nats.Bus
 	apiMux      *http.ServeMux
@@ -381,7 +404,6 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
-	linkWatches []string
 	apiLimits   map[string]int64
 	workerAPI   *remoteAPI // Nil without the origins.
 	workloadAPI *remoteAPI
@@ -425,6 +447,7 @@ func build(
 			server:        cfg.server,
 			now:           time.Now,
 			vouchClock:    time.Now,
+			standIn:       nil,
 		})
 		if err != nil {
 			bus.Stop()
@@ -441,7 +464,6 @@ func build(
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
-		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
 		workloadAPI: hooks.workloadAPI,

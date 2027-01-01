@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -268,12 +269,12 @@ func (r *records) ReadCertificate(
 	return r.Records.ReadCertificate(ctx, serial)
 }
 
-func (r *records) DeleteWorkerCertificates(ctx context.Context, workerID string) error {
+func (r *records) DeleteSubjectCertificates(ctx context.Context, subjectID string) error {
 	if r.forget != nil {
 		return r.forget
 	}
 
-	return r.Records.DeleteWorkerCertificates(ctx, workerID)
+	return r.Records.DeleteSubjectCertificates(ctx, subjectID)
 }
 
 // recorder keeps every key that the authority made or opened, so that a test can search for
@@ -336,12 +337,13 @@ type server struct {
 func newServer(t *testing.T) *server {
 	t.Helper()
 
-	path := sqlitetest.Path(t)
+	path := sqlitetest.FastPath(t)
+	file, _, _ := strings.Cut(path, "?")
 	now := noon()
 
 	held := new(lock)
 	made := &server{
-		path: path, db: open(t, path), domain: trustDomain, now: &now, log: new(bytes.Buffer),
+		path: file, db: open(t, path), domain: trustDomain, now: &now, log: new(bytes.Buffer),
 		records: new(records), keys: new(keys), lock: held,
 		pki: recorder{
 			PKI: pki.PKI{}, mutex: new(sync.Mutex), made: new([]secrets.Bytes), lock: held,

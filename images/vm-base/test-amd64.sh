@@ -31,12 +31,12 @@ trap 'cp "$work/production.pem" "$certificate" ||
 rm -rf "$work"' EXIT
 
 ci/release/sign-test-vm-base.sh key "$work/key"
-bazelisk build --action_env=DOCKER_HOST //images/vm-base:amd64
-archive=$work/amd64.tar
-cp .bazel-bin/images/vm-base/amd64.tar "$archive"
+bazelisk build --action_env=DOCKER_HOST //images/vm-base:next-amd64
+archive=$work/next-amd64.tar
+cp .bazel-bin/images/vm-base/next-amd64.tar "$archive"
 openssl=$(ci/release/openssl4.sh "$work/openssl")
 PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign "$work/key" "$archive"
 
 bazelisk test --nocache_test_results --test_output=all --test_arg=-test.v \
   --test_env=AFAKT_VM_BASE="$archive" \
-  //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
+  //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test

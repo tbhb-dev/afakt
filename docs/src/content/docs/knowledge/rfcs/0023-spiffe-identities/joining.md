@@ -160,6 +160,8 @@ The server finds the worker by `sub`, and checks the signature with the public k
 
 **The certificate request stops a replay.** Somebody who sends the statement again also has to send the same certificate request. The answer is then a certificate for a key that only the worker has, so the server doesn't have to remember statements.
 
+**The server only checks that the end hasn't passed, and doesn't set an upper limit,** because the worker's clock may be ahead. A limit wouldn't add anything, because the statement belongs to one certificate request, and is useless without that request's key.
+
 **It isn't an SVID,** because the server's authority didn't sign it.
 
 Its `typ` keeps it apart, which [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.11) recommends. JWT-SVIDs can't do the same, since their standard [allows only `JWT` or `JOSE`](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md#23-type) there.
@@ -176,12 +178,13 @@ It's a key for signatures (ECDSA with P-256), and it doesn't end by itself. The 
 | Windows | Credential Manager. The key is far smaller than [its limit](../../../../../constraints/windows-credential-size.yaml) |
 | Linux with a desktop | Secret Service |
 | Linux without one, or a container | A file that only the worker's user can read (mode `0600`), in the worker's own folder. In a container, the folder is on a volume |
+| Any system, with `--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true` | The same file. On Windows, its access list lets only the worker's account, SYSTEM, and Administrators use it. A logon over SSH on Windows has no Credential Manager, so a worker that somebody starts that way needs this |
 
 **In the first version, Linux with a desktop uses the file too,** with mode `0600`. The Secret Service comes later.
 
 **The worker's item in a store has a name outside `afakt/`,** because the server's recovery deletes items there that it doesn't know.
 
-**After the first version, the file is only for a worker without a keychain.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
+**After the first version, the file is only for a worker without a keychain, or a person who chooses it.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
 
 **The worker never picks another place by itself,** and a keychain that doesn't answer makes the join fail.
 
@@ -203,4 +206,4 @@ To keep both computers, run `afakt worker leave --new-key` on the copy, and join
 
 - **What isn't secret goes into the worker's folder.** That's its own ID, and what the string says about the server.
 - **`afakt worker remove` ends a worker on the server.** Its certificate and its lasting key stop working with the next request. On the answer 403 with `WorkerRemoved`, the worker ends its virtual machines and keeps their disks. It needs a new token to join again.
-- **On `main`, a worker makes its own ID** and registers with its first report. Both go.
+- **Only a join makes a worker.** A report only updates a worker, and keeps the name from the join.

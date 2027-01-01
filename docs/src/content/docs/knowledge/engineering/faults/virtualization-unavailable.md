@@ -81,6 +81,13 @@ The errors about `bubblewrap`, user namespaces, and Landlock also say `the sandb
 
 On a Mac, afakt has no such check. There, it would look like [a workload that fails to start](guest-boot-fails.md).
 
+A person can also see these from `afakt-worker-next`, before it runs any workload:
+
+- **Its data folder doesn't have afakt's access list on Windows:** it exits with status 1 and `the folder doesn't have the access list that afakt sets`, and asks for a folder that isn't there yet.
+- **It can't read the computer's memory:** its log has `worker report failed` and `read the total memory`. It doesn't send a report, so a new worker doesn't show in `worker list`, and a known one shows `unknown` after 30 seconds. This comes from reading the code.
+- **`afakt-workload-next` isn't beside it:** `worker list` shows `false (TakesNoLaunchesYet)`. Its log doesn't say why, and `/readyz` still answers 200.
+- **Another worker uses its data folder:** it exits with status 1 and `another afakt worker uses the folder`, and asks for its own `--data-dir`.
+
 ## Handling
 
 ### What afakt does

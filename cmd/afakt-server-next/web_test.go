@@ -321,7 +321,7 @@ func browse(t *testing.T, method, address, target string) webAnswer {
 }
 
 func TestWebListenerAnswersHealthAndVersionOnly(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 
@@ -412,7 +412,7 @@ func checkOtherRoutes(t *testing.T, address, apiSocket string) {
 }
 
 func TestNoWebListenerWithoutOrigin(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -432,7 +432,7 @@ func TestNoWebListenerWithoutOrigin(t *testing.T) {
 }
 
 func TestNoStartWithoutTheWebListener(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	var config net.ListenConfig
 
@@ -494,7 +494,7 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 // The built program serves the web app with the origin from the file that
 // AFAKT_NEXT_CONFIG names.
 func TestProgramServesTheWebApp(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+	t.Parallel()
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 

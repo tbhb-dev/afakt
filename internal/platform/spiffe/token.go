@@ -36,13 +36,22 @@ type JoinToken struct {
 	ID string
 }
 
+// AFToken is what an af sign-in token says. The caller still has to check the server's
+// record of the token.
+type AFToken struct {
+	Subject ID
+	Expiry  time.Time
+	// ID is the jti, for records only.
+	ID string
+}
+
 // CheckWorkloadToken runs steps 1 to 5 of the checks of a workload's token on the
 // Authorization header of a route of this service.
 func CheckWorkloadToken(
 	authorization Secret, domain TrustDomain, service Service, keys TokenKeys,
 ) (WorkloadToken, error) {
-	// The worker API never takes a workload's token.
-	if service == ServiceWorkerAPI {
+	// The worker API and the af API never take a workload's token.
+	if service == ServiceWorkerAPI || service == ServiceAFAPI {
 		return WorkloadToken{}, refuse(CheckVerification)
 	}
 
@@ -85,6 +94,17 @@ func CheckJoinToken(authorization Secret, domain TrustDomain, keys TokenKeys) (J
 	}
 
 	return JoinToken{Subject: subject, Expiry: svid.Expiry, ID: jti(svid)}, nil
+}
+
+// CheckAFToken checks the Authorization header of an af sign-in: form, signature with
+// expiry and audience af-api, one audience, and subject /af-token/ID.
+func CheckAFToken(authorization Secret, domain TrustDomain, keys TokenKeys) (AFToken, error) {
+	svid, subject, err := checkToken(authorization, domain, ServiceAFAPI, KindAFToken, keys)
+	if err != nil {
+		return AFToken{}, err
+	}
+
+	return AFToken{Subject: subject, Expiry: svid.Expiry, ID: jti(svid)}, nil
 }
 
 // checkToken runs steps 1 to 4: form, signature with expiry and audience, one

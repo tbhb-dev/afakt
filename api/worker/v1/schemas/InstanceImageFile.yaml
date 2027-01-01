@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One file of an image.
+type: object
+additionalProperties: false
+required: [digest, size]
+properties:
+  digest:
+    description: The file's SHA-256 digest.
+    type: string
+    maxLength: 71
+    pattern: '^sha256:[0-9a-f]{64}$'
+  size:
+    description: The file's size in bytes.
+    type: integer
+    minimum: 0
+    maximum: 4294967296

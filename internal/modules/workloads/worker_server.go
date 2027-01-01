@@ -13,13 +13,14 @@ type WorkerServer struct {
 	WorkerID    string // The ID that the server gave the worker, or empty before that.
 }
 
-// Why a worker's join can fail, besides [ErrInvalidJoinString], [ErrNameInUse] and
+// Why a worker's join can fail, besides an invalid join string, [ErrNameInUse] and
 // [ErrWorkerTokenUsed].
 const (
 	ErrWorkerHasServer   Error = "the worker has a server already"
 	ErrWorkerWrongServer Error = "the server isn't the one of the string"
 	ErrWorkerTokenEnded  Error = "the token has ended"
 	ErrWorkerKeychain    Error = "the keychain doesn't answer"
+	ErrWorkerNoKeyStore  Error = "this system has no store for the worker's key"
 	ErrWorkerServerAway  Error = "the server doesn't answer"
 )
 

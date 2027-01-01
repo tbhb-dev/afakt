@@ -23,6 +23,7 @@ import (
 	protocommon "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
 	protorekor "github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/releasebundle"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
 )
@@ -231,7 +232,7 @@ func TestVerifyWithoutTrustedRoot(t *testing.T) {
 	digest := listed().Platforms["linux_amd64"].Digest
 
 	err = releasebundle.VerifyImage(ctx, digest, [][]byte{nil}, t.TempDir())
-	if !errors.Is(err, releasebundle.ErrTrustedRoot) || errors.Is(err, releasebundle.ErrSignature) {
+	if !errors.Is(err, afaktdistrib.ErrTrustedRoot) || errors.Is(err, afaktdistrib.ErrSignature) {
 		t.Fatalf("image: got %v, want no trusted root", err)
 	}
 }
@@ -315,7 +316,7 @@ func TestImageSignature(t *testing.T) {
 		err := releasebundle.VerifyImageWith(trusted, cmp.Or(test.issuer, issuer),
 			cmp.Or(test.signer, signer), cmp.Or(test.statement, statement),
 			cmp.Or(test.digest, digest), test.bundles...)
-		if (err == nil) != test.good || errors.Is(err, releasebundle.ErrSignature) == test.good {
+		if (err == nil) != test.good || errors.Is(err, afaktdistrib.ErrSignature) == test.good {
 			t.Errorf("%s: %v", title, err)
 		}
 	}

@@ -25,6 +25,7 @@ import (
 	"testing/synctest"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/platform/registryhttp"
@@ -101,7 +102,7 @@ func TestPrivate(t *testing.T) {
 	} {
 		checked = nil
 
-		image, err := images.Fetch(t.Context(), token, cache, reference)
+		image, err := images.Fetch(t.Context(), token, cache, reference, runtime.GOARCH, unwatched)
 		if err != nil || !slices.Equal(checked, []string{want}) ||
 			image.Digest != strings.Fields(want)[0] {
 			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
@@ -118,8 +119,8 @@ func TestPrivate(t *testing.T) {
 	}
 }
 
-// Fetch lists the files of the image that it checked. Open gives a file of the cache with its
-// media type if it's a manifest, and one that's gone is as unknown as one that never was there.
+// Fetch lists the files of the image that it checked. Open gives a file of the cache, and one
+// that's gone is as unknown as one that never was there.
 func TestPrivateOpen(t *testing.T) {
 	t.Parallel()
 
@@ -128,9 +129,17 @@ func TestPrivateOpen(t *testing.T) {
 	images := newPrivate(site, func(context.Context, string, [][]byte, string) error { return nil })
 	token := secretToken(vmimagetest.PrivateToken)
 
-	image, err := images.Fetch(t.Context(), token, cache, "latest")
-	if err != nil || !slices.Contains(image.Parts, manifest.Digest.String()) ||
-		!slices.Contains(image.Parts, layer.Digest.String()) {
+	var count func() int64
+
+	image, err := images.Fetch(t.Context(), token, cache, "latest", runtime.GOARCH,
+		func(done func() int64) { count = done })
+	has := func(digest string, size int64) bool {
+		return slices.Contains(image.Parts, workloads.ImageFile{Digest: digest, Size: size})
+	}
+
+	// The count has the bytes of the configuration and the layer, and not of the documents.
+	if err != nil || !has(manifest.Digest.String(), manifest.Size) ||
+		!has(layer.Digest.String(), layer.Size) || count == nil || count() < layer.Size {
 		t.Fatalf("parts %v, %v", image.Parts, err)
 	}
 
@@ -138,7 +147,7 @@ func TestPrivateOpen(t *testing.T) {
 		t.Helper()
 
 		file, err := images.Open(cache, part)
-		got := "open " + file.MediaType
+		got := "open"
 
 		if err != nil {
 			got = err.Error()
@@ -154,8 +163,8 @@ func TestPrivateOpen(t *testing.T) {
 		}
 	}
 
-	expect(manifest.Digest.String(), "open "+manifest.MediaType)
-	expect(layer.Digest.String(), "open ")
+	expect(manifest.Digest.String(), "open")
+	expect(layer.Digest.String(), "open")
 
 	err = os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded()))
 	if err != nil {
@@ -164,6 +173,30 @@ func TestPrivateOpen(t *testing.T) {
 
 	expect(layer.Digest.String(), "image-not-found")
 }
+
+// Only a digest that somebody asks for is unknown for good. The registry can briefly say
+// "not found" about a configuration that a manifest names, so another try can get past that.
+func TestProcessorsNotFound(t *testing.T) {
+	t.Parallel()
+
+	const absent = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
+	config := site.Registry.Put("", []byte("{}"))
+	config.Digest = absent
+	named := site.Registry.Manifest(t, config).Digest.String()
+	images, token := newPrivate(site, nil), secretToken(vmimagetest.PrivateToken)
+
+	_, err := images.Processors(t.Context(), token, t.TempDir(), named)
+	_, unknown := images.Processors(t.Context(), token, t.TempDir(), absent)
+
+	if !errors.Is(err, workloads.ErrImagePull) || !errors.Is(unknown, workloads.ErrImageNotFound) {
+		t.Errorf("%v, %v", err, unknown)
+	}
+}
+
+// unwatched takes no look at how far a download is.
+func unwatched(func() int64) {}
 
 // secretToken is a token in the test's own hands.
 type secretToken string
@@ -199,7 +232,8 @@ func (f failingPull) check(
 	images.Fetcher.Reporter = faults.LogReporter{Log: log}
 	token := secretToken(cmp.Or(f.token, vmimagetest.PrivateToken))
 
-	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
+	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"),
+		runtime.GOARCH, unwatched)
 	if err == nil || err.Error() != f.want || image.Digest != "" {
 		t.Errorf("%s: %q, %v, want %s", title, image.Digest, err, f.want)
 	}

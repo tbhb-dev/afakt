@@ -7,11 +7,14 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	modulesecrets "go.tbhb.dev/afakt/internal/modules/secrets"
+	moduleworkloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/agents"
 	"go.tbhb.dev/afakt/sdk/go/models"
@@ -28,22 +31,21 @@ const (
 
 // The whole program takes a launch, stores its prompt, and creates its workload with the
 // launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
-// sends the answer, which the launch's result has.
+// sends the answer, which the launch's result has. A stand-in registry has the image of
+// the launch, which the server checks before it creates the workload.
 func TestAgentLaunchWholeProgram(t *testing.T) {
 	skipWhileCallersAreRefused(t)
+	t.Parallel()
 
-	t.Setenv("TMPDIR", "/tmp")
-
-	dir := t.TempDir()
-	apiSocket := filepath.Join(dir, apiSocketFile)
-	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+	site := vmimagetest.PrivateSite(t, "arm64")
+	server := newTestServer(t)
+	server.standIn = standInImage(site)
+	server.start(server.workerAPIArgs()...)
+	apiSocket := server.apiSocket()
 	transport := unixClient(apiSocket)
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	_, done := startServerWithLogs(ctx, t, args, defaultModules())
+	member := server.joined(standInName)
 
 	createLaunchProfile(t, transport)
 
@@ -54,42 +56,93 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 		return
 	}
 
-	launchID := submitPaddedLaunch(t, transport)
-	workloadID := runLaunchOnStandIn(t, apiSocket, filepath.Join(dir, linkSocketFile))
-	checkLaunchResult(t, client, launchID, workloadID)
+	launchID := submitPaddedLaunch(t, transport,
+		site.Registry.Tagged(vmimagetest.PrivateRepo, "latest").Digest.String())
+	workloadID := runLaunchOnStandIn(t, apiSocket, member.wire())
+	checkLaunchResult(t, client, launchID, workloadID, member.id)
 
-	cancel()
+	server.stop()
 
-	if code := <-done; code != 0 {
+	if code := server.exit(); code != 0 {
 		t.Fatalf("the server ended with %d", code)
 	}
 
 	// The server keeps the result over a restart.
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
+	server.start(server.args...)
+	checkLaunchResult(t, client, launchID, workloadID, member.id)
+	server.stop()
 
-	_, done = startServerWithLogs(ctx, t, args, defaultModules())
-	checkLaunchResult(t, client, launchID, workloadID)
-	stop()
-
-	if code := <-done; code != 0 {
+	if code := server.exit(); code != 0 {
 		t.Fatalf("the server ended with %d", code)
+	}
+}
+
+// Without a packages token, the whole server ends an agent launch at once as failed,
+// with the reason, image reference, and command to store a token.
+func TestAgentLaunchImageRefusalWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+	t.Parallel()
+
+	server := newTestServer(t)
+	server.start(server.workerAPIArgs()...)
+	transport := unixClient(server.apiSocket())
+	t.Cleanup(transport.CloseIdleConnections)
+
+	createLaunchProfile(t, transport)
+
+	client, err := agents.NewClientWithResponses(testAPI, agents.WithHTTPClient(transport))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	digest := "sha256:" + strings.Repeat("b", 64)
+	image := moduleworkloads.PrivateImage + "@" + digest
+	launchID := submitPaddedLaunch(t, transport, digest)
+
+	got := awaitLaunchResult(t, client, launchID)
+	if got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
+		got.Reason != "ImageTokenMissing" || got.WorkloadID != "" || got.Message == nil ||
+		!strings.Contains(*got.Message, image) ||
+		!strings.Contains(*got.Message, "afakt-next secret create github-packages-token NAME") {
+		t.Fatalf("result: %+v", got)
+	}
+
+	server.stop()
+
+	if code := server.exit(); code != 0 {
+		t.Fatalf("the server ended with %d", code)
+	}
+}
+
+// anySignature is a check of signatures that accepts each image.
+type anySignature struct{}
+
+func (anySignature) VerifyImage(context.Context, string, [][]byte, string) error { return nil }
+
+// withImageToken grants the token of the stand-in registry. The server saves a packages
+// token only after GitHub has confirmed it.
+type withImageToken struct{ modulesecrets.WorkloadGrants }
+
+func (withImageToken) GrantImagePull(context.Context, string) (modulesecrets.Grant, error) {
+	return modulesecrets.NewGrant("grant", "secret", 1, []byte(vmimagetest.PrivateToken)), nil
+}
+
+// standInImage replaces ghcr.io with registry, and grants a token for it.
+func standInImage(registry http.RoundTripper) func(*workloadsserver.Deps) {
+	return func(server *workloadsserver.Deps) {
+		server.Secrets = withImageToken{server.Secrets}
+		server.Registry, server.Signatures = registry, anySignature{}
 	}
 }
 
 // runLaunchOnStandIn waits for the workload of the one launch, and is its worker. It
 // returns the workload's ID.
-func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
+func runLaunchOnStandIn(t *testing.T, apiSocket string, work *worker.ClientWithResponses) string {
 	t.Helper()
 
 	people := workloadsClient(t, apiSocket)
-
-	work, err := worker.New(workloadSocket(linkSocket))
-	if err != nil {
-		t.Fatal(err)
-
-		return ""
-	}
 
 	record := awaitWorkload(t, people)
 	claim := offerTestInstance(t, work, record.FirstInstanceID)
@@ -105,7 +158,7 @@ func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 
 	input, err := work.ReadWorkloadInstanceInputWithResponse(t.Context(), record.FirstInstanceID,
 		&worker.ReadWorkloadInstanceInputParams{
-			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Run: claim.Run, Reservation: claim.Reservation,
 		})
 	if err != nil || input == nil || string(input.Body) != launchPrompt {
 		t.Fatalf("read the input: %v", err)
@@ -222,12 +275,12 @@ func createLaunchProfile(t *testing.T, transport *http.Client) {
 
 // submitPaddedLaunch sends a request over the server's usual limit of a body, which the
 // route of a launch allows, and returns the launch's ID.
-func submitPaddedLaunch(t *testing.T, transport *http.Client) string {
+func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string) string {
 	t.Helper()
 
 	request := strings.Repeat(" ", 1200<<10) +
-		`{"harness":"claude","llmProfile":"claude-code:route-test","imageDigest":"sha256:` +
-		strings.Repeat("a", 64) + `","prompt":"` + launchPrompt + `",` +
+		`{"harness":"claude","llmProfile":"claude-code:route-test","imageDigest":"` +
+		imageDigest + `","prompt":"` + launchPrompt + `",` +
 		`"workspace":{"git":{"repository":"` + launchRepository + `"}}}`
 
 	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request)
@@ -270,9 +323,23 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 }
 
 func checkLaunchResult(
-	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID string,
+	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID, workerID string,
 ) {
 	t.Helper()
+
+	got := awaitLaunchResult(t, client, launchID)
+	if got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
+		got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
+		t.Fatalf("result: %+v", got)
+	}
+}
+
+func awaitLaunchResult(
+	t *testing.T, client *agents.ClientWithResponses, launchID string,
+) agents.AgentLaunchResult {
+	t.Helper()
+
+	var none agents.AgentLaunchResult
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -282,19 +349,19 @@ func checkLaunchResult(
 		if err != nil || response == nil {
 			t.Fatal(err)
 
-			return
+			return none
 		}
 
 		if response.StatusCode() == http.StatusAccepted {
 			continue
 		}
 
-		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
-			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != fixtureWorker {
+		if response.JSON200 == nil {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
+
+			return none
 		}
 
-		return
+		return *response.JSON200
 	}
 }

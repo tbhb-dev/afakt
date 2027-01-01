@@ -41,18 +41,11 @@ type delivery struct {
 	sent progresses
 }
 
-// deliver does that work from the first report on, until ctx ends. It sends to
-// the server only while claim says who the worker is to the server: nil until the
-// server has taken a report.
+// deliver does that work until ctx ends. It sends to the server only while claim
+// says who the worker is to the server: nil until the server has taken a report.
 func (r Reporter) deliver(
-	ctx context.Context, log *slog.Logger, reported <-chan struct{}, claim func() *workloads.Claim,
+	ctx context.Context, log *slog.Logger, claim func() *workloads.Claim,
 ) {
-	select {
-	case <-reported:
-	case <-ctx.Done():
-		return
-	}
-
 	work := new(delivery)
 	work.Reporter, work.log = r, log
 
@@ -76,6 +69,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.clean(ctx, instance)
 		d.drop(ctx, instance)
 		d.limit(ctx, instance)
+		d.adopt(ctx, instance)
 		d.halt(ctx, instance)
 
 		if len(found.Unread) == 0 {

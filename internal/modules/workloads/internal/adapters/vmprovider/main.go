@@ -20,6 +20,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
@@ -55,6 +56,8 @@ type attachment struct {
 	// claimed goes to what happens first: the main process starts, or the
 	// worker that waits for it is gone.
 	claimed *atomic.Bool
+	// access is what the worker gave for the workload API.
+	access handover.Access //exhaustruct:optional
 }
 
 // attach watches life, a pipe that ends when the worker does. discard runs if
@@ -79,33 +82,37 @@ func attach(life io.Reader, discard, turnOff func()) attachment {
 const killWait = 2 * time.Second
 
 // take serves one request that has presented the workload's key.
-func take(conn net.Conn, opcode byte, room *reception, attached attachment, stopping *halt) {
+func take(
+	conn net.Conn, opcode byte, room *reception, attached attachment,
+	records *recorder, stopping *halt,
+) {
 	// Only commands wait for boot. A stop is served at any step.
 	switch opcode {
 	case control.CommandOp:
 		room.serve(stopping.stopped, conn)
+	case adoptOp:
+		takeAdoption(conn, records)
 	case graceOp:
-		takeGraceful(conn, attached, stopping)
+		takeGraceful(conn, attached, records, stopping)
 	default:
 		handleRequest(conn, opcode, stopping.request)
 	}
 }
 
-// takeGraceful reads the grace period of a stop on conn, acknowledges the stop,
-// and then ends the main process and the machine.
-func takeGraceful(conn net.Conn, attached attachment, stopping *halt) {
-	var grace [1]byte
-
-	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
-
-	_, err := io.ReadFull(conn, grace[:])
-	if err != nil {
+// takeGraceful reads a stop on conn and acknowledges it, unless it comes from a
+// worker that the workload doesn't listen to. Then it ends the main process and
+// the machine.
+func takeGraceful(conn net.Conn, attached attachment, records *recorder, stopping *halt) {
+	sender, accepted := accept(conn, records)
+	if !accepted {
 		return
 	}
 
 	_, _ = conn.Write([]byte{graceOp})
 
-	go attached.endMain(stopping, time.Duration(grace[0])*time.Second)
+	grace := min(max(time.Duration(sender.Grace)*time.Second, 0), workloads.MaxTerminationGrace)
+
+	go attached.endMain(stopping, grace)
 }
 
 // endMain ends a main process that has started within grace, and then stops the
@@ -185,9 +192,16 @@ func insist(send sendFunc, ended <-chan struct{}, signal string, limit time.Dura
 }
 
 // sender sends signals to the main process in guest. One that still starts gets
-// its signal after that.
+// its signal after that. TERM gets there once, however many ends ask for it: each
+// one after the first only waits its grace period, and then kills.
 func sender(guest Session) sendFunc {
+	var terminating atomic.Bool
+
 	return func(signal string, deadline time.Time) bool {
+		if signal == signalTerminate && !terminating.CompareAndSwap(false, true) {
+			return true
+		}
+
 		ctx, cancel := context.WithDeadline(context.Background(), deadline)
 		defer cancel()
 
@@ -195,6 +209,10 @@ func sender(guest Session) sendFunc {
 
 		params.Container, params.Signal = new(mainName), guestv1.SignalName(signal)
 		_, err := guest.Signal(ctx, params)
+
+		if err != nil && signal == signalTerminate {
+			terminating.Store(false) // It didn't get there, so it's due again.
+		}
 
 		return err == nil
 	}
@@ -217,12 +235,14 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 	return func(
 		machine hypervisor.VM, guest Session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
 	) error {
+		send := sender(guest) // One for all ends, so that TERM goes once.
+
 		if hasClient {
-			go attached.abandon(first, sender(guest), exit.ended)
+			go attached.abandon(first, send, exit.ended)
 		}
 
 		if plan.Managed {
-			end := func(grace time.Duration) { endProcess(sender(guest), exit.ended, grace) }
+			end := func(grace time.Duration) { endProcess(send, exit.ended, grace) }
 			stopping.main.Store(&end)
 		}
 

@@ -71,6 +71,18 @@ func cliCases() []cliCase {
 // emptyEnv has only an empty configuration file, so that no test reads the computer's.
 func emptyEnv(name string) (string, bool) { return envLookup(nil)(name) }
 
+// TestMain sets a short temporary folder for every test, because Bazel's own is too long
+// for a Unix socket on macOS. A test that set it with t.Setenv couldn't run beside the
+// others.
+func TestMain(m *testing.M) {
+	err := os.Setenv("TMPDIR", "/tmp")
+	if err != nil {
+		panic(err)
+	}
+
+	m.Run()
+}
+
 func TestCLI(t *testing.T) {
 	t.Parallel()
 
@@ -584,8 +596,7 @@ func saveNote(t *testing.T, apiSocket, linkSocket string) {
 }
 
 func TestServerLifecycle(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
@@ -698,10 +709,9 @@ func awaitStopping503(ctx context.Context, t *testing.T, apiSocket string) {
 }
 
 func TestShutdownOrder(t *testing.T) {
-	skipWhileCallersAreRefused(t)
+	t.Parallel()
 
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	skipWhileCallersAreRefused(t)
 
 	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)

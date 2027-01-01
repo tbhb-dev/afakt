@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
@@ -35,11 +36,11 @@ type Worker interface {
 	// when the caller of the API goes away. It fails with a
 	// [workloads.WorkerHasServerError], a [workloads.WorkerTokenUsedError],
 	// [workloads.ErrWorkerWrongServer], [workloads.ErrWorkerTokenEnded],
-	// [workloads.ErrNameInUse], [workloads.ErrWorkerKeychain], or
-	// [workloads.ErrWorkerServerAway].
+	// [workloads.ErrNameInUse], [workloads.ErrWorkerKeychain],
+	// [workloads.ErrWorkerNoKeyStore], or [workloads.ErrWorkerServerAway].
 	Join(
 		ctx context.Context,
-		join workloads.JoinString,
+		join joinstring.JoinString,
 		name string,
 	) (workloads.WorkerServer, error)
 }

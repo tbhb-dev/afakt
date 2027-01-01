@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -55,6 +55,7 @@ linked_test(
         "github.com/apapsch/go-jsonmerge/v2",
         "github.com/go-jose/go-jose/v4",
         "github.com/go-jose/go-jose/v4/cipher",
+        "github.com/go-jose/go-jose/v4/jose-util/generator",
         "github.com/go-jose/go-jose/v4/json",
         "github.com/go-jose/go-jose/v4/jwt",
         "github.com/google/uuid",

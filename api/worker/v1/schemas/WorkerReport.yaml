@@ -3,22 +3,12 @@
 
 ---
 description: >-
-  The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the
-  saved report.
+  What the worker of the certificate says about itself. Only a higher run or a higher sequence in the same run can
+  replace the saved report. A report never creates or renames a worker.
 type: object
 additionalProperties: false
-required: [id, name, run, sequence, version, labels, capacity, allocatable, workloadOverhead, conditions]
+required: [run, sequence, version, labels, capacity, allocatable, workloadOverhead, conditions]
 properties:
-  id:
-    description: The worker's permanent ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
-  name:
-    description: The worker's name.
-    type: string
-    maxLength: 63
-    pattern: '^[a-z][a-z0-9-]{0,62}$'
   run:
     description: Increases each time the worker starts.
     type: integer

@@ -106,6 +106,53 @@ func CheckPrivate(folder string) error {
 	return nil
 }
 
+// CheckPrivateFile fails unless path is a regular file whose access list lets only
+// this account, SYSTEM and Administrators use it, such as a file that was made in a
+// folder of MakePrivate. It changes nothing.
+func CheckPrivateFile(path string) error {
+	const doing = "read the file's access list"
+
+	info, err := os.Lstat(path)
+
+	switch {
+	case err != nil:
+		return wrap("inspect file", err)
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s isn't a regular file: %w", path, os.ErrPermission)
+	}
+
+	found, err := windows.GetNamedSecurityInfo(
+		path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
+	)
+	if err != nil {
+		return wrap(doing, err)
+	}
+
+	private, err := privateList()
+	if err != nil {
+		return wrap(doing, err)
+	}
+
+	var allowed []string
+	for _, rule := range rules(private) {
+		allowed = append(allowed, trustee(rule))
+	}
+
+	// A file without a list, which lets everybody in, has no rule to read, so its
+	// trustee isn't allowed either.
+	for _, rule := range rules(found) {
+		if !strings.HasPrefix(rule, "D;") && !slices.Contains(allowed, trustee(rule)) {
+			return fmt.Errorf("others can use %s, whose access list has more than this "+
+				"account, SYSTEM and Administrators: %w", path, os.ErrPermission)
+		}
+	}
+
+	return nil
+}
+
+// trustee is who an entry of an access list is about, which is its last field.
+func trustee(rule string) string { return rule[strings.LastIndex(rule, ";")+1:] }
+
 // privateList is the list of a private folder. "P" cuts off what the folder above grants.
 // "OICI" covers what's made inside.
 func privateList() (*windows.SECURITY_DESCRIPTOR, error) {
@@ -134,5 +181,3 @@ func rules(descriptor *windows.SECURITY_DESCRIPTOR) []string {
 
 	return found
 }
-
-func owner(os.FileInfo) (int, bool) { return 0, false }

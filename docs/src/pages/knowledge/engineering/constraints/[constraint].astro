@@ -1,0 +1,31 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import Prose from "../../../../components/Prose.astro"
+import Record from "../../../../components/Record.astro"
+import { phrases, type InlinePart } from "../../../../records/inline"
+import { constraints, plain } from "../../../../records/model"
+
+export async function getStaticPaths() {
+  return (await constraints()).map(constraint => ({ params: { constraint: constraint.id }, props: { constraint } }))
+}
+
+const { id, title, imposedBy, platforms, sources, again, consequence, state, requirements } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).constraint
+const facts: { label: string; values: InlinePart[][] }[] = [
+  { label: "Imposed by", values: [phrases(imposedBy)] },
+  { label: "Applies to", values: [phrases(platforms)] },
+  { label: "Source", values: sources.map(({ resource, title }) => [{ kind: "link", href: resource, label: phrases(title) }]) },
+  { label: "When to check it again", values: [phrases(again)] },
+]
+const sections = [{ slug: "consequence", title: "Consequence" }, { slug: "requirements", title: "Requirements" }]
+---
+<Record frontmatter={{ type: "Constraint", title: plain(title), description: plain(consequence), "x-afakt-constraint-status": state }} sentence {id} names={[id, plain(title)]} {facts} {sections}>
+  <p slot="consequence"><Prose text={consequence} /></p>
+  <Fragment slot="requirements">
+    {requirements.length === 0 ? <p>No requirements come from this yet.</p> : (
+      <ul data-pagefind-ignore>{requirements.map(({ href, sentence }) => <li><a {href}><Prose text={sentence} /></a></li>)}</ul>
+    )}
+  </Fragment>
+</Record>

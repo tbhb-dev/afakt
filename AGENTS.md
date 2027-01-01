@@ -41,6 +41,7 @@ This is the tbhb-dev constitution, short version, adopted by @tbhb. It binds eve
 - Review every change in proportion to what it can break. Where reviewers disagree, the heavier review applies.
 - Write down anything you repeat as a specification, and treat a running thing that differs from its specification as a fault.
 - A model's judgment never lowers a raised risk just by answering more favorably, and never replaces a rule's check.
+- The source of this constitution is sections 1 to 6 of `AGENTS.md` on `main` of tbhb-dev/afakt. It changes only through a pull request that @tbhb approves. Any agent may then bring other copies, such as those in `AGENTS.md` and `CLAUDE.md` files, in line with it word for word, the Laws included, through the usual review of their repository.
 
 ### 6. Reading these rules
 
@@ -60,8 +61,8 @@ Keep credentials and private infrastructure details out of this public repositor
 - Put a test beside what it tests, and scripts for CI and releases in `ci/`. The root and `.github/` contain only the files that `//:repo_layout_test` lists.
 - Check the knowledge base with `bazel test //docs:kb_check_test`.
 - After a change under `docs/src`, Claude Code, Codex, and Antigravity show an answer that starts with `af kb check`. It covers only what that command checks. If there's no answer, or it says that the check failed, nothing has checked the change yet. Run `bazel test //docs:kb_check_test`. A slow command, a missing program, or an untrusted hook can cause that.
-- Find pages and records by type, status, tag, ID, folder, relation, front matter field, or missing field with `bazelisk run //cmd/af -- kb query type:Policy`.
-- Write whole pages and records of a commit as JSON, for a reader without a checkout, with `bazelisk run //cmd/af -- kb export --json type:Requirement`.
+- Find pages and records by type, status, tag, ID, folder, relation, front matter field, or missing field with `bazelisk run //cmd/af-next -- kb query type:Policy`.
+- Write whole pages and records of a commit as JSON, for a reader without a checkout, with `bazelisk run //cmd/af-next -- kb export --json type:Requirement`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 - Test a changed package with `bazelisk test --config=cover //PACKAGE:all`. `af pr check` reuses its result.

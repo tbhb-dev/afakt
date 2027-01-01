@@ -31,7 +31,7 @@ List the pages and records that match every filter, in any folder. Without a fil
 
 The command also reads the schemas of the knowledge base, like [`af kb check`](af-kb-check.1.md), and fails if they're missing, if it can't compile them, or if they declare a relation with the name of another filter.
 
-With `bazelisk run //cmd/af -- kb query`, the command searches the checkout where you typed it. A relative `--root` or path in a filter starts at that folder.
+With `bazelisk run //cmd/af-next -- kb query`, the command searches the checkout where you typed it. A relative `--root` or path in a filter starts at that folder.
 
 A result starts with the title. Below it are the type, status, and permanent ID, then the path, and any description. Results are in the order of their paths.
 

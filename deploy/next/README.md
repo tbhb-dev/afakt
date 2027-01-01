@@ -24,11 +24,22 @@ The server starts with an empty `server.toml`. It needs a table only for what yo
 origin = "http://127.0.0.1:8093"
 ```
 
-The worker needs a name and the path of the server's socket. A name is up to 63 lowercase letters, digits, and hyphens, and starts with a letter. On Linux, write both into `worker.env`. On macOS, they're in the worker's LaunchAgent, and you give the name when you install it.
+To run workloads, the worker needs the path of the server's link socket. On Linux, write it into `worker.env`. On macOS, it's in the worker's LaunchAgent.
 
 ```sh
-printf 'AFAKT_NEXT_LINK_SOCKET=%s\nAFAKT_NEXT_WORKER_NAME=%s\n' "$HOME/afakt-next/server/link.sock" linux-1 >~/afakt-next/worker.env
+printf 'AFAKT_NEXT_LINK_SOCKET=%s\n' "$HOME/afakt-next/server/link.sock" >~/afakt-next/worker.env
 ```
+
+A worker takes its identity from a join. For that, the server needs the address of its worker API in `server.toml`:
+
+```toml
+[server]
+worker_api_origin = "https://127.0.0.1:9440"
+```
+
+## Join the worker
+
+A new worker waits until you join it, once. Start the services as below. Then run `worker token create` with the `afakt-next` and the `--socket` that `worker list` has for your system. It prints a command to paste. The worker of these services has its own data folder, so add `--data-dir "$HOME/afakt-next/worker"` to that command. [afakt-next-worker-join(1)](../../docs/src/content/docs/manual/reference/commands/afakt/afakt-next-worker-join.1.md) describes the join.
 
 ## A restart of the worker
 
@@ -45,7 +56,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now afakt-server-next afakt-worker-next
 ```
 
-Look at them. The worker shows up in the list within a minute.
+Look at them. Once you've [joined the worker](#join-the-worker), it shows up in the list.
 
 ```sh
 systemctl --user status afakt-server-next afakt-worker-next
@@ -54,7 +65,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 ~/.local/share/afaktup-next/current/afakt-next worker list --socket ~/afakt-next/server/server.sock
 ```
 
-Before you remove the services, stop your workloads with `afakt-next workload stop`.
+Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 systemctl --user disable --now afakt-worker-next afakt-server-next
@@ -64,13 +75,13 @@ systemctl --user daemon-reload
 
 ## macOS
 
-A LaunchAgent starts only once its user signs in, so nothing runs after a restart of the computer until then. Signing out ends the services and the workloads. Run these commands while signed in, with your worker's name in place of `mac-1`:
+A LaunchAgent starts only once its user signs in, so nothing runs after a restart of the computer until then. Signing out ends the services and the workloads. Run these commands while signed in:
 
 ```sh
 mkdir -p ~/Library/LaunchAgents
 for role in server worker; do
   plist="$HOME/Library/LaunchAgents/dev.afakt.$role-next.plist"
-  sed -e "s|__HOME__|$HOME|g" -e "s|__WORKER_NAME__|mac-1|g" "dev.afakt.$role-next.plist" >"$plist"
+  sed -e "s|__HOME__|$HOME|g" "dev.afakt.$role-next.plist" >"$plist"
   launchctl bootstrap "gui/$(id -u)" "$plist"
 done
 ```
@@ -85,7 +96,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 "$HOME/Library/Application Support/dev.afaktup-next/current/afakt-next" worker list --socket "$HOME/afakt-next/server/server.sock"
 ```
 
-`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `afakt-next workload stop`.
+`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 for role in worker server; do

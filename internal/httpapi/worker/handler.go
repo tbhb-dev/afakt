@@ -22,13 +22,20 @@ import (
 // has to give it no time limit, because a report waits for news.
 const ReportRoute = "POST /v1/worker-reports"
 
-// bodyLimit is the most bytes of a worker's JSON message.
-const bodyLimit = 64 << 10
+const (
+	// bodyLimit is the most bytes of a worker's JSON message.
+	bodyLimit = 64 << 10
+	// outputLimit is the most bytes of one part of an output stream.
+	outputLimit = 128 << 10
+
+	outputRoute = "POST /v1/workload-instances/{id}/output"
+)
 
 var (
 	_ StrictServerInterface = (*Handler)(nil)
 
-	errIncomplete = errors.New("the worker API needs the module of workloads, and a log")
+	errIncomplete = errors.New("the worker API needs the module of workloads, a log, " +
+		"and what its callers join and prove themselves with")
 )
 
 // Workloads is what the module of workloads does for a worker.
@@ -45,19 +52,33 @@ type Workloads interface {
 	ConfirmEnd(ctx context.Context, report workloads.EndReport) error
 	StoreOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (
 		workloads.OutputAnswer, error)
+	Image(ctx context.Context, claim workloads.Claim, arch string) (workloads.ImagePull, error)
+	ImageFile(ctx context.Context, claim workloads.Claim, part string) (io.ReadSeekCloser, error)
+}
+
+// Limits returns the most bytes of the body of each route, which the server of the
+// mux has to hold before a handler reads anything.
+func Limits() map[string]int64 {
+	limits := make(map[string]int64)
+	for pattern := range routeProofs() {
+		limits[pattern] = bodyLimit
+	}
+
+	limits[outputRoute] = outputLimit
+
+	return limits
 }
 
 // Deps is what the handler calls.
 type Deps struct {
 	Workloads Workloads
 	Log       *slog.Logger
-	// Join is what the routes to join need. A handler has either them or the other
-	// routes, because each caller has one way at any time.
-	Join *Join //exhaustruct:optional
+	// Join is what a caller joins and proves itself with.
+	Join *Join
 }
 
-// Join is what a worker needs to join, to renew its certificate, to ask who it is,
-// and to get a token for an instance that it has claimed.
+// Join is what a worker needs to join, to renew its certificate, to prove who it
+// is, and to get a token for an instance that it has claimed.
 type Join struct {
 	Records   Records
 	Authority Authority
@@ -91,7 +112,7 @@ type Handler struct {
 
 // NewHandler returns the handler.
 func NewHandler(deps Deps) (*Handler, error) {
-	if deps.Workloads == nil || deps.Log == nil || deps.Join != nil && !deps.Join.complete() {
+	if deps.Workloads == nil || deps.Log == nil || deps.Join == nil || !deps.Join.complete() {
 		return nil, errIncomplete
 	}
 
@@ -104,6 +125,7 @@ func NewHandler(deps Deps) (*Handler, error) {
 		"POST /v1/workload-instances/{id}/refusal": "InstanceRefusal",
 		"POST /v1/workload-instances/{id}/outcome": "InstanceOutcomeReport",
 		"POST /v1/workload-instances/{id}/end":     "InstanceEndReport",
+		"POST /v1/workload-instances/{id}/image":   "InstanceImageRequest",
 		joinRoute:                                  "JoinRequest",
 		renewalRoute:                               "RenewalRequest",
 		reissueRoute:                               "ReissueRequest",
@@ -123,10 +145,9 @@ func NewHandler(deps Deps) (*Handler, error) {
 	}, nil
 }
 
-// RegisterHTTP adds the routes to mux: with a [Join] the routes to join, and
-// otherwise the others. The server of a mux with the routes to join has to ask
-// [Handler.Caller] about each request. No other route checks who calls, so their
-// server has to refuse every caller but a worker.
+// RegisterHTTP adds the routes to mux. The server of the mux has to ask
+// [Handler.Caller] about each request, because no route checks who calls, and to
+// hold the [Limits].
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	strict := NewStrictHandlerWithOptions(
 		h,
@@ -137,13 +158,9 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		},
 	)
 
-	routes := apiwire.Routes{ServeMux: mux, Keep: func(pattern string) bool {
-		_, joins := routeProofs()[pattern]
-
-		return joins == (h.join != nil)
-	}}
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
-		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},
+		BaseURL: "", BaseRouter: mux,
+		Middlewares:      []MiddlewareFunc{h.guard},
 		ErrorHandlerFunc: h.problems.Request,
 	})
 }

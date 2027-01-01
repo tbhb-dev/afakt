@@ -25,9 +25,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/attend_test.go#TestRunRestoresTerminal"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnInterruptWhileStreaming"
+  - test: "internal/modules/workloads/internal/cli/af/workload/run/run_test.go#TestRunStopOnInterruptWhileStreaming"
     shows: stand-in
-  - test: "cmd/afakt-next/process_test.go#TestClosedOutputStopsWorkload"
+  - test: "cmd/af-next/process_test.go#TestClosedOutputStopsWorkload"
     shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main.go
@@ -38,7 +38,7 @@ x-afakt-code:
     names: [Run]
   - file: internal/app/workload/wait.go
     names: [wait]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
+  - file: internal/modules/workloads/internal/cli/af/workload/run/run.go
     names: [execute, Run, stopWorkload]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
@@ -53,19 +53,19 @@ x-afakt-relations:
 
 The terminal closes, something kills the caller, or its output pipe closes during `run`. The supervisor sees the end of the caller's lifetime pipe.
 
-After a terminal hangup, an interrupt, or a failed write to a closed pipe, [`afakt-next workload run`](../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) sends a stop request to the server.
+After a terminal hangup, an interrupt, or a failed write to a closed pipe, [`af-next workload run`](../../../manual/reference/commands/af/af-next-workload-run.1.md) sends a stop request to the server.
 
 ## Effect
 
 The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, the supervisor keeps the files once the command may have started, but the caller loses the remaining output and exit status.
 
-The server keeps the `afakt-next` workload record. A signal that ends the client outright can leave the workload running.
+The server keeps the `af-next` workload record. A signal that ends the client outright can leave the workload running.
 
 ## Cause
 
 A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before the start, during it, and after it. They also interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
-At `34d3ee340`, a stand-in test cancels `afakt-next` while it reads output and checks the stop request. Another test runs the built client with its output already closed, against a stand-in server, and checks the stop request. A closed pipe shows only at the next write, so a command that writes nothing more keeps running until it ends.
+At `34d3ee340`, a stand-in test cancels `af-next` while it reads output and checks the stop request. Another test runs the built client with its output already closed, against a stand-in server, and checks the stop request. A closed pipe shows only at the next write, so a command that writes nothing more keeps running until it ends.
 
 ## Prevention
 
@@ -75,7 +75,7 @@ The supervisor starts the main process only when `run` asks for its output, and 
 
 When the calling process goes away, it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125 with `write the command's output` and the reason, and the supervisor stops the main process, while [`exec`](client-disconnects.md) would return 1 and leave its command running. A second interrupt returns 2 and gives the error `stopped waiting, so the workload stops its command`. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
-An interrupted `afakt-next` returns 2 when it can still report a status. A failed or unconfirmed stop gives `warning: could not stop workload`.
+An interrupted `af-next` returns 2 when it can still report a status. A failed or unconfirmed stop gives `warning: could not stop workload`.
 
 ## Handling
 
@@ -89,13 +89,13 @@ A workload without `--rm` then loses everything that runs in it. If the guest co
 
 If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
-Once `afakt-next` has the workload ID and first instance ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request.
+Once `af-next` has the workload ID and first instance ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request.
 
 ### What to do
 
 After a `kill -9`, `kill -HUP`, or `kill -QUIT` of `run -it`, the terminal is still in raw mode, so type `reset` there. Check `list --local` before starting the work again. Preserve the folder of a kept workload if it contains results. For work that must continue after a disconnect, use `create` with a main command and keep the workload ID.
 
-For `afakt-next`, check `afakt-next workload list` before running the work again. If the workload is still running and you want to end its command, use `afakt-next workload stop ID` with the same socket.
+For `af-next`, check `af-next workload list` before running the work again. If the workload is still running and you want to end its command, use `af-next workload stop ID` with the same socket.
 
 ### Not built yet
 

@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -161,7 +162,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 // dialAsGuest connects to the address on the supervisor's first line, and serves the guest's API there.
 func dialAsGuest(
-	ctx context.Context, t *testing.T, lines *bufio.Reader, peer guest.Identity,
+	ctx context.Context, t *testing.T, lines *bufio.Reader, peer guestcheck.Host,
 ) <-chan struct{} {
 	t.Helper()
 
@@ -376,7 +377,7 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Receipt.Deadline = time.Now().Add(3 * time.Second)
+	instance.Receipt.Deadline = time.Now().Add(3*time.Second - limitBackstop)
 
 	running, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || running == nil {

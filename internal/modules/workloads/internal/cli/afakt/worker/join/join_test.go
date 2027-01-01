@@ -22,6 +22,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/join"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
@@ -116,11 +118,11 @@ func (attempt *trial) said(err error) string {
 func pasted(t *testing.T) string {
 	t.Helper()
 
-	text, err := workloads.JoinString{
+	text, err := joinstring.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(planted),
-	}.Encode()
+		JoinToken:   spiffe.NewSecret(planted),
+	}.Encode(workloads.WorkerJoinPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,11 +230,35 @@ func TestJoinNotAgreed(t *testing.T) {
 	}
 }
 
-// encoded makes a string by hand, for what [workloads.JoinString.Encode] refuses.
+// encoded makes a string by hand, for what [joinstring.JoinString.Encode] refuses.
 func encoded(server, trust string) string {
 	return "afakt_wt_" + base64.RawURLEncoding.EncodeToString([]byte(`{"address":`+
 		strconv.Quote(server)+`,"trustDomain":`+strconv.Quote(trust)+
 		`,"trustBundle":{"keys":[]},"joinToken":"`+planted+`"}`))
+}
+
+// A string with another prefix is refused, naming afakt_wt_, and leaks nothing.
+func TestJoinRefusesOtherPrefix(t *testing.T) {
+	t.Parallel()
+
+	text, err := joinstring.JoinString{
+		Address: address, TrustDomain: domain,
+		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
+		JoinToken:   spiffe.NewSecret(planted),
+	}.Encode("other_prefix_")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	attempt := newTrial(text)
+	err = attempt.run(t, "-")
+
+	if code(err) != badText || !strings.Contains(err.Error(), workloads.WorkerJoinPrefix) ||
+		attempt.asked != nil || attempt.worker.got != nil {
+		t.Fatalf("got %v, asked %q, sent %d", err, attempt.asked, len(attempt.worker.got))
+	}
+
+	noSecret(t, attempt.said(err), text)
 }
 
 // A name that could hide what it is never shows, and nothing is asked or sent.
@@ -364,8 +390,9 @@ func TestJoinFailures(t *testing.T) {
 		"name-in-use":          {workloads.ErrNameInUse, []string{computer, "--name"}},
 		"worker-token-ended":   {workloads.ErrWorkerTokenEnded, []string{"afakt worker token create"}},
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
+		"no-key-store":         {workloads.ErrWorkerNoKeyStore, []string{"--key-in-file"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
-		badText:                {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
+		badText:                {joinstring.ErrInvalid, []string{"Copy the whole"}},
 		"worker-failed":        {cli.NewCodeError("worker-failed", "boom"), []string{"boom"}},
 	} {
 		t.Run(want, func(t *testing.T) {

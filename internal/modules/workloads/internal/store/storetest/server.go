@@ -52,6 +52,13 @@ func depending(records app.Store) app.Deps {
 	return deps
 }
 
+// What a stand-in worker says of its computer, and the name of a case.
+const (
+	testOS        = "linux"
+	testArch      = "amd64"
+	anotherWorker = "another worker"
+)
+
 // unrecorded takes every audit record, for contracts that don't look at them.
 type unrecorded struct{}
 
@@ -79,9 +86,35 @@ func (s *Server) Record(
 	}
 }
 
-// SaveWorkerReport takes a report, without the wait for its answer.
+// SaveWorkerReport takes a report, without the wait for its answer. A worker that
+// these contracts haven't seen joins first, as every worker does before it reports.
 func (s *Server) SaveWorkerReport(ctx context.Context, report workloads.Report) error {
+	err := s.Enroll(ctx, report.ID, report.Name)
+	if err != nil {
+		return err
+	}
+
+	return s.Report(ctx, report)
+}
+
+// Report takes a report of whoever says to be its worker.
+func (s *Server) Report(ctx context.Context, report workloads.Report) error {
 	_, err := s.reports.Report(ctx, report)
+
+	return errors.Join(err)
+}
+
+// Enroll writes the row of a joined worker that hasn't reported yet. It changes
+// nothing for a worker that has a row.
+func (s *Server) Enroll(ctx context.Context, workerID, name string) error {
+	var joined workloads.Report
+
+	joined.ID, joined.Name, joined.Version = workerID, name, "test"
+	joined.OS, joined.Architecture = testOS, testArch
+	joined.NotReadyReason = workloads.NoReports
+
+	// The worker's own ID stands in for its lasting key, which only has to differ.
+	_, err := s.AddJoinedWorker(ctx, joined, []byte(workerID), time.Now())
 
 	return errors.Join(err)
 }
@@ -120,6 +153,13 @@ func (s *Server) Current(
 	current, err := s.claims.Current(ctx, workloadID, number)
 
 	return current, errors.Join(err)
+}
+
+// RecordWorkspace is [app.Claims.RecordWorkspace].
+func (s *Server) RecordWorkspace(
+	ctx context.Context, workloadID string, number int64, status workloads.WorkspaceStatus,
+) error {
+	return errors.Join(s.claims.RecordWorkspace(ctx, workloadID, number, status))
 }
 
 // Preparation is [app.Claims.Preparation].

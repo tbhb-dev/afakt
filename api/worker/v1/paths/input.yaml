@@ -10,7 +10,6 @@ get:
     worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
   parameters:
     - {$ref: ../parameters/InstanceID.yaml}
-    - {$ref: ../parameters/WorkerID.yaml}
     - {$ref: ../parameters/Run.yaml}
     - {$ref: ../parameters/Reservation.yaml}
   responses:
@@ -21,10 +20,16 @@ get:
           schema: {type: string, format: binary, maxLength: 8388608}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the instance ID, worker ID, run, or reservation is missing or malformed.'
+      description: 'InvalidRequest: the instance ID, run, or reservation is missing or malformed.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such instance.'
+      description: 'NotFound: no such instance, or it belongs to another worker.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InputNotAccepted: this worker and run don''t hold the claim, or somebody has stopped the instance.'

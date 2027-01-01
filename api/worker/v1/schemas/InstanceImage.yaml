@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: How far the server is with the private image of an instance.
+type: object
+additionalProperties: false
+required: [ready, progress]
+properties:
+  ready:
+    description: The server has the image, and its signature is checked.
+    type: boolean
+  progress:
+    description: How many bytes of the image the server has.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991
+  files:
+    description: The files of the image, once ready.
+    type: array
+    maxItems: 256
+    items: {$ref: ./InstanceImageFile.yaml}

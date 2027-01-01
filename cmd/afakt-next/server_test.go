@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/pflag"
-
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell/shelltest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
@@ -58,34 +56,6 @@ func pasted(t *testing.T, line string) []string {
 	}
 
 	return words[1:]
-}
-
-// The start of each recommended command runs this program against the same server when a
-// person pastes it. Nothing connects, so this runs on Windows too.
-func TestInvocation(t *testing.T) {
-	t.Parallel()
-
-	var process cli.Process
-
-	process.LookupEnv = func(string) (string, bool) { return "", false }
-	process.Program = e2eProgram
-
-	// A shell has to get the socket as one word.
-	socket := filepath.Join(t.TempDir(), "afakt it's $HOME", "server.sock")
-	flags := pflag.NewFlagSet(e2eProgram, pflag.ContinueOnError)
-	addFlags(flags)
-
-	err := flags.Set(socketFlag, socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	line := invocation(process, flags)()
-
-	words := pasted(t, line)
-	if !slices.Equal(words, []string{socketOption, socket}) {
-		t.Errorf("%s: a shell reads %q", line, words)
-	}
 }
 
 // The answer of a finished secret create gets lost. Each command that the message
@@ -166,7 +136,7 @@ func unreadable(writer http.ResponseWriter, req *http.Request) {
 
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
-	_, _ = io.WriteString(writer, `{"id":5,"profiles":5,"secrets":5}`)
+	_, _ = io.WriteString(writer, `{"id":5,"profiles":5,"secrets":5,"workers":5}`)
 }
 
 // failsWith runs one command line against server, and returns what a person reads.
@@ -191,8 +161,7 @@ func TestOtherServerVersion(t *testing.T) {
 
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
-	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, createWord, "--image", e2eImage}
+	workers := []string{"worker", "list"}
 	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
 	secret := []string{"secret", createWord, "github-token", "work"}
 	old := otherServer{oldVersion, unknownRoute}
@@ -204,22 +173,20 @@ func TestOtherServerVersion(t *testing.T) {
 		args   []string
 		want   string
 	}{
-		{old, view, unknown},
-		{old, create, unknown},
+		{old, workers, unknown},
 		{old, profile, unknown},
 		{old, secret, unknown},
 		{
 			otherServer{oldVersion, http.NotFound},
-			view,
+			workers,
 			"error: version-mismatch: the afakt server gave an answer with status 404 that " +
 				"this client can't read. " + olderAdvice,
 		},
-		{updated, view, notRead},
-		{updated, create, notRead},
+		{updated, workers, notRead},
 		{updated, profile, notRead},
 		{updated, secret, notRead},
-		{otherServer{e2eVersion, unknownRoute}, view, "error: not-found: no such route"},
-		{otherServer{e2eVersion, unreadable}, view, "error: server-answer: " + cannotRead},
+		{otherServer{e2eVersion, unknownRoute}, workers, "error: not-found: no such route"},
+		{otherServer{e2eVersion, unreadable}, workers, "error: server-answer: " + cannotRead},
 	} {
 		stderr := failsWith(t, test.server, "", test.args...)
 		if stderr != test.want+"\n" {
@@ -256,7 +223,7 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 	folder := filepath.Join(shortfolder.Parent(os.TempDir(), shortName), shortName)
 	stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
 
-	start := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
+	start := "use the secret: af-next " + socketOption + " " + folder
 	end := " workload create --image IMAGE --github-token work\n"
 
 	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
@@ -271,58 +238,9 @@ func TestOtherVersionInJSON(t *testing.T) {
 	skipWhileCallersAreRefused(t)
 
 	stderr := failsWith(t, otherServer{oldVersion, unknownRoute}, "",
-		"--json", workloadWord, "view", e2eWorkloadID)
+		"--json", "worker", "list")
 
 	if !strings.Contains(stderr, `"code":"not-found"`) || !strings.Contains(stderr, olderAdvice) {
 		t.Errorf("JSON: %q", stderr)
-	}
-}
-
-// A version mismatch on workload run preserves afakt's exit status 125.
-func TestOtherVersionWorkloadRun(t *testing.T) {
-	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
-	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
-
-	status, stdout, stderr := invoke(t, "",
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "agent")
-	want := "error: not-found: no such route. " + olderAdvice + "\n"
-
-	if status != 125 || stdout != "" || stderr != want {
-		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
-	}
-}
-
-// TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
-func TestWorkloadRunEndToEnd(t *testing.T) {
-	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
-	standIn := new(standInServer)
-	socket := serve(
-		t,
-		shortName,
-		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-			if req.Method == http.MethodGet &&
-				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/instances/"+e2eInstanceID {
-				writeJSONResp(writer, http.StatusOK, map[string]any{
-					"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
-					"command": []string{"/bin/agent"}, "exclusive": false, e2eStateKey: "Ended",
-					"outcome": "Failed", "exitCode": 7, "stdout": "Complete", "stderr": "Complete",
-					"outputMissing": false,
-				})
-
-				return
-			}
-
-			standIn.ServeHTTP(writer, req)
-		}),
-	)
-
-	status, stdout, stderr := invoke(t, "",
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "/bin/agent")
-	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
-		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
 }

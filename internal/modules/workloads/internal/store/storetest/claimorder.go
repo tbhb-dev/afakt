@@ -97,8 +97,12 @@ func (m *claimModel) send(
 	m.sent = append(m.sent, claim)
 
 	answer, err := m.records.Claim(ctx, claim)
-	if errors.Is(err, workloads.ErrClaimRefused) {
-		return
+	for _, refusal := range []error{
+		workloads.ErrClaimRefused, workloads.ErrRunSuperseded, workloads.ErrWorkloadNotFound,
+	} {
+		if errors.Is(err, refusal) {
+			return
+		}
 	}
 
 	if err != nil {

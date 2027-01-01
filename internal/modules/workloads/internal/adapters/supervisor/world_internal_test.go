@@ -4,13 +4,15 @@
 package supervisor
 
 import (
-	"crypto/x509"
+	"errors"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // needsUnixPaths skips a test whose sockets are Unix paths under /tmp, and whose stand-ins for the proxy are links to
@@ -23,15 +25,25 @@ func needsUnixPaths(t *testing.T) {
 	}
 }
 
-// linkIdentities are the two ends' certificates of one boot's link.
-func linkIdentities(t *testing.T) (bootfiles.Identity, guestapi.Identity) {
+// linkIdentities are what the two ends of one boot's link hold: the host's identity, and the guest's check of it.
+func linkIdentities(t *testing.T) (bootfiles.Identity, guestcheck.Host) {
 	t.Helper()
 
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	identity, host, err := newLinkIdentities()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	return bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}
+	return identity, host
+}
+
+// newLinkIdentities is linkIdentities for the stand-in for the supervisor's program, which has no test.
+func newLinkIdentities() (bootfiles.Identity, guestcheck.Host, error) {
+	identity, files, errBoot := bootfiles.New("wl_1")
+
+	host, errHost := guestcheck.Parse(files.Authorities, files.WorkloadID)
+
+	return identity, host, errors.Join(errBoot, errHost)
 }
 
 func newTestGuest() *testGuest {
@@ -47,5 +59,26 @@ func newTestGuest() *testGuest {
 		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
 		refusal:     nil,
 		hydrated:    make(chan workloads.GuestHydration, 1),
+	}
+}
+
+func TestSuperviseRefusesUncheckableServer(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Access.TrustBundle = []byte("not a bundle")
+	listener := &observedListener{Listener: instance.Guest, accepts: 0}
+	instance.Guest = listener
+
+	sessionState, err := fixture.supervisor.Supervise(ctx, instance)
+	if sessionState != nil {
+		t.Cleanup(sessionState.Close)
+	}
+
+	if sessionState != nil || err == nil ||
+		!strings.Contains(err.Error(), "give the workload proxy the server") ||
+		listener.accepts != 0 || leaks([]byte(err.Error())) {
+		t.Fatalf("got %v, %v after %d accepts", sessionState, err, listener.accepts)
 	}
 }

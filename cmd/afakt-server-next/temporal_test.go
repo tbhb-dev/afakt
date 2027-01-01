@@ -117,8 +117,7 @@ func runOnce(t *testing.T, dir string, use func(client.Client)) {
 // Temporal's history is in a file, so a workflow that waits goes on after a restart, on the
 // server's new worker.
 func TestTemporalHistorySurvivesRestart(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 
@@ -139,8 +138,7 @@ func TestTemporalHistorySurvivesRestart(t *testing.T) {
 }
 
 func TestOutsideTemporal(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	outside, err := temporalserver.Start(
 		t.Context(), "test", shortfoldertest.Data(t), slog.New(slog.DiscardHandler),
@@ -187,7 +185,7 @@ func TestOutsideTemporal(t *testing.T) {
 }
 
 func TestNoStartWithoutTheOutsideTemporal(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	var stderr bytes.Buffer
 

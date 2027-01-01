@@ -14,6 +14,7 @@ import (
 type WorkloadGrants struct {
 	mu      sync.Mutex
 	tokens  map[[2]string]string // By project and name.
+	images  map[string]string    // The packages token of a project.
 	failure error
 }
 
@@ -21,7 +22,9 @@ var _ secrets.WorkloadGrants = (*WorkloadGrants)(nil)
 
 // NewWorkloadGrants returns grants of no secrets.
 func NewWorkloadGrants() *WorkloadGrants {
-	return &WorkloadGrants{mu: sync.Mutex{}, tokens: map[[2]string]string{}, failure: nil}
+	return &WorkloadGrants{
+		mu: sync.Mutex{}, tokens: map[[2]string]string{}, images: map[string]string{}, failure: nil,
+	}
 }
 
 // Add gives the project a secret of type github-token.
@@ -30,6 +33,14 @@ func (g *WorkloadGrants) Add(projectID, name, token string) {
 	defer g.mu.Unlock()
 
 	g.tokens[[2]string{projectID, name}] = token
+}
+
+// AddImageToken gives the project a token that pulls afakt's private image.
+func (g *WorkloadGrants) AddImageToken(projectID, token string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.images[projectID] = token
 }
 
 // Fail makes every later call fail with err, such as secrets.ErrNotAllowed. Nil ends that.
@@ -63,6 +74,25 @@ func (g *WorkloadGrants) GrantWorkload(
 	}
 
 	return granted, nil
+}
+
+// GrantImagePull grants the project's packages token, or secrets.ErrNoImageToken.
+func (g *WorkloadGrants) GrantImagePull(
+	_ context.Context, projectID string,
+) (secrets.Grant, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	token, found := g.images[projectID]
+
+	switch {
+	case g.failure != nil:
+		return secrets.Grant{}, g.failure
+	case !found:
+		return secrets.Grant{}, secrets.ErrNoImageToken
+	}
+
+	return secrets.NewGrant("grant", "secret", 1, []byte(token)), nil
 }
 
 // CheckWorkloadPlaceholder checks the fixture's metadata.

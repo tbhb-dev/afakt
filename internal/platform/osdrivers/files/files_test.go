@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -208,26 +207,6 @@ func TestCloneFile(t *testing.T) {
 
 	if err == nil || readErr != nil || string(got) != "kept" {
 		t.Errorf("a clone over a file: %v, and it holds %q: %v", err, got, readErr)
-	}
-}
-
-// Windows can't tell the user, so there it's an error, and no caller trusts that socket.
-func TestSocketOwner(t *testing.T) {
-	t.Chdir(t.TempDir()) // The whole path is too long for a socket.
-
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: "s", Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = listener.Close() }()
-
-	user := os.Getuid() // Negative on Windows.
-
-	owner, err := files.SocketOwner("s")
-	if user < 0 && !errors.Is(err, errors.ErrUnsupported) ||
-		user >= 0 && (err != nil || owner != user) {
-		t.Errorf("the socket of user %d belongs to %d: %v", user, owner, err)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 type workerRecords struct {
@@ -154,6 +155,7 @@ func saveWorkerRecords(t *testing.T, record workerRecords) {
 func (d *workerDisk) Prepare(
 	_ context.Context,
 	_ workloads.Preparation,
+	_ workloads.InstanceImage,
 	progress func(int64),
 ) error {
 	progress(1)
@@ -223,6 +225,7 @@ func (d *workerDisk) Boot(
 	instance workloads.Folder,
 	run int64,
 	room func(context.Context) bool,
+	reissue func(context.Context) (handover.Access, error),
 ) error {
 	if !room(ctx) {
 		return nil
@@ -230,6 +233,12 @@ func (d *workerDisk) Boot(
 
 	d.boots++
 	d.bootRun = run
+
+	// As the folders do, right before the supervisor starts.
+	_, err := reissue(ctx)
+	if err != nil {
+		return err
+	}
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
@@ -269,7 +278,7 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
+func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	d.stops++
 
 	record, err := readWorkerRecords(instance.Dir)
@@ -312,6 +321,18 @@ type workerServer struct {
 	input       []byte
 	inputErr    error
 	inputClaims []workloads.Claim
+
+	// Who a boot asked a token for, and what the server answers.
+	reissued   []workloads.Claim
+	reissueErr error
+}
+
+func (s *workerServer) Reissue(
+	_ context.Context, claim workloads.Claim,
+) (handover.Access, error) {
+	s.reissued = append(s.reissued, claim)
+
+	return handover.Access{}, s.reissueErr
 }
 
 func (s *workerServer) Input(_ context.Context, claim workloads.Claim) ([]byte, error) {
@@ -328,6 +349,18 @@ func (s *workerServer) AppendOutput(
 	}
 
 	return s.output(part, body)
+}
+
+func (*workerServer) Image(
+	context.Context, workloads.Claim, string,
+) (workloads.ImagePull, error) {
+	return workloads.ImagePull{Done: true, Progress: 0, Files: nil}, nil
+}
+
+func (*workerServer) ImageFile(
+	context.Context, workloads.Claim, string,
+) (io.ReadCloser, error) {
+	return nil, errors.ErrUnsupported
 }
 
 func (*workerServer) Preparation(
@@ -399,6 +432,7 @@ func workerLoop(disk *workerDisk, server *workerServer) *delivery {
 	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
 	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
 	reporter.taken = new(taken)
+	reporter.adopted = new(marks)
 
 	loop := new(delivery)
 	loop.Reporter, loop.log = reporter, log
@@ -413,7 +447,7 @@ func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workload
 
 	report.ID, report.Run = sender.WorkerID, sender.Run
 
-	_, err := loop.attempt(t.Context(), loop.log, &report)
+	_, err := loop.attempt(t.Context(), loop.log, &report, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

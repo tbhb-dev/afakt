@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+[data-term-cards] [data-term-first] { text-decoration: underline dotted var(--afakt-docs-text-muted); text-underline-offset: 0.2em; }
+[data-term-cards] span[data-term] { cursor: help; }
+@media (hover: none) {
+  [data-term-cards] span[data-term] { cursor: pointer; }
+}
+[data-term-open] { background: var(--afakt-docs-nav-item-current-bg); }
+
+/* The look of .page-status-details in the theme. */
+.term-card {
+  position: absolute; inset: auto; margin: 0; overflow: auto; box-sizing: border-box; z-index: var(--afakt-docs-popover-layer);
+  inline-size: max-content; max-inline-size: min(var(--afakt-docs-popover-width), 100vw - 16px); max-block-size: calc(100vh - 16px);
+  padding: var(--afakt-docs-popover-pad); border: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline);
+  border-radius: var(--afakt-docs-shape-panel); background: var(--afakt-docs-page-bg); box-shadow: var(--afakt-docs-shadow-lg);
+  color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body-small);
+}
+.term-card p { margin: 0; }
+.term-card p + p { margin-block-start: var(--afakt-docs-popover-gap); }
+.term-card a { color: var(--afakt-docs-text-accent); }
+
+@media print {
+  [data-term-cards] [data-term-first] { text-decoration: none; }
+  [data-term-open] { background: none; }
+  .term-card { display: none; }
+}
