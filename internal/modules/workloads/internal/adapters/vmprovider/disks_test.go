@@ -43,6 +43,8 @@ func managedProvider(t *testing.T) Provider {
 	var provider Provider
 
 	provider.State, provider.Managed = t.TempDir(), true
+	// Tests also run where there's no user manager.
+	provider.leave = func(context.Context, *exec.Cmd, string) error { return nil }
 
 	return provider
 }

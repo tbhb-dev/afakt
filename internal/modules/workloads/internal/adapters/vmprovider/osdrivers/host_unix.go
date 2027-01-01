@@ -28,5 +28,12 @@ func life() *os.File {
 	return os.NewFile(lifeDescriptor, "life")
 }
 
+// GroupAsService puts command in a process group of its own, as a manager does with
+// a service, where a program in it may still leave.
+func GroupAsService(command *exec.Cmd) {
+	command.SysProcAttr = new(syscall.SysProcAttr)
+	command.SysProcAttr.Setpgid = true
+}
+
 // A start in another session needs no one's leave.
 func startError(err error) error { return err }
