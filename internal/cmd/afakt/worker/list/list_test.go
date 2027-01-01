@@ -48,6 +48,10 @@ func answer(t *testing.T, text string) []factory.Worker {
 	return workers
 }
 
+func fixedNow() time.Time {
+	return time.Date(2027, 1, 1, 12, 0, 12, 0, time.UTC)
+}
+
 // execute runs the command, and returns its status, standard output and standard error.
 func execute(t *testing.T, server factory.Server, args ...string) (int, string, string) {
 	t.Helper()
@@ -58,7 +62,7 @@ func execute(t *testing.T, server factory.Server, args ...string) (int, string, 
 
 	deps.Server = server
 	deps.LookupEnv = func(string) (string, bool) { return "", false }
-	cmd := list.NewCmdList(deps, list.Run)
+	cmd := list.NewCmdList(deps, fixedNow, list.Run)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
 	cmd.SetArgs(append([]string{}, args...))
@@ -75,7 +79,7 @@ func execute(t *testing.T, server factory.Server, args ...string) (int, string, 
 func two(t *testing.T) []factory.Worker {
 	t.Helper()
 
-	recent := time.Now().Add(-12 * time.Second).UTC().Format(time.RFC3339)
+	recent := fixedNow().Add(-12 * time.Second).Format(time.RFC3339)
 
 	return answer(t, `[{"id":"worker_1","name":"linux","labels":{"os":"linux",
 		"architecture":"amd64","hypervisor":"cloud-hypervisor","network":"home"},

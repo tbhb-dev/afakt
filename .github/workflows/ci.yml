@@ -477,7 +477,7 @@ jobs:
     runs-on: ${{ matrix.os == 'macos-latest' && 'xcode-27' || matrix.os }}
     # Choosing can take 15 minutes. On Linux, leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout. macOS and Windows need room
-    # for two long attempts of Test afakt, and a job's limit can't depend on a step.
+    # for two 25-minute attempts of Test afakt plus setup and the steps around it.
     timeout-minutes: ${{ matrix.os == 'ubuntu-26.04' && 30 || 75 }}
     permissions:
       contents: read
@@ -503,7 +503,6 @@ jobs:
             build:macos --jobs=32
             build:windows --jobs=32
       - name: Configure the remote cache
-        id: caches
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -553,8 +552,9 @@ jobs:
           //internal/platform/osdrivers/...
           //internal/modules/agents/internal/adapters/...
           //test/e2e/bundle:bundle_test
-      # Room for two 25-minute attempts and two minutes for diagnostics and restart.
-      # A disk cache after a wide change can still leave most packages to compile.
+      # Room for two 25-minute attempts and two minutes for diagnostics, waiting
+      # for killed processes, and restart. A disk cache after a wide change can
+      # still leave most packages to compile.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 52

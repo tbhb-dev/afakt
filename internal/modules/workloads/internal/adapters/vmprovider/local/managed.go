@@ -55,14 +55,15 @@ func (s Server) Scan(ctx context.Context) workloads.Folders {
 	return provider.Instances(ctx)
 }
 
-// Clean deletes what the supervisor of a dead instance has left.
+// Clean deletes what the supervisor of a dead instance has left, and releases the
+// room of its disk.
 func (s Server) Clean(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.Clean(instance.Dir)
+	return provider.Clean(ctx, instance.Dir)
 }
 
 // Answered records the server's last word about an instance in its folder.

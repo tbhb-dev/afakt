@@ -61,6 +61,24 @@ func (e InstanceDispositionOutcome) Valid() bool {
 	}
 }
 
+// Defines values for InstanceEndReportPatchFailure.
+const (
+	InstanceEndReportPatchFailurePatchMissing  InstanceEndReportPatchFailure = "PatchMissing"
+	InstanceEndReportPatchFailurePatchTooLarge InstanceEndReportPatchFailure = "PatchTooLarge"
+)
+
+// Valid indicates whether the value is a known member of the InstanceEndReportPatchFailure enum.
+func (e InstanceEndReportPatchFailure) Valid() bool {
+	switch e {
+	case InstanceEndReportPatchFailurePatchMissing:
+		return true
+	case InstanceEndReportPatchFailurePatchTooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InstanceImageRequestArchitecture.
 const (
 	InstanceImageRequestArchitectureAmd64 InstanceImageRequestArchitecture = "amd64"
@@ -240,6 +258,9 @@ type InstanceEndReport struct {
 	// CreationMarker Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
 	CreationMarker bool `json:"creationMarker"`
 
+	// PatchFailure Why the worker couldn't store the workspace patch, if it couldn't.
+	PatchFailure *InstanceEndReportPatchFailure `json:"patchFailure,omitempty"`
+
 	// Reservation The number of the reservation.
 	Reservation int `json:"reservation"`
 
@@ -249,6 +270,9 @@ type InstanceEndReport struct {
 	// Run The current run of the worker's program.
 	Run int `json:"run"`
 }
+
+// InstanceEndReportPatchFailure Why the worker couldn't store the workspace patch, if it couldn't.
+type InstanceEndReportPatchFailure string
 
 // InstanceImage How far the server is with the private image of an instance.
 type InstanceImage struct {
@@ -331,7 +355,7 @@ type InstanceRefusal struct {
 	Run int `json:"run"`
 }
 
-// InstanceReportAnswer The server's acknowledgment of a refusal, an outcome, or an end. A repeated or late one gets the same.
+// InstanceReportAnswer The server's acknowledgment of a refusal, a patch, an outcome, or an end. A repeated or late one gets the same.
 type InstanceReportAnswer = map[string]any
 
 // InstanceResult The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
@@ -679,6 +703,18 @@ type AppendInstanceOutputParams struct {
 // AppendInstanceOutputParamsStream defines parameters for AppendInstanceOutput.
 type AppendInstanceOutputParamsStream string
 
+// StoreInstancePatchParams defines parameters for StoreInstancePatch.
+type StoreInstancePatchParams struct {
+	// Run The current run of the worker's program.
+	Run Run `form:"run" json:"run"`
+
+	// Reservation The number of the reservation.
+	Reservation Reservation `form:"reservation" json:"reservation"`
+
+	// Digest The SHA-256 digest of the patch, as sha256: and 64 hexadecimal digits.
+	Digest string `form:"digest" json:"digest"`
+}
+
 // GetInstancePreparationParams defines parameters for GetInstancePreparation.
 type GetInstancePreparationParams struct {
 	// Run The current run of the worker's program.
@@ -944,6 +980,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
 	AppendInstanceOutputWithBody(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StoreInstancePatchWithBody Store the workspace patch of a claimed instance.
+	//
+	// Accepts the whole workspace patch as raw bytes, verifies its size and digest, and stores it in the content store. No log line contains any byte of the patch. A repeat with the same digest answers as the first did. Another digest for the same instance is refused and the first stays. After the instance's end is confirmed, a new patch is refused.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/workload-instances/{id}/patch (the `StoreInstancePatch` operationId).
+	StoreInstancePatchWithBody(ctx context.Context, id InstanceID, params *StoreInstancePatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetInstancePreparation Read what a worker needs to prepare a reserved instance before claiming it.
 	//
@@ -1315,6 +1360,25 @@ func (c *Client) ReportInstanceOutcome(ctx context.Context, id InstanceID, body 
 // Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
 func (c *Client) AppendInstanceOutputWithBody(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAppendInstanceOutputRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StoreInstancePatchWithBody Store the workspace patch of a claimed instance.
+//
+// Accepts the whole workspace patch as raw bytes, verifies its size and digest, and stores it in the content store. No log line contains any byte of the patch. A repeat with the same digest answers as the first did. Another digest for the same instance is refused and the first stays. After the instance's end is confirmed, a new patch is refused.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/workload-instances/{id}/patch (the `StoreInstancePatch` operationId).
+func (c *Client) StoreInstancePatchWithBody(ctx context.Context, id InstanceID, params *StoreInstancePatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStoreInstancePatchRequestWithBody(c.Server, id, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1981,6 +2045,81 @@ func NewAppendInstanceOutputRequestWithBody(server string, id InstanceID, params
 	return req, nil
 }
 
+// NewStoreInstancePatchRequestWithBody constructs an http.Request for the StoreInstancePatch method, with any body, and a specified content type
+func NewStoreInstancePatchRequestWithBody(server string, id InstanceID, params *StoreInstancePatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/patch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "reservation", params.Reservation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "digest", params.Digest, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetInstancePreparationRequest constructs an http.Request for the GetInstancePreparation method
 func NewGetInstancePreparationRequest(server string, id InstanceID, params *GetInstancePreparationParams) (*http.Request, error) {
 	var err error
@@ -2345,6 +2484,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
 	AppendInstanceOutputWithBodyWithResponse(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendInstanceOutputResponse, error)
+
+	// StoreInstancePatchWithBodyWithResponse Store the workspace patch of a claimed instance.
+	//
+	// Accepts the whole workspace patch as raw bytes, verifies its size and digest, and stores it in the content store. No log line contains any byte of the patch. A repeat with the same digest answers as the first did. Another digest for the same instance is refused and the first stays. After the instance's end is confirmed, a new patch is refused.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workload-instances/{id}/patch (the `StoreInstancePatch` operationId).
+	StoreInstancePatchWithBodyWithResponse(ctx context.Context, id InstanceID, params *StoreInstancePatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StoreInstancePatchResponse, error)
 
 	// GetInstancePreparationWithResponse Read what a worker needs to prepare a reserved instance before claiming it.
 	//
@@ -3340,6 +3488,110 @@ func (r AppendInstanceOutputResponse) ContentType() string {
 	return ""
 }
 
+type StoreInstancePatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceReportAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSON507 the response for an HTTP 507 `application/problem+json` response
+	ApplicationproblemJSON507 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StoreInstancePatchResponse) GetJSON200() *InstanceReportAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSON507 returns the response for an HTTP 507 `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSON507() *Problem {
+	return r.ApplicationproblemJSON507
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StoreInstancePatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StoreInstancePatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StoreInstancePatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StoreInstancePatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StoreInstancePatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetInstancePreparationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3885,6 +4137,21 @@ func (c *ClientWithResponses) AppendInstanceOutputWithBodyWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseAppendInstanceOutputResponse(rsp)
+}
+
+// StoreInstancePatchWithBodyWithResponse Store the workspace patch of a claimed instance.
+//
+// Accepts the whole workspace patch as raw bytes, verifies its size and digest, and stores it in the content store. No log line contains any byte of the patch. A repeat with the same digest answers as the first did. Another digest for the same instance is refused and the first stays. After the instance's end is confirmed, a new patch is refused.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workload-instances/{id}/patch (the `StoreInstancePatch` operationId).
+func (c *ClientWithResponses) StoreInstancePatchWithBodyWithResponse(ctx context.Context, id InstanceID, params *StoreInstancePatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StoreInstancePatchResponse, error) {
+	rsp, err := c.StoreInstancePatchWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStoreInstancePatchResponse(rsp)
 }
 
 // GetInstancePreparationWithResponse Read what a worker needs to prepare a reserved instance before claiming it.
@@ -4699,6 +4966,98 @@ func ParseAppendInstanceOutputResponse(rsp *http.Response) (*AppendInstanceOutpu
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest WorkloadOutputAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON507 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseStoreInstancePatchResponse parses an HTTP response from a StoreInstancePatchWithResponse call
+func ParseStoreInstancePatchResponse(rsp *http.Response) (*StoreInstancePatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StoreInstancePatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InstanceReportAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

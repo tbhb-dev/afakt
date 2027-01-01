@@ -116,7 +116,7 @@ func routeProofs() map[string]routeProof {
 		reissueRoute: certificateOnly,
 	}
 	for _, pattern := range []string{
-		whoamiRoute, ReportRoute, outputRoute, ImageFileRoute,
+		whoamiRoute, ReportRoute, outputRoute, patchRoute, ImageFileRoute,
 		"GET /v1/workload-instances/{id}/preparation",
 		"GET /v1/workload-instances/{id}/input",
 		"POST /v1/workload-instances/{id}/claim",
