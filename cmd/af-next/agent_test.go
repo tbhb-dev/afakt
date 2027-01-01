@@ -5,101 +5,10 @@ package main
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
-	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
-
-const (
-	socketOption = "--" + serverclient.SocketFlag
-	shortName    = "af"
-)
-
-// skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
-// client can't name the user at the other end of a socket yet, so it sends nothing.
-func skipWhileCallersAreRefused(t *testing.T) {
-	t.Helper()
-
-	if !callerstest.Named {
-		t.Skip("tbhb-dev/afakt#2500: the client refuses every server on Windows")
-	}
-}
-
-func invoke(t *testing.T, args ...string) (int, string, string) {
-	t.Helper()
-
-	var stdout, stderr strings.Builder
-
-	status := run(t.Context(), cli.Process{
-		Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
-		LookupEnv: func(string) (string, bool) { return "", false }, Version: e2eVersion,
-		Program: "af-next",
-	})
-
-	return status, stdout.String(), stderr.String()
-}
-
-func writeJSONResp(writer http.ResponseWriter, status int, value any) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		http.Error(writer, err.Error(), http.StatusInternalServerError)
-
-		return
-	}
-
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(status)
-	_, _ = writer.Write(data)
-}
-
-// serve runs handler on a Unix socket in a new folder.
-func serve(t *testing.T, handler http.Handler) string {
-	t.Helper()
-
-	folder, err := testutil.ShortFolder(shortName)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
-
-	socketPath := filepath.Join(folder, "server.sock")
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socketPath)
-	if err != nil {
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	srv := new(http.Server)
-	srv.Handler = handler
-	srv.ReadHeaderTimeout = 5 * time.Second
-
-	go func() { _ = srv.Serve(listener) }()
-
-	t.Cleanup(func() { _ = srv.Close() })
-
-	return socketPath
-}
-
-func mustInvoke(t *testing.T, socket, wantOut, wantErr string, args ...string) {
-	t.Helper()
-
-	code, stdout, stderr := invoke(t, append([]string{socketOption, socket}, args...)...)
-	if code != 0 || stdout != wantOut || stderr != wantErr {
-		t.Fatalf("%v: exit %d, out %q, err %q", args, code, stdout, stderr)
-	}
-}
 
 // serveAgent runs a stand-in server for agent launch submission and result reads.
 func serveAgent(t *testing.T) string {

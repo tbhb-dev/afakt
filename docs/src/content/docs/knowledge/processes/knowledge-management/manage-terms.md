@@ -50,7 +50,7 @@ Skip adding a term in these cases:
 
 1. Search [Terms](/knowledge/terms/) for the word and for other words with the same meaning. If an entry already covers that meaning, add the new wording under `x-afakt-synonyms` with `status: admitted` or `deprecated`, and stop there.
 2. Pick the singular noun form in lowercase unless the word is a proper name or an initialism. Create `<slug>.md` in `docs/src/content/docs/knowledge/terms/` so the filename matches the slug of `title`. `terms.mjs` reserves `index.md` and `drafts.md`.
-3. Run `bazelisk run //cmd/af -- kb generate-id` and paste the result into `x-afakt-id`. Record `generated` with `by` and `at`, and omit `updated` because the site reads dates from Git.
+3. Run `bazelisk run //cmd/af-next -- kb generate-id` and paste the result into `x-afakt-id`. Record `generated` with `by` and `at`, and omit `updated` because the site reads dates from Git.
 4. Write `description` as one plain-text sentence ending with a period. Leave out Markdown syntax and keep it at most 300 characters. State what the thing is and what sets it apart. Below the frontmatter, add concise context without repeating `description` verbatim and without a top-level `#` heading.
 5. Choose one or more areas for `tags` from `#TermArea` in `docs/cue/term.cue`. When a term starts a new area, add that area in alphabetical order to `#TermArea` in the same pull request, along with any test fixtures that mirror the closed list.
 6. If two terms are easy to mix up, list the other file under `distinct-from` in `x-afakt-relations` on one page only. Link that page in the body and explain how the two differ. The site shows the comparison on both pages.

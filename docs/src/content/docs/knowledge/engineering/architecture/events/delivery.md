@@ -9,6 +9,12 @@ generated:
   at: "2026-12-28T15:20:00Z"
 tags: [afakt, events, architecture]
 sidebar: {label: Delivery, order: 2}
+x-afakt-paths:
+  - internal/adapter/outbound/nats/bus.go
+  - internal/adapter/outbound/nats/external.go
+  - internal/adapter/outbound/nats/streams.go
+  - internal/platform/events/
+  - internal/modules/github/internal/adapters/nats/
 x-afakt-relations:
   describes:
     - "../../../../../../requirements/server/event-for-each-change.yaml"
@@ -16,6 +22,7 @@ x-afakt-relations:
     - "../../../../../../requirements/server/reader-was-away.yaml"
     - "../../../../../../requirements/server/event-for-allowed-reader.yaml"
     - "../../../../../../requirements/server/nats-connection-protected.yaml"
+    - "../../../../../../requirements/server/service-comes-back.yaml"
     - "../../../../../../constraints/nats-confirms-before-disk.yaml"
 ---
 

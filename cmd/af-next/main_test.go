@@ -13,14 +13,6 @@ import (
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
-const (
-	e2eWorkloadID = "workload_01j00000000000000000000001"
-	e2eLaunchID   = "agent_launch_01kc000000e008000000000001"
-	e2eVersion    = "v1.2.3"
-	e2eDigest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	e2eImage      = "example.test/agent@" + e2eDigest
-)
-
 type runCase struct {
 	name   string
 	args   []string

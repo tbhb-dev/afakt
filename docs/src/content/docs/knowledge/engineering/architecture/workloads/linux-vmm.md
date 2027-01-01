@@ -19,6 +19,8 @@ x-afakt-paths:
   - internal/adapter/outbound/cloudhypervisor/
   - internal/driver/linux/cloudhypervisor/
   - internal/driver/linux/vmsandbox/
+  - internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/
+  - internal/modules/workloads/internal/osdrivers/linux/vmsandbox/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -33,6 +35,7 @@ x-afakt-relations:
     - ../../../../../../constraints/linux-new-group.yaml
     - ../../../../../../constraints/linux-parent-end-signal.yaml
     - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/linux-socket-path.yaml
     - ../../../../../../constraints/systemd-stop-ends-children.yaml
     - ../../../../../../constraints/ubuntu-user-namespaces.yaml
     - ../../security/controls/one-machine-per-workload.md

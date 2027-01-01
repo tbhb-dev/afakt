@@ -43,6 +43,7 @@ go_test(
     srcs = [
         "agent_test.go",
         "main_test.go",
+        "server_test.go",
     ],
     embed = [":af-next_lib"],
     deps = [
