@@ -819,6 +819,13 @@ func TestNeedsToBeShutIn(t *testing.T) {
 	if !errors.Is(err, errNotShutIn) {
 		t.Errorf("want %v, got %v", errNotShutIn, err)
 	}
+
+	module.shutIn = true
+
+	err = module.Run(t.Context())
+	if !errors.Is(err, errLink) {
+		t.Errorf("want %v, got %v", errLink, err)
+	}
 }
 
 // Safety: a proxy that can't say that it's shut in, or gets no values after it, fails and doesn't run.
