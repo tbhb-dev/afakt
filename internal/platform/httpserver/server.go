@@ -101,8 +101,8 @@ type Options struct {
 	// Requests counts the running requests. Nil means a count of the server's own.
 	Requests *Requests //exhaustruct:optional
 
-	// Record records each request in a span and in the histogram of durations. Nil sends
-	// neither anywhere. Either way, each request has a trace ID and a log line.
+	// Record records each request in a span. Nil sends no span anywhere. Either way, each
+	// request has a trace ID and a log line.
 	Record *telemetry.HTTP //exhaustruct:optional
 	// Frequent has the routes that repeat every few seconds. Their log lines are at debug
 	// while nothing is wrong with the request.
@@ -153,7 +153,7 @@ func New(log *slog.Logger, mux *http.ServeMux, opts Options) *Server {
 	}
 
 	if opts.Record == nil {
-		opts.Record = telemetry.NewHTTP(nil, nil)
+		opts.Record = telemetry.NewHTTP(nil)
 	}
 
 	requests := opts.Requests

@@ -16,12 +16,10 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
@@ -38,35 +36,22 @@ const (
 	scope     = "go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
-// HTTP records the requests that a server receives: each in a span, a log line, and a
-// measurement of how long it took.
+// HTTP records the requests that a server receives: each in a span and a log line.
 type HTTP struct {
-	tracer   trace.Tracer
-	duration metric.Float64Histogram
+	tracer trace.Tracer
 }
 
-// NewHTTP returns the recorder that uses these providers. A nil one records nothing.
-func NewHTTP(tracers trace.TracerProvider, meters metric.MeterProvider) *HTTP {
+// NewHTTP returns the recorder that uses this provider. A nil one records no span.
+func NewHTTP(tracers trace.TracerProvider) *HTTP {
 	if tracers == nil {
 		tracers = noop.NewTracerProvider()
 	}
 
-	if meters == nil {
-		meters = metricnoop.NewMeterProvider()
-	}
-
-	// The ones of the semantic conventions, because the SDK's own are for milliseconds.
-	seconds := []float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10}
-	// It fails only for a name or a unit that isn't allowed, and both are fixed.
-	duration, _ := meters.Meter(scope).Float64Histogram("http.server.request.duration",
-		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(seconds...))
-
-	return &HTTP{tracer: tracers.Tracer(scope), duration: duration}
+	return &HTTP{tracer: tracers.Tracer(scope)}
 }
 
 // Request is the record of one request, from HTTP.Start until End.
 type Request struct {
-	http          *HTTP
 	span          trace.Span
 	own           bool // The span isn't the caller's, so its ID names this request.
 	ended         bool // The span has ended.
@@ -103,7 +88,7 @@ func (h *HTTP) Start(
 		trace.WithAttributes(semconv.HTTPRequestMethodKey.String(method), semconv.HTTPRoute(route)))
 	made := span.SpanContext()
 	record := &Request{
-		http: h, span: span, own: made.IsValid() && made.SpanID() != parent.SpanID(),
+		span: span, own: made.IsValid() && made.SpanID() != parent.SpanID(),
 		ended: false, method: method, route: route, began: began,
 	}
 
@@ -140,7 +125,6 @@ func (r *Request) Answered(status int, code string) {
 func (r *Request) End(
 	ctx context.Context, log *slog.Logger, level slog.Level, status int, code string,
 ) {
-	took := time.Since(r.began)
 	attrs := r.attributes(status, code)
 
 	line := make([]slog.Attr, 0, len(attrs))
@@ -148,7 +132,7 @@ func (r *Request) End(
 		line = append(line, slog.Any(string(one.Key), one.Value.AsInterface()))
 	}
 
-	line = append(line, slog.Int64("afakt.request.duration_ms", took.Milliseconds()),
+	line = append(line, slog.Int64("afakt.request.duration_ms", time.Since(r.began).Milliseconds()),
 		slog.String(traceKey, TraceID(ctx)))
 	if r.own {
 		line = append(line, slog.String("span_id", r.span.SpanContext().SpanID().String()))
@@ -156,7 +140,6 @@ func (r *Request) End(
 
 	log.LogAttrs(ctx, level, "request ended", line...)
 	r.Answered(status, code)
-	r.http.duration.Record(ctx, took.Seconds(), metric.WithAttributes(attrs...))
 }
 
 // attributes are all that any signal says of a request, besides its time and its IDs.

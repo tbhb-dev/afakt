@@ -12,10 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
@@ -26,17 +24,13 @@ const traceIDLen = 32
 type recorded struct {
 	server *Server
 	spans  *tracetest.SpanRecorder
-	meters *sdkmetric.ManualReader
 	log    *logs
 }
 
 func newRecorded(t *testing.T, collected, refuse bool) recorded {
 	t.Helper()
 
-	made := recorded{
-		server: nil, spans: tracetest.NewSpanRecorder(),
-		meters: sdkmetric.NewManualReader(), log: new(logs),
-	}
+	made := recorded{server: nil, spans: tracetest.NewSpanRecorder(), log: new(logs)}
 	log := slog.New(slog.NewJSONHandler(made.log,
 		&slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}))
 
@@ -65,7 +59,6 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 	if collected {
 		opts.Record = telemetry.NewHTTP(
 			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)),
-			sdkmetric.NewMeterProvider(sdkmetric.WithReader(made.meters)),
 		)
 	}
 
@@ -124,7 +117,7 @@ func (r recorded) wantSpan(t *testing.T, want string) (string, string, string) {
 	return ids.TraceID().String(), ids.SpanID().String(), span.Parent().SpanID().String()
 }
 
-// A failed request has one span, one duration, and one ID: in its header, its body, both
+// A failed request has one span and one ID: in its header, its body, both
 // of its log lines, and its span.
 func TestRecordFailure(t *testing.T) {
 	t.Parallel()
@@ -140,15 +133,8 @@ func TestRecordFailure(t *testing.T) {
 		t.Fatalf("header %s, span %s/%s, log %v", header, traceID, spanID, line)
 	}
 
-	var all metricdata.ResourceMetrics
-
-	requireOK(t, made.meters.Collect(t.Context(), &all))
-
-	points := fmt.Sprint(all.ScopeMetrics)
-	if !strings.Contains(points, "http.server.request.duration") ||
-		!strings.Contains(points, "/things/{id}") ||
-		strings.Contains(points+made.log.String(), secret) {
-		t.Errorf("bad metrics or leaked request: %s", points)
+	if strings.Contains(made.log.String(), secret) {
+		t.Errorf("leaked request: %s", made.log)
 	}
 }
 
