@@ -5,7 +5,8 @@
 //
 // Unlike other shared libraries, it knows the folders of one program, afaktup, and
 // its lock. They're here because of [Hold]: each program of a release calls it
-// first, and an entry package can't import an adapter such as installation.
+// first, apart from the workload proxy, and an entry package can't import an
+// adapter such as installation.
 package program
 
 import (
@@ -114,7 +115,8 @@ func Become(command *exec.Cmd) error {
 }
 
 // Hold keeps the running program's version installed until the program ends. Each
-// program of a release calls it before anything else, with its stamped version. A
+// program of a release calls it before anything else, with its stamped version,
+// apart from the workload proxy, whose supervisor holds the version for it. A
 // program that afaktup didn't install holds nothing.
 //
 // It fails when afaktup is changing the version. It also fails when the program's

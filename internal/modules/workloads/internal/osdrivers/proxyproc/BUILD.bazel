@@ -65,6 +65,7 @@ go_library(
         ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads/internal/osdrivers/proxyinherit",
+            "//internal/modules/workloads/internal/osdrivers/proxysandbox/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/sockets",
             "//vendor/github.com/Microsoft/go-winio",
@@ -80,6 +81,7 @@ go_test(
         "links_windows_test.go",
         "pipe_internal_windows_test.go",
         "process_linux_test.go",
+        "sandbox_windows_test.go",
         "sockets_unix_test.go",
     ],
     embed = [":proxyproc"],

@@ -44,6 +44,9 @@ type Supervisor struct {
 	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
 	//exhaustruct:optional
 	Server *Server
+	// startWith takes the place of startProxy in a test.
+	//exhaustruct:optional
+	startWith startFunc
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -55,8 +58,6 @@ func (s Supervisor) Supervise(
 	ctx context.Context,
 	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
-	defer func() { _ = instance.Guest.Close() }()
-
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
 	booted, err := s.connect(ctx, instance)
@@ -158,43 +159,67 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	made.environment.github = len(document.Credentials) != 0
 	made.environment.placeholders = placeholders
 
+	// The proxy is shut in and has its handover before the machine boots, so no guest runs beside one that isn't. It
+	// waits there for the guest's connections.
+	var guests *proxyproc.Guests
+
+	made.proxy, guests, made.servers, err = s.start(
+		ctx, s.Proxy, s.Stderr, instance.Claim.InstanceID, document,
+	)
+	if err != nil {
+		return made, err
+	}
+
+	err = s.signIn(ctx, instance, &made, guests)
+	if err != nil && made.orders == nil {
+		// Nothing else ends a proxy that waits for its guest.
+		_ = made.proxy.control.Close()
+		_ = made.proxy.process.Kill()
+	}
+
+	return made, err
+}
+
+// signIn boots the machine, passes its guest's connections to the proxy of made, and waits for the proxy to report the
+// sign-in. It takes over guests.
+func (s Supervisor) signIn(
+	ctx context.Context, instance vmprovider.Boot, made *booted, guests *proxyproc.Guests,
+) error {
 	// The port stays open until the guest has signed in.
 	limit := cmp.Or(s.SignInLimit, signInLimit)
 
-	port := openPort(ctx, instance.Guest, limit)
+	err := ctx.Err()
+	if err != nil {
+		_ = guests.Close()
+
+		return fmt.Errorf("the claimed instance has ended: %w", err)
+	}
+
+	listener, err := instance.PowerOn()
+	if err != nil {
+		_ = guests.Close()
+
+		return fmt.Errorf("boot the machine: %w", err)
+	}
+
+	port := openPort(ctx, listener, limit)
 	defer port.close()
 
 	late := time.After(limit + lastTry)
 
 	first, err := port.accept()
 	if err != nil {
-		return made, noSignIn(port, err)
+		_ = guests.Close()
+
+		return noSignIn(port, err)
 	}
-
-	// port.pass takes first over, and closes it once the proxy has it.
-	passing := false
-	defer func() {
-		if !passing {
-			_ = first.Close()
-		}
-	}()
-
-	var guests *proxyproc.Guests
-
-	made.proxy, guests, made.servers, err = startProxy(ctx, s.Proxy, s.Stderr, document)
-	if err != nil {
-		return made, err
-	}
-
-	passing = true
 
 	port.pass(first, guests)
 
 	made.orders, err = openOrders(ctx, made.proxy.control)
 	if err != nil {
-		_ = made.proxy.control.Close()
-
-		return made, err
+		// A proxy that exits before the HTTP/2 preface fails here instead of in signedIn.
+		return noSignIn(port, fmt.Errorf("%w: %w", errSignedIn, err))
 	}
 
 	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
@@ -202,10 +227,10 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		// A proxy that says nothing anymore doesn't end with its socket.
 		_ = made.proxy.process.Kill()
 
-		return made, noSignIn(port, err)
+		return noSignIn(port, err)
 	}
 
-	return made, nil
+	return nil
 }
 
 // noSignIn says that the port's time is why no guest signed in, if it is.

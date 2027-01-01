@@ -124,7 +124,7 @@ func (j *Limited) Add(process *os.Process) error {
 	var assigned error
 
 	err := process.WithHandle(func(handle uintptr) {
-		assigned = windows.AssignProcessToJobObject(j.job, windows.Handle(handle))
+		assigned = assign(j.job, windows.Handle(handle))
 	})
 
 	err = errors.Join(err, assigned)
@@ -133,6 +133,20 @@ func (j *Limited) Add(process *os.Process) error {
 	}
 
 	return nil
+}
+
+// assign puts the process of handle into job. A handle of [os.FindProcess] lacks the rights for that, so this asks
+// for them.
+func assign(job, handle windows.Handle) error {
+	var own windows.Handle
+
+	err := windows.DuplicateHandle(windows.CurrentProcess(), handle, windows.CurrentProcess(), &own,
+		windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, 0)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(windows.AssignProcessToJobObject(job, own), windows.CloseHandle(own))
 }
 
 // Exceeded closes once a process in the job asked for more memory than the job allows. Windows only refuses the

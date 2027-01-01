@@ -68,7 +68,7 @@ Reproduced at `00763aa28` on Linux with real bundles, a real server, and a small
 
 ## Prevention
 
-Each program locks `in-use` in its version's folder before it does anything else. `afaktup` removes a version only if it gets that lock for itself. If `in-use` is missing, it keeps the version.
+Each program locks `in-use` in its version's folder before it does anything else, apart from `afakt-workload-proxy-next`, whose sandbox on Windows doesn't open files of the installation. Its supervisor, `afakt-workload-next`, starts it from the supervisor's own folder, and the supervisor's shared lock covers its proxy too. `afaktup` removes a version only if it gets that lock for itself. If `in-use` is missing, it keeps the version.
 
 On Windows, only `afaktup-next` installs yet. A program that starts through its junction `current` or `updater` asks once where its file is, and keeps to that version after the junction moves. Windows also moves no folder with an open file below it, and the cleanup's own lock is such a file. To get past that, the cleanup lets go of the lock and moves the folder once more. If a program takes its lock at that moment, the version stays until the next cleanup.
 

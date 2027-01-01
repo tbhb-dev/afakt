@@ -14,6 +14,7 @@ go_library(
         "discover.go",
         "disks.go",
         "doc.go",
+        "ending.go",
         "exit.go",
         "halt.go",
         "images.go",

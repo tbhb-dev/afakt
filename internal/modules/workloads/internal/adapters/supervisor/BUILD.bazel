@@ -58,6 +58,7 @@ go_test(
         "lifetime_internal_test.go",
         "messages_internal_test.go",
         "modelrenewal_internal_test.go",
+        "order_internal_test.go",
         "output_internal_test.go",
         "port_internal_test.go",
         "restart_internal_test.go",

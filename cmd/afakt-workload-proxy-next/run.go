@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/program"
 )
 
 var errArguments = errors.New("afakt-workload-proxy-next takes no argument but --version. " +
@@ -23,12 +22,8 @@ var errArguments = errors.New("afakt-workload-proxy-next takes no argument but -
 func run(ctx context.Context, process cli.Process) int {
 	var plain cli.OutputMode
 
-	// First, so that afaktup keeps this version for as long as the program runs.
-	err := program.Hold(process.Version)
-	if err != nil {
-		return cli.Exit(err, process.Stderr, plain)
-	}
-
+	// Unlike the other programs of a release, the proxy holds no version. On Windows, its sandbox opens no file of
+	// the installation. The supervisor that starts it holds the version for as long as it runs.
 	root := NewCmdRoot(ctx, process, start)
 
 	return cli.Exit(root.ExecuteContext(ctx), process.Stderr, plain)

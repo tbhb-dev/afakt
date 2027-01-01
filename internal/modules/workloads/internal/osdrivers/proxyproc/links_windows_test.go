@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -30,15 +31,23 @@ import (
 
 const (
 	helperVariable = "AFAKT_TEST_PROXY_HELPER"
-	limited        = 30 * time.Second
+	// sandboxed is the name of the copy of this program that stands in for the proxy in its sandbox. A sandboxed
+	// program gets no variable of this process, so its name says what it is.
+	sandboxed = "sandboxed-proxy.exe"
+	limited   = 30 * time.Second
 )
 
 // The helper stands in for the proxy, or for its supervisor.
 func TestMain(m *testing.M) {
+	role := os.Getenv(helperVariable)
+	if filepath.Base(os.Args[0]) == sandboxed {
+		role = "copy"
+	}
+
 	run := map[string]func() error{
-		"copy": copyBetween, "echo": echoBoth, "idle": idle, "greedy": greedy,
+		"copy": copyBetween, "echo": echoBoth, "idle": idle, "greedy": greedy, "spawner": spawner,
 		"supervisor": supervisor,
-	}[os.Getenv(helperVariable)]
+	}[role]
 	if run == nil {
 		os.Exit(m.Run())
 	}
@@ -204,6 +213,36 @@ func greedy() error {
 	}
 
 	return idle()
+}
+
+// spawner waits for a line, then says whether it can start a program, and does so again for each line.
+func spawner() error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	lines := bufio.NewScanner(os.Stdin)
+	for lines.Scan() {
+		ctx, cancel := context.WithTimeout(context.Background(), limited)
+		child := exec.CommandContext(ctx, self)
+		child.Env = []string{helperVariable + "=none"} // It runs no test, and ends at once.
+		child.Args = []string{self, "-test.run=^$"}
+		answer := "started\n"
+
+		if child.Run() != nil {
+			answer = "refused\n"
+		}
+
+		cancel()
+
+		_, err = os.Stdout.WriteString(answer)
+		if err != nil {
+			return err
+		}
+	}
+
+	return lines.Err()
 }
 
 // supervisor starts an idle proxy under its limit, says which process that is, and waits.
@@ -631,6 +670,30 @@ func TestLimitMemory(t *testing.T) {
 	if over {
 		t.Error("an idle proxy went over its limit")
 	}
+}
+
+// Safety: the proxy's job holds one process, so it starts no other one. Before it's in the job, it does.
+func TestLimitHoldsOneProcess(t *testing.T) {
+	t.Parallel()
+
+	cmd, input, output := helper(t, "spawner")
+
+	_, err := io.WriteString(input, "go\n")
+	check(t, err)
+	expect(t, output, "started\n")
+
+	limit, err := proxyproc.LimitMemory(cmd.Process)
+	if err != nil || limit == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _, _ = limit.Close() })
+
+	_, err = io.WriteString(input, "go\n")
+	check(t, err)
+	expect(t, output, "refused\n")
 }
 
 // Safety: a proxy that ignores its connections still ends when its supervisor is killed.

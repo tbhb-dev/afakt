@@ -37,7 +37,14 @@ func startedAsSupervisor() bool {
 // superviseWithoutAMachine is the supervisor's program with no hypervisor. It
 // returns the program's exit status.
 func superviseWithoutAMachine() int {
-	err := Serve(nil, func(string) hypervisor.Driver {
+	// The supervision goes no further than the machine's start.
+	powerOnOnly := func(_ context.Context, instance Boot) (Session, error) {
+		_, err := instance.PowerOn()
+
+		return nil, err
+	}
+
+	err := Serve(powerOnOnly, func(string) hypervisor.Driver {
 		// Time to find the worker gone. That stops the boot, and Serve then drops
 		// the answer of the driver.
 		time.Sleep(time.Second)

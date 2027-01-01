@@ -98,7 +98,10 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 
 	guests, err := move(proxy, &l.theirGuests)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the guest's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf(
+			"give the proxy the pipe for the guest's connections: %w",
+			err,
+		)
 	}
 
 	control, err := move(proxy, &l.theirControl)
@@ -108,7 +111,10 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 
 	servers, err := move(proxy, &l.theirServers)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the server's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf(
+			"give the proxy the pipe for the server's connections: %w",
+			err,
+		)
 	}
 
 	said.Guests, said.Control, said.Servers = uint64(guests), uint64(control), uint64(servers)
@@ -135,17 +141,28 @@ func move(proxy *os.Process, held *windows.Handle) (windows.Handle, error) {
 		failed error
 	)
 
-	err := proxy.WithHandle(func(target uintptr) {
-		// This closes the supervisor's handle, also if the call fails.
+	err := proxy.WithHandle(func(known uintptr) {
+		var target windows.Handle
+
+		// A handle of os.FindProcess lacks the right to take handles, so this asks for it.
 		failed = windows.DuplicateHandle(
 			windows.CurrentProcess(),
-			*held,
-			windows.Handle(target),
-			&moved,
-			0,
+			windows.Handle(known),
+			windows.CurrentProcess(),
+			&target,
+			windows.PROCESS_DUP_HANDLE,
 			false,
-			windows.DUPLICATE_SAME_ACCESS|windows.DUPLICATE_CLOSE_SOURCE,
+			0,
 		)
+		if failed != nil {
+			return
+		}
+
+		defer func() { _ = windows.CloseHandle(target) }()
+
+		// This closes the supervisor's handle, also if the call fails.
+		failed = windows.DuplicateHandle(windows.CurrentProcess(), *held, target, &moved,
+			0, false, windows.DUPLICATE_SAME_ACCESS|windows.DUPLICATE_CLOSE_SOURCE)
 		*held = 0
 	})
 

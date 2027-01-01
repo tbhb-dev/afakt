@@ -173,7 +173,8 @@ func built(t *testing.T, name string) string {
 }
 
 // afaktup asks each program of a release for its version. So each one prints one
-// line, and refuses even that while cleanup has its version.
+// line, and refuses even that while cleanup has its version. The workload proxy
+// alone holds no version, and answers all the same.
 func TestProgramsHoldTheirVersion(t *testing.T) {
 	t.Parallel()
 
@@ -197,18 +198,32 @@ func TestProgramsHoldTheirVersion(t *testing.T) {
 			return // For the nil analyzer.
 		}
 
-		checkRefusal(t, name, command)
+		checkHold(t, name, command, line)
 
 		_ = lock.Unlock()
 	}
 }
 
-// checkRefusal runs command while the test has its version, as cleanup does. Only a
-// program that holds its version refuses to start then.
-func checkRefusal(t *testing.T, name, command string) {
+// unheld is the program that holds no version: its sandbox on Windows opens no
+// file of the installation, and the supervisor that starts it holds the version.
+const unheld = "afakt-workload-proxy-next"
+
+// checkHold runs command while the test has its version, as cleanup does. Only a
+// program that holds its version refuses to start then. line is what it prints
+// otherwise.
+func checkHold(t *testing.T, name, command, line string) {
 	t.Helper()
 
 	out, err := exec.CommandContext(t.Context(), command, "--version").CombinedOutput()
+
+	if name == unheld {
+		if err != nil || string(out) != line {
+			t.Errorf("%s holds its version: %q, %v", name, out, err)
+		}
+
+		return
+	}
+
 	if err == nil || !strings.Contains(string(out), refusal) {
 		t.Errorf("%s doesn't hold its version: %q, %v", name, out, err)
 	}
