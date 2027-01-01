@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -34,6 +33,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -110,7 +110,7 @@ func join(t *testing.T, joins *app.AuditedJoins, name string) string {
 
 	joined, err := joins.Join(t.Context(), workloadsmodule.Join{
 		TokenID: token.ID, LastingKey: key.Public(), Name: name, Version: testVersion,
-		OS: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
+		OS: "linux", Architecture: runtime.GOARCH, Hypervisor: "cloud-hypervisor",
 	}, "127.0.0.1")
 	if err != nil {
 		panic(err)
@@ -159,10 +159,6 @@ type server struct {
 
 func start(t *testing.T) *server {
 	t.Helper()
-
-	if !filepath.IsAbs("/tmp") {
-		t.Skip("the server's sockets here are Unix paths under /tmp")
-	}
 
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
@@ -270,10 +266,6 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 }
 
-// shortFolder is a folder for a socket, whose path has a short limit that a
-// test's own folder is over.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
-
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
 func serve(
 	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string,
@@ -281,12 +273,7 @@ func serve(
 ) sdk.Config {
 	t.Helper()
 
-	folder, err := shortFolder()
-	if err != nil {
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+	folder := folderstest.Short(t)
 
 	socket := filepath.Join(folder, name)
 	served := httpserver.New(log, mux, httpserver.Options{
