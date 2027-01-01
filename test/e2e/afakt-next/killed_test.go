@@ -4,15 +4,13 @@
 package afaktnext_test
 
 import (
-	"bytes"
 	"context"
-	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,7 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
-// The test ends kills first starts, and spreads the first migrationKills of them
+// The test kills first starts and spreads the first migrationKills of them
 // over the time that the migrations take. The others come later in the start. On
 // a busy machine, all of them can miss a transaction. Up to mostKills, more kills
 // then follow, each as soon as a transaction runs, until one interrupts it.
@@ -34,9 +32,11 @@ func TestKilledFirstStart(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"))
 	root := workloadstest.Folder(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
 
 	// A slow machine migrates for longer, so a whole start sets the moments.
-	server := startServer(t, binary, filepath.Join(root, "whole"))
+	server := startServer(ctx, t, binary, filepath.Join(root, "whole"))
 	migrating := server.migrating(t)
 	server.kill()
 
@@ -45,7 +45,7 @@ func TestKilledFirstStart(t *testing.T) {
 	for ; number < kills || interrupted == 0 && number < mostKills; number++ {
 		folder := filepath.Join(root, strconv.Itoa(number))
 
-		server = startServer(t, binary, folder)
+		server = startServer(ctx, t, binary, folder)
 		server.awaitDatabase(t)
 
 		if number < kills {
@@ -60,7 +60,7 @@ func TestKilledFirstStart(t *testing.T) {
 			interrupted++
 		}
 
-		server = startServer(t, binary, folder)
+		server = startServer(ctx, t, binary, folder)
 
 		err := <-server.ready
 		if err != nil {
@@ -78,20 +78,15 @@ func TestKilledFirstStart(t *testing.T) {
 }
 
 type serverRun struct {
-	cmd      *exec.Cmd
 	database string
 	ready    <-chan error // Gets nil once the server listens.
+	kill     func()
 }
 
-func startServer(t *testing.T, binary, folder string) serverRun {
+func startServer(ctx context.Context, t *testing.T, binary, folder string) serverRun {
 	t.Helper()
 
-	err := os.MkdirAll(folder, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := serverCommand(t.Context(), binary, folder, anyAddress)
+	cmd := serverCommand(ctx, binary, folder, anyAddress)
 
 	return runServer(t, cmd, folder)
 }
@@ -123,29 +118,30 @@ func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
 	}
 
 	ready := make(chan error, 1)
+	drained := make(chan struct{})
 
 	go func() {
-		var log bytes.Buffer
+		defer close(drained)
 
-		_, _, err := testutil.AwaitTCP(io.TeeReader(logs, &log))
-		if err != nil {
-			err = fmt.Errorf("%w: %s", err, &log)
-		}
-
+		_, ended, err := testutil.AwaitTCP(logs)
 		ready <- err
+		if ended != nil {
+			<-ended
+		}
 	}()
 
-	return serverRun{cmd: cmd, database: filepath.Join(folder, "server.db"), ready: ready}
+	kill := sync.OnceFunc(func() {
+		_ = cmd.Process.Kill()
+		<-drained
+		_ = cmd.Wait() // It reports the kill.
+	})
+	t.Cleanup(kill)
+
+	return serverRun{database: filepath.Join(folder, "server.db"), ready: ready, kill: kill}
 }
 
 // journal is the file that SQLite keeps beside the database during a transaction.
 func (s serverRun) journal() string { return s.database + "-journal" }
-
-// kill sends SIGKILL.
-func (s serverRun) kill() {
-	_ = s.cmd.Process.Kill()
-	_ = s.cmd.Wait() // It reports the kill.
-}
 
 func (s serverRun) awaitDatabase(t *testing.T) {
 	t.Helper()
@@ -222,7 +218,7 @@ func TestDatabaseFolder(t *testing.T) {
 
 	// A privileged user can write through mode 0500.
 	if os.WriteFile(filepath.Join(parent, "probe"), nil, 0o600) == nil {
-		return
+		t.Skip("the test can write to the read-only parent folder")
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

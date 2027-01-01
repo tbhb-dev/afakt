@@ -58,23 +58,18 @@ func TestPortTaken(t *testing.T) {
 	other.Close()
 
 	// The end of this time also ends a server that hangs, and with it the wait for it.
-	ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
+	restart, stop := context.WithTimeout(t.Context(), limit)
+	defer stop()
 
-	cmd = serverCommand(ctx, binary, folder, address)
+	cmd = serverCommand(restart, binary, folder, address)
 	server := runServer(t, cmd, folder)
-
-	t.Cleanup(func() {
-		cancel()
-
-		_ = cmd.Wait() // It reports the kill.
-	})
 
 	err = <-server.ready
 	if err != nil {
 		t.Fatalf("the start on the free port: %v", err)
 	}
 
-	_, err = testutil.Get(ctx, address, "/healthz")
+	_, err = testutil.Get(restart, address, "/healthz")
 	if err != nil {
 		t.Error(err)
 	}
