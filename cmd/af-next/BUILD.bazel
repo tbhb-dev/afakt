@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -27,7 +28,11 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//internal/modules/knowledge/af",
+        "//internal/modules/workloads/af",
         "//internal/platform/cli",
+        "//internal/platform/cli/serverclient",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/program",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -36,5 +41,36 @@ go_test(
     name = "af-next_test",
     srcs = ["main_test.go"],
     embed = [":af-next_lib"],
-    deps = ["//internal/platform/cli"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/cli/serverclient",
+        "//internal/platform/testutil/cli",
+    ],
+)
+
+linked_test(
+    name = "deps_test",
+    binary = ":af-next",
+    # M27 of RFC 0018: af links no database, server, Temporal SDK, or old tree.
+    forbidden_prefixes = [
+        "github.com/Code-Hex/vz/",
+        "github.com/jackc/pgx",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/adapter/",
+        "go.tbhb.dev/afakt/internal/app/",
+        "go.tbhb.dev/afakt/internal/bootstrap/",
+        "go.tbhb.dev/afakt/internal/cmd/",
+        "go.tbhb.dev/afakt/internal/cmdutil/",
+        "go.tbhb.dev/afakt/internal/domain/",
+        "go.tbhb.dev/afakt/internal/driver/",
+        "go.tbhb.dev/afakt/internal/httpapi/",
+        "go.tbhb.dev/afakt/internal/platform/database",
+        "go.tbhb.dev/afakt/internal/platform/httpserver",
+        "go.tbhb.dev/afakt/internal/platform/temporalserver",
+        "go.tbhb.dev/afakt/internal/platform/temporalworker",
+        "go.tbhb.dev/afakt/internal/support/",
+        "go.temporal.io/",
+        "modernc.org/",
+        "runtime/cgo",
+    ],
 )

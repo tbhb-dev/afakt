@@ -29,7 +29,7 @@ type Deps struct {
 	ServerFlags func() string
 }
 
-// Module is the commands for workloads and workers.
+// Module is the commands for workers.
 type Module struct{ deps Deps }
 
 // New returns the module.

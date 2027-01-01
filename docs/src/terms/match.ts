@@ -131,7 +131,7 @@ export function marker(names: Name[], links: Map<string, string>) {
       if (tag === "sup") return flush()
       if (tag === "br") return void (text += "\n")
       if (closed.has(tag) || closedClasses.some(name => classes.includes(name)) ||
-        node.attrs.some(({ name }) => name === "data-d2" || name === "data-d2-links")) return flush()
+        node.attrs.some(({ name }) => name === "hidden" || name === "data-d2" || name === "data-d2-links")) return flush()
       if (tag === "a" || quoted.has(tag)) {
         const term = tag === "a" ? linked(node) : undefined
         if (!prose) return
@@ -155,3 +155,7 @@ export function marker(names: Name[], links: Map<string, string>) {
     return used
   }
 }
+
+/** Encodes a page's term cards in a script tag, escaping `<` so no definition can end it. */
+export const cardScript = (cards: Record<string, unknown>) =>
+  `<script type="application/json" data-term-cards>${JSON.stringify(cards).replaceAll("<", "\\u003c")}</script>`

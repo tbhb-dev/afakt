@@ -8,7 +8,7 @@ set -euo pipefail
 
 script=ci/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
-programs=(afakt afakt-server afakt-worker afakt-workload afaktup afakt-next afakt-server-next afakt-worker-next afakt-workload-next afakt-workload-proxy-next afaktup-next)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup af-next afakt-next afakt-server-next afakt-worker-next afakt-workload-next afakt-workload-proxy-next afaktup-next)
 # The programs that start virtual machines.
 machines='afakt afakt-workload afakt-workload-next'
 dir=$(mktemp -d)
@@ -94,6 +94,7 @@ lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization ent
 unwanted=('afakt-server: unwanted virtualization entitlement'
   'afakt-worker: unwanted virtualization entitlement'
   'afaktup: unwanted virtualization entitlement'
+  'af-next: unwanted virtualization entitlement'
   'afakt-next: unwanted virtualization entitlement'
   'afakt-server-next: unwanted virtualization entitlement'
   'afakt-worker-next: unwanted virtualization entitlement'

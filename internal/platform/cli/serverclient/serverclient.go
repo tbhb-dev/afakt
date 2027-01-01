@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package serverclient is how a command-line program reaches the server: the socket
-// configuration, the peer check, the command line that a message recommends, and the
-// explanation of another server version.
+// Package serverclient shares the server socket configuration, peer check,
+// invocation formatting, and server version explanation between command-line programs.
 package serverclient
 
 import (
@@ -22,8 +21,8 @@ import (
 )
 
 const (
-	// EnvPrefix starts each environment variable of afakt-next, which shares none with
-	// the present afakt.
+	// EnvPrefix starts each environment variable of a -next command-line program.
+	// A -next program shares none with a present one.
 	EnvPrefix = "AFAKT_NEXT_"
 	// SocketFlag names the server's Unix socket on the command line.
 	SocketFlag = "socket"

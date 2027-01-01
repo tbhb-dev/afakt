@@ -54,6 +54,8 @@ type Streams struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // Options is what the command gets from its program.
@@ -63,6 +65,8 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // Request is one new launch.
@@ -132,7 +136,7 @@ func (opts Options) execute(command *cobra.Command, given *flags, run Runner) er
 			Launch: request(launch, command.Flags().Changed("timeout")),
 			Streams: Streams{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation,
+				Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
 			},
 		})
 	}
