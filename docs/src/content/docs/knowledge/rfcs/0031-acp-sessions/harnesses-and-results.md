@@ -8,7 +8,7 @@ generated:
   at: "2027-01-01T07:35:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, sessions, testing]
-sidebar: {label: "Harnesses, usage, and tests", order: 5}
+sidebar: {label: "Harnesses, usage, and tests", order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -113,6 +113,14 @@ Runs in unit and integration tests against the server's `acp.Client` and session
 - **Flow control and flooding:** 400 unread replies while the adapter stops reading standard input (10 s write deadline trips `AgentUnresponsive`), a 14,700 events/s output flood (coalescing, 256 events/s rate cap, intact control events, and distinct slow-reader vs evicted-cursor close codes), and exceeding the 16 MiB per-turn byte budget (`OutputBudgetExceeded`).
 - **Permission attacks:** requests outside a turn or for an unannounced or completed `toolCallId`, plus foreign `sessionId` values and malformed `options`. Also tests duplicate `requestId` values, 17 concurrent pending requests, 17+ refused requests triggering `ProtocolError`, and `allow_always` behind a label `Reject`.
 - **Resilience:** silent turn hitting `AgentStalled`, post-`recover` cleanup while NATS stops (server stays up), and concurrent `POST /messages` racing task intake close (every `202` message runs, and every post-close request gets `409 RunClosed`).
+
+### 3. Transcript room
+
+Runs against the built-in NATS with a stand-in adapter.
+
+- **20 ACP tasks and conversations** start one after another, and people can read each earlier transcript. The room that NATS sets aside is the same after the twentieth as before the first.
+- **A session past 32 MiB** loses only its own oldest output. A viewer behind that point gets the close code for an evicted cursor.
+- **With small streams,** new work gets `507 TranscriptStoreFull` once a stream is past 90%. Running turns end with their terminal events. A delete lets new work start, and every other transcript is unchanged.
 
 ### What the `send` trial proved and what stays untried
 

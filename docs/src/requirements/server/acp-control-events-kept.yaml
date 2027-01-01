@@ -7,9 +7,9 @@ x-afakt-id: 01mb82fgqmfymaawkhcavk30rg
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - an Agent Client Protocol (ACP) adapter floods output past the size limit of the output stream
+    - an Agent Client Protocol (ACP) adapter floods output past the session's output limit
   system: server
-  shall: keep every control event of the session intact in its separate control stream
+  shall: keep every control event of the session intact in the control stream
 x-afakt-reason: Agent output must not erase prompts and approvals from the record.
 x-afakt-relations:
   derived-from:
@@ -19,4 +19,4 @@ x-afakt-verification:
   output-flood:
     method: test
     level: part
-    shows: A stand-in adapter emits 14,700 updates per second until the output stream evicts old updates. Every `created`, `prompt`, `permission`, `answered`, and `turn_end` record remains readable.
+    shows: A stand-in adapter emits 14,700 updates per second until the server removes the session's old updates. Every `created`, `prompt`, `permission`, `answered`, and `turn_end` record remains readable.

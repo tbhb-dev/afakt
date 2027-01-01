@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb8h1pkve7ks6zkv9qge7742
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the output of one session passes 32 MiB
+  system: server
+  shall: remove only that session's oldest output, and keep at least its newest 28 MiB
+x-afakt-reason: A loud agent must not take the record of another one.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  one-loud-session:
+    method: test
+    level: part
+    shows: One of two sessions writes 100 MiB. It keeps its newest 28 MiB of output, and the other session's transcript doesn't change.

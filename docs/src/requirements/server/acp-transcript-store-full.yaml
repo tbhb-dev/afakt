@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb8h1qjyfc8tyjce1684fezz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a session transcript stream is more than 90% full
+  system: server
+  shall: refuse new Agent Client Protocol (ACP) tasks, conversations, and messages with `TranscriptStoreFull`, and remove nothing that's stored
+x-afakt-reason: A full store must show before it cuts a running turn, and it must not erase a record to make room.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  full-stream:
+    method: test
+    level: part
+    shows: With small streams, sessions fill one past 90%. The server refuses a new task and a new message, and people can read every stored transcript. After somebody deletes a task, a new one starts.

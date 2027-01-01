@@ -34,7 +34,7 @@ To claim ownership of a session, a server runs one conditional update:
 1. Check that no current owner holds a valid lease (`owner_id IS NULL` or `owner_lease_until < now`).
 2. Atomically set `owner_id` to this server's run ID and increment `owner_epoch` while setting `owner_lease_until = now + 30 s`.
 3. Every later database write from this owner (including `acp_session_id`, message and turn states, permission answers, and task intake close) checks `WHERE owner_epoch = ?` and stops ownership if zero rows change.
-4. Every JetStream append includes `owner_epoch` in the envelope and sets `Nats-Expected-Last-Sequence` on the stream. If another owner appended first, the stale owner's append fails and the owner stops at once.
+4. Every JetStream append includes `owner_epoch` in the envelope and sets `Nats-Expected-Last-Subject-Sequence` for the session's subject in a [shared stream](storage.md#shared-streams). If another owner appended first, the stale owner's append fails and the owner stops at once.
 5. On takeover of an active launch, the new owner ends the old instance (preventing the old owner from writing further bytes to a surviving adapter) before starting a continuation launch when policy calls for one.
 
 `af agent send` doesn't take the writer lease. It verifies the caller's write permission on the task or conversation, then stores the message in `agent_messages` and wakes the session owner.
@@ -47,8 +47,8 @@ This write order prevents crashes from losing accepted messages or repeating a d
 | --- | --- | --- |
 | Accept `POST /messages` | Store message text in `AFAKT_CONTENT`, then insert `agent_messages` row (`Queued`, `seq`, `sender`, `idempotency_key`) | Return `202` and wake the session owner |
 | Open ACP session | Receive `session/new` response, then store `acp_session_id` in `agent_sessions` (`WHERE owner_epoch = ?`) | Apply mode, model, and effort, then send first prompt |
-| Start a turn | Store the prompt text in `AFAKT_CONTENT`, update `agent_messages.state = Delivering` (fenced by `owner_epoch`), and append a `prompt` event with a reference to that text to the control stream (only when no earlier `session/prompt` is unanswered) | Write `session/prompt` JSON line to adapter standard input |
-| Adapter emits update | Check line, coalesce, and append to the output stream (fenced by expected sequence) | Transition `Delivering -> Delivered` only on the first `agent_message_chunk` or `tool_call` (when no unsolicited turn was already active, and otherwise on the `session/prompt` response) and send to attached viewers |
+| Start a turn | Store the prompt text in `AFAKT_CONTENT`, update `agent_messages.state = Delivering` (fenced by `owner_epoch`), record that text's reference for the turn, and append a `prompt` event with it to the control stream (only when no earlier `session/prompt` is unanswered) | Write `session/prompt` JSON line to adapter standard input |
+| Adapter emits update | Check line, coalesce, and append to the output stream (fenced by the expected sequence of the session's subject) | Transition `Delivering -> Delivered` only on the first `agent_message_chunk` or `tool_call` (when no unsolicited turn was already active, and otherwise on the `session/prompt` response) and send to attached viewers |
 | Adapter requests permission | Check and fence request (prompted `Running` turn only), insert row in `agent_session_permission_requests`, and append `permission` to the control stream | Notify writer or apply unattended fallback |
 | Turn ends | Append `turn_end` to the control stream, then in one fenced transaction update the message to `Answered` (or `Interrupted`, `Failed`, or `DeliveryUnknown`), record usage, and either select the next `Queued` message or mark task intake `Closed` | Start next turn, or call `endTaskInput` to end the adapter |
 

@@ -8,7 +8,7 @@ generated:
   at: "2027-01-01T07:35:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, sessions, security]
-sidebar: {label: Requirements, order: 7}
+sidebar: {label: Requirements, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,13 +20,14 @@ These draft requirements live under `docs/src/requirements/` with status `draft`
 
 Existing approved and draft requirements that continue to bind without change:
 
-- [`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml): the server never sends an interrupted turn's message again.
 - [`messages-in-order`](../../../../../requirements/server/messages-in-order.yaml): the server delivers messages to the agent in arrival order, including messages sent with `--interrupt`.
 - [`transcript-without-gaps`](../../../../../requirements/server/transcript-without-gaps.yaml): a returning viewer continues after its last entry.
 - [`message-sender-recorded`](../../../../../requirements/server/message-sender-recorded.yaml): the server records the sender from the authenticated caller.
 - [`conversation-stored-before-shown`](../../../../../requirements/server/conversation-stored-before-shown.yaml): updates commit before viewers see them.
 - [`repeated-request`](../../../../../requirements/server/repeated-request.yaml): repeated requests with one `Idempotency-Key` return the original record or `422` on mismatch.
 - [`agent-control-sequences`](../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml): terminal output escapes control sequences and directional characters before display.
+
+[`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml), by which the server never sends an interrupted turn's message again, binds too. The first of the [decisions to make](index.md#decisions-to-make) proposes to change it for a task's `spec.prompt`.
 
 ## For the server
 
@@ -35,7 +36,11 @@ In each row below, `system` is `server`, and Agent Client Protocol (ACP) refers 
 | File in `server/` | Condition | What the server does | Shown by |
 | --- | --- | --- | --- |
 | [`acp-hostile-input.yaml`](../../../../../requirements/server/acp-hostile-input.yaml) | **If** an Agent Client Protocol (ACP) adapter sends a line over 768 KiB, invalid UTF-8, nesting over 64 levels, duplicate keys, a schema violation, or a foreign session ID | refuse the frame without panicking, record a distinct protocol error, and end that adapter without affecting any other session | Hostile stand-in adapter runs all malformed frame cases and a fuzz target while a second session completes |
-| [`acp-control-events-kept.yaml`](../../../../../requirements/server/acp-control-events-kept.yaml) | **While** an ACP adapter floods output past the output stream cap | keep every control event of the session (`created`, `prompt`, `permission`, `answered`, `turn_end`, `interrupted`, and `ended`) intact | Adapter emits 14,700 updates per second past the output cap, and every control record remains readable |
+| [`acp-control-events-kept.yaml`](../../../../../requirements/server/acp-control-events-kept.yaml) | **While** an ACP adapter floods output past the session's output limit | keep every control event of the session (`created`, `prompt`, `permission`, `answered`, `turn_end`, `interrupted`, and `ended`) intact | Adapter emits 14,700 updates per second past the output limit, and every control record remains readable |
+| [`acp-sessions-fit.yaml`](../../../../../requirements/server/acp-sessions-fit.yaml) | **When** a caller starts an ACP task or conversation while both transcript streams are at most 90% full | start it without setting more room aside in NATS | With the built-in NATS, 20 start one after another, and people can read each earlier transcript |
+| [`acp-session-output-limit.yaml`](../../../../../requirements/server/acp-session-output-limit.yaml) | **If** the output of one session passes 32 MiB | remove only that session's oldest output and keep at least its newest 28 MiB | One of two sessions writes 100 MiB, and the other's transcript doesn't change |
+| [`acp-transcript-store-full.yaml`](../../../../../requirements/server/acp-transcript-store-full.yaml) | **While** a transcript stream is more than 90% full | refuse new ACP tasks, conversations, and messages with `TranscriptStoreFull`, and remove nothing that's stored | A small stream fills. The server refuses new work, and people can read every stored transcript |
+| [`acp-transcript-deleted.yaml`](../../../../../requirements/server/acp-transcript-deleted.yaml) | **When** a person deletes a task or conversation | remove the transcripts and message texts of its sessions, and nothing of another one | The server restarts in the middle of a delete. Afterwards, neither subject has a message, and new work fits again |
 | [`acp-fenced-owner.yaml`](../../../../../requirements/server/acp-fenced-owner.yaml) | **When** another server takes over a session's owner lease at a higher epoch | refuse every database write, transcript append, and adapter input write from the stale owner | Racing server instances contend for one session on SQLite and PostgreSQL. The stale epoch fails every write while the higher epoch succeeds |
 | [`acp-cancel-deadline.yaml`](../../../../../requirements/server/acp-cancel-deadline.yaml) | **If** an ACP adapter doesn't end its turn within 45 seconds of the first `session/cancel` (after one repeat at 0.5 seconds) | end the adapter and record the launch failure as `CancelIgnored` | Stand-in adapter ignores `session/cancel`, dies at 45 seconds with `CancelIgnored`, and queued messages remain intact |
 | [`acp-permission-fenced.yaml`](../../../../../requirements/server/acp-permission-fenced.yaml) | **If** an ACP adapter sends a permission request outside a prompted turn, for an unknown or completed tool call, with malformed options, or for another session | refuse the request with `cancelled`, record `permission_refused`, and never answer any request with an `always` option where a single-use option applies | Hostile stand-in sends each invalid permission case (including during an unsolicited turn) and a disguised `allow_always` option, and none succeeds |

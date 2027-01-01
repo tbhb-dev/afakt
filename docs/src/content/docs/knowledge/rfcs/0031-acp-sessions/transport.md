@@ -51,7 +51,7 @@ A separate proposal specifies how workload container output gets to the server a
 1. **Live two-way task streams with offset replay.** The workloads layer bridges `taskInput`, `endTaskInput`, and `taskOutput` between `afakt-guest-agent` and `afakt-server` through `afakt-workload-proxy` over `serverlink`. It also replays output from `tasklog` by `offset` after a guest-proxy break and confirms stored output so long ACP launches don't hit the 16 MiB guest log cap.
 2. **Disconnects never close standard input.** Only an explicit `endTaskInput` call closes the adapter's standard input. A dropped `taskInput` stream leaves the adapter running and its standard input open.
 3. **Always emit `exit` last.** `taskOutput` delivers the `exit` event (or `lost`) when the adapter terminates, matching `container.exited`.
-4. **Separate ACP stdout from container stderr (proposed).** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's JetStream streams. `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
+4. **Separate ACP stdout from container stderr (proposed).** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's subjects in the [transcript streams](storage.md#shared-streams). `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
 
 What enters the ACP session transcript:
 
@@ -100,7 +100,7 @@ When a task closes intake after its last turn, when a caller stops a launch, whe
 
 | Step | Action | Deadline | Next step on timeout |
 | --- | --- | --- | --- |
-| 1. Cancel active turn | If a prompted or unsolicited turn is running (for `stop` or `timeLimit`), send `session/cancel`, repeating once after 0.5 s if the turn hasn't settled | 45 s (or remaining termination grace) | Proceed to step 2 |
+| 1. Cancel active turn | If a prompted or unsolicited turn is running (for `stop` or `timeLimit`), send `session/cancel`, repeating once after 0.5 s if the turn hasn't settled, and [answer open permission requests](turns-and-messages.md#permission-requests) with `cancelled` | 45 s (or remaining termination grace) | Proceed to step 2 |
 | 2. Close standard input | Call `endTaskInput` to close the adapter's standard input pipe and wait for `exit` on `taskOutput` | 10 s | Proceed to step 3 |
 | 3. Graceful signal | Send `SIGTERM` to container `main` through `signal` on the guest API | 10 s | Proceed to step 4 |
 | 4. Force stop | Send `SIGKILL` (or `container.stop` with 0 grace, ending the container's cgroup) | 5 s | Supervisor destroys the VM directly |

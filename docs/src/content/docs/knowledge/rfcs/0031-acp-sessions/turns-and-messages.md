@@ -65,7 +65,7 @@ An earlier draft omitted message text from every read route. If the server crash
 
 **Proposed solution.** Keep the approved rule that afakt never resends an interrupted or unconfirmed turn ([`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml)), and make stored message text readable on demand:
 
-1. On `POST /messages`, the server stores the message text in `AFAKT_CONTENT` and records its reference on the `agent_messages` row before answering `202`. Stored text remains until someone deletes the task or conversation.
+1. On `POST /messages`, the server stores the message text in `AFAKT_CONTENT` and records its reference on the `agent_messages` row before answering `202`. Stored text remains until someone [deletes the task or conversation](storage.md#what-deletes-a-transcript).
 2. Reading `GET /api/v1/agent-tasks/{id}/messages` (used by `view`) returns metadata only (`messageID`, `seq`, `state`, `sender`, `createdAt`, `interrupt`), keeping lists compact.
 3. Calling `GET /api/v1/agent-tasks/{id}/messages/{messageID}` returns one message **with its `text`** (up to the prompt size limit) to any caller with read access to the task. Conversations expose `GET /api/v1/agent-conversations/{id}/messages/{messageID}` in the same way.
 4. Running `af agent view ID --message MESSAGE_ID` prints that message's metadata and text (or JSON with `--json`). When a caller sees `DeliveryUnknown`, `Interrupted`, or `Failed` in `view` or `wait`, they can inspect the workspace and read back the exact text to decide whether to send it again.
@@ -115,6 +115,7 @@ The `--help` entry for `--interrupt` states plainly what keeps running:
 | `401` | `Unauthenticated` | Missing or invalid credentials |
 | `403` | `NotAllowed` | The caller doesn't have write permission on the task (proposed) |
 | `404` | `LaunchNotFound` | No task, agent, or launch matches `{id}` |
+| `507` | `TranscriptStoreFull` or `ContentStoreFull` | The [room for transcripts](storage.md#a-full-store) or [for texts](storage.md#how-much-room) is full (proposed) |
 | `409` | `RunClosed`, `RunHeadless`, `MessagesUnsupported`, or `TooManyMessages` | Refused by run state or queue cap, as below |
 | `422` | `IdempotencyConflict` | The `Idempotency-Key` belongs to a request with different text or `interrupt` value ([`repeated-request`](../../../../../requirements/server/repeated-request.yaml)) |
 
@@ -163,7 +164,7 @@ Each message gets its own turn, and afakt keeps separate messages apart. The ser
 | Exit status | Meaning |
 | --- | --- |
 | `0` | Server stored the message |
-| `1` | Refusal (`400`/`403`/`409`/`422`), `launch-not-found`, `server-unreachable`, or `send-unconfirmed` |
+| `1` | Refusal (`400`/`403`/`409`/`422`/`507`), `launch-not-found`, `server-unreachable`, or `send-unconfirmed` |
 | `2` | Local interrupt (`SIGINT`/`SIGTERM`), which may leave the message stored |
 | `4` | Missing or invalid credentials (`401`) |
 
@@ -220,7 +221,7 @@ After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and th
 
 **Background commands at the end of a task (proposed).** A task doesn't wait for background commands after its last prompted turn ends and intake closes. Calling `endTaskInput` ends the adapter (container PID 1), and container teardown (sending `SIGTERM` and then `SIGKILL` on the container cgroup after the 10-second shutdown deadlines if a background child keeps the adapter open) kills every background and `setsid` process before workspace patch and output collection. Agents running in ACP tasks must wait for any background command whose result they need before ending their turn. On `agy`, where a background command keeps the turn open, the task can't close intake until the background command exits. An idle background server or watcher trips the 20-minute `AgentStalled` deadline or `spec.timeLimit` unless the agent stops it or a caller interrupts or stops the task.
 
-A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolOversize`, `ProtocolError`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`, proposed) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A provider limit keeps them too, and doesn't count against the limit.
+A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolOversize`, `ProtocolError`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, `TranscriptStoreFull`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`, proposed) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A [provider's limit or outage](security-and-limits.md#distinct-failure-reasons) keeps them too, and doesn't count against the limit.
 
 ## Permission requests
 
@@ -230,6 +231,8 @@ When an adapter sends `session/request_permission`, the session owner handles it
 2. **Apply launch policy.** Unattended tasks set the harness's unattended mode at startup so normal workspace tools don't prompt. If a request arrives anyway and no writer holds the lease, apply the launch's unattended rule.
 3. **Route to the writer.** If a client holds the [writer lease](../../terms/writer-lease.md) (conversations with an attached writer), append a `permission` control event and wait for an `answer` with the current `writer_epoch`, matching `requestId`, and valid `optionId`. On writer takeover, re-emit all pending requests under the new `writer_epoch`.
 4. **Fallback when nobody answers.** Without a writer lease holder, the session owner sends the launch default at once. When a writer disconnects, releases the lease, or lets the 5-minute lease expire without answering, the session owner sends the launch default for all pending requests so a turn never hangs.
+
+**Cancelling also closes each open request.** Whenever the session owner sends `session/cancel`, it answers each open permission request of that turn with `cancelled`, as ACP asks, although all three harnesses coped without in the `send` trial.
 
 **Unattended defaults per harness.** In the `send` trial, cancelling a turn with an open permission request ended the turn without running the tool across all three harnesses (20 of 20 each):
 

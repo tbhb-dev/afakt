@@ -17,8 +17,8 @@ server: afakt-server {
   api: "REST API and attach endpoint" {class: process}
   owner: "Session owner (ACP client)" {class: process}
   db: "Database (leases, messages, turns)" {class: data-store}
-  ctrl: "JetStream control stream" {class: data-store}
-  out: "JetStream output stream" {class: data-store}
+  ctrl: "AFAKT_SESSION_CONTROL (all sessions)" {class: data-store}
+  out: "AFAKT_SESSION_OUTPUT (all sessions)" {class: data-store}
   content: "Object store (AFAKT_CONTENT)" {class: data-store}
   logs: "Output storage" {class: data-store}
 
@@ -30,7 +30,9 @@ server: afakt-server {
   api -> owner: "wake and cancel signal, in-process"
   owner -> db: "owner_epoch and turn state, SQL"
   owner -> ctrl: "control envelopes, JetStream"
-  owner -> out: "coalesced ACP updates, JetStream"
+  owner -> out: "coalesced ACP updates and purges, JetStream"
+  api -> ctrl: "purge of a deleted session, JetStream"
+  api -> out: "purge of a deleted session, JetStream"
   ctrl -> api: "control replay and live, JetStream"
   out -> api: "output replay and live, JetStream"
 }
