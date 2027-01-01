@@ -20,6 +20,9 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 }
 
 // NewCmdAgent builds the agent command group.
@@ -39,7 +42,7 @@ func NewCmdAgent(opts Options) *cobra.Command {
 		}, run.Run),
 		result.NewCmdResult(result.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-			Invocation: opts.Invocation,
+			Invocation: opts.Invocation, SecretInvocation: opts.SecretInvocation,
 		}, result.Run),
 	)
 

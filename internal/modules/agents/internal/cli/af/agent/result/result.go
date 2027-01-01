@@ -29,13 +29,17 @@ const idPrefix = "agent_launch"
 // didn't succeed. A reason with mayStillRun after it is about a workload that nobody has
 // confirmed to be gone.
 const (
-	mayStillRun        = "WorkloadMayStillRun"
-	notTaken           = "ActivityNotStarted"
-	workloadNotStarted = "WorkloadNotStarted"
-	workloadNotRemoved = "WorkloadNotRemoved"
-	outputTooLarge     = "OutputTooLarge"
-	outputMissing      = "OutputMissing"
-	answerMissing      = "AnswerMissing"
+	mayStillRun            = "WorkloadMayStillRun"
+	notTaken               = "ActivityNotStarted"
+	workloadNotStarted     = "WorkloadNotStarted"
+	workloadNotRemoved     = "WorkloadNotRemoved"
+	outputTooLarge         = "OutputTooLarge"
+	outputMissing          = "OutputMissing"
+	answerMissing          = "AnswerMissing"
+	imageTokenMissing      = "ImageTokenMissing"
+	imageTokenRefused      = "ImageTokenRefused"
+	imageNotFound          = "ImageNotFound"
+	imageProcessorMismatch = "ImageProcessorMismatch"
 )
 
 var errLaunchID = errors.New("LAUNCH takes the ID of a launch, which agent run prints: " +
@@ -55,6 +59,9 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 }
 
 // View is where and how a launch's result shows.
@@ -63,6 +70,9 @@ type View struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 	// Screen makes a stream safe to show, and returns what writes its held end. Nil
 	// screens a terminal and leaves a file or a pipe alone.
 	Screen func(io.Writer) (io.Writer, func() error)
@@ -107,7 +117,8 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 			LaunchID: args[0],
 			View: View{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation, Screen: nil,
+				Invocation: opts.Invocation, SecretInvocation: opts.SecretInvocation,
+				Screen: nil,
 			},
 		})
 		if err != nil {
@@ -217,7 +228,11 @@ func (e *hintedError) Hint() string { return e.hint }
 // Show prints a launch that has ended: the agent's two streams, or with --json one
 // object. It returns an error for every outcome but a success.
 func Show(view View, launch agents.AgentLaunchResult) error {
-	failure := failureOf(view.Invocation, launch)
+	failure := failureOf(view, launch)
+	// For JSON, which has the server's message as it is.
+	if launch.Message != nil {
+		launch.Message = new(reaching(view.SecretInvocation, *launch.Message))
+	}
 
 	err := write(view, launch, failure != nil)
 	if err != nil {
@@ -277,7 +292,7 @@ func terminalScreen(out io.Writer) (io.Writer, func() error) {
 
 // failureOf says why a launch didn't succeed, whether output is missing, and whether its
 // workload may still run. It's nil after a success.
-func failureOf(invocation func() string, launch agents.AgentLaunchResult) error {
+func failureOf(view View, launch agents.AgentLaunchResult) error {
 	var code, ended string
 
 	switch launch.Outcome {
@@ -298,18 +313,38 @@ func failureOf(invocation func() string, launch agents.AgentLaunchResult) error 
 		status = "exit status " + strconv.Itoa(*launch.ExitCode)
 	}
 
-	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s. %s",
-		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status, aboutOutput(launch))
+	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s.%s %s",
+		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status,
+		detailSentence(view.SecretInvocation, launch.Message), aboutOutput(launch))
 
-	workload, next := aboutWorkload(invocation, launch)
+	workload, next := aboutWorkload(view.Invocation, launch)
+	if next == "" && (launch.Reason == imageTokenMissing || launch.Reason == imageTokenRefused) {
+		next = view.SecretInvocation() + " secret create github-packages-token NAME"
+	}
 
 	return &hintedError{err: cli.NewCodeError(code, message+workload), hint: next}
+}
+
+func detailSentence(invocation func() string, detail *string) string {
+	if detail == nil || *detail == "" {
+		return ""
+	}
+
+	// Escape first, so that the command line stays as a shell reads it.
+	return " " + strings.TrimSuffix(reaching(invocation, cli.Escape(*detail)), ".") + "."
+}
+
+// reaching puts this command line where the server's text names the program, because the
+// server doesn't know the socket that reaches it.
+func reaching(invocation func() string, text string) string {
+	return strings.ReplaceAll(text, "afakt-next secret ", invocation()+" secret ")
 }
 
 // neverRan says whether no agent ran in the launch.
 func neverRan(launch agents.AgentLaunchResult) bool {
 	switch strings.TrimSuffix(launch.Reason, mayStillRun) {
-	case notTaken, workloadNotStarted, "RepositoryRefused", "RefNotFound", "BranchNotFound",
+	case notTaken, workloadNotStarted, imageTokenMissing, imageTokenRefused, imageNotFound,
+		imageProcessorMismatch, "RepositoryRefused", "RefNotFound", "BranchNotFound",
 		"CommitNotFound", "WorkspaceFull":
 		return launch.Outcome != agents.AgentLaunchResultOutcomeLost
 	default:

@@ -18,6 +18,9 @@ type Deps struct {
 	// Invocation is the start of a command line that runs this program against the same
 	// server, for a message that a person pastes.
 	Invocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 }
 
 // Module is the commands for agents.

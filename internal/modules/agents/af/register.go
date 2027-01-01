@@ -13,6 +13,6 @@ import (
 func (m *Module) RegisterCLI(root *cobra.Command) {
 	root.AddCommand(agent.NewCmdAgent(agent.Options{
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
-		Invocation: m.deps.Invocation,
+		Invocation: m.deps.Invocation, SecretInvocation: m.deps.SecretInvocation,
 	}))
 }
