@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
@@ -100,21 +100,20 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
 
-	log := newLogger(proc.Stderr, cfg.logLevel, cfg.logFormat)
-
-	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods)
-
-	return cli.Exit(err, proc.Stderr, mode)
-}
-
-func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
-	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
-
-	if format == "text" {
-		return slog.New(slog.NewTextHandler(out, opts))
+	log, providers, err := telemetry.Start(ctx, telemetry.Program{
+		Service: programName, Version: proc.Version, Lookup: proc.LookupEnv,
+		Stderr: proc.Stderr, Level: cfg.logLevel, Format: cfg.logFormat,
+	})
+	if err != nil {
+		return cli.Exit(fmt.Errorf("start telemetry: %w", err), proc.Stderr, mode)
 	}
 
-	return slog.New(slog.NewJSONHandler(out, opts))
+	// Last, so that the collector gets the records of the whole stop.
+	defer providers.Stop(ctx, telemetryStopLimit)
+
+	err = serve(ctx, log, cfg, proc.Version, mods)
+
+	return cli.Exit(err, proc.Stderr, mode)
 }
 
 func serve(
@@ -122,7 +121,6 @@ func serve(
 	log *slog.Logger,
 	cfg serverConfig,
 	version string,
-	lookup func(string) (string, bool),
 	mods moduleSet,
 ) error {
 	// Before anything opens, so that a refused address of the web UI stops the start here.
@@ -131,7 +129,7 @@ func serve(
 		return err
 	}
 
-	conn, err := connect(ctx, log, cfg, version, lookup, mods.migrations)
+	conn, err := connect(ctx, log, cfg, version, mods.migrations)
 	if err != nil {
 		return err
 	}
@@ -394,8 +392,8 @@ func closeStarted(ctx context.Context, started []listener) {
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
 // runner returns, then stops in reverse dependency order: readiness off, API, web, link,
 // worker API and workload API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
-// stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
-// released. The worker stops before the modules, because its activities call them.
+// stopped, Temporal stopped, database closed, and folder lock released. The worker stops before the modules, because
+// its activities call them.
 func runAndStop(
 	ctx context.Context,
 	stopReady context.CancelFunc,

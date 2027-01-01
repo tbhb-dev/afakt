@@ -25,6 +25,12 @@ x-afakt-code:
     names: [Open]
   - file: internal/adapter/outbound/temporalserver/history.go
     names: [history, setUpSchema, frontendPort]
+  - file: internal/platform/temporalserver/server.go
+    names: [Start]
+  - file: internal/platform/temporalserver/running.go
+    names: [Open]
+  - file: internal/platform/temporalserver/history.go
+    names: [history, setUpSchema, frontendPort]
 ---
 
 # The built-in Temporal can't start
