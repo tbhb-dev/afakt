@@ -47,7 +47,18 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 
 ## What goes first
 
-**Spans go first, then logs, and metrics last.** A queue takes spans only while it's less than half full, and logs while it's less than three quarters full. Harness telemetry has queues of its own, so it never takes the place of afakt's telemetry.
+**Each order of dropping is on one page.** The [draft RFC on afakt's own telemetry](https://github.com/tbhb-dev/afakt/pull/3466) has the order between a harness's records and afakt's, at a collector that has both. By that draft's plan, such a collector drops a harness's debug logs first, and the harness's verbose output before the server's error logs or a failed launch's spans. This page has the order within harness telemetry, in the queues of the proxy and the server. Harness telemetry has those queues to itself, so it never takes the place of afakt's telemetry.
+
+**Harness debug logs go first, then spans, then other logs, and metrics last** (proposed). A queue takes a record or an export only while it's less full than this:
+
+| Kind | Share of the queue |
+| --- | --- |
+| Logs with a severity below info | A quarter, in the server only |
+| Spans | Half |
+| Other logs, also those without a severity | Three quarters |
+| Metrics | The whole queue |
+
+The proxy doesn't parse an export, so it can't tell a debug log from another one, and it goes by signal alone. The trials didn't record the severity of a harness's logs.
 
 **The harness doesn't learn about a drop.** It gets success, or an error that the OpenTelemetry Protocol (OTLP) doesn't retry. Dropping never stops or slows the harness.
 
@@ -55,8 +66,21 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 
 | Metric | Counts |
 | --- | --- |
-| `afakt.telemetry.workload.rejected` | What a limit or a rule refused, with `afakt.telemetry.reject_reason`: `size`, `rate`, `invalid`, `fields`, or `series` |
+| `afakt.telemetry.workload.rejected` | What a limit or a rule refused or removed, with an `afakt.telemetry.reject_reason` from the table below |
 | `afakt.telemetry.dropped` | What the queues dropped, and what the collector didn't take |
+
+The reasons are those of the draft RFC on afakt's own telemetry. `invalid` isn't in its list yet, so this page adds it (proposed).
+
+| `afakt.telemetry.reject_reason` | Counts |
+| --- | --- |
+| `size_limit` | An export over a limit on its bytes or its content |
+| `rate_limit` | An export over the proxy's rate |
+| `series_limit` | A metric point of a new series over the limit |
+| `untrusted_claim` | A claim that the server removed: an `afakt.` key, or a `service.name` other than the one that the server sets |
+| `unknown_field` | A field that the server's protobuf types don't know, or a metric label key that isn't on the list |
+| `invalid` | An export that isn't valid OTLP, or a metric point that isn't a delta |
+
+**A removal that happens on a normal run isn't counted** (proposed). That covers the content that the [content rules](identity-and-content.md#content) leave out, Codex's exponential histograms, and the other [identity keys](identity-and-content.md#identity), which a harness may send by itself.
 
 The proxy doesn't have metrics of its own. It sends its counts with its next request to the server. Redacted secrets have their own count.
 
