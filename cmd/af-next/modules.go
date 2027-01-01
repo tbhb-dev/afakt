@@ -41,7 +41,7 @@ func registerModules(
 	agents, err := agentsaf.New(agentsaf.Deps{
 		Client: server.Client, Process: process, Output: output,
 		Invocation:       server.Invocation,
-		SecretInvocation: func() string { return server.InvocationFor("afakt-next") },
+		SecretInvocation: func() string { return server.SiblingInvocation("afakt-next") },
 	})
 	if err != nil {
 		return fmt.Errorf("build the module agents: %w", err)

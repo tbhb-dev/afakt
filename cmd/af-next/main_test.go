@@ -5,11 +5,17 @@ package main
 
 import (
 	"bytes"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
@@ -145,7 +151,8 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 }
 
 // Inside a workload nothing names a socket, so agent run and agent result refuse with
-// socket-required before connecting anywhere when no variable is set.
+// socket-required before connecting anywhere. A socket listens where the present afakt has
+// its own, by its variable and by its default, and neither command may reach it.
 func TestAgentRequiresSocket(t *testing.T) {
 	t.Parallel()
 
@@ -154,16 +161,93 @@ func TestAgentRequiresSocket(t *testing.T) {
 			" -p hello",
 		"agent result " + e2eLaunchID,
 	} {
+		listener, present := presentSocket(t)
+
 		var out, stderr strings.Builder
 
 		status := run(t.Context(), cli.Process{
 			Args: strings.Fields(args), Stdin: strings.NewReader(""),
 			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
-			LookupEnv: func(string) (string, bool) { return "", false },
+			LookupEnv: func(key string) (string, bool) {
+				value, set := present[key]
+
+				return value, set
+			},
 		})
 		if status != 1 || out.Len() != 0 ||
 			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
 		}
+
+		if connected(t, listener) {
+			t.Errorf("%s: connected to a socket that nobody named", args)
+		}
 	}
+}
+
+// presentSocket listens on a new socket, and returns the environment in which the present
+// afakt would use it.
+func presentSocket(t *testing.T) (net.Listener, map[string]string) {
+	t.Helper()
+
+	folder, err := testutil.ShortFolder(shortName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	socket := filepath.Join(folder, "afakt", "server.sock")
+
+	err = os.Mkdir(filepath.Dir(socket), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return listener, map[string]string{"AFAKT_SOCKET": socket, "XDG_RUNTIME_DIR": folder}
+}
+
+// connected says whether anything connected to listener before this call. It connects and
+// writes a mark, so the first connection that waits is another's or the one with the mark.
+func connected(t *testing.T, listener net.Listener) bool {
+	t.Helper()
+
+	const mark = "?"
+
+	own, err := new(net.Dialer).DialContext(t.Context(), "unix", listener.Addr().String())
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = own.Close() }()
+
+	_, err = io.WriteString(own, mark)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := listener.Accept()
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = first.Close() }()
+
+	// Another's connection can be open and silent.
+	err = first.SetReadDeadline(time.Now().Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := make([]byte, len(mark))
+	_, err = io.ReadFull(first, got)
+
+	return err != nil || string(got) != mark
 }

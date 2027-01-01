@@ -44,11 +44,13 @@ go_test(
         "agent_test.go",
         "main_test.go",
         "server_test.go",
+        "sibling_test.go",
     ],
     embed = [":af-next_lib"],
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
+        "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
