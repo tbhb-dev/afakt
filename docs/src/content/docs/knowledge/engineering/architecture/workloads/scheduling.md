@@ -14,16 +14,6 @@ generated:
       at: "2026-12-29T04:10:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2.5}
-x-afakt-paths:
-  - api/workloads/v1/
-  - internal/httpapi/workloads/
-  - internal/httpapi/worker/
-  - internal/modules/workloads/internal/app/instance_reserve.go
-  - internal/modules/workloads/internal/app/instance_claim.go
-  - internal/modules/workloads/internal/app/worker_report.go
-  - internal/adapter/outbound/store/records/claim.go
-  - internal/adapter/outbound/store/records/starts.go
-  - internal/adapter/outbound/store/records/worker.go
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/server/change-launch-priority.yaml

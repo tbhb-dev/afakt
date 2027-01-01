@@ -14,17 +14,6 @@ generated:
       at: "2026-12-28T14:38:15Z"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Contents, order: 1}
-x-afakt-paths:
-  - internal/guest/patch/
-  - internal/modules/workloads/internal/guest/patch/
-  - internal/modules/workloads/internal/guest/hydrate/
-  - internal/adapter/outbound/gitbundle/
-  - internal/app/workload/repository.go
-  - internal/modules/workloads/internal/app/workload_repository.go
-  - internal/modules/workloads/internal/app/workload_repository_bundles.go
-  - api/guest/v1/workspace-diff.json
-  - api/guest/v1/workspace-checkout.json
-  - api/guest/v1/transfer-status.json
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/command-line-tool/workload-commands/copy-repository-in.yaml
