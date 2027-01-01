@@ -210,6 +210,9 @@ d2_images(
         "src/content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/architecture.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
         ],
+        "src/content/docs/knowledge/rfcs/0036-agy-telemetry/path.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
     },
 )
 

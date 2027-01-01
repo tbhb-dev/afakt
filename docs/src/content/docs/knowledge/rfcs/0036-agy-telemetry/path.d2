@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+
+guest: Workload guest {
+  class: trust-boundary
+  launcher: Launcher {class: process}
+  agy: agy print or ACP {class: process}
+  agent: Guest agent {class: process}
+
+  launcher -> agy: Start and pass streams
+  launcher -> agent: Observations
+  agy -> agent: OTLP and model traffic
+}
+
+worker: Worker {
+  class: trust-boundary
+  proxy: Workload proxy {class: process}
+  supervisor: Workload supervisor {class: process}
+}
+
+server: afakt-server {
+  class: trust-boundary
+  intake: RFC 0033 intake {class: process}
+  gateway: Model gateway {class: process}
+  relay: Server telemetry {class: process}
+  lifecycle: Workload lifecycle {class: process}
+
+  intake -> relay: Filtered logs and spans
+  gateway -> relay: Model use
+  lifecycle -> relay: Termination
+}
+
+collector: Operator's collector {class: external-entity}
+provider: Model provider {class: external-entity}
+
+guest.agent -> worker.proxy: Guest connection
+worker.proxy -> server.intake: Bounded export queue
+worker.proxy -> server.gateway: Model traffic
+worker.supervisor -> server.lifecycle: Control path
+server.gateway -> provider: Model traffic
+server.relay -> collector: OTLP
