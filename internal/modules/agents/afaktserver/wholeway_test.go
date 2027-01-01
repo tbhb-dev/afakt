@@ -62,6 +62,7 @@ type fakeWorkloads struct {
 	refusal    error
 	failOnce   error
 	claimedAgo time.Duration
+	status     int // The exit status of an instance that ends by itself.
 
 	mu sync.Mutex
 	// running keeps the instance from ending until a stop, or until it's released.
@@ -117,7 +118,7 @@ func (f *fakeWorkloads) GetInstance(context.Context, string, string) (workloads.
 		instance.StopRequestedAt = f.stopped
 	case !f.running:
 		instance.State, instance.Outcome = workloads.InstanceEnded, workloads.OutcomeSucceeded
-		instance.ExitCode = new(0)
+		instance.ExitCode = new(f.status)
 	}
 
 	return instance, nil
@@ -518,20 +519,24 @@ func (srv server) restarted(
 
 // A launch has its two spans and two log lines in one trace, also with a restart of the
 // server between them, and without a workload. None of them holds the prompt, the output,
-// why it failed, a URL, or the repository's path. A refused workload also gets a warning with
-// its reason, which doesn't hold the value that was refused.
+// why it failed, a URL, or the repository's path. The end of a failed launch has an error
+// status and error.type, and the end of a successful one has neither. A refused workload
+// also gets a warning with its reason, which doesn't hold the value that was refused.
 func TestLaunchRecords(t *testing.T) {
 	t.Parallel()
 
 	var log bytes.Buffer
 
 	got, work := otlptest.Start(t), new(fakeWorkloads)
-	work.refusal = fmt.Errorf("%w: the password hunter2", workloads.ErrInvalidWorkload)
+	work.refusal = fmt.Errorf("%w: the password hunter2", workloads.ErrImageNotFound)
 	first := open(t, work)
 	srv, stop := first.restarted(t, work, got, &log)
 	refused := srv.submit(t)
-	reason := srv.await(t, refused).Reason
-	work.refusal, work.running = nil, true // Nothing reads them now.
+	result := srv.await(t, refused)
+	work.refusal, work.status = nil, 1 // Nothing reads them now.
+	failed := srv.submit(t)
+	srv.await(t, failed)
+	work.status, work.running = 0, true
 	ran := srv.submit(t)
 
 	stop()
@@ -545,15 +550,16 @@ func TestLaunchRecords(t *testing.T) {
 	warning := warned.FindString(log.String())
 
 	if !strings.Contains(warning, `"launch_id":"`+refused+`"`) ||
-		!strings.Contains(warning, `"reason":"`+reason+`"`) ||
+		!strings.Contains(warning, `"reason":"`+result.Reason+`"`) ||
 		strings.Contains(warning, "hunter2") {
 		t.Errorf("the warning: %q", warning)
 	}
 
-	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran)
+	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""),
+		map[string]string{refused: "image-not-found", failed: "failed", ran: ""})
 
 	for _, hidden := range []string{
-		prompt, "ready", reason, "https:", "hunter2", "hidden-",
+		prompt, "ready", result.Message, "harness-failed", "https:", "hunter2", "hidden-",
 	} {
 		if strings.Contains(kept, hidden) {
 			t.Errorf("a record holds %q: %s", hidden, kept)
@@ -561,16 +567,17 @@ func TestLaunchRecords(t *testing.T) {
 	}
 }
 
-// checkOneTrace looks for both spans and both lines of each launch in one trace, and
-// returns them all as text.
+// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
+// error.type of its failure on the end of each, and returns them all as text.
 func checkOneTrace(
-	t *testing.T, got otlptest.Collector, log string, launches ...string,
+	t *testing.T, got otlptest.Collector, log string, launches map[string]string,
 ) string {
 	t.Helper()
 
 	var text strings.Builder
 
-	found := map[string][][]byte{}
+	found, marked := map[string][][]byte{}, map[string]string{}
+	errorType := regexp.MustCompile(`"error\.type":"[^"]*"`)
 
 	for len(got.Traces) > 0 {
 		sent := <-got.Traces
@@ -579,10 +586,21 @@ func checkOneTrace(
 		for _, span := range sent.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans() {
 			launchID := span.GetAttributes()[0].GetValue().GetStringValue()
 			found[launchID] = append(found[launchID], span.GetTraceId())
+
+			mark := span.GetStatus().GetCode().String()
+			for _, field := range span.GetAttributes() {
+				if field.GetKey() == "error.type" {
+					mark += " " + field.GetValue().GetStringValue()
+				}
+			}
+
+			if mark != "STATUS_CODE_UNSET" {
+				marked[launchID] += span.GetName() + " " + mark
+			}
 		}
 	}
 
-	for _, launchID := range launches {
+	for launchID, failure := range launches {
 		lines := slices.DeleteFunc(strings.Split(log, "\n"), func(line string) bool {
 			return !strings.Contains(line, launchID)
 		})
@@ -592,6 +610,16 @@ func checkOneTrace(
 			strings.Count(both, `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
 			strings.Count(both, `"afakt.repository.host":"example.test"`) != 2 {
 			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
+		}
+
+		span, line := "", []string(nil)
+		if failure != "" {
+			span = "agent_launch.end STATUS_CODE_ERROR " + failure
+			line = []string{`"error.type":"` + failure + `"`}
+		}
+
+		if marked[launchID] != span || !slices.Equal(errorType.FindAllString(both, -1), line) {
+			t.Errorf("the failure of %s, want %q: %q and %q", launchID, failure, marked[launchID], lines)
 		}
 	}
 

@@ -6,6 +6,7 @@
 package launchrecords
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/url"
@@ -57,21 +58,34 @@ func (r *Records) Accept(
 		return err
 	}
 
-	r.say(ctx, "agent launch accepted", record)
+	r.say(ctx, "agent launch accepted", attributes(record))
 
 	return nil
 }
 
 // End records the result of a launch, in the trace of its acceptance. Call it once for
-// each launch.
-func (r *Records) End(ctx context.Context, record agents.LaunchRecord) {
+// each launch. A refused workload has its code in refusal, which is empty otherwise.
+//
+// A launch that didn't succeed and wasn't cancelled failed. Its error.type is refusal or
+// its outcome, each from a fixed list, and never its reason or message.
+func (r *Records) End(ctx context.Context, record agents.LaunchRecord, refusal string) {
 	ctx = telemetry.Resume(context.WithoutCancel(ctx), record.TraceParent)
+	all, failure := attributes(record), ""
 
-	ctx, span := r.tracer.Start(ctx, "agent_launch.end",
-		trace.WithAttributes(attributes(record)...))
+	outcome := record.Result.Outcome
+	if outcome != agents.Succeeded && outcome != agents.Cancelled {
+		failure = cmp.Or(refusal, string(outcome))
+		all = append(all, attribute.String("error.type", failure))
+	}
+
+	ctx, span := r.tracer.Start(ctx, "agent_launch.end", trace.WithAttributes(all...))
 	defer span.End()
 
-	r.say(ctx, "agent launch ended", record)
+	if failure != "" {
+		span.SetStatus(codes.Error, failure)
+	}
+
+	r.say(ctx, "agent launch ended", all)
 }
 
 // attributes are all that a span and a log line say of a launch. They never have its
@@ -109,10 +123,10 @@ func attributes(record agents.LaunchRecord) []attribute.KeyValue {
 }
 
 // say writes one line about a launch, with the same names as on the span.
-func (r *Records) say(ctx context.Context, message string, record agents.LaunchRecord) {
+func (r *Records) say(ctx context.Context, message string, all []attribute.KeyValue) {
 	var line []slog.Attr
 
-	for _, field := range attributes(record) {
+	for _, field := range all {
 		line = append(line, slog.Any(string(field.Key), field.Value.AsInterface()))
 	}
 

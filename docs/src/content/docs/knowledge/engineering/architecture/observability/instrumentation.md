@@ -73,8 +73,11 @@ A span and its line have these attributes, as far as the launch has them:
 | `afakt.worker.id` | The worker, at the end |
 | `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
 | `process.exit.code` | The harness's exit status, at the end |
+| `error.type` | At the end of a failed launch: the code of a refused workload, such as `image-not-found`, or else the outcome |
 
-Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these spans and their two lines. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the reason, such as `image-not-found`. It leaves out the text of the error, which can have the registry's text.
+A `failed`, `timed-out`, or `lost` launch is a failure. Its `agent_launch.end` has the status of an error, with `error.type` as its description, and the line has the same `error.type`. A `succeeded` or `cancelled` launch has neither.
+
+Leave the prompt, the output, the reason and message of a launch, the text of an error, tokens, and URLs out of these spans and their two lines. Only the code of a refused workload, which is also its reason, goes into `error.type`. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the reason, such as `image-not-found`. It leaves out the text of the error, which can have the registry's text.
 
 Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two [loses that record](../../faults/telemetry-lost.md).
 

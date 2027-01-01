@@ -69,9 +69,9 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
 			"launch_id", launchID, "reason", reason) // The error can have the registry's text.
 
-		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message))
+		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message), reason)
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""))
+		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""), "")
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
@@ -196,7 +196,7 @@ func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, err
 		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun, "",
 	)
 	lost.WorkloadID = record.WorkloadID
-	err := r.end(ctx, record, lost)
+	err := r.end(ctx, record, lost, "")
 
 	return err == nil, err
 }
@@ -212,8 +212,10 @@ func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
 	return nil
 }
 
-// end records a launch's result.
-func (r Runner) end(ctx context.Context, record agents.LaunchRecord, result agents.Result) error {
+// end records a launch's result. A refused workload has its code in refusal.
+func (r Runner) end(
+	ctx context.Context, record agents.LaunchRecord, result agents.Result, refusal string,
+) error {
 	ended, err := r.Store.EndLaunch(ctx, result)
 	if err != nil {
 		return fmt.Errorf("record the launch's result: %w", err)
@@ -222,7 +224,7 @@ func (r Runner) end(ctx context.Context, record agents.LaunchRecord, result agen
 	// A repeated activity finds the launch ended, and records nothing.
 	if ended {
 		record.Result = result
-		r.Records.End(ctx, record)
+		r.Records.End(ctx, record, refusal)
 	}
 
 	return nil
@@ -245,7 +247,7 @@ func (r Runner) finish(
 		return false, err
 	}
 
-	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing))
+	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing), "")
 
 	return err == nil, err
 }
