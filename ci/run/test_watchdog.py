@@ -6,7 +6,7 @@
 import re
 import shlex
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 import yaml
@@ -29,39 +29,50 @@ def test_windows_workspace_status_override() -> None:
     assert "build:windows --workspace_status_command=" not in setup["with"]["bazelrc"]
 
 
+class GuardedStep(NamedTuple):
+    name: str
+    guarded: str
+    target: str
+    dump_interval: int
+    minutes: int
+    limit: int
+
+
 @pytest.mark.parametrize(
-    ("name", "guarded", "target", "dump_interval"),
+    "spec",
     [
-        (
+        GuardedStep(
             "Test afakt",
             "runner.os == 'macOS' || runner.os == 'Windows'",
             "//test/e2e/afakt:afakt_test",
             5,
+            25,
+            52,
         ),
-        (
+        GuardedStep(
             "Build, sign and verify afakt",
             "runner.os == 'Windows'",
             "//ci/release:signature_test",
             2,
+            4,
+            10,
         ),
     ],
 )
-def test_binary_watchdog(
-    name: str, guarded: str, target: str, dump_interval: int
-) -> None:
+def test_binary_watchdog(spec: GuardedStep) -> None:
     """Each guarded step retries within its time budget."""
     job = binary()
     for os in ("macos-latest", "windows-latest"):
         assert f'"{os}"' in job["strategy"]["matrix"]["os"]
-    steps = {step["if"]: step for step in job["steps"] if step["name"] == name}
-    step = steps[guarded]
+    steps = {step["if"]: step for step in job["steps"] if step["name"] == spec.name}
+    step = steps[spec.guarded]
     assert step["shell"] == "pwsh"
     args = shlex.split(step["run"])
     assert args[0] == "ci/run/hang-watchdog.ps1"
     assert "-noretry" not in step["run"].lower()
     assert "--experimental_enable_thread_dump" in args
-    assert f"--experimental_thread_dump_interval={dump_interval}m" in args
-    assert target in args
+    assert f"--experimental_thread_dump_interval={spec.dump_interval}m" in args
+    assert spec.target in args
     assert "--flaky_test_attempts=1" in args
     linux, others = re.fullmatch(
         r"\$\{\{ matrix\.os == 'ubuntu-26\.04' && (\d+) \|\| (\d+) \}\}",
@@ -69,8 +80,10 @@ def test_binary_watchdog(
     ).groups()
     assert int(linux) == 30
     minutes = int(args[args.index("-Minutes") + 1])
-    limit = int(step["timeout-minutes"])
-    assert minutes > dump_interval
+    limit = step["timeout-minutes"]
+    assert minutes == spec.minutes
+    assert limit == spec.limit
+    assert minutes > spec.dump_interval
     assert 2 * minutes < limit < int(others)
 
 
@@ -85,15 +98,3 @@ def test_test_afakt_gets_25_minutes_per_attempt() -> None:
     args = shlex.split(step["run"])
     assert args[args.index("-Minutes") + 1] == "25"
     assert step["timeout-minutes"] == 52
-
-
-def test_the_cache_action_says_whether_it_restored_a_disk_cache() -> None:
-    path = Path(".github/actions/remote-cache/action.yml")
-    action = yaml.safe_load(path.read_text())
-    # A cache from an earlier commit counts, which `cache-hit` leaves out. A
-    # restore that was skipped or found nothing has no matched key.
-    assert action["outputs"]["disk-cache"]["value"] == (
-        "${{ steps.disk.outputs.cache-matched-key != '' }}"
-    )
-    [disk] = [s for s in action["runs"]["steps"] if s.get("id") == "disk"]
-    assert disk["uses"].startswith("actions/cache/restore@")

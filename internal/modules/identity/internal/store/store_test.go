@@ -4,6 +4,7 @@
 package store_test
 
 import (
+	"io/fs"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/pki"
@@ -15,6 +16,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/testutil/pgtest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
+
+// connections is the most that one pool on PostgreSQL has.
+const connections = 8
 
 // twice opens one database twice, as two servers would.
 func twice(tb testing.TB, open func() (*database.DB, error)) (*database.DB, *database.DB) {
@@ -56,6 +60,34 @@ func TestSQLite(t *testing.T) {
 	}, pki.PKI{})
 }
 
+func openMigration(
+	open func(fs.FS) (*database.DB, error),
+) storetest.OpenWith {
+	return func(tb testing.TB, migrations fs.FS) *database.DB {
+		tb.Helper()
+
+		opened, err := open(migrations)
+		if err != nil {
+			tb.Fatal(err)
+		}
+
+		return opened
+	}
+}
+
+func TestSQLiteMigration(t *testing.T) {
+	t.Parallel()
+
+	path := sqlitetest.FastPath(t)
+	storetest.CheckSubjectIDMigration(
+		t,
+		openMigration(func(migrations fs.FS) (*database.DB, error) {
+			return sqlite.Open(t.Context(), path, migrations)
+		}),
+		pki.PKI{},
+	)
+}
+
 func TestPostgreSQL(t *testing.T) {
 	t.Parallel()
 
@@ -64,8 +96,26 @@ func TestPostgreSQL(t *testing.T) {
 
 		address := pgtest.Address(tb)
 
-		return twice(tb, func() (*database.DB, error) {
+		first, second := twice(tb, func() (*database.DB, error) {
 			return postgres.Open(tb.Context(), address, store.Migrations())
 		})
+		// The tests share one server, which refuses a connection for each of 100 callers.
+		first.LimitConnections(connections)
+		second.LimitConnections(connections)
+
+		return first, second
 	}, pki.PKI{})
+}
+
+func TestPostgreSQLMigration(t *testing.T) {
+	t.Parallel()
+
+	address := pgtest.Address(t)
+	storetest.CheckSubjectIDMigration(
+		t,
+		openMigration(func(migrations fs.FS) (*database.DB, error) {
+			return postgres.Open(t.Context(), address, migrations)
+		}),
+		pki.PKI{},
+	)
 }

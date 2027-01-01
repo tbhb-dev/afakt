@@ -16,7 +16,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
-	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -94,18 +93,11 @@ func acquireWorkerFolder(
 // connections holds the shared resources opened before modules start and closed
 // after modules and health stop.
 type connections struct {
-	release       func()
-	stopTelemetry func(time.Duration)
+	release func()
 }
 
-// connect locks the data folder and starts telemetry.
-func connect(
-	ctx context.Context,
-	log *slog.Logger,
-	cfg workerConfig,
-	version string,
-	lookup func(string) (string, bool),
-) (connections, error) {
+// connect locks the data folder.
+func connect(ctx context.Context, log *slog.Logger, cfg workerConfig) (connections, error) {
 	acquire := func(lockCtx context.Context) (ownership.Acquired, string, error) {
 		lock, path, err := acquireWorkerFolder(lockCtx, cfg.dataDir, log)
 
@@ -117,27 +109,11 @@ func connect(
 		return connections{}, fmt.Errorf("acquire data folder lock: %w", err)
 	}
 
-	providers, err := telemetry.New(ctx, programName, version, lookup)
-	if err != nil {
-		release()
-
-		return connections{}, fmt.Errorf("start telemetry: %w", err)
-	}
-
-	conn := connections{release: release, stopTelemetry: nil}
-	if providers != nil { // Nil when nothing collects telemetry.
-		conn.stopTelemetry = providers.Stop
-	}
-
-	return conn, nil
+	return connections{release: release}, nil
 }
 
-// close flushes telemetry, and releases the folder lock last.
+// close releases the folder lock.
 func (c connections) close() {
-	if c.stopTelemetry != nil {
-		c.stopTelemetry(telemetryStopLimit)
-	}
-
 	if c.release != nil {
 		c.release()
 	}

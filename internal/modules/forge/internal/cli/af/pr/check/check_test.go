@@ -64,6 +64,7 @@ type scenario struct {
 	events              string   // What Bazel writes about the tests that fail.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
 	commits             string   // The pushed commit and HEAD.
+	profiles, shards    string   // Bazel's answers about the tests' profiles and shards.
 	stderr              io.Writer
 	log                 *bytes.Buffer
 
@@ -94,9 +95,10 @@ func (s scenario) exec(
 	for prefix, answer := range map[string]string{
 		"git merge-base": "base\n", "git rev-parse": s.commits,
 		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
-		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
+		"bazelisk query let": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
+		"bazelisk query --output": s.shards,
 		// Bazel's answer for q's test, which can't run here, is an empty line.
-		"bazelisk cquery": "out-ST-1/p.cover\n\nout/none.cover\n",
+		"bazelisk cquery": cmp.Or(s.profiles, "out-ST-1/p.cover\n\nout/none.cover\n"),
 	} {
 		if strings.HasPrefix(line, prefix) {
 			_, _ = io.WriteString(stdout, answer)
@@ -274,6 +276,49 @@ func TestNamesTests(t *testing.T) {
 		named.want, named.without = []string{test.want}, test.without
 		named.verify(t)
 	}
+}
+
+// rule is what Bazel 9.3 writes about one test's shard count, cut down.
+func rule(label, count string) string {
+	return `{"type":"RULE","rule":{"name":"` + label + `","attribute":[` +
+		`{"name":"shard_count","type":"INTEGER","intValue":` + count + `}]}}` + "\n"
+}
+
+func TestReadsProfilesOfShards(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Shard 3 of p's test wrote no profile. The other folders are left over.
+	for _, folder := range []string{
+		"p/p_test/shard_1_of_3", "p/p_test/shard_2_of_3", "p/p_test/shard_1_of_2",
+		"p/p_test", "/root_test/shard_2_of_2", "q/q_test", "q/q_test/shard_1_of_2",
+	} {
+		name := "root/out/testlogs/" + folder + "/test.outputs/go.cover"
+
+		err = errors.Join(os.MkdirAll(filepath.Dir(name), 0o750),
+			os.WriteFile(name, []byte("<"+folder+">\n"), 0o600))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var test scenario
+
+	test.diff = goFile
+	test.profiles = "out/testlogs/p/p_test/test.outputs/go.cover\n" +
+		"out/testlogs//root_test/test.outputs/go.cover\n" +
+		"out/testlogs/q/q_test/test.outputs/go.cover\n"
+	test.shards = rule("//p:p_test", "3") + rule("//:root_test", "2") + rule("//q:q_test", "-1")
+	test.want = []string{
+		"set(//p:p_test //q:q_test)\n",
+		"<p/p_test/shard_1_of_3>\n<p/p_test/shard_2_of_3>\n</root_test/shard_2_of_2>\n" +
+			"<q/q_test>\ncoverage-part base ",
+	}
+	test.verify(t)
 }
 
 // With //... as its universe, the query downloads tools for every platform.

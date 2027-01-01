@@ -78,6 +78,15 @@ type AgentLaunchAccepted struct {
 	LaunchID string `json:"launchID"`
 }
 
+// AgentLaunchPatch The workspace patch that the server keeps for a launch. An empty one has the size 0.
+type AgentLaunchPatch struct {
+	// Sha256 The SHA-256 digest of the patch, as 64 hexadecimal digits.
+	Sha256 string `json:"sha256"`
+
+	// Size The size in bytes.
+	Size int `json:"size"`
+}
+
 // AgentLaunchPending A launch that hasn't ended.
 type AgentLaunchPending struct {
 	// LaunchID The ID of the launch.
@@ -128,8 +137,14 @@ type AgentLaunchResult struct {
 	// LaunchID The ID of the launch.
 	LaunchID string `json:"launchID"`
 
+	// Message Why the launch didn't succeed, in afakt's own words, when reason isn't enough.
+	Message *string `json:"message,omitempty"`
+
 	// Outcome How the launch ended.
 	Outcome AgentLaunchResultOutcome `json:"outcome"`
+
+	// Patch Missing for a launch without a repository, or without a whole patch.
+	Patch *AgentLaunchPatch `json:"patch,omitempty"`
 
 	// Reason A CamelCase reason code, empty after success.
 	Reason string `json:"reason"`

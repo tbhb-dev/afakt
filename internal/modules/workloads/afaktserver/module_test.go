@@ -34,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -122,7 +123,7 @@ func join(t *testing.T, joins *app.AuditedJoins, name string) string {
 // workerRoutes is the worker API of a server that names its caller by itself.
 func workerRoutes(module *afaktserver.Module, log *slog.Logger) *workerhttp.Handler {
 	handler, err := workerhttp.NewHandler(workerhttp.Deps{
-		Workloads: module, Log: log,
+		Workloads: module, Patches: module, Log: log,
 		Join: &workerhttp.Join{
 			Records:           records{Records: nil, joins: module.Joins()},
 			Authority:         struct{ workerhttp.Authority }{Authority: nil},
@@ -197,9 +198,9 @@ func run(
 ) (*afaktserver.Module, func()) {
 	t.Helper()
 
-	opened, err := sqlite.Open(
-		t.Context(), filepath.Join(t.TempDir(), "server.db"), afaktserver.Migrations(),
-	)
+	// The server cuts an answer after 5 seconds, and durable commits on a loaded disk can
+	// take longer. No test here needs the database to survive its process.
+	opened, err := sqlite.Open(t.Context(), sqlitetest.FastPath(t), afaktserver.Migrations())
 	if err != nil {
 		panic(err)
 	}
@@ -600,7 +601,7 @@ func (srv *server) finish(t *testing.T, instanceID string, claim worker.Instance
 
 	end := worker.InstanceEndReport{
 		Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
-		CreationMarker: true,
+		CreationMarker: true, PatchFailure: nil,
 	}
 
 	_, err = srv.worker.ConfirmInstanceEndWithResponse(ctx, instanceID, end)

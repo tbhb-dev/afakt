@@ -1,0 +1,26 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import Prose from "../../../../components/Prose.astro"
+import Record from "../../../../components/Record.astro"
+import { phrases } from "../../../../records/inline"
+import { capital, needs, plain } from "../../../../records/model"
+
+export async function getStaticPaths() {
+  return (await needs()).map(need => ({ params: { need: need.id }, props: { need } }))
+}
+
+const { id, title, who, text, state, requirements } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).need
+const facts = [{ label: "Who", values: [phrases(capital(who))] }]
+const sections = [{ slug: "need", title: "Need" }, { slug: "requirements", title: "Requirements" }]
+---
+<Record frontmatter={{ type: "Need", title, description: plain(text), "x-afakt-need-status": state }} {id} names={[id, title]} {facts} {sections}>
+  <p slot="need"><Prose {text} /></p>
+  <Fragment slot="requirements">
+    {requirements.length === 0 ? <p>No requirements come from this yet.</p> : (
+      <ul data-pagefind-ignore>{requirements.map(({ href, sentence }) => <li><a {href}><Prose text={sentence} /></a></li>)}</ul>
+    )}
+  </Fragment>
+</Record>

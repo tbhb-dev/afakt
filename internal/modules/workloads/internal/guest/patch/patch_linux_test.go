@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,15 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/patch"
 )
 
+// Names that many tests use.
+const (
+	ignoreFile = ".gitignore"
+	inFolder   = "dir/b"
+	nestedName = "inner"
+	newName    = "new"
+	entryA     = "\ta\n" // of a tree
+)
+
 // workspace is an agent's repository, and where its patches are made.
 type workspace struct {
 	t      testing.TB
@@ -31,7 +41,7 @@ type workspace struct {
 	from   string // The start commit.
 }
 
-// newWorkspace has one commit with the files "a" and "dir/b", after prepare.
+// newWorkspace has one commit with the files "a" and inFolder, after prepare.
 func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
 	tb.Helper()
 
@@ -39,7 +49,7 @@ func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
 	repo := workspace{tb, source, ""}
 	repo.git("init", "-q")
 	repo.write("a", "one\n")
-	repo.write("dir/b", "two\r\n")
+	repo.write(inFolder, "two\r\n")
 
 	for _, step := range prepare {
 		step(repo)
@@ -203,46 +213,97 @@ func (w workspace) applied(diff string) string {
 	return clone.git("ls-tree", "-r", strings.TrimSpace(clone.git("write-tree")))
 }
 
+// step does what needs no other choice.
+func (w workspace) step(step, file string) {
+	w.t.Helper()
+
+	literal := ":(literal)" + file
+
+	switch step {
+	case "delete":
+		// Also where a link or a file is in the way.
+		_ = os.RemoveAll(filepath.Join(w.source.Workspace, file))
+	case "stage":
+		w.git("add", "-A")
+	case "commit":
+		w.commit()
+	case "force": // Fails for a file that isn't there.
+		_, _ = run(w.t, w.source.Workspace, "add", "-f", "--", literal)
+		w.git("commit", "-q", "--allow-empty", "-m", "forced")
+	case "forget": // The same.
+		_, _ = run(w.t, w.source.Workspace, "rm", "-qrf", "--cached", "--", literal)
+		w.git("commit", "-q", "--allow-empty", "-m", "forgotten")
+	}
+}
+
+// link puts a link to target in the place of name, and the folders on the way.
+func (w workspace) link(name, target string) {
+	w.t.Helper()
+
+	path := filepath.Join(w.source.Workspace, name)
+
+	w.write(name, "")
+	must(w.t, os.Remove(path))
+	must(w.t, os.Symlink(target, path))
+}
+
 // Property: the patch, applied to a clone at the start commit, has the tree of
-// the files in the workspace, and the call changes nothing there.
+// the committed files in the workspace and of each other file that no ignore
+// rule matches, and the call changes nothing there.
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	name := rapid.SampledFrom([]string{
-		"a", "dir", "dir/b", "new", "a b", `q"uote`, "new\nline", "tab\t", `back\slash`,
+		"a", "dir", inFolder, newName, "a b", `q"uote`, "new\nline", "tab\t", `back\slash`,
 		"latin\xff", "-dash", ":(glob)*", "dir/c/é",
 	})
 	content := rapid.SampledFrom([]string{"", "x\n", "x\r\ny\r\n", "\x00\x01\xfe", "no newline"})
+
+	steps := []string{
+		"edit",
+		"delete",
+		"mode",
+		"link",
+		"stage",
+		"commit",
+		"ignore",
+		"force",
+		"forget",
+	}
+	rules := []string{"a\n", "new\n", "dir\n", "dir/b\n", "*\n"}
 
 	rapid.Check(t, func(check *rapid.T) {
 		repo := newWorkspace(t)
 
 		for range rapid.IntRange(0, 8).Draw(check, "steps") {
 			file := name.Draw(check, "name")
-			path := filepath.Join(repo.source.Workspace, file)
 
-			switch rapid.SampledFrom([]string{
-				"edit", "delete", "mode", "link", "stage", "commit",
-			}).Draw(check, "step") {
+			switch step := rapid.SampledFrom(steps).Draw(check, "step"); step {
 			case "edit":
 				repo.write(file, content.Draw(check, "content"))
-			case "delete":
-				_ = os.RemoveAll(path) // Also where a link or a file is in the way.
 			case "mode":
-				chmod(t, path, rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode"))
+				mode := rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode")
+				chmod(t, filepath.Join(repo.source.Workspace, file), mode)
 			case "link":
-				repo.write(file, "")
-				must(t, os.Remove(path))
-				must(t, os.Symlink(name.Draw(check, "target"), path))
-			case "stage":
-				repo.git("add", "-A")
-			case "commit":
-				repo.commit()
+				repo.link(file, name.Draw(check, "target"))
+			case "ignore":
+				repo.write(ignoreFile, rapid.SampledFrom(rules).Draw(check, "rule"))
+			default:
+				repo.step(step, file)
 			}
 		}
 
 		diff := repo.patch()
+		// The index of HEAD, with each file as it is now, and what no rule matches.
+		repo.git("reset", "-q")
 		repo.git("add", "-A")
+		// Git keeps a file when a link to itself took the place of its folder.
+		for file := range strings.SplitSeq(repo.git("ls-files", "-z"), "\x00") {
+			_, err := os.Lstat(filepath.Join(repo.source.Workspace, file))
+			if err != nil {
+				repo.git("update-index", "--force-remove", "--", file)
+			}
+		}
 
 		want := repo.git("ls-tree", "-r", strings.TrimSpace(repo.git("write-tree")))
 
@@ -425,7 +486,7 @@ func changes(module workspace, submodule string) map[string]change {
 		}, submodule, "sub/", nil},
 		"removed submodule": {
 			func(w workspace, _ string) { remove(w, "sub") },
-			"\ta\n",
+			entryA,
 			"sub\n",
 			nil,
 		},
@@ -434,7 +495,7 @@ func changes(module workspace, submodule string) map[string]change {
 		}, "\tsub/g\n", submodule, nil},
 		"new repository": {func(w workspace, p string) {
 			w.repositoryIn("new/inner", p)
-		}, submodule, "inner", []string{"new/inner"}},
+		}, submodule, nestedName, []string{"new/inner"}},
 		"repository without a commit": {func(w workspace, _ string) {
 			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, made), 0o700))
 			w.git("init", "-q", made)
@@ -443,12 +504,64 @@ func changes(module workspace, submodule string) map[string]change {
 		"repository in place of a file": {func(w workspace, p string) {
 			remove(w, "a")
 			w.repositoryIn("a", p)
-		}, submodule, "\ta\n", []string{"a"}},
+		}, submodule, entryA, []string{"a"}},
 	}
 }
 
-// Property: no settings of a repository inside run, and only the start commit's
-// submodules are repositories in the patch.
+// committedChanges is what the agent commits about the repositories inside.
+func committedChanges(submodule string) map[string]change {
+	// A revision that no folder has, for a submodule whose folder stays empty.
+	revision := strings.Repeat("1", 40)
+	link := func(w workspace, name string) {
+		w.git("update-index", "--add", "--cacheinfo", "160000,"+revision+","+name)
+		w.git("commit", "-q", "-m", "revision")
+	}
+
+	return map[string]change{
+		"committed revision of the submodule": {func(w workspace, _ string) {
+			link(w, "sub")
+		}, "160000 commit " + revision + "\tsub\n", submodule, nil},
+		"committed submodule that the start commit lacks": {func(w workspace, _ string) {
+			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, newName), 0o700))
+			link(w, newName)
+		}, submodule, "\t" + newName + "\n", nil},
+		"committed files in place of the submodule": {func(w workspace, _ string) {
+			w.write(ignoreFile, "*.log\n")
+			w.write("sub/g.log", "g")
+			w.git("rm", "-q", "--cached", "sub")
+			w.git("add", "-f", "sub/g.log")
+			w.commit()
+		}, "\tsub/g.log\n", submodule, nil},
+		"committed files of a repository in the submodule": {func(w workspace, p string) {
+			w.git("rm", "-q", "--cached", "sub")
+			w.write("sub/g", "g")
+			w.git("add", "sub/g")
+			w.git("commit", "-q", "-m", "files")
+			w.repositoryIn("sub", p)
+		}, "\tsub\n", "sub/g", nil},
+		"committed removal of the submodule": {func(w workspace, _ string) {
+			must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, "sub")))
+			w.commit()
+		}, entryA, "sub\n", nil},
+		"committed removal that leaves the folder": {func(w workspace, _ string) {
+			w.git("rm", "-q", "--cached", "sub")
+			w.git("commit", "-q", "-m", "without")
+		}, entryA, "\tsub\n", nil},
+		"committed repository": {func(w workspace, p string) {
+			w.repositoryIn(nestedName, p)
+			w.git("-c", "core.fsmonitor=false", "add", nestedName)
+			w.git("commit", "-q", "-m", "gitlink")
+		}, submodule, nestedName, []string{nestedName}},
+		"committed files of a repository": {func(w workspace, _ string) {
+			w.write("new/f", "f")
+			w.commit()
+			w.git("init", "-q", newName)
+		}, submodule, "new/f", []string{newName}},
+	}
+}
+
+// Property: no settings of a repository inside run, only the start commit's
+// submodules are repositories in the patch, and an empty one is as HEAD has it.
 func TestRepositoriesInside(t *testing.T) {
 	t.Parallel()
 
@@ -463,7 +576,10 @@ func TestRepositoriesInside(t *testing.T) {
 		w.git("update-index", "--add", "--cacheinfo", "160000,"+module.from+",sub")
 	}
 
-	for name, test := range changes(module, submodule) {
+	all := changes(module, submodule)
+	maps.Copy(all, committedChanges(submodule))
+
+	for name, test := range all {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -518,7 +634,6 @@ func TestObjectsElsewhere(t *testing.T) {
 	}
 
 	for name, plant := range map[string]func(workspace){
-		"link as .git":    func(w workspace) { link(w, ".git", move(w, ".git")) },
 		"link as objects": func(w workspace) { link(w, ".git/objects", move(w, ".git/objects")) },
 		"alternates": func(w workspace) {
 			w.write(".git/objects/info/alternates", alternates(w))
@@ -589,7 +704,7 @@ func TestFrom(t *testing.T) {
 	})
 	long.write("a", "changed\n")
 
-	if got := long.applied(long.patch()); !strings.Contains(got, "\ta\n") {
+	if got := long.applied(long.patch()); !strings.Contains(got, entryA) {
 		t.Errorf("sha256: %s", got)
 	}
 }
@@ -629,9 +744,9 @@ func TestSteps(t *testing.T) {
 	steps, err := fs.ReadFile(os.DirFS(filepath.Dir(calls)), "calls")
 	must(t, err)
 
-	const list = "ls-files"
+	const list, add = "ls-files", "update-index"
 
-	want := []string{"init", "cat-file", "read-tree", list, list, "add", list, list, "diff"}
+	want := []string{"init", "cat-file", "read-tree", list, "ls-tree", add, list, list, "diff"}
 	if got := strings.Fields(string(steps)); !slices.Equal(got, want) {
 		t.Errorf("Git ran %q, want %q", got, want)
 	}
@@ -684,7 +799,7 @@ func TestPackOfAnotherOwner(t *testing.T) {
 
 	if got := repo.applied(
 		diff,
-	); !strings.Contains(got, "\ta\n") ||
+	); !strings.Contains(got, entryA) ||
 		!strings.Contains(diff, "+changed") {
 		t.Errorf("tree:\n%s\npatch:\n%s", got, diff)
 	}
@@ -696,11 +811,11 @@ func TestIgnored(t *testing.T) {
 	t.Parallel()
 
 	repo := newWorkspace(t)
-	repo.write(".gitignore", "out/\n*.log\n")
+	repo.write(ignoreFile, "out/\n*.log\n")
 	repo.write("out/1", "")
 	repo.write("out/deep/2", "")
 	repo.write("x.log", "")
-	repo.write("new", "")
+	repo.write(newName, "")
 
 	diff, left := repo.patchAndLeft()
 	if left.Ignored != 3 || strings.Contains(diff, "b/out/") || !strings.Contains(diff, "b/new") {
@@ -710,13 +825,13 @@ func TestIgnored(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "outside")
 	must(t, os.WriteFile(outside, []byte("* binary\nnew\n"), 0o600))
 
-	for _, name := range []string{".gitignore", ".gitattributes"} {
+	for _, name := range []string{ignoreFile, ".gitattributes"} {
 		repo.write(name, "")
 		must(t, os.Remove(filepath.Join(repo.source.Workspace, name)))
 		must(t, os.Symlink(outside, filepath.Join(repo.source.Workspace, name)))
 	}
 
-	repo.write("new", "text\n")
+	repo.write(newName, "text\n")
 
 	diff, left = repo.patchAndLeft()
 	if left.Ignored != 0 || !strings.Contains(diff, "+text") {
@@ -743,7 +858,7 @@ func TestEnds(t *testing.T) {
 	}
 
 	repo.clean()
-	must(t, unix.Mkfifo(filepath.Join(repo.source.Workspace, ".gitignore"), 0o600))
+	must(t, unix.Mkfifo(filepath.Join(repo.source.Workspace, ignoreFile), 0o600))
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

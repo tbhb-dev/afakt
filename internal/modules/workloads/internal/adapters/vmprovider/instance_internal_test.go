@@ -16,11 +16,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
 )
 
 const (
@@ -258,9 +261,11 @@ func (w *keptWorkload) end(draw *rapid.T) {
 	}
 
 	got, gotErr := contents(filepath.Join(w.dir, "work.vhd"))
-	if errors.Join(err, gotErr) != nil || !slices.Equal(names, []string{"work.vhd"}) ||
-		!bytes.Equal(got, w.data) {
-		draw.Fatalf("after the VM: %v, %d bytes, %v, %v", names, len(got), err, gotErr)
+	info, statErr := os.Stat(filepath.Join(w.dir, "work.vhd"))
+	// The supervisor's end releases nothing, so no stop waits for a scan.
+	if errors.Join(err, gotErr) != nil || statErr != nil || filestest.IsSparse(info) ||
+		!slices.Equal(names, []string{"work.vhd"}) || !bytes.Equal(got, w.data) {
+		draw.Fatalf("after the VM: %v, %d bytes, %v, %v, %v", names, len(got), err, gotErr, statErr)
 	}
 }
 
@@ -285,4 +290,56 @@ func TestInstanceFilesKeepTheWorkspace(t *testing.T) {
 			"end": workload.end, "crash": workload.crash,
 		})
 	})
+}
+
+// Safety: a disk is released only once the supervisor's process has ended, also
+// after a failed start, and a stop succeeds however long that takes.
+func TestCleanReleasesOnlyOnceGone(t *testing.T) {
+	t.Parallel()
+
+	provider, claimed := claimedInstance(t, time.Time{})
+	began, finish, cleaned := make(chan string, 2), make(chan error), make(chan error, 1)
+	running := true
+	provider.release = func(_ context.Context, path string) error {
+		if running {
+			return errFull
+		}
+
+		began <- path
+
+		return <-finish
+	}
+	boots := launches{count: 0, failure: errFull}
+	failed := provider.bootOnce(t.Context(), claimed, 1, free, boots.launch)
+	instance := onlyInstance(t, provider)
+
+	// The process that the folder names, here this one, still runs.
+	var record boot
+
+	record.Key = make([]byte, control.KeySize)
+	err := errors.Join(
+		writeBoot(instance.Dir, record),
+		recordProcess(instance.Dir, os.Getpid()),
+	)
+	early := provider.Clean(t.Context(), instance.Dir)
+
+	if !errors.Is(failed, errFull) || !errors.Is(early, errNotGone) || err != nil {
+		t.Fatalf("while the process runs: %v, %v, %v", failed, early, err)
+	}
+
+	running, err = false, os.Remove(filepath.Join(instance.Dir, processRecord))
+
+	go func() { cleaned <- provider.Clean(t.Context(), instance.Dir) }()
+
+	path := <-began
+	err = errors.Join(err, provider.Stop(t.Context(), instance, 1, 0))
+
+	finish <- errFull
+
+	result := <-cleaned
+	if !errors.Is(result, errFull) || err != nil ||
+		path != filepath.Join(instance.Dir, vmfiles.Host().DiskName(workDisk)) ||
+		!instance.Gone || instance.Waits() {
+		t.Fatalf("clean %v, stop %v, path %s, %+v", result, err, path, instance)
+	}
 }

@@ -10,8 +10,11 @@ go_library(
     name = "storetest",
     testonly = True,
     srcs = [
+        "afsignins.go",
+        "aftokens.go",
         "contract.go",
         "fakes.go",
+        "migration.go",
         "model.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/store/storetest",
@@ -22,6 +25,9 @@ go_library(
         "//internal/modules/identity/internal/store",
         "//internal/modules/secrets",
         "//internal/platform/database",
+        "//internal/platform/idbytes",
+        "//internal/platform/spiffe",
+        "//internal/platform/typeid",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -18,6 +18,7 @@ exports_files(
 go_library(
     name = "common",
     srcs = [
+        "agent.go",
         "doc.go",
         "gen.go",
         "hidden.go",

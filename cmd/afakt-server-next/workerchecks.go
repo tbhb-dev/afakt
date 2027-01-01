@@ -11,8 +11,6 @@ import (
 	"crypto"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
@@ -116,25 +115,21 @@ func (a authority) current() spiffe.Bundle {
 	return bundle
 }
 
-// paste writes the string that a person pastes on the worker's computer.
-func (a authority) paste(origin string) func(secrets.Bytes, []byte) (string, error) {
+// paste writes the string that a person pastes on another computer: that of a worker,
+// or that of af, by its prefix, with the address of the API that it connects to.
+func (a authority) paste(prefix, origin string) func(secrets.Bytes, []byte) (string, error) {
 	return func(joinToken secrets.Bytes, trustBundle []byte) (string, error) {
 		bundle, err := a.bundle()
 		if err != nil {
 			return "", err
 		}
 
-		data, err := json.Marshal(struct {
-			Address     string          `json:"address"`
-			TrustDomain string          `json:"trustDomain"`
-			TrustBundle json.RawMessage `json:"trustBundle"`
-			JoinToken   string          `json:"joinToken"`
-		}{origin, bundle.TrustDomain().String(), trustBundle, string(joinToken.Reveal())})
-		if err != nil {
-			return "", fmt.Errorf("write the string to paste: %w", err)
-		}
-
-		return pastedPrefix + base64.RawURLEncoding.EncodeToString(data), nil
+		return joinstring.JoinString{
+			Address:     origin,
+			TrustDomain: bundle.TrustDomain().String(),
+			TrustBundle: trustBundle,
+			JoinToken:   spiffe.NewSecret(string(joinToken.Reveal())),
+		}.Encode(prefix)
 	}
 }
 

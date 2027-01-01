@@ -64,6 +64,9 @@ type Deps struct {
 	//exhaustruct:optional
 	Now func() time.Time
 	Log *slog.Logger
+	// ReportWait is [app.ReportService.WaitLimit]. Nil leaves the normal hold.
+	//exhaustruct:optional
+	ReportWait func(workloads.Report) time.Duration
 }
 
 // Module is the module of workloads in the server.
@@ -120,6 +123,7 @@ func New(server Deps) (*Module, error) {
 
 	stopped := make(chan struct{})
 	reports := app.NewReportService(deps, server.Version)
+	reports.WaitLimit = server.ReportWait
 
 	return &Module{
 		deps:     deps,

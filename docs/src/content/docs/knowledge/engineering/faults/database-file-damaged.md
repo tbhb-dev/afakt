@@ -21,6 +21,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/store/sqlite/store.go
     names: [Open, address]
+  - file: internal/platform/database/sqlite/store.go
+    names: [Open, address]
 ---
 
 # Something damages the server's database file

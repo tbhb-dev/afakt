@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The settings of the table [server]: the trust domain, and the listeners of the
-// worker API and the workload API.
+// The settings of the table [server]: the trust domain, the listeners of the worker API
+// and the workload API, and the address of the af API.
 
 package main
 
@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 const (
@@ -29,6 +30,7 @@ const (
 	workloadAPIOriginFlag  = "workload-api-origin"
 	workloadAPIAddressFlag = "workload-api-address"
 	workloadAPIPortFlag    = "workload-api-port"
+	afAPIOriginFlag        = "af-api-origin"
 
 	trustDomainEnv          = "AFAKT_NEXT_SERVER_TRUST_DOMAIN"
 	workerAPIOriginEnv      = "AFAKT_NEXT_SERVER_WORKER_API_ORIGIN"
@@ -37,6 +39,7 @@ const (
 	workloadAPIOriginEnv    = "AFAKT_NEXT_SERVER_WORKLOAD_API_ORIGIN"
 	workloadAPIAddressesEnv = "AFAKT_NEXT_SERVER_WORKLOAD_API_ADDRESSES"
 	workloadAPIPortEnv      = "AFAKT_NEXT_SERVER_WORKLOAD_API_PORT"
+	afAPIOriginEnv          = "AFAKT_NEXT_SERVER_AF_API_ORIGIN"
 
 	defaultWorkerAPIPort   = 9440
 	defaultWorkloadAPIPort = 9441
@@ -68,6 +71,9 @@ type serverSettings struct {
 	WorkloadAPIOrigin    string   `toml:"workload_api_origin"`
 	WorkloadAPIAddresses []string `toml:"workload_api_addresses"`
 	WorkloadAPIPort      uint16   `toml:"workload_api_port"`
+	// AFAPIOrigin is the address that af uses. Without it, the server creates no
+	// sign-in token.
+	AFAPIOrigin string `toml:"af_api_origin"`
 }
 
 func defaultServerSettings() serverSettings {
@@ -79,6 +85,7 @@ func defaultServerSettings() serverSettings {
 		WorkloadAPIOrigin:    "",
 		WorkloadAPIAddresses: bothLoopbacks(),
 		WorkloadAPIPort:      defaultWorkloadAPIPort,
+		AFAPIOrigin:          "",
 	}
 }
 
@@ -139,6 +146,11 @@ func addServerFlags(cmd *cobra.Command) {
 	addAPIFlags(flags, "workload API", "supervisors use it", defaultWorkloadAPIPort,
 		workloadAPIOriginFlag, workloadAPIAddressFlag, workloadAPIPortFlag,
 		workloadAPIOriginEnv, workloadAPIAddressesEnv, workloadAPIPortEnv)
+	flags.String(
+		afAPIOriginFlag, "",
+		"Address of the af API as af uses it, without which there's no sign-in token ("+
+			afAPIOriginEnv+")",
+	)
 }
 
 func addAPIFlags(
@@ -211,6 +223,7 @@ func checkListeners(settings serverSettings) error {
 // unset.
 func applyServerEnv(settings *serverSettings, lookup func(string) (string, bool)) error {
 	settings.TrustDomain = pickValue(false, "", trustDomainEnv, lookup, settings.TrustDomain)
+	settings.AFAPIOrigin = pickValue(false, "", afAPIOriginEnv, lookup, settings.AFAPIOrigin)
 
 	for _, api := range settings.apis() {
 		*api.origin = pickValue(false, "", api.originEnv, lookup, *api.origin)
@@ -245,6 +258,13 @@ func applyServerFlags(settings *serverSettings, flags *pflag.FlagSet) error {
 		var err error
 
 		settings.TrustDomain, err = flags.GetString(trustDomainFlag)
+		failed = append(failed, err)
+	}
+
+	if flags.Changed(afAPIOriginFlag) {
+		var err error
+
+		settings.AFAPIOrigin, err = flags.GetString(afAPIOriginFlag)
 		failed = append(failed, err)
 	}
 
@@ -284,9 +304,15 @@ func checkServerForms(settings serverSettings) error {
 		return fmt.Errorf("trust domain: %w", err)
 	}
 
+	err = checkOrigin("server.af_api", settings.AFAPIOrigin)
+	if err != nil {
+		return err
+	}
+
 	for _, api := range settings.apis() {
-		if *api.origin != "" && !isOrigin(*api.origin) {
-			return fmt.Errorf("%s_origin %q: %w", api.key, *api.origin, errAPIOrigin)
+		err = checkOrigin(api.key, *api.origin)
+		if err != nil {
+			return err
 		}
 
 		for _, address := range *api.addresses {
@@ -300,8 +326,22 @@ func checkServerForms(settings serverSettings) error {
 	return nil
 }
 
+// checkOrigin refuses an origin of the API with this key that has more than an origin
+// has. An empty one is unset.
+func checkOrigin(key, origin string) error {
+	if origin != "" && !isOrigin(origin) {
+		return fmt.Errorf("%s_origin %q: %w", key, origin, errAPIOrigin)
+	}
+
+	return nil
+}
+
 // isOrigin says whether raw is https, a host and perhaps a port, and nothing more.
 func isOrigin(raw string) bool {
+	if !joinstring.ValidAddress(raw) {
+		return false
+	}
+
 	origin, err := url.Parse(raw)
 	if err != nil || origin.Hostname() == "" || raw != "https://"+origin.Host {
 		return false

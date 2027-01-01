@@ -29,6 +29,7 @@ const (
 	causeRecord    = "cause"    // The host's reason to end the instance.
 	claimRecord    = "claim"    // The server's answer to the claim.
 	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
+	runRecord      = "run"      // The highest run of the worker that the supervisor has seen.
 	answerRecord   = "answer"   // The server's last word about the instance.
 )
 
@@ -92,13 +93,11 @@ type startTime struct {
 	At time.Time `json:"at"`
 }
 
-// exitRecord is how the main process ended, and the time by the host's clock. One that
-// ended because its worker had gone has no exit status of its own.
+// exitRecord is how the main process ended, and the time by the host's clock.
 type exitRecord struct {
 	marked
 
-	Code *int      `json:"code,omitempty"`
-	Lost bool      `json:"lost,omitempty"`
+	Code *int      `json:"code"`
 	At   time.Time `json:"at"`
 }
 

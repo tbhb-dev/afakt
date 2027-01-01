@@ -17,8 +17,11 @@ type Deps struct {
 	// Invocation returns the start of a command line that runs afakt against the same
 	// server, for a command that a message recommends.
 	Invocation func() string
-	Process    cli.Process
-	Output     *cli.OutputFlags
+	// WorkloadInvocation returns the start of a command line that runs af against the
+	// same server, for a workload command that a message recommends.
+	WorkloadInvocation func() string
+	Process            cli.Process
+	Output             *cli.OutputFlags
 	// Prompter asks for a secret's value at a terminal.
 	Prompter *cliprompt.Session
 }

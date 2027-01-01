@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
@@ -73,13 +75,13 @@ type Provider struct {
 	Link string // The server's link.sock, for a workload with a profile.
 
 	//exhaustruct:optional
-	client *Client // Set for a worker that waits for the main process.
-	//exhaustruct:optional
-	life *os.File // That worker's pipe, which the supervisor reads.
+	life *os.File // The end of the worker's pipe that the supervisor reads.
 	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
+	//exhaustruct:optional
+	release func(ctx context.Context, path string) error // Set only by tests.
 	// vouch gets what a supervisor needs for the workload API right before it starts,
 	// and refuses one whose instance has a reason to end by then.
 	//exhaustruct:optional
@@ -88,6 +90,8 @@ type Provider struct {
 	reissue Reissue // Asks the server once, for vouch.
 	//exhaustruct:optional
 	start func(*exec.Cmd) error // Set only by tests, in place of (*exec.Cmd).Start.
+	//exhaustruct:optional
+	leave func(context.Context, *exec.Cmd, string) error // Set only by tests.
 }
 
 type guest struct {
@@ -106,8 +110,12 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	managed   bool        // It's from the server, so its folder always stays.
-	// life is the pipe of such a supervisor, which ends with this program.
+	// life is where the worker writes what such a supervisor boots with.
 	life *os.File
+	// unit names the supervisor's own unit on a system that has those.
+	unit string
+	// ungiven is why that supervisor didn't get what the worker writes into the pipe.
+	ungiven error
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
@@ -121,6 +129,26 @@ func (p Provider) RunInstance(
 	p.reissue = reissue
 
 	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
+}
+
+// CheckScope says why a supervisor would end with this program, if it would.
+func (p Provider) CheckScope(ctx context.Context) error {
+	return p.leaveService(ctx, exec.CommandContext(ctx, "true"), "")
+}
+
+// leaveService is [osdrivers.LeaveService], or what a test has in its place.
+func (p Provider) leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
+	leave := osdrivers.LeaveService
+	if p.leave != nil {
+		leave = p.leave
+	}
+
+	err := leave(ctx, command, unit)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", workloads.ErrNoScope, err)
+	}
+
+	return err
 }
 
 func (p Provider) controlSocket(dir string) string {
@@ -187,10 +215,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	if handle.life != nil {
-		_ = handle.life.Close()
-	}
-
 	_ = lock.Unlock()
 
 	close(handle.done)
@@ -199,9 +223,11 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
+	var given handover.Access
+
 	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err == nil && p.vouch != nil {
-		_, err = p.vouch(ctx)
+		given, err = p.vouch(ctx)
 	}
 
 	if err != nil {
@@ -224,6 +250,12 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	cmd.Stdin = spec
 
+	// Also a worker that's stopping starts the supervisor outside its service.
+	err = p.leaveService(context.WithoutCancel(ctx), cmd, handle.unit)
+	if err != nil {
+		return err
+	}
+
 	output, err := handle.openSupervisorLog()
 	if err != nil {
 		return err
@@ -233,7 +265,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	process.Detach(cmd)
 
-	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
+	err = p.startSupervisor(cmd, lock)
 	if err != nil {
 		_ = output.Close()
 
@@ -242,6 +274,11 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	handle.child = cmd.Process
 	go handle.reap(cmd, dir, lock, output)
+
+	if p.vouch != nil {
+		// A supervisor that got nothing ends without a boot, and ready says so.
+		handle.ungiven = p.give(handle, given)
+	}
 
 	return nil
 }

@@ -43,7 +43,9 @@ A new worker waits until you join it, once. Start the services as below. Then ru
 
 ## A restart of the worker
 
-A stop, a crash, or a restart of the worker still ends its running workloads, within about 10 seconds. No service setting prevents that, because the worker's own supervisors end them. [tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242) is to change the worker. Until a release has that, restart the worker only when no workload runs that you care about.
+A stop, a crash, a restart, or an update of the worker leaves its running workloads alone. Each one goes on until its command ends, or until its deadline or time to live. The worker takes it over when it starts again. On Linux, your account needs a user manager for that, because the worker has it start each supervisor in a scope of its own. [Without one](../../docs/src/content/docs/knowledge/engineering/faults/worker-without-user-manager.md), the worker takes no workload.
+
+A release from before this change ends its workloads with its worker, so update to a release with it while no workload runs that you care about.
 
 ## Linux
 
@@ -65,7 +67,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 ~/.local/share/afaktup-next/current/afakt-next worker list --socket ~/afakt-next/server/server.sock
 ```
 
-Before you remove the services, stop your workloads with `afakt-next workload stop`.
+Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 systemctl --user disable --now afakt-worker-next afakt-server-next
@@ -96,7 +98,7 @@ curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
 "$HOME/Library/Application Support/dev.afaktup-next/current/afakt-next" worker list --socket "$HOME/afakt-next/server/server.sock"
 ```
 
-`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `afakt-next workload stop`.
+`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `af-next workload stop`.
 
 ```sh
 for role in worker server; do

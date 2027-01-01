@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
@@ -37,13 +38,7 @@ func startedAsSupervisor() bool {
 // superviseWithoutAMachine is the supervisor's program with no hypervisor. It
 // returns the program's exit status.
 func superviseWithoutAMachine() int {
-	err := Serve(nil, func(string) hypervisor.Driver {
-		// Time to find the worker gone. That stops the boot, and Serve then drops
-		// the answer of the driver.
-		time.Sleep(time.Second)
-
-		return hypervisor.None{}
-	})
+	err := Serve(nil, func(string) hypervisor.Driver { return hypervisor.None{} })
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
@@ -104,9 +99,17 @@ func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
 	return provider, instance
 }
 
+// madeUpAccess gives a supervisor a document that's whole, which it waits for.
+func madeUpAccess(context.Context) (handover.Access, error) {
+	return handover.Access{
+		Token: handover.NewToken("made-up"), TrustDomain: "example.test",
+		TrustBundle: []byte("{}"), Origin: "https://127.0.0.1:1",
+	}, nil
+}
+
 // A managed launch gives the supervisor its boot record, its log, the folder's
 // lock and the worker's pipe in the way that this system takes them. So the
-// supervisor starts, finds its worker there, and gets to the VM's start.
+// supervisor starts, gets its document, and gets to the VM's start.
 func TestLaunchReachesTheVM(t *testing.T) {
 	t.Parallel()
 
@@ -134,9 +137,27 @@ func TestLaunchReachesTheVM(t *testing.T) {
 		}
 	})
 
-	err := provider.RunInstance(ctx, instance, 1, free, nil)
+	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
 		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
+	}
+}
+
+// Safety: without a scope, the worker refuses the instance before it gets the images,
+// and a launch starts no supervisor, and leaves no log and no lock.
+func TestRefusalWithoutAScope(t *testing.T) {
+	t.Parallel()
+
+	provider, instance := prepareLaunch(t)
+	provider.leave = func(context.Context, *exec.Cmd, string) error { return errGone }
+
+	err := provider.RunInstance(t.Context(), instance, 1, free, madeUpAccess)
+	_, logged := os.Stat(provider.supervisorLog(instance.Dir))
+
+	if !errors.Is(err, workloads.ErrNoScope) || !errors.Is(logged, os.ErrNotExist) ||
+		onlyInstance(t, provider).Held ||
+		!errors.Is(provider.CheckScope(t.Context()), workloads.ErrNoScope) {
+		t.Errorf("RunInstance() = %v, and the log: %v", err, logged)
 	}
 }
 
@@ -158,7 +179,7 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 	provider, instance := prepareLaunch(t)
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
 
-	err := provider.RunInstance(ctx, instance, 1, free, nil)
+	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if forbidsBreakaway {
 		if err == nil || !errors.Is(err, os.ErrPermission) ||
 			!strings.Contains(err.Error(), "start afakt from outside it") {

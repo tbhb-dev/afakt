@@ -4,8 +4,10 @@
 package storetest
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,5 +148,91 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 
 	if len(found) != 1 || fixture.states(t)["available"] != 2 {
 		t.Errorf("got the expired content %v and the records %v", found, fixture.states(t))
+	}
+}
+
+// Patches checks storing, repeating, refusing, and sweeping workspace patches on both databases.
+func Patches(t *testing.T, store *Server, database *sql.DB, postgres bool) {
+	t.Helper()
+
+	life := &lifecycle{newContentFixture(t, store, database, postgres)}
+	life.empty(t)
+
+	ctx, mine, other := t.Context(), life.worker(t), life.worker(t)
+	instance := life.claimed(ctx, t, mine)
+	claim, first := mine.claim(instance), []byte("diff --git a/f b/f\n")
+	sum, big := domain.Digest(first), []byte(strings.Repeat("x", workloads.MaxPatchSize+1))
+	send := func(c workloads.Claim, digest string, data []byte) error {
+		return errors.Join(life.service.StorePatch(ctx,
+			workloads.PatchUpload{Claim: c, Digest: digest}, bytes.NewReader(data)))
+	}
+
+	admit := func(c workloads.Claim, digest string) error {
+		return errors.Join(life.service.AdmitPatch(ctx,
+			workloads.PatchUpload{Claim: c, Digest: digest}))
+	}
+
+	wantError(t, send(other.claim(instance), sum, first), workloads.ErrWorkloadNotFound)
+	wantError(t, admit(other.claim(instance), sum), workloads.ErrWorkloadNotFound)
+
+	bad := claim
+	bad.Run++
+	wantError(t, send(bad, sum, first), workloads.ErrPatchRefused)
+	wantError(t, admit(bad, sum), workloads.ErrPatchRefused)
+	must(t, admit(claim, sum))
+	wantError(t, send(claim, domain.Digest(nil), first), workloads.ErrContentDigest)
+	wantError(t, send(claim, sum, big), workloads.ErrContentTooLarge)
+
+	must(t, send(claim, sum, first))
+	must(t, send(claim, sum, first))
+	wantError(t, send(claim, domain.Digest([]byte("o")), []byte("o")), workloads.ErrPatchConflict)
+	must(t, admit(claim, sum))
+	wantError(t, admit(claim, domain.Digest([]byte("o"))), workloads.ErrPatchConflict)
+	must(t, send(mine.claim(life.claimed(ctx, t, mine)), domain.Digest(nil), nil))
+
+	must(t, life.end(ctx, claim, exited(0)))
+	must(t, send(claim, sum, first))
+	must(t, admit(claim, sum))
+
+	ended := life.claimed(ctx, t, mine)
+	must(t, life.end(ctx, mine.claim(ended), exited(0)))
+	wantError(t, send(mine.claim(ended), sum, first), workloads.ErrPatchRefused)
+	wantError(t, admit(mine.claim(ended), sum), workloads.ErrPatchRefused)
+	checkPatchSweep(t, life, instance, first, sum)
+}
+
+func checkPatchSweep(t *testing.T, life *lifecycle, instance string, first []byte, sum string) {
+	t.Helper()
+
+	var contentKey, digest string
+
+	var size int64
+
+	var inst, stream sql.NullString
+
+	var kept, dropped int
+
+	ctx := t.Context()
+	must(t, life.database.QueryRowContext(ctx,
+		`SELECT p.size, p.digest, c.id, c.instance_id, c.stream FROM workload_patches p
+		JOIN workload_content c ON c.id=p.content_id WHERE p.instance_id=$1`,
+		life.key("workload_instance", instance)).Scan(&size, &digest, &contentKey, &inst, &stream))
+
+	if size != int64(len(first)) || digest != sum || inst.Valid || stream.Valid {
+		t.Fatalf("stored patch size=%d digest=%q inst=%v stream=%v", size, digest, inst, stream)
+	}
+
+	orphan := life.unattached(ctx, t, instance, "orphan")
+	execute(t, life.database,
+		`UPDATE workload_content SET write_until='2026-01-01T00:00:00.000000Z',
+		available_at='2026-01-01T00:00:00.000000Z'`)
+	must(t, life.service.Sweep(ctx))
+	must(t, life.database.QueryRowContext(ctx,
+		`SELECT (SELECT count(*) FROM workload_content WHERE id=$1),
+		(SELECT count(*) FROM workload_content WHERE id=$2)`,
+		contentKey, life.key("workload_content", orphan.ID)).Scan(&kept, &dropped))
+
+	if kept != 1 || dropped != 0 {
+		t.Errorf("after sweep kept=%d dropped=%d", kept, dropped)
 	}
 }

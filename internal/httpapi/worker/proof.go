@@ -116,7 +116,7 @@ func routeProofs() map[string]routeProof {
 		reissueRoute: certificateOnly,
 	}
 	for _, pattern := range []string{
-		whoamiRoute, ReportRoute, outputRoute, ImageFileRoute,
+		whoamiRoute, ReportRoute, outputRoute, patchRoute, ImageFileRoute,
 		"GET /v1/workload-instances/{id}/preparation",
 		"GET /v1/workload-instances/{id}/input",
 		"POST /v1/workload-instances/{id}/claim",
@@ -398,6 +398,17 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		switch body.(type) {
 		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
 			ReissueWorkloadInstanceTokenRequestObject:
+		case StoreInstancePatchRequestObject:
+			// Refused by its length before anything reads it, so that a client that
+			// waits for "100 Continue" sends nothing.
+			if request.ContentLength > patchLimit {
+				return nil, tooLarge()
+			}
+
+			patch := patchRequest{control: http.NewResponseController(writer), request: request}
+			ctx = context.WithValue(ctx, patchControlKey{}, patch)
+
+			return h.whileProven(ctx, next, writer, request, body)
 		default:
 			return h.whileProven(ctx, next, writer, request, body)
 		}
@@ -426,9 +437,7 @@ func (h *Handler) whileProven(
 
 	release := context.CancelFunc(func() {})
 
-	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
-		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
-
+	if left, proven := h.certificateLeft(request); proven {
 		ctx, release = context.WithTimeoutCause(ctx, left, errCertificateEnded)
 	}
 
@@ -456,6 +465,16 @@ func (h *Handler) whileProven(
 	default:
 		return answer, err
 	}
+}
+
+// certificateLeft is how long the caller's certificate still lasts, and false for a
+// request without one.
+func (h *Handler) certificateLeft(request *http.Request) (time.Duration, bool) {
+	if request.TLS == nil || len(request.TLS.PeerCertificates) == 0 {
+		return 0, false
+	}
+
+	return request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now()), true
 }
 
 func removedWorker() error {

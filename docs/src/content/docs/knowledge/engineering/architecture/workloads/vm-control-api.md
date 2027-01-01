@@ -14,6 +14,26 @@ generated:
       at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
+x-afakt-paths:
+  - api/guest/v1/
+  - internal/guest/agent/
+  - internal/guest/hostconn/
+  - internal/guest/patch/
+  - internal/adapter/inbound/guestconn/
+  - internal/adapter/supervisor/attach.go
+  - internal/adapter/supervisor/commands.go
+  - internal/adapter/supervisor/failures.go
+  - internal/adapter/supervisor/guest.go
+  - internal/adapter/supervisor/port.go
+  - internal/adapter/supervisor/save.go
+  - internal/support/guestconn/
+  - internal/support/wire/
+  - internal/support/wirecheck/
+  - internal/httpapi/guest/
+  - internal/modules/workloads/internal/adapters/supervisor/port.go
+  - internal/modules/workloads/internal/adapters/supervisor/session.go
+  - internal/modules/workloads/internal/guest/agent/
+  - internal/modules/workloads/internal/guest/patch/
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
@@ -399,8 +419,8 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 
 | Method | Parameters | Result | Errors |
 | --- | --- | --- | --- |
-| `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `workspace_not_ready` (`-32003`) |
-| `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready`, `container_running` (`-32003`) |
+| `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `bad_head`, `workspace_not_ready` (`-32003`) |
+| `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `bad_head`, `workspace_not_ready`, `container_running` (`-32003`) |
 | `extractChanges` | `tunnel`, `limit` up to the output's `maxSizeBytes` | `bytes`, `sha256`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
 | `workspace.archive` | `tunnel`, `limit` up to 256 MiB | `bytes`, `sha256`, `repositories` (up to 256), `ignored_files`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `workspace_not_ready` (`-32003`), `archive_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
@@ -419,11 +439,12 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 
 #### `workspaceDiff`
 
-`workspaceDiff` sends one patch from a commit to the files in `/workspace`. The guest and the host's end of the connection have it, and no supervisor calls it yet. So far, it differs from the table in these points:
+`workspaceDiff` sends one patch from a commit to the files in `/workspace`. The workload proxy calls it for the supervisor at the end of an instance that started from a commit. So far, it differs from the table in these points:
 
 | Part | Now |
 | --- | --- |
-| `from` | Only the full ID of a commit, which the host picks because the guest hasn't recorded one yet. It's 40 or 64 hex digits long. Expect `bad_from` if the workspace's own objects don't have it, or if anything in the way is a link |
+| `from` | Only the full ID of a commit, which the host picks because the guest hasn't recorded one yet. It's 40 or 64 hex digits long. Expect `bad_from` if the workspace's own objects don't have it, or if anything in the way to those objects is a link |
+| `HEAD` | The patch has each file of the commit that `HEAD` names, also one that an ignore rule matches. Expect `bad_head`, and no patch, if the guest can't read the commit that `HEAD` names: `.git` or a ref file is a link, `.git` is a file, the refs aren't in files, as with `reftable`, a ref is broken, or the commit isn't in the workspace's objects |
 | `stat`, `name_only` | Not in the schema. They come with the command that needs them |
 | `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. Any others are missing |
 

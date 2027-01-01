@@ -17,7 +17,17 @@ tags: [afakt, secrets, architecture]
 sidebar: {label: Providers, order: 3}
 x-afakt-paths:
   - internal/adapter/outbound/secretprovider/
+  - internal/modules/secrets/internal/adapters/agylogin/
+  - internal/modules/secrets/internal/adapters/claudecode/
+  - internal/modules/secrets/internal/adapters/codexlogin/
+  - internal/modules/secrets/internal/adapters/githubapp/
+  - internal/modules/secrets/internal/adapters/githubpackages/
+  - internal/modules/secrets/internal/adapters/githubtoken/
+  - internal/modules/secrets/internal/adapters/sshkey/
+  - internal/modules/secrets/internal/adapters/vendortool/
 x-afakt-relations:
+  derived-from:
+    - ../../../rfcs/0010-secret-types/index.md
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml

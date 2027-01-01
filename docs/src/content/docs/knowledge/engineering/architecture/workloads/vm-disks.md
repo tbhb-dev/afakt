@@ -18,6 +18,12 @@ sidebar: {order: 9}
 x-afakt-paths:
   - internal/support/cow/
   - internal/driver/files/
+  - internal/modules/workloads/internal/adapters/cow/
+  - internal/platform/osdrivers/files/sparse_darwin.go
+  - internal/platform/osdrivers/files/sparse_linux.go
+  - internal/platform/osdrivers/files/sparse_unix.go
+  - internal/platform/osdrivers/files/sparse_windows.go
+  - internal/modules/workloads/internal/osdrivers/vmfiles/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
@@ -174,7 +180,7 @@ On Linux and macOS, a size is a limit and not a cost. The host stores only the p
 
 Deleting the workload deletes its files, and that frees everything.
 
-**On Windows, a size is a cost.** Hyper-V attaches [no disk with holes](windows-vmm.md#disks), so an instance's workspace and scratch disks take 96 GiB in their default sizes, and its workspace disk keeps 32 GiB afterwards. Copies of the kernel, base disk, and image disk come on top. On a [full disk](../../faults/windows-disk-full.md), an instance can't start, and a limit of 10 GiB doesn't prevent this.
+**On Windows, a size is a cost while a virtual machine runs.** Hyper-V attaches [no disk with holes](windows-vmm.md#disks), so an instance's workspace and scratch disks take 96 GiB in their default sizes. Once it has ended, the scratch disk is gone, and the worker shrinks the workspace disk to about what the guest wrote. Copies of the kernel, base disk, and image disk come on top. On a [full disk](../../faults/windows-disk-full.md), an instance can't start, and a limit of 10 GiB doesn't prevent this.
 
 ## Making a disk
 

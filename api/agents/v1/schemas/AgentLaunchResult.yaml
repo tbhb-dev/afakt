@@ -27,3 +27,10 @@ properties:
     type: string
     maxLength: 63
     pattern: ^([A-Z][A-Za-z]*)?$
+  message:
+    description: Why the launch didn't succeed, in afakt's own words, when reason isn't enough.
+    type: string
+    maxLength: 512
+  patch:
+    description: Missing for a launch without a repository, or without a whole patch.
+    $ref: ./AgentLaunchPatch.yaml

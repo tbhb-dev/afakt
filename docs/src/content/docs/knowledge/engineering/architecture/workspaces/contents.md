@@ -12,6 +12,14 @@ generated:
       harness: claude-code:2.1.358
       model: anthropic:claude-opus-5-5
       at: "2026-12-28T14:38:15Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T07:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T08:10:00Z"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Contents, order: 1}
 x-afakt-relations:
@@ -33,6 +41,7 @@ x-afakt-relations:
     - ../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml
     - ../../../../../../constraints/git-nested-repository.yaml
     - ../../../../../../constraints/git-repository-by-content.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/copy-files-in.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -243,17 +252,28 @@ Changes leave a workspace as patches and as files. [The build workflow](../workl
 
 Agents may commit as often as they like. These commits are checkpoints, and the patch doesn't keep them as commits. The patch has committed and uncommitted changes alike.
 
-`workspaceStatus` and `workspaceDiff` never use the agent's Git folder:
+**The patch goes from the start commit to the files on disk.** A file counts as committed if the commit that the workspace's `HEAD` names at the end has it (proposed). By that:
+
+- **Each committed file is in the patch as it's on disk,** with its uncommitted edits, and an uncommitted deletion is a deletion there too. This includes a file that the agent added by force although an ignore rule matches it.
+- **An uncommitted file is in it unless an ignore rule matches it.** Only the rules of the workspace's `.gitignore` files count, and not those of `.git/info/exclude`.
+- **It also has each committed removal.** A copy that's still on disk counts as an uncommitted file. If a rule matches the copy, the patch deletes the file. Without a rule, the patch has the copy.
+
+This also holds after `HEAD` moved to a commit that has nothing to do with the start commit. The patch then deletes a file of the start commit that this commit doesn't have and a rule matches, also if the agent never touched it.
+
+`workspaceStatus` and `workspaceDiff` never run Git with the agent's Git folder:
 
 1. As root, the guest makes a temporary Git folder on scratch. It borrows the objects of the workspace, and has an index of its own.
-2. It runs `git read-tree` with the start commit, and then `git add -A`. The workspace's ignore rules apply.
-3. From that index, it takes out each nested repository that the start commit doesn't have.
-4. `git diff --cached --ignore-submodules=none FROM` compares that index with `from`: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`. Without a commit in the command, Git looks for a `HEAD`. The temporary folder has none, and Git would then compare with the empty tree and show each file as added.
-5. It deletes the temporary folder.
+2. It runs `git read-tree` with the commit that the workspace's `HEAD` names (proposed). The guest reads that name from the ref files as data, without following a link. The index then has each committed file, and no file that a commit removed.
+3. It takes each repository entry out of that index (proposed). For such an entry, `git add` would run `git status` in the folder, with that folder's settings. Those settings can specify a program.
+4. It runs `git add -A`, and leaves out each folder with a repository that the start commit doesn't have. Git would stop at one without a commit. An ignore rule only applies to a file that isn't in the index. A file that's gone from the disk, or is behind a link now, leaves the index.
+5. From that index, it takes out each nested repository that the start commit doesn't have. It puts back each submodule that the start commit and `HEAD` both have, if its folder is on the disk and step 4 found nothing in it, as in an empty one. The entry is the one of `HEAD` (proposed).
+6. `git diff --cached --ignore-submodules=none FROM` compares that index with `from`: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`. Without a commit in the command, Git looks for a `HEAD`. The temporary folder has none, and Git would then compare with the empty tree and show each file as added.
+7. It deletes the temporary folder.
 
 - **The agent's Git settings have no effect,** and nothing of the agent's runs.
-- **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
-- **`from`** has to be a commit that the guest recorded when it hydrated the workspace. The guest never looks up a name in the agent's refs. `workspaceStatus` doesn't have the parameter, and takes the start commit. Without a repository, only Git's empty tree works, for a workspace that started empty.
+- **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without steps 4 and 5, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml). A folder with files that the agent committed to the workspace's repository isn't one of them, also if it became a repository later.
+- **If the guest can't read the commit that `HEAD` names,** there's no whole patch (proposed), because nothing else says which files the agent committed.
+- **`from`** has to be a commit that the guest recorded when it hydrated the workspace. The guest never takes `from` from a name in the agent's refs. `workspaceStatus` doesn't have the parameter, and takes the start commit. Without a repository, only Git's empty tree works, for a workspace that started empty.
 - **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
 - **A link in the way to an object is an error.** That's `.git`, `.git/objects`, a folder in it, or a file in one of those, which Git would all follow as root. A `.gitignore` or `.gitattributes` that's a link has no effect, because Git refuses to read it.
 
@@ -267,14 +287,14 @@ In a build, one patch from the start commit to the final files in `/workspace` s
 | When | At the end of each instance that started from a commit, after the last main container and before `shutdown`. Also after a `stop` and after the deadline | The agent's programs have ended by then, and a person can still use work from a failed run |
 | How large | 8 MiB and at most 1 minute. After a `stop`, there's only [what's left of the stop](../workloads/lifecycle.md#exit). A larger or later patch doesn't count, not even in part | The limit is far above a change that a person reviews. A part of a patch can still apply |
 | Where it goes | The supervisor writes it to the workload's folder, unread. The worker sends it to the server's content store before it reports the end, and keeps it until the server confirms | It's an output, and [content stays out of workflows](../workloads/launchers.md#content-stays-out-of-workflows) |
-| How a caller reads it | The result has its size and SHA-256 digest, and the [route](../agents/tasks-and-conversations.md#routes) `/launches/{launch}/patch` returns it | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
+| How a caller reads it | The result has its size and SHA-256 digest, and the [route](../agents/tasks-and-conversations.md#routes) `/launches/{launch}/patch` returns it. Until there are task routes, that's `/api/v1/agent-launches/{id}/patch` | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
 | How long the server keeps it | As long as the launch's output | One rule for both |
 
 **There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The order of the calls](../workloads/vm-control-api.md#order) has the same exception.
 
-**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
+**The supervisor makes the call at the end of an instance,** through the workload proxy. A whole patch becomes the file `patch` in the instance's folder. The record `patch-result` beside it has the size and digest. Without a whole patch, the record has `PatchTooLarge` or `PatchMissing`. Sending the patch to the server is a later part of the build. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what the call does so far.
 
-**`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
+**`from` is the commit that the workspace started with.** The answer to the hydration has its ID, and the supervisor keeps it until the end. That's the caller's own commit, under the same ID. The patch applies to it.
 
 | The launch | Outcome | Patch |
 | --- | --- | --- |
@@ -290,7 +310,39 @@ A review that starts from a commit gets a patch too, and can fail for these two 
 
 **Without a whole patch, a `delete` of the workload loses the work,** because the first part doesn't keep disks. If the harness didn't succeed, the launch keeps the harness's reason, and the result doesn't have a `patch`.
 
-**A trial of the steps** on a one-commit copy of afakt's repository, made by `repository.sh`, ran them on a Linux host, outside a workload. It changed the copy with a checkpoint commit, uncommitted edits, a deletion, a binary file, a program, and a nested repository. After 1.5 seconds, there was a patch of 4.7 KB. In a new clone, `git apply` on the source commit then gave the same tree as the temporary index.
+**The code on `main` fills the index from the start commit** in step 2, which leaves out a committed file that a rule matches, and a committed removal with an ignored copy. It also puts back a submodule with the start commit's entry.
+
+**An earlier trial, with the index from the start commit,** used a one-commit copy of afakt's repository, made by `repository.sh`, on a Linux host, outside a workload. It changed the copy with a checkpoint commit, uncommitted edits, a deletion, a binary file, a program, and a nested repository. After 1.5 seconds, there was a patch of 4.7 KB. In a new clone, `git apply` on the source commit then gave the same tree as the temporary index.
+
+**A trial of these steps** ran with Git 2.53.0 on a Linux host, outside a workload, in small repositories. It found the commit with `git rev-parse`, and not from the ref files, and named the workspace's objects in `alternates`. `git apply --index` put each patch into a clean checkout of the start commit:
+
+| Path | At the start | What the agent did | With the patch |
+| --- | --- | --- | --- |
+| `settings.json` | Tracked | `git rm --cached` in a commit. The copy stayed, and a rule matches it | Deleted |
+| `settings.json`, in another repository | Tracked | The same, without a rule | The copy |
+| `forced.log` | Not tracked | Committed by force against a rule | There |
+| `forced2.log` | Not tracked | The same, and then an edit | There, with the edit |
+| `edit.txt` | Tracked | An edit, not committed | With the edit |
+| `gone.txt` | Tracked | `rm`, not committed | Deleted |
+| `new.txt` | Not tracked | A new file, not committed | There |
+| `secret.env` | Not tracked | A new file that a rule matches | Not there |
+| `staged.log` | Not tracked | `git add -f`, and no commit | Not there |
+| `excluded.txt` | Not tracked | A new file that only `.git/info/exclude` names | There |
+| `vendor/new`, `vendor/empty` | Not tracked | One new repository with a commit, and one without | Not there |
+| `vendor/committed` | Not tracked | A repository, committed as a commit ID. Its settings specify a filter | Not there |
+| `swap/x.txt` | Tracked | Its folder became a repository, committed as a commit ID | Deleted |
+| `lib/a.txt` | Tracked | An edit, and a new repository in `lib` | With the edit |
+| `sub` | Tracked, a submodule | Nothing. Its folder is empty | Kept |
+| `sub`, in another repository | Tracked, a submodule | A commit of a new commit ID. Its folder is empty | The patch has the new ID |
+| `subgone`, `subgoneign` | Tracked, submodules | `git rm --cached` in a commit. Both folders are empty, and a rule matches one | Deleted |
+| `linked/data.txt` | Tracked | `linked` became a link to a folder outside. One repository committed that, and another didn't | Deleted, and `linked` is the link |
+| `deep/f.log` | Not tracked | Committed against a rule, and then `deep` became such a link | Not there |
+| `a.txt` | Tracked | `HEAD` moved to an unrelated commit, which has an edit of it | With the edit |
+| `b.txt` | Tracked | That commit doesn't have it, and no rule matches it | Kept |
+| `c.txt`, `d.log` | Not tracked | That commit has them, `d.log` against a rule | There |
+| `kept.log` | Tracked, and a rule matches it | Left on disk, and that commit doesn't have it | Deleted |
+
+No patch had anything from the folder outside, and no program of the repositories ran. With the index from the start commit, the patch kept `settings.json` of the first row and `kept.log`, and didn't have the new submodule ID. With the index from `HEAD` and without steps 3 to 5, Git ran the filter of `vendor/committed`, and didn't make a patch while `vendor/empty` was there. The trial didn't run the guest's code.
 
 **Set aside:**
 
@@ -320,7 +372,7 @@ It's decided that ignored files stay out of it, that the server's content store 
 
 **What isn't:**
 
-- **No file that a `.gitignore` in the workspace excludes.** Otherwise, the output of one build could push the work over the limit. The report counts them. The patch and the list of changed files leave them out too.
+- **No file that a `.gitignore` in the workspace excludes.** Otherwise, the output of one build could push the work over the limit. The report counts them. The patch and the list of changed files leave such files out too, unless the agent [committed](#the-patch) them.
 - **Nothing that afakt [refuses to unpack for a person](trust.md#unpacking-for-a-person),** as the next section says.
 
 #### Entries that stay out
@@ -371,7 +423,7 @@ What becomes of the patch, the archive of the files, and the archive of the outp
 - A copy of `/workspace` from a workspace with a repository arrives on a person's computer, and so does an `/mnt/workload/output` with a clone and a Python environment in it. Neither has a `.git` or an absolute link, and the command prints the number of entries that it left out.
 - Without a hydration call, a workload with a repository ends with a patch, and one without it with an archive.
 - After `git init` and a clone in such a workspace, `git.run` still answers `no-repository`, and without an entry of `credentials` no request gets a token. A planted `.afakt/setup.sh` doesn't run at the next instance.
-- A patch with checkpoint commits and with uncommitted changes has both, and leaves out a repository inside the workspace.
+- A patch with checkpoint commits and with uncommitted changes has both, and each committed file that an ignore rule matches. It deletes a file that a commit removed, also when an ignored copy stays. It leaves out a repository inside the workspace, and doesn't run a filter of one that the agent committed.
 - First contents of the home folder: a copy that somebody interrupts, followed by a second try. A later instance that doesn't copy. The warning for files of another user.
 - A hydration that stops in the middle doesn't leave files that a later instance uses.
 

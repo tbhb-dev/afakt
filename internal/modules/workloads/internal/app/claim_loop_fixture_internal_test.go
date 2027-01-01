@@ -278,7 +278,7 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
+func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	d.stops++
 
 	record, err := readWorkerRecords(instance.Dir)
@@ -349,6 +349,10 @@ func (s *workerServer) AppendOutput(
 	}
 
 	return s.output(part, body)
+}
+
+func (*workerServer) StorePatch(context.Context, workloads.PatchUpload, io.Reader) error {
+	return errWorkerFixture
 }
 
 func (*workerServer) Image(
@@ -432,6 +436,7 @@ func workerLoop(disk *workerDisk, server *workerServer) *delivery {
 	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
 	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
 	reporter.taken = new(taken)
+	reporter.adopted = new(marks)
 
 	loop := new(delivery)
 	loop.Reporter, loop.log = reporter, log

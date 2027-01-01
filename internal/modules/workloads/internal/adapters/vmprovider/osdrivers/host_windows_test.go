@@ -14,28 +14,47 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
 	jobhost "go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
-const helperVariable = "AFAKT_TEST_HOST_HELPER"
+const (
+	helperVariable = "AFAKT_TEST_HOST_HELPER"
+	childRead      = 2
+	childRefused   = 3
+	childTimeoutMs = 15_000
+)
 
 // actAsHost plays the part that the variable names. It returns the exit code, and
 // whether there was a part to play.
 func actAsHost() (int, bool) {
 	switch os.Getenv(helperVariable) {
-	case "life":
-		// The supervisor's side: the pipe reads until the worker's end closes.
-		_, _ = os.Stdout.WriteString("waiting\n")
+	case "spawn":
+		life := osdrivers.Life()
+		defer func() { _ = life.Close() }()
 
-		_, err := io.Copy(io.Discard, osdrivers.Life())
-		if err != nil {
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+
+		if problem := spawnInheritingChild(); problem != "" {
+			_, _ = os.Stdout.WriteString(problem + "\n")
+
 			return 1, true
 		}
 
-		_, _ = os.Stdout.WriteString("gone\n")
+		_, err := io.Copy(os.Stdout, life)
+		if err != nil {
+			return 1, true
+		}
+	case "child":
+		if n, _ := io.Copy(io.Discard, osdrivers.Life()); n > 0 {
+			return childRead, true
+		}
+
+		return childRefused, true
 	case "start":
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 		_, _ = os.Stdout.WriteString(startDetached() + "\n")
@@ -44,6 +63,59 @@ func actAsHost() (int, bool) {
 	}
 
 	return 0, true
+}
+
+// spawnInheritingChild starts a child with handle inheritance enabled and no
+// handle list, so any handle still marked inheritable reaches it.
+func spawnInheritingChild() string {
+	self, err := os.Executable()
+	if err == nil {
+		err = os.Setenv(helperVariable, "child")
+	}
+
+	var args *uint16
+
+	if err == nil {
+		args, err = windows.UTF16PtrFromString(windows.EscapeArg(self))
+	}
+
+	var startup windows.StartupInfo
+
+	_ = windows.GetStartupInfo(&startup)
+	startup = windows.StartupInfo{Cb: startup.Cb}
+
+	var proc windows.ProcessInformation
+
+	if err == nil {
+		err = windows.CreateProcess(nil, args, nil, nil, true, 0, nil, nil, &startup, &proc)
+	}
+
+	if err != nil {
+		return err.Error()
+	}
+
+	_ = windows.CloseHandle(proc.Thread)
+	defer func() { _ = windows.CloseHandle(proc.Process) }()
+
+	return waitChild(proc.Process)
+}
+
+func waitChild(proc windows.Handle) string {
+	event, err := windows.WaitForSingleObject(proc, childTimeoutMs)
+	if err != nil || event != windows.WAIT_OBJECT_0 {
+		_ = windows.TerminateProcess(proc, 1)
+
+		return fmt.Sprintf("wait: %d %v", event, err)
+	}
+
+	var code uint32
+
+	err = windows.GetExitCodeProcess(proc, &code)
+	if err != nil || code != childRefused {
+		return fmt.Sprintf("child exited %d (%v)", code, err)
+	}
+
+	return ""
 }
 
 // startDetached starts a program as a supervisor is started, and says what came of it.
@@ -131,19 +203,20 @@ func TestCheckWorkloads(t *testing.T) {
 	}
 }
 
-// A supervisor reads the worker's pipe by its handle, and sees it end only with the worker's end.
-func TestLife(t *testing.T) {
+// Never: a program that a supervisor starts reads from the worker's pipe.
+func TestChildCannotReadLife(t *testing.T) {
 	t.Parallel()
 
-	_, _, output, lifeEnd := helper(t, "life")
+	_, input, output, lifeEnd := helper(t, "spawn")
 
-	if got := line(t, output); got != "waiting" {
-		t.Fatal(got)
-	}
-
+	_, err := io.WriteString(lifeEnd, "from the worker\n")
+	check(t, err)
 	check(t, lifeEnd.Close())
 
-	if got := line(t, output); got != "gone" {
+	_, err = io.WriteString(input, "go\n")
+	check(t, err)
+
+	if got := line(t, output); got != "from the worker" {
 		t.Fatal(got)
 	}
 }

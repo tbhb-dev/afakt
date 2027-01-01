@@ -196,12 +196,28 @@ func (h *Handler) GetAgentLaunchResult(
 		return nil, fmt.Errorf("read an agent launch: %w", err)
 	}
 
+	var message *string
+	if result.Message != "" {
+		message = &result.Message
+	}
+
 	return GetAgentLaunchResult200JSONResponse{
 		LaunchID: result.LaunchID, Worker: result.Worker, WorkloadID: result.WorkloadID,
 		Outcome:  sdk.AgentLaunchResultOutcome(apiroute.Code(string(result.Outcome))),
 		ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
-		Reason: apiroute.Code(result.Reason),
+		Reason: apiroute.Code(result.Reason), Message: message, Patch: patchOf(result.Patch),
 	}, nil
+}
+
+// patchOf is a launch's stored patch as the API has it.
+func patchOf(stored *workloads.PatchRef) *sdk.AgentLaunchPatch {
+	if stored == nil {
+		return nil
+	}
+
+	return &sdk.AgentLaunchPatch{
+		Size: int(stored.Size), Sha256: strings.TrimPrefix(stored.Digest, "sha256:"),
+	}
 }
 
 // launchOf returns a launch without an ID.

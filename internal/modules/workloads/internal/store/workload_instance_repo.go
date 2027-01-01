@@ -140,6 +140,10 @@ func (s *Store) ReadInstance(
 
 	instance, err := s.readInstance(ctx, "", nil,
 		"WHERE s.project_id=$1 AND s.workload_id=$2 AND s.id=$3", project, parent, key)
+	if err == nil {
+		// An ended instance takes no new patch, so this second read can't contradict it.
+		instance.Patch.Stored, err = s.PatchRef(ctx, instanceID)
+	}
 
 	return instance.Instance, err
 }
