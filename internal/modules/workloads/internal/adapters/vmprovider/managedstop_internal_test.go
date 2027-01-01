@@ -234,6 +234,71 @@ func standsIn(t *testing.T, running supervised) {
 	go func() { _ = supervisor.Wait(); running.ends() }()
 }
 
+// Safety: the instance of a supervisor that runs keeps the worker's slot, and
+// another reservation of the folder takes nothing over. Liveness: a new worker finds
+// the supervisor from the folders alone, and takes it over, also a second time.
+func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	running := supervise3(t)
+
+	// The new worker has only its folders: nothing from the run that booted.
+	later := managedProvider(t)
+	later.State, later.Sockets = running.provider.State, running.provider.Sockets
+
+	found := later.Instances(t.Context())
+	if len(found.Instances) != 1 || len(found.Unread) != 0 {
+		t.Fatalf("found %+v", found)
+	}
+
+	instance := found.Instances[0]
+	if !instance.Held || !instance.Claimed || !instance.TakesRoom() {
+		t.Errorf("a new worker sees a free slot: %+v", instance)
+	}
+
+	err := errors.Join(
+		later.Adopt(t.Context(), instance, 4),
+		later.Adopt(t.Context(), instance, 4),
+	)
+	data, readErr := os.ReadFile(filepath.Join(instance.Dir, runRecord))
+	claim, _, claimErr := running.records.claim()
+
+	if errors.Join(err, readErr, claimErr) != nil || string(data) != "4" || claim.Run != 4 {
+		t.Errorf("run on disk = %q, claim run = %d, %v",
+			data, claim.Run, errors.Join(err, readErr, claimErr))
+	}
+
+	refusedAdoptions(t, later, running)
+}
+
+// refusedAdoptions has an earlier run and a call for another reservation of the
+// folder try to take over what run 4 has. A dropped connection is no refusal.
+func refusedAdoptions(t *testing.T, later Provider, running supervised) {
+	t.Helper()
+
+	instance := later.Instances(t.Context()).Instances[0]
+
+	err := later.Adopt(t.Context(), instance, 3)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("Adopt() of an earlier run = %v, want %v", err, errRefused)
+	}
+
+	other := instance
+	other.Reservation++
+
+	err = later.Adopt(t.Context(), other, 4)
+	if !errors.Is(err, errOtherInstance) {
+		t.Errorf("Adopt() of another reservation = %v", err)
+	}
+
+	running.drops.Store(true)
+
+	err = later.Adopt(t.Context(), instance, 4)
+	if err == nil || errors.Is(err, errRefused) {
+		t.Errorf("Adopt() over a dropped connection = %v, want a failure that's no refusal", err)
+	}
+}
+
 // Safety: a failure to write the run record doesn't refuse a newer run's stop,
 // and shows up in runFailure. Another worker or none is refused. A nil recorder
 // accepts nothing and has no failure.

@@ -85,6 +85,16 @@ func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause work
 	return provider.Cause(instance, cause)
 }
 
+// Adopt has the supervisor of an instance listen to the worker with this run.
+func (s Server) Adopt(ctx context.Context, instance workloads.Folder, run int64) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Adopt(ctx, instance, run)
+}
+
 // Stop ends the virtual machine of an instance, with the grace period of its stored
 // reason, in the name of the worker with this run.
 func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
