@@ -27,14 +27,14 @@ func (s Store) InsertTask(ctx context.Context, task agents.Task) error {
 		return fmt.Errorf("insert agent task: %w", err)
 	}
 
-	tx, err := s.db.Tx(ctx)
+	transaction, err := s.db.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("insert agent task: %w", err)
 	}
 
 	created := s.db.TimeValue(task.CreatedAt)
 
-	_, err = tx.ExecContext(ctx, `INSERT INTO agent_tasks
+	_, err = transaction.ExecContext(ctx, `INSERT INTO agent_tasks
 		(id, project_id, newest_agent_launch_id, state, created_at, updated_at)
 		VALUES ($1,$2,$3,$4,$5,$6)`,
 		key, project, launch, string(agents.TaskQueued), created, created)
@@ -102,7 +102,7 @@ func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
 		return false, fmt.Errorf("end agent task: %w", err)
 	}
 
-	tx, err := s.db.Tx(ctx)
+	transaction, err := s.db.Tx(ctx)
 	if err != nil {
 		return false, fmt.Errorf("end agent task: %w", err)
 	}
@@ -113,7 +113,7 @@ func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
 		ended_at=` + s.db.Now() + `, updated_at=` + s.db.Now() + `
 		WHERE id=$5 AND state<>$1 RETURNING id`
 
-	err = database.WriteOne(tx.QueryRowContext(ctx, statement, string(agents.TaskEnded),
+	err = database.WriteOne(transaction.QueryRowContext(ctx, statement, string(agents.TaskEnded),
 		string(end.Outcome), database.Optional(end.Reason), end.ExitCode, key), sql.ErrNoRows)
 
 	switch {
@@ -124,7 +124,7 @@ func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
 	}
 
 	// The task had ended already, or there's none.
-	err = database.WriteOne(tx.QueryRowContext(ctx,
+	err = database.WriteOne(transaction.QueryRowContext(ctx,
 		`SELECT id FROM agent_tasks WHERE id=$1`, key), agents.ErrTaskNotFound)
 	if err != nil {
 		return false, fmt.Errorf("end agent task: %w", err)

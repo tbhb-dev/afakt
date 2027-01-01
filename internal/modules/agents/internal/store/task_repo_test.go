@@ -61,8 +61,12 @@ func startServer(t *testing.T, open opener, address string) server {
 }
 
 // end ends a task in a transaction of its own.
-func (s server) end(ctx context.Context, end agents.TaskEnd) (ended bool, err error) {
-	err = s.inTx(ctx, func(ctx context.Context) error {
+func (s server) end(ctx context.Context, end agents.TaskEnd) (bool, error) {
+	var ended bool
+
+	err := s.inTx(ctx, func(ctx context.Context) error {
+		var err error
+
 		ended, err = s.EndTask(ctx, end)
 
 		return err
@@ -120,7 +124,7 @@ func tasks(t *testing.T, open opener, address string) {
 }
 
 // create records a launch and its task in one transaction, after one that rolls back.
-func create(t *testing.T, on server, task agents.Task) {
+func create(t *testing.T, srv server, task agents.Task) {
 	t.Helper()
 
 	var launch agents.LaunchRecord
@@ -129,15 +133,15 @@ func create(t *testing.T, on server, task agents.Task) {
 	launch.Launch.LaunchID, launch.Launch.Prompt = task.LaunchID, "go"
 
 	both := func(ctx context.Context) error {
-		err := on.InsertLaunch(ctx, launch)
+		err := srv.InsertLaunch(ctx, launch)
 		if err != nil {
 			return err
 		}
 
-		return on.InsertTask(ctx, task)
+		return srv.InsertTask(ctx, task)
 	}
 
-	err := on.inTx(t.Context(), func(ctx context.Context) error {
+	err := srv.inTx(t.Context(), func(ctx context.Context) error {
 		must(t, both(ctx))
 
 		return errUndo
@@ -146,29 +150,29 @@ func create(t *testing.T, on server, task agents.Task) {
 		t.Fatal(err)
 	}
 
-	missing(t, on, taskProject, taskID)
-	must(t, on.inTx(t.Context(), both))
+	missing(t, srv, taskProject, taskID)
+	must(t, srv.inTx(t.Context(), both))
 }
 
 // refused checks what leaves the open task as it was.
-func refused(t *testing.T, on server, task agents.Task, end agents.TaskEnd) {
+func refused(t *testing.T, srv server, task agents.Task, end agents.TaskEnd) {
 	t.Helper()
 
 	// Safety: a task is read only by its own ID, in its own project.
-	missing(t, on, taskProject, unknownTask)
-	missing(t, on, otherProject, taskID)
+	missing(t, srv, taskProject, unknownTask)
+	missing(t, srv, otherProject, taskID)
 
-	if on.InsertTask(t.Context(), task) == nil {
+	if srv.InsertTask(t.Context(), task) == nil {
 		t.Error("a task without the caller's transaction")
 	}
 
-	_, err := on.EndTask(t.Context(), end)
+	_, err := srv.EndTask(t.Context(), end)
 	if err == nil {
 		t.Error("an end without the caller's transaction")
 	}
 
-	err = on.inTx(t.Context(), func(ctx context.Context) error {
-		_, err := on.EndTask(ctx, end)
+	err = srv.inTx(t.Context(), func(ctx context.Context) error {
+		_, err := srv.EndTask(ctx, end)
 		must(t, err)
 
 		return errUndo
@@ -180,17 +184,17 @@ func refused(t *testing.T, on server, task agents.Task, end agents.TaskEnd) {
 	unknown, without := end, end
 	unknown.AgentID, without.Outcome = unknownTask, ""
 
-	_, err = on.end(t.Context(), unknown)
+	_, err = srv.end(t.Context(), unknown)
 	if !errors.Is(err, agents.ErrTaskNotFound) {
 		t.Errorf("an end of an unknown task: %v", err)
 	}
 
-	_, err = on.end(t.Context(), without)
+	_, err = srv.end(t.Context(), without)
 	if err == nil {
 		t.Error("an end without an outcome")
 	}
 
-	read(t, on, task)
+	read(t, srv, task)
 }
 
 // race ends one task from two servers at once. One of the two calls ends it.
@@ -201,9 +205,9 @@ func race(t *testing.T, one, other server, end agents.TaskEnd) {
 
 	var calls sync.WaitGroup
 
-	for _, on := range []server{one, other} {
+	for _, srv := range []server{one, other} {
 		calls.Go(func() {
-			ended, err := on.end(t.Context(), end)
+			ended, err := srv.end(t.Context(), end)
 			if err != nil {
 				t.Error(err)
 			}
@@ -219,10 +223,10 @@ func race(t *testing.T, one, other server, end agents.TaskEnd) {
 	}
 }
 
-func read(t *testing.T, on server, want agents.Task) {
+func read(t *testing.T, srv server, want agents.Task) {
 	t.Helper()
 
-	got, err := on.GetTask(t.Context(), want.ProjectID, want.AgentID)
+	got, err := srv.GetTask(t.Context(), want.ProjectID, want.AgentID)
 	must(t, err)
 
 	if !reflect.DeepEqual(got, want) {
@@ -230,10 +234,10 @@ func read(t *testing.T, on server, want agents.Task) {
 	}
 }
 
-func missing(t *testing.T, on server, projectID, agentID string) {
+func missing(t *testing.T, srv server, projectID, agentID string) {
 	t.Helper()
 
-	_, err := on.GetTask(t.Context(), projectID, agentID)
+	_, err := srv.GetTask(t.Context(), projectID, agentID)
 	if !errors.Is(err, agents.ErrTaskNotFound) {
 		t.Errorf("%s in %s: %v", agentID, projectID, err)
 	}
