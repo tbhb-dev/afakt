@@ -11,7 +11,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/netip"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
@@ -47,16 +46,6 @@ func peek(request *http.Request, into any) error {
 func tooLarge() error {
 	return problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
 		"the request is too large")
-}
-
-// address is the IP address of a request's caller, or empty.
-func address(request *http.Request) string {
-	from, err := netip.ParseAddrPort(request.RemoteAddr)
-	if err != nil {
-		return ""
-	}
-
-	return from.Addr().WithZone("").Unmap().String()
 }
 
 // bearer reads the one Authorization header of a request. It refuses one that

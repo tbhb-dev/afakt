@@ -797,3 +797,24 @@ func TestSourceFails(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// A rule has no space, comma or underscore.
+func TestRefusalRule(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		check spiffe.Check
+		want  string
+	}{
+		{spiffe.CheckVerification, "signature-expiry-or-audience"},
+		{spiffe.CheckVouchedAt, "vouched-at"},
+		{spiffe.CheckSubject, "subject"},
+	} {
+		refusal := new(spiffe.RefusalError)
+		refusal.Check = row.check
+
+		if got := refusal.Rule(); got != row.want {
+			t.Errorf("%s: %q, want %q", row.check, got, row.want)
+		}
+	}
+}

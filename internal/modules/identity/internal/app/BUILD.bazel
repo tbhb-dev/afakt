@@ -9,7 +9,9 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "aflogin.go",
         "afsignin.go",
+        "aftoken.go",
         "authority.go",
         "certificate.go",
         "names.go",
@@ -34,7 +36,10 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "aflogin_test.go",
+        "afrequests_test.go",
         "afsignin_test.go",
+        "aftoken_test.go",
         "authority_test.go",
         "certificate_test.go",
         "checks_test.go",
