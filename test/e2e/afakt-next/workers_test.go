@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package afaktnext_test starts the built new server and worker, and runs
+// `afakt-next worker` against them. A test that starts built programs belongs below
+// test/e2e (go-boundaries-009), in a folder with the name of the command that it's
+// about, as the tests of the other new programs are.
+package afaktnext_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
+)
+
+// isWindows skips these tests there. Nobody has run them on Windows.
+const isWindows = runtime.GOOS == "windows"
+
+// listed is what this test reads of a worker in the list.
+type listed struct {
+	ID     string            `json:"id"`
+	Name   string            `json:"name"`
+	Labels map[string]string `json:"labels"`
+	Status json.RawMessage   `json:"status"` // It changes with each report's time.
+}
+
+// ready returns the status of the worker's one condition.
+func (w listed) ready() string {
+	var status struct {
+		Conditions []struct {
+			Status string `json:"status"`
+		} `json:"conditions"`
+	}
+
+	if json.Unmarshal(w.Status, &status) != nil {
+		return ""
+	}
+
+	for _, condition := range status.Conditions {
+		return condition.Status
+	}
+
+	return ""
+}
+
+// workerSetup is a real server, and what a real worker and command need to reach it.
+type workerSetup struct {
+	afakt, home, socket, folder string // The folder is the worker's.
+	server                      *service
+}
+
+// service is a running program. It logs to standard error.
+type service struct {
+	cmd      *exec.Cmd
+	out, log bytes.Buffer
+	ended    <-chan error // Gets the result of reading the rest of the log.
+}
+
+// start runs a program until the test ends, and returns once it listens.
+func (s workerSetup) start(
+	ctx context.Context, t *testing.T, variable string, args ...string,
+) (*service, error) {
+	t.Helper()
+
+	program := testutil.Binary(t, os.Getenv(variable))
+	started := new(service)
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	started.cmd = new(exec.Cmd)
+
+	started.cmd.Path, started.cmd.Args = program, append([]string{program}, args...)
+	started.cmd.Env = []string{"HOME=" + s.home, "AFAKT_NEXT_CONFIG=" + os.DevNull}
+	started.cmd.Stdout = &started.out
+
+	logs, err := started.cmd.StderrPipe()
+
+	err = errors.Join(err, started.cmd.Start())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A program that hangs would keep the test waiting for its log.
+	context.AfterFunc(ctx, func() { _ = started.cmd.Process.Kill() })
+	t.Cleanup(func() {
+		_ = started.cmd.Process.Kill()
+		_ = started.cmd.Wait() // It reports the kill, or that the test has waited.
+	})
+
+	_, started.ended, err = testutil.AwaitTCP(io.TeeReader(logs, &started.log))
+
+	return started, err
+}
+
+// startWithSocket runs a server whose join string leads to its worker API.
+func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
+	t.Helper()
+
+	var setup workerSetup
+
+	setup.afakt = testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BINARY"))
+	setup.home, setup.folder = t.TempDir(), workloadstest.Folder(t)
+	data := workloadstest.Folder(t)
+	setup.socket = filepath.Join(data, "server.sock")
+	key := filepath.Join(setup.home, "key")
+
+	err := os.WriteFile(key, []byte(base64.StdEncoding.EncodeToString(make([]byte, 32))), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Something else can take the port between the look for a free one and the start.
+	for range 3 {
+		port := freePort(ctx, t)
+
+		setup.server, err = setup.start(ctx, t, "AFAKT_SERVER_NEXT_TEST_BINARY",
+			"--data-dir="+data, "--health-address=127.0.0.1:0", "--secrets-key-file="+key,
+			"--worker-api-origin=https://127.0.0.1:"+port, "--worker-api-address=127.0.0.1",
+			"--worker-api-port="+port, "--workload-api-origin=https://workload.invalid",
+			"--workload-api-address=127.0.0.1", "--workload-api-port=0")
+		if err == nil {
+			return setup
+		}
+	}
+
+	t.Fatal(err)
+
+	return setup
+}
+
+// freePort is a port of this computer that nothing has for now.
+func freePort(ctx context.Context, t *testing.T) string {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return "" // For the nil analyzer.
+	}
+
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+
+	err = errors.Join(err, listener.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return port
+}
+
+// startWorker runs the worker in its folder.
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T) *service {
+	t.Helper()
+
+	worker, err := s.start(ctx, t, "AFAKT_WORKER_NEXT_TEST_BINARY",
+		"--data-dir="+s.folder, "--health-address=127.0.0.1:0", "--key-in-file")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return worker
+}
+
+// kill ends the program as a crash does.
+func (s *service) kill(t *testing.T) {
+	t.Helper()
+
+	err := s.cmd.Process.Kill()
+	if err != nil {
+		t.Error(err)
+	}
+
+	err = <-s.ended // The log ends with the program.
+	if err != nil {
+		t.Error(err)
+	}
+
+	err = s.cmd.Wait()
+	if err == nil {
+		t.Error("the program ended before the kill")
+	}
+}
+
+// stop stops the program as its service manager does. Only the whole program shows
+// what it writes: nothing to standard output, and a log of JSON lines.
+func (s *service) stop(t *testing.T) {
+	t.Helper()
+
+	processtest.Stop(t, s.cmd.Process)
+
+	err := errors.Join(<-s.ended, s.cmd.Wait())
+	if err != nil || s.out.Len() != 0 {
+		t.Errorf("%s: %v, standard output: %q", s.cmd.Path, err, &s.out)
+	}
+
+	decoder := json.NewDecoder(&s.log)
+
+	for err = nil; err == nil; {
+		var line map[string]any
+
+		err = decoder.Decode(&line)
+	}
+
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("%s: a line isn't JSON: %v", s.cmd.Path, err)
+	}
+}
+
+// join joins the running worker as a person does, with a new token and the name alpha.
+// A worker that a person has just removed refuses until it has forgotten the server.
+func (s workerSetup) join(ctx context.Context, t *testing.T) {
+	t.Helper()
+
+	var created struct {
+		Token string `json:"token"`
+	}
+
+	err := json.Unmarshal([]byte(s.afaktOK(t, "worker", "token", "create", "--json")), &created)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for {
+		status, output := s.command(t,
+			"worker", "join", "--token", created.Token, "--yes", "--name", "alpha")
+		if status == 0 {
+			return
+		}
+
+		if !strings.Contains(output, "worker-has-server") || ctx.Err() != nil {
+			t.Fatalf("afakt worker join: %d %s", status, output)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// afaktOK runs a command that has to succeed, and returns what it wrote.
+func (s workerSetup) afaktOK(t *testing.T, args ...string) string {
+	t.Helper()
+
+	status, output := s.command(t, args...)
+	if status != 0 {
+		t.Fatalf("afakt %q: %d %s", args, status, output)
+	}
+
+	return output
+}
+
+// restart kills a worker, starts it again, and returns it as the list has it after a
+// report of the new run.
+func (s workerSetup) restart(
+	ctx context.Context, t *testing.T, name string, worker *service,
+) listed {
+	t.Helper()
+
+	worker.kill(t)
+
+	before := s.awaitWorker(ctx, t, name, reported)
+	s.startWorker(ctx, t)
+
+	return s.awaitWorker(ctx, t, name, func(found listed) bool {
+		return !bytes.Equal(found.Status, before.Status)
+	})
+}
+
+// command runs afakt as a person on the server's computer does, and returns its status
+// and both outputs as one text.
+func (s workerSetup) command(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	cmd := new(exec.Cmd)
+
+	cmd.Path, cmd.Args = s.afakt, append([]string{s.afakt, "--socket", s.socket}, args...)
+	cmd.Env = []string{"HOME=" + s.home, "AFAKT_NEXT_STORAGE_ASSETS=" + s.folder}
+
+	output, err := cmd.CombinedOutput()
+	if cmd.ProcessState == nil {
+		t.Fatal(err)
+
+		return 0, "" // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	return cmd.ProcessState.ExitCode(), string(output)
+}
+
+// awaitWorker lists the workers until ok says so, and returns the one with this name.
+func (s workerSetup) awaitWorker(
+	ctx context.Context, t *testing.T, name string, match func(listed) bool,
+) listed {
+	t.Helper()
+
+	for {
+		status, output := s.command(t, "worker", "list", "--json")
+
+		var list struct {
+			Workers []listed `json:"workers"`
+		}
+
+		err := json.Unmarshal([]byte(output), &list)
+		if status != 0 || err != nil {
+			t.Fatalf("afakt worker list: %d %s %v", status, output, err)
+		}
+
+		for _, worker := range list.Workers {
+			if worker.Name == name && match(worker) {
+				return worker
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no worker %s in time: %s", name, output)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// reported says that the server has a report of the worker. From its join to that, the
+// server knows only its name.
+func reported(found listed) bool {
+	return !bytes.Contains(found.Status, []byte("NoReports"))
+}
+
+// A worker that joins shows up in the list, on a Mac and on Linux.
+func TestWorkerList(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Nobody has run these on Windows.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	worker := setup.startWorker(ctx, t)
+	setup.join(ctx, t)
+
+	found := setup.awaitWorker(ctx, t, "alpha", reported)
+
+	// Without the server's link.sock, a worker takes no launches on any system.
+	want := "false (TakesNoLaunchesYet)"
+
+	if got := found.ready(); got != "False" {
+		t.Errorf("ready = %s, want False: %+v", got, found)
+	}
+
+	status, table := setup.command(t, "worker", "list")
+	if status != 0 || !strings.Contains(table, "LAST REPORT") ||
+		!strings.Contains(table, "alpha") || !strings.Contains(table, want) {
+		t.Errorf("table: %d %s", status, table)
+	}
+
+	worker.stop(t)
+	setup.server.stop(t)
+}
+
+// The labels and the cordon of a person show in the list, also after a restart of the
+// worker.
+func TestWorkerLabel(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Nobody has run these on Windows.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	worker := setup.startWorker(ctx, t)
+	setup.join(ctx, t)
+
+	first := setup.awaitWorker(ctx, t, "alpha", reported)
+
+	setup.afaktOK(t, "worker", "label", "alpha", "network=home", "room=study")
+	setup.afaktOK(t, "worker", "label", "alpha", "room-", "floor=")
+
+	want := maps.Clone(first.Labels)
+	want["network"], want["floor"] = "home", ""
+
+	if table := setup.afaktOK(t, "worker", "list"); !strings.Contains(table, "network=home") ||
+		strings.Contains(table, "room=") {
+		t.Errorf("table: %s", table)
+	}
+
+	setup.afaktOK(t, "worker", "cordon", "alpha")
+	setup.wantCordoned(t)
+
+	found := setup.restart(ctx, t, "alpha", worker)
+	if found.ID != first.ID || !maps.Equal(found.Labels, want) {
+		t.Errorf("after a restart: %+v, want %v", found, want)
+	}
+
+	setup.wantCordoned(t)
+	setup.afaktOK(t, "worker", "uncordon", "alpha")
+
+	if table := setup.afaktOK(t, "worker", "list"); strings.Contains(table, "cordoned") {
+		t.Errorf("after uncordon: %s", table)
+	}
+}
+
+// wantCordoned fails the test unless the list shows a closed worker.
+func (s workerSetup) wantCordoned(t *testing.T) {
+	t.Helper()
+
+	if table := s.afaktOK(t, "worker", "list"); !strings.Contains(table, "cordoned") {
+		t.Errorf("table without a cordon: %s", table)
+	}
+}
+
+// A running worker that a person removes waits for a person, who joins it again under
+// its name, with another ID. --dry-run changes nothing before that.
+func TestWorkerRemove(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Nobody has run these on Windows.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	setup.startWorker(ctx, t)
+	setup.join(ctx, t)
+
+	first := setup.awaitWorker(ctx, t, "alpha", reported)
+	setup.afaktOK(t, "worker", "label", "alpha", "network=home")
+
+	for _, args := range []string{"alpha --dry-run", "alpha"} {
+		status, output := setup.command(t, append([]string{"worker", "remove"},
+			strings.Fields(args)...)...)
+		if status != 0 || !strings.Contains(output, first.ID) {
+			t.Fatalf("remove %s: %d %s", args, status, output)
+		}
+	}
+
+	setup.join(ctx, t)
+
+	again := setup.awaitWorker(ctx, t, "alpha", func(found listed) bool {
+		return found.ID != first.ID && reported(found)
+	})
+	// It has its own three labels, and not the one that a person gave.
+	if !maps.Equal(again.Labels, first.Labels) || len(again.Labels) != 3 {
+		t.Errorf("labels after a removal: %v, want %v", again.Labels, first.Labels)
+	}
+
+	status, output := setup.command(t, "worker", "remove", "gone")
+	if status != 1 || !strings.Contains(output, "worker-not-found") {
+		t.Errorf("an unknown name: %d %s", status, output)
+	}
+}

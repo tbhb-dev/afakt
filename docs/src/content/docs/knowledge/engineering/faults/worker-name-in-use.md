@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/server/server_internal_test.go#TestRemovedWorkerReport"
     shows: stand-in
-  - test: "test/e2e/afakt/workers_test.go#TestWorkerRemove"
+  - test: "test/e2e/afakt-next/workers_test.go#TestWorkerRemove"
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
