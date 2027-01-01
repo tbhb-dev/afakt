@@ -55,5 +55,4 @@ genrule(
     cmd = "cp $(location :afakt-workload-next) $@ && chmod +w $@ && /usr/bin/codesign -f -s - --entitlements $(location //images/vm-base:vz.plist) $@",
     executable = True,
     target_compatible_with = ["@platforms//os:macos"],
-    visibility = ["//internal/modules/workloads:__subpackages__"],
 )

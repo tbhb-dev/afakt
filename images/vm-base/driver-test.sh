@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Run the boot test of the Mac VM driver. Fill the inputs folder as vz.yml does,
-# and build the test and its helper for the guest as that does, with built.sh.
+# Run the boot test of the Mac VM driver, and the new tree's boot tests. Fill the
+# inputs folder as vz.yml does, and build the tests, the helper for the guest and
+# the new tree's programs as that does, with built.sh.
 set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 test_binary=${2:?driver boot test binary}
 helper=${3:?dial helper for the guest}
+next_test=${4:?boot test binary of the new tree}
+export AFAKT_SUPERVISOR=${5:?signed supervisor} AFAKT_PROXY=${6:?workload proxy}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 dir=$(mktemp -d /tmp/vz-driver.XXXXXX)
 dir=$(cd "$dir" && pwd -P)
@@ -79,5 +82,11 @@ run() {
   return "$status"
 }
 
+# A failure of one tree's tests must not hide what the other's find.
+status=0
 run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBoot TestTerminal TestAttach \
-  TestFourAtOnce TestScratchWithData TestFailedVM TestBootKey TestStray TestSlowReader
+  TestFourAtOnce TestScratchWithData TestFailedVM TestBootKey TestStray TestSlowReader || status=1
+# This one fetches its own guest, and signs a copy of itself to start VMs.
+run internal/modules/workloads/internal/osdrivers/macos/vz/boottest "$next_test" \
+  TestBoot TestSandboxedSupervisor TestSupervisorCrash || status=1
+((status == 0))

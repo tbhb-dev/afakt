@@ -147,18 +147,17 @@ jobs:
           { read -r supervisor && read -r tests && read -r local_tests && read -r cli; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
             "$local_tests" "$cli"
+      # The new tree's boot tests, of its driver and its supervisor, run here too.
       - name: Boot vm-base through the Mac VM driver alone
         if: ${{ !cancelled() }}
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
             //internal/adapter/outbound/vz/boottest:boottest_test \
-            //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial)
-          { read -r binary && read -r helper; } <<<"$outputs"
-          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper"
-      - name: Boot the new tree's Mac driver and supervisor
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: bazelisk test //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test
+            //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial \
+            //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test \
+            //cmd/afakt-workload-next:signed //cmd/afakt-workload-proxy-next)
+          { read -r binary && read -r helper && read -r next && read -r supervisor && read -r proxy; } <<<"$outputs"
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper" "$next" "$supervisor" "$proxy"
