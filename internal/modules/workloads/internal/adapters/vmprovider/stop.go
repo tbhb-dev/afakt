@@ -297,7 +297,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 				return nil
 			}
 
-			return handle.failed(workloads.ErrStopped)
+			return errors.Join(handle.failed(workloads.ErrStopped), handle.ungiven)
 		case <-ctx.Done():
 			_ = handle.Kill(context.WithoutCancel(ctx))
 

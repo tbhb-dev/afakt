@@ -32,7 +32,6 @@ type workerDisk struct {
 	dir                  string
 	outputDir            string
 	boots, stops, causes int
-	bootRun              int64 // The run that the last boot names.
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -222,7 +221,6 @@ func (d *workerDisk) DropInput(_ context.Context, instance workloads.Folder) err
 func (d *workerDisk) Boot(
 	ctx context.Context,
 	instance workloads.Folder,
-	run int64,
 	room func(context.Context) bool,
 	reissue func(context.Context) (handover.Access, error),
 ) error {
@@ -231,7 +229,6 @@ func (d *workerDisk) Boot(
 	}
 
 	d.boots++
-	d.bootRun = run
 
 	// As the folders do, right before the supervisor starts.
 	_, err := reissue(ctx)

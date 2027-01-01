@@ -242,8 +242,8 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The routes for credentials and for the workspace are on the workload API. The ones on
-// link.sock stay until a supervisor has its token.
+// The routes for credentials and for the workspace are on the workload API. The one for
+// credentials stays on link.sock, too, and the one for the workspace doesn't.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
@@ -279,7 +279,8 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	checkClaimRoutes(t, link, mine)
 }
 
-// The local socket serves both routes about a claimed instance.
+// The local socket still serves the route for a claimed instance's credentials, and no
+// longer the one for its workspace.
 func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 	t.Helper()
 
@@ -292,10 +293,9 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 		t.Errorf("the credentials on link.sock: %d %s", status, body)
 	}
 
-	status, body = doBody(t, link, "http://unix"+instancePath(mine.instance, "workspace"),
-		`{"id":"`+mine.holder.id+`","run":`+run+`,"reservation":`+reservation+
-			`,"commit":"`+strings.Repeat("a", 40)+`"}`)
-	if status != http.StatusNoContent {
+	status, body = doRequest(t, link, http.MethodPost,
+		"http://unix"+instancePath(mine.instance, "workspace"))
+	if status != http.StatusNotFound {
 		t.Errorf("the workspace on link.sock: %d %s", status, body)
 	}
 }

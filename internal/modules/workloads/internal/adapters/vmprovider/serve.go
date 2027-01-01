@@ -19,7 +19,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -90,7 +89,10 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
-		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
+		attached, err = fromWorker(*plan.Client, stopping)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = openRecords(&plan, ".")
@@ -253,7 +255,7 @@ func (plan boot) runGuest(
 		return err
 	}
 
-	claim, receipt, err := plan.records.claim()
+	instanceID, receipt, err := plan.records.claim()
 	if err != nil {
 		return fmt.Errorf("open the claimed instance: %w", err)
 	}
@@ -265,7 +267,8 @@ func (plan boot) runGuest(
 
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
-		Claim:        claim,
+		InstanceID:   instanceID,
+		Access:       attached.access,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),
@@ -393,57 +396,6 @@ func decide(
 	}
 
 	return exit, ended, why
-}
-
-// awaitLast waits for the end of the session of a VM that has ended. A forced stop ends the wait.
-func awaitLast(forced context.Context, ended <-chan struct{}) {
-	select {
-	case <-ended:
-	case <-forced.Done():
-	case <-time.After(lastLimit):
-	}
-}
-
-// awaitReason waits for a reason to end the VM. It returns nil for a request,
-// and keeps the VM's exit value if the VM ended by itself.
-func awaitReason(
-	exited <-chan workloads.VMExit, guest Session, stopping *halt,
-) (workloads.VMExit, bool, error) {
-	var none workloads.VMExit
-
-	select {
-	case <-stopping.stopped.Done():
-		return none, false, nil
-	case <-guest.Ended():
-		return none, false, errors.Join(guest.Err())
-	case exit := <-exited:
-		return exit, true, errVMEnded
-	}
-}
-
-// awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
-func awaitEnd(
-	forced context.Context, exited <-chan workloads.VMExit, limit time.Duration,
-) (workloads.VMExit, bool) {
-	// An end that's already there counts, even once the wait is over.
-	select {
-	case exit := <-exited:
-		return exit, true
-	default:
-	}
-
-	if limit > 0 {
-		select {
-		case exit := <-exited:
-			return exit, true
-		case <-forced.Done():
-		case <-time.After(limit):
-		}
-	}
-
-	var none workloads.VMExit
-
-	return none, false
 }
 
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc) {

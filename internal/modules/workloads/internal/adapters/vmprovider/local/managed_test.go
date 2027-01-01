@@ -292,7 +292,7 @@ func refuses(t *testing.T, server local.Server, dir string) {
 		"cause":    server.Cause(t.Context(), instance, cause),
 		"input":    server.Input(t.Context(), instance, nil),
 		"drop":     server.DropInput(t.Context(), instance),
-		"boot":     server.Boot(t.Context(), instance, 1, nil, nil),
+		"boot":     server.Boot(t.Context(), instance, nil, nil),
 		"stop":     server.Stop(t.Context(), instance),
 	} {
 		if err == nil {

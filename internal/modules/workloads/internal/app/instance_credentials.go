@@ -5,8 +5,8 @@ package app
 
 import (
 	"context"
-	"errors"
 	"encoding/json/v2"
+	"errors"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
