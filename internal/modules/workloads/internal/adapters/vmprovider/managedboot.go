@@ -19,8 +19,11 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-// errNotDue means that the instance mustn't boot now.
-var errNotDue = errors.New("the instance isn't due to boot")
+var (
+	// errNotDue means that the instance mustn't boot now.
+	errNotDue      = errors.New("the instance isn't due to boot")
+	errNoModelLink = errors.New("the workload has a model account, and the worker has no link.sock")
+)
 
 // due is what an instance that's due to boot has on the disk.
 type due struct {
@@ -241,6 +244,10 @@ func (p Provider) launchInstance(
 	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
 	spec, err := ready.spec()
+	if err == nil && ready.claim.LLMProfile != "" && p.Link == "" {
+		err = errNoModelLink
+	}
+
 	if err != nil {
 		return errors.Join(err, lock.Unlock())
 	}
@@ -309,7 +316,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
 	plan := boot{
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
-		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client, plan.Managed = p.client, p.Managed
 

@@ -107,7 +107,8 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Receipt.LLMProfile = ""
+	// Without a model account, there's no link.sock, and the proxy takes that.
+	instance.Receipt.LLMProfile, instance.ServerSocket = "", ""
 
 	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {

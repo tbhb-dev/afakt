@@ -7,7 +7,7 @@ description: >-
   or credential.
 type: object
 additionalProperties: false
-required: [workloadID, image, imageDigest, resources, disks]
+required: [workloadID, image, imageDigest, resources, disks, modelAccount]
 properties:
   workloadID:
     description: The ID of the instance's workload.
@@ -29,3 +29,8 @@ properties:
     type: array
     maxItems: 2
     items: {$ref: ./InstanceDisk.yaml}
+  modelAccount:
+    description: >-
+      Whether the workload's spec names a model account. A worker without the server's link.sock takes no such
+      instance.
+    type: boolean

@@ -61,7 +61,7 @@ var (
 
 type workerConfig struct {
 	dataDir       string
-	linkSocket    string // Empty without one: then workloads can't run here.
+	linkSocket    string // Empty without one: then a workload with a model account can't run here.
 	vmImage       string
 	keyInFile     bool
 	healthAddress string
@@ -150,8 +150,8 @@ func newRootCommand(raw *rawFlags) *cobra.Command {
 	flags.StringVar(&raw.dataDir, "data-dir", "", "Absolute data folder ("+dataDirEnv+", required)")
 	flags.StringVar(
 		&raw.linkSocket, "link-socket", "",
-		"Absolute path to the server's link.sock, for workloads on the server's computer ("+
-			linkSocketEnv+")",
+		"Absolute path to the server's link.sock, for workloads with a model account on the "+
+			"server's computer ("+linkSocketEnv+")",
 	)
 	flags.BoolVar(&raw.keyInFile, "key-in-file", false,
 		"Keep the worker's lasting key as a file in the data folder ("+keyInFileEnv+")")

@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/workers"
-	people "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 // The codes of the two refusals that say much the same.
@@ -126,28 +125,15 @@ func TestWorkerAPIJoinRefusalsOfAProgram(t *testing.T) {
 		tokenUsed, server.usedToken(*joined.WorkerID), hasServer)
 }
 
-// A worker without the server's link.sock joins and reports, and gets no workload.
+// A worker without the server's link.sock joins and reports, and gets a workload that
+// has no model account.
 func TestWorkerAPIWithoutALinkSocket(t *testing.T) {
 	t.Parallel()
 
 	server := startReachable(t)
-	member := server.unlinkedProgram()
-	workerID := member.join()
+	member := server.workerProgram()
+	member.join()
 	member.ready()
 
-	workload := server.createWorkload()
-	// A new start of the program sends a report, at which a ready worker would get
-	// the workload.
-	member.stop()
-	member.start()
-	member.ready()
-
-	if got := server.instance(workload); got.State != people.WorkloadInstanceStateWaiting {
-		t.Errorf("the instance is %s", got.State)
-	}
-
-	got := server.admin("GET", workersPath+"/"+workerID)
-	if !strings.Contains(string(got.body), `"reason":"TakesNoLaunchesYet"`) {
-		t.Errorf("the worker: %s %s", got, got.body)
-	}
+	member.running(server.createWorkload().FirstInstanceID)
 }

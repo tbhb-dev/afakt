@@ -255,8 +255,7 @@ func (world *restart) provider() vmprovider.Provider {
 		"assets",
 	)
 	worker.Logs, worker.Sockets = filepath.Join(world.dir, "logs"), filepath.Join(world.dir, "s")
-	// The handover to the proxy still names link.sock, also without a model account.
-	worker.Link, worker.Managed = filepath.Join(world.dir, "link.sock"), true
+	worker.Managed = true
 
 	err = errors.Join(
 		os.Symlink(self, worker.Binary),
