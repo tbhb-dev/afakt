@@ -161,11 +161,11 @@ Following `observability-010`, `observability-018`, and `go-observability-003`, 
 
 ### What passes from a harness
 
-afakt's own telemetry keeps to the list above. Its names stay listed in code, and it records no raw third-party error text. For a harness's telemetry, [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017) and [`observability-010`](../../../../../rules/engineering/observability.yaml#observability-010) change:
+afakt's own telemetry follows the list above. Code defines its names, and afakt excludes raw error text from third parties. For harness telemetry, the proposal changes [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017) and [`observability-010`](../../../../../rules/engineering/observability.yaml#observability-010).
 
 - **A field that nothing lists passes** in a log record or a span, and so does the text of the harness's errors, after a filter for secrets.
-- **The intake removes secrets, signature headers, and request and response bodies,** and also prompts and tool content unless `telemetry_content` is `include` (planned). It finds them by patterns and names. Error text and a field that nothing lists can therefore repeat a part of a request, or have a path, a header, or a secret that the intake misses.
-- **Metric labels stay closed sets.** The new wording of `observability-017` also takes only known names and values in metrics and resource attributes (proposed there).
+- **The intake removes secrets, signature headers, and request and response bodies.** It also removes prompts and tool content unless `telemetry_content` is `include` (planned). The intake uses patterns and names to find this content. Error text or an unlisted field can still contain part of a request or a path, header, or secret that the intake misses.
+- **Metric labels still use closed sets.** The proposed wording of `observability-017` also limits metrics and resource attributes to known names and values.
 
 The [proposal on harness telemetry](https://github.com/tbhb-dev/afakt/pull/3514) states the new wording of both rules. Its build puts that wording into the rules file.
 
