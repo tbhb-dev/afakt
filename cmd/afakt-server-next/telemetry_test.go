@@ -20,7 +20,7 @@ func TestServerSendsLogs(t *testing.T) {
 	reader, done := launchTestServer(ctx, shortfoldertest.Data(t), defaultModules(),
 		envLookup(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": collector.URL}))
 
-	go func() { _, _ = io.Copy(io.Discard, reader) }()
+	go func() { _, _ = io.Copy(testingStderr{t}, reader) }()
 
 	resource, record := collector.LogRecord(t, "the server's worker runs")
 	if resource["service.name"] != programName || resource["deployment.environment.name"] == "" ||
@@ -34,3 +34,7 @@ func TestServerSendsLogs(t *testing.T) {
 		t.Errorf("status = %d", status)
 	}
 }
+
+type testingStderr struct{ t *testing.T }
+
+func (w testingStderr) Write(p []byte) (int, error) { println(string(p)); return len(p), nil }
