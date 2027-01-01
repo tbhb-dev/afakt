@@ -30,6 +30,8 @@ Programs in a workload can print any bytes, without an end. If an attacker contr
 
 For the last one, the supervisor counts the bytes for itself. Only the size of a gap comes from the guest. If the guest has another number at the end, the log is `Incomplete`.
 
+**One count comes from the proxy.** With the Agent Client Protocol (ACP), standard output doesn't pass the supervisor. For that reason, the proxy counts the bytes that it [passes on](path.md#room-for-harness-events) and sends their number, `total` in `outputPassedOn` (proposed). That goes on top of the supervisor's own count. A sum that differs from the size that the guest reports makes the log `Incomplete`. Also, the proxy sends that size to the supervisor only after the session's owner has confirmed the last of those bytes (proposed).
+
 **One part of the server does read an agent's output:** the harness's adapter, which looks for the answer and the outcome. It belongs to the agents layer, and has [limits of its own](../../engineering/architecture/agents/execution.md). A success that the agent made up is still only a claim.
 
 The commands have others:
@@ -46,7 +48,7 @@ The commands have others:
 | Permission | Allows |
 | --- | --- |
 | `workloads.logs.read` | To list and read the logs of containers |
-| `workloads.execs.read` | To read the log of a command, as [Command execution](../../engineering/architecture/workloads/command-execution.md#routes-and-permissions) has it |
+| `workloads.execs.read` | To read the log of a command, as [already proposed](../../engineering/architecture/workloads/command-execution.md#routes-and-permissions) |
 | `workloads.logs.delete` | To delete stored logs |
 
 - **The server checks each request itself,** because who somebody is doesn't give them a right yet.
@@ -91,6 +93,6 @@ This RFC needs the following from the design of telemetry, and doesn't design it
 
 - **Names for the workload, the instance, and the container** in the lines of the supervisor, so that somebody can go from a log to the lines about the same time.
 - **Counters and sizes:** bytes that afakt took or dropped, and why. Also how much waits for the server, how long a write to the store takes, and how full the store has become. One more is [the size of each agent's log](retention.md#the-size-of-each-log). A label never has the name or the ID of a workload or of a launch.
-- **An alarm** when the store for logs is 80% full or its disk has less than 20 GiB free, when a write to it fails, and when the server takes no output for 5 minutes.
+- **An alarm** when the store for logs is 80% full or its disk has less than 20 GiB free (proposed), when a write to it fails, and when the server takes no output for 5 minutes.
 - **Its own limits and its own store,** so that the two can't fill each other's.
 - **A rule for text from a guest** in afakt's own lines: quoted, cut, and never the output of a process.

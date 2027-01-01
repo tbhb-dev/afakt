@@ -28,18 +28,19 @@ Each step is one pull request with at most 400 added lines of code, and 1,500 wi
 | 2 | The host log: files, positions, times, joined pieces, gaps, the end (but none before the mark for a command), and the limit of 5 files, in `internal/adapters/supervisor` | |
 | 2a | The [count of what the Agent Client Protocol (ACP) bridge passed on](path.md#room-for-harness-events): the proxy counts it and sends `outputPassedOn`, and the host log moves its position on and writes a `PassedOn` gap. In `internal/adapters/supervisor` and the proxy's packages | |
 | 3 | The tables `workload_logs` and `workload_log_segments` for both databases, with their rules, in `internal/store` | |
-| 4 | The bucket `AFAKT_LOGS` with `logs_total`, the larger limit of the built-in NATS, and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
-| 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the limits for a container and an instance, and no `Newest` output past 8 GiB in all. Also the list of logs of an instance, with the [`bytes` and `storedBytes`](retention.md#the-size-of-each-log) of each run of a container. Measures the store under load | |
+| 4 | The bucket `AFAKT_LOGS` with `logs_total`, its part in the [limit of the built-in NATS](limits.md#the-store-for-logs), and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
+| 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the list of logs of an instance, with the [`bytes` and `storedBytes`](retention.md#the-size-of-each-log) of each run of a container (proposed). Measures the store under load | |
 | 5a | The server's own `End`, [`NotStarted`](log-format.md#an-instance-that-ends-before-its-process-starts) and `WorkerLost`, in the write that ends an instance. The switch brings its first reader. In `internal/domain` and `internal/store` | |
-| 5b | The [floor of free disk](limits.md#a-full-disk), with its setting. Also an alarm at the floor, at 80%, and after a failed write, and the fault pages `log-store-full` and `log-disk-low` (proposed names) | |
+| 5b | The [floor of free disk](limits.md#a-full-disk), with its setting. Also an alarm at the floor, at 80% or with less than 20 GiB free (proposed), and after a failed write, and the fault pages `log-store-full` and `log-disk-low` (proposed names) | |
 | 5c | The [refusal of a new agent launch](limits.md#while-the-store-takes-no-logs) while the server takes no log output. Its reasons have messages. In the server, `internal/modules/agents`, and `af` | |
+| `5d` | The server's limits for `Newest` logs of a [container and an instance](limits.md#one-set-of-limits), and no `Newest` output past 8 GiB in all | |
 | 6 | Reading with `offset`, `tail`, `since`, `maxBytes`, and `stream`: the route with its SDK, and a reader for the commands. Also [output still to come](reading.md#output-still-to-come) | |
 | 7 | The worker's sender. It reads the host log and sends its entries, with the server's position in the file. It goes on after `409`. It ends the log of a supervisor that's gone, also one that didn't leave a host log, if a process may have started. The end of an instance goes on its own, without a wait for the log. Adds the fault page `last-log-upload-stalls` (proposed name). In `internal/app` and `internal/adapters/workerapi` | |
 | 8 | `follow` in the server: from the store on into memory, `Alive`, the limits for readers, and the check of the right each minute | |
 | 9 | `follow` for the commands, in the reader for `logs` and `run`. After a lost connection, it connects again. It reports gaps and sets the exit status | |
-| 10 | `logs.keep` with `Whole`. No limit deletes a part of such a log or ends its instance. The host makes the program wait, also on a full disk, and takes the rest after a stop, while its disk has room. The server refuses `Whole` from callers. The agents layer sets it | |
+| 10 | `logs.keep` with `Whole`. No limit deletes a part of such a log or ends its instance. The host makes the program wait, also on a full disk, and takes the rest after a stop, while its disk has room. Without room, the log [ends as `Incomplete`](log-format.md#a-log-that-lost-its-tail) (proposed). This step also has to find how the guest hands over the rest [while its own disk is full](limits.md#backpressure). The server refuses `Whole` from callers. The agents layer sets it | |
 | 11 | The agents layer's reader of a new log, into the harness's adapter, [also past a deleted start](#keeping-the-answer-of-a-codex-or-agy-run) | |
-| 11a | The [size of each agent's log](retention.md#the-size-of-each-log): on the launch's record and in `af agent result --json`. Also the metric and the log line | |
+| 11a | The [size of each agent's log](retention.md#the-size-of-each-log): on the launch's record and in `af agent result --json`, added up over the restarts of the container (proposed). Also the metric and the log line | |
 | 11b | The reason `WaitingForLogStore`: from the supervisor through the worker's request to the launch's status and `af agent view` | |
 | 11c | A time limit on a run that waits: its message, and a result that doesn't wait for the log | |
 | `11d` | Code for the [tests of the switch](#tests-for-the-whole-path). It has a program with numbered lines and the reader that checks them, plus a store that refuses writes on demand. Also stand-ins of the new path for the unchanged tests (proposed) | |
@@ -63,20 +64,22 @@ Each step is one pull request with at most 400 added lines of code, and 1,500 wi
 - **Steps 13 and 14 don't depend on each other.**
 - **Each step brings its [requirements](requirements.md#the-step-of-each-requirement)** as files, with their tests.
 
-### Sizes of steps 2a, 5a to 5c, and 7 to 12
+### Sizes of steps 2a, 5 to `5d`, and 7 to 12
 
 The numbers come from the lines of the nearest files on `main`, without blank lines and comments, and a guess at what the new code needs. Nobody has written the code, so each number can be far off.
 
 | Step | Lines, about | Compared with |
 | --- | --- | --- |
 | 2a | 150 | Nothing on `main` passes a stream by the supervisor. The count in the proxy, one message with its schema, the branch in the supervisor, and tests |
+| 5 | 390 | `output_repo.go` has 143 lines, and `content_output_test.go` 159. The route with its schema, the segment in memory, and tests. The list of logs with the two sizes of each run is about 60 of it |
 | 5a | 200 | `instance_end.go` has 137, and its test 249. One more write in `workload_end_repo.go`, with the choice of the reason and a test for each way to an end |
-| 5b | 150 | The disk-space check that exists has 50 lines and 29 of tests. Also the setting, the check before a segment, the three alarms, and tests |
+| 5b | 150 | The disk-space check that exists has 50 lines and 29 of tests. Also the setting, the check before a segment, the alarms, and tests |
 | 5c | 220 | `launch.go` in the agents layer has 126 lines, and its test 182. Also the check of the store and the disk, three reasons, their messages, and tests |
+| `5d` | 200 | `output_place.go` has 48. The limits of a container and an instance, the oldest segment that goes, the stop at 8 GiB, and tests |
 | 7 | 350 | `claim_output.go` has 238, and its two test files 551. The new sender has no parts and no file with their sizes |
 | 8 | 350 | `content_output.go` has 173, and its test 159 |
 | 9 | 350 | `logs.go` has 271, and its two test files 380. Step 6 already reads and prints |
-| 10 | 350 | Not one file. A field in the spec and its refusal, and a branch each in the guest, the supervisor, the server, and the agents layer, with tests |
+| 10 | 380 | Not one file. A field in the spec and its refusal, and a branch each in the guest, the supervisor, the server, and the agents layer, with tests, also of a stop with each disk full |
 | 11 | 250 | The reading of output in `launch_run.go` and `output.go`, and 174 lines of tests for the first one |
 | 11a | 250 | `result.go` has 415 lines and `launch_repo.go` 250. The new fields need migrations for both databases and a schema. Also the copy, the metric, and tests |
 | 11b | 300 | As in step 10, one fact goes through more than one part. The supervisor, the worker's request, the server, and `view` each get a test |
@@ -84,7 +87,7 @@ The numbers come from the lines of the nearest files on `main`, without blank li
 | `11d` | 250 | About 60 of the test on a real virtual machine, 100 of the changes in the tests that stay, and a store that refuses on demand |
 | 12 | 330 | About 150 to connect the parts, 10 for the migrations, 40 in about 20 test files that stay and use the old path, and 130 for the tests of the whole path with their three long cases. Removed lines don't count |
 
-**Steps 7 to 10 have the least room.** The switch has more room, because step `11d` has the helpers and stand-ins of its tests. If the switch still comes out over 400, more of it moves into the steps before. Step 10 can split into the host's part and the server's.
+**Steps 5 and 7 to 10 have the least room.** The switch has more room, because step `11d` has the helpers and stand-ins of its tests. If the switch still comes out over 400, more of it moves into the steps before. Step 10 can split into the host's part and the server's.
 
 ### Keeping the answer of a Codex or `agy` run
 

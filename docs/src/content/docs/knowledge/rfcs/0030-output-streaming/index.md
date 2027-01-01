@@ -83,7 +83,7 @@ Build the command after [step 12](steps.md#steps), the switch. From then on, eac
 | Only the agents layer sets [`logs.keep: Whole`](path.md#full-logs) | No caller can store a log without a cap |
 | The result of a launch [keeps its 256 KiB for the answer](limits.md#what-limits-an-agents-log) | The log has the answer whole. The limit cuts the result only |
 | The [transcript of a session](limits.md#what-limits-an-agents-log) doesn't get a cap that matters to a real run. The transcript's own design has to say it | The standard output of an ACP run is only there, and a long run keeps it |
-| A [deleted workload keeps its logs](retention.md#what-deletes-a-log) for the rest of the 30 days. `delete --logs` takes them along | Somebody can look up later why a workload failed |
+| A [deleted workload keeps its logs](retention.md#what-deletes-a-log): a `Newest` log for the rest of its 30 days, and a `Whole` log as long as its task or conversation. `delete --logs` takes them along | Somebody can look up later why a workload failed |
 | afakt [doesn't remove secrets](security.md#secrets-in-output) from output, and says so | A person can delete a log. A filter for known patterns would miss others, and people would rely on it |
 | The audit log records each deletion of a log, and [not each read](security.md#who-may-read-a-log) | Agents read logs all the time. Among those records, nobody would find the others |
 | Without options, [`af workload logs`](reading.md#af-workload-logs) prints everything that's kept. In a harness, or with `--json`, it prints the last 200 lines, up to 64 KiB | The whole output stays an approved requirement |

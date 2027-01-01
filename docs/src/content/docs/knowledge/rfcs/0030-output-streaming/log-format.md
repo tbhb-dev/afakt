@@ -57,7 +57,7 @@ The format of Kubernetes' container runtimes, which [Supervision](../../engineer
 | Reason | What happened | Is the log still `Complete`? |
 | --- | --- | --- |
 | `Dropped` | The host ran out of room for the log before the server took it, or a command printed more than the guest keeps | No |
-| `NotWritten` | A disk in the guest or on the host was full. Never in a `Whole` log, which waits. Only a [stop while the worker's disk is full](limits.md#backpressure) can cost such a log its last output | No |
+| `NotWritten` | A disk in the guest or on the host was full. Never in a `Whole` log, which waits (proposed). A [stop while the worker's disk is full](#a-log-that-lost-its-tail) can cost such a log its last output, and no gap stands for it | No |
 | `Removed` | The server had it, and a limit deleted it | Yes |
 | `Deleted` | The server had it, and a person deleted it | Yes |
 | `PassedOn` | The standard output over the Agent Client Protocol (ACP), which the transcript has | Yes |
@@ -84,6 +84,23 @@ The guest sends the size of the output after the process has ended and its pipes
 
 **A stop alone never makes a log incomplete.** The supervisor's record decides, and not the kind of the end. A log of 0 bytes with the reason `Exited` or `NotStarted` is `Complete`. That replaces today's state `Empty`.
 
+### A log that lost its tail
+
+A [stop while the worker's disk is full](limits.md#backpressure) can lose the last output of a `Whole` log. The log then ends in this way (proposed):
+
+- **The supervisor tries to write until the time of the stop is over.** If the disk gets room before that, it writes on, and the log ends as after each stop.
+- **If it has to give up on output that it couldn't write, it doesn't write an `End`,** also if a short line would still fit. Its own log may miss a line about it too.
+- **The worker writes the terminal record:** an `End` with the reason `SupervisorLost`, as for each supervisor that's gone without an end in the host's log. A last line that's only half there doesn't count. Its `offset` is where the known bytes end. No `Gap` stands for the rest, because nobody knows its size. The log is `Incomplete`.
+- **A follower gets that `End` and then a `Stop`** with the reason `LogEnded`, `more` false, and `missing` true, and its read is over.
+- **Each answer that gets to the `End` of an `Incomplete` log has `missing` true,** also without a gap. To the server, this log looks like one whose supervisor crashed.
+- **`logs` returns 1** and says on standard error that the log ended `Incomplete`, so output after its last position may be missing.
+
+```json
+{"type":"Stop","nextOffset":9216,"more":false,"missing":true,"reason":"LogEnded"}
+```
+
+[Step 10](steps.md#steps), which builds the stop of a `Whole` log, brings this.
+
 ## An instance that ends before its process starts
 
 An instance can end before there's a supervisor, for example with an image that doesn't exist. No supervisor and no worker would then write an `End`, and `run` would follow forever. On `main`, these are the ways to an end without a process:
@@ -96,7 +113,7 @@ An instance can end before there's a supervisor, for example with an image that 
 
 `main` already records whether a process may have started. The supervisor [writes a mark](../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) after it has created the container and before it starts it, and the worker reports the mark with the end of the instance.
 
-So each instance that ends has an `End` for its log:
+So each instance that ends has an `End` for its log (proposed):
 
 - **The server writes `NotStarted`** in the transaction that ends an instance without a claim, or one whose worker doesn't report a mark. It does so also if no entry ever arrived. The log is `Complete`, with 0 bytes.
 - **The log's row keeps that `End`.** The end of an instance then never needs the store for logs.
