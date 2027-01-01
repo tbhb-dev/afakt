@@ -38,6 +38,7 @@ go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
         "module_internal_test.go",
+        "patch_internal_test.go",
         "signin_internal_test.go",
         "world_internal_test.go",
     ],
