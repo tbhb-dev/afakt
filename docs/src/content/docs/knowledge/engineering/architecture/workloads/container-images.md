@@ -43,7 +43,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. A named worker gets those files from the server over HTTP on the worker link and checks each one against its digest. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
+![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. A named worker gets those files from the server over the worker API, at the address from its join and with its certificate, and checks each one against its digest. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
 
 ## Choice of an image
 
@@ -209,7 +209,9 @@ For the sign-in and the download, these rules hold:
 - The image has no Linux build for the processor of any registered worker. The answer then lists the processors of the image and of the workers. Without a registered worker, the server takes the workload.
 - The registry doesn't answer within 4 seconds, and the server's cache doesn't have the whole image for a worker's processor.
 
-A named worker doesn't get the token, the registry's address, or a link to the registry. For its reserved or claimed instance, it asks its server over [`link.sock`](../../security/boundaries/supervisor-to-server.md):
+**The worker needs a certificate and the worker API's address.** The server serves the image's routes only on its worker API, over Transport Layer Security (TLS), and neither of its Unix sockets has them. It has a worker API only with both [`worker_api_origin` and `workload_api_origin`](../../../../manual/reference/commands/afakt/afakt.toml.5.md) set. The worker has to have [joined](identity.md) with a worker token. The pasted string of that token has the address, and the join gets the worker its certificate.
+
+A named worker doesn't get the packages token, the registry's address, or a link to the registry. For its reserved or claimed instance, it asks its server over the [worker API](../../security/boundaries/supervisor-to-server.md), with its certificate:
 
 1. It reads the preparation of its instance, with the image's digest.
 2. It sends its CPU type to `POST /v1/workload-instances/{id}/image`. For that CPU type, the server pulls the image as above, with the signature check. Within seconds, the answer gives the count of bytes so far. The worker then asks again. Workers that want the same image share one pull, which goes on if one of them leaves. Stopping the server ends it.
@@ -217,7 +219,9 @@ A named worker doesn't get the token, the registry's address, or a link to the r
 4. From `GET /v1/workload-instances/{id}/image/files/{digest}`, the worker gets each file that its cache lacks. It checks the manifest against the digest of step 1, and then each file against the manifest, whose size is also the limit. The list alone isn't proof. A file gets its name in the cache only when it's whole.
 5. Last, it boots from its cache.
 
-Only the worker with the instance's reservation or claim gets a file. Its image has to name that file, and the server must have pulled and checked the image since it started. Any other request gets the same answer as for a file that doesn't exist.
+Only the worker with the instance's reservation or claim gets a file. Its image has to name that file, and the server must have pulled and checked the image since it started. Any other request with a good certificate gets the same answer as for a file that doesn't exist.
+
+A transfer doesn't outlast the worker's right to it. The server reads no more of a file once the certificate of the request ends, or about a second after somebody removes the worker. The connection can still deliver bytes that the server had already sent to it, and the answer is then shorter than its declared length.
 
 Both programs keep their cache in `cache/` in their data folder. If a worker shares the server's folder, it doesn't fetch anything.
 

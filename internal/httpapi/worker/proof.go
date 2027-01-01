@@ -412,8 +412,9 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 }
 
 // whileProven runs next, and ends what it waits for when the caller's certificate
-// ends. A request that fails once the caller's certificate or worker has ended gets the
-// answer that says so, and the worker then asks again.
+// ends. A file is written after next has returned, so its answer keeps that time limit
+// until the file is out. A request that fails once the caller's certificate or worker has
+// ended gets the answer that says so, and the worker then asks again.
 func (h *Handler) whileProven(
 	ctx context.Context, next StrictHandlerFunc, writer http.ResponseWriter,
 	request *http.Request, body any,
@@ -423,16 +424,24 @@ func (h *Handler) whileProven(
 		return nil, errNotProven
 	}
 
+	release := context.CancelFunc(func() {})
+
 	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
 		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
 
-		var cancel context.CancelFunc
-
-		ctx, cancel = context.WithTimeoutCause(ctx, left, errCertificateEnded)
-		defer cancel()
+		ctx, release = context.WithTimeoutCause(ctx, left, errCertificateEnded)
 	}
 
 	answer, err := next(ctx, writer, request, body)
+
+	if file, ok := answer.(imageFile); ok && err == nil {
+		file.release = release
+
+		return file, nil
+	}
+
+	defer release()
+
 	if err == nil {
 		return answer, nil
 	}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -20,13 +21,17 @@ import (
 // can be large, so the server of the mux has to give it no time limit.
 const ImageFileRoute = "GET /v1/workload-instances/{id}/image/files/{digest}"
 
+// removalCheck is how often a transfer of a file asks whether somebody has removed its
+// worker.
+const removalCheck = time.Second
+
 const (
 	noImageFile     = "no such file"
 	notFound        = "NotFound" // The code of each answer about what the sender can't see.
 	unknownInstance = "no such instance"
 )
 
-var errStops = errors.New("the server stops, or the caller has left")
+var errStops = errors.New("the server stops, or the caller has left or lost its right")
 
 // PullInstanceImage has the server pull the private image of an instance, and says how far
 // the pull is.
@@ -136,7 +141,27 @@ func (h *Handler) GetInstanceImageFile(
 
 	return imageFile{
 		part: part, size: size, stopping: httpserver.Stopping(ctx), left: ctx.Done(),
+		recorded: h.stillRecorded(ctx, claim.WorkerID),
+		release:  func() {}, // [Handler.whileProven] gives the file its own.
 	}, nil
+}
+
+// stillRecorded returns a check for an answer that takes long to write, which fails once
+// somebody has removed the worker, and when the records can't say. It asks them at most
+// once in each removalCheck.
+func (h *Handler) stillRecorded(ctx context.Context, workerID string) func() error {
+	asked := time.Now()
+
+	return func() error {
+		if time.Since(asked) < removalCheck {
+			return nil
+		}
+
+		asked = time.Now()
+		_, err := h.join.Records.Worker(ctx, workerID)
+
+		return errors.Join(err)
+	}
 }
 
 // fileFailure answers a file that the server doesn't send. Each refusal is the same, so
@@ -164,12 +189,15 @@ type imageFile struct {
 	part           io.ReadSeekCloser
 	size           int64
 	stopping, left <-chan struct{}
+	recorded       func() error // Fails once the worker is gone from the records.
+	release        func()       // Ends the context of left, once the file is written.
 }
 
 // VisitGetInstanceImageFileResponse writes the answer. A transfer that stops in the middle
 // has fewer bytes than it says, so the caller can't take it for the whole file. Its error
 // goes nowhere, because the answer has begun.
 func (f imageFile) VisitGetInstanceImageFileResponse(writer http.ResponseWriter) error {
+	defer f.release()
 	defer func() { _ = f.part.Close() }()
 
 	writer.Header().Set("Content-Type", "application/octet-stream")
@@ -181,7 +209,8 @@ func (f imageFile) VisitGetInstanceImageFileResponse(writer http.ResponseWriter)
 	return nil
 }
 
-// Read reads the file until the server stops or the caller leaves.
+// Read reads the file until the server stops, the caller leaves, the caller's
+// certificate ends, or somebody removes the worker.
 func (f imageFile) Read(data []byte) (int, error) {
 	select {
 	case <-f.stopping:
@@ -189,6 +218,12 @@ func (f imageFile) Read(data []byte) (int, error) {
 	case <-f.left:
 		return 0, errStops
 	default:
-		return f.part.Read(data)
 	}
+
+	err := f.recorded()
+	if err != nil {
+		return 0, errors.Join(errStops, err)
+	}
+
+	return f.part.Read(data)
 }

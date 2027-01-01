@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/afaktserver/images_test.go#TestImageDamaged"
     shows: stand-in
+  - test: "cmd/afakt-server-next/workerapi_image_test.go#TestWorkerAPIImageFileCutOff"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
@@ -36,7 +38,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Retry | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-A named `afakt-worker-next` takes [afakt's private image](../architecture/workloads/container-images.md#a-named-worker-gets-the-image-from-its-server) from `afakt-server-next`, which pulls it from the registry. Either step can fail.
+A named `afakt-worker-next` takes [afakt's private image](../architecture/workloads/container-images.md#a-named-worker-gets-the-image-from-its-server) from `afakt-server-next`, which pulls it from the registry. The worker gets it over the worker API, which needs the worker's certificate and the API's address from its join. The pull and the transfer can both fail.
 
 ## Effect
 
@@ -48,6 +50,7 @@ The instance doesn't start, and it waits for another try. Workloads with a publi
 - The registry [refuses the token](image-token-refused.md), [doesn't answer](image-registry-unreachable.md), or the image has [no valid signature](image-not-signed.md).
 - The server's or the worker's disk is full.
 - The transfer to the worker breaks off, or a file arrives with other content than the manifest names.
+- The worker's certificate ends during a transfer, or somebody removes the worker. The server then sends no more of the file.
 - The server restarts between the pull and a transfer, so that it no longer has the list of the image's files.
 - The image has no build for the worker's processor. `create` refuses such an image when no registered worker has a fitting processor, so this happens with a worker that registered later. It also happens when the workers differ in their processors.
 
