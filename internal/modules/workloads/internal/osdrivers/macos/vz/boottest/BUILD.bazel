@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# It boots VMs, so it needs Apple silicon and the network, for the VM image that
+# vmimage pins and for the default workload image. vz.yml runs it on main. To run
+# it by hand:
+# bazelisk test --test_output=all //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test
+go_test(
+    name = "boottest_test",
+    size = "medium",
+    srcs = ["boot_darwin_test.go"],
+    data = [
+        "//cmd/afakt-workload-next:signed",
+        "//cmd/afakt-workload-proxy-next",
+    ],
+    env = {
+        "AFAKT_PROXY": "$(rootpath //cmd/afakt-workload-proxy-next)",
+        "AFAKT_SUPERVISOR": "$(rootpath //cmd/afakt-workload-next:signed)",
+    },
+    # keep
+    pure = "off",
+    rundir = ".",
+    # no-go-lint: the linter can't type-check the vz driver.
+    tags = [
+        "local",
+        "manual",
+        "no-go-lint",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    # keep
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
+        "//internal/modules/workloads/internal/adapters/imagedisk",
+        "//internal/modules/workloads/internal/adapters/supervisor/boottest",
+        "//internal/modules/workloads/internal/adapters/vmimage",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/adapters/workloadapi/workloadapitest",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/macos/vz",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)
