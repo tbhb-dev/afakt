@@ -17,4 +17,4 @@ x-afakt-verification:
   sizes-match:
     method: test
     level: part
-    shows: A stand-in adapter runs two turns, with a takeover in the second. The sizes of each turn and of the session match the bytes of the appended envelopes, and they're gone only after somebody deletes the task.
+    shows: A stand-in adapter runs two turns, with a takeover in the second. The sizes of each turn and of the session match the bytes of the appended envelopes, and they're gone only after somebody deletes the task. A second task ends as `Succeeded` before the next timed write, and its sizes match too, with the `ended` event counted.

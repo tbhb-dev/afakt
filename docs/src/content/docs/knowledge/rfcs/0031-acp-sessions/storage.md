@@ -62,7 +62,9 @@ The shared streams and the server's disk are still finite, and [a full store](#a
 - **Control events and output** each have a size of their own.
 - **For each session and each turn.** An envelope of a turn has its `turn_seq`. One outside a turn, such as `created` or `ended`, counts only for the session, so a session can be larger than its turns together.
 - **Kept in the database,** in `agent_sessions` and in a row for each turn in `agent_session_turns`. With the sizes, the session owner stores the last sequence of each of the two subjects that they include. It writes them at most once a second and when a turn ends, fenced by `owner_epoch`.
+- **And once more as a session ends.** On every way that a session ends, its owner writes the sizes after it appends the last entry and before it gives up the session. That also counts what follows a turn, such as `ended`, and what came after the last timed write.
 - **After a takeover,** the new owner reads only what came after those sequences, and adds it before it appends.
+- **Proposed: an owner gives up a session in the same transaction as that last write.** A session of an owner that stopped or lost its lease then still has that owner set. The server that claims it counts the rest and writes the sizes before it gives the session up, also without a running turn.
 - **Recorded from the first step that stores a transcript,** [Step `5b`](steps.md#ordered-build-plan).
 - **Readable as long as the transcript.** The sizes go only when [a delete](#what-deletes-a-transcript) removes the session's records.
 

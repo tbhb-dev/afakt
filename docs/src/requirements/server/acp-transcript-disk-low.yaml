@@ -18,4 +18,4 @@ x-afakt-verification:
   low-disk:
     method: test
     level: part
-    shows: With the free room under the floor, a new task gets `TranscriptDiskLow`, and a running one waits with `WaitingForTranscriptStore`. After the room comes back, its transcript goes on without a gap.
+    shows: With the free room under the floor, a new task gets `TranscriptDiskLow`, and a running one waits with `WaitingForTranscriptStore`. The running one goes through the bridge in the guest, with enough waiting output to fill its 16 MiB replay buffer. After the room comes back, its transcript goes on without a gap.
