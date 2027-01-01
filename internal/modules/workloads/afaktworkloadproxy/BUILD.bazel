@@ -13,6 +13,7 @@ go_library(
         "containers.go",
         "control.go",
         "module.go",
+        "patch.go",
         "programs.go",
         "register.go",
         "signin.go",

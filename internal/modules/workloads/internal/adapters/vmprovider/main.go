@@ -108,7 +108,11 @@ func takeGraceful(conn net.Conn, attached attachment, stopping *halt) {
 
 	_, _ = conn.Write([]byte{graceOp})
 
-	go attached.endMain(stopping, time.Duration(grace[0])*time.Second)
+	// The worker that asks ends this program once grace and stopSlack are over.
+	wait := time.Duration(grace[0]) * time.Second
+	time.AfterFunc(wait+stopSlack-patchReserve, stopping.lapse)
+
+	go attached.endMain(stopping, wait)
 }
 
 // endMain ends a main process that has started within grace, and then stops the
@@ -236,6 +240,8 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 		if hasClient {
 			go attached.abandon(first, send, exit.ended)
 		}
+
+		stopping.records = plan.records
 
 		if plan.Managed {
 			end := func(grace time.Duration) { endProcess(send, exit.ended, grace) }

@@ -23,6 +23,7 @@ go_library(
         "join_string.go",
         "machine.go",
         "output.go",
+        "patch.go",
         "proxy.go",
         "worker.go",
         "worker_server.go",

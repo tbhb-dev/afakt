@@ -37,6 +37,9 @@ type recorder struct {
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
+
+	commit  string // The one that the workspace started with, if it did.
+	patched bool   // The record of the patch has been made.
 }
 
 // openRecords gives plan the recorder of this boot in the folder dir, if the
@@ -209,7 +212,7 @@ func (r *recorder) watch(config *Boot) {
 	}
 
 	exited := config.Exited
-	config.Created, config.Ran = r.mark, r.ranNow
+	config.Created, config.Ran, config.Hydrated = r.mark, r.ranNow, r.hydrated
 	config.Exited = func(code int) {
 		r.exitedNow()
 		exited(code)
