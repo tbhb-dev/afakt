@@ -1,11 +1,11 @@
 ---
 type: RFC Page
 title: Standard observability page and CUE schema
-description: The required sections for architecture/<area>/observability.md, the CUE schema for pages and YAML signal records, and the rollout order of the first areas.
+description: The required sections for architecture/<area>/observability.md, the CUE schema for pages and YAML signal records under docs/src/telemetry/, and the rollout order of the first areas.
 x-afakt-id: 01mb7zaq6jeegrhhbwvmp6hjv6
 generated:
   by: antigravity/gemini
-  at: "2027-01-01T06:35:00Z"
+  at: "2027-01-01T08:00:00Z"
 x-afakt-relations:
   part-of: [index.md]
 tags: [observability, opentelemetry, docs]
@@ -17,7 +17,7 @@ sidebar: {label: Area standard and schema, order: 5}
 
 # Standard observability page and CUE schema
 
-Shared rules, resource attributes, and cross-area attributes remain in [`architecture/observability/`](../../engineering/architecture/observability/index.md). Each product area on the critical path adds its own `observability.md` page under `docs/src/content/docs/knowledge/engineering/architecture/<area>/observability.md`, backed by structured YAML signal records under `docs/src/telemetry/<area>/`.
+Shared rules, resource attributes, and cross-area correlation identifiers remain in [`architecture/observability/`](../../engineering/architecture/observability/index.md). Each product area on the critical path adds its own `observability.md` page under `docs/src/content/docs/knowledge/engineering/architecture/<area>/observability.md`, backed by structured YAML signal records under `docs/src/telemetry/<area>/`.
 
 This RFC adds neither the area pages nor `docs/cue/observability.cue`. Follow-up changes add them after approval.
 
@@ -29,13 +29,13 @@ Every area `observability.md` page has `type: Area Observability` and **seven re
 | --- | --- | --- |
 | 1 | `Questions` | Which of Q1 to Q6 this area answers, and the specific operator or alarm questions in this area |
 | 2 | `Traces` | Table of every span owned by this area with its span name, emitting program, parent or Span Link, propagation mechanism, OTel convention or custom reason, and typical duration |
-| 3 | `Log events` | Table of every structured log event with its fixed event name, level, emitting program, question answered, and required attributes |
-| 4 | `Metrics` | Table of every metric with its name, instrument and unit, bucket profile (for histograms), question answered, labels with closed value counts, upper label sets, and alarms or service level objectives (SLOs) that read it |
-| 5 | `Attributes` | Only attributes introduced by this area that the shared pages in `architecture/observability/` don't already define, with OTel semantic convention status, or why none fits |
-| 6 | `Never recorded` | Area-specific sensitive values, bodies, or open sets that must never enter telemetry, and any untrusted inputs handled here |
+| 3 | `Log events` | Table of every structured log event with its fixed event name, level, fixed message string, emitting program, questions answered, and required attributes |
+| 4 | `Metrics` | Table of every metric with its name, instrument and unit, bucket profile (for histograms), questions answered, labels with closed value counts, Cartesian max series, and alarms or service level objectives (SLOs) that read it |
+| 5 | `Attributes` | Only attributes owned by this area's `telemetry/` package that the shared registry in `architecture/observability/` doesn't already define, with OTel semantic convention status, or why none fits |
+| 6 | `Never recorded` | Area-specific sensitive values, bodies, or open sets that must never enter telemetry (linking to the shared list), and any untrusted inputs handled here |
 | 7 | `Not built yet` | Which listed spans, log events, metrics, and checks aren't on `main` yet, and which deferred items (such as Agent Client Protocol (ACP) or harness telemetry) wait for later work |
 
-When an area doesn't define custom attributes (because shared conventions already define them), the `Attributes` section still appears and says so explicitly rather than dropping the heading.
+If an area doesn't introduce custom attributes of its own, keep the `Attributes` section and say so explicitly rather than dropping the heading.
 
 ## Why both a page outline and YAML signal records
 
@@ -43,9 +43,9 @@ A CUE outline schema (like `docs/cue/fault.cue`) enforces that every `observabil
 
 **Proposal:** store each area's declared signals as YAML records under `docs/src/telemetry/<area>/` (beside `docs/src/alarms/`, `docs/src/events/`, and `docs/src/attributes/`):
 
-- `docs/cue/observability.cue` validates both the Markdown `observability.md` page outline (`pages: "Area Observability"`) and every YAML signal record (`records: telemetry_spans`, `telemetry_metrics`, `telemetry_log_events`, `telemetry_attributes`).
-- The docs site renders or cross-checks tables on `observability.md` from those records, as `//docs:faults_test` checks fault tables against frontmatter.
-- A Go test (`//docs:telemetry_test`) compares every module's `All()` declarations in `internal/modules/<area>/telemetry` against the YAML records, catching unlisted names, and catching drift in CI.
+- In `internal/adapter/outbound/kbcue/check.go`, the knowledge base checker selects a YAML record's schema from `records[folder]`, where `folder` is the **first path segment after `docs/src/`**. For `docs/src/telemetry/<area>/*.yaml`, that key is `telemetry`, so `docs/cue/observability.cue` registers one disjunction `records: telemetry: #TelemetrySpan | #TelemetryMetric | #TelemetryLogEvent | #TelemetryAttribute` discriminated by each record's `type` field.
+- `docs/cue/observability.cue` also checks Markdown page outlines under `pages: "Area Observability"`.
+- A Go test (`//docs:telemetry_test`) compares every module's `All()` declarations in `internal/modules/<area>/telemetry` against the YAML records to catch unlisted names and drift in CI.
 
 ## Proposed CUE schema (`docs/cue/observability.cue`)
 
@@ -56,7 +56,7 @@ This schema follows the patterns of `docs/cue/fault.cue`, `docs/cue/alarm.cue`, 
 // Copyright Tony Burns
 
 // Area observability pages and structured YAML records for spans, metrics,
-// log events, and custom attributes.
+// log events, and custom attributes declared by module telemetry/ packages.
 // //docs:telemetry_test checks table parity and Go telemetry/ declarations.
 package docs
 
@@ -66,6 +66,7 @@ import (
 )
 
 #TelemetryQuestion: "Q1" | "Q2" | "Q3" | "Q4" | "Q5" | "Q6"
+#TelemetryLevel:    "error" | "warn" | "info" | "debug"
 
 #TelemetryProgram:
 	"afakt" |
@@ -80,7 +81,7 @@ import (
 #TelemetryStatus: "planned" | "built"
 
 #SemconvRef: {
-	// "otel" for pinned semconv/v1.45.0, "genai" for semantic-conventions-genai, "afakt" for custom.
+	// "otel" for pinned semconv/v1.45.0, "genai" for semantic-conventions-genai v0.1.0, "afakt" for custom.
 	source:     "otel" | "genai" | "afakt"
 	stability?: "stable" | "release_candidate" | "development"
 	// Required when source == "afakt": explains why no OTel convention fits.
@@ -124,15 +125,15 @@ pages: "Area Observability": {
 	}
 }
 
-// A span declared by one area.
+// A dotted custom span declared by one area's telemetry/ package.
 #TelemetrySpan: {
 	#Record...
 	type:           "Telemetry Span"
 	name:           =~"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
 	area:           #Slug
 	status:         #TelemetryStatus
-	question:       #TelemetryQuestion
-	emitter:        #TelemetryProgram
+	questions:      [#TelemetryQuestion, ...#TelemetryQuestion] & list.UniqueItems()
+	emitters:       [#TelemetryProgram, ...#TelemetryProgram] & list.UniqueItems()
 	kind:           "server" | "client" | "internal" | "producer" | "consumer"
 	propagation:    #OneLine
 	link_to_anchor: bool | *false
@@ -160,8 +161,8 @@ pages: "Area Observability": {
 	name:       =~"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
 	area:       #Slug
 	status:     #TelemetryStatus
-	question:   #TelemetryQuestion
-	emitter:    #TelemetryProgram
+	questions:  [#TelemetryQuestion, ...#TelemetryQuestion] & list.UniqueItems()
+	emitters:   [#TelemetryProgram, ...#TelemetryProgram] & list.UniqueItems()
 	instrument: "counter" | "up_down_counter" | "histogram" | "observable_gauge"
 	unit:       #OneLine
 	buckets?:   "short" | "medium" | "long"
@@ -171,50 +172,56 @@ pages: "Area Observability": {
 	if instrument != "histogram" {
 		buckets?: error("only histograms set bucket profiles")
 	}
-	labels:     [...#MetricLabel]
-	max_series: int & >=1 & <=1000
-	semconv:    #SemconvRef
-	read_by?:   [...#OneLine] & list.UniqueItems()
+	labels:            [...#MetricLabel]
+	max_series:        int & >=1 & <=2500
+	series_exception?: #OneLine
+	if max_series > 500 {
+		"series_exception"!: _
+	}
+	semconv:  #SemconvRef
+	read_by?: [...#OneLine] & list.UniqueItems()
 }
 
 // A structured log event declared by one area.
 #TelemetryLogEvent: {
 	#Record...
-	type:       "Telemetry Log Event"
-	name:       =~"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
-	area:       #Slug
-	status:     #TelemetryStatus
-	question:   #TelemetryQuestion
-	emitter:    #TelemetryProgram
-	level:      "error" | "warn" | "info" | "debug"
+	type:        "Telemetry Log Event"
+	name:        =~"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+	area:        #Slug
+	status:      #TelemetryStatus
+	questions:   [#TelemetryQuestion, ...#TelemetryQuestion] & list.UniqueItems()
+	emitters:    [#TelemetryProgram, ...#TelemetryProgram] & list.UniqueItems()
+	levels:      [#TelemetryLevel, ...#TelemetryLevel] & list.UniqueItems()
+	level_note?: #OneLine
+	if len(levels) > 1 {
+		"level_note"!: _
+	}
 	message:    #OneLine & strings.MaxRunes(120)
 	attributes: [...=~"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"] & list.UniqueItems()
 }
 
-// A custom attribute introduced under afakt.* (never duplicates a shared OTel convention).
+// A custom attribute introduced under afakt.* (2 or more segments, e.g. afakt.harness).
 #TelemetryAttribute: {
 	#Record...
-	type:            "Telemetry Attribute"
-	name:            =~"^afakt\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
-	area:            #Slug
-	value_type:      "string" | "int" | "float" | "bool"
-	allowed_on:      [...("span" | "log" | "metric")] & [_, ...] & list.UniqueItems()
-	closed_values?:  [_, ...] & [...string] & list.UniqueItems()
-	capped_max?:     int & >=1 & <=64
-	why_no_semconv:  #OneLine
+	type:           "Telemetry Attribute"
+	name:           =~"^afakt(\\.[a-z][a-z0-9_]*)+$"
+	area:           #Slug
+	value_type:     "string" | "int" | "float" | "bool"
+	allowed_on:     [...("span" | "log" | "metric")] & [_, ...] & list.UniqueItems()
+	closed_values?: [_, ...] & [...string] & list.UniqueItems()
+	capped_max?:    int & >=1 & <=64
+	why_no_semconv: #OneLine
 	// Enforces observability-008 and observability-009: metric labels must be closed or explicitly capped.
 	if list.Contains(allowed_on, "metric") && closed_values == _|_ {
 		"capped_max"!: _
 	}
 }
 
-records: telemetry_spans:      #TelemetrySpan
-records: telemetry_metrics:    #TelemetryMetric
-records: telemetry_log_events: #TelemetryLogEvent
-records: telemetry_attributes: #TelemetryAttribute
+// kbcue selects records[folder] using the first segment after docs/src/, which is "telemetry".
+records: telemetry: #TelemetrySpan | #TelemetryMetric | #TelemetryLogEvent | #TelemetryAttribute
 ```
 
-When `docs/cue/observability.cue` merges, `docs/cue/relations.cue` also adds `"Area Observability"` to the allowed source types for `describes` and `derived-from`.
+When `docs/cue/observability.cue` merges, follow-up changes also add `"Area Observability"` to `rules/docs/schemas/frontmatter.schema.json` and to the allowed source types for `describes` and `derived-from` in `docs/cue/relations.cue`.
 
 ## First areas
 
@@ -223,12 +230,12 @@ These six areas receive `observability.md` first, ordered along the critical pat
 | Priority | Area | Existing `architecture/` folder? | Scope |
 | --- | --- | --- | --- |
 | 1 | `agents` | Yes (`architecture/agents/`) | Launch admission, workflow and activity spans, result collection, queue age, launch outcomes. Written out in [Example: agents](agents-example.md) |
-| 2 | `workloads` | Yes (`architecture/workloads/`) | Scheduler placement, worker claim and adoption, image ensure, disks, supervisor, proxy, guest control RPCs, OS hypervisor drivers, and host and guest disk and memory gauges |
-| 3 | `workspaces` | Yes (`architecture/workspaces/`) | `workspaces.hydrate` (mount, clone, bundle checkout, setup script), `workspaces.extract` (`workspaceDiff` or archive), `workspaces.park`, and later `workspaces.image.build` and `workspace.export` |
-| 4 | `models` | New (`architecture/models/`) | Model door (`afakt-workload-proxy`), LLM gateway (`afakt-server`), upstream provider calls, token refresh, token counts (`gen_ai.client.token.usage`), Time to First Token (TTFT), capacity gauges |
+| 2 | `workloads` | Yes (`architecture/workloads/`) | Scheduler placement, worker claim and adoption, image ensure, disks, supervisor, proxy pipe telemetry, `api/guest/v1` HTTP calls, OS hypervisor drivers, and host and guest disk and memory gauges |
+| 3 | `workspaces` | Yes (`architecture/workspaces/`) | `workspaces.hydrate` (`POST /v1/workspace/hydrate`), `workspaces.extract` (`POST /v1/workspace/diff` or archive), `workspaces.park`, and later `workspaces.image.build` and `workspace.export` |
+| 4 | `models` | New (`architecture/models/`) | Model door (`afakt-workload-proxy`), LLM gateway (`afakt-server`), upstream provider calls, token refresh, `gen_ai.client.inference.usage.*` counters, `gen_ai.client.inference.time_to_first_chunk`, capacity gauges |
 | 5 | `identity` | New (`architecture/identity/`) | Worker join tokens, X.509-SVID and JSON Web Token (JWT) SVID issuance, renewal, verification, and certificate TTLs |
 | 6 | `secrets` | Yes (`architecture/secrets/`) | Secret store resolution, native command-line tool sign-in capture, rotation, keychain health, and provider checks |
 
-**Why `workspaces` gets its own page:** [the workspace volume](../../engineering/architecture/workspaces/volume.md) and [workspace contents](../../engineering/architecture/workspaces/contents.md) (along with the [VM control API](../../engineering/architecture/workloads/vm-control-api.md)) define four slow operations owned by workspaces (`workspace.hydrate`, `workspaceDiff` or `workspace.archive`, `workspace.park`, and `workspace.export` for workspace image builds) with outcomes of their own (`RepositoryRefused`, `RefNotFound`, `BranchNotFound`, `CommitNotFound`, `WorkspaceFull`). Giving `workspaces` its own `observability.md` keeps those signals distinct from VM boot and container lifecycle in `workloads`.
+**Why `workspaces` gets its own page:** [the workspace volume](../../engineering/architecture/workspaces/volume.md) and [workspace contents](../../engineering/architecture/workspaces/contents.md) (along with `api/guest/v1`) define slow operations owned by workspaces (`POST /v1/workspace/hydrate`, `POST /v1/workspace/diff`, `workspace.park`, and workspace image builds) with outcomes of their own (`repository-refused`, `ref-not-found`, `branch-not-found`, `commit-not-found`, `workspace-full`). Giving `workspaces` its own `observability.md` keeps those signals distinct from VM boot and container lifecycle in `workloads`.
 
 Other areas (`projects`, `forge`, `github`, `audit`, `alarms`, `web-ui`, `mcp-gateway`) adopt the same standard when authors instrument their modules.

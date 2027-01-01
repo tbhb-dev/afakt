@@ -17,47 +17,58 @@ admission: "Trace 1: Admission (ms to s)" {
 
   cli -> api: "HTTP traceparent"
   api -> submit
-  submit -> wf_start: "Temporal header"
+  submit -> wf_start: "anchor header (link only)"
 }
 
-startup: "Trace 2: Placement and startup (s to min)" {
-  create_act: "agents.launch.create_workload\n[afakt-server]"
-  wl_create: "workloads.instance.create\n[afakt-server]"
-  schedule: "workloads.scheduler.place\n[afakt-server]"
-  claim: "workloads.worker.claim\n[afakt-worker]"
-  image: "workloads.image.ensure\n(child: vmimage.resolve / pull)\n[afakt-worker]"
-  disks: "workloads.disks.prepare\n[afakt-worker]"
-  proxy_start: "workloads.proxy.start\n[afakt-workload]"
-  vm_boot: "workloads.vm.boot\n(osdrivers hypervisor)\n[afakt-workload]"
-  hello: "workloads.guest.hello\n[afakt-workload-proxy]"
-  hydrate: "workspaces.hydrate\n(RPC: workspace.hydrate)\n[afakt-workload-proxy]"
-  input: "workloads.input.write\n[afakt-workload-proxy]"
-  c_create: "workloads.container.create\n(RPC: container.create)\n[afakt-workload-proxy]"
-  c_start: "workloads.container.start\n(RPC: container.start -> PID 1)\n[afakt-workload-proxy]"
+create_phase: "Trace 2a: Create" {
+  create_act: "agents.launch.create_workload\n(WithNewRoot + anchor link)\n[afakt-server]"
+  wl_create: "workloads.instance.create\n(copies anchor to row)\n[afakt-server]"
 
   create_act -> wl_create
-  wl_create -> schedule: "Span Link" {style.stroke-dash: 4}
-  schedule -> claim: "claim payload traceparent"
+}
+
+startup: "Trace 2b: Placement and startup (s to min)" {
+  schedule: "workloads.scheduler.place\n(WithNewRoot + anchor link)\n[afakt-server]"
+  claim: "workloads.worker.claim\n[afakt-worker]"
+  image: "workloads.image.ensure\n(vmimage.resolve / pull)\n[afakt-worker]"
+  disks: "workloads.disks.prepare\n[afakt-worker]"
+  inst_start: "workloads.instance.start\n[afakt-workload]"
+
+  proxy_start: "workloads.proxy.start\n[afakt-workload]"
+  vm_boot: "workloads.vm.boot\n(osdrivers hypervisor)\n[afakt-workload]"
+  hello: "workloads.guest.hello\nPOST /v1/hello\n[proxy -> supervisor]"
+  hydrate: "workspaces.hydrate\nPOST /v1/workspace/hydrate\n[proxy -> supervisor]"
+  input: "workloads.input.write\napi/guest/v1\n[proxy -> supervisor]"
+  c_create: "workloads.container.create\nPOST /v1/containers\n[proxy -> supervisor]"
+  c_start: "workloads.container.start\nPOST /v1/containers/{name}/start\n[proxy -> supervisor]"
+  attempt: "workloads.guest.request.attempt\n(per HTTP attempt, traceparent header)\n[proxy -> supervisor]"
+
+  schedule -> claim: "claim traceparent"
   claim -> image
   claim -> disks
-  claim -> proxy_start: "start record traceparent"
-  proxy_start -> vm_boot
-  vm_boot -> hello
-  hello -> hydrate: "_meta.traceparent"
-  hydrate -> input
-  input -> c_create: "_meta.traceparent"
-  c_create -> c_start: "_meta.traceparent"
+  claim -> inst_start: "start record"
+
+  inst_start -> proxy_start
+  inst_start -> vm_boot
+  inst_start -> hello: "pipe"
+  inst_start -> hydrate: "pipe"
+  inst_start -> input: "pipe"
+  inst_start -> c_create: "pipe"
+  inst_start -> c_start: "pipe"
+
+  hydrate -> attempt: "HTTP"
+  input -> attempt: "HTTP"
+  c_create -> attempt: "HTTP"
+  c_start -> attempt: "HTTP"
 }
 
 execution: "Execution phase (minutes to hours — no single long span)" {
-  log_run: "Log events (immediate):\nagents.launch.running, workloads.guest.session_lost,\nworkloads.worker.adopted, agents.launch.stopping" {
-    shape: document
-  }
+  log_run: "Immediate log events:\nagents.launch.running\nworkloads.guest.session_lost\nworkloads.worker.adopted\nagents.launch.stopping"
 
-  model_trace: "Trace 3a: Model request (1 per call, s to min)" {
-    door: "models.door.request\n[afakt-workload-proxy]"
+  model_trace: "Trace 3a: Model request (s to min)" {
+    door: "models.door.request\n(WithNewRoot + anchor link)\n[proxy -> supervisor]"
     gw: "models.gateway.request\n[afakt-server]"
-    refresh: "models.token.refresh (if due)\n[afakt-server]"
+    refresh: "models.token.refresh\n(if due) [afakt-server]"
     upstream: "models.upstream.call\n(no traceparent outbound)\n[afakt-server]"
 
     door -> gw: "HTTP/2 traceparent"
@@ -65,34 +76,42 @@ execution: "Execution phase (minutes to hours — no single long span)" {
     gw -> upstream
   }
 
-  egress_trace: "Trace 3b: Brokered egress or exec (1 per call)" {
-    egress: "workloads.proxy.egress\n[afakt-workload-proxy]"
-    exec: "workloads.guest.exec\n(via containerd)\n[afakt-workload-proxy]"
+  egress_trace: "Trace 3b: Egress or exec" {
+    egress: "workloads.proxy.egress\n(WithNewRoot + anchor link)\n[proxy -> supervisor]"
+    exec: "workloads.guest.exec\nPOST /v1/execs -> attempt\n[proxy -> supervisor]"
   }
 
-  unemitted: "Not emitted by afakt (headless):\nharness turns, inner tools,\nunbrokered TLS contents" {
+  unemitted: "Not emitted (headless):\nharness turns, inner tools,\nunbrokered TLS contents" {
     style.stroke-dash: 4
   }
 }
 
-teardown: "Trace 4: Collection and teardown (s to min)" {
-  exit_log: "Log event: container.exited\n[afakt-workload-proxy]" {shape: document}
-  diff: "workspaces.extract\n(workspaceDiff / archive)\n[afakt-workload-proxy]"
+teardown: "Trace 4: Teardown (s to min)" {
+  exit_log: "Log event: workloads.container.exited\n(POST /v1/containers/{name}/exit)\n[proxy -> supervisor]"
+  td_root: "workloads.instance.teardown\n(WithNewRoot + anchor link)\n[afakt-worker]"
+  diff: "workspaces.extract\nPOST /v1/workspace/diff -> attempt\n[proxy -> supervisor]"
   out_collect: "workloads.output.collect\n[afakt-workload]"
-  disk_save: "workloads.disks.save\n[afakt-worker]"
-  vm_stop: "workloads.vm.stop\n[afakt-workload]"
-  launch_collect: "agents.launch.collect\n[afakt-server]"
+  vm_stop: "workloads.vm.stop\nPOST /v1/shutdown + VMM stop\n[afakt-workload]"
+  disk_save: "workloads.disks.save\n(after unmount)\n[afakt-worker]"
+
+  exit_log -> td_root: "triggers teardown" {style.stroke-dash: 4}
+  td_root -> diff: "socket + pipe"
+  td_root -> out_collect: "control socket"
+  td_root -> vm_stop: "control socket"
+  td_root -> disk_save
+}
+
+collection: "Trace 5: Collection" {
+  launch_collect: "agents.launch.collect\n(WithNewRoot + anchor & teardown links)\n[afakt-server]"
   conclude: "agents.launch.conclude\n[afakt-server]"
 
-  exit_log -> diff
-  diff -> out_collect
-  out_collect -> disk_save
-  disk_save -> vm_stop
-  vm_stop -> launch_collect: "Span Link" {style.stroke-dash: 4}
   launch_collect -> conclude
 }
 
-admission.submit -> startup.create_act: "Span Link (anchor)" {style.stroke-dash: 4}
+admission.submit -> create_phase.create_act: "Span Link (anchor)" {style.stroke-dash: 4}
+admission.submit -> startup.schedule: "Span Link (anchor)" {style.stroke-dash: 4}
 admission.submit -> execution.model_trace.door: "Span Link (anchor)" {style.stroke-dash: 4}
 admission.submit -> execution.egress_trace.egress: "Span Link (anchor)" {style.stroke-dash: 4}
-admission.submit -> teardown.diff: "Span Link (anchor)" {style.stroke-dash: 4}
+admission.submit -> teardown.td_root: "Span Link (anchor)" {style.stroke-dash: 4}
+admission.submit -> collection.launch_collect: "Span Link (anchor)" {style.stroke-dash: 4}
+teardown.td_root -> collection.launch_collect: "Span Link (teardown_traceparent\nvia instance end report)" {style.stroke-dash: 4}
