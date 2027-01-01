@@ -21,4 +21,4 @@ x-afakt-verification:
   ends-with-its-launch:
     method: test
     level: part
-    shows: "The same two tests find that a launch whose task can't be ended doesn't end either, so nobody sees an ended launch beside an open task."
+    shows: "The same two tests find that a launch doesn't end while its task can't end, so nobody sees an ended launch beside an open task."
