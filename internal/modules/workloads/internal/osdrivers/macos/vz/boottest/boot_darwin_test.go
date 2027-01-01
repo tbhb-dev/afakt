@@ -463,7 +463,9 @@ func TestSandboxedSupervisor(t *testing.T) {
 	}
 
 	socket := filepath.Join(s.provider.Sockets, filepath.Base(s.folder.Dir), "control")
-	for _, request := range []string{"T", strings.Repeat("x", 32) + "T"} {
+	// A whole stop, which only the key keeps the supervisor from taking.
+	stop := `T{"worker":"worker_01kc000000e0080000000000","run":1}`
+	for _, request := range []string{stop, strings.Repeat("x", 32) + stop} {
 		conn, err := new(net.Dialer).DialContext(t.Context(), "unix", socket)
 		if err != nil || conn == nil {
 			panic(fmt.Sprint("dial the supervisor: ", err))
