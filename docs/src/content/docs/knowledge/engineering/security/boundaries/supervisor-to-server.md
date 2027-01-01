@@ -25,9 +25,9 @@ Both sides are in [Z3](../zones/user-account.md).
 
 ### New programs
 
-`afakt-server-next` takes `POST /v1/llm/requests` only on its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api), over HTTP/2 with Transport Layer Security (TLS). The proxy shows a token for models. The server checks the token and the instance on every request. The token identifies the workload, and the instance record supplies the LLM profile. The requests still come from the guest and are untrusted.
+On its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) alone, `afakt-server-next` takes `POST /v1/llm/requests` over HTTP/2 with Transport Layer Security (TLS). For each request, the server checks the proxy's model token and the instance. A model token identifies its workload. The instance record supplies the LLM profile. Guest requests remain untrusted.
 
-The supervisor uses the same API with its own token to request credentials and record what the workspace started with. `afakt-worker-next` shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`. The new server keeps `link.sock` open for the worker's startup check.
+With its own token, the supervisor asks the same API for credentials and records what the workspace started with. Each `afakt-worker-next` process shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`. At startup, the worker checks `link.sock`, which the new server keeps open.
 
 ### Programs in use today
 
@@ -48,7 +48,7 @@ The supervisor uses the same API with its own token to request credentials and r
 | `outcome`, from the same worker | The exit status |
 | `end`, from the same worker | The end of the instance, after the virtual machine has stopped |
 
-The instance routes on this socket are below `/v1/starts/{id}/`. The two image routes are on the worker API of `afakt-server-next`.
+The instance routes on this socket are below `/v1/starts/{id}/`. Both image routes are on the worker API of `afakt-server-next`.
 
 ## What protects it
 
