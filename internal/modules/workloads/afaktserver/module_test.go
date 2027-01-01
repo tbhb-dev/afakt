@@ -600,7 +600,7 @@ func (srv *server) finish(t *testing.T, instanceID string, claim worker.Instance
 
 	end := worker.InstanceEndReport{
 		Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
-		CreationMarker: true,
+		CreationMarker: true, PatchFailure: nil,
 	}
 
 	_, err = srv.worker.ConfirmInstanceEndWithResponse(ctx, instanceID, end)
