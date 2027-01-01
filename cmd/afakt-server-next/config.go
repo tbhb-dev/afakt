@@ -27,8 +27,7 @@ import (
 const (
 	programName = "afakt-server-next"
 
-	apiSocketFile  = "server.sock"
-	linkSocketFile = "link.sock"
+	apiSocketFile = "server.sock"
 
 	defaultHealthAddress = "127.0.0.1:0"
 	defaultLogLevel      = "info"
@@ -79,8 +78,7 @@ type configFile struct {
 	Server serverSettings `toml:"server"`
 }
 
-func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
-func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, linkSocketFile) }
+func (c serverConfig) apiSocket() string { return filepath.Join(c.dataDir, apiSocketFile) }
 
 // load parses flags, environment variables, and configuration files. It returns
 // showVersion as true when --version was passed.
@@ -232,10 +230,7 @@ func resolveConfig(
 	}
 	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
-	err = errors.Join(
-		config.CheckSocket(cfg.apiSocket()),
-		config.CheckModelSocket(cfg.linkSocket()),
-	)
+	err = config.CheckSocket(cfg.apiSocket())
 	if err != nil {
 		return serverConfig{}, fmt.Errorf("validate sockets: %w", err)
 	}
