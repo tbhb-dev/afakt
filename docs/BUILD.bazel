@@ -390,6 +390,18 @@ js_test(
 )
 
 playwright_js_test(
+    name = "term_cards_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/parse5",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "term-cards-page.test.mjs",
+)
+
+playwright_js_test(
     name = "terms_page_test",
     data = glob([
         "src/components/Catalog.astro",
