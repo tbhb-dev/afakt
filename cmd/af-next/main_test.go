@@ -15,9 +15,10 @@ import (
 
 const (
 	e2eWorkloadID = "workload_01j00000000000000000000001"
+	e2eLaunchID   = "agent_launch_01kc000000e008000000000001"
 	e2eVersion    = "v1.2.3"
-	e2eImage      = "example.test/agent@sha256:" +
-		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eDigest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eImage      = "example.test/agent@" + e2eDigest
 )
 
 type runCase struct {
@@ -147,6 +148,30 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 				t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
 					env, test.args, status, &out, &stderr)
 			}
+		}
+	}
+}
+
+// Inside a workload nothing names a socket, so agent run and agent result refuse with
+// socket-required before connecting anywhere when no variable is set.
+func TestAgentRequiresSocket(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range []string{
+		"agent run --harness claude --llm-profile claude-code:primary --image " + e2eDigest +
+			" -p hello",
+		"agent result " + e2eLaunchID,
+	} {
+		var out, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: strings.Fields(args), Stdin: strings.NewReader(""),
+			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
+			LookupEnv: func(string) (string, bool) { return "", false },
+		})
+		if status != 1 || out.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
 		}
 	}
 }

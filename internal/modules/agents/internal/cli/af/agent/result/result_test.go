@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/result"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/sdk/go/agents"
 )
@@ -149,8 +149,7 @@ func check(
 
 	err := result.Show(result.View{
 		Format: cli.ModePlain, Out: &out, ErrOut: &errOut, Screen: nil,
-		Invocation:         func() string { return "afakt-next" },
-		WorkloadInvocation: func() string { return "af-next" },
+		Invocation: func() string { return "af-next" },
 	}, launch)
 	if err == nil {
 		t.Errorf("%s: no failure", name)

@@ -24,7 +24,7 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 
 	response, err := server.SubmitAgentLaunch(limited, request.Launch)
 	if err != nil {
-		return "", submitFailure(ctx, request.Streams, err)
+		return "", submitFailure(ctx, request.Streams.Invocation, err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -32,7 +32,7 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 	launch := acceptedID(response)
 
 	if response.StatusCode != http.StatusAccepted || launch == "" {
-		return "", unsure(ctx, request.Streams, launch)
+		return "", unsure(ctx, request.Streams.Invocation, launch)
 	}
 
 	return launch, nil
@@ -84,13 +84,13 @@ func namedIn(err error) string {
 
 // submitFailure says whether a failed submission started nothing, or whether nobody
 // knows. It never sends the request again.
-func submitFailure(ctx context.Context, streams Streams, err error) error {
+func submitFailure(ctx context.Context, invocation func() string, err error) error {
 	if errors.Is(err, sdk.ErrUnreachable) {
 		return notSent(ctx, err)
 	}
 
 	if launch := namedIn(err); launch != "" {
-		return unsure(ctx, streams, launch)
+		return unsure(ctx, invocation, launch)
 	}
 
 	refused, answered := errors.AsType[*sdk.Error](err)
@@ -99,7 +99,7 @@ func submitFailure(ctx context.Context, streams Streams, err error) error {
 	case answered && refusedForSure(refused.Status):
 		return serverfailure.ServerError(err)
 	case answered, errors.Is(err, sdk.ErrUnknownResult):
-		return unsure(ctx, streams, "")
+		return unsure(ctx, invocation, "")
 	default:
 		return serverfailure.ServerError(err)
 	}
@@ -124,14 +124,14 @@ func notSent(ctx context.Context, err error) error {
 }
 
 // unsure is the failure of a submission after which the agent may be running.
-func unsure(ctx context.Context, streams Streams, launch string) error {
-	code, next := "launch-unconfirmed", streams.Invocation()+" agent result "+launch
+func unsure(ctx context.Context, invocation func() string, launch string) error {
+	code, next := "launch-unconfirmed", invocation()+" agent result "+launch
 	message := "The agent of the launch " + launch + " may be running, or may start later, " +
 		"because the server didn't confirm its start. Don't run agent run again. Read its result: " +
 		next
 
 	if launch == "" {
-		code, next = "launch-unknown", streams.WorkloadInvocation()+" workload list"
+		code, next = "launch-unknown", invocation()+" workload list"
 		message = "Nobody knows whether the launch started, so the agent may be running, and " +
 			"the ID of its launch is unknown. Before you run agent run again, look for its workload: " +
 			next
