@@ -22,13 +22,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/githubtoken"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/encrypted"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/host"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/sshkey"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/wiring"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/host"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 

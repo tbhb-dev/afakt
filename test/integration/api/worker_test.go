@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	testWorkerID = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
-	testProfile  = "claude-code:primary"
+	testProfile = "claude-code:primary"
 )
 
 type workerServer struct {

@@ -138,8 +138,11 @@ type testServer struct {
 	db     *database.DB
 	issuer authorityIssuer
 
-	address   string // Of the worker API, as https://host:port.
-	workloads string // Of the workload API, in the same form.
+	workerAPI, workloadAPI *remoteAPI
+
+	address   string     // Of the worker API, as https://host:port.
+	front     *portRelay // The port in front of the worker API, or nil.
+	workloads string     // Of the workload API, in the same form.
 	cancel    context.CancelFunc
 	done      chan int
 	code      int
@@ -256,6 +259,7 @@ func (s *testServer) modules() moduleSet {
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
+			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}
 
 		return hooks, nil
@@ -299,6 +303,11 @@ func (s *testServer) start(args ...string) {
 
 		switch listener {
 		case workerAPIListener:
+			if s.front != nil {
+				s.front.lead(address)
+				address = s.front.address
+			}
+
 			s.address = "https://" + address
 		case workloadAPIListener:
 			s.workloads = "https://" + address
@@ -364,6 +373,11 @@ func (s *testServer) exit() int {
 func (s *testServer) stop() {
 	if s.cancel == nil || s.ended {
 		return
+	}
+
+	// No new connection goes to a port that the server is about to give up.
+	if s.front != nil {
+		s.front.lead("")
 	}
 
 	s.cancel()

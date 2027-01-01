@@ -20,12 +20,9 @@ import (
 // peek reads the body of a request whose proof is partly in it, up to its limit, and
 // leaves the request with the same bytes for what comes after.
 func peek(request *http.Request, into any) error {
-	tooLarge := problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
-		"the request is too large")
-
 	// Before it reads, so that a client that waits for "100 Continue" sends nothing.
 	if request.ContentLength > bodyLimit {
-		return tooLarge
+		return tooLarge()
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(request.Body, bodyLimit+1))
@@ -34,7 +31,7 @@ func peek(request *http.Request, into any) error {
 	case err != nil:
 		return invalid()
 	case len(raw) > bodyLimit:
-		return tooLarge
+		return tooLarge()
 	}
 
 	request.Body, request.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
@@ -45,6 +42,11 @@ func peek(request *http.Request, into any) error {
 	}
 
 	return nil
+}
+
+func tooLarge() error {
+	return problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
+		"the request is too large")
 }
 
 // address is the IP address of a request's caller, or empty.

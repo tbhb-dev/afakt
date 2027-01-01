@@ -12,12 +12,9 @@ import (
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
-	"go.temporal.io/server/common/authorization"
-	"go.temporal.io/server/common/config"
 	"go.temporal.io/server/temporal"
 
 	sdklog "go.temporal.io/sdk/log"
-	serverlog "go.temporal.io/server/common/log"
 )
 
 const (
@@ -48,14 +45,16 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 	// A stop during the start is for the caller, which then stops in the usual way.
 	ctx = context.WithoutCancel(ctx)
 
+	return start(ctx, folder, func() ([]int, error) { return choosePorts(ctx, folder, log) })
+}
+
+// start runs Temporal on the ports that choose gives.
+func start(
+	ctx context.Context, folder string, choose func() ([]int, error),
+) (*Server, error) {
 	database, err := history(ctx, folder)
 	if err != nil {
 		return nil, fmt.Errorf("history: %w", err)
-	}
-
-	ports, err := choosePorts(ctx, folder, log)
-	if err != nil {
-		return nil, fmt.Errorf("ports: %w", err)
 	}
 
 	server := &Server{Client: nil, service: nil, address: "", history: ""}
@@ -63,23 +62,9 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 		server.history = database.DatabaseName
 	}
 
-	cfg, hosts := serverConfig(database, ports)
-	server.address = cfg.PublicClient.HostPort
-
-	server.service, err = temporal.NewServer(
-		temporal.WithConfig(cfg),
-		temporal.ForServices(temporal.DefaultServices),
-		// Without it, the services find each other through a ring that remembers a
-		// killed server, and a workflow waits most of a minute to go on.
-		temporal.WithStaticHosts(hosts),
-		temporal.WithLogger(serverlog.NewNoopLogger()),
-		temporal.WithAuthorizer(authorization.NewNoopAuthorizer()),
-		temporal.WithClaimMapper(func(*config.Config) authorization.ClaimMapper {
-			return authorization.NewNoopClaimMapper()
-		}),
-	)
+	err = server.listen(database, choose)
 	if err != nil {
-		return nil, fmt.Errorf("set up: %w", err)
+		return nil, err
 	}
 
 	err = server.service.Start()

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A new sign-in token.
+type: object
+additionalProperties: false
+required: [id, expiresAt, token]
+properties:
+  id: {description: The token's ID., type: string, maxLength: 64}
+  expiresAt: {description: "When it ends, in RFC 3339.", type: string, maxLength: 32}
+  token:
+    description: The string to paste on the computer of af. It's a secret, and no other answer has it.
+    type: string
+    maxLength: 16384

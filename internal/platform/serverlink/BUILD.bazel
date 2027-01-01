@@ -27,11 +27,15 @@ go_library(
 
 go_test(
     name = "serverlink_test",
-    srcs = ["link_test.go"],
+    srcs = [
+        "demand_test.go",
+        "link_test.go",
+    ],
     deps = [
         ":serverlink",
         "//internal/platform/serverlink/serverlinktest",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
+        "//vendor/pgregory.net/rapid",
     ],
 )

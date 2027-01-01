@@ -57,6 +57,10 @@ func (noFolders) OpenOutput(
 	return nil, fs.ErrNotExist
 }
 
+func (noFolders) Patch(context.Context, workloads.Folder) (workloads.KeptPatch, error) {
+	return workloads.KeptPatch{}, nil
+}
+
 func (noFolders) Parts(context.Context, workloads.Folder, workloads.Stream) ([]int64, error) {
 	return nil, nil
 }

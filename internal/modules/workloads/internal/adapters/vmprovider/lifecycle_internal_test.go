@@ -128,9 +128,9 @@ func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instance
 
 	select {
 	case got := <-started:
-		if got.Claim.InstanceID != instanceID ||
+		if got.InstanceID != instanceID ||
 			!slices.Equal(got.Receipt.Command, []string{"make"}) {
-			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+			t.Fatalf("the supervisor got a different instance: %s", got.InstanceID)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
@@ -286,6 +286,12 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 
 	requireUnixFixture(t)
 
+	// Another test's program that's starting could hold the slot after its
+	// supervisor has ended.
+	if !alone(t) {
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 
@@ -325,7 +331,14 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
 	}
 
-	held, err = provider.HeldSlots()
+	wantNoHeldSlot(t, provider)
+}
+
+// wantNoHeldSlot wants every slot free at once, without a wait.
+func wantNoHeldSlot(t *testing.T, provider Provider) {
+	t.Helper()
+
+	held, err := provider.HeldSlots()
 	if err != nil || len(held) != 0 {
 		t.Fatalf("held slots after exit = %v, %v", held, err)
 	}

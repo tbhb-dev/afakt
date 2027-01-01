@@ -5,11 +5,21 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/rogpeppe/go-internal/testscript"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
@@ -86,6 +96,51 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// Liveness: a full standard error keeps a failed hook for 10 milliseconds and no longer.
+func TestBlockedHookDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer func() {
+			_ = reader.Close()
+			_ = writer.Close()
+		}()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		start := time.Now()
+		status := run(ctx, cli.Process{
+			Args: []string{"agent", "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
+			Stderr: writer, Version: e2eVersion,
+			LookupEnv: func(string) (string, bool) { return "", false },
+		})
+
+		synctest.Wait()
+
+		if status != 2 || time.Since(start) != 10*time.Millisecond {
+			t.Fatalf("exit %d after %v with blocked standard error", status, time.Since(start))
+		}
+	})
+}
+
+// The built program answers the present af's script of hook calls in the same way.
+func TestCheckCommand(t *testing.T) {
+	t.Parallel()
+
+	binary := testutil.Binary(t, os.Getenv("AF_NEXT_TEST_BIN"))
+
+	var params testscript.Params
+
+	params.Files = []string{testutil.Runfile(t, "test/e2e/af/testdata/agent-check-command.txt")}
+	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
+		"af": testutil.Command("af", binary),
+	}
+
+	testscript.Run(t, params)
+}
+
 // Each command of the program has a name from the vocabulary of go-cli-007.
 func TestCommandNames(t *testing.T) {
 	t.Parallel()
@@ -142,4 +197,106 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Inside a workload nothing names a socket, so agent run and agent result refuse with
+// socket-required before connecting anywhere. A socket listens where the present afakt has
+// its own, by its variable and by its default, and neither command may reach it.
+func TestAgentRequiresSocket(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range []string{
+		"agent run --harness claude --llm-profile claude-code:primary --image " + e2eDigest +
+			" -p hello",
+		"agent result " + e2eLaunchID,
+	} {
+		listener, present := presentSocket(t)
+
+		var out, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: strings.Fields(args), Stdin: strings.NewReader(""),
+			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
+			LookupEnv: func(key string) (string, bool) {
+				value, set := present[key]
+
+				return value, set
+			},
+		})
+		if status != 1 || out.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
+		}
+
+		if connected(t, listener) {
+			t.Errorf("%s: connected to a socket that nobody named", args)
+		}
+	}
+}
+
+// presentSocket listens on a new socket, and returns the environment in which the present
+// afakt would use it.
+func presentSocket(t *testing.T) (net.Listener, map[string]string) {
+	t.Helper()
+
+	folder, err := testutil.ShortFolder(shortName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	socket := filepath.Join(folder, "afakt", "server.sock")
+
+	err = os.Mkdir(filepath.Dir(socket), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return listener, map[string]string{"AFAKT_SOCKET": socket, "XDG_RUNTIME_DIR": folder}
+}
+
+// connected says whether anything connected to listener before this call. It connects and
+// writes a mark, so the first connection that waits is another's or the one with the mark.
+func connected(t *testing.T, listener net.Listener) bool {
+	t.Helper()
+
+	const mark = "?"
+
+	own, err := new(net.Dialer).DialContext(t.Context(), "unix", listener.Addr().String())
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = own.Close() }()
+
+	_, err = io.WriteString(own, mark)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := listener.Accept()
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = first.Close() }()
+
+	// Another's connection can be open and silent.
+	err = first.SetReadDeadline(time.Now().Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := make([]byte, len(mark))
+	_, err = io.ReadFull(first, got)
+
+	return err != nil || string(got) != mark
 }

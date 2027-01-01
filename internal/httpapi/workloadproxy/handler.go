@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -23,12 +24,16 @@ import (
 const maxOrder = 8 << 20
 
 var (
-	errContainers = errors.New("workload proxy: Deps.Containers is nil")
-	errServer     = errors.New("workload proxy: Deps.Server is nil")
+	errContainers  = errors.New("workload proxy: Deps.Containers is nil")
+	errNameServers = errors.New("workload proxy: Deps.NameServers is nil")
+	errServer      = errors.New("workload proxy: Deps.Server is nil")
 )
 
 // Containers is what the orders of the supervisor work on: the containers in the guest of one boot.
 type Containers interface{ workloads.GuestContainers }
+
+// NameServers takes the host's name servers, which the proxy asks.
+type NameServers interface{ workloads.HostNameServers }
 
 // Server is the proxy's link to the server.
 type Server interface {
@@ -42,13 +47,15 @@ type Server interface {
 
 // Deps is what a Handler needs.
 type Deps struct {
-	Containers Containers
-	Server     Server
+	Containers  Containers
+	NameServers NameServers
+	Server      Server
 }
 
 // Handler serves the supervisor's orders.
 type Handler struct {
 	containers Containers
+	servers    NameServers
 	server     Server
 }
 
@@ -60,11 +67,17 @@ func New(deps Deps) (*Handler, error) {
 		return nil, errContainers
 	}
 
+	if deps.NameServers == nil {
+		return nil, errNameServers
+	}
+
 	if deps.Server == nil {
 		return nil, errServer
 	}
 
-	return &Handler{containers: deps.Containers, server: deps.Server}, nil
+	return &Handler{
+		containers: deps.Containers, servers: deps.NameServers, server: deps.Server,
+	}, nil
 }
 
 // RegisterHTTP adds the routes to mux.
@@ -347,6 +360,31 @@ func (h *Handler) SaveWorkspace(writer http.ResponseWriter, request *http.Reques
 	}
 
 	answer(writer, http.StatusOK, api.Saved{Workspace: saved})
+}
+
+// SetNameServers replaces the name servers that the guest's lookups go to.
+func (h *Handler) SetNameServers(writer http.ResponseWriter, request *http.Request) {
+	var order api.NameServers
+
+	if !accept(writer, request, &order) {
+		return
+	}
+
+	servers := make([]netip.AddrPort, 0, len(order.Servers))
+
+	for _, given := range order.Servers {
+		server, err := netip.ParseAddrPort(given)
+		if err != nil {
+			writer.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
+
+		servers = append(servers, server)
+	}
+
+	h.servers.SetServers(servers)
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 // accept reads an order. It answers one that it can't read.

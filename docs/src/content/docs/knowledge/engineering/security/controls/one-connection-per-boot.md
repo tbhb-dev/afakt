@@ -9,7 +9,7 @@ status: draft
 updated: "2026-12-31"
 x-afakt-id: 01mafc4gskedaas5qdt2dx8yty
 x-afakt-label: C5
-x-afakt-tested: automated
+x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
     - ../threats/host-process-takeover.md
@@ -47,7 +47,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/supervisor/guesttest/guest_test.go#TestOneSession
         shows: stand-in
-      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
+      - test: internal/modules/workloads/internal/osdrivers/macos/vz/boottest/boot_test.go#TestStray
         shows: real-guest
   - id: only-own-host
     text: In the new programs, the guest refuses a host without the workload's ID from an authority of its boot files.
@@ -81,13 +81,9 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestSignedInSupervisor
         shows: real-guest
-      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
-        shows: real-guest
   - id: key-off-disks
     text: After a save, the guest's disks don't hold the key.
-    evidence:
-      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
-        shows: real-guest
+    evidence: []
   - id: key-private
     text: Only the user can read the file with the guest's key.
     evidence:
@@ -103,15 +99,13 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestRepeatedDial
         shows: real-guest
-      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
-        shows: real-guest
 ---
 
 # One connection for each boot (C5)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R1](../threats/host-process-takeover.md) | Yes |
+| None | [R1](../threats/host-process-takeover.md) | In part |
 
 ## How it works
 
@@ -145,11 +139,11 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 | In the new programs, what the guest boots from has no private key of the connection. | `TestNoPrivateKey`, `TestTheHostDrivesTheGuest` |
 | In the new programs, the first connection whose handshake completes is the only one of the boot, also while that handshake runs. | `TestASecondConnectionGetsNothing` |
 | The supervisor closes the port when no guest signs in within one minute. | `TestFailedSignIn` |
-| After the sign-in, the file with the guest's key doesn't exist. | `TestSignedInSupervisor`, `TestBootKey` |
-| After a save, the guest's disks don't hold the key. | `TestBootKey` |
+| After the sign-in, the file with the guest's key doesn't exist. | `TestSignedInSupervisor` |
+| After a save, the guest's disks don't hold the key. | None |
 | Only the user can read the file with the guest's key. | `TestBootFiles` |
 | After a crash, the next command for the workload empties and deletes the file. | `TestDiscard` |
-| The supervisor keeps working when a guest tries to connect again. | `TestRepeatedDial`, `TestStray` |
+| The supervisor keeps working when a guest tries to connect again. | `TestRepeatedDial` |
 
 ## Limits
 

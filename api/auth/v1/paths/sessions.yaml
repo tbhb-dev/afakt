@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: listAuthSessions
+  summary: List the sign-ins of af.
+  description: >-
+    Only for the server's own user on its Unix socket. Others get NotAllowed.
+  responses:
+    '200':
+      description: The sign-ins, the one that signed in longest ago first.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/AuthSessionList.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.

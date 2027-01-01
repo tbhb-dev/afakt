@@ -13,6 +13,7 @@ load("@rules_go//go:def.bzl", "go_library")
 _FOLDERS = [
     "admin/v1",
     "agents/v1",
+    "auth/v1",
     "common/v1",
     "events/v1",
     "guest/v1",
@@ -31,6 +32,7 @@ _FOLDERS = [
 # The groups of the public API, which openapi.yaml joins.
 _GROUPS = [
     "agents",
+    "auth",
     "models",
     "secrets",
     "system",

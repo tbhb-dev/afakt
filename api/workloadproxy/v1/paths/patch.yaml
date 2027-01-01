@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: makePatch
+  summary: Get the patch of the workspace.
+  description: >-
+    Has the guest make one patch from the commit to the files of the workspace, after the main container's end. The
+    answer comes only once the proxy has the whole patch, of at most 8 MiB, with the size and digest that the guest
+    names for it. A refusal with the reason PatchTooLarge is a patch over that limit.
+  requestBody:
+    required: true
+    description: The commit.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/PatchOrder.yaml}
+  responses:
+    '200':
+      description: The patch, whole.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    default:
+      description: There's no whole patch.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The patch stays on the computer of the instance, and reading it grants no credential.
