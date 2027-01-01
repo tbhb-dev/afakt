@@ -366,8 +366,26 @@ def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
         (tmp_path / "lint/all").read_text().splitlines()
     )
     others = [f"-{target}" for target in lint[1] + docs[1] + vet]
+    fetched = run_bazel(
+        tmp_path / "fetch", ("checks", "Fetch external build and test tools"), None
+    )
+    assert fetched == (0, ["//...", *others])
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
+
+
+def test_other_system_targets_stay_out_of_pr_selection_and_fail_on_main(
+    tmp_path: Path,
+) -> None:
+    workflow = ci()
+    vet = vet_targets(tmp_path, None)
+    assert set(vet) == set(workflow["env"]["VET_TARGETS"].split())
+    select = step("checks", "Select affected targets")["with"]
+    assert select["query"] == "//... except set(${{ env.VET_TARGETS }})"
+    assert workflow["jobs"]["vet"]["if"] == "github.event_name == 'push'"
+    assert conclude("push", {"vet": {"result": "failure"}}) == 1
+    assert conclude("pull_request", {"vet": {"result": "skipped"}}) == 0
+    assert conclude("merge_group", {"vet": {"result": "skipped"}}) == 0
 
 
 DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs")]
@@ -466,15 +484,34 @@ def run_disk_cache(tmp_path: Path, run: DiskRun) -> int:
         pytest.param(DiskRun("Linux", "true", 40, 40, 1), False, id="little-new"),
         pytest.param(DiskRun("Linux", "true", 40, 40, 4), True, id="enough-new"),
         pytest.param(DiskRun("Linux", "true", 0, 0, 4), True, id="nothing-restored"),
-        pytest.param(DiskRun("Linux", "true", 0, 0, 0), True, id="nothing-at-all"),
+        pytest.param(DiskRun("Linux", "true", 0, 0, 0), False, id="nothing-at-all"),
+        pytest.param(DiskRun("Linux", "false", 0, 0, 0), False, id="failed-empty"),
+        pytest.param(DiskRun("Linux", "true", 40, 0, 0), False, id="used-nothing"),
+        pytest.param(
+            DiskRun("Linux", "false", 40, 0, 0), False, id="failed-used-nothing"
+        ),
         pytest.param(DiskRun("Linux", "false", 40, 30, 4), True, id="failed-late"),
         pytest.param(
             DiskRun("Linux", "false", 40, 30, 1), False, id="failed-late-little-new"
         ),
         pytest.param(DiskRun("Linux", "false", 40, 8, 4), False, id="failed-early"),
         pytest.param(DiskRun("macOS", "true", 40, 40, 1), True, id="macos-little-new"),
+        pytest.param(DiskRun("macOS", "true", 0, 0, 0), False, id="macos-empty"),
+        pytest.param(
+            DiskRun("macOS", "false", 0, 0, 0), False, id="macos-failed-empty"
+        ),
+        pytest.param(
+            DiskRun("macOS", "false", 40, 8, 4), False, id="macos-failed-early"
+        ),
         pytest.param(
             DiskRun("Windows", "true", 40, 40, 1), True, id="windows-little-new"
+        ),
+        pytest.param(DiskRun("Windows", "true", 0, 0, 0), False, id="windows-empty"),
+        pytest.param(
+            DiskRun("Windows", "false", 0, 0, 0), False, id="windows-failed-empty"
+        ),
+        pytest.param(
+            DiskRun("Windows", "false", 40, 8, 4), False, id="windows-failed-early"
         ),
     ],
 )
@@ -483,6 +520,47 @@ def test_a_disk_cache_gets_saved_only_when_it_is_worth_it(
 ) -> None:
     assert run_disk_cache(tmp_path, run) == run.used + run.added
     assert (tmp_path / "output").exists() == saved
+
+
+@pytest.mark.parametrize(
+    ("restored_kb", "used_kb", "passed"),
+    [
+        pytest.param(0, 0, "false", id="empty-subdirs-failed"),
+        pytest.param(0, 0, "true", id="empty-subdirs-passed"),
+        pytest.param(512, 4, "false", id="sub-mb-failed-shrink"),
+    ],
+)
+def test_save_disk_cache_rejects_empty_subdirs_and_sub_mb_shrink(
+    tmp_path: Path, restored_kb: int, used_kb: int, passed: str
+) -> None:
+    disk = tmp_path / ".cache/bazel-disk"
+    (disk / "ac/00").mkdir(parents=True)
+    (disk / "cas/00").mkdir(parents=True)
+    (tmp_path / "bazel").write_text("#!/bin/sh\n")
+    (tmp_path / "bazel").chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "RUNNER_OS": "Linux",
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "PASSED": passed,
+    }
+    if restored_kb:
+        (disk / "ac/00/old").write_bytes(os.urandom(restored_kb << 10))
+    [use] = [
+        s for s in action_steps("remote-cache") if s["name"] == "Use the disk cache"
+    ]
+    assert bash(use["run"], env) == (0, "")
+    start = (tmp_path / "bazel-disk-start").stat().st_mtime
+    if restored_kb:
+        os.utime(disk / "ac/00/old", (start - 60, start - 60))
+    if used_kb:
+        (disk / "cas/00/new").write_bytes(os.urandom(used_kb << 10))
+        os.utime(disk / "cas/00/new", (start + 60, start + 60))
+    save = "set -o pipefail\n" + action_steps("save-disk-cache")[0]["run"]
+    assert bash(save, env) == (0, "")
+    assert not (tmp_path / "output").exists()
 
 
 def test_main_deletes_replaced_caches_after_the_jobs_that_save_them() -> None:
@@ -552,13 +630,21 @@ esac
 """
 
 
-def cache(number: int, kind: str, day: int, **other: str) -> dict[str, Any]:
+def cache(
+    number: int,
+    kind: str,
+    day: int,
+    *,
+    size_in_bytes: int = 100 << 20,
+    **other: str,
+) -> dict[str, Any]:
     """Name the fields that the action reads from a listed cache."""
     return {
         "id": number,
         "key": f"bazel-disk-{kind}-{number:040x}",
         "ref": "refs/heads/main",
         "created_at": f"2026-12-{day:02}T04:00:00.5Z",
+        "size_in_bytes": size_in_bytes,
     } | other
 
 
@@ -623,6 +709,27 @@ def test_only_the_newest_cache_of_each_kind_stays(tmp_path: Path) -> None:
     # The one lint and the one macOS cache of main stay.
     assert deleted == [1, 4, 5, 7, 9]
     assert said.count("Deleted bazel-disk-") == len(deleted)
+
+
+def test_a_tiny_or_empty_cache_never_replaces_the_last_good_one(
+    tmp_path: Path,
+) -> None:
+    pages = [
+        [
+            # Today's case: a newer 231-byte cache must not delete the good one.
+            cache(1, "linux-x64", 1, size_in_bytes=5 << 30),
+            cache(2, "linux-x64", 2, size_in_bytes=231),
+            # Only the newest good cache stays; older good and newer tiny go.
+            cache(3, "docs", 1, size_in_bytes=600 << 20),
+            cache(4, "docs", 2, size_in_bytes=640 << 20),
+            cache(5, "docs", 3, size_in_bytes=1 << 20),
+            # Without any good cache, all tiny ones are deleted.
+            cache(6, "lint", 1, size_in_bytes=228),
+            cache(7, "lint", 2, size_in_bytes=231),
+        ]
+    ]
+    deleted, _ = delete_caches(tmp_path, pages)
+    assert deleted == [2, 3, 5, 6, 7]
 
 
 def test_a_refused_deletion_warns_and_the_others_go_on(tmp_path: Path) -> None:
