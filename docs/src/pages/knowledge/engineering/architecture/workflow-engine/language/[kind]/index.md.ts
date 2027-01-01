@@ -13,7 +13,7 @@ export function GET({ props: { step } }: { props: { step: typeof steps[number] }
     ...flatten(step.fields).map(f => `- \`${f.path}\` (${f.type}, ${f.optional ? "optional" : "required"}) — ${f.text}`),
     ...(step.example ? ["## Example", "\`\`\`json\n" + JSON.stringify(step.example, null, 2) + "\n\`\`\`"] : []),
     ...(step.repair ? [step.repair.invalid, "## Semantics", ...trace.map(([state, text]) => "- \`" + state + "\` " + text), step.repair.question] : []),
-    "## Invariants", ...step.invariants.map(([id, text]) => "- " + id + " — " + text),
+    "## Invariants", ...step.invariants.map(([id, text, hash]) => "- " + link(id, graph + "invariants/#" + hash) + " — " + text),
     "## Source", "\`\`\`cue\n" + cue + "\`\`\`", ...(step.repair ? ["\`\`\`racket\n" + redex + "\`\`\`"] : []),
     "## Links", ...links.map(([name, path]) => "- " + link(name, graph + path)),
   ].join("\n\n"))

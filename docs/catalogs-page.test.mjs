@@ -183,6 +183,8 @@ try {
     assert.equal(await sidebar.getAttribute("aria-current"), "page")
     assert.equal(await sidebar.getAttribute("href"), "/" + language)
     if (!slug) {
+      assert.equal(await page.locator(".catalog summary:visible").count(), 0)
+      await accessible()
       await page.getByRole("searchbox", { name: "Search step kinds" }).fill("maxAttempts")
       await page.locator(".catalog .best").waitFor()
       assert.deepEqual(await listed(), ["/" + language + "call/"])
@@ -192,6 +194,11 @@ try {
     for (const view of ["example", "semantics", "invariants", "source", "links"]) {
       await page.locator(`a[href="#view-${view}"]`).click()
       await page.locator("#view-" + view).waitFor()
+      await accessible()
+      if (view === "example") {
+        await page.locator("#note-kind a").press("Enter")
+        await page.locator("#field-kind:focus").waitFor()
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       if (view === "semantics") {
         await page.locator(".trace button").last().click()

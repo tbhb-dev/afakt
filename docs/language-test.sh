@@ -9,7 +9,10 @@ cd docs/src/records/language
 for file in examples/*.json; do
   "$cue" vet -c -d '#Step' steps.cue "$file"
 done
-for invalid in '{"kind":"return","outcome":"passed","retry":{"maxAttempts":2}}' \
+for invalid in '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","onLimit":"stop"}' \
+  '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","maxVisits":0,"onLimit":"stop"}' \
+  '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","retry":{"maxAttempts":0}}' \
+  '{"kind":"return","outcome":"passed","retry":{"maxAttempts":2}}' \
   '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","maxVisits":3}'; do
   if echo "$invalid" | "$cue" vet -c -d '#Step' steps.cue json: -; then
     exit 1

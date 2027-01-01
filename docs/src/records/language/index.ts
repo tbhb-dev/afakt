@@ -25,7 +25,7 @@ export const links = [
 const repair: Record<string, { label: string; invalid: string; question: string }> = {
   call: { label: "fix",
     invalid: "Remove onLimit while keeping maxVisits. The checker requires a destination when the budget runs out.",
-    question: "Should a skipped call spend a visit? Compare both guard placements below." },
+    question: "Should a skipped call spend a visit?" },
   return: { label: "done",
     invalid: "Add a retry field to this return. The checker rejects it because a return invokes no operation.",
     question: "What can the caller observe when a nested graph returns? This example covers only the result." },
