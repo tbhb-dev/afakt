@@ -40,7 +40,7 @@ sidebar: {order: 4}
 
 | Concern | Choice |
 | --- | --- |
-| Language | Go |
+| Languages | Go for afakt programs and Swift for the planned Apple clients |
 | Workflow engine | Temporal |
 | Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
