@@ -71,9 +71,8 @@ func (r *Records) End(ctx context.Context, record agents.LaunchRecord, refusal s
 	ctx = telemetry.Resume(context.WithoutCancel(ctx), record.TraceParent)
 	all, failure := attributes(record), ""
 
-	outcome := record.Result.Outcome
-	if outcome != agents.Succeeded && outcome != agents.Cancelled {
-		failure = cmp.Or(refusal, string(outcome))
+	if result := record.Result.Outcome; result != agents.Succeeded && result != agents.Cancelled {
+		failure = cmp.Or(refusal, string(result))
 		all = append(all, attribute.String("error.type", failure))
 	}
 
