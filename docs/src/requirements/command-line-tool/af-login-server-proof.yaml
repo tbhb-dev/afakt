@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb98hhexfwqtjqm4xtb6bc57
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: af connects to the server named in a sign-in string
+  system: command-line tool
+  shall: verify the server's exact SPIFFE identity and the certificate against the string's trust bundle before sending the token
+x-afakt-reason: Another server could spend the token before the operator signs in.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  certificate:
+    method: test
+    level: part
+    shows: A listener with another identity, another authority, or no certificate gets no token.

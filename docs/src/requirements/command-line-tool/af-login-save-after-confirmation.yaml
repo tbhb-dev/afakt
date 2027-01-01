@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb98hhe4epyrt2xc63yxx9qk
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: af signs in while a saved sign-in already exists
+  system: command-line tool
+  shall: replace the saved sign-in only after the server accepts the token and confirms the new certificate
+x-afakt-reason: A failed sign-in should leave the operator's working credentials usable.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  existing:
+    method: test
+    level: part
+    shows: A refusal, an unconfirmed certificate, or a certificate for another key leaves the saved sign-in and its key in place.
