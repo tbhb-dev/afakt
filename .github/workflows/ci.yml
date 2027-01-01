@@ -665,6 +665,7 @@ jobs:
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
+          //internal/modules/identity/internal/adapters/afstate:afstate_test
           //internal/modules/workloads/internal/adapters/workerkey/...
           //internal/platform/keystore/...
           //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test

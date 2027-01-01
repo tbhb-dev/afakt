@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
@@ -35,7 +36,7 @@ func loads(t *testing.T, desk computer, want identity.LocalSignIn, stored []byte
 func TestLoad(t *testing.T) {
 	t.Parallel()
 
-	for name, inFile := range map[string]bool{"in a file": true, "in the store": false} {
+	for name, inFile := range places() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -192,20 +193,6 @@ func TestLoadWindowsStayOn(t *testing.T) {
 	}
 }
 
-// mode returns the mode of a file.
-func mode(t *testing.T, path string) os.FileMode {
-	t.Helper()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-
-		return 0 // For the nil analyzer.
-	}
-
-	return info.Mode()
-}
-
 // A key file that doesn't parse, or that others can read, is key-unreadable and stays.
 func TestLoadKeyUnreadable(t *testing.T) {
 	t.Parallel()
@@ -217,15 +204,9 @@ func TestLoadKeyUnreadable(t *testing.T) {
 	open := newComputer(t)
 	open.save(t, true)
 
-	must(t, os.Chmod(open.path("af.key"), mode(t, open.path("af.key"))|0o044))
+	filestest.LetOthersRead(t, open.path("af.key"))
 
-	computers := []computer{broken}
-	// Windows has no such mode: there, the access list says who can read the file.
-	if mode(t, open.path("af.key"))&0o044 != 0 {
-		computers = append(computers, open)
-	}
-
-	for _, desk := range computers {
+	for _, desk := range []computer{broken, open} {
 		_, _, err := desk.state.Load(t.Context())
 		if !errors.Is(err, identity.ErrKeyUnreadable) ||
 			!strings.Contains(err.Error(), desk.path("af.key")) {
