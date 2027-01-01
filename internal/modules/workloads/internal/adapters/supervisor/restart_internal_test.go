@@ -166,16 +166,24 @@ func TestSuperviseTakenOverDuringTheBoot(t *testing.T) {
 
 			world := newRestart(ctx, t, true)
 			instance := world.claimAndRestart(ctx, 1)
+
+			const nextRun = 2
+
+			t.Cleanup(func() {
+				world.stopSupervisor(context.WithoutCancel(ctx), instance, nextRun)
+			})
+
 			first, stop := context.WithCancel(ctx)
 			t.Cleanup(stop)
 
 			world.tokens.read = func() {
 				stop() // The first worker ends, during its boot.
 
-				err := world.worker.Adopt(ctx, instance, 2)
+				err := world.worker.Adopt(ctx, instance, nextRun)
 				if err == nil && saved {
 					report := world.report
-					report.Run, report.Instances = 2, []workloads.InstanceReport{instance.Entry()}
+					report.Run = nextRun
+					report.Instances = []workloads.InstanceReport{instance.Entry()}
 					_, err = world.reports.Report(ctx, report)
 				}
 
@@ -191,6 +199,15 @@ func TestSuperviseTakenOverDuringTheBoot(t *testing.T) {
 
 			world.expectExit(ctx, true)
 		})
+	}
+}
+
+func (world *restart) stopSupervisor(ctx context.Context, instance workloads.Folder, run int64) {
+	world.t.Helper()
+
+	err := world.worker.Stop(ctx, instance, run, 0)
+	if err != nil {
+		world.t.Error(err)
 	}
 }
 

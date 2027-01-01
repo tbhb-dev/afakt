@@ -20,7 +20,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/vmprovider/osdrivers/scope_linux_test.go#TestLeaveServiceWithoutUserManager"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/adapters/vmprovider/local/managed_test.go#TestPrepareRefusesWithoutScope"
+  - test: "internal/modules/workloads/internal/adapters/vmprovider/osdrivers/scope_linux_test.go#TestPrepareRefusesWithoutScope"
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/vmprovider/osdrivers/host_windows_test.go#TestLeaveServiceNeedsABreakaway"
     shows: stand-in
@@ -92,6 +92,8 @@ If the user manager stops between claim and start, the instance ends with `boot-
 It tries to make a scope before it gets the images, and refuses the instance if it can't. It tries again right before it starts the supervisor, and starts none without a scope.
 
 A Windows worker checks for breakaway before getting images. It refuses a restrictive job before it creates an instance folder or starts a supervisor.
+
+The check reads only the worker's immediate job object, so an outer job that forbids breakaway can still keep the supervisor in that job (tbhb-dev/afakt#3614).
 
 ### What to do
 
