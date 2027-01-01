@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+session: Agent session
+cli: af
+server: afakt-server
+worker: afakt-worker
+
+session -> cli: "run"
+cli -> server: "create the run"
+server -> cli: "launch ID"
+cli -> session: "launch ID"
+session -> cli: "wait"
+cli -> server: "read, kept open"
+server -> server: "restarts"
+cli -> server: "read again"
+worker -> server: "output and patch"
+worker -> server: "end of the run"
+server -> cli: "outcome"
+cli -> session: "exit status"
+session -> cli: "result"

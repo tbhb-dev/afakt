@@ -550,6 +550,7 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
+          //internal/modules/agents/internal/adapters/shellguard:shellguard_test
           //test/e2e/bundle:bundle_test
       # Room for two 25-minute attempts and two minutes for diagnostics, waiting
       # for killed processes, and restart. A disk cache after a wide change can
@@ -592,6 +593,7 @@ jobs:
           //cmd/af-next:af-next_test
           ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
+          //internal/modules/agents/internal/adapters/shellguard:shellguard_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
