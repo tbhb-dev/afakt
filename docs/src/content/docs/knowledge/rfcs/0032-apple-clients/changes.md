@@ -25,16 +25,19 @@ The operator approved [RFC-0032](index.md) on 2027-01-01. These tables list the 
 | [Constraints](../../engineering/architecture/02-constraints.md) | Every afakt process uses Go | Allow Swift for the Apple clients. Keep the Go constraint for the server, worker, and workload programs. |
 | [Context and scope](../../engineering/architecture/03-context-and-scope.md) | Lists operators and callers | Add the Mac app and the native iPhone and iPad client. Show how the operator connects to the server and controls services on this Mac. |
 | [Deployment](../../engineering/architecture/07-deployment-view.md) | A local worker joins a server like any other worker | Keep enrollment. Add the Mac installation choices, separate jobs for the login session, and consent for work after Quit. Describe the App Store constraints alongside direct distribution. |
-| [Web UI](../../engineering/architecture/web-ui/index.md) | A browser loads the app from the server | The Mac can open that same origin in a web view. Keep service controls in native code and leave the server's checks in place. |
-| [Virtual machines on macOS](../../engineering/architecture/workloads/macos-vmm.md) | Evaluates App Sandbox against a takeover of the proxy | Explain the scope of those experiments under [RFC-0019](../0019-workload-trust-boundary/index.md). Record the separate question of what access a service needs and link the helper trial. |
-| [Observability](../../engineering/architecture/observability/index.md#choices-that-are-open) | Proposes VictoriaMetrics and VictoriaLogs together | Record the preference for VictoriaMetrics in embedded mode and link the [detector queries](findings.md#embedded-metrics). Keep the choice of span storage separate. |
+| [Releases and updates](../../engineering/architecture/07-deployment-view.md#releases-and-updates) | Workers follow a desired version | Leave standalone installs to `afaktup`. Update the signed bundle as a unit and flag version differences. |
+| [Secret stores](../../engineering/architecture/secrets/stores.md) | The server uses the login keychain | Cover a locked keychain and access to installed sign-in tools from the login job. |
+| [Trust boundaries](../../engineering/security/threat-model/04-trust-boundaries.md) | Describes the boundary with the guest | Keep the proxy trusted under [RFC-0019](../0019-workload-trust-boundary/index.md) and use its profile as a last line of defense. |
+| [Web UI](../../engineering/architecture/web-ui/index.md) | A browser loads the app from the server | Limit the web view to anonymous pages. Use the browser for authenticated work and require a fresh passkey for each approval. |
+| [Virtual machines on macOS](../../engineering/architecture/workloads/macos-vmm.md) | The proxy profile fails inside App Sandbox | Explain why the direct download keeps the worker outside App Sandbox. Link the [helper trial](findings.md) and describe the store client without local jobs. |
+| [Observability](../../engineering/architecture/observability/index.md#choices-that-are-open) | Proposes VictoriaMetrics and VictoriaLogs together | Record the preference for VictoriaMetrics in embedded mode and link the [detector queries](../../engineering/architecture/observability/embedded-trials.md#embedded-metrics). Keep the choice of span storage separate. |
 | [Alarm delivery](../../engineering/architecture/alarms/delivery.md) | Proposes an iOS app for alarms and approvals | Link to the phone experience in this charter. Continue to escalate by text and phone until a trial covers delivery and answers during an outage. |
 
 ## Design and product
 
 | Page | Says today | Says then |
 | --- | --- | --- |
-| [Experiences](../../product/experiences/index.md) | Each experience describes a web screen | Reuse the same objects and actions. Identify the device and the question for each new experience. Start with Mac setup and recovery, phone triage, and review on iPad. |
+| [Experiences](../../product/experiences/index.md) | Each experience describes a web screen | Reuse the same objects and actions. Require an experience and an RFC with a [runnable mockup](../../processes/knowledge-management/web-ui-mockups.md) before building each new screen. Start with Mac setup and recovery, phone triage, and review on iPad. |
 | [Tokens](../../design/foundations/tokens.mdx) | Describes the CSS and JavaScript forms | Name Swift as a planned output from the same sources. Keep rules for behavior separate from values. |
 | [Notifications](../../design/patterns/notifications.mdx) | Distinguishes dismissing a notice from acknowledging an alarm | Apply the same meanings to native notifications. Keep private details off a locked screen and open decisions in the app. |
 

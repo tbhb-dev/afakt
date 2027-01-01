@@ -32,11 +32,11 @@ The operator approved this charter on 2027-01-01. It covers three parts of that 
 2. **One native SwiftUI app for iPhone and iPad.** The phone helps the operator decide what needs attention. The iPad keeps a decision and its evidence side by side. Both are clients.
 3. **One design system.** The apps share the meaning of an alarm, an action, and its result with the web UI. Each device gets its own layout.
 
-Start with one operator and a personal Mac. Workload policy and approval rights stay the same. See [trials and distribution research](findings.md) for the evidence and [changes on approval](changes.md) for the knowledge base updates.
+Start with one operator and a personal Mac. Workload policy and approval rights stay the same. See [the Mac helper trial](findings.md) for the evidence and [changes on approval](changes.md) for the knowledge base updates.
 
 ## What runs on this Mac?
 
-During setup, the operator chooses a server to connect to or starts one here. They can offer the Mac as a worker in either case. Settings show the server's name and the local services separately. Switching the window to another server leaves the worker enrolled with its original server.
+In the direct download, the operator chooses a server to connect to or starts one here. They can offer the Mac as a worker in either case. Settings show the server's name and the local services separately. Switching the window to another server leaves the worker enrolled with its original server.
 
 | What the operator wants | What runs after Quit with consent |
 | --- | --- |
@@ -73,47 +73,53 @@ Ask before starting work at login or keeping it running after Quit. Explain how 
 
 When a worker restarts, the [supervision design](../../engineering/architecture/workloads/supervision.md) calls for the new worker to adopt surviving supervisors. The Mac trial with a separate process session used a test program. Whether a VM keeps running through a service restart and an app update remains open. An update must account for jobs still using the old release before replacing it.
 
+### Who updates the installation
+
+Leave standalone installations with [`afaktup`](../../engineering/architecture/07-deployment-view.md#releases-and-updates). Detect an existing service before registering another. The direct download replaces the whole signed app after the operator accounts for running jobs. Neither `afaktup` nor the worker's version check may rewrite a bundled executable. Show a version mismatch when the server requests a different worker release. Only the store updates a store installation.
+
 ### Keep the store open as a choice
 
 Use the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) as constraints from the start. A personal build can test these choices without a store submission.
 
-- **One app (2.4.5).** Bundle the helpers and language resources with the app. Keep writes in permitted containers. Use public APIs without a privileged installer. A store build gets updates only through the store.
-- **Downloaded code (2.4.5 and 2.5.2).** Can the worker download and run guest images and harnesses within Apple's rules? Running the code in a VM doesn't settle that question. Describe the downloads and the content of the web view to App Review.
-- **Native use (4.2).** Show how the operator can recover a local service even when its web page won't load. A web frame alone offers little beyond a browser.
+Plan a sandboxed Mac App Store client for an existing server. Give it native windows for the inbox and its evidence (4.2). Keep its data in its container. Leave out local jobs, installers, and guest downloads (2.4.5 and 2.5.2).
+
+Adding a worker to that build would require an approved way to confine the proxy inside App Sandbox. Test the file and process restrictions below before proposing it. App Review would also need to assess the guest images and harnesses the worker downloads.
 
 Before submission, check the full rules again. Give App Review a working example with synthetic data. Include what leaves the device for model providers, what the app keeps, and how the operator controls it.
 
 ## Can the services use separate sandboxes?
 
-Apple [documents the combinations](https://developer.apple.com/forums/thread/802443) for a job registered through `SMAppService`. Give the server and worker separate signing identities and set the App Sandbox entitlement separately on each executable.
+Apple [documents the combinations](https://developer.apple.com/forums/thread/802443) for a job registered through `SMAppService`. Each job can have its own App Sandbox entitlement.
 
 | App | Jobs it can register |
 | --- | --- |
 | Sandboxed | Only sandboxed jobs |
 | Outside App Sandbox | Either kind, chosen separately for each job |
 
-Design for a sandboxed app and two sandboxed jobs from the first personal build. [The trial](findings.md) shows why the helper needs its own virtualization entitlement.
+For the direct download, keep the app, server, worker, and supervisor outside App Sandbox. Only the workload proxy runs under its own profile. See [the helper trial](findings.md) for the virtualization entitlement.
 
-A job launched by `launchd` differs from a [child process](https://developer.apple.com/forums/thread/678819). A worker passes its sandbox restrictions to the supervisor it starts, even if that supervisor starts a new process session to keep running when the worker stops. The supervisor that creates the VM also needs Apple's [virtualization entitlement](https://developer.apple.com/documentation/virtualization/adding-the-virtualization-entitlement-to-your-project). Disk and socket access need separate checks.
+A job launched by `launchd` differs from a [child process](https://developer.apple.com/forums/thread/678819). Each worker passes its sandbox restrictions to the supervisor it starts, even if that supervisor starts a new process session to keep running when the worker stops. Creating a VM also requires Apple's [virtualization entitlement](https://developer.apple.com/documentation/virtualization/adding-the-virtualization-entitlement-to-your-project). Disk and socket access need separate checks.
 
 | Process | Access the design must account for |
 | --- | --- |
 | App | The selected server, native sign-in and local service controls |
-| Server | Listeners, local clients, persistent database and event files, artifacts, and keys |
+| Server | Listeners, local clients, persistent database and event files, artifacts, the login keychain, and installed sign-in tools |
 | Worker | Enrollment key, server connection, verified image cache, workload folders, and supervisor startup |
 | Supervisor and proxy | VM disks, guest transport, control sockets, handover, and the network connections each needs |
 
-Separate containers raise a question for the command line too. How can both clients connect to the service without sharing the server's private files? A long container path can exceed [Go's 103-byte socket limit on macOS](../../../../../constraints/macos-unix-socket-path.yaml). The choice of locations and access rights is open.
+The server runs the installed `codex` and `agy` tools to [renew sign-ins](../../engineering/architecture/secrets/providers.md). Test whether the login job can find them and access the [keychain](../../engineering/architecture/secrets/stores.md) with the operator's consent. The helper trial covered neither. A locked keychain needs a recovery path. The store client leaves renewal to its server.
 
 ### The boundary with the guest
 
 Under [RFC-0019](../0019-workload-trust-boundary/index.md), the supervisor and proxy sit on the trusted side of the boundary with a hostile guest. Test each [entry point](../0019-workload-trust-boundary/attack-surface.md) with requests from the guest that would exceed a resource limit or use a credential on the wrong connection.
 
-[Earlier Mac experiments](../../engineering/architecture/workloads/macos-vmm.md) asked how to limit a proxy after a takeover. They found that a custom profile couldn't run inside App Sandbox. That result matters only for a design that combines the two. Containing a proxy after takeover is outside the threat model. How little access to the operator's Mac does each service need? A sandbox around a worker doesn't check guest requests or separate the workloads that share it.
+RFC-0019 accepts the risk of a proxy compromise. It still keeps a last line of defense. The [proxy profile](../../../../../requirements/supervisor/confined-reader.yaml) must prevent the proxy from opening the operator's files or another workload's files and from starting programs.
+
+The worker would pass App Sandbox to the supervisor and on to the proxy. [Mac experiments](../../engineering/architecture/workloads/macos-vmm.md) found that `sandbox_init` fails inside App Sandbox. App Sandbox alone permits too much. That rules out a sandboxed worker with the current design. At the [confinement step](../0019-workload-trust-boundary/steps.md#the-steps), refuse to start the VM if the custom profile fails to apply.
 
 ## A factory on one Mac
 
-Even a personal installation needs local logs, traces, and metrics. **VictoriaMetrics is the preferred candidate for [embedded metrics](findings.md#embedded-metrics).** The Mac trial also favors VictoriaLogs for logs and recent spans. The [choice of stores](../../engineering/architecture/observability/index.md#choices-that-are-open) depends on how well the collector handles crashes and retries. A Mac that only lends capacity uses its server's stores.
+Even a personal installation needs local logs, traces, and metrics. **VictoriaMetrics is the preferred candidate for [embedded metrics](../../engineering/architecture/observability/embedded-trials.md#embedded-metrics).** The Mac trial also favors VictoriaLogs for logs and recent spans. The [choice of stores](../../engineering/architecture/observability/index.md#choices-that-are-open) depends on how well the collector handles crashes and retries. A Mac that only lends capacity uses its server's stores. Under the [current policy](../../engineering/architecture/observability/index.md#whats-settled), leave Loki, Mimir, and Tempo to the operator. Don't link or bundle them.
 
 ## Supervision away from the Mac
 
@@ -123,7 +129,14 @@ Start with the [inbox](../../design/patterns/inbox-and-triage.mdx). For each ite
 
 Follow the [notification rules](../../design/patterns/notifications.mdx). Only a new alarm at the level `now` interrupts. Keep private details off the lock screen. Dismissing a notice removes it from the device. Acknowledging records awareness. Shelving holds back further notices for a time. None approves an action or fixes the cause.
 
-A decision opens in the app. Sign in, fetch the current request and show the exact scope before confirmation. If another person already answered, show that result. If the connection fails after submission, look up the receipt before offering another attempt. A stale copy never licenses an offline approval.
+### Approval on any device
+
+Show the request and its scope in the app.
+
+For [each approval](../0022-passkeys-and-oauth/sessions.md#approvals), open the server's page in the system browser. Require a fresh passkey response to a single-use challenge bound to the session, action, object, and revision. Neither a notification nor an API token can approve.
+
+Fetch the request again if its revision changed. If another person already answered, show that result.
+If the connection fails after submission, look up the receipt before offering another attempt. A stale copy never licenses an offline approval.
 
 ### Alarms during an outage
 
@@ -153,7 +166,11 @@ Check what a screen reader announces and what actions remain available in each c
 
 ### Sign-in
 
-Native clients need the [sign-in flow for native apps](../0022-passkeys-and-oauth/index.md) with an authorization code and Proof Key for Code Exchange (PKCE). Generate Swift API types from the published contract. The server checks authority for every action. A native sign-in doesn't open extra web routes.
+Native clients need the [sign-in flow for native apps](../0022-passkeys-and-oauth/index.md) with an authorization code and Proof Key for Code Exchange (PKCE). Use `ASWebAuthenticationSession` at the server's web address. Send the access token as `Authorization: Bearer` only to its [REST API address](../0022-passkeys-and-oauth/addresses.md). Keep it out of web pages and local command sockets.
+
+For both local and remote servers, start the Mac web view without a session. Show only pages the server permits anonymous readers to see. Open authenticated work in the system browser with its own [web session](../0022-passkeys-and-oauth/sessions.md). Never copy cookies or the page's key into WebKit. An authenticated web view needs a separate design.
+
+On [`afakt.localhost`](../0022-passkeys-and-oauth/enrolling.md#your-own-computer), sign-in waits for [step five](../0022-passkeys-and-oauth/steps.md). Until then, show which actions need sign-in and leave them unavailable.
 
 ## Alternatives and open decisions
 
@@ -163,4 +180,4 @@ Native clients need the [sign-in flow for native apps](../0022-passkeys-and-oaut
 
 The [language constraint](../../engineering/architecture/02-constraints.md) says every afakt process uses Go. This charter calls for an exception for Swift clients. The server, worker, and workload programs stay in Go.
 
-Before building the clients, decide which service combinations to try and what must keep running through an update or logout. Setup and recovery still need an experience design.
+Before building the clients, decide which service combinations to try and what must keep running through an update or logout. Start with the experience for setup and recovery. Before building each new native screen, follow the [mockup process](../../processes/knowledge-management/web-ui-mockups.md). Describe the experience and review a runnable mockup in an RFC.
