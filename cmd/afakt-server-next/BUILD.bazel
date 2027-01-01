@@ -145,6 +145,7 @@ go_test(
         "process_test.go",
         "refusals_test.go",
         "routes_test.go",
+        "settings_test.go",
         "telemetry_test.go",
         "temporal_test.go",
         "web_test.go",
