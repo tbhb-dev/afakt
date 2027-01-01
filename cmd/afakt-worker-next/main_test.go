@@ -343,6 +343,23 @@ func awaitHealthAddress(t *testing.T, log *logged, done <-chan int) string {
 	return ""
 }
 
+// awaitLogged waits until the log of a running worker has line.
+func awaitLogged(t *testing.T, log *logged, done <-chan int, line string) {
+	t.Helper()
+
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(log.String(), line); {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log never had %q: %s", line, log)
+		}
+
+		select {
+		case code := <-done:
+			t.Fatalf("the worker ended with %d: %s", code, log)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 func doGet(ctx context.Context, client *http.Client, url string) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -483,6 +500,11 @@ func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, fir
 		checkOwnFolder(t, dataDir)
 	}
 
+	const waits = "the worker has no server, and waits for afakt worker join"
+
+	// A busy machine takes seconds to get there.
+	awaitLogged(t, log, done, waits)
+
 	// Long enough for two looks at a server, if there were one.
 	time.Sleep(time.Second)
 	cancel()
@@ -490,8 +512,6 @@ func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, fir
 	if code := <-done; code != 0 {
 		t.Fatalf("worker exit = %d: %s", code, log)
 	}
-
-	const waits = "the worker has no server, and waits for afakt worker join"
 
 	text := log.String()
 	if strings.Count(text, waits) != 1 || strings.Contains(text, `"level":"WARN"`) ||
