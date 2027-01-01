@@ -8,13 +8,33 @@ repo_files()
 
 go_library(
     name = "afremote",
-    srcs = ["computer.go"],
+    srcs = [
+        "computer.go",
+        "exchange.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afremote",
     visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//sdk/go",
+        "//sdk/go/af",
+    ],
 )
 
 go_test(
     name = "afremote_test",
-    srcs = ["computer_test.go"],
-    deps = [":afremote"],
+    srcs = [
+        "computer_test.go",
+        "exchange_test.go",
+    ],
+    deps = [
+        ":afremote",
+        "//internal/modules/identity",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
+        "//sdk/go/af",
+    ],
 )
