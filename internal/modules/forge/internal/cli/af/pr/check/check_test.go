@@ -16,10 +16,9 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	"go.tbhb.dev/afakt/internal/cmd/af/pr/check"
-	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/prsize"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/check"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/prsize"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 var errFake = errors.New("fake failure")
@@ -134,14 +133,8 @@ func run(t *testing.T, test scenario) (string, error) {
 	t.Helper()
 
 	test.log = new(bytes.Buffer)
-	mode := func() (cmdutil.OutputMode, error) {
-		return cmdutil.OutputMode{Format: test.format, Agent: false}, nil
-	}
-	//nolint:exhaustruct_v5 // The command reads these alone.
-	deps := factory.Factory{
-		Stdout: test.log,
-		Stderr: cmp.Or(test.stderr, io.Discard),
-		Getenv: os.Getenv,
+	mode := func() (cli.OutputMode, error) {
+		return cli.OutputMode{Format: test.format, Agent: false}, nil
 	}
 	lint := func(_ context.Context, base string) string { return "only:p-since-" + base }
 
@@ -150,15 +143,11 @@ func run(t *testing.T, test scenario) (string, error) {
 		measure = test.part(sizePart)
 	}
 
-	cmd := check.NewCmdCheck(
-		deps,
-		mode,
-		measure,
-		test.part(coveragePart),
-		lint,
-		test.exec,
-		test.tests,
-	)
+	cmd := check.NewCmdCheck(check.Options{
+		Stdout: test.log, Stderr: cmp.Or(test.stderr, io.Discard), Getenv: os.Getenv, Mode: mode,
+		Size: measure, Coverage: test.part(coveragePart), Lint: lint,
+		Run: test.exec, RunTests: test.tests,
+	})
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())
 
@@ -189,7 +178,7 @@ func TestCheck(t *testing.T) {
 
 	for name, test := range map[string]scenario{
 		"no Go files": {
-			args: []string{hookFlag}, format: cmdutil.ModeJSON,
+			args: []string{hookFlag}, format: cli.ModeJSON,
 			want: []string{
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
 				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,

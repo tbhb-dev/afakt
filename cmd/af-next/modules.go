@@ -6,6 +6,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	forgeaf "go.tbhb.dev/afakt/internal/modules/forge/af"
 	knowledgeaf "go.tbhb.dev/afakt/internal/modules/knowledge/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
@@ -21,6 +22,7 @@ func registerModules(
 	}
 
 	knowledge.RegisterCLI(root)
+	forgeaf.New(forgeaf.Deps{Process: process, Mode: mode}).RegisterCLI(root)
 
 	return nil
 }

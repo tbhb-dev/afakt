@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/prsize"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/prsize"
 )
 
 const (

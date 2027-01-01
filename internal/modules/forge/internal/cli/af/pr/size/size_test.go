@@ -10,10 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	"go.tbhb.dev/afakt/internal/cmd/af/pr/size"
-	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/prsize"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/size"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/prsize"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 func exemptions(name string) string {
@@ -35,28 +34,28 @@ func limits() map[string]limit {
 		"at both limits": {
 			prsize.Size{Code: 400, Raw: 1500},
 			0,
-			cmdutil.ModeHuman,
+			cli.ModeHuman,
 			false,
 			"of 1500 lines\n",
 		},
 		"over code limit": {
 			prsize.Size{Code: 401, Raw: 401},
 			1,
-			cmdutil.ModeHuman,
+			cli.ModeHuman,
 			true,
 			note + "1 file\n",
 		},
 		"over raw limit": {
 			prsize.Size{Code: 0, Raw: 1501},
 			12,
-			cmdutil.ModeHuman,
+			cli.ModeHuman,
 			true,
 			note + "12 files\n",
 		},
 		"as JSON": {
 			prsize.Size{Code: 1, Raw: 1},
 			12,
-			cmdutil.ModeJSON,
+			cli.ModeJSON,
 			false,
 			`"pr_size_exempt_files":12,`,
 		},
@@ -72,8 +71,8 @@ func TestLimits(t *testing.T) {
 
 			var out bytes.Buffer
 
-			mode := func() (cmdutil.OutputMode, error) {
-				return cmdutil.OutputMode{Format: test.format, Agent: false}, nil
+			mode := func() (cli.OutputMode, error) {
+				return cli.OutputMode{Format: test.format, Agent: false}, nil
 			}
 			measure := func(_ context.Context, _, base, head string, patterns []string) (prsize.Size, int, error) {
 				if base != "main" || head != "topic" ||
@@ -84,24 +83,9 @@ func TestLimits(t *testing.T) {
 				return test.got, test.exempt, nil
 			}
 
-			cmd := size.NewCmdSize(
-				factory.Factory{
-					Stdout: &out, Stderr: &out,
-					Getenv:   exemptions,
-					Version:  "test",
-					IDBytes:  nil,
-					Load:     nil,
-					Changed:  nil,
-					Query:    nil,
-					Assemble: nil,
-					Export:   nil,
-					Run:      nil,
-					RunTests: nil,
-					Refused:  nil, LogRefusal: nil,
-				},
-				mode,
-				measure,
-			)
+			cmd := size.NewCmdSize(size.Options{
+				Stdout: &out, Getenv: exemptions, Mode: mode, Measure: measure,
+			})
 			cmd.SetArgs([]string{"main", "topic"})
 			cmd.SetOut(&out)
 			cmd.SetErr(&out)

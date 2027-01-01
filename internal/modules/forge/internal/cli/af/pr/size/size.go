@@ -13,9 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/prsize"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/prsize"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 const (
@@ -23,12 +22,19 @@ const (
 	rawLimit  = 1500
 )
 
+// Measure counts the lines that head adds, as [prsize.Measure] does.
+type Measure func(ctx context.Context, dir, base, head string, patterns []string) (prsize.Size, int, error)
+
+// Options holds the dependencies of the size command.
+type Options struct {
+	Stdout  io.Writer
+	Getenv  func(string) string
+	Mode    func() (cli.OutputMode, error)
+	Measure Measure
+}
+
 // NewCmdSize constructs the size command.
-func NewCmdSize(
-	deps factory.Factory,
-	mode func() (cmdutil.OutputMode, error),
-	measure func(ctx context.Context, dir, base, head string, patterns []string) (prsize.Size, int, error),
-) *cobra.Command {
+func NewCmdSize(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "size BASE HEAD", "Check how many lines a pull request adds"
 	cmd.Long = fmt.Sprintf(`Check how many lines a pull request adds.
@@ -43,20 +49,20 @@ Prose, generated files, and vendored files don't count. Neither do paths with
 The environment variable %s leaves out more paths. It has patterns as in
 .gitattributes, separated by colons, such as internal/app/**:api/**. A line with
 pr-size in .gitattributes wins over it.`, codeLimit, rawLimit, prsize.ExemptVariable)
-	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // BASE and HEAD.
+	cmd.Args = cli.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // BASE and HEAD.
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		output, err := mode()
+		output, err := opts.Mode()
 		if err != nil {
-			return cmdutil.FlagErrorFunc(command, err)
+			return cli.FlagErrorFunc(command, err)
 		}
 
-		got, exempt, err := measure(command.Context(), ".", args[0], args[1],
-			strings.Split(deps.Getenv(prsize.ExemptVariable), ":"))
+		got, exempt, err := opts.Measure(command.Context(), ".", args[0], args[1],
+			strings.Split(opts.Getenv(prsize.ExemptVariable), ":"))
 		if err != nil {
 			return err
 		}
 
-		return report(deps.Stdout, got, exempt, output.Format)
+		return report(opts.Stdout, got, exempt, output.Format)
 	}
 
 	return cmd
@@ -74,7 +80,7 @@ func report(out io.Writer, got prsize.Size, exempt int, format string) error {
 		note = fmt.Sprintf("%s leaves out %d files\n", prsize.ExemptVariable, exempt)
 	}
 
-	if format == cmdutil.ModeJSON {
+	if format == cli.ModeJSON {
 		err = json.NewEncoder(out).Encode(map[string]any{
 			"schema_version": "v1",
 			"code_lines":     got.Code, "code_limit": codeLimit,

@@ -9,16 +9,13 @@ repo_files()
 go_library(
     name = "pr",
     srcs = ["pr.go"],
-    importpath = "go.tbhb.dev/afakt/internal/cmd/af/pr",
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
-        "//internal/cmd/af/pr/check",
-        "//internal/cmd/af/pr/coverage",
-        "//internal/cmd/af/pr/size",
-        "//internal/cmdutil",
-        "//internal/lintpackages",
-        "//internal/prsize",
+        "//internal/modules/forge/internal/cli/af/pr/check",
+        "//internal/modules/forge/internal/cli/af/pr/coverage",
+        "//internal/modules/forge/internal/cli/af/pr/size",
+        "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
 )

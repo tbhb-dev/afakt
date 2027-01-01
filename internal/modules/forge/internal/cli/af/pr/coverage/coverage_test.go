@@ -12,9 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	"go.tbhb.dev/afakt/internal/cmd/af/pr/coverage"
-	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/coverage"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 // profile is the name of each test's profile.
@@ -47,9 +46,9 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 	t.Helper()
 
 	var out bytes.Buffer
-	//nolint:exhaustruct_v5 // The command reads Stdout and the format alone.
-	cmd := coverage.NewCmdCoverage(factory.Factory{Stdout: &out},
-		func() (cmdutil.OutputMode, error) { return cmdutil.OutputMode{Format: format}, nil })
+	//nolint:exhaustruct_v5 // The command reads the format alone.
+	cmd := coverage.NewCmdCoverage(coverage.Options{Stdout: &out,
+		Mode: func() (cli.OutputMode, error) { return cli.OutputMode{Format: format}, nil }})
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(t.Context())
 
@@ -92,7 +91,7 @@ func TestCoverage(t *testing.T) {
 		t.Errorf("no change: %v: %s", err, out)
 	}
 
-	out, err = run(t, cmdutil.ModeJSON, profile)
+	out, err = run(t, cli.ModeJSON, profile)
 	if err != nil || !strings.Contains(out, `"details":["  0% 0 of 3 a",`) {
 		t.Errorf("all: %v: %s", err, out)
 	}

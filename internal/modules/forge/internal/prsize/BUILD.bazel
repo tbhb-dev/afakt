@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "prsize",
     srcs = ["prsize.go"],
-    importpath = "go.tbhb.dev/afakt/internal/prsize",
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/prsize",
     visibility = ["//:__subpackages__"],
     deps = ["//vendor/github.com/boyter/scc/v4/processor"],
 )
