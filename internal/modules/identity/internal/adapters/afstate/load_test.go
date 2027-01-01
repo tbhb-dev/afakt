@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 // loads checks that the computer has this sign-in, with this key.
@@ -31,22 +33,35 @@ func loads(t *testing.T, desk computer, want identity.LocalSignIn, der []byte) {
 	}
 }
 
-// A load finds the key in its file, and writes nothing.
+// A load finds the key where the sign-in says, writes nothing, and turns the
+// windows of the system's store off before it opens the store.
 func TestLoad(t *testing.T) {
 	t.Parallel()
 
-	desk := newComputer(t)
-	want, der := desk.save(t)
-	before, err := os.ReadDir(desk.folder)
-	must(t, err)
+	for name, inFile := range map[string]bool{"in a file": true, "in the store": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	loads(t, desk, want, der)
+			desk := newComputer(t)
+			want, der := desk.save(t, inFile)
+			before, err := os.ReadDir(desk.folder)
+			must(t, err)
 
-	after, err := os.ReadDir(desk.folder)
-	must(t, err)
+			loads(t, desk, want, der)
 
-	if len(after) != len(before) {
-		t.Errorf("%d files, then %d", len(before), len(after))
+			after, err := os.ReadDir(desk.folder)
+			must(t, err)
+
+			calls := []string{"forbid", "get"}
+			if inFile {
+				calls = nil
+			}
+
+			if len(after) != len(before) || !slices.Equal(desk.store.called(), calls) {
+				files := len(after) - len(before)
+				t.Errorf("%d new files; calls %v", files, desk.store.called())
+			}
+		})
 	}
 }
 
@@ -55,16 +70,21 @@ func TestLoadSignedOut(t *testing.T) {
 	t.Parallel()
 
 	none := newComputer(t)
+	gone := newComputer(t)
+	gone.save(t, false)
+	delete(gone.store.items, item)
+
 	removed := newComputer(t)
-	removed.save(t)
+	removed.save(t, true)
 	must(t, os.Remove(removed.path("af.key")))
 
-	for _, desk := range []computer{none, removed} {
+	for _, desk := range []computer{none, gone, removed} {
 		_, _, err := desk.state.Load(t.Context())
 		_, made := os.Stat(desk.path("af.key"))
 
-		if !errors.Is(err, identity.ErrNotSignedIn) || !errors.Is(made, fs.ErrNotExist) {
-			t.Errorf("%v, key file %v", err, made)
+		if !errors.Is(err, identity.ErrNotSignedIn) || len(desk.store.items) != 0 ||
+			!errors.Is(made, fs.ErrNotExist) {
+			t.Errorf("%v, items %d, key file %v", err, len(desk.store.items), made)
 		}
 	}
 }
@@ -90,7 +110,7 @@ func TestLoadBroken(t *testing.T) {
 			t.Parallel()
 
 			desk := newComputer(t)
-			desk.save(t)
+			desk.save(t, true)
 
 			data, err := os.ReadFile(desk.path("signin.json"))
 			must(t, err)
@@ -128,6 +148,53 @@ func TestLoadUnreadableFile(t *testing.T) {
 	}
 }
 
+// Each failure of the store has its code, and no other place or key takes over.
+func TestLoadStoreFails(t *testing.T) {
+	t.Parallel()
+
+	codes := []error{
+		identity.ErrKeychainLocked, identity.ErrKeychainDenied, identity.ErrNoLocalKeyStore,
+		identity.ErrKeyUnreadable,
+	}
+
+	for _, failure := range []struct{ call, want, cause error }{
+		{call: nil, want: identity.ErrKeychainLocked, cause: secret.ErrLocked},
+		{call: nil, want: identity.ErrKeychainDenied, cause: secret.ErrDenied},
+		{call: nil, want: identity.ErrNoLocalKeyStore, cause: secret.ErrNoStore},
+		{call: nil, want: nil, cause: secret.ErrUnavailable},
+	} {
+		desk := newComputer(t)
+		desk.save(t, false)
+		desk.store.fails["get"] = failure.cause
+
+		_, _, err := desk.state.Load(t.Context())
+		if !errors.Is(err, failure.cause) || !strings.Contains(err.Error(), item) {
+			t.Fatal(err)
+		}
+
+		for _, code := range codes {
+			if errors.Is(err, code) != errors.Is(failure.want, code) {
+				t.Errorf("%v: the wrong code: %v", failure.cause, err)
+			}
+		}
+	}
+}
+
+// Nothing opens a store whose windows stay on.
+func TestLoadWindowsStayOn(t *testing.T) {
+	t.Parallel()
+
+	desk := newComputer(t)
+	desk.save(t, false)
+	desk.store.fails["forbid"] = secret.ErrUnavailable
+
+	_, _, err := desk.state.Load(t.Context())
+	if !errors.Is(err, secret.ErrUnavailable) ||
+		!slices.Equal(desk.store.called(), []string{"forbid"}) {
+		t.Errorf("%v, calls %v", err, desk.store.called())
+	}
+}
+
 // mode returns the mode of a file.
 func mode(t *testing.T, path string) os.FileMode {
 	t.Helper()
@@ -147,11 +214,11 @@ func TestLoadKeyUnreadable(t *testing.T) {
 	t.Parallel()
 
 	broken := newComputer(t)
-	broken.save(t)
+	broken.save(t, true)
 	broken.write(t, "af.key", []byte("made-up broken key"))
 
 	open := newComputer(t)
-	open.save(t)
+	open.save(t, true)
 
 	must(t, os.Chmod(open.path("af.key"), mode(t, open.path("af.key"))|0o044))
 
@@ -170,16 +237,16 @@ func TestLoadKeyUnreadable(t *testing.T) {
 	}
 }
 
-// Inside a workload, there's no sign-in, whatever the folder has.
+// Inside a workload, nothing looks at the folder or the store.
 func TestLoadInWorkload(t *testing.T) {
 	t.Parallel()
 
 	desk := newComputer(t)
-	desk.save(t)
+	desk.save(t, false)
 	desk.state.Inside(t.TempDir())
 
 	_, _, err := desk.state.Load(t.Context())
-	if !errors.Is(err, identity.ErrInWorkload) {
-		t.Error(err)
+	if !errors.Is(err, identity.ErrInWorkload) || len(desk.store.called()) != 0 {
+		t.Errorf("%v, calls %v", err, desk.store.called())
 	}
 }
