@@ -16,7 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"pgregory.net/rapid"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
@@ -25,8 +28,10 @@ import (
 )
 
 const (
-	thing      = "/thing"
-	codexClaim = "harness=codex"
+	thing        = "/thing"
+	codexHarness = "codex"
+	codexClaim   = "harness=" + codexHarness
+	traceRoute   = "http.route"
 )
 
 // header draws the bytes of a header's value: fields, separators, bytes outside ASCII,
@@ -50,7 +55,7 @@ func TestAgentHeaderChangesNoAnswer(t *testing.T) {
 		calls atomic.Int32
 	)
 
-	opts.LogAgent = true
+	opts.AgentSource = agentheader.Client
 	opts.Caller = func(request *http.Request) (Caller, error) {
 		if request.Header.Get("X-Proof") != "yes" {
 			return Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no proof")
@@ -124,7 +129,7 @@ func serveOne(t *testing.T, log *slog.Logger, opts Options, values ...string) {
 func logging() Options {
 	var opts Options
 
-	opts.LogAgent = true
+	opts.AgentSource = agentheader.Client
 
 	return opts
 }
@@ -166,7 +171,7 @@ func TestAgentLogLineStaysWhole(t *testing.T) {
 		"time",
 		"level",
 		"msg",
-		"http.route",
+		traceRoute,
 		"http.request.method",
 		"http.response.status_code",
 		"trace_id",
@@ -248,19 +253,24 @@ func TestAgentFields(t *testing.T) {
 	program.Lookup = func(string) (string, bool) { return collector.URL, true }
 
 	log, providers, err := telemetry.Start(t.Context(), program)
-	if err != nil {
+	if err != nil || providers == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	defer providers.Stop(t.Context(), time.Second)
 
-	serveOne(t, log, logging(), "harness=claude-code:2.1.358;session="+sessionID+
+	spans := tracetest.NewSpanRecorder()
+	opts := logging()
+	opts.Record = telemetry.NewHTTP(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	serveOne(t, log, opts, "harness=claude-code:2.1.358;session="+sessionID+
 		";subagent=child;model=made-up-model;effort=high;surface=made-up-surface")
 
 	_, sent := collector.LogRecord(t, "request ended")
 
 	for key, want := range map[string][2]string{
-		"http.route":          {thing, thing},
+		traceRoute:            {thing, thing},
 		"agent.harness":       {"claude-code:2.1.358", "claude-code:2.1.358"},
 		"agent.session":       {sessionID, presence},
 		"agent.session_hash":  {"sha-256-64:e1f0928cbe964ec6", "sha-256-64:e1f0928cbe964ec6"},
@@ -278,6 +288,34 @@ func TestAgentFields(t *testing.T) {
 			t.Errorf("the collector gets %s %q, want %q", key, sent[key], want[1])
 		}
 	}
+
+	err = providers.Meters.ForceFlush(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(collector.Metrics) != 0 {
+		t.Error("a request with claims sent metrics")
+	}
+
+	checkAgentSpan(t, spans)
+}
+
+func checkAgentSpan(t *testing.T, spans *tracetest.SpanRecorder) {
+	t.Helper()
+
+	ended := spans.Ended()
+	if len(ended) != 1 {
+		t.Fatalf("ended %d spans, want one", len(ended))
+	}
+
+	for _, field := range ended[0].Attributes() {
+		switch string(field.Key) {
+		case "http.request.method", traceRoute, "http.response.status_code":
+		default:
+			t.Errorf("the span has an unexpected field %q", field.Key)
+		}
+	}
 }
 
 // Of a harness, the collector gets only one of the trailers, with a version.
@@ -285,7 +323,7 @@ func TestAgentHarnessForCollector(t *testing.T) {
 	t.Parallel()
 
 	for harness, want := range map[string]string{
-		"codex": "codex", "codex:0.180.0": "codex:0.180.0",
+		codexHarness: codexHarness, "codex:0.180.0": "codex:0.180.0",
 		"antigravity:1.6.7-rc.1": "antigravity:1.6.7-rc.1",
 		"vim":                    presence, "codex:made-up": presence, "codex:1.0/home": presence,
 		"made-up-codex": presence,

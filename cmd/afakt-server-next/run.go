@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/system"
 	webserver "go.tbhb.dev/afakt/internal/modules/web/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
@@ -247,7 +248,7 @@ func startListeners(
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
 			Runtime:       cfg.dataDir,
-			LogAgent:      true, // The commands of people call this listener only.
+			AgentSource:   agentheader.Client,
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,

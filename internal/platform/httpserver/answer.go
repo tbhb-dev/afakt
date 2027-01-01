@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -20,7 +21,6 @@ func (s *Server) ended(
 	record *telemetry.Request,
 	response *answer,
 	pattern string,
-	claims []slog.Attr,
 ) {
 	if response.status == 0 && !response.cut {
 		response.status = http.StatusOK // net/http sends it for a handler that wrote nothing.
@@ -31,7 +31,14 @@ func (s *Server) ended(
 		level = slog.LevelDebug
 	}
 
-	record.End(ctx, s.log, level, response.status, response.code, claims...)
+	var fields []slog.Attr
+
+	claims, source := agentheader.FromContext(ctx)
+	if source == agentheader.Client {
+		fields = agentAttrs(claims)
+	}
+
+	record.End(ctx, s.log, level, response.status, response.code, fields...)
 }
 
 // answer knows whether an answer has started, and with what.

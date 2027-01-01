@@ -37,6 +37,7 @@ go_test(
     size = "small",
     srcs = [
         "agent_internal_test.go",
+        "agent_request_internal_test.go",
         "bound_internal_test.go",
         "drain_internal_test.go",
         "folder_internal_test.go",

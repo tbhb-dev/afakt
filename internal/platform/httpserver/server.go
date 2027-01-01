@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
@@ -113,10 +114,9 @@ type Options struct {
 	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
 	UnencryptedHTTP2 bool //exhaustruct:optional
 
-	// LogAgent, for a listener that people's commands use, writes one log line for each
-	// request whose Afakt-Agent header says which agent sends it. The header is a claim,
-	// and changes nothing about what the request may do.
-	LogAgent bool //exhaustruct:optional
+	// AgentSource enables Afakt-Agent claims and gives them the listener's source.
+	// Only client claims have fields in the request log.
+	AgentSource agentheader.Source //exhaustruct:optional
 
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
@@ -347,6 +347,8 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	// The mux says which route it would take, and no handler of it runs yet.
 	handler, pattern := s.mux.Handler(request)
 	ctx, record := s.opts.Record.Start(request.Context(), request.Method, pattern, request.Header)
+
+	ctx = s.agentContext(ctx, request.Header)
 	request = request.WithContext(ctx)
 
 	// A handler that passes on another server's answer takes these two off.
@@ -358,7 +360,7 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 		response.streamed = record.Answered
 	}
 
-	defer s.ended(ctx, record, response, pattern, s.claimedBy(request)) // After recovered.
+	defer s.ended(ctx, record, response, pattern) // After recovered.
 	defer s.recovered(response, request)
 
 	leave, ok := s.gate.enter()

@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
@@ -47,13 +48,14 @@ var errNoWorkerLock = errors.New(
 // remoteAPI is what the server opens at an address of its own, over TLS: the worker
 // API or the workload API.
 type remoteAPI struct {
-	mux       *http.ServeMux
-	caller    func(*http.Request) (httpserver.Caller, error)
-	trust     authority   // Signs for the API's routes.
-	tls       *tls.Config // What the listener shows, and asks of a caller.
-	addresses []string
-	portFlag  string
-	limits    map[string]int64 // The most bytes of each route's body, by its pattern.
+	mux         *http.ServeMux
+	caller      func(*http.Request) (httpserver.Caller, error)
+	trust       authority   // Signs for the API's routes.
+	tls         *tls.Config // What the listener shows, and asks of a caller.
+	addresses   []string
+	agentSource agentheader.Source //exhaustruct:optional
+	portFlag    string
+	limits      map[string]int64 // The most bytes of each route's body, by its pattern.
 	// streams are the routes that read and answer without a time limit, and
 	// uncounted those of them that don't delay the end.
 	streams   []string //exhaustruct:optional
@@ -68,6 +70,7 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		TLS:         r.tls,
 		Caller:      r.caller,
 		MaxUnproven: remoteAPIUnproven,
+		AgentSource: r.agentSource,
 		BodyLimits:  r.limits,
 		Streams:     r.streams,
 		Uncounted:   r.uncounted,
@@ -278,13 +281,14 @@ func newWorkloadAPI(
 	limits[workloadapi.ModelRoute] = httpserver.NoLimit
 
 	return &remoteAPI{
-		mux:       mux,
-		caller:    handler.Caller,
-		trust:     trust,
-		tls:       spiffe.WorkloadAPIConfig(trust.certificate),
-		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
-		portFlag:  workloadAPIPortFlag,
-		limits:    limits,
-		streams:   []string{workloadapi.ModelRoute},
+		mux:         mux,
+		caller:      handler.Caller,
+		trust:       trust,
+		tls:         spiffe.WorkloadAPIConfig(trust.certificate),
+		addresses:   listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
+		portFlag:    workloadAPIPortFlag,
+		agentSource: agentheader.Guest,
+		limits:      limits,
+		streams:     []string{workloadapi.ModelRoute},
 	}, nil
 }
