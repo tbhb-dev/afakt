@@ -26,7 +26,7 @@ A headless run with one tool call, in a [trial](trials.md). Codex's trace export
 | Spans | 6, for the turn, its model requests, and the tool | None. With the trace exporter on, 846, most of them from Codex's inner workings |
 | Metrics | 4 names: sessions, tokens, cost, and active time. [The documentation](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events) adds lines of code, commits, pull requests, and edit decisions | 76 names, and 40 of them again as exponential histograms |
 | Bytes | About 20 KiB in 3 requests | About 190 KiB in 6 requests, the largest about 150 KiB |
-| Metric values | Deltas since the last export | The same |
+| Metric values | Deltas since the last export, by default | The same |
 
 Both send their turns, tool calls, timings, and token counts.
 
@@ -42,6 +42,7 @@ Each file below is part of the [agents image](https://github.com/tbhb-dev/afakt/
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
     "CLAUDE_CODE_PROPAGATE_TRACEPARENT": "0",
+    "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
     "OTEL_LOGS_EXPORTER": "otlp",
     "OTEL_TRACES_EXPORTER": "otlp",
     "OTEL_METRICS_EXPORTER": "otlp",
@@ -66,6 +67,7 @@ The exporter lines also go into `/etc/codex/requirements.toml`, which [pins them
 
 **Metrics are on once afakt [takes them in](steps.md).** Until then, `OTEL_METRICS_EXPORTER` and `metrics_exporter` are `"none"` in the same places.
 
+- **Each harness sends metrics as deltas by default,** and the server [takes no other points](identity-and-content.md#labels-and-series). A user can change the default with `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`. For Claude Code, the managed `delta` holds against that. Codex [reads the variable](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/metrics/client.rs#L726-L737) from its environment, and also from [`~/.codex/.env`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/arg0/src/lib.rs#L314-L326), so afakt can't pin it. A [trial](trials.md#settings-and-failure) showed both. The server refuses the points of such a run and counts them.
 - **`log_sse_deltas = false`** leaves out a log event for each piece of a streamed answer. The source says so, and the trials had no such pieces.
 - **By default, Codex's metrics exporter is `statsig`,** which isn't the operator's collector. The exporter line replaces it, and so does `none`.
 - **Both harnesses trust the proxy's certificate** through variables that a workload with their profile has today: `NODE_EXTRA_CA_CERTS` and `CODEX_CA_CERTIFICATE`. In a trial, Codex didn't send telemetry without the second.
@@ -74,7 +76,15 @@ The exporter lines also go into `/etc/codex/requirements.toml`, which [pins them
 **Nothing that a harness sends to the model may change:**
 
 - **Codex's trace exporter is off, and pinned off,** because it [adds `traceparent` and `tracestate`](trials.md#model-requests) to model requests. Codex sends logs and metrics.
-- **The managed settings hold back Claude Code's `traceparent`.** It didn't add one to requests to another address than Anthropic's. A user's setting of `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` [made it do so](trials.md#model-requests), and the managed `0` stops that.
+- **The managed settings hold back Claude Code's `traceparent`,** with `CLAUDE_CODE_PROPAGATE_TRACEPARENT=0`.
+
+**Why the `0` stays** (proposed). [`observability-015`](../../../../../rules/engineering/observability.yaml#observability-015) says that afakt's trace never goes to a service that afakt doesn't run, and an earlier ruling keeps `traceparent` off requests to model providers.
+
+- **A user's `1` is overridden.** With it, Claude Code [added the header](trials.md#model-requests) to requests to the made-up provider, and the managed `0` stopped that.
+- **Claude Code sent the header only with telemetry on.** With telemetry off, the same `1` didn't add it. The telemetry is the one that afakt's settings take over, so the header would have the ID of a span in a trace that afakt gets.
+- **Without the variable,** Claude Code didn't add the header for an address that isn't Anthropic's. The `0` matters only against a `1`.
+
+One could read this as a change to a request that the user had asked for. The operator rules on it with [choice 4](index.md#decisions-to-make).
 
 ## Changes by a task
 
@@ -85,7 +95,8 @@ Since a task is untrusted, the trials tried what it can do to these settings.
 | A repository's `.claude/settings.json` or `.codex/config.toml` | Ignored: address and content | Ignored, with a warning |
 | The user's settings, `--settings`, or `-c` | The address stays. Content switches take effect | The pinned exporters stay. `log_user_prompt` takes effect |
 | A setting that adds trace headers to model requests | The managed `0` holds against the user's settings and the environment | The pin holds against `-c` and the user's config, and Codex warns |
-| A forged `OTEL_RESOURCE_ATTRIBUTES` in the user's settings | Arrives as resource and metric attributes. The [server removes it](identity-and-content.md#identity) | Not tried |
+| A forged `OTEL_RESOURCE_ATTRIBUTES` in the user's settings | Arrives as resource and metric attributes. The server removes the [claims](identity-and-content.md#claims-of-identity-or-owner) and resource attributes that aren't listed. Another key that Claude Code [copies to its events](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) passes on records | Not tried |
+| `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` | The managed `delta` holds | It takes effect, and the server refuses the run's points |
 | A program that sends to `otel.afakt.internal` itself | Possible. The server treats it like the harness | Same |
 
 With root in its workload, a task can change the files too, and then leave records out or invent them. It can also send its own telemetry to another place that [egress](../../engineering/architecture/workloads/network-egress.md) allows. Sending as another workload stays impossible.
@@ -94,4 +105,4 @@ By design, Claude Code [doesn't pass `OTEL_*` variables to the programs that it 
 
 ## `agy` later
 
-`agy` uses the same name and limits, with a list of its own. If it has an exporter setting of its own, the image sets it for print mode and ACP. Otherwise, afakt records spans from what print mode prints, and from its own Agent Client Protocol (ACP) client in a session.
+`agy` uses the same name, limits, and lists, with its own recordings of names and its own lists for metrics. If it has an exporter setting of its own, the image sets it for print mode and ACP. Otherwise, afakt records spans from what print mode prints, and from its own Agent Client Protocol (ACP) client in a session.
