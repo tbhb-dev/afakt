@@ -169,9 +169,9 @@ Check what a screen reader announces and what actions remain available in each c
 
 Native clients need the [sign-in flow for native apps](../0022-passkeys-and-oauth/index.md) with an authorization code and Proof Key for Code Exchange (PKCE). Use `ASWebAuthenticationSession` at the server's web address. Send the access token as `Authorization: Bearer` only to its [REST API address](../0022-passkeys-and-oauth/addresses.md). Keep it out of web pages and local command sockets.
 
-For both local and remote servers, start the Mac web view without a session. Show only pages the server permits anonymous readers to see. Open authenticated work in the system browser with its own [web session](../0022-passkeys-and-oauth/sessions.md). Never copy cookies or the page's key into WebKit. An authenticated web view needs a separate design.
+Until afakt supports sign-in, the Mac web view shows only pages the server lets anyone read. Open any work that requires sign-in in the system browser. Once sign-in works, the web view also shows signed-in work on local and remote servers. How the web view gets its own [web session](../0022-passkeys-and-oauth/sessions.md) needs a separate design. Never copy cookies or the page's key into WebKit.
 
-On [`afakt.localhost`](../0022-passkeys-and-oauth/enrolling.md#your-own-computer), sign-in waits for [step five](../0022-passkeys-and-oauth/steps.md). Until then, show which actions need sign-in and leave them unavailable.
+On [`afakt.localhost`](../0022-passkeys-and-oauth/enrolling.md#your-own-computer), sign-in waits for [step five](../0022-passkeys-and-oauth/steps.md). Until then, show which actions need sign-in and leave them unavailable. Once local sign-in works, the Mac web view also shows signed-in work on that server.
 
 ## Alternatives and open decisions
 
