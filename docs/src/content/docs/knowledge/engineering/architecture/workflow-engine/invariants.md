@@ -6,7 +6,7 @@ x-afakt-id: 01mb7c6qmhekgb22q50gy0zbs2
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T01:00:39Z"
+  at: "2027-01-01T01:32:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Invariants, order: 0.6}
 ---
@@ -22,7 +22,7 @@ This inventory starts with [structured concurrency](../../../terms/structured-co
 
 ## Check the definition
 
-Apply these rules to each [graph](abstract-syntax.md) after expanding static references. Report the source location of the offending use.
+Check keys while reading the source. Resolve static references and check each expanded [graph](abstract-syntax.md). Report the source location of the offending use.
 
 | ID | Invariant | Check and counterexample |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ Apply these rules to each [graph](abstract-syntax.md) after expanding static ref
 | INV-002 | Each route targets a step in the same graph. Only the containing step routes in the parent after a child returns. | Resolve names in the local step map. Reject a repair that jumps to the outer report. |
 | INV-003 | Only built-in compound steps introduce concurrent workflow branches. | Check the allowed bodies for each kind. Reject a call with a branch graph or an extension that declares a new kind of parallel body. |
 | INV-004 | The type system excludes handles to live interpreter computations. | Check the types of inputs and outputs. Reject a return that lets the caller join a branch after its scope exits. |
+| INV-011 | All names and string comparisons in the workflow language are [case-sensitive](concrete-syntax.md#case-sensitivity). | Give `build` and `Build` different destinations. Reorder the steps, save, and reload. Each reference must still reach its original target. |
 
 A graph with one entry can start with a parallel step. Its branches can overlap. The number of active steps is a property of the [configuration](configuration.md).
 
