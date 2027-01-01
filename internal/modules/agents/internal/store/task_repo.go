@@ -48,17 +48,13 @@ func (s Store) InsertTask(ctx context.Context, task agents.Task) error {
 // GetTask returns a task of the project, or [agents.ErrTaskNotFound].
 func (s Store) GetTask(ctx context.Context, projectID, agentID string) (agents.Task, error) {
 	var (
-		none            agents.Task
+		none, task      agents.Task
 		launch          string
 		outcome, reason sql.NullString
 		created, ended  database.Time
 	)
 
-	task := agents.Task{
-		AgentID: agentID, ProjectID: projectID, LaunchID: "", State: "",
-		CreatedAt: none.CreatedAt, Outcome: "", Reason: "", ExitCode: nil,
-		EndedAt: none.EndedAt,
-	}
+	task.AgentID, task.ProjectID = agentID, projectID
 
 	key, keyErr := s.db.ID(agentPrefix, agentID)
 	project, projectErr := s.db.ID(projectPrefix, projectID)

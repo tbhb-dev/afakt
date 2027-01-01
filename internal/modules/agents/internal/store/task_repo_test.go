@@ -60,16 +60,27 @@ func startServer(t *testing.T, open opener, address string) server {
 	return server{Store: store.New(handle), inTx: handle.InTx, close: opened.Close}
 }
 
+// end ends a task in a transaction of its own.
+func (s server) end(ctx context.Context, end agents.TaskEnd) (ended bool, err error) {
+	err = s.inTx(ctx, func(ctx context.Context) error {
+		ended, err = s.EndTask(ctx, end)
+
+		return err
+	})
+
+	return ended, err
+}
+
 // tasks checks the store of tasks on one empty database.
 func tasks(t *testing.T, open opener, address string) {
 	t.Helper()
 
-	first := startServer(t, open, address)
-	want := agents.Task{
-		AgentID: taskID, ProjectID: taskProject, LaunchID: taskLaunch,
-		State: agents.TaskQueued, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC),
-		Outcome: "", Reason: "", ExitCode: nil, EndedAt: time.Time{},
-	}
+	first, other := startServer(t, open, address), startServer(t, open, address)
+
+	var want agents.Task
+
+	want.AgentID, want.ProjectID, want.LaunchID = taskID, taskProject, taskLaunch
+	want.State, want.CreatedAt = agents.TaskQueued, time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC)
 	end := agents.TaskEnd{
 		AgentID: taskID, Outcome: agents.Failed, Reason: "harness-failed", ExitCode: new(3),
 	}
@@ -77,19 +88,7 @@ func tasks(t *testing.T, open opener, address string) {
 	create(t, first, want)
 	read(t, first, want)
 	refused(t, first, want, end)
-
-	// An end that the caller rolls back leaves the task open.
-	err := first.inTx(t.Context(), func(ctx context.Context) error {
-		ends(ctx, t, first, end, true)
-
-		return errUndo
-	})
-	if !errors.Is(err, errUndo) {
-		t.Fatal(err)
-	}
-
-	read(t, first, want)
-	race(t, first, startServer(t, open, address), end)
+	race(t, first, other, end)
 
 	got, err := first.GetTask(t.Context(), taskProject, taskID)
 	must(t, err)
@@ -102,18 +101,21 @@ func tasks(t *testing.T, open opener, address string) {
 	want.Outcome, want.Reason, want.ExitCode = end.Outcome, end.Reason, end.ExitCode
 	read(t, first, want)
 	must(t, first.close())
+	must(t, other.close())
 
 	// After a restart, the record reads the same, and a later end changes nothing.
 	second := startServer(t, open, address)
 	t.Cleanup(func() { must(t, second.close()) })
 
 	read(t, second, want)
-	must(t, second.inTx(t.Context(), func(ctx context.Context) error {
-		late := agents.TaskEnd{AgentID: taskID, Outcome: agents.Succeeded, Reason: "", ExitCode: nil}
-		ends(ctx, t, second, late, false)
 
-		return nil
-	}))
+	end.Outcome, end.Reason, end.ExitCode = agents.Succeeded, "", nil
+
+	ended, err := second.end(t.Context(), end)
+	if ended || err != nil {
+		t.Errorf("a later end: %v, %v", ended, err)
+	}
+
 	read(t, second, want)
 }
 
@@ -121,18 +123,13 @@ func tasks(t *testing.T, open opener, address string) {
 func create(t *testing.T, on server, task agents.Task) {
 	t.Helper()
 
+	var launch agents.LaunchRecord
+
+	launch.ProjectID, launch.CreatedAt = task.ProjectID, task.CreatedAt
+	launch.Launch.LaunchID, launch.Launch.Prompt = task.LaunchID, "go"
+
 	both := func(ctx context.Context) error {
-		err := on.InsertLaunch(ctx, agents.LaunchRecord{
-			ProjectID: task.ProjectID, CreatedAt: task.CreatedAt, WorkloadID: "", InstanceID: "",
-			Launch: agents.Launch{
-				LaunchID: task.LaunchID, Harness: agents.Claude, LLMProfile: "claude-code:primary",
-				ImageDigest: "", Prompt: "go", TimeLimitSeconds: agents.MinTimeLimit,
-			},
-			Result: agents.Result{
-				LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
-				Stdout: "", Stderr: "", Reason: "",
-			},
-		})
+		err := on.InsertLaunch(ctx, launch)
 		if err != nil {
 			return err
 		}
@@ -170,20 +167,27 @@ func refused(t *testing.T, on server, task agents.Task, end agents.TaskEnd) {
 		t.Error("an end without the caller's transaction")
 	}
 
+	err = on.inTx(t.Context(), func(ctx context.Context) error {
+		_, err := on.EndTask(ctx, end)
+		must(t, err)
+
+		return errUndo
+	})
+	if !errors.Is(err, errUndo) {
+		t.Fatal(err)
+	}
+
 	unknown, without := end, end
 	unknown.AgentID, without.Outcome = unknownTask, ""
 
-	for name, wrong := range map[string]agents.TaskEnd{
-		"an unknown task": unknown, "no outcome": without,
-	} {
-		err := on.inTx(t.Context(), func(ctx context.Context) error {
-			_, err := on.EndTask(ctx, wrong)
+	_, err = on.end(t.Context(), unknown)
+	if !errors.Is(err, agents.ErrTaskNotFound) {
+		t.Errorf("an end of an unknown task: %v", err)
+	}
 
-			return err
-		})
-		if err == nil || (wrong.Outcome != "" && !errors.Is(err, agents.ErrTaskNotFound)) {
-			t.Errorf("%s: %v", name, err)
-		}
+	_, err = on.end(t.Context(), without)
+	if err == nil {
+		t.Error("an end without an outcome")
 	}
 
 	read(t, on, task)
@@ -193,23 +197,18 @@ func refused(t *testing.T, on server, task agents.Task, end agents.TaskEnd) {
 func race(t *testing.T, one, other server, end agents.TaskEnd) {
 	t.Helper()
 
-	defer func() { must(t, other.close()) }()
-
 	results := make(chan bool, 2)
 
 	var calls sync.WaitGroup
 
 	for _, on := range []server{one, other} {
 		calls.Go(func() {
-			err := on.inTx(t.Context(), func(ctx context.Context) error {
-				ended, err := on.EndTask(ctx, end)
-				results <- ended
-
-				return err
-			})
+			ended, err := on.end(t.Context(), end)
 			if err != nil {
 				t.Error(err)
 			}
+
+			results <- ended
 		})
 	}
 
@@ -220,31 +219,12 @@ func race(t *testing.T, one, other server, end agents.TaskEnd) {
 	}
 }
 
-func ends(
-	ctx context.Context, t *testing.T, on server, end agents.TaskEnd, want bool,
-) {
-	t.Helper()
-
-	ended, err := on.EndTask(ctx, end)
-	must(t, err)
-
-	if ended != want {
-		t.Errorf("ended %v, want %v", ended, want)
-	}
-}
-
 func read(t *testing.T, on server, want agents.Task) {
 	t.Helper()
 
 	got, err := on.GetTask(t.Context(), want.ProjectID, want.AgentID)
 	must(t, err)
 
-	if !got.CreatedAt.Equal(want.CreatedAt) || !got.EndedAt.Equal(want.EndedAt) {
-		t.Errorf("times %v and %v, want %v and %v",
-			got.CreatedAt, got.EndedAt, want.CreatedAt, want.EndedAt)
-	}
-
-	got.CreatedAt, got.EndedAt = want.CreatedAt, want.EndedAt
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("read %+v, want %+v", got, want)
 	}
