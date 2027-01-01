@@ -80,7 +80,9 @@ func TestAuthorityPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text, err := trust.paste(goodURL)(secrets.NewBytes([]byte(madeUpJoin)), goodBundle)
+	paste := trust.paste(workloads.WorkerJoinPrefix, goodURL)
+
+	text, err := paste(secrets.NewBytes([]byte(madeUpJoin)), goodBundle)
 	if err != nil {
 		t.Fatalf("paste valid: %v", err)
 	}
@@ -123,7 +125,9 @@ func checkPasteRefusal(
 ) {
 	t.Helper()
 
-	got, err := trust.paste(origin)(secrets.NewBytes([]byte(token)), bundle)
+	paste := trust.paste(workloads.WorkerJoinPrefix, origin)
+
+	got, err := paste(secrets.NewBytes([]byte(token)), bundle)
 	if got != "" || !errors.Is(err, joinstring.ErrInvalid) {
 		t.Fatalf("paste = %q, %v; want ErrInvalid", got, err)
 
