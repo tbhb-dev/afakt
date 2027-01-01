@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -131,8 +132,15 @@ func patchFiles(t *testing.T, dir string) []string {
 	return names
 }
 
-// patchEnd is what a guest answers to the call for the patch, and what the instance's folder has then.
+// patchEnd is how an instance that started from a commit ends, and what its guest
+// answers to the call for the patch.
 type patchEnd struct {
+	//exhaustruct:optional
+	exit int // The main process's exit status, if it ends by itself.
+	//exhaustruct:optional
+	stop bool // A stop with a grace period of 10 s ends it.
+	//exhaustruct:optional
+	limit time.Duration // Its deadline ends it. Zero is none.
 	guest func(context.Context, string, io.Writer) error
 	//exhaustruct:optional
 	failure string
@@ -140,7 +148,7 @@ type patchEnd struct {
 	patch string
 }
 
-// patchEnds has a row for each outcome of a guest's answer.
+// patchEnds has a row for each outcome of a launch that the supervisor decides.
 func patchEnds() map[string]patchEnd {
 	const diff = "diff --git a/a b/a\n"
 
@@ -150,8 +158,15 @@ func patchEnds() map[string]patchEnd {
 	return map[string]patchEnd{
 		"success":                {guest: sends(nil, diff), patch: diff},
 		"success with no change": {guest: sends(nil), patch: ""},
-		"the largest patch":      {guest: sends(nil, most), patch: most},
-		"too large":              {guest: sends(nil, most, "p"), failure: tooLarge},
+		"failure":                {exit: 1, guest: sends(nil, diff), patch: diff},
+		"stopped":                {stop: true, guest: sends(nil, diff), patch: diff},
+		// The main process ignores TERM, so its KILL comes after the 10 s of grace.
+		// The stop has 5 s more, and keeps 3 s of them for the save.
+		"a stop, just in time": {stop: true, guest: takes(time.Second), patch: "a part"},
+		"a stop that's over":   {stop: true, guest: takes(3 * time.Second), failure: missing},
+		"the time limit":       {limit: time.Hour, guest: sends(nil, diff), patch: diff},
+		"the largest patch":    {guest: sends(nil, most), patch: most},
+		"too large":            {guest: sends(nil, most, "p"), failure: tooLarge},
 		"too large, and the guest hides it": {
 			guest: func(ctx context.Context, from string, out io.Writer) error {
 				_ = sends(nil, most, "p")(ctx, from, out)
@@ -178,8 +193,10 @@ func patchEnds() map[string]patchEnd {
 	}
 }
 
-// Safety: a whole patch within the limits is in the instance's folder, or no part of one, and the record says which.
-func TestPatchStored(t *testing.T) {
+// Safety: at every end of an instance that started from a commit, a whole patch
+// within the limits is in its folder, or no part of one, and the record says
+// which. The guest makes it after the main process's end and before its shutdown.
+func TestPatchAtEveryEnd(t *testing.T) {
 	t.Parallel()
 
 	for name, end := range patchEnds() {
@@ -191,14 +208,88 @@ func TestPatchStored(t *testing.T) {
 }
 
 func (end patchEnd) run(t *testing.T) {
+	var ran []string
+
 	rec := started(t)
-	guest := guestThat(saves)
-	guest.patch = end.guest
-	rec.takePatch(newHalt(), guest, io.Discard)
+	stopping, machine := newHalt(), newEndingVM()
+	exit, over := newMainExit(), make(chan struct{})
+	life, worker := io.Pipe()
+	attached := attach(life, func() {}, stopping.stop)
+	process := newStubborn(0)
+	process.exit = func() {
+		ran = append(ran, "exit")
+
+		exit.report(137)
+	}
+	process.patch = func(ctx context.Context, from string, out io.Writer) error {
+		ran = append(ran, "patch")
+
+		return end.guest(ctx, from, out)
+	}
+	process.save = func(context.Context) error {
+		ran = append(ran, "save")
+
+		return nil
+	}
+
+	attached.start()
+	defer end.bringAbout(attached, rec, stopping, func() {
+		ran = append(ran, "exit")
+
+		exit.report(end.exit)
+		stopping.stop()
+	})()
+
+	var plan boot
+
+	plan.Managed, plan.records = true, rec
+	err := plan.finish(newReception(), attached, stopping)(
+		machine, process, exit, over, nil, func() error { return nil },
+	)
+
+	close(over)
+
+	err = errors.Join(err, worker.Close())
+	if err != nil || !slices.Equal(ran, []string{"exit", "patch", "save"}) {
+		t.Errorf("ran %v, %v", ran, err)
+	}
+
 	wantPatch(t, rec, end.failure, end.patch)
+	time.Sleep(time.Minute) // A stop's timer may still be there.
 }
 
-// Safety: a patch that no guest can be asked for is recorded as missing.
+// bringAbout has the main process end as the row says: by a stop, by its limit,
+// or by itself, with ended. It returns what cleans up.
+func (end patchEnd) bringAbout(
+	attached attachment, rec *recorder, stopping *halt, ended func(),
+) func() {
+	switch {
+	case end.stop:
+		host, client := net.Pipe()
+
+		rec.worker, rec.run = "its-worker", 1
+
+		go func() {
+			_, _ = io.WriteString(client, `{"worker":"its-worker","run":1,"grace":10}`)
+			_, _ = io.Copy(io.Discard, client)
+		}()
+
+		go takeGraceful(host, attached, rec, stopping)
+
+		return func() { _ = client.Close() }
+	case end.limit != 0:
+		time.AfterFunc(end.limit, func() {
+			attached.endMain(stopping, workloads.DefaultTerminationGrace)
+		})
+	default:
+		time.AfterFunc(time.Second, ended)
+	}
+
+	return func() {}
+}
+
+// Safety: a patch that no guest can be asked for is recorded as missing, and so
+// is one of a boot that failed after the workspace got its files.
 func TestPatchWithoutAGuest(t *testing.T) {
 	t.Parallel()
 
@@ -210,6 +301,9 @@ func TestPatchWithoutAGuest(t *testing.T) {
 		"a stop that's over": func(rec *recorder, stopping *halt) {
 			stopping.lapse()
 			rec.takePatch(stopping, guestThat(saves), io.Discard)
+		},
+		"a boot that failed": func(rec *recorder, _ *halt) {
+			_ = recordMain(rec, func(mainExit, <-chan struct{}) error { return errGone })
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

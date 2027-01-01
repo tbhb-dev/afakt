@@ -110,6 +110,9 @@ func takeGraceful(conn net.Conn, attached attachment, records *recorder, stoppin
 
 	grace := min(max(time.Duration(sender.Grace)*time.Second, 0), workloads.MaxTerminationGrace)
 
+	// The worker that asks ends this program once grace and stopSlack are over.
+	time.AfterFunc(grace+stopSlack-patchReserve, stopping.lapse)
+
 	go attached.endMain(stopping, grace)
 }
 
@@ -238,6 +241,8 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 		if hasClient {
 			go attached.abandon(first, send, exit.ended)
 		}
+
+		stopping.records = plan.records
 
 		if plan.Managed {
 			end := func(grace time.Duration) { endProcess(send, exit.ended, grace) }
