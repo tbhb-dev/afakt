@@ -16,6 +16,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 )
 
 // limited returns the records of a claimed instance with these limits.
@@ -287,7 +288,8 @@ func serveHere(t *testing.T) (*endingVM, <-chan error, <-chan guestv1.SignalName
 	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
 
 	machine := newEndingVM()
-	_, stopped, signaled := serveFixture(t, ".", machine)
+	_, stopped, signaled := serveFixture(t, ".", machine,
+		workloadapitest.Signing(t, profileOwner))
 
 	return machine, stopped, signaled
 }

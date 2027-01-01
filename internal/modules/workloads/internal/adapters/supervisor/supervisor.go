@@ -23,8 +23,7 @@ import (
 
 var (
 	errStopped       = errors.New("the claimed instance has a stop")
-	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
-	errGuestKey      = errors.New("encode the boot's private key")
+	errGuestIdentity = errors.New("the boot has no certificate and key of its host")
 	errSignedIn      = errors.New("the workload proxy did not report the guest's sign-in")
 	errSilent        = errors.New("it said nothing in time")
 )
@@ -189,6 +188,8 @@ func (s Supervisor) serve(ctx context.Context, proxy booted) {
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
 	var made booted
 
+	defer instance.Identity.Key.Clear() // The supervisor's copy goes once the proxy has the key.
+
 	document, placeholders, err := prepare(ctx, instance)
 	if err != nil {
 		return made, err
@@ -335,23 +336,15 @@ func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, 
 func describe(instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
-	cert := instance.Identity.Certificate
-	if len(cert.Certificate) == 0 {
+	if len(instance.Identity.Certificate) == 0 || len(instance.Identity.Key.Reveal()) == 0 {
 		return none, errGuestIdentity
 	}
-
-	key, err := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
-	if err != nil {
-		return none, errGuestKey
-	}
-
-	defer clear(key)
 
 	return handover.Document{
 		WorkloadID:      instance.ID,
 		LLMProfile:      instance.Receipt.LLMProfile,
-		HostCertificate: cert.Certificate[0],
-		HostKey:         handover.NewKey(key),
+		HostCertificate: instance.Identity.Certificate,
+		HostKey:         instance.Identity.Key,
 		AllowPrivate:    nil,
 		Credentials:     nil,
 		NameServers:     nil,

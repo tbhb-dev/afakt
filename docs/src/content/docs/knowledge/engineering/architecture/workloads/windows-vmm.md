@@ -342,7 +342,7 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 
 Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
 
-The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs the guest in with the certificates from its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
+The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs in a guest that checks its host with the boot files in its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.

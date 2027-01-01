@@ -18,7 +18,6 @@ import (
 	"io"
 	"io/fs"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +30,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
@@ -136,13 +134,6 @@ func (s supervised) now(t *testing.T) workloads.Folder {
 	return found.Instances[0]
 }
 
-// noCredentials answers, as the workload API does, for the credentials of an
-// instance that has none.
-func noCredentials(writer http.ResponseWriter, _ *http.Request) {
-	writer.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(writer, `{"credentials":[]}`)
-}
-
 // sandbox installs the signed supervisor and its proxy in root, and returns the
 // program that runs the supervisor under a profile that lets it execute only
 // itself and the proxy. The proxy's path comes second.
@@ -211,7 +202,7 @@ func start(t *testing.T, script string) supervised {
 	receipt.Command = []string{"sh", "-c", script}
 	check(t, s.provider.Received(s.folder, workloads.ClaimAnswer{Receipt: receipt, Ended: nil}))
 
-	access := workloadapitest.Serve(t, http.HandlerFunc(noCredentials))
+	access := workloadapitest.Signing(t, intent.WorkloadID)
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()
@@ -238,9 +229,8 @@ const keyStart = "\x02\x01\x00\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01" +
 func (s supervised) noKeys(t *testing.T) {
 	t.Helper()
 
-	identity, _, err := bootfiles.New("workload_01boottest")
-	check(t, err)
-	der, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
+	identity, _ := boottest.NewHost(t, "workload_01boottest")
+	der, err := x509.MarshalPKCS8PrivateKey(identity.PrivateKey)
 	check(t, err)
 
 	keys := []string{keyStart, base64.StdEncoding.EncodeToString([]byte(keyStart))}
@@ -304,7 +294,7 @@ func TestSandboxedSupervisor(t *testing.T) {
 	s := start(t, mark)
 	s.awaitMark(t)
 
-	_, err := os.Stat(s.file("boot/initrd.signed"))
+	_, err := os.Stat(s.file("boot/initrd.boot"))
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the host's initramfs after the sign-in: %v", err)
 	}

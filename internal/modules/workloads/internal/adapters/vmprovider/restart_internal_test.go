@@ -95,7 +95,7 @@ func actAsWorker(t *testing.T) {
 	provider, instance := prepareLaunch(t)
 	write(t, instance.Dir, bootsFile, "")
 
-	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
+	err := provider.RunInstance(ctx, instance, 1, free, signingAccess(t, instance.WorkloadID))
 	// Without the variable, the test is the worker: its job forbids breakaway.
 	forbidden := os.Getenv(workerProcess) == ""
 
