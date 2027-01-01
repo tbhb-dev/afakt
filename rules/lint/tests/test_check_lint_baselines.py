@@ -7,16 +7,20 @@ lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
+from lint import check_lint_baselines as checker
 from lint.check_lint_baselines import (
     ACTIVE_COPIES,
+    GREP_PATTERN,
     SETTING_NAMES,
     SETTING_PATHS,
+    _scan_file,
     check,
     main,
     scan_suppressions,
 )
-from lint.private.git_read import git_output
+from lint.private.git_read import GitError, git_output
 
 MAX_LINES = 5
 GOOD_REASON = "matches upstream protocol field name exactly"
@@ -50,6 +54,83 @@ def assert_helpful(errors: list[str]) -> None:
     assert "fix the code first" in joined
     assert "remove an old exception" in joined
     assert "its own pr" in joined
+
+
+@pytest.mark.parametrize("pcre", [True, False])
+def test_bounded_search_matches_original(
+    repo: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, *, pcre: bool
+) -> None:
+    # Exercise Unicode even when the test runner starts in the C locale.
+    if sys.platform == "linux":
+        monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    write(repo, "a space.py", "# pyrefly:\u3000ignore[bad]\n")
+    write(repo, "b.go", "//nol\u0131nt:mnd\n")
+    write(repo, "c.py", "# pyrefly:\u00a0ignore[bad]\n")
+    write(repo, "d.go", "//NOLINT:gosec\n//nolint:mnd\n")
+    write(repo, "e.py", 'text = "noqa"\n')
+    write(repo, "binary.go", "\0//nolint:mnd\n")
+    write(repo, "vendor/v.go", "//nolint:mnd\n")
+    write(repo, "third_party/t.go", "//nolint:mnd\n")
+    head = commit(repo)
+    original = git_output(
+        repo,
+        "grep",
+        "-I",
+        "-i",
+        "-z",
+        "-l",
+        "-E",
+        GREP_PATTERN,
+        head,
+        "--",
+        ":!vendor",
+        ":!third_party",
+    )
+    paths = [
+        raw.decode().removeprefix(f"{head}:") for raw in original.split(b"\0") if raw
+    ]
+    if sys.platform == "linux":
+        assert paths == ["a space.py", "b.go", "d.go", "e.py"]
+    expected = [
+        s for path in paths for s in _scan_file(path, (repo / path).read_bytes())
+    ]
+    searches: list[bytes] = []
+
+    def run_git(root: Path, *args: str, input_bytes: bytes | None = None) -> bytes:
+        if "grep" in args:
+            assert args[:3] == ("-c", "grep.threads=2", "grep")
+            if not pcre and "-P" in args:
+                raise GitError(128, args, stderr=b"cannot use Perl-compatible regexes")
+        out = git_output(root, *args, input_bytes=input_bytes)
+        if "grep" in args:
+            searches.append(out)
+        return out
+
+    mocker.patch.object(checker, "git_output", autospec=True, side_effect=run_git)
+    assert scan_suppressions(repo, head) == expected
+    assert searches == [original]
+
+
+def test_no_matches_and_bad_revision(repo: Path) -> None:
+    write(repo, "a.go", "package a\n")
+    assert scan_suppressions(repo, commit(repo)) == []
+    with pytest.raises(GitError) as error:
+        scan_suppressions(repo, "missing-revision")
+    assert error.value.returncode != 1
+
+
+def test_one_new_suppression_among_many_changed_files(repo: Path) -> None:
+    for i in range(200):
+        write(repo, f"file{i}.go", "package a\n")
+    base = commit(repo)
+    for i in range(200):
+        write(repo, f"file{i}.go", "package b\n")
+    write(repo, "file99.go", "package b\n//nolint:mnd\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[:2] == [
+        "suppressions grew from 0 to 1 (one in, one out)",
+        "new: file99.go:2 nolint (reason has 0 words, need 5-12)",
+    ]
 
 
 @pytest.mark.parametrize(

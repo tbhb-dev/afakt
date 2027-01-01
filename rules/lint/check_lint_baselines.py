@@ -570,9 +570,13 @@ def _batch_read(root: Path, revision: str, paths: list[str]) -> dict[str, bytes]
 
 
 def scan_suppressions(root: Path, revision: str) -> list[Suppression]:
+    # Bound CPU use when several builds scan the tree at once. Keep -E because
+    # -P can miss a dotless i in nolint under C.UTF-8.
     try:
         out = git_output(
             root,
+            "-c",
+            "grep.threads=2",
             "grep",
             "-I",
             "-i",
