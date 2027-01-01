@@ -1,11 +1,10 @@
 ---
 type: CLI Reference
-title: afakt-next-agent-result(1)
+title: af-next-agent-result(1)
 description: Show the output and the outcome of an agent launch through the server.
 sidebar:
-  label: afakt-next agent result
-  order: 6.18
-tags: [afakt, cli, agents]
+  label: af-next agent result
+tags: [af, cli, agents]
 status: draft
 generated:
   - role: generated
@@ -13,22 +12,22 @@ generated:
     model: anthropic:claude-sonnet-5-6
     at: "2026-12-31T13:10:32Z"
 x-afakt-paths:
-  - internal/modules/agents/internal/cli/afakt/agent/result/
+  - internal/modules/agents/internal/cli/af/agent/result/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# afakt-next-agent-result(1)
+# af-next-agent-result(1)
 
 ## Name
 
-afakt-next-agent-result - show how an agent launch ended
+af-next-agent-result - show how an agent launch ended
 
 ## Synopsis
 
 ```text
-afakt-next --socket PATH agent result LAUNCH
+af-next --socket PATH agent result LAUNCH
 ```
 
 ## Description
@@ -86,5 +85,5 @@ The server keeps at most 256 KiB of the answer and 16 KiB of standard error. A l
 This example uses `AFAKT_NEXT_SOCKET` and the ID that `agent run` printed:
 
 ```sh
-afakt-next agent result "$LAUNCH" >answer.md
+af-next agent result "$LAUNCH" >answer.md
 ```
