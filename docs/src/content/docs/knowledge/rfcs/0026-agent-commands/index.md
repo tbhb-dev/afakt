@@ -83,7 +83,7 @@ The first version (`v1`) carries a whole build run from start to collected commi
 5. **Automatic session wake-ups.** Launch creation registers a durable event subscription in the same transaction. An ack-gated wake-up bridge knocks Claude Code over an MCP channel, Codex over `codex queue`, and `agy` via one blocking `af agent wait`.
 6. **Build-capable workloads and admission checks.** Launches gain configurable `--cpus`, `--memory`, time limits above 2 hours, more than one workload per worker, repository checkout, synchronous admission checks, and provider account limit wait and failover.
 7. **Harness-agnostic steering over ACP.** `af agent send` steers active Claude Code, Codex, and `agy` launches over ACP, recording the sender.
-8. **Move to `af`.** One clean cutover moves `agent` and `workload` onto `af` after the open `agent run` pull request and its follow-up options merge. That same change deletes the old names and routes.
+8. **Move to `af`.** After the open `agent run` pull request and its follow-up options merge, one change of its own moves `agent` and `workload` onto `af` and deletes the old `afakt` command paths. It's on the critical path and comes before the parts that this RFC adds, so the work on the new commands starts on `af`. It doesn't need a sign-in, and it doesn't remove server routes ([the move](programs-and-plan.md#the-move-to-af)).
 
 ### Build order and parallelism
 
@@ -91,21 +91,24 @@ The first version (`v1`) carries a whole build run from start to collected commi
 Phase 0 (current critical path)
   - Merge open agent run pull request and follow-up options (-f, --repo, --ref, --model, --effort, --timeout)
 
-Phase 1 (parallel server foundation)
+Phase 1 (critical path, one change of its own)
+  - Move agent and workload onto af and delete the old afakt command paths (no sign-in, no route removal)
+
+Phase 2 (parallel server foundation)
   Track A: DB-backed task/launch CRUD, Idempotency-Key, list/view/stop, admission checks, --cpus/--memory/>2h timeout
   Track B: Monotonic event history table (one-row counter), cursor API, 410 cursor-expired
   Track C: Multi-workload workers, workspace patch/archive export on failure and timeout, full output store
 
-Phase 2 (parallel CLI, streaming, wake-ups, and steering)
+Phase 3 (parallel CLI, streaming, wake-ups, and steering)
   Track D (needs A, C): Live per-run output stream, af agent run streaming/detach, diff/output/logs/attach
   Track E (needs B): af agent watch/wait, transactional subscriptions, ack-gated wake-up bridge
   Track F (needs A): LLM profile pool failover, ACP steering (af agent send) across all three harnesses
 
-Phase 3 (cutover)
-  - Move agent and workload onto af in one change, remove old routes and afakt aliases, run full build verification
+After Phase 3
+  - Run full build verification
 ```
 
-Tracks A, B, and C change separate modules under [RFC 0018](../0018-module-layout/modules.md). They run in parallel once Phase 0 finishes. Tracks D, E, and F run in parallel as soon as their Phase 1 dependencies merge.
+Tracks A, B, and C change separate modules under [RFC 0018](../0018-module-layout/modules.md). They run in parallel once the move in Phase 1 merges. Tracks D, E, and F run in parallel as soon as their Phase 2 dependencies merge. `af`'s sign-in with automatic agent attribution, from the separate RFC on callers outside a workload, is on the critical path too. The move doesn't wait for it.
 
 ### Later list
 

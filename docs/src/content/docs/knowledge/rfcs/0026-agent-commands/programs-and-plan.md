@@ -40,14 +40,16 @@ sidebar: {label: Programs and plan, order: 5}
 
 ### The move to `af`
 
-1. **Timing:** the open pull request adding `agent run` and its follow-up options merge first under `afakt-next agent`. Right after the present critical path completes, one change moves `agent` and `workload` to `af` (and `af-next`) and deletes the old `afakt` command paths without keeping aliases or backwards-compatibility wrappers ([changes standard](../../../../../rules/engineering/changes.yaml)).
-2. **Code packages moving:** `internal/modules/agents/af/` (replacing `afakt/`), `internal/modules/workloads/af/` (replacing `afakt/` for everyday verbs while `workloads/afakt/` keeps `worker` and forced delete), `internal/modules/models/af/` (read-only `llm profile list`), `cmd/af-next/modules.go` and `cmd/afakt-next/modules.go`, the vocabulary lists in `internal/cmdutil/cmdutiltest/tree.go`, and end-to-end tests under `test/e2e/af/` and `test/e2e/afakt/`.
-3. **Pages and scripts to update in the cutover change:**
+1. **Timing:** the open pull request adding `agent run` and its follow-up options merges first under `afakt-next agent`. The move comes next, on the critical path, as one change of its own. It moves `agent` and `workload` to `af` (and `af-next`) and deletes the old `afakt` command paths without keeping aliases or backwards-compatibility wrappers ([changes standard](../../../../../rules/engineering/changes.yaml)). The parts that this RFC adds come after it, so the work on the new commands starts on `af`.
+2. **The move doesn't need a sign-in:** `af` reaches the server over the server's own socket, as `afakt` does today. Inside a workload, `af` uses the workload's own identity or refuses, and never a person's sign-in. It refuses until [RFC 0023 step 4](../0023-spiffe-identities/changes-and-plan.md#steps) gives a workload access to the API. `af`'s sign-in with automatic agent attribution comes from the separate RFC on callers outside a workload. It's on the critical path too, and the move doesn't wait for it.
+3. **Server routes stay:** removing old server routes isn't part of the move. A route goes away with the change that brings its replacement.
+4. **Code packages moving:** `internal/modules/agents/af/` (replacing `afakt/`), `internal/modules/workloads/af/` (replacing `afakt/` for everyday verbs while `workloads/afakt/` keeps `worker` and forced delete), `internal/modules/models/af/` (read-only `llm profile list`), `cmd/af-next/modules.go` and `cmd/afakt-next/modules.go`, the vocabulary lists in `internal/cmdutil/cmdutiltest/tree.go`, and end-to-end tests under `test/e2e/af/` and `test/e2e/afakt/`.
+5. **Pages and scripts to update in the move:**
    - Manual pages under `docs/src/content/docs/manual/reference/commands/afakt/` (`afakt-workload-*.1.md`, `afakt-next-agent-*.1.md`, `afakt-next-workload-run.1.md`) move to `commands/af/`.
    - Architecture pages under `docs/src/content/docs/knowledge/engineering/architecture/workloads/` and `agents/`, plus fault pages such as `run-client-disconnects.md`.
    - Requirement records under `docs/src/requirements/command-line-tool/workload-commands/` and `agent-commands/`.
    - Wrapper scripts that invoke `afakt agent run` or `afakt workload`.
-4. **Updated alongside this RFC:** [RFC 0018's module layout](../0018-module-layout/modules.md) and [wiring table](../0018-module-layout/wiring.md), and the `af` row on [the workload model page](../../engineering/architecture/workloads/model.md).
+6. **Updated alongside this RFC:** [RFC 0018's module layout](../0018-module-layout/modules.md) and [wiring table](../0018-module-layout/wiring.md), and the `af` row on [the workload model page](../../engineering/architecture/workloads/model.md).
 
 ## Essential, later, and dropped
 
@@ -55,9 +57,9 @@ Comparing this RFC part by part against earlier planned `agent` commands ([agent
 
 | Part | Status | Step or reason |
 | --- | --- | --- |
-| `run` (foreground stream + `-d`), `result`, `wait`, `logs`, `attach`, `list`, `view`, `stop`, `send`, `start`, `diff`, `output`, `watch`, `delete` | **Essential (v1)** | Phases 1 to 2. Smallest set to run builds and retire bespoke watchers |
-| Monotonic database event history, `410 cursor-expired`, transactional wake-up subscriptions, Claude MCP channel, `codex queue`, `agy` blocking `wait` | **Essential (v1)** | Phase 1 Track B and Phase 2 Track E |
-| Multi-workload workers, `--cpus`/`--memory`, >2 h timeout, account failover, ACP steering across all 3 harnesses | **Essential (v1)** | Phase 1 Track A (`--cpus`/`--memory`, >2 h timeout), Phase 1 Track C (multi-workload workers), and Phase 2 Track F (account failover, ACP steering) |
+| `run` (foreground stream + `-d`), `result`, `wait`, `logs`, `attach`, `list`, `view`, `stop`, `send`, `start`, `diff`, `output`, `watch`, `delete` | **Essential (v1)** | Phases 2 to 3. Smallest set to run builds and retire bespoke watchers |
+| Monotonic database event history, `410 cursor-expired`, transactional wake-up subscriptions, Claude MCP channel, `codex queue`, `agy` blocking `wait` | **Essential (v1)** | Phase 2 Track B and Phase 3 Track E |
+| Multi-workload workers, `--cpus`/`--memory`, >2 h timeout, account failover, ACP steering across all 3 harnesses | **Essential (v1)** | Phase 2 Track A (`--cpus`/`--memory`, >2 h timeout), Phase 2 Track C (multi-workload workers), and Phase 3 Track F (account failover, ACP steering) |
 | Queue manipulation (`move`, `hold`, `release`) | **Later** | Post-v1. `--priority` at launch and `stop` cover v1 |
 | `--after LAUNCH_ID` launch chaining | **Later** | Post-v1. Workflows model DAGs, and standalone callers can chain with `af agent wait` |
 | Automatic cross-harness crash continuation (`continuationPolicy`) | **Later** | Post-v1. Coordinating sessions decide whether to relaunch in v1 |
@@ -71,7 +73,7 @@ Comparing this RFC part by part against earlier planned `agent` commands ([agent
 | `afakt agent kill` | **Dropped** | Replaced by `af agent stop` (and `afakt agent delete --force` for unreachable workers), with no alias |
 | `--local` and `--worker NAME` flags | **Dropped** | Every command goes through the server (RFC 0003) and placement uses `--worker-selector` |
 | `/result` folder inside guest | **Dropped** | Replaced by `/mnt/workload/output` per [input and output](../../engineering/architecture/workloads/input-output.md) |
-| `POST /api/v1/agent-launch-requests` | **Dropped** | Replaced by `POST /api/v1/agent-tasks` and `/agent-conversations` in Phase 3 cutover |
+| `POST /api/v1/agent-launch-requests` | **Dropped** | Replaced by `POST /api/v1/agent-tasks` and `/agent-conversations`. The route goes away with the change that brings its replacement, not with the move to `af` |
 
 ## Comparison with other tools
 
@@ -83,7 +85,7 @@ Each claim below comes from installed `--help` output or official documentation,
 | **kubectl** | Official `kubernetes.io` command-line reference | `logs -f` follows container output. `attach -it` connects streams. `wait --for=... --timeout=...` blocks for a condition. `get --watch` streams object updates continuously | `af agent` adopts `wait` with `--timeout` and label filters, and separates one-shot `list` from cursor-based `watch` so dropped watches recover cleanly via `410 cursor-expired` |
 | **`gh run`** | `gh run --help`, `watch --help`, `view --help` | `list`, `view`, `watch --exit-status`, `cancel`, `download`. `watch` polls every 3 s and returns non-zero with `--exit-status` | `af agent` shares `list`, `view`, and `watch`, uses server push (SSE) instead of 3-second polling, and always returns exit `0` or `1` from `result` and `wait` by outcome |
 | **Claude Code** | `claude --help` (`2.1.346`) and `attach`/`logs`/`stop`/`agents` `--help` | `--bg` starts a background session and prints an ID. `agents` lists them. `attach` opens a session (`ctrl+z` drops back while the session keeps running). `logs` prints recent output. `stop` stops while keeping the conversation | `af agent` mirrors background-friendly detach (leaving the session alive) and adds server-side isolation, multi-host placement, rescued patches, and cross-harness uniformity |
-| **Codex** | `codex --help`, `codex queue --help` (`0.171.0`) | `exec` runs non-interactively. `queue --thread ID --message TEXT --resume` queues a follow-up message for an existing thread on the local daemon or `--remote` server | `af agent send` generalizes steering across all three harnesses over ACP, and the local wake-up bridge calls `codex queue` to wake Codex coordinator sessions |
+| **Codex** | `codex --help`, `codex queue --help` (`0.180.0` on the operator's computer, `0.171.0` on a Linux agent computer) | `exec` runs non-interactively. `queue --thread ID --message TEXT --resume` queues a follow-up message for an existing thread on the local daemon or `--remote` server | `af agent send` generalizes steering across all three harnesses over ACP, and the local wake-up bridge calls `codex queue` to wake Codex coordinator sessions |
 | **Antigravity (`agy`)** | `agy --help`, `agy acp --help`, `agy server --help` (`1.6.7`) | `-p` runs print mode (`stream-json`). `acp` starts an ACP stdio server. `server` keeps local conversations alive. `conversations list/clean/compact` manages saved chats. `agy` lacks an external queue or push command | `af agent` drives `agy` over `agy acp` for steering and uses one blocking `af agent wait --session` per `agy` coordinator until `agy` adds external wake-up push |
 
 ## Draft requirements, faults, and alarms
