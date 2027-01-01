@@ -85,6 +85,9 @@ type LaunchRecord struct {
 	CreatedAt time.Time
 	// WorkloadID and InstanceID are empty until the launch has a workload.
 	WorkloadID, InstanceID string
+	// TraceParent is the W3C trace context of the span that accepted the launch. It's
+	// empty without a collector.
+	TraceParent string
 	// Result has an empty outcome until the launch ends.
 	Result Result
 }

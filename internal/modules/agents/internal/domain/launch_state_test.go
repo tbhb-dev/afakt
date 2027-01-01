@@ -36,7 +36,7 @@ func record() agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
-		InstanceID: "workload_instance_x",
+		InstanceID: "workload_instance_x", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",

@@ -37,7 +37,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | NATS | Built into the server, or a server of its own | Keeps the events from webhooks |
 | GitHub's webhooks | GitHub | Tell the server about changes in a repository |
 | Servers on the internet | Anyone | Answer the programs in the guest |
-| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry, and the log records of the new server and worker |
+| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry. Also gets the log records of the new server and worker, and spans from the new server |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, or display. On a Mac, the guest has no console. On Linux, it has a serial console that only takes its output. Guest connections to the internet start in the supervisor.
 

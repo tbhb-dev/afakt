@@ -16,6 +16,7 @@ import (
 
 	logs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	metrics "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	traces "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
 )
 
@@ -24,11 +25,26 @@ const (
 	wait = time.Minute
 )
 
-// Collector takes log records and metrics over gRPC, and keeps the first requests.
+// Collector takes log records, spans, and metrics over gRPC, and keeps the first requests.
 type Collector struct {
 	URL     string
 	Logs    chan *logs.ExportLogsServiceRequest
 	Metrics chan *metrics.ExportMetricsServiceRequest
+	Traces  chan *traces.ExportTraceServiceRequest
+}
+
+type traceService struct {
+	traces.UnimplementedTraceServiceServer
+
+	got chan *traces.ExportTraceServiceRequest
+}
+
+func (s traceService) Export(
+	_ context.Context, sent *traces.ExportTraceServiceRequest,
+) (*traces.ExportTraceServiceResponse, error) {
+	keep(s.got, sent)
+
+	return new(traces.ExportTraceServiceResponse), nil
 }
 
 type logService struct {
@@ -73,6 +89,7 @@ func Start(t *testing.T) Collector {
 	got := Collector{
 		URL: "", Logs: make(chan *logs.ExportLogsServiceRequest, room),
 		Metrics: make(chan *metrics.ExportMetricsServiceRequest, room),
+		Traces:  make(chan *traces.ExportTraceServiceRequest, room),
 	}
 	listener := listen(t)
 	server := grpc.NewServer()
@@ -85,6 +102,9 @@ func Start(t *testing.T) Collector {
 
 	logs.RegisterLogsServiceServer(server, logged)
 	metrics.RegisterMetricsServiceServer(server, measured)
+
+	traces.RegisterTraceServiceServer(server,
+		traceService{traces.UnimplementedTraceServiceServer{}, got.Traces})
 
 	go func() { _ = server.Serve(listener) }()
 

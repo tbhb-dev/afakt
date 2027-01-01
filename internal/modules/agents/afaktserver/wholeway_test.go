@@ -4,10 +4,15 @@
 package afaktserver_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,7 +27,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
+	"go.tbhb.dev/afakt/internal/platform/testutil/otlptest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
 
@@ -55,6 +62,7 @@ type fakeWorkloads struct {
 	refusal    error
 	failOnce   error
 	claimedAgo time.Duration
+	status     int // The exit status of an instance that ends by itself.
 
 	mu sync.Mutex
 	// running keeps the instance from ending until a stop, or until it's released.
@@ -110,7 +118,7 @@ func (f *fakeWorkloads) GetInstance(context.Context, string, string) (workloads.
 		instance.StopRequestedAt = f.stopped
 	case !f.running:
 		instance.State, instance.Outcome = workloads.InstanceEnded, workloads.OutcomeSucceeded
-		instance.ExitCode = new(0)
+		instance.ExitCode = new(f.status)
 	}
 
 	return instance, nil
@@ -179,7 +187,7 @@ func open(t *testing.T, work *fakeWorkloads) server {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},
-		Workloads: work, ProjectID: project, Log: log,
+		Workloads: work, ProjectID: project, Log: log, Telemetry: nil,
 	})
 	if err != nil {
 		panic(err)
@@ -221,6 +229,10 @@ func launch() agents.Launch {
 	return agents.Launch{
 		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
+		Model: "hidden-model", Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+			Repository: "https://example.test/hidden-owner/hidden-repo.git",
+			Ref:        "", Branch: "", CreateBranch: false,
+		}},
 	}
 }
 
@@ -416,6 +428,7 @@ func TestSweptLaunch(t *testing.T) {
 
 	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
 		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
+		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -468,4 +481,157 @@ func TestLaunchAfterRestart(t *testing.T) {
 	if requests, _, _ := work.seen(); result.Outcome != agents.Succeeded || len(requests) != 1 {
 		t.Errorf("result %+v after %d creates", result, len(requests))
 	}
+}
+
+// restarted is srv with a new module that records to got and log. The function that it
+// returns stops its worker, and sends the rest.
+func (srv server) restarted(
+	t *testing.T, work *fakeWorkloads, got otlptest.Collector, log *bytes.Buffer,
+) (server, func()) {
+	t.Helper()
+
+	_, providers, startErr := telemetry.Start(t.Context(), telemetry.Program{
+		Service: "test", Version: "test", Stderr: io.Discard, Level: slog.LevelInfo, Format: "json",
+		Lookup: func(name string) (string, bool) {
+			return got.URL, name == "OTEL_EXPORTER_OTLP_ENDPOINT"
+		},
+	})
+	module, newErr := afaktserver.New(afaktserver.Deps{
+		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
+		Profiles: ready{}, Workloads: work, ProjectID: project,
+		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
+	})
+
+	srv.module = module
+
+	err := errors.Join(startErr, newErr)
+	if err != nil {
+		panic(err)
+	}
+
+	stop := srv.startWorker(t)
+
+	return srv, func() {
+		stop()
+		providers.Stop(t.Context(), deadline)
+	}
+}
+
+// A launch has its two spans and two log lines in one trace, also with a restart of the
+// server between them, and without a workload. None of them holds the prompt, the output,
+// why it failed, a URL, the model's name, or the repository's path. The end of a failed launch has an error
+// status and error.type, and the end of a successful one has neither. A refused workload
+// also gets a warning with its reason, which doesn't hold the value that was refused.
+func TestLaunchRecords(t *testing.T) {
+	t.Parallel()
+
+	var log bytes.Buffer
+
+	got, work := otlptest.Start(t), new(fakeWorkloads)
+	work.refusal = fmt.Errorf("%w: the password hunter2", workloads.ErrImageNotFound)
+	first := open(t, work)
+	srv, stop := first.restarted(t, work, got, &log)
+	refused := srv.submit(t)
+	result := srv.await(t, refused)
+	work.refusal, work.status = nil, 1 // Nothing reads them now.
+	failed := srv.submit(t)
+	srv.await(t, failed)
+
+	work.status, work.running = 0, true
+	ran := srv.submit(t)
+
+	stop()
+	work.release()
+
+	srv, stop = first.restarted(t, work, got, &log)
+	srv.await(t, ran)
+	stop()
+
+	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)
+	warning := warned.FindString(log.String())
+
+	if !strings.Contains(warning, `"launch_id":"`+refused+`"`) ||
+		!strings.Contains(warning, `"reason":"`+result.Reason+`"`) ||
+		strings.Contains(warning, "hunter2") {
+		t.Errorf("the warning: %q", warning)
+	}
+
+	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""),
+		map[string]string{refused: "image-not-found", failed: "failed", ran: ""})
+
+	for _, hidden := range []string{
+		prompt, "ready", result.Message, "harness-failed", "https:", "hunter2", "hidden-",
+	} {
+		if strings.Contains(kept+warning, hidden) {
+			t.Errorf("a record holds %q: %s", hidden, kept)
+		}
+	}
+}
+
+// spansOf reads the spans that got has. It returns them as text, with the trace ID of each
+// launch's spans, and with the status and error.type of those that have one.
+func spansOf(got otlptest.Collector) (string, map[string][][]byte, map[string]string) {
+	var text strings.Builder
+
+	found, marked := map[string][][]byte{}, map[string]string{}
+
+	for len(got.Traces) > 0 {
+		sent := <-got.Traces
+		text.WriteString(sent.String())
+
+		for _, span := range sent.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans() {
+			launchID := span.GetAttributes()[0].GetValue().GetStringValue()
+			found[launchID] = append(found[launchID], span.GetTraceId())
+
+			mark := []string{span.GetStatus().GetCode().String()}
+			for _, field := range span.GetAttributes() {
+				if field.GetKey() == "error.type" {
+					mark = append(mark, field.GetValue().GetStringValue())
+				}
+			}
+
+			if all := strings.Join(mark, " "); all != "STATUS_CODE_UNSET" {
+				marked[launchID] += span.GetName() + " " + all
+			}
+		}
+	}
+
+	return text.String(), found, marked
+}
+
+// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
+// error.type of its failure on the end of each, and returns them all as text.
+func checkOneTrace(
+	t *testing.T, got otlptest.Collector, log string, launches map[string]string,
+) string {
+	t.Helper()
+
+	text, found, marked := spansOf(got)
+	errorType := regexp.MustCompile(`"error\.type":"[^"]*"`)
+
+	for launchID, failure := range launches {
+		lines := slices.DeleteFunc(strings.Split(log, "\n"), func(line string) bool {
+			return !strings.Contains(line, launchID)
+		})
+
+		ids, both := found[launchID], strings.Join(lines, "")
+		if len(ids) != 2 || !slices.Equal(ids[0], ids[1]) || len(lines) != 2 ||
+			strings.Count(both, `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
+			strings.Count(both, `"afakt.repository.host":"example.test"`) != 2 {
+			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
+		}
+
+		span, line := "", []string(nil)
+		if failure != "" {
+			span = "agent_launch.end STATUS_CODE_ERROR " + failure
+			line = []string{`"error.type":"` + failure + `"`}
+		}
+
+		if marked[launchID] != span || !slices.Equal(errorType.FindAllString(both, -1), line) {
+			t.Errorf("the failure of %s, want %q: %q and %q",
+				launchID, failure, marked[launchID], lines)
+		}
+	}
+
+	return log + text
 }

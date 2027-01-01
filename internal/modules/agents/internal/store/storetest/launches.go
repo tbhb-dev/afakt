@@ -38,6 +38,7 @@ func Launches(t *testing.T, store, writer app.Store) {
 	older.Launch.HarnessSettings.AllowedCommands = []agents.AllowedCommand{}
 	older.Launch.Prompt = "“quoted” — ✓\n\t\x01"
 	older.Launch.Model, older.Launch.Effort = "opus[1m]", "max"
+	older.TraceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 	newer := record(second)
 
 	must(t, store.InsertLaunch(t.Context(), newer))
@@ -66,7 +67,7 @@ func Launches(t *testing.T, store, writer app.Store) {
 	lost := result(second)
 	lost.Outcome, lost.Reason, lost.Message = agents.Lost, "exit-unknown", "no worker answer"
 
-	must(t, store.EndLaunch(t.Context(), lost))
+	ends(t, store, lost, true)
 
 	newer.Result = lost
 	check(t, writer, newer)
@@ -83,7 +84,8 @@ func record(launchID string) agents.LaunchRecord {
 	return agents.LaunchRecord{
 		ProjectID: project, Launch: launch,
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", InstanceID: "",
-		Result: result(""),
+		TraceParent: "",
+		Result:      result(""),
 	}
 }
 
@@ -96,7 +98,8 @@ func result(launchID string) agents.Result {
 }
 
 // end ends a launch with a result, whose output has bytes that aren't text. The first
-// result stays, and the launch's workload too.
+// result stays, and the launch's workload too. Only the first call says that it ended it,
+// so a repeated call records nothing.
 func end(
 	t *testing.T, store, writer app.Store, ended agents.LaunchRecord,
 ) agents.Result {
@@ -107,15 +110,27 @@ func end(
 		Outcome: agents.Failed, ExitCode: new(exitCode), Stdout: "a\x00b\xff", Stderr: "warned",
 		Reason: "harness-failed",
 	}
-	must(t, store.EndLaunch(t.Context(), result))
+	ends(t, store, result, true)
 
 	late := result
 	late.Outcome, late.Reason, late.Stdout = agents.Succeeded, "", "late"
-	must(t, writer.EndLaunch(t.Context(), late))
+	ends(t, writer, late, false)
 	must(t, writer.SetLaunchWorkload(t.Context(), ended.Launch.LaunchID,
 		"workload_01kc000000e008000000000009", "workload_instance_01kc000000e008000000000009"))
 
 	return result
+}
+
+// ends checks whether a call of EndLaunch is the one that ended the launch.
+func ends(t *testing.T, store app.Store, result agents.Result, want bool) {
+	t.Helper()
+
+	ended, err := store.EndLaunch(t.Context(), result)
+	must(t, err)
+
+	if ended != want {
+		t.Errorf("%s: ended %t, want %t", result.Outcome, ended, want)
+	}
 }
 
 func check(t *testing.T, store app.Store, want agents.LaunchRecord) {
