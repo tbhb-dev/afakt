@@ -121,7 +121,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 | 5 | Make the certificate and key for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Lock itself in its sandbox, and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
-| 8 | Open its connection to the server and the one for the proxy, and pass that socket on | Supervisor |
+| 8 | Open its own connection to the server. The proxy's socket comes when the proxy first has a request for the server | Supervisor |
 | 9 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 10 | Request the values of the credentials, and pass them on to the proxy | Supervisor |
 | 11 | Boot the virtual machine | Supervisor |

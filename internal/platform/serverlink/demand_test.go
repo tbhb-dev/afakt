@@ -24,7 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
-// asked takes the link's ask for a socket, if there's one. Replace and a request ask before they go on.
+// asked takes the link's ask for a socket, if there's one. Only a request asks, and it does so before it waits.
 func (w *world) asked() bool {
 	select {
 	case <-w.link.Wanted():
