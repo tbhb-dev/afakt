@@ -194,8 +194,9 @@ type imageFile struct {
 }
 
 // VisitGetInstanceImageFileResponse writes the answer. A transfer that stops in the middle
-// has fewer bytes than it says, so the caller can't take it for the whole file. Its error
-// goes nowhere, because the answer has begun.
+// breaks off the answer, so that the caller can't take it for the whole file, and the
+// server records the request as failed. The error goes nowhere, because the answer has
+// begun.
 func (f imageFile) VisitGetInstanceImageFileResponse(writer http.ResponseWriter) error {
 	defer f.release()
 	defer func() { _ = f.part.Close() }()
@@ -204,7 +205,10 @@ func (f imageFile) VisitGetInstanceImageFileResponse(writer http.ResponseWriter)
 	writer.Header().Set("Content-Length", strconv.FormatInt(f.size, 10))
 	writer.WriteHeader(http.StatusOK)
 
-	_, _ = io.CopyN(writer, f, f.size)
+	_, err := io.CopyN(writer, f, f.size)
+	if err != nil {
+		panic(http.ErrAbortHandler)
+	}
 
 	return nil
 }

@@ -4,21 +4,50 @@
 package worker
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 )
 
 type memoryFile struct{ *strings.Reader }
 
 func (memoryFile) Close() error { return nil }
 
+// recordOf returns the log of a server that runs serve for a request.
+func recordOf(t *testing.T, serve http.HandlerFunc) string {
+	t.Helper()
+
+	log, mux := new(apitest.Log), http.NewServeMux()
+	mux.Handle("/", serve)
+	client := apitest.Serve(t, log.Logger(), mux, httpserver.Options{})
+
+	// A POST, which the client doesn't send again when its answer breaks off.
+	request, invalid := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		client.URL(), http.NoBody)
+	if invalid != nil || request == nil {
+		t.Fatal(invalid)
+
+		return ""
+	}
+
+	response, broken := client.Do(request)
+	if broken == nil && response != nil {
+		_ = response.Body.Close()
+	}
+
+	return log.String()
+}
+
 // Safety and liveness: a file goes out whole with its size. Once the server stops, the
-// caller has left or the records don't have its worker, no more goes out, and the answer
-// is shorter than it says. The context that the transfer watches ends after the last byte.
+// caller has left or the records don't have its worker, no more goes out, the answer is
+// shorter than it says, and the server's record of the request says that it failed. The
+// context that the transfer watches ends after the last byte.
 func TestImageFileStops(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +75,15 @@ func TestImageFileStops(t *testing.T) {
 			release:  func() { sent = answer.Body.Len() },
 		}
 
-		err := file.VisitGetInstanceImageFileResponse(answer)
+		var err error
+
+		record := recordOf(t, func(http.ResponseWriter, *http.Request) {
+			err = file.VisitGetInstanceImageFileResponse(answer)
+		})
+		if strings.Contains(record, "error.type=aborted") == (test.want == content) {
+			t.Errorf("%s: the record is %s", name, record)
+		}
+
 		if err != nil || answer.Body.String() != test.want || sent != len(test.want) ||
 			answer.Header().Get("Content-Length") != strconv.Itoa(len(content)) {
 			t.Errorf("%s: %q, released after %d bytes, %v", name, answer.Body, sent, err)
