@@ -40,8 +40,6 @@ const (
 	// workloadAPIIdle is how long the workload API keeps a connection without a
 	// request, so that a proxy doesn't connect anew between an agent's requests.
 	workloadAPIIdle = 2 * time.Minute
-
-	pastedPrefix = "afakt_wt_"
 )
 
 var errNoWorkerLock = errors.New(

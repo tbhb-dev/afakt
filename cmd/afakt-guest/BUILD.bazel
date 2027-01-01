@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
