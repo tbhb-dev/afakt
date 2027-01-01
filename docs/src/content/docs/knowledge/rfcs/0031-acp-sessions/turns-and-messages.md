@@ -30,8 +30,8 @@ One Agent Client Protocol (ACP) launch runs one prompted turn at a time. Turn 1 
 
 | Turn state | Meaning | Leaves to |
 | --- | --- | --- |
-| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first `agent_message_chunk` or `tool_call`, unless overlapping an unsolicited turn), `Cancelling` (`--interrupt`, stop, or time limit before receipt), `Completed` or `Failed` (direct `session/prompt` response), `Failed` (afakt ends the adapter for a fatal error), `Interrupted` (owner, tunnel, adapter, or VM lost) |
-| `Running` | The adapter accepted the prompt and works on the turn | `Cancelling`, `Completed`, `Interrupted`, `Failed` |
+| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first `agent_message_chunk` or `tool_call`, unless overlapping an unsolicited turn), `Cancelling` (`--interrupt`, stop, or time limit before receipt), `Cancelled`, `Completed`, or `Failed` (direct `session/prompt` response), `Failed` (afakt ends the adapter for a fatal error), `Interrupted` (owner, tunnel, adapter, or VM lost) |
+| `Running` | The adapter accepted the prompt and works on the turn | `Cancelling`, `Cancelled` (the adapter answered `cancelled` without a `session/cancel`), `Completed`, `Interrupted`, `Failed` |
 | `Cancelling` | The server sent `session/cancel` (repeating once after 0.5 s if still open) and waits up to 45 s for the adapter to finish the turn | `Cancelled`, `Completed` (the adapter finished the turn before the cancel took effect), `Failed` (`refusal`, error answer, or fatal error), `Interrupted` (`CancelIgnored` after 45 s, or owner, tunnel, adapter, or VM lost) |
 | `Completed` | The adapter answered `session/prompt` with `end_turn`, `max_tokens`, or `max_turn_requests` | Terminal |
 | `Cancelled` | The adapter answered `session/prompt` with `cancelled` | Terminal |
@@ -54,7 +54,7 @@ Tasks and conversations share one `agent_messages` store and one set of message 
 | `Delivering` | The server recorded delivery before writing `session/prompt`, so a restart can't send it twice |
 | `Delivered` | The adapter took the message and its turn is running |
 | `Answered` | Its turn finished with `Completed` |
-| `Interrupted` | Its turn ended `Cancelled` or `Interrupted` after delivery: by `--interrupt`, `stop`, a time limit, an ignored cancel, a crash, or a lost owner or tunnel. afakt never resends it |
+| `Interrupted` | Its turn ended `Cancelled` or `Interrupted` after delivery: by `--interrupt`, `stop`, a time limit, an ignored cancel, a crash, a lost owner or tunnel, or a `cancelled` answer that nobody asked for. afakt never resends it |
 | `Failed` (proposed) | Its turn ended `Failed` after delivery, for one of the causes in [the turn table](#turn-lifecycle). afakt never resends it |
 | `DeliveryUnknown` | Its turn ended `Interrupted` or `Failed` while the message was still `Delivering`, before any frame confirmed receipt. afakt never resends it |
 | `Refused` | The run closed or failed before afakt began delivering the message |
@@ -220,7 +220,7 @@ After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and th
 
 **Background commands at the end of a task (proposed).** A task doesn't wait for background commands after its last prompted turn ends and intake closes. Calling `endTaskInput` ends the adapter (container PID 1), and container teardown (sending `SIGTERM` and then `SIGKILL` on the container cgroup after the 10-second shutdown deadlines if a background child keeps the adapter open) kills every background and `setsid` process before workspace patch and output collection. Agents running in ACP tasks must wait for any background command whose result they need before ending their turn. On `agy`, where a background command keeps the turn open, the task can't close intake until the background command exits. An idle background server or watcher trips the 20-minute `AgentStalled` deadline or `spec.timeLimit` unless the agent stops it or a caller interrupts or stops the task.
 
-A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolError`, `OutputBudgetExceeded`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`, proposed) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A provider limit keeps them too, and doesn't count against the limit.
+A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolOversize`, `ProtocolError`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`, proposed) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A provider limit keeps them too, and doesn't count against the limit.
 
 ## Permission requests
 

@@ -41,7 +41,7 @@ These rulings apply to every page in this proposal:
 - The ACP client runs in `afakt-server`, and the worker and proxy only relay bytes.
 - A workload keeps running when its worker stops, and a restarted worker takes over the supervisors that it started.
 - afakt never alters a harness. It runs the vendor's unaltered program and puts the token in place outside the workload.
-- A server that takes over a session during a turn marks the turn as `Interrupted` and never sends that message again ([`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml)).
+- A server that takes over a session during a turn marks the turn as `Interrupted` and never sends that message again ([`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml)). Whether this covers a task's own `spec.prompt` is [an open choice](#decisions-to-make).
 - The server delivers messages to the agent in the order in which they arrived ([`messages-in-order`](../../../../../requirements/server/messages-in-order.yaml)). This departs from an earlier session draft that let `--interrupt` jump ahead of queued messages.
 - Every change replaces the old way in the same pull request, without backwards compatibility code ([`changes-001`](../../../../../rules/engineering/changes.yaml)).
 
@@ -51,6 +51,7 @@ This table lists every open choice, its recommendation, and the page that weighs
 
 | Choice | Recommendation | Page |
 | --- | --- | --- |
+| May a server that takes over a task's session during the first turn send `spec.prompt` again, although [`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml) says never to send that turn's message again? | Yes, but only where the new conversation doesn't hold the task (`Memory`, `None`, or a failed `session/load`), because [the design for tasks](../../engineering/architecture/agents/tasks-and-conversations.md#continuation-policy) already does so, and the requirement then says so. Never send a queued message again. With a no, such a task couldn't continue. It would end `Failed` (`Interrupted`) with its `Queued` messages `Refused`, and the design for tasks would change | [Ownership and restarts](ownership-and-restarts.md#loading-a-session-in-a-new-launch) |
 | Go ACP client: wrap `coder/acp-go-sdk` or build a thin client on afakt's strict `wire` and `wirecheck` packages? | Build a thin internal client behind a small `acp.Client` interface, because afakt uses seven outbound and two inbound methods and needs strict duplicate-key, UTF-8, depth, and schema checks on hostile input | [Transport and adapters](transport.md#go-acp-client) |
 | How does a caller recover the text of a `DeliveryUnknown`, `Interrupted`, or `Failed` message? | Keep the text in `AFAKT_CONTENT` and expose `GET /api/v1/agent-tasks/{id}/messages/{messageID}` (and `af agent view ID --message MESSAGE_ID`) while keeping the list route free of text | [Turns, permissions, and send](turns-and-messages.md#recovering-a-lost-message) |
 | Does `--interrupt` jump ahead of queued messages? | No. Cancel the running turn, then deliver waiting messages in arrival order to meet `messages-in-order` | [Turns, permissions, and send](turns-and-messages.md#interrupts) |
