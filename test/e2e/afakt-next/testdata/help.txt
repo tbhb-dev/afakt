@@ -19,15 +19,18 @@ stdout 'Exit status'
 # Help needs no configuration, so a broken one changes nothing.
 env AFAKT_NEXT_CONFIG=$WORK/broken.toml
 afakt-next config --help
-stdout '^  show '
+stdout '^  check +Check configuration files without starting anything'
+stdout '^  show +Show configuration values and where they come from'
 ! stderr .
 
 afakt-server-next --help
 stdout '^  afakt-server-next \[flags\]$'
+stdout ' +--health-address '
 ! stderr .
 
 afakt-worker-next --help
 stdout '^  afakt-worker \[flags\]$'
+stdout ' +--health-address '
 ! stderr .
 
 -- broken.toml --

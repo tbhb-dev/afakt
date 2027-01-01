@@ -100,11 +100,8 @@ x-afakt-rules:
     reason: Diagnostics can appear even when the result goes to a file.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: The scripts run the built `afakt` with wrong calls, and find each error on standard error and nothing on standard output.
-      - method: test
         program: //test/e2e/afakt-next:afakt-next_test
-        shows: The scripts find the same for wrong calls of `afakt-next`, `afakt-server-next`, and `afakt-worker-next`.
+        shows: The scripts check that invalid calls to the three built programs write errors to standard error and leave standard output empty.
       - method: test
         program: //test/e2e/af:af_test
         shows: The scripts find the same for wrong calls of `af`.

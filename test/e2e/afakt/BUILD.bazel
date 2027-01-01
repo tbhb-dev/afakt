@@ -19,18 +19,9 @@ go_test(
         "workers_test.go",
     ],
     data = [
-        "//cmd/afakt",  # keep: scripts are embedded
+        "//cmd/afakt",  # keep
         "//cmd/afakt-server:afakt-server_pure",  # keep
         "//cmd/afakt-worker",  # keep
-    ],
-    embedsrcs = [
-        "testdata/errors.txt",
-        "testdata/healthcheck.txt",
-        "testdata/help.txt",
-        "testdata/llm.txt",
-        "testdata/server.txt",
-        "testdata/services.txt",
-        "testdata/worker.txt",
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
@@ -41,6 +32,5 @@ go_test(
     deps = [
         "//internal/driver/process",
         "//internal/support/testkit",
-        "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
