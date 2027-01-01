@@ -224,6 +224,8 @@ func isHeld(dir string) (bool, error) {
 	return false, errors.Join(lock.Unlock())
 }
 
+var errNotGone = errors.New("its virtual machine isn't proven gone")
+
 // gone reports whether the virtual machine of the folder dir, whose lock nobody
 // holds, is proven gone. It ends with its supervisor, so the process that the
 // folder names no longer runs, and the files of its boot are deleted.
@@ -258,15 +260,33 @@ func gone(ctx context.Context, dir string) (bool, error) {
 	return err == nil && current != string(data), errors.Join(err)
 }
 
-// Clean deletes the files that the supervisor of a dead instance has left. It fails
-// while one runs.
-func (p Provider) Clean(dir string) error {
+// Clean deletes the files that the supervisor of a dead instance has left, and then
+// releases the room of the workspace disk. It fails while one runs, and until the
+// virtual machine is proven gone. It holds the lock shared, so that no stop waits.
+func (p Provider) Clean(ctx context.Context, dir string) error {
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	return errors.Join(discardBoot(dir, vmfiles.Host()), lock.Unlock())
+	shape, release := vmfiles.Host(), p.release
+	if release == nil {
+		release = shape.Release
+	}
+
+	discarded := discardBoot(dir, shape)
+
+	// A supervisor whose process still runs may have a boot that hasn't unwound.
+	proven, err := gone(ctx, dir)
+
+	switch {
+	case proven:
+		err = release(ctx, filepath.Join(dir, shape.DiskName(workDisk)))
+	case err == nil:
+		err = errNotGone
+	}
+
+	return errors.Join(discarded, err, lock.Unlock())
 }
 
 // Answered records the server's last word about the instance in the folder dir.
@@ -289,17 +309,24 @@ func (p Provider) Answered(instance workloads.Folder, answer string) error {
 // instanceOf reads the instance that the folder of instance is for, and refuses another
 // one, such as after a later reservation has taken the folder.
 func instanceOf(instance workloads.Folder) (ManagedInstance, error) {
+	record, err := ownerOf(instance)
+
+	return record.ManagedInstance, err
+}
+
+// ownerOf is instanceOf with the whole record, which also names the worker.
+func ownerOf(instance workloads.Folder) (intent, error) {
 	var record intent
 
 	found, err := readRecord(instance.Dir, instanceRecord, &record)
 	if err != nil {
-		return record.ManagedInstance, err
+		return record, err
 	}
 
 	if !found || record.Instance != instance.InstanceID ||
 		record.Reservation != instance.Reservation {
-		return record.ManagedInstance, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
+		return record, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
 	}
 
-	return record.ManagedInstance, nil
+	return record, nil
 }

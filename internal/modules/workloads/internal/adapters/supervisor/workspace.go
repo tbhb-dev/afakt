@@ -7,23 +7,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"path/filepath"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 var (
-	errOwner         = errors.New("the main process's user isn't a number")
-	errWorkspaceLink = errors.New("record the workspace through link.sock")
-	errNotRecorded   = errors.New("the server didn't record the workspace")
-	errNoCommit      = errors.New("the guest cloned a repository and named no commit")
+	errOwner    = errors.New("the main process's user isn't a number")
+	errNoCommit = errors.New("the guest cloned a repository and named no commit")
 )
 
 // hydrate has the proxy have the guest clone the repository into the workspace,
@@ -55,7 +55,7 @@ func hydrate(
 		return errNoCommit
 	}
 
-	return recordWorkspace(ctx, instance.ServerSocket, instance.Claim, status)
+	return recordWorkspace(ctx, instance.Access, instance.InstanceID, status)
 }
 
 // owner reads the user and the group of the main process, as USER or
@@ -98,46 +98,31 @@ func workspaceFailure(err error) error {
 	return &workloads.WorkspaceError{Reason: reason, Err: err}
 }
 
-// recordWorkspace tells the server what the workspace started with.
+// recordWorkspace tells the server what the workspace started with, with the token
+// that the worker gave.
 func recordWorkspace(
-	ctx context.Context, socket string, claim workloads.Claim, status workloads.WorkspaceStatus,
+	ctx context.Context, access handover.Access, instanceID string,
+	status workloads.WorkspaceStatus,
 ) error {
 	const requestLimit = 10 * time.Second
 
-	if !filepath.IsAbs(socket) {
-		return errLinkPath
-	}
-
-	transport := linkTransport(socket)
-	defer transport.CloseIdleConnections()
-
-	client, err := workload.NewClient(
-		"http://afakt", workload.WithHTTPClient(socketRequest{transport}),
-	)
+	client, err := workloadapi.New(access, faults.LogReporter{Log: slog.Default()})
 	if err != nil {
-		return fmt.Errorf("make the workspace's client: %w", err)
+		return fmt.Errorf("record the workspace: %w", err)
 	}
+	defer client.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	body := workload.InstanceWorkspace{
-		Id: &claim.WorkerID, Run: new(int(claim.Run)), Reservation: new(int(claim.Reservation)),
-		Commit: status.Commit, Branch: nil,
-	}
+	body := workload.InstanceWorkspace{Commit: status.Commit, Branch: nil}
 	if status.Branch != "" {
 		body.Branch = &status.Branch
 	}
 
-	answer, err := client.RecordInstanceWorkspace(ctx, claim.InstanceID, body)
+	err = client.RecordWorkspace(ctx, instanceID, body)
 	if err != nil {
-		return errors.Join(errWorkspaceLink, context.Cause(ctx))
-	}
-
-	defer func() { _ = answer.Body.Close() }()
-
-	if answer.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("%w (HTTP %d)", errNotRecorded, answer.StatusCode)
+		return fmt.Errorf("record the workspace: %w", err)
 	}
 
 	return nil

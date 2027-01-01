@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,8 +25,13 @@ type recorder struct {
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
 	worker string
-	run    int64 // Of the worker's program that began this boot.
 	now    func() time.Time
+
+	owner sync.Mutex // Guards run, and the write of its record.
+	// run is the highest one of the worker's program that the workload has heard
+	// of: at first that of the boot.
+	run        int64
+	unrecorded error // Why the record of run isn't on the disk.
 
 	ran chan struct{} // Closes once startedAt is set.
 	// orphaned closes when the worker of the workload has gone. The exit status of
@@ -97,34 +103,24 @@ func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
 	return attempt, err
 }
 
-// claim returns what names the sender to the server, with the run that boots, and
-// the receipt from the claim's record.
-func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
-	var (
-		claim   workloads.Claim
-		receipt workloads.Receipt
-	)
+// claim returns the ID of the instance, and the receipt from the claim's record.
+func (r *recorder) claim() (string, workloads.Receipt, error) {
+	var receipt workloads.Receipt
 	if r == nil {
-		return claim, receipt, errNoInstance
+		return "", receipt, errNoInstance
 	}
 
 	var received claimed
 
 	found, err := readRecord(r.dir, claimRecord, &received)
 	if err != nil {
-		return claim, receipt, err
+		return "", receipt, err
 	}
 
 	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
-		return claim, receipt, errNotDue
+		return "", receipt, errNotDue
 	}
 
-	claim = workloads.Claim{
-		InstanceID:  r.boot.Instance,
-		WorkerID:    r.worker,
-		Run:         r.run,
-		Reservation: r.boot.Reservation,
-	}
 	receipt = workloads.Receipt{
 		Control:    received.Control,
 		Run:        received.Run,
@@ -139,11 +135,49 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		StdinContent: received.StdinContent,
 	}
 
-	return claim, receipt, nil
+	return r.boot.Instance, receipt, nil
 }
 
-// fail stores why the instance can't run, before any command may have run. A
-// reason that's there already stays.
+// accept says whether the workload listens to the worker with this run, and keeps a
+// run that's higher than each one before. A nil recorder listens to no worker.
+func (r *recorder) accept(worker string, run int64) bool {
+	if r == nil {
+		return false
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	if worker == "" || worker != r.worker || run < r.run {
+		return false
+	}
+
+	if run > r.run {
+		r.run = run
+		// The supervisor's memory decides, so a full disk can't stop a stop. The
+		// failure shows when the supervisor ends.
+		r.unrecorded = r.writer.Replace(
+			filepath.Join(r.dir, runRecord), []byte(strconv.FormatInt(run, 10)),
+		)
+	}
+
+	return true
+}
+
+// runFailure is why the record of the newest run isn't on the disk, or nil.
+func (r *recorder) runFailure() error {
+	if r == nil {
+		return nil
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return errors.Join(r.unrecorded)
+}
+
+// fail stores why the host ends the instance. A reason that's there already
+// stays.
 func (r *recorder) fail(reason string) error {
 	if r == nil {
 		return nil

@@ -5,15 +5,19 @@ package identity
 
 import "time"
 
-// All lifetimes of identities, from RFC 0023. None is a setting.
+// All lifetimes of identities, from RFC 0023 and RFC 0027. None is a setting.
 const (
 	// JoinTokenLifetime is how long a join token works.
 	JoinTokenLifetime = 5 * time.Minute
+	// AFTokenLifetime is how long an af sign-in token works.
+	AFTokenLifetime = 5 * time.Minute
 	// StatementLifetime is how long a worker's signed statement works.
 	StatementLifetime = 10 * time.Minute
 	// CertificateLifetime is how long after its issue the certificate of the server, a
 	// worker or a workload ends.
 	CertificateLifetime = time.Hour
+	// AFCertificateLifetime is how long after its issue the certificate of an af sign-in ends.
+	AFCertificateLifetime = 24 * time.Hour
 	// CertificateBackdate is how long before its issue such a certificate starts, because
 	// a worker's clock can be behind the server's.
 	CertificateBackdate = 10 * time.Minute

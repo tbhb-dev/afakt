@@ -67,7 +67,14 @@ func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, 
 		return left, fmt.Errorf("%w: %.80q", ErrBadFrom, from)
 	}
 
-	objects, err := openObjects(s.Workspace)
+	dot, err := openFolder(unix.AT_FDCWD, filepath.Join(s.Workspace, ".git"))
+	if err != nil {
+		return left, fmt.Errorf("%w: %w", ErrBadHead, err)
+	}
+
+	defer func() { _ = dot.Close() }()
+
+	objects, err := openFolder(int(dot.Fd()), "objects")
 	if err != nil {
 		return left, fmt.Errorf("%w: %w", ErrBadFrom, err)
 	}
@@ -88,13 +95,14 @@ func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, 
 		return left, err
 	}
 
-	kind, err := git.output(ctx, "cat-file", "-t", from)
-
-	switch {
-	case err != nil && ctx.Err() != nil: // It says nothing about the commit.
+	err = git.commit(ctx, from, ErrBadFrom)
+	if err != nil {
 		return left, err
-	case err != nil || kind != "commit\n":
-		return left, fmt.Errorf("%w: %s", ErrBadFrom, from)
+	}
+
+	_, err = git.head(ctx, dot, from)
+	if err != nil {
+		return left, err
 	}
 
 	left, err = git.stage(ctx, from)
@@ -104,18 +112,6 @@ func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, 
 
 	return left, git.run(ctx, "", out, "diff", "--cached", "--ignore-submodules=none", "--binary",
 		"--no-ext-diff", "--no-textconv", from)
-}
-
-// openObjects opens the object folder of a workspace.
-func openObjects(workspace string) (*os.File, error) {
-	folder, err := openFolder(unix.AT_FDCWD, filepath.Join(workspace, ".git"))
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() { _ = folder.Close() }()
-
-	return openFolder(int(folder.Fd()), "objects")
 }
 
 // openFolder opens a folder below the one with the descriptor parent. The agent
@@ -199,6 +195,38 @@ func (r repository) regular(name string) error {
 	}
 
 	return err
+}
+
+// commit checks that object is a commit in the borrowed objects, and returns bad
+// if it isn't.
+func (r repository) commit(ctx context.Context, object string, bad error) error {
+	kind, err := r.output(ctx, "cat-file", "-t", object)
+
+	switch {
+	case err != nil && ctx.Err() != nil: // It says nothing about the commit.
+		return err
+	case err != nil || kind != "commit\n":
+		return fmt.Errorf("%w: %s", bad, object)
+	}
+
+	return nil
+}
+
+// head returns the commit whose files are the committed ones: the one that HEAD
+// names, or from on a branch without a commit.
+func (r repository) head(ctx context.Context, dot *os.File, from string) (string, error) {
+	named, err := headCommit(dot)
+
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("%w: %w", ErrBadHead, err)
+	case named == "" || named == from:
+		return from, nil
+	case len(named) != len(from): // Git would take a shorter one for an abbreviation.
+		return "", fmt.Errorf("%w: %s", ErrBadHead, named)
+	}
+
+	return named, r.commit(ctx, named, ErrBadHead)
 }
 
 // stage puts the files of the workspace into the temporary index, and returns

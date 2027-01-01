@@ -155,6 +155,13 @@ func (s *Server) Current(
 	return current, errors.Join(err)
 }
 
+// RecordWorkspace is [app.Claims.RecordWorkspace].
+func (s *Server) RecordWorkspace(
+	ctx context.Context, workloadID string, number int64, status workloads.WorkspaceStatus,
+) error {
+	return errors.Join(s.claims.RecordWorkspace(ctx, workloadID, number, status))
+}
+
 // Preparation is [app.Claims.Preparation].
 func (s *Server) Preparation(
 	ctx context.Context, claim workloads.Claim,

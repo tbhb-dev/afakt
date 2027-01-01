@@ -148,6 +148,11 @@ func (m *Module) Report(ctx context.Context, report workloads.Report) (workloads
 		return workloads.Answer{}, err
 	}
 
+	// The save above had the whole hold, so only the wait gets shorter.
+	if m.reportWait > 0 {
+		defer time.AfterFunc(m.reportWait, cancel).Stop()
+	}
+
 	if wait() {
 		return workloads.Answer{}, workloads.ErrRemoved
 	}
@@ -203,4 +208,11 @@ func (m *Module) StoreOutput(
 	ctx context.Context, part workloads.OutputPart, body io.Reader,
 ) (workloads.OutputAnswer, error) {
 	return m.content.StoreOutput(ctx, part, body)
+}
+
+// StorePatch stores the workspace patch of a claimed instance.
+func (m *Module) StorePatch(
+	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	return m.content.StorePatch(ctx, upload, body)
 }

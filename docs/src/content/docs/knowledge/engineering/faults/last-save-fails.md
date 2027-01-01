@@ -30,6 +30,10 @@ x-afakt-code:
     names: [Save]
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [saveGuest, supervise]
+  - file: internal/modules/workloads/internal/guest/runtime/stop_linux.go
+    names: [StopContainers]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/serve.go
+    names: [saveGuest, supervise]
 ---
 
 # The guest can't save its disks at the end

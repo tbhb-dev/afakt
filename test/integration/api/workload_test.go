@@ -49,8 +49,7 @@ func (s *workloadCredentialsServer) answer(
 			return nil, errWrongRequest
 		}
 
-		if req.Id != instanceID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
-			req.Params.Reservation != 2 {
+		if req.Id != instanceID {
 			return nil, errWrongRequest
 		}
 
@@ -135,17 +134,11 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 		refuse:    false,
 	}
 	client := workloadCredentialsClient(t, handlers)
-	params := &workload.GetInstanceCredentialsParams{
-		Id:          testWorkerID,
-		Run:         3,
-		Reservation: 2,
-	}
-
-	resp := mustGetCredentials(t, client, params)
+	resp := mustGetCredentials(t, client)
 	assertTokenRedacted(t, resp)
 
 	handlers.empty = true
-	emptyResp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
+	emptyResp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID)
 
 	if err != nil || emptyResp == nil || emptyResp.JSON200 == nil ||
 		len(emptyResp.JSON200.Credentials) != 0 {
@@ -154,7 +147,7 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 
 	handlers.empty = false
 	handlers.refuse = true
-	_, err = client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
+	_, err = client.GetInstanceCredentialsWithResponse(t.Context(), instanceID)
 
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused.Status != http.StatusConflict ||
@@ -166,11 +159,10 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 func mustGetCredentials(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	params *workload.GetInstanceCredentialsParams,
 ) *workload.GetInstanceCredentialsResponse {
 	t.Helper()
 
-	resp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
+	resp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID)
 	if err != nil || resp == nil || resp.JSON200 == nil || len(resp.JSON200.Credentials) != 1 ||
 		resp.HTTPResponse == nil ||
 		resp.HTTPResponse.Header.Get("Cache-Control") != cacheNoStore ||

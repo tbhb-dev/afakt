@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
@@ -71,9 +72,8 @@ func TestRefusedPlaceholderAnswers(t *testing.T) {
 }
 
 func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
-	query := request.URL.Query()
-	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
-		query.Get("run") != "13" || query.Get("reservation") != "31" {
+	if request.Method != http.MethodGet || request.URL.RawQuery != "" ||
+		request.Header.Get("Authorization") != "Bearer "+workloadapitest.Token {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return

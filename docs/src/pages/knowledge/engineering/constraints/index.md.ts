@@ -5,9 +5,9 @@ import { anchor, link, page } from "../../../../records/markdown"
 import { constraints, CONSTRAINTS_DESCRIPTION } from "../../../../records/model"
 
 export async function GET() {
-  return page("Constraints", CONSTRAINTS_DESCRIPTION, (await constraints()).map(({ id, title, consequence, platforms, again, sources, badge, requirements }) => [
+  return page("Constraints", CONSTRAINTS_DESCRIPTION, (await constraints()).map(({ id, href, title, consequence, platforms, again, sources, badge, requirements }) => [
     anchor(id),
-    `## ${title}`,
+    `## ${link(title, href)}`,
     consequence,
     `**Status:** ${badge.label}`,
     `**Applies to:** ${platforms}`,

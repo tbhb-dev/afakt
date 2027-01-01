@@ -40,7 +40,7 @@ func citationFixture(ids []string) ([]*kb.Page, []*kb.Page, map[string]kblint.Re
 	unreadable := topic("unreadable", "approved", nil, []any{current[0]})
 	unreadable.Unreadable = "invalid YAML"
 	other := topic("other", "approved", nil, []any{current[0]})
-	other.Data["type"] = "Requirement"
+	other.Data["type"] = requirementType
 	guide := topic("guide", "approved", nil, []any{current[1]})
 	guide.Path = "docs/src/content/docs/guide.md"
 	related := map[string]kblint.Related{
@@ -171,15 +171,17 @@ func TestCitationNames(t *testing.T) {
 }
 
 const (
-	root            = "docs/src/content/docs/"
-	permanentID     = "one"
-	idKey           = "x-afakt-id"
-	typeKey         = "type"
-	rulesStatusKey  = "x-afakt-rules-status"
-	rulesType       = "Rules"
-	sha256Name      = "sha-256"
-	missingMarkdown = "missing.md"
-	missingMDX      = "missing.mdx"
+	root             = "docs/src/content/docs/"
+	permanentID      = "one"
+	idKey            = "x-afakt-id"
+	typeKey          = "type"
+	rulesStatusKey   = "x-afakt-rules-status"
+	rulesType        = "Rules"
+	requirementType  = "Requirement"
+	architectureType = "Architecture"
+	sha256Name       = "sha-256"
+	missingMarkdown  = "missing.md"
+	missingMDX       = "missing.mdx"
 )
 
 func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) []kblint.Problem {
@@ -518,11 +520,14 @@ func TestEveryRuleHasExample(t *testing.T) {
 		}
 	}
 	examples := map[kblint.Name]func(page *kb.Page){
-		"id.duplicate":          func(page *kb.Page) { page.Data[idKey] = permanentID },
-		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
-		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
-		"relation.broken":       relation("part-of", missingMarkdown),
-		"relation.loop":         relation("superseded-by", "page.md"),
+		"id.duplicate":    func(page *kb.Page) { page.Data[idKey] = permanentID },
+		"link.broken":     func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
+		"path.missing":    func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
+		"relation.broken": relation("part-of", missingMarkdown),
+		"relation.loop":   relation("superseded-by", "page.md"),
+		"relation.undeclared": func(page *kb.Page) {
+			page.Data[typeKey], page.Links = architectureType, []kb.Link{{Target: "first.md"}}
+		},
 		"rule.invalid-citation": func(page *kb.Page) { page.Citations = []kb.Citation{{ID: "topic-001"}} },
 	}
 
@@ -541,7 +546,9 @@ func TestEveryRuleHasExample(t *testing.T) {
 		delete(examples, rule.Name)
 
 		page := &kb.Page{Path: root + "page.md", Data: map[string]any{idKey: "own"}}
-		first := &kb.Page{Path: root + "first.md", Data: map[string]any{idKey: permanentID}}
+		first := &kb.Page{Path: root + "first.md", Data: map[string]any{
+			idKey: permanentID, typeKey: requirementType,
+		}}
 
 		before := problems(t, rule.Name, page, first)
 		change(page)

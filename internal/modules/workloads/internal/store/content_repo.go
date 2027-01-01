@@ -20,10 +20,12 @@ import (
 // contentPage is how many records one read of the sweep returns.
 const contentPage = 100
 
-// unreferenced holds for content that no output part refers to, and no workload
-// that hasn't ended.
+// unreferenced holds for content that no output part or patch refers to, and no
+// workload that hasn't ended.
 const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_output_parts
 	WHERE workload_output_parts.content_id=workload_content.id)
+	AND NOT EXISTS (SELECT 1 FROM workload_patches
+	WHERE workload_patches.content_id=workload_content.id)
 	AND NOT EXISTS (SELECT 1 FROM workloads
 	WHERE workloads.stdin_workload_content_id=workload_content.id AND workloads.ended_at IS NULL)`
 

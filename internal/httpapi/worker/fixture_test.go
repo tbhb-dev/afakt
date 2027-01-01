@@ -54,7 +54,10 @@ const (
 var errBroken = errors.New("the stand-in is broken")
 
 // unused stands in for the module of workloads, which no route here calls.
-type unused struct{ worker.Workloads }
+type unused struct {
+	worker.Workloads
+	worker.Patches
+}
 
 // stand is the records, the authority and the checks of proofs of one server.
 type stand struct {
@@ -93,6 +96,7 @@ type stand struct {
 	// Instances.
 	unvouched error // What a vouching fails with.
 	vouchings []string
+	patches   worker.Patches
 
 	logs   *logBuffer
 	seen   []string // Every answer: status line, headers and body.
@@ -561,11 +565,18 @@ type listener struct {
 func (s *stand) serve(join *worker.Join) *listener {
 	s.t.Helper()
 
+	patches := s.patches
+	if patches == nil {
+		patches = unused{Workloads: nil, Patches: nil}
+	}
+
 	mux, options := s.handler(worker.Deps{
-		Workloads: unused{Workloads: nil},
+		Workloads: unused{Workloads: nil, Patches: nil},
+		Patches:   patches,
 		Log:       slog.New(slog.NewTextHandler(s.logs, nil)),
 		Join:      join,
 	})
+	options.BodyLimits = worker.Limits()
 
 	key := newKey()
 	template := new(x509.Certificate)
@@ -694,7 +705,7 @@ func (s *stand) send(
 		return got
 	}
 
-	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Content-Type", contentTypeFor(method))
 
 	for _, value := range authorization {
 		request.Header.Add("Authorization", value)
@@ -725,6 +736,14 @@ func (s *stand) send(
 }
 
 func (a answer) String() string { return fmt.Sprintf("%d %s", a.status, a.code) }
+
+func contentTypeFor(method string) string {
+	if method == http.MethodPut {
+		return "application/octet-stream"
+	}
+
+	return "application/json"
+}
 
 // request is a certificate request with its PEM, and the names that it asks for.
 type request struct {

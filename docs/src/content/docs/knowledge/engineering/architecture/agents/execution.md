@@ -38,6 +38,9 @@ x-afakt-relations:
     - ../../../../../../requirements/worker/files-of-this-launch.yaml
     - ../../../../../../requirements/worker/fresh-input.yaml
     - ../../../../../../requirements/workload/run-files-read-only.yaml
+    - ../../../../../../requirements/command-line-tool/agent-commands/agent-prompt.yaml
+    - ../../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml
+    - ../../../../../../requirements/server/interrupted-turn.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -109,9 +112,9 @@ This page follows one launch from its start to its result. First comes the code 
 
 These steps come in this order. In each one, the agents layer uses the API of workloads. Calls only go down.
 
-### The command `afakt agent run`
+### The command `af agent run`
 
-`afakt agent run` creates an [agent task](tasks-and-conversations.md), whose first launch nobody steers. Its first version uses the request that a person sends with `curl` today. The [agent commands](../../../../../../systems/agent-commands.yaml) have draft requirements for it, and these rules follow from them:
+`af agent run` creates an [agent task](tasks-and-conversations.md), whose first launch nobody steers. Its first version uses the request that a person sends with `curl` today. The [agent commands](../../../../../../systems/agent-commands.yaml) have draft requirements for it, and these rules follow from them:
 
 - **The agent's needs are options:** `--harness`, `--llm-profile` with a name such as `claude-code:primary`, and `--image` with the image's digest. The command requires `--image` today. Later, the image becomes optional, and without it afakt takes its own image with the harnesses. Workers only read the image cache of their own computer, so a tag has nothing to resolve against. Tags work once images come through the server.
 - **Nobody names a worker.** The command has no `--worker`. Later, when [the server chooses a worker](../workloads/scheduling.md), `--worker-selector`, `--priority`, `--cpus`, and `--memory` say what the workload needs, and each is optional.
@@ -120,7 +123,7 @@ These steps come in this order. In each one, the agents layer uses the API of wo
 - **Without `--wait`,** the command prints the launch's ID and ends with status 0 while the agent runs.
 - **With `--wait`,** the ID goes to standard error first. When the launch ends, the agent's own output goes to standard output and standard error. The status is 0 only for `Succeeded`, and 1 for any other outcome or failure.
 - **Ctrl+C during `--wait` ends only the wait,** with status 2. The agent goes on, and the message shows the command that reads its result.
-- **`afakt agent result LAUNCH`** comes in the same step. It shows what `run --wait` would have shown, or says that the agent hasn't finished.
+- **`af agent result LAUNCH`** comes in the same step. It shows what `run --wait` would have shown, or says that the agent hasn't finished.
 - **If nobody knows whether the launch started,** the command doesn't send the request again. It warns that the agent may be running, with any ID that the server gave.
 - **Text from an agent or its workload,** on a terminal, shows each control character, each control sequence, and each character that turns the direction of text as visible text. Line breaks, tabs, and colors stay. Output to a file keeps the original bytes, as [control sequences](../../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml) requires.
 
@@ -226,7 +229,7 @@ A turn that ends because of a limit [isn't a crash](tasks-and-conversations.md#a
 
 ##### More work for an agent
 
-Only a conversation takes messages. This part is for [later](spec/later-launches.md), because the first build gives each agent one launch. The route for messages, `afakt agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
+Only a conversation takes messages. This part is for [later](spec/later-launches.md), because the first build gives each agent one launch. The route for messages, `af agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
 
 | Launch of the agent | What the message does |
 | --- | --- |
@@ -386,10 +389,10 @@ Rulings settle these points, and the rest waits for its own design:
 
 The planned steps of a session:
 
-1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md).
+1. `af agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md).
 2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
-4. `afakt agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.
+4. `af agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.
 
 #### A lost session owner
 

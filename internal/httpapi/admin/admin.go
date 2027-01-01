@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	sdk "go.tbhb.dev/afakt/sdk/go/admin"
 )
 
@@ -43,7 +44,7 @@ func (h *Handler) JoinServer(
 ) (JoinServerResponseObject, error) {
 	text := strings.TrimSpace(request.Body.JoinString)
 
-	join, err := workloads.ParseJoinString(text)
+	join, err := joinstring.Parse(workloads.WorkerJoinPrefix, text)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +70,7 @@ func (h *Handler) JoinServer(
 	}
 
 	// The rest goes to the log, and the join's own code wrote it.
-	_, payload, _ := strings.Cut(text, "afakt_wt_")
+	_, payload, _ := strings.Cut(text, workloads.WorkerJoinPrefix)
 
 	return nil, withheld(err, text, payload, join.JoinToken.Reveal())
 }
@@ -150,7 +151,7 @@ func known() []apiroute.Known {
 	return []apiroute.Known{
 		apiroute.On(workloads.ErrWorkerNoKeyStore, http.StatusServiceUnavailable,
 			"NoKeyStore", "this computer has no store that the worker can use for its key"),
-		apiroute.On(workloads.ErrInvalidJoinString, http.StatusBadRequest, "InvalidJoinString",
+		apiroute.On(joinstring.ErrInvalid, http.StatusBadRequest, "InvalidJoinString",
 			"the string can't be used to join a server"),
 		apiroute.On(workloads.ErrWorkerKeychain, http.StatusServiceUnavailable,
 			"KeychainUnavailable", "the keychain doesn't answer"),

@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -27,6 +27,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/af-next",
     visibility = ["//visibility:private"],
     deps = [
+        "//internal/modules/agents/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",
@@ -40,9 +41,11 @@ go_library(
 go_test(
     name = "af-next_test",
     srcs = [
+        "agent_test.go",
         "main_test.go",
         "process_test.go",
         "server_test.go",
+        "sibling_test.go",
     ],
     data = [":af-next"],
     embed = [":af-next_lib"],
@@ -51,6 +54,7 @@ go_test(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
+        "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/process",
         "//internal/platform/testutil",

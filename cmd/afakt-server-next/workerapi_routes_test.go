@@ -90,6 +90,7 @@ func provenRoutes() []string {
 		"POST " + instance + "output",
 		"POST " + instance + "refusal",
 		"POST " + instance + "reissue",
+		"PUT " + instance + "patch",
 	}
 	slices.Sort(routes)
 
@@ -109,6 +110,10 @@ func target(route, instance string, reservation int) (string, string) {
 
 	if strings.HasSuffix(route, "/output") {
 		address += "&stream=Stdout&offset=0&digest=" + partDigest
+	}
+
+	if strings.HasSuffix(route, "/patch") {
+		address += "&digest=" + partDigest
 	}
 
 	return method, address
@@ -341,7 +346,7 @@ func (s *testServer) textRows(query string) string {
 func TestWorkerAPINoWorkerActsForAnother(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	one, two := server.joined("one"), server.joined("two")
 	mine, theirs := one.held(), two.held()
 
@@ -394,11 +399,12 @@ func (s *testServer) strangers(
 		"outcome": worker.InstanceOutcomeReport{Run: 1, Reservation: reservation, Result: result},
 		"end": worker.InstanceEndReport{
 			Run: 1, Reservation: reservation, Result: result, CreationMarker: true,
+			PatchFailure: nil,
 		},
 		"image": worker.InstanceImageRequest{
 			Run: 1, Reservation: reservation, Architecture: testArch,
 		},
-		"output": nil, "input": nil, "preparation": nil, "{digest}": nil,
+		"output": nil, "patch": nil, "input": nil, "preparation": nil, "{digest}": nil,
 		"reissue": worker.ReissueRequest{Run: 1},
 	}
 
@@ -435,8 +441,8 @@ func (s *testServer) asUnknown(
 
 		var got answer
 		// A field that names the owner does nothing.
-		if path.Base(route) == "output" {
-			got = s.raw(client, address+"&id="+owner, "hello")
+		if path.Base(route) == "output" || path.Base(route) == "patch" {
+			got = s.raw(client, method, address+"&id="+owner, "hello")
 		} else {
 			got = s.must(client, method, address+"&id="+owner, body)
 		}
@@ -475,12 +481,12 @@ func (s *testServer) ownerInBody(
 	}
 }
 
-// raw sends the bytes of an output part.
-func (s *testServer) raw(client *http.Client, address, data string) answer {
+// raw sends the bytes of an output part or a patch.
+func (s *testServer) raw(client *http.Client, method, address, data string) answer {
 	s.t.Helper()
 
 	request, err := http.NewRequestWithContext(
-		s.t.Context(), http.MethodPost, s.address+address, strings.NewReader(data),
+		s.t.Context(), method, s.address+address, strings.NewReader(data),
 	)
 	if err != nil || request == nil {
 		s.t.Fatal(err)

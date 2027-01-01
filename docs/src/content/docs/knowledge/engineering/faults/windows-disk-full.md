@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A full disk fails the start of a virtual machine on Windows
-description: The disk with the workloads has less room than the disks of a virtual machine take on Windows, where each disk takes its full size.
+description: The disk with the workloads has less room than the disks of a virtual machine take on Windows, where each disk takes its full size while it's attached.
 x-afakt-id: 01mb5665f7ftv8qq47xk7403mk
 x-afakt-fault-status: draft
 generated:
@@ -22,7 +22,9 @@ x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/vmprovider/disks.go
     names: [storage, growDisk]
   - file: internal/modules/workloads/internal/osdrivers/vmfiles/vmfiles.go
-    names: [Give, copyWhole]
+    names: [Give, copyWhole, Release]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/managedrecords.go
+    names: [Clean]
 ---
 
 # A full disk fails the start of a virtual machine on Windows
@@ -31,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 3 | 6, critical | Read in code | No |
 
-The [disks of a virtual machine](../architecture/workloads/windows-vmm.md#disks) take their full size on Windows, 96 GiB for the workspace and scratch disks in their default sizes. The disk with the workloads has less room than that. No program starts a virtual machine on Windows yet.
+The [disks of a virtual machine](../architecture/workloads/windows-vmm.md#disks) take their full size on Windows while they're attached, 96 GiB for the workspace and scratch disks in their default sizes. The disk with the workloads has less room than that. No program starts a virtual machine on Windows yet.
 
 ## Effect
 
@@ -39,7 +41,7 @@ The workload doesn't start. Its files stay as they were. Severity is 2.
 
 ## Cause
 
-The host needs room for each disk before the guest writes a byte. The workspace disks of ended instances stay, with 32 GiB each in the default size. Probability is 3, a guess.
+The host needs room for each disk before the guest writes a byte. The workspace disks of ended instances stay. The worker shrinks each one to about what its guest wrote, so one keeps its full size, 32 GiB by default, only until then, or while the release fails. A later boot of a shrunk disk needs its full size again. Probability is 3, a guess.
 
 ## Prevention
 
