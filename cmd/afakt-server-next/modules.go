@@ -79,6 +79,9 @@ type moduleDeps struct {
 	// its worker. A test moves it alone, because the check of a token's own times
 	// reads the computer's clock, so a token can't be signed hours away from it.
 	vouchClock func() time.Time
+	// standIn changes what the module of workloads gets, such as what it reaches on the
+	// internet, in a test of the whole program. Nil changes nothing.
+	standIn func(*workloadsserver.Deps)
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -441,6 +444,7 @@ func build(
 			server:        cfg.server,
 			now:           time.Now,
 			vouchClock:    time.Now,
+			standIn:       nil,
 		})
 		if err != nil {
 			bus.Stop()

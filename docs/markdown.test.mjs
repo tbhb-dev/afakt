@@ -97,7 +97,8 @@ for (const [from, list, id] of [
   ["supervisor/shutdown-writes", "product/needs", "trust-finished-work"],
 ]) {
   const { anchors, html } = copies.get(`/knowledge/${list}/index.md`)
-  assert.ok(page("knowledge/engineering/requirements/" + from).includes(`](/knowledge/${list}/index.md#${id})`), id)
+  assert.ok(copies.has(`/knowledge/${list}/${id}/index.md`), id)
+  assert.ok(page("knowledge/engineering/requirements/" + from).includes(`](/knowledge/${list}/${id}/index.md)`), id)
   assert.match(page("knowledge/" + list), new RegExp(`^<a id="${id}"></a>\\n\\n## `, "m"))
   const main = nodes(html).find(hasClass("sl-markdown-content"))
   for (const { tagName, attrs } of nodes(main)) if (tagName === "h2") assert.ok(anchors.has(attribute({ attrs }, "id")), list)

@@ -497,6 +497,7 @@ playwright_js_test(
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([
+        "src/constraints/*.yaml",
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",

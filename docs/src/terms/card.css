@@ -3,6 +3,9 @@
 
 [data-term-cards] [data-term-first] { text-decoration: underline dotted var(--afakt-docs-text-muted); text-underline-offset: 0.2em; }
 [data-term-cards] span[data-term] { cursor: help; }
+@media (hover: none) {
+  [data-term-cards] span[data-term] { cursor: pointer; }
+}
 [data-term-open] { background: var(--afakt-docs-nav-item-current-bg); }
 
 /* The look of .page-status-details in the theme. */

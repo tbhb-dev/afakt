@@ -76,6 +76,7 @@ func provenRoutes() []string {
 	const instance = "/v1/workload-instances/{id}/"
 
 	routes := []string{
+		"GET " + instance + "image/files/{digest}",
 		"GET " + instance + "input",
 		"GET " + instance + "preparation",
 		"GET " + whoamiPath,
@@ -84,6 +85,7 @@ func provenRoutes() []string {
 		"POST " + reportRoute,
 		"POST " + instance + "claim",
 		"POST " + instance + "end",
+		"POST " + instance + "image",
 		"POST " + instance + "outcome",
 		"POST " + instance + "output",
 		"POST " + instance + "refusal",
@@ -99,6 +101,7 @@ func provenRoutes() []string {
 func target(route, instance string, reservation int) (string, string) {
 	method, address, _ := strings.Cut(route, " ")
 	address = strings.Replace(address, "{id}", instance, 1)
+	address = strings.Replace(address, "{digest}", partDigest, 1)
 
 	if strings.Contains(route, "{id}") {
 		address += "?run=1&reservation=" + strconv.Itoa(reservation)
@@ -338,7 +341,7 @@ func (s *testServer) textRows(query string) string {
 func TestWorkerAPINoWorkerActsForAnother(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	one, two := server.joined("one"), server.joined("two")
 	mine, theirs := one.held(), two.held()
 
@@ -392,7 +395,10 @@ func (s *testServer) strangers(
 		"end": worker.InstanceEndReport{
 			Run: 1, Reservation: reservation, Result: result, CreationMarker: true,
 		},
-		"output": nil, "input": nil, "preparation": nil,
+		"image": worker.InstanceImageRequest{
+			Run: 1, Reservation: reservation, Architecture: testArch,
+		},
+		"output": nil, "input": nil, "preparation": nil, "{digest}": nil,
 		"reissue": worker.ReissueRequest{Run: 1},
 	}
 

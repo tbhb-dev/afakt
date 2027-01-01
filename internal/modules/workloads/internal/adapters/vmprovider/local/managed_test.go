@@ -286,7 +286,7 @@ func refuses(t *testing.T, server local.Server, dir string) {
 	for name, err := range map[string]error{
 		"clean":    server.Clean(t.Context(), instance),
 		"answered": server.Answered(t.Context(), instance, domain.EndedAnswer),
-		"prepare":  server.Prepare(t.Context(), needs, func(int64) {}),
+		"prepare":  server.Prepare(t.Context(), needs, nil, func(int64) {}),
 		"intend":   server.Intend(t.Context(), intent),
 		"received": server.Received(t.Context(), instance, answer),
 		"cause":    server.Cause(t.Context(), instance, cause),

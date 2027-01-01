@@ -53,9 +53,11 @@ go_test(
     deps = [
         "//api",
         "//internal/httpapi/apiwire",
+        "//internal/modules/afaktdistrib",
         "//internal/modules/audit/audittest",
         "//internal/modules/identity",
         "//internal/modules/secrets",
+        "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktserver",
         "//internal/platform/database/sqlite",
