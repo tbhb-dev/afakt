@@ -34,6 +34,7 @@ go_test(
         "cmdutil_test.go",
         "config_test.go",
         "exit_test.go",
+        "output_internal_test.go",
         "process_test.go",
         "read_test.go",
         "terminal_test.go",
@@ -41,9 +42,9 @@ go_test(
         "usage_test.go",
         "version_test.go",
     ],
+    embed = [":cli"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":cli",
         "//internal/platform/errs",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
