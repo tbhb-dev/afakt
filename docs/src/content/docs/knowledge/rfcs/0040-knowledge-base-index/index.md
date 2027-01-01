@@ -22,14 +22,14 @@ An agent needs to see its uncommitted edits in the next knowledge base lookup. T
 
 **Decided.** afakt's database stores the central index by repository, and its REST API serves index fragments. On Linux, `afakt-kb` in `internal/modules/knowledge` indexes pushes to `main` from NATS. The operator has already decided that afakt's own service makes embeddings and `afakt-kb` serves them, so this RFC covers their storage and how the service handles uncommitted text.
 
-**Proposed.** Fetch only fragments that match worktree files, including retained fragments from older commits, and parse misses locally. For each page that `main` added, changed, or removed since the branch split, local index status gives its path and title. An agent can use the indexed commit in that status to read new or updated pages from Git. Search covers files on disk, including uncommitted edits.
+**Proposed.** Fetch only fragments that match worktree files, including retained fragments from older commits, and parse misses locally. Search covers files on disk, including uncommitted edits. Each answer marks results whose pages the last known `main` changed or removed since the branch split. It gives the count of pages `main` added and names `af kb index status` to list them. If the comparison is unavailable, the answer says so. Index status keeps the full list with paths and titles. An agent can use the indexed commit in that status to read new or updated pages from Git.
 
-This recommendation still changes the operator's direction. Originally, both commands would have fetched the newest central index as their base and applied the worktree overlay. Under this proposal, the worktree determines what `af` fetches and what appears in search, with differences from `main` visible in status.
+This recommendation still changes the operator's direction. Originally, both commands would have fetched the newest central index as their base and applied the worktree overlay. Under this proposal, the worktree determines what `af` fetches and what appears in search, with differences from `main` visible in search answers and index status.
 
-| Example | Newest central base with worktree changes overlaid | Matching entries only | Matching entries with index status (recommended) |
+| Example | Newest central base with worktree changes overlaid | Matching entries only | Matching entries with search notices and index status (recommended) |
 | --- | --- | --- | --- |
-| The branch leaves Setup untouched. `main` adds a prerequisite. | Search returns Setup with the new prerequisite. | Search returns the branch's Setup. | The older page still appears in search. In status, the changed entry points the agent to the newer revision. |
-| `main` adds Troubleshooting after the branch splits. | Search can return Troubleshooting. | The new page is absent. | The new page appears only under additions in status. The agent can open it in Git. |
+| The branch leaves Setup untouched. `main` adds a prerequisite. | Search returns Setup with the new prerequisite. | Search returns the branch's Setup. | Search returns the branch's Setup marked as changed on `main`. Index status points to the newer revision. |
+| `main` adds Troubleshooting after the branch splits. | Search can return Troubleshooting. | The new page is absent. | The search answer reports one added page and names `af kb index status`. Status lists Troubleshooting. |
 
 RFC 0025 builds the local text index and `af kb grep`. This RFC adds the central index, `af kb index` and `af kb watch` with fragment reuse, and vectors. Linux, macOS, and Windows use the same read protocol. [Fragments and worktrees](fragments.md) · [Publishing and embeddings](publishing.md)
 
@@ -41,7 +41,7 @@ The rollout adds central text reuse first, then vectors once text publication wo
 
 | Choice | Recommendation | Alternative | Strongest reason against |
 | --- | --- | --- | --- |
-| Which entries enter the worktree index? | Match the worktree and list changes from `main` in index status. | Use matched entries alone, or use the newest central index with branch and disk changes overlaid. | An agent must make a separate Git read to see the text of newer guidance. |
+| Which entries enter the worktree index? | Match the worktree, mark changed or removed results and count additions in search answers, and list all differences from `main` in index status. | Use matched entries alone, or use the newest central index with branch and disk changes overlaid. | An agent must make a separate Git read to see the text of newer guidance. |
 | What makes a fragment reusable? | Keep paths in a manifest. The fragment contains data derived from file bytes and parser kind. | Store a path with each fragment. | Each reader must resolve links after joining the path, and their targets can change on a move. |
 | Which text goes into one embedding? | Embed sections so a local edit can reuse unchanged vectors. | Embed whole files. | Splitting can lose context that spans sections and adds storage bookkeeping. |
 | How do deletes and renames take effect? | Mark removed paths in each local update and attach renamed paths in the same transaction. | Rebuild the whole local index each time. | Missed file events can leave stale paths until a full scan. |

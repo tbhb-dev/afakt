@@ -35,7 +35,7 @@ Reconcile each tracked repository every ten minutes to cover lost deliveries and
 
 **Proposed.** afakt's server checks repository and model permissions before sending worktree sections or queries for embedding. Only the request handler and local inference service process these inputs, with a request deadline of 30 seconds. Sections from trusted `main` alone enter the daemon's persistent queue.
 
-Return vectors to the caller alone. The caller can keep a copy in its worktree index. At completion or cancellation, discard text, content hashes, and vectors throughout the service, down to any cached state that inference derived from the request. Bypass the model API cache. Skip its audit record for these requests. Exclude request content, its hashes, and vectors from logs, traces, and metrics. Repository readers can fetch published vectors derived from trusted `main`.
+Return vectors to the caller alone. The caller can keep a copy in its worktree index. At completion or cancellation, discard text, content hashes, and vectors throughout the service, down to any cached state that inference derived from the request. Bypass the model API cache. Keep an audit record with the caller, repository, model, request time, section count, and outcome. Exclude request text, its hashes, and vectors from the audit record, logs, traces, and metrics. Repository readers can fetch published vectors derived from trusted `main`.
 
 ## What still works
 

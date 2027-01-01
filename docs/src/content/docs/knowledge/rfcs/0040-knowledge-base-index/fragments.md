@@ -56,11 +56,13 @@ Keep the index routes in `api/knowledge/v1`. If a pinned manifest expires, resta
 
 Both commands remove path rows and their links and section references when files leave the worktree. A rename removes the old path and attaches the new one in the same transaction. Each worktree has its own SQLite index with one writer at a time and consistent snapshots for readers. Remove indexes for missing worktrees after checking for a live writer.
 
-Store vectors for exact scans in Go. Context assembly uses its recorded Git snapshot. Future assembly with the index must record the view and keep its inputs for replay.
+Store vectors for exact scans in Go.
 
 ### Index status
 
-For local index status, find the Git merge base of the branch head and the latest indexed `main`. Compare the two versions of each path to report added and changed pages with titles from the manifest, and removed pages with titles from the base. Git needs both commits for this comparison. If either is missing, mark the comparison unavailable.
+Find the Git merge base of the branch head and the last known `main`, the latest indexed commit known to the worktree. Compare the base with that commit. `af kb index status` lists every added and changed page with its path and title from the manifest, and every removed page with its path and title from the base.
+
+Each search answer uses the same comparison. Mark each result whose page `main` changed or removed since the branch split. Include one line with the number of pages `main` added, even when zero, and the command `af kb index status` to list them. Identify the last known `main` commit used. If the commits or merge base are unavailable, say that the comparison is unavailable in both the search answer and index status.
 
 ## Why fragments
 
