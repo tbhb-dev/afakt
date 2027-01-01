@@ -42,7 +42,7 @@ func (h *Handler) StoreInstancePatch(
 	}
 
 	// Only now, so that nobody else can hold a request open longer.
-	err = allowSlowPatch(ctx)
+	err = h.allowSlowPatch(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -55,21 +55,34 @@ func (h *Handler) StoreInstancePatch(
 	return StoreInstancePatch200JSONResponse{}, nil
 }
 
-type patchControlKey struct{} // Holds the [http.ResponseController] of a patch.
+type patchControlKey struct{} // Holds the [patchRequest] of a patch.
 
-// allowSlowPatch gives the body of a patch [patchReadLimit] from now to arrive, and the
-// answer the server's usual time after that. Without the second, the server would reset
-// the request at its limit for an answer, while the patch still arrives.
-func allowSlowPatch(ctx context.Context) error {
-	control, ok := ctx.Value(patchControlKey{}).(*http.ResponseController)
+// patchRequest is what the deadlines of a patch need of its request.
+type patchRequest struct {
+	control *http.ResponseController
+	request *http.Request
+}
+
+// allowSlowPatch gives the body of a patch [patchReadLimit] from now to arrive, but no
+// longer than the caller's certificate lasts, because the end of a context doesn't
+// interrupt a blocked read. The answer gets the server's usual time after that. Without
+// it, the server would reset the request at its limit for an answer, while the patch
+// still arrives.
+func (h *Handler) allowSlowPatch(ctx context.Context) error {
+	patch, ok := ctx.Value(patchControlKey{}).(patchRequest)
 	if !ok {
 		return errNoControl
 	}
 
-	until := time.Now().Add(patchReadLimit)
+	wait := patchReadLimit
+	if left, proven := h.certificateLeft(patch.request); proven {
+		wait = min(wait, left)
+	}
+
+	until := time.Now().Add(wait)
 
 	return errors.Join(
-		control.SetReadDeadline(until),
-		control.SetWriteDeadline(until.Add(httpserver.Timeout)),
+		patch.control.SetReadDeadline(until),
+		patch.control.SetWriteDeadline(until.Add(httpserver.Timeout)),
 	)
 }

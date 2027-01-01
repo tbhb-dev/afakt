@@ -405,7 +405,8 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 				return nil, tooLarge()
 			}
 
-			ctx = context.WithValue(ctx, patchControlKey{}, http.NewResponseController(writer))
+			patch := patchRequest{control: http.NewResponseController(writer), request: request}
+			ctx = context.WithValue(ctx, patchControlKey{}, patch)
 
 			return h.whileProven(ctx, next, writer, request, body)
 		default:
@@ -436,9 +437,7 @@ func (h *Handler) whileProven(
 
 	release := context.CancelFunc(func() {})
 
-	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
-		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
-
+	if left, proven := h.certificateLeft(request); proven {
 		ctx, release = context.WithTimeoutCause(ctx, left, errCertificateEnded)
 	}
 
@@ -466,6 +465,16 @@ func (h *Handler) whileProven(
 	default:
 		return answer, err
 	}
+}
+
+// certificateLeft is how long the caller's certificate still lasts, and false for a
+// request without one.
+func (h *Handler) certificateLeft(request *http.Request) (time.Duration, bool) {
+	if request.TLS == nil || len(request.TLS.PeerCertificates) == 0 {
+		return 0, false
+	}
+
+	return request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now()), true
 }
 
 func removedWorker() error {

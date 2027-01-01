@@ -116,6 +116,27 @@ func TestSlowPatchIsTaken(t *testing.T) {
 	}
 }
 
+// A patch gets no longer to arrive than the caller's certificate lasts.
+func TestSlowPatchEndsWithCertificate(t *testing.T) {
+	t.Parallel()
+
+	world := newStand(t)
+	world.patches, world.limit = new(patchWorkloads), serverLimit
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	using := client(t, server, world.identity("/worker/"+oldWorker))
+
+	// The certificate is for an hour, so this leaves it a few of the server's limits.
+	world.advance(time.Hour - 4*serverLimit)
+
+	_, early, err := sendSlowly(
+		t, using, http.MethodPut, patchAddress(server), make([]byte, 1<<10), time.Minute,
+	)
+	if err != nil || !early {
+		t.Errorf("the read outlasted the certificate: early=%t, %v", early, err)
+	}
+}
+
 // Every other route keeps the server's limit.
 func TestSlowBodyOfAnotherRouteIsCut(t *testing.T) {
 	t.Parallel()
