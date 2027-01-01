@@ -140,7 +140,7 @@ func Command(args ...string) guestv1.ExecParams {
 // Expect runs a command in the held container, feeds its input, and compares
 // its output, error output, exit code, and error against want.
 //
-//coverage:ignore A process in a real guest writes the output.
+//coverage:ignore Only a live guest runs commands in the container.
 func (v *VM) Expect(want, input string, command guestv1.ExecParams) {
 	v.t.Helper()
 
