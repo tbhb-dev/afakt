@@ -75,6 +75,7 @@ components:
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   layers_test: {in: test/layers}
+  skills_test: {in: test/skills}
   chart_e2e: {in: test/e2e/chart}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}
