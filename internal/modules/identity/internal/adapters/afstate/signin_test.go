@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -27,15 +28,21 @@ func (c computer) signs(t *testing.T, wantFile bool, sequence uint64) (bool, err
 
 	var made bool
 
-	answer := c.answer(t, sequence)
 	err := c.state.SignIn(t.Context(), wantFile,
-		func(ctx context.Context, key spiffe.Key, fresh bool) (identity.LocalSignIn, error) {
+		func(_ context.Context, key spiffe.Key, fresh bool) (identity.LocalSignIn, error) {
 			made = fresh
 
-			return answer(ctx, key, fresh)
+			return c.signIn(t, key, sequence), nil
 		})
 
 	return made, err
+}
+
+// unanswered is the server's part of a sign-in that gets interrupted.
+func unanswered(context.Context, spiffe.Key, bool) (identity.LocalSignIn, error) {
+	var none identity.LocalSignIn
+
+	return none, errAnswer
 }
 
 // has says if the folder has the file.
@@ -70,12 +77,13 @@ func checkSignInAndOut(t *testing.T, inFile bool) {
 	must(t, errors.Join(errFirst, errKey, errSecond, errAgain))
 
 	if !first || second || signIn.KeyInFile != inFile || desk.has("af.key") != inFile ||
-		(len(desk.store.items) == 0) != inFile || !equal(t, key, again) {
+		desk.has("signin.store") == inFile || (len(desk.store.items) == 0) != inFile ||
+		!reflect.DeepEqual(key.Reveal(), again.Reveal()) {
 		t.Errorf("made %t then %t, %+v", first, second, signIn)
 	}
 
 	checkPrivate(t, desk, inFile)
-	checkSignOut(t, desk)
+	checkSignOut(t, desk, key)
 }
 
 // checkPrivate checks that only this account can read the folder and the key's file.
@@ -92,8 +100,8 @@ func checkPrivate(t *testing.T, desk computer, inFile bool) {
 	}
 }
 
-// checkSignOut signs out twice, and checks that nothing is left.
-func checkSignOut(t *testing.T, desk computer) {
+// checkSignOut signs out twice, checks that nothing is left, and signs in once more.
+func checkSignOut(t *testing.T, desk computer, old spiffe.Key) {
 	t.Helper()
 
 	must(t, errors.Join(desk.state.SignOut(t.Context()), desk.state.SignOut(t.Context())))
@@ -103,27 +111,46 @@ func checkSignOut(t *testing.T, desk computer) {
 		desk.has("af.key") || len(desk.store.items) != 0 {
 		t.Errorf("after the sign-out: %v", err)
 	}
+
+	_, errNew := desk.signs(t, false, 1)
+	_, key, errKey := desk.state.Load(t.Context())
+	must(t, errors.Join(errNew, errKey))
+
+	if reflect.DeepEqual(old.Reveal(), key.Reveal()) {
+		t.Error("the key from before the sign-out is back")
+	}
 }
 
 // signin.json says where the key is, else a key's file, else the wish, else the
-// system. A store that stays silent is no reason for a file.
+// system. The store's record refuses the wish, and a silent store is no reason for
+// a file.
 func TestSignInChoosesThePlace(t *testing.T) {
 	t.Parallel()
 
-	// A saved sign-in, an item without one, and a file of an interrupted sign-in.
-	record := func(t *testing.T, desk computer) {
-		t.Helper()
-		desk.save(t, false)
+	// A saved sign-in, or only its key: an item or a file without signin.json.
+	saved := func(inFile, whole bool) func(*testing.T, computer) {
+		return func(t *testing.T, desk computer) {
+			t.Helper()
+			desk.save(t, inFile)
+
+			if !whole {
+				must(t, os.Remove(desk.path("signin.json")))
+			}
+		}
 	}
-	left := func(t *testing.T, desk computer) {
+	// A first sign-in that gets interrupted, and then a locked store.
+	interrupted := func(t *testing.T, desk computer) {
 		t.Helper()
-		desk.save(t, false)
-		must(t, os.Remove(desk.path("signin.json")))
+
+		_ = desk.state.SignIn(t.Context(), false, unanswered)
+		desk.store.fails["get"] = secret.ErrLocked
 	}
-	file := func(t *testing.T, desk computer) {
+	// A first sign-in at a locked store, which never gets as far as a choice.
+	tried := func(t *testing.T, desk computer) {
 		t.Helper()
-		desk.save(t, true)
-		must(t, os.Remove(desk.path("signin.json")))
+
+		desk.store.fails["get"] = secret.ErrLocked
+		interrupted(t, desk)
 	}
 	none := func(*testing.T, computer) {}
 	answers := func(failure error) func(*testing.T, computer) {
@@ -137,10 +164,12 @@ func TestSignInChoosesThePlace(t *testing.T) {
 		refused error
 		inFile  bool // Whether the key's file is there afterwards.
 	}{
-		"the record says the store":  {record, true, refused, false},
-		"a file that's there":        {file, false, nil, true},
+		"the record says the store":  {saved(false, true), true, refused, false},
+		"a file that's there":        {saved(true, false), false, nil, true},
 		"a wish":                     {none, true, nil, true},
-		"a wish, and an item":        {left, true, refused, false},
+		"a wish, and an item":        {saved(false, false), true, refused, false},
+		"a wish after interruption":  {interrupted, true, refused, false},
+		"a wish after a locked try":  {tried, true, nil, true},
 		"a wish, and a locked store": {answers(secret.ErrLocked), true, nil, true},
 		"a wish, and no store":       {answers(secret.ErrNoStore), true, nil, true},
 		"a wish, and a silent store": {
@@ -186,12 +215,7 @@ func TestSignInRefusesAnAnswer(t *testing.T) {
 	other := newComputer(t)
 	other.state.System(true)
 
-	err := other.state.SignIn(t.Context(), false,
-		func(context.Context, spiffe.Key, bool) (identity.LocalSignIn, error) {
-			var none identity.LocalSignIn
-
-			return none, errAnswer
-		})
+	err := other.state.SignIn(t.Context(), false, unanswered)
 	if !errors.Is(err, errAnswer) || other.has("signin.json") || !other.has("af.key") {
 		t.Errorf("a failed answer: %v", err)
 	}
@@ -219,24 +243,22 @@ func TestSignInRefusesAnAnswer(t *testing.T) {
 	}
 }
 
-// A sign-out that can't delete the key still deletes the file, and names the item.
+// A sign-out that can't delete the key still deletes af's own files, and names the
+// item. So a locked store has a way to a key in a file.
 func TestSignOutKeyStays(t *testing.T) {
 	t.Parallel()
 
 	desk := newComputer(t)
-	desk.save(t, false)
-	desk.store.fails["delete"] = secret.ErrDenied
+	desk.state.System(false)
+	_, errIn := desk.signs(t, false, 1)
+	desk.store.fails["get"], desk.store.fails["delete"] = secret.ErrLocked, secret.ErrLocked
 
 	err := desk.state.SignOut(t.Context())
-	if err == nil || !errors.Is(err, identity.ErrKeychainDenied) ||
+	if errIn != nil || err == nil || !errors.Is(err, identity.ErrKeychainLocked) ||
 		!strings.Contains(err.Error(), item) || desk.has("signin.json") {
-		t.Error(err)
+		t.Fatal(errIn, err)
 	}
-}
 
-// equal says if two keys are the same.
-func equal(t *testing.T, first, second spiffe.Key) bool {
-	t.Helper()
-
-	return bytes.Equal(der(t, first), der(t, second))
+	_, err = desk.signs(t, true, 1)
+	must(t, err)
 }

@@ -169,36 +169,28 @@ func (c computer) signIn(t *testing.T, key spiffe.Key, sequence uint64) identity
 	}
 }
 
-// answer is the server's part of a sign-in, with a bundle of this sequence number.
-func (c computer) answer(t *testing.T, sequence uint64) afstate.Exchange {
-	t.Helper()
-
-	return func(_ context.Context, key spiffe.Key, _ bool) (identity.LocalSignIn, error) {
-		return c.signIn(t, key, sequence), nil
-	}
-}
-
 // save writes the sign-in and its key as a finished sign-in leaves them.
 func (c computer) save(t *testing.T, inFile bool) (identity.LocalSignIn, []byte) {
 	t.Helper()
 
 	key, _ := spiffetest.NewKey(t)
-	stored := der(t, key)
+	der, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
+	must(t, err)
 
 	signIn := c.signIn(t, key, 1)
 	signIn.KeyInFile = inFile
 
 	if inFile {
-		c.write(t, "af.key", stored)
+		c.write(t, "af.key", der)
 	} else {
-		c.store.items[item] = stored
+		c.store.items[item] = der
 	}
 
 	data, err := json.Marshal(signIn)
 	must(t, err)
 	c.write(t, "signin.json", data)
 
-	return signIn, stored
+	return signIn, der
 }
 
 func (c computer) write(t *testing.T, name string, data []byte) {
@@ -206,16 +198,6 @@ func (c computer) write(t *testing.T, name string, data []byte) {
 
 	must(t, os.MkdirAll(c.folder, 0o700))
 	must(t, atomicfile.Replace(c.path(name), data))
-}
-
-// der is a key as it's stored.
-func der(t *testing.T, key spiffe.Key) []byte {
-	t.Helper()
-
-	encoded, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
-	must(t, err)
-
-	return encoded
 }
 
 func must(t *testing.T, err error) {
