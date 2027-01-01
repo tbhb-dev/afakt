@@ -536,6 +536,7 @@ func TestLaunchRecords(t *testing.T) {
 	work.refusal, work.status = nil, 1 // Nothing reads them now.
 	failed := srv.submit(t)
 	srv.await(t, failed)
+
 	work.status, work.running = 0, true
 	ran := srv.submit(t)
 
@@ -567,17 +568,12 @@ func TestLaunchRecords(t *testing.T) {
 	}
 }
 
-// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
-// error.type of its failure on the end of each, and returns them all as text.
-func checkOneTrace(
-	t *testing.T, got otlptest.Collector, log string, launches map[string]string,
-) string {
-	t.Helper()
-
+// spansOf reads the spans that got has. It returns them as text, with the trace ID of each
+// launch's spans, and with the status and error.type of those that have one.
+func spansOf(got otlptest.Collector) (string, map[string][][]byte, map[string]string) {
 	var text strings.Builder
 
 	found, marked := map[string][][]byte{}, map[string]string{}
-	errorType := regexp.MustCompile(`"error\.type":"[^"]*"`)
 
 	for len(got.Traces) > 0 {
 		sent := <-got.Traces
@@ -587,18 +583,31 @@ func checkOneTrace(
 			launchID := span.GetAttributes()[0].GetValue().GetStringValue()
 			found[launchID] = append(found[launchID], span.GetTraceId())
 
-			mark := span.GetStatus().GetCode().String()
+			mark := []string{span.GetStatus().GetCode().String()}
 			for _, field := range span.GetAttributes() {
 				if field.GetKey() == "error.type" {
-					mark += " " + field.GetValue().GetStringValue()
+					mark = append(mark, field.GetValue().GetStringValue())
 				}
 			}
 
-			if mark != "STATUS_CODE_UNSET" {
-				marked[launchID] += span.GetName() + " " + mark
+			if all := strings.Join(mark, " "); all != "STATUS_CODE_UNSET" {
+				marked[launchID] += span.GetName() + " " + all
 			}
 		}
 	}
+
+	return text.String(), found, marked
+}
+
+// checkOneTrace looks for both spans and both lines of each launch in one trace, with the
+// error.type of its failure on the end of each, and returns them all as text.
+func checkOneTrace(
+	t *testing.T, got otlptest.Collector, log string, launches map[string]string,
+) string {
+	t.Helper()
+
+	text, found, marked := spansOf(got)
+	errorType := regexp.MustCompile(`"error\.type":"[^"]*"`)
 
 	for launchID, failure := range launches {
 		lines := slices.DeleteFunc(strings.Split(log, "\n"), func(line string) bool {
@@ -619,9 +628,10 @@ func checkOneTrace(
 		}
 
 		if marked[launchID] != span || !slices.Equal(errorType.FindAllString(both, -1), line) {
-			t.Errorf("the failure of %s, want %q: %q and %q", launchID, failure, marked[launchID], lines)
+			t.Errorf("the failure of %s, want %q: %q and %q",
+				launchID, failure, marked[launchID], lines)
 		}
 	}
 
-	return log + text.String()
+	return log + text
 }

@@ -73,7 +73,7 @@ A span and its line have these attributes, as far as the launch has them:
 | `afakt.worker.id` | The worker, at the end |
 | `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
 | `process.exit.code` | The harness's exit status, at the end |
-| `error.type` | At the end of a failed launch: the code of a refused workload, such as `image-not-found`, or else the outcome |
+| `error.type` | At the end of a failed launch: the code of a refused workload, such as `image-not-found`. Without a refusal, the outcome |
 
 A `failed`, `timed-out`, or `lost` launch is a failure. Its `agent_launch.end` has the status of an error, with `error.type` as its description, and the line has the same `error.type`. A `succeeded` or `cancelled` launch has neither.
 
@@ -81,7 +81,7 @@ Leave the prompt, the output, the reason and message of a launch, the text of an
 
 Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two [loses that record](../../faults/telemetry-lost.md).
 
-The spans go to the collector as [the records of the server](#records-of-the-server-and-worker) do. Neither one measures how long a launch waited or ran.
+The spans go to the collector as [the records of the server](#records-of-the-server-and-worker) do.
 
 ### Sending to a collector
 
