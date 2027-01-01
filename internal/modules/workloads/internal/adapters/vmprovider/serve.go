@@ -332,6 +332,9 @@ func supervise(machine hypervisor.VM, guest Session, stopping *halt, log io.Writ
 		stopping.force()
 	}
 
+	// The patch needs the guest, so it comes before the guest's shutdown.
+	stopping.records.takePatch(stopping, guest, log)
+
 	saved := saveGuest(stopping.forced, guest, log)
 
 	// A guest that saved gets a moment to power off.

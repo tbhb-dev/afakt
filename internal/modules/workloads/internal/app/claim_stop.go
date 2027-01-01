@@ -27,9 +27,14 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []workloads.
 	}
 
 	for _, stop := range stops {
-		r.taken.stop(
-			workloads.Offer{InstanceID: stop.InstanceID, Reservation: stop.Reservation, Number: 0},
-		)
+		offer := workloads.Offer{
+			InstanceID: stop.InstanceID, Reservation: stop.Reservation, Number: 0,
+		}
+		r.taken.stop(offer)
+
+		if !stop.Unknown { // Nobody asked for that one.
+			r.taken.ask(offer, stop.Grace)
+		}
 	}
 
 	found := r.Folders.Scan(ctx)
@@ -88,15 +93,45 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 	})
 }
 
-// halt has the machine of an instance with a stored reason stopped. After another
-// last word of the server, the machine stays, unless the server removed the worker.
+// halt has the machine of an instance with a stored reason stopped, or of one whose
+// command has ended if somebody asks. After another last word of the server, the
+// machine stays, unless the server removed the worker.
 func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
-	if instance.Cause == nil || !instance.Held ||
+	if instance.Cause == nil && !instance.RecordedEnd() || !instance.Held ||
 		instance.Answer != "" && instance.Answer != domain.RemovedAnswer {
 		return
 	}
 
-	d.work.start(ctx, "stop "+instance.Dir,
+	if instance.Cause != nil {
+		d.end(ctx, "stop ", instance)
+
+		if !instance.Cause.Limit() {
+			return
+		}
+	}
+
+	// The stored reason of a limit stays, so a stop that somebody asks for
+	// meanwhile goes to the supervisor beside it, with its own shorter time. A
+	// command that ended by itself has no reason, and gets none, so that its
+	// outcome stays. Its supervisor may still collect the patch.
+	grace, asked := d.taken.asked(workloads.Offer{
+		InstanceID: instance.InstanceID, Reservation: instance.Reservation, Number: 0,
+	})
+	if instance.Answer == domain.RemovedAnswer {
+		grace, asked = workloads.DefaultTerminationGrace, true
+	}
+
+	if asked {
+		instance.Cause = &workloads.Cause{
+			Reason: workloads.StoppedReason, At: time.Now(), Grace: grace,
+		}
+		d.end(ctx, "asked stop ", instance)
+	}
+}
+
+// end stops the machine of instance, one stop at a time for each kind.
+func (d *delivery) end(ctx context.Context, kind string, instance workloads.Folder) {
+	d.work.start(ctx, kind+instance.Dir,
 		func() error { return d.Folders.Stop(ctx, instance, d.run) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",

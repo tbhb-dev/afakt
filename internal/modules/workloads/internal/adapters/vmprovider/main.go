@@ -80,6 +80,12 @@ func takeGraceful(conn net.Conn, gate *mainGate, records *recorder, stopping *ha
 
 	grace := min(max(time.Duration(sender.Grace)*time.Second, 0), workloads.MaxTerminationGrace)
 
+	// The worker that asks ends this program once grace and stopSlack are over.
+	// After a limit it waits for the patch too, which then keeps its own time.
+	if !sender.Limit {
+		time.AfterFunc(grace+stopSlack-patchReserve, stopping.lapse)
+	}
+
 	go gate.endMain(stopping, grace)
 }
 
@@ -169,6 +175,8 @@ func (plan boot) finish(room *reception, stopping *halt) finishGuest {
 		machine hypervisor.VM, guest Session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
 	) error {
 		send := sender(guest) // One for all ends, so that TERM goes once.
+
+		stopping.records = plan.records
 
 		if plan.Managed {
 			end := func(grace time.Duration) { endProcess(send, exit.ended, grace) }

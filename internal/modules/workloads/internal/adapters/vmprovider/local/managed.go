@@ -98,8 +98,8 @@ func (s Server) Adopt(
 	return provider.Adopt(ctx, instance, run)
 }
 
-// Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason, in the name of the worker with this run.
+// Stop ends the virtual machine of an instance, with the grace period of its cause,
+// in the name of the worker with this run.
 func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
 	provider, err := s.open(ctx)
 	if err != nil {
