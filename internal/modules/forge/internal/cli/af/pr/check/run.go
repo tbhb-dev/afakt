@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/prsize"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/prsize"
 )
 
 // askLimit is how long GitHub has for its answer.

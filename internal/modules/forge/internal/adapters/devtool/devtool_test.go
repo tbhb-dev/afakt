@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/devtool"
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/adapters/devtool"
 )
 
 // TestReturnsEvents has a shell in place of Bazel, which then runs the file test.

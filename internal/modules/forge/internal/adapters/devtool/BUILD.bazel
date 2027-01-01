@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "devtool",
     srcs = ["devtool.go"],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/devtool",
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/adapters/devtool",
     visibility = ["//:__subpackages__"],
 )
 

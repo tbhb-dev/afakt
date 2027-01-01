@@ -12,12 +12,11 @@ go_library(
         "check.go",
         "run.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/cmd/af/pr/check",
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/check",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
-        "//internal/cmdutil",
-        "//internal/prsize",
+        "//internal/modules/forge/internal/prsize",
+        "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -28,8 +27,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":check",
-        "//internal/cmd/af/factory",
-        "//internal/cmdutil",
-        "//internal/prsize",
+        "//internal/modules/forge/internal/prsize",
+        "//internal/platform/cli",
     ],
 )

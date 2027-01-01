@@ -13,11 +13,10 @@ go_library(
         "marker.go",
         "measure.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/cmd/af/pr/coverage",
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/coverage",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
-        "//internal/cmdutil",
+        "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -28,7 +27,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":coverage",
-        "//internal/cmd/af/factory",
-        "//internal/cmdutil",
+        "//internal/platform/cli",
     ],
 )

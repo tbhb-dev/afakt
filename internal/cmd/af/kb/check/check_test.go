@@ -169,8 +169,6 @@ func (r runner) execute(
 		Query:    nil,
 		Assemble: nil,
 		Export:   nil,
-		Run:      nil,
-		RunTests: nil,
 		Refused:  nil, LogRefusal: nil,
 	}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
