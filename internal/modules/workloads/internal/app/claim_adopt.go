@@ -13,6 +13,27 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
+// identify notes who this worker is from here on.
+func (r Reporter) identify(workerID string, run int64) {
+	var self workloads.Claim
+
+	self.WorkerID, self.Run = workerID, run
+	r.self.Store(&self)
+}
+
+// worker returns who this worker is, or nobody before it has a server's ID.
+func (r Reporter) worker() workloads.Claim {
+	var self workloads.Claim
+
+	if r.self != nil {
+		if known := r.self.Load(); known != nil {
+			self = *known
+		}
+	}
+
+	return self
+}
+
 // adoptAll takes over each supervisor that runs, before the server hears of this run.
 // One that doesn't answer yet, the work on the folders takes over later.
 func (r Reporter) adoptAll(ctx context.Context, log *slog.Logger, workerID string, run int64) {

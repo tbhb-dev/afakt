@@ -28,6 +28,14 @@ import (
 // socketsFolder is a relative folder of control sockets.
 const socketsFolder = "sockets"
 
+func aWorker(run int64) workloads.Claim {
+	var worker workloads.Claim
+
+	worker.WorkerID, worker.Run = anIntent().WorkerID, run
+
+	return worker
+}
+
 // supervised is an instance whose supervisor listens, as one that the worker's
 // run 3 booted.
 type supervised struct {

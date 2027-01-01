@@ -85,6 +85,12 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
+func nobody() workloads.Claim {
+	var none workloads.Claim
+
+	return none
+}
+
 // outputInstance is the instance of the tests of output.
 const outputInstance = "workload_instance_01kc000000e008000000000001"
 

@@ -64,10 +64,8 @@ func (f *supervisedFolder) Adopt(
 	return nil
 }
 
-func (f *supervisedFolder) Stop(
-	_ context.Context, _ workloads.Folder, worker workloads.Claim,
-) error {
-	f.note(fmt.Sprintf("stop %d", worker.Run))
+func (f *supervisedFolder) Stop(_ context.Context, _ workloads.Folder, run int64) error {
+	f.note(fmt.Sprintf("stop %d", run))
 
 	return nil
 }
