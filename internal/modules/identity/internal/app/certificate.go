@@ -200,10 +200,7 @@ func (i *Issuer) fromRequest(
 ) (*x509.Certificate, time.Time, error) {
 	var none time.Time
 
-	i.mutex.Lock()
 	authority, err := i.started()
-	i.mutex.Unlock()
-
 	if err != nil {
 		return nil, none, err
 	}
@@ -240,7 +237,12 @@ func (i *Issuer) leaf(
 
 // keyHash is the SHA-256 of a certificate's public key, in hexadecimal.
 func keyHash(certificate *x509.Certificate) string {
-	sum := sha256.Sum256(certificate.RawSubjectPublicKeyInfo)
+	return hashKey(certificate.RawSubjectPublicKeyInfo)
+}
+
+// hashKey is the SHA-256 of a public key in PKIX form, in hexadecimal.
+func hashKey(der []byte) string {
+	sum := sha256.Sum256(der)
 
 	return hex.EncodeToString(sum[:])
 }
