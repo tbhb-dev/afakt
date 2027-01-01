@@ -44,14 +44,14 @@ sidebar: {label: Retention, order: 7}
 - **No age deletes it,** and no limit for a container, an instance, or all logs does either.
 - **It has no cap of its own,** and no size ends the instance. Positions are 64-bit numbers, far past any run. Only the [speed limit](limits.md#a-flood) and the time limit of the launch bound what one run can print.
 - **It goes with its agent.** When somebody [deletes the task or the conversation](../../engineering/architecture/agents/execution.md), the agents layer deletes the logs of its launches.
-- **If the host can't pass it on, or a disk is full, the agent waits.** Only a crash can still cost a part, and [the log says so](failures.md#outcomes). It doesn't lose the oldest part instead, because an agent could then flood its log until the record of its first steps was gone.
+- **If the host can't pass it on, or a disk is full, the agent waits.** Only a crash, or a [stop while the worker's disk is full](limits.md#backpressure), can still cost a part, and [the log doesn't look whole then](failures.md#outcomes). It doesn't lose the oldest part instead, because an agent could then flood its log until the record of its first steps was gone.
 - **A person can still delete it,** and the gap says so.
 
 **These logs can fill the store,** because nothing deletes them by itself. The alarm at 80% is for that. Once there's an archive that has read a log to its end and confirmed it, the log can change to `Newest` and get an age. That's for the design of the archive.
 
 ## The size of each log
 
-Agents' logs have no cap, to show what agents use. For that reason, the size has a record apart from the bytes (proposed):
+Agents' logs have no cap, to show what agents use. For that reason, the size has a record apart from the bytes:
 
 | Where | What | Stays |
 | --- | --- | --- |
@@ -61,9 +61,10 @@ Agents' logs have no cap, to show what agents use. For that reason, the size has
 | One line of the server's own log at the same moment | The ID of the launch, and both sizes | The same |
 
 - **`logBytes` says how large the log grew.** It counts what the process wrote, also bytes that a gap stands for. `logStoredBytes` shows what the run cost the store.
-- **The agents layer copies both** when it has read the log to its end for the result. For a run that a time limit ended [while it waited](limits.md#while-the-store-takes-no-logs), they follow the result (proposed). A log that ends `Incomplete` gives the size that the server knows.
+- **The agents layer copies both** when it has read the log to its end for the result. For a run that a time limit ended [while it waited](limits.md#while-the-store-takes-no-logs), they follow the result. A log that ends `Incomplete` gives the size that the server knows.
 - **The metric has no ID as a label,** as [observability-009](../../../../../rules/engineering/observability.yaml) says. One agent's size is in the launch's result and in the log line.
 - **For a run that's under way,** the list of logs has the size so far.
+- **A container that restarts has a log for each run,** and the list has the sizes of each one. That holds from [step 5](steps.md#steps), the first step that stores a log (proposed).
 
 ## Limits that are settings
 
@@ -71,9 +72,9 @@ Agents' logs have no cap, to show what agents use. For that reason, the size has
 | --- | --- |
 | `retention.logs` | 30 days, or `forever` |
 | `workloads.limits.logs.container_size`, for `Newest` | 50 MiB |
-| `workloads.limits.server.logs_total`, the store for all logs | 1 TiB (proposed) |
-| `workloads.limits.server.logs_newest_total`, for all `Newest` logs | 8 GiB (proposed name) |
-| `workloads.limits.server.logs_disk_free` | 10 GiB (proposed) |
+| `workloads.limits.server.logs_total`, the store for all logs | 1 TiB |
+| `workloads.limits.server.logs_newest_total`, for all `Newest` logs | 8 GiB |
+| `workloads.limits.server.logs_disk_free` | 10 GiB |
 | `workloads.limits.server.logs_per_second` | 8 MiB |
 
-A spec with `Newest` can set `logs.limits.containerSize` up to 1 GiB. A larger one doesn't make the host's log larger. The server refuses a `containerSize` together with `Whole`, and refuses `Whole` from anybody but the agents layer (proposed).
+A spec with `Newest` can set `logs.limits.containerSize` up to 1 GiB. A larger one doesn't make the host's log larger. The server refuses a `containerSize` together with `Whole`, and refuses `Whole` from anybody but the agents layer.

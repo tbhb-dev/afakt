@@ -46,7 +46,7 @@ The commands have others:
 | Permission | Allows |
 | --- | --- |
 | `workloads.logs.read` | To list and read the logs of containers |
-| `workloads.execs.read` | To read the log of a command, as [already proposed](../../engineering/architecture/workloads/command-execution.md#routes-and-permissions) |
+| `workloads.execs.read` | To read the log of a command, as [Command execution](../../engineering/architecture/workloads/command-execution.md#routes-and-permissions) has it |
 | `workloads.logs.delete` | To delete stored logs |
 
 - **The server checks each request itself,** because who somebody is doesn't give them a right yet.
@@ -55,7 +55,7 @@ The commands have others:
 - **A workload can't read a log,** not even its own, because it has no identity for these routes.
 - **Until the API has policies,** whoever may use the API can read each log, as with everything else about a workload.
 
-**Reading a log doesn't write an audit record (proposed).** Agents read logs all the time. The page on command execution proposes a record for each `logs`, and this RFC takes that back. Each deletion has a record with the caller and the instance. It doesn't have the contents.
+**Reading a log doesn't write an audit record.** Agents read logs all the time. The page on command execution proposes a record for each `logs`, and this RFC takes that back. Each deletion has a record with the caller and the instance. It doesn't have the contents.
 
 The supervisor's user alone can open the files on the host, as the server's user can for the store. Neither encrypts them.
 
@@ -63,13 +63,13 @@ The supervisor's user alone can open the files on the host, as the server's user
 
 **What afakt promises:** the values of credentials that [the server](../../engineering/architecture/secrets/index.md) or the proxy adds to a request never get into the guest. No program there can print what it never had. That covers the tokens for models. The one exception is a service that repeats a credential in its answer. [RFC-0009](../0009-credential-brokering/requests.md#answers) has a later step for that.
 
-**What afakt doesn't promise:** that a log is free of secrets. A program can print a password from the repository, or a token that it made itself. It can also print a key that somebody put into a variable. Treat a log like the files of its workload.
+**What afakt doesn't promise:** that a log is free of secrets. A program can print a password from the repository, or a token that it made itself. It can also print a key that somebody put into a variable. Treat a log like the files of its workload. **A log without a limit keeps every secret that a program printed into it.** The log of an agent's run has no cap and no age, so a secret in it stays until a person deletes the log, or the agent's task or conversation.
 
-**afakt doesn't look for secrets in output (proposed).** A search for known patterns fails for a secret that's split over two lines, encoded, or unknown. It would also change bytes, and the positions after them. People would rely on it, and a program can get around it. What helps:
+**afakt doesn't look for secrets in output.** A search for known patterns fails for a secret that's split over two lines, encoded, or unknown. It would also change bytes, and the positions after them. People would rely on it, and a program can get around it. What helps:
 
 - **A person can delete the logs** of an instance at once, [also during the run](retention.md#what-deletes-a-log).
 - **The server doesn't store the output of commands,** where people look at files and variables.
-- **A log goes after 30 days.**
+- **A `Newest` log goes after 30 days.** A `Whole` log [doesn't](retention.md#the-logs-of-agents).
 - **The arguments of a command aren't in its log.** They can have a secret too. They stay in the command's own record.
 
 ## The line to telemetry

@@ -4,7 +4,7 @@ title: Process output and its logs
 description: How afakt keeps what a workload's processes print, and how a person or an agent reads it while they run and afterward.
 x-afakt-id: 01mb81t6safktr69nazrk0q3ah
 x-afakt-label: RFC-0030
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2027-01-01T07:18:00Z"
@@ -21,6 +21,8 @@ sidebar: {label: Overview, order: 0}
 
 Programs in a workload print text, and somebody wants to read it: a person who watches a build, or an agent that looks for the reason of a failure. Some parts of the way from the program to the reader exist, and separate pages propose the others, with limits that don't fit together. This RFC is one design for the whole way.
 
+**The operator approved the design.** afakt hasn't built it, and [What exists today](#what-exists-today) says what `main` has.
+
 1. **Each process has one log.** It has both output streams, in the order in which the guest read them, and one position that counts the bytes of both from 0.
 2. **One format from the host to the reader.** The supervisor writes the log as lines of JSON. The worker sends those lines, the server stores them, and a reader gets them.
 3. **The server's confirmed position decides what the worker sends next.** After a restart of the worker or the server, they go on from there, and each byte arrives once.
@@ -28,7 +30,7 @@ Programs in a workload print text, and somebody wants to read it: a person who w
 5. **A gap is never silent.** It's an entry in the log, with its position and size, and the reason. A log is `Complete` only if each byte of it arrived.
 6. **Live output comes within a second.** A reader gives its position and gets what it missed. Over the same request, it then follows. Others don't notice a slow one.
 7. **A flood slows down the program that causes it.** Other workloads, inputs, and events go on.
-8. **An agent's log is whole.** No size or age cuts it or ends the run, and afakt records how large it grew.
+8. **An agent's log is whole.** No size or age cuts it or ends the run, and afakt records how large it grew. A crash, or a stop while the worker's disk is full, can still cost a part of it.
 
 ![In the guest, the guest agent reads a process's output from pipes and keeps it in task logs. It sends the output over encrypted HTTP/2 to the workload proxy on the worker's host. The proxy passes the output of containers through a pipe to the supervisor, which writes entries to host logs. The worker reads those and sends them to the server over HTTPS. It leaves the position that the server confirmed in a file for the supervisor. The output of commands goes from the proxy straight to the server over HTTP/2. The server keeps segments in the stored logs over NATS, and positions in the database. A person or an agent gives the server a position and gets entries back, over HTTPS.](./path.d2)
 
@@ -57,7 +59,7 @@ The draft of the agent commands (RFC 0026) has an `af agent logs` that prints a 
 | Log | One for each launch, that of the main process of its instance, with both output streams |
 | `offset`, `nextOffset` | Positions count the bytes of both streams together, from 0. `nextOffset` is where to read on |
 | Part | By an offset, or by lines from the end, and never more than the caller's `maxBytes` |
-| `more` | More output follows after this part |
+| `more` | More output follows after this part, or [may still be to come](reading.md#output-still-to-come) |
 | `missing` | Something that the caller asked for isn't in the log |
 | Gaps | Answers never join over one. Each gap ends a read, and the next read starts behind it and says so |
 | When | During the run, up to about a second before now, unless [the store takes no logs](limits.md#while-the-store-takes-no-logs). Also later, and after somebody has deleted the workload |
@@ -71,26 +73,22 @@ Build the command after [step 12](steps.md#steps), the switch. From then on, eac
 
 | What holds | What follows |
 | --- | --- |
-| The server stores the whole log of an agent's run, with no cap that matters to a real run, for now. This shows what agents use | No size of a log [ends an instance](retention.md#the-logs-of-agents). The store for all logs is [far larger](limits.md#the-store-for-logs), and afakt records [the size of each log](retention.md#the-size-of-each-log). It goes past the approved limit of [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), which changes after the approval of this RFC |
+| The server stores the whole log of an agent's run, with no cap that matters to a real run, for now. This shows what agents use | No size of a log [ends an instance](retention.md#the-logs-of-agents). The store for all logs is [far larger](limits.md#the-store-for-logs), and afakt records [the size of each log](retention.md#the-size-of-each-log). It goes past the approved limit of [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), which changes later |
 | Logs of other workloads keep their limits | 50 MiB for each container, where the oldest output goes first, and 8 GiB for them together |
-
-## Decisions to make
-
-| Question | Recommendation | What another answer changes |
-| --- | --- | --- |
-| [Does the server store the output of commands from `exec`?](path.md#which-output-there-is) | No. It stays in the guest, for 10 minutes after the command's end and never longer than the instance | With a yes, people could read it after the workload's end. Whatever somebody prints in a shell, such as a key, would then stay for 30 days |
-| [What happens to a program that floods its log?](limits.md#a-flood) | After 50 MiB at full speed, it gets 1 MiB a second, and waits at its next write. This holds for agents' runs too, because it only slows them | If it didn't wait, the log would lose most of what the program prints. Without the speed limit for agents, one that floods could fill the store much sooner |
-| [Does an agent wait while the server can't take its output?](limits.md#what-limits-an-agents-log) | Yes. The host holds 50 MiB of its log, and then the program waits. The server takes 8 MiB a second from all instances together | Dropping output instead would lose a part of the transcript. A larger log on the host would let the agent go on longer, and use more of the worker's disk. A run that waits until its time limit ends as `TimedOut` |
-| [How large is the store for all logs?](limits.md#the-store-for-logs) | 1 TiB. Nothing of an agent's log goes to make room | A smaller one fills sooner, and then agents wait. NATS takes a size larger than the disk without a complaint |
-| [Does the server stop taking logs before its disk is full?](limits.md#a-full-disk) | Yes, with less than 10 GiB free | Without it, a full disk stops inputs, results, and events too, until somebody restarts the server |
-| [Who can set `logs.keep` to `Whole`?](path.md#full-logs) | Only the agents layer | If a caller could set it, each workload could store a log without a cap |
-| [Does the result of a launch keep its 256 KiB for the answer?](limits.md#what-limits-an-agents-log) | Yes. The log has the answer whole. The limit cuts the result | A larger one makes each result larger, which the database keeps and the API sends in one piece |
-| [Does the transcript of a session get a cap?](limits.md#what-limits-an-agents-log) | None that matters to a real run. The standard output of an ACP run is only there. The transcript's own design has to say it | With a cap, a long run over ACP loses a part of its output |
-| [Does a deleted workload keep its logs?](retention.md#what-deletes-a-log) | Yes, for the rest of the 30 days. `delete --logs` takes them along | If they went at once, nobody could look up later why it failed |
-| [Does afakt remove secrets from output?](security.md#secrets-in-output) | No, and it says so. A person can delete a log | A filter for known patterns misses others, and people would rely on it |
-| [Does the audit log record each read of a log?](security.md#who-may-read-a-log) | No. It records each deletion | Agents read logs all the time. Among those records, nobody would find the others |
-| [What does `af workload logs` print without options?](reading.md#af-workload-logs) | Everything that's kept. In a harness, or with `--json`, the last 200 lines, up to 64 KiB | The whole output is an approved requirement. A bounded default for everybody has to change that first |
-| [Keep the end of Codex and `agy` runs on the old path first?](steps.md#keeping-the-answer-of-a-codex-or-agy-run) | No. Whole agent logs (step 10) and the agents' reader (step 11) take effect with the switch (step 12) | Long runs work before the switch. The price is a bucket of its own for 50 MiB, and about 400 lines on the old path, without their tests, which the switch deletes |
+| The output of commands from `exec` [stays in the guest](path.md#which-output-there-is), for 10 minutes after the command's end and never longer than the instance | Nobody reads it after the workload's end. A key that somebody prints in a shell doesn't stay for 30 days |
+| After 50 MiB at full speed, a [program that floods its log](limits.md#a-flood) gets 1 MiB a second, and waits at its next write. This holds for agents' runs too | The limit only slows a program. The log keeps what it prints, and an agent that floods takes much longer to fill the store |
+| An [agent waits](limits.md#what-limits-an-agents-log) while the server can't take its output. The host holds 50 MiB of its log, and then the program waits. The server takes 8 MiB a second from all instances together | Making room never costs a part of the transcript. A run that waits until its time limit ends as `TimedOut` |
+| The [store for all logs](limits.md#the-store-for-logs) is 1 TiB. Nothing of an agent's log goes to make room | The store can fill, and then agents wait |
+| The server [stops taking logs](limits.md#a-full-disk) with less than 10 GiB free | That keeps room for inputs, results, and events |
+| Only the agents layer sets [`logs.keep: Whole`](path.md#full-logs) | No caller can store a log without a cap |
+| The result of a launch [keeps its 256 KiB for the answer](limits.md#what-limits-an-agents-log) | The log has the answer whole. The limit cuts the result only |
+| The [transcript of a session](limits.md#what-limits-an-agents-log) doesn't get a cap that matters to a real run. The transcript's own design has to say it | The standard output of an ACP run is only there, and a long run keeps it |
+| A [deleted workload keeps its logs](retention.md#what-deletes-a-log) for the rest of the 30 days. `delete --logs` takes them along | Somebody can look up later why a workload failed |
+| afakt [doesn't remove secrets](security.md#secrets-in-output) from output, and says so | A person can delete a log. A filter for known patterns would miss others, and people would rely on it |
+| The audit log records each deletion of a log, and [not each read](security.md#who-may-read-a-log) | Agents read logs all the time. Among those records, nobody would find the others |
+| Without options, [`af workload logs`](reading.md#af-workload-logs) prints everything that's kept. In a harness, or with `--json`, it prints the last 200 lines, up to 64 KiB | The whole output stays an approved requirement |
+| Codex and `agy` runs [don't get a step on the old path](steps.md#keeping-the-answer-of-a-codex-or-agy-run). Whole agent logs (step 10) and the agents' reader (step 11) take effect with the switch (step 12) | Long runs keep failing until the switch |
+| Stopping an agent's run while the worker's disk is full [can lose its last output](limits.md#backpressure) | A stopped run's log has each byte only if that disk has room for the rest |
 
 ## What exists today
 

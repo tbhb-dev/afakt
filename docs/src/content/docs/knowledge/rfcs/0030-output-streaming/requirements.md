@@ -34,10 +34,10 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | `log-after-delete.yaml` | **When** somebody has deleted a workload without its logs | give its logs until their time is over | A log before and after a `delete`, and one after 30 days |
 | `log-agent-whole.yaml` | **While** the task or the conversation of a launch exists | keep each byte of the launch's log, from the first one, with no cap | A run that prints 2 GiB, past the old limits, and one whose container restarts 11 times. Then a store that's 95% full, and 31 days later. The instance doesn't end because of the log |
 | `log-agent-size.yaml` | **When** the log of an agent's launch has ended | record how large it grew, and keep that after a deletion of the log | `af agent result --json` before and after a deletion, and the metric. Both sizes match the program's count and the store's |
-| `log-agent-refused.yaml` | **While** the server takes no log output | refuse each new agent launch, with a reason for the full store or the low disk that says how to free room | A full store, and then a disk under the floor. A launch gets the reason, and nothing runs. A workload that isn't an agent's run starts. With room again, a launch starts |
+| `log-agent-refused.yaml` | **While** the server takes no log output | refuse each new agent launch, with a reason for the cause and a message that says what to do | A full store, then a disk under the floor, and then a store that fails for another cause. A launch gets the reason, and nothing runs. A workload that isn't an agent's run starts. With room again, a launch starts |
 | `log-agent-waiting.yaml` | **While** an agent's run waits for the store for logs | say so in the launch's status | A full store, and a run that prints 100 MiB. The status and `af agent view` have the reason, and a run that doesn't print doesn't have it. With room again, the reason goes |
-| `log-agent-timed-out-waiting.yaml` | **When** a time limit ends an agent's run that waits for the store for logs | end the launch as `TimedOut`, with a message that says that it waited | The same run with a limit of 1 minute. The launch ends while the store is full, and its log is `Open`. With room again, the log has each byte |
-| `log-disk-floor.yaml` | **While** the disk of the built-in NATS has less than `logs_disk_free` free | take no output, and go on with inputs and ends of instances | A disk filled to under the floor, and then freed. Each agent's log has each byte once |
+| `log-agent-timed-out-waiting.yaml` | **When** a time limit ends an agent's run that waits for the store for logs | end the launch as `TimedOut`, with a message that says that it waited | The same run with a limit of 1 minute. The launch ends while the store is full, and its log is `Open`. With room in the store again, the log has each byte. The worker's disk has room during the whole test |
+| `log-disk-floor.yaml` | **While** the disk of the built-in NATS has less than `logs_disk_free` free | take no output, and go on with inputs and ends of instances | A disk filled to under the floor, and then freed. Meanwhile, a read without `follow` has `more` true. Afterward, each agent's log has each byte once |
 | `log-slow-reader-alone.yaml` | **If** a reader stops taking output | go on with the program and with each other reader | 31 readers stand still and one reads. The memory of the server doesn't grow |
 | `log-flood-other-work.yaml` | **While** workloads print as much as they can | take inputs and ends of instances, and deliver change events within 1 second | 20 workloads flood for 10 minutes |
 | `log-deleted-for-good.yaml` | **When** a person deletes logs | answer no more reads of them at once, and delete their bytes within 5 minutes | A search for a marked value in the store and the host's files |
@@ -52,7 +52,7 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | `worker/log-after-supervisor-crash.yaml` | **When** the supervisor has crashed | the worker: send everything that's in the host's files, and then the end | The last line in the file is only half there |
 | `supervisor/log-server-away.yaml` | **While** the server takes no output | the supervisor: keep at least the newest 40 MiB of each log, and let a program with `Newest` run on | The server is off for an hour, and a program prints 200 MiB. Then the log has a gap and the newest part |
 | `supervisor/log-agent-waits.yaml` | **While** the log of an agent's launch is full on the host | the supervisor: let the program wait | The same with `Whole`. The log has no gap |
-| `supervisor/log-agent-rest-kept.yaml` | **When** somebody or a time limit stops an agent's run while its log is full on the host | the supervisor: take the rest into the log | A time limit that ends a waiting program. After the server is back, the log has each byte that the program wrote |
+| `supervisor/log-agent-rest-kept.yaml` | **When** somebody or a time limit stops an agent's run while its log is full on the host, and the worker's disk has room for the rest | the supervisor: take the rest into the log | A time limit that ends a waiting program. After the server is back, the log has each byte that the program wrote. With a full disk, the log doesn't become `Complete` |
 | `supervisor/log-flood-slows-program.yaml` | **While** a program prints more than its speed allows | the supervisor: slow down this program only | A flood beside a second workload, and beside an `exec` in the same one. Both answer as before |
 | `supervisor/log-disk-full.yaml` | **If** the host's disk is full | the supervisor: let a program with `Newest` run on and record the size of what's missing, and let one with `Whole` wait | A full disk that gets room again, with one log of each kind. The `Whole` one has no gap |
 
@@ -73,7 +73,7 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 
 ## The step of each requirement
 
-Steps 1 to 11 [add parts that nothing uses](steps.md#steps), so no requirement holds before the switch. A case in a test that needs a later step comes with that step.
+Steps 1 to `11d` [add parts that nothing uses](steps.md#steps), so no requirement holds before the switch. A case in a test that needs a later step comes with that step.
 
 | [Step](steps.md#steps) | Requirements |
 | --- | --- |

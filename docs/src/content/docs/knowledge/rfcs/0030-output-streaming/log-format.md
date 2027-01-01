@@ -57,7 +57,7 @@ The format of Kubernetes' container runtimes, which [Supervision](../../engineer
 | Reason | What happened | Is the log still `Complete`? |
 | --- | --- | --- |
 | `Dropped` | The host ran out of room for the log before the server took it, or a command printed more than the guest keeps | No |
-| `NotWritten` | A disk in the guest or on the host was full. Never in a `Whole` log, which waits (proposed) | No |
+| `NotWritten` | A disk in the guest or on the host was full. Never in a `Whole` log, which waits. Only a [stop while the worker's disk is full](limits.md#backpressure) can cost such a log its last output | No |
 | `Removed` | The server had it, and a limit deleted it | Yes |
 | `Deleted` | The server had it, and a person deleted it | Yes |
 | `PassedOn` | The standard output over the Agent Client Protocol (ACP), which the transcript has | Yes |
@@ -96,7 +96,7 @@ An instance can end before there's a supervisor, for example with an image that 
 
 `main` already records whether a process may have started. The supervisor [writes a mark](../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) after it has created the container and before it starts it, and the worker reports the mark with the end of the instance.
 
-So each instance that ends has an `End` for its log (proposed):
+So each instance that ends has an `End` for its log:
 
 - **The server writes `NotStarted`** in the transaction that ends an instance without a claim, or one whose worker doesn't report a mark. It does so also if no entry ever arrived. The log is `Complete`, with 0 bytes.
 - **The log's row keeps that `End`.** The end of an instance then never needs the store for logs.
