@@ -27,7 +27,7 @@ x-afakt-rules:
         shows: A target that imports a module through a transitive dependency fails with a layering violation until it declares the module directly.
   apple-003:
     level: must
-    rule: Let the server decide whether to grant access or accept an approval.
+    rule: Require a server response to confirm access or approval.
     reason: The server can revoke a grant or change a request while the app displays an old copy.
     verification:
       - method: inspection
@@ -69,7 +69,7 @@ x-afakt-rules:
         shows: All Swift compile actions, including test actions, select Swift 6.
   apple-009:
     level: must
-    rule: Require an approved experience proposal before implementing a new screen.
+    rule: Require an approved experience proposal before building a new screen.
     reason: An operator can try navigation and recovery before the layout becomes a product commitment.
     verification:
       - method: inspection
@@ -112,18 +112,18 @@ x-afakt-rules:
         shows: Views and their state use feature types instead of generated response types.
   apple-015:
     level: must
-    rule: Keep local service controls, native tokens, and files out of reach of web content.
+    rule: Block web content from accessing local service controls, native tokens, and files.
     reason: Choosing a server to visit gives it no authority over this Mac.
     verification:
       - method: inspection
-        shows: The adapter provides no message handler, injected script, or custom URL that grants a page any of those capabilities.
+        shows: The adapter doesn't grant those capabilities through message handlers, injected scripts, or custom URLs.
   apple-016:
     level: must
     rule: Show requests, evidence, alarms, and receipts on solid afakt surfaces.
     reason: Liquid Glass can pick up the color behind a control, while alarm levels and selection marks have fixed meanings.
     verification:
       - method: inspection
-        shows: As a log scrolls behind the toolbar in both appearances with Increase Contrast and Reduce Transparency, the content stays opaque and alarm symbols and text remain legible.
+        shows: As a log scrolls behind the toolbar in both appearances with Increase Contrast and Reduce Transparency, the operator can read alarm symbols and text on an opaque surface.
   apple-017:
     level: must
     rule: Save a test report for each affected layout.

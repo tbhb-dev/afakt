@@ -5,7 +5,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the operator configures a local service on the Mac
   system: Apple client
-  shall: obtain consent for that service before enabling it to start at login
+  shall: ask for and receive consent for that service before enabling it to start at login
 x-afakt-reason: Keeping a worker running after Quit doesn't give it permission to start at the next login.
 x-afakt-relations:
   derived-from:
@@ -15,4 +15,4 @@ x-afakt-verification:
     method: test
     level: whole
     platforms: [macOS]
-    shows: Allow the worker to run after Quit and only the server to start at login. Log out and back in. The server starts and the worker stays stopped. Turn off automatic start for the server. At the next login neither service starts.
+    shows: Allow the worker to run after Quit and only the server to start at login. Log out and back in. Only the server starts. Turn off automatic start for the server. At the next login neither service starts.

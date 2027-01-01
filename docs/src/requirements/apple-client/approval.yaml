@@ -15,12 +15,12 @@ x-afakt-verification:
   approval:
     method: test
     level: whole
-    shows: On Mac, iPhone, and iPad, check that the system browser opens the approval page. Approve with a fresh passkey response. The server records one approval and the client shows the receipt for that revision.
+    shows: On Mac, iPhone, and iPad, check that the system browser opens the approval page. Approve with a fresh passkey response. Check that the server records one approval and the client shows the receipt for that revision.
   cancellation:
     method: test
     level: whole
-    shows: Cancel the passkey prompt on each device. The server still lists the request as pending.
+    shows: Cancel the passkey prompt on each device. After cancellation, the server still lists the request as pending.
   changed-revision:
     method: test
     level: whole
-    shows: Open the approval page and change the request on another device while the passkey prompt is open. Complete the prompt. The server rejects the response and the new revision stays pending.
+    shows: Open the approval page and change the request on another device while the passkey prompt is open. Complete the prompt. Expect the server to reject the response and list the new revision as pending.
