@@ -30,8 +30,8 @@ Each step is one pull request with at most 400 added lines of code, without gene
 | 4 | The bucket `AFAKT_LOGS`, the larger limit of the built-in NATS, and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
 | 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the limits for a container and an instance. Measures the store under load | |
 | 6 | Reading with `offset`, `tail`, `since`, `maxBytes`, and `stream`: the route with its SDK, and a reader for the commands | |
-| 7 | **The switch.** The supervisor writes the new log, and the worker sends it. `logs`, `run`, and the agents layer's reader of results use the new reader | Read a log with both streams in order, the newest 50 MiB of it, and the gaps. `af agent logs` has all that it needs |
-| 8 | `logs.keep` with `Whole`, and `OutputLimit`. The agents layer sets it | Rely on a whole log of an agent's run |
+| 7 | **The switch.** The supervisor writes the new log, and the worker sends it. `logs`, `run`, and the agents layer's reader of results use the new reader | Read a log with both streams in order, the newest 50 MiB of it, and the gaps. Long Codex and `agy` runs keep their final answer. `af agent logs` has all that it needs |
+| 8 | `logs.keep` with `Whole`, and `OutputLimit`. The agents layer sets it | Rely on a whole log and transcript of a long agent run |
 | 9 | `follow`, with the readers in the server. `logs --follow` and `run` use it | See live output within a second |
 | 10 | The limits on speed, for an instance and in the server, and the limit on what the proxy has in memory | Run a loud workload beside others |
 | 11 | Deletion by age and at the limit for all logs, the route for deletion, and `delete --logs` | Delete a log that has a secret |
@@ -40,13 +40,27 @@ Each step is one pull request with at most 400 added lines of code, without gene
 | 14 | `GET .../execs/{exec}/logs` and `logs --exec` | Read what a detached command prints |
 | 15 | Confirmed positions in the guest | Once a guest [can connect again](failures.md#a-second-sign-in-of-the-guest), lose nothing in a short break |
 
-- **Step 8 comes before the first step that deletes anything of an ended instance,** so that no agent's log goes by mistake. Until then, step 7 uses the newest 50 MiB for agents too. That's more than today's first 8 MiB of a stream.
+- **Step 8 comes before the first step that deletes anything of an ended instance,** so that no agent's log goes by mistake. Until then, step 7 uses the newest 50 MiB for agents too. That's more than today's first 8 MiB of a stream, and keeps the end of the log.
 - **Steps 13 and 14 need [step 8 of RFC-0003](../0003-workload-commands/steps.md#step-8-exec),** which brings `exec` to the server.
 - **Step 12 needs containers beside the main one.** `main` runs one.
 - **Until step 11, no log has an age,** as today. If the store gets full before that, the host keeps the output.
 - **Steps 9 to 11 don't depend on each other.**
 - **Step 7 is the largest.** It adds little, because the parts are there, and deletes a lot.
 - **Each step brings its [requirements](requirements.md)** as files, with their tests.
+
+### Keeping the answer of a Codex or `agy` run
+
+On `main`, the server stores the first 8 MiB of a stream (12 MiB for both streams and 320 parts), and the host stores the first 64 MiB. Long Codex and `agy` runs then lose their end and fail with `OutputMissing`. Before people rely on Codex and `agy` for long runs, afakt needs these changes:
+
+1. **Store the newest output (step 7).** Step 7 switches to the newest 50 MiB (matching approved [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) and approved [`workload-logs`](../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml)) with a separate `AFAKT_LOGS` bucket, and moves the agents layer to the new reader. A `Removed` gap at the start doesn't lose the final event. Step 7 reads past `Removed` for Codex and `agy` (skipping a partial first line with `midLine`), and fails with `OutputMissing` only on `Dropped`, `NotWritten`, an `Incomplete` log, or any missing byte for `claude -p`.
+2. **Store the entire agent log (step 8).** Step 8 sets `logs.keep: Whole` (up to 1 GiB) for agent launches. Long Codex and `agy` runs then store their full transcript alongside their final answer.
+
+**Recommendation:** build this in step 7 after steps 1 to 6 (proposed). Don't add a separate step at the front. Step 8 follows right after. Steps 1 to 8 are already first in the build order, ahead of `follow`, speed limits, deletion, extra containers, and `exec` logs.
+
+A step 0 on `main`'s old output path isn't small. Step 7 deletes almost every line of it:
+
+- **What it changes:** host file rotation past 64 MiB in `adapters/supervisor/session.go` and `vmprovider/managedstreams.go`, and dropping the 8 and 12 MiB send caps in `app/claim_output.go`. On the server, it adds SQLite and Postgres migrations for a first-kept offset on `workload_outputs`, oldest-part eviction in `store/output_repo.go`, `domain/output_place.go`, and `app/content_output.go`, and a response header in `api/server/v1` and `httpapi/workloads` (with regenerated SDK) so `logs` still meets `workload-logs`. In `internal/modules/agents/`, `app/launch_run.go` and `domain/launch_state.go` skip removed starts for Codex and `agy`.
+- **Size and limits:** about 400 added lines of production code (without generated SDK and tests). Raising the server cap from 8 MiB to RFC-0019's 50 MiB also needs `AFAKT_LOGS` (step 4) so 10 loud runs don't fill the 512 MiB `AFAKT_CONTENT` bucket and block inputs. A higher cap without oldest-first eviction still drops the tail once a run crosses it.
 
 ### Removed by the switch
 

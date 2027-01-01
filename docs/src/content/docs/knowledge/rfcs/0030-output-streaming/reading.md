@@ -51,7 +51,7 @@ It's the [entries of the log](log-format.md#entries), with a line before and a l
 
 - **`Start`** says where the answer begins, which part of the log is there, and the state.
 - **`Stop`** is always the last line. An answer without it broke off, and nobody takes it for a whole one. The reader goes on from the last byte that it has.
-- **The reason of `Stop`** is `AtEnd`, `MaxBytes`, `LogEnded`, or `ServerStopping`.
+- **The reason of `Stop`** is `AtEnd`, `MaxBytes`, `LogEnded`, `ServerStopping`, or `LogDamaged` (proposed, when a stored segment fails its digest check after the `200` stream has started).
 - **A read with `maxBytes` stops before a gap** if it has output by then, and the next one starts with the gap. Only output that afakt [passed on](path.md#room-for-harness-events) doesn't stop it, and isn't `missing`. The one text in an answer of `af agent logs` then never joins two parts.
 
 | Error | When |
@@ -60,6 +60,7 @@ It's the [entries of the log](log-format.md#entries), with a line before and a l
 | `410 LogGone` | The log existed, and [its time is over](retention.md) |
 | `416 OffsetPastEnd` | The log has ended before this position |
 | `429 TooManyReaders` | The log has 32 readers that follow, or the server 256 |
+| `500 LogDamaged` | A stored segment fails its digest check before the response starts (proposed) |
 | `503 LogStoreUnavailable` | The server can't read the store. What's in memory alone wouldn't be the whole answer |
 
 An offset after the end of an open log isn't an error with `follow`. The server waits until the log gets there. That happens when a reader saw output that the server hadn't stored before it restarted.
@@ -123,9 +124,9 @@ afakt workload logs --follow --tail 20 workload_01mb7f0000e008000000000001
 | `-t`, `--timestamps` | The time before each line |
 | `--json` | One object. With `--follow`, each entry as a line |
 
-- **Standard output goes to standard output, and standard error to standard error.** `--stream` picks one.
+- **Standard output goes to standard output, and standard error to standard error.** `--stream` takes lowercase values (`stdout` or `stderr`, proposed) and sends the API's `Stdout` or `Stderr`.
 - **Without options, it prints everything that's kept.** [`workload-logs`](../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml), an approved requirement, has a test with 1 MB in full. In a harness, or with `--json`, it's the last 200 lines and at most 64 KiB, and the answer says how to get more.
-- **`--json` without `--follow`** has `id`, `offset`, `nextOffset`, `more`, `missing`, and `text`. In `text`, bytes that aren't UTF-8 become a replacement character, and the offsets still count the stored bytes.
+- **`--json` without `--follow`** prints one object with `schema_version`, `id` (the workload's ID, `workload_…`), the log's target (`instance` as `workload_instance_…`, `container`, and `run`, or `exec` as `workload_exec_…` with `--exec`, proposed), `offset`, `nextOffset`, `more`, `missing`, and `text`. In `text`, bytes that aren't UTF-8 become a replacement character, and the offsets still count the stored bytes.
 - **On a terminal,** control characters show as text. A file or a pipe gets the bytes unchanged.
 - **After a lost connection,** it connects again with its position for up to 5 minutes, and prints each byte once. `run` and `exec` have [30 seconds](../0003-workload-commands/behaviors.md).
 - **The exit status** is 0 after a log without a gap in the part that the person asked for. It's 1 with a gap, or if the log ended `Incomplete` there, and 2 after an interrupt. Ctrl-C ends only the view.

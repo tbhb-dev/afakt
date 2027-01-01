@@ -36,7 +36,7 @@ Sizes are bytes of output, if the table doesn't say otherwise. On a disk and in 
 | Server | One container, `logs.limits.containerSize` | 50 MiB, and for an agent's launch 1 GiB | `Newest`: the oldest segment goes. `Whole`: the instance ends with `OutputLimit` |
 | Server | All logs of an instance | 250 MiB, without those with `Whole` | The oldest segment of the largest log goes |
 | Server | Runs of one container | The newest 10 | The oldest run's log goes |
-| Server | All logs | 8 GiB in the store | See [the store for logs](#the-store-for-logs) |
+| Server | All logs | 8 GiB in the store (at most about 6 GiB of raw output) | See [the store for logs](#the-store-for-logs) |
 | Reader | One read without following | 64 KiB without another number, and at most 1 MiB | `more` is true |
 | Reader | Readers that follow | 32 for each log, 256 in the server | The next one gets `TooManyReaders` |
 | Reader | A reader that takes nothing | 30 seconds | The connection closes, and the reader can come back |
@@ -44,6 +44,7 @@ Sizes are bytes of output, if the table doesn't say otherwise. On a disk and in 
 - **The host keeps as much as the server.** More on the host wouldn't help, because the server deletes it anyway. Since a whole file goes at a time, the host has at least the newest 40 MiB. `logs.limits.containerSize` and its 50 MiB are from the approved [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload). The number and the size of the files are as in [Supervision](../../engineering/architecture/workloads/supervision.md#logs).
 - **The 512 MiB in the guest always suffice.** In the design, at most 16 commands run at a time, which take up to 256 MiB. The containers share the other half. With more than 16 containers, each log gets its part of that, so 2 MiB with 128 of them.
 - **A limit for a container is for its runs together,** so a container that crashes in a loop can't get 50 MiB for each crash.
+- **The 8 GiB of `AFAKT_LOGS` stores less raw output than its size.** Each entry is a line of JSON with `data` in Base64, which takes four thirds of the raw bytes plus about 110 bytes of JSON. With larger joined entries, 8 GiB in the store fits at most about 6 GiB of raw output. Short lines written more than 10 ms apart take more room, around 3 GiB of raw output for 80-byte lines.
 - **The limits in the spec** are `logs.keep` and `logs.limits.containerSize`. Those for all workloads are settings of the server, under `workloads.limits.server`. Nobody can set the others.
 
 ## Backpressure
@@ -85,6 +86,8 @@ The program waits because the other choice is to drop most of what it prints, an
 | 80% of 8 GiB | Raises an alarm |
 | 90% | Deletes `Newest` logs of ended instances, the one that ended first before the others, down to 80%. Their gaps say `Removed` |
 | 100% | Takes no more output. The host keeps it, as when the [server is away](failures.md#outcomes). Agents wait |
+
+**When `AFAKT_LOGS` holds only `Whole` logs,** the server has no `Newest` logs of ended instances to delete at 90%, because no limit removes a `Whole` log. Usage stays above 80%, and the server raises an alarm that no `Newest` logs remain to free space (proposed). At 100%, `AFAKT_LOGS` refuses new writes, while `AFAKT_CONTENT` keeps taking inputs, results, and instance ends. Containers with `Newest` run on and drop their oldest host files with `Dropped` gaps. Agent launches with `Whole` wait once their 50 MiB host logs fill, until their time limit ends them, or until an operator deletes old agents or logs or raises `workloads.limits.server.logs_total` and the NATS store limit.
 
 The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today. That number has to grow with the bucket, or NATS refuses to make it.
 

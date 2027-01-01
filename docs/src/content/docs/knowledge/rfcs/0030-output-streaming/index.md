@@ -78,6 +78,7 @@ The command can come after [step 7](steps.md#steps). Step 8 adds the last row.
 | [Does afakt remove secrets from output?](security.md#secrets-in-output) | No, and it says so. A person can delete a log | A filter for known patterns misses others, and people would rely on it |
 | [Does the audit log record each read of a log?](security.md#who-may-read-a-log) | No. It records each deletion | Agents read logs all the time. Among those records, nobody would find the others |
 | [What does `afakt workload logs` print without options?](reading.md#afakt-workload-logs) | Everything that's kept. In a harness, or with `--json`, the last 200 lines, up to 64 KiB | The whole output is an approved requirement. A bounded default for everybody has to change that first |
+| [Keep the end of Codex and `agy` runs on the old path first?](steps.md#keeping-the-answer-of-a-codex-or-agy-run) | No. Build steps 1 to 7 first, then step 8 for whole agent logs | A separate step at the front adds about 400 lines on the old path that step 7 deletes, and still needs a bucket of its own for 50 MiB |
 
 ## What exists today
 
@@ -94,6 +95,13 @@ These facts are from the code of `main`, in the new module tree:
 | `logs --follow` | Asks for each stream every 200 ms | [`logs.go`](../../../../../../../internal/modules/workloads/internal/cli/afakt/workload/logs/logs.go) |
 
 **The numbers don't fit together.** The host keeps 128 MiB of an instance, and the server takes 12 MiB of that. **They also keep the wrong end.** A build that fails prints the reason last, and that's the part which the server drops. Both contradict the limit that [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) already has: 50 MiB for each container, and the oldest goes. About 43 instances that print as much as they may fill the whole store, and then the server can't take an input either.
+
+**Long Codex and `agy` runs lose their final answer.** On `main`, an agent launch runs its harness as the main process of a workload ([`launch_run.go`](../../../../../../../internal/modules/agents/internal/app/launch_run.go)), and reads the stored standard output of that instance to get the result. Each harness prints its result in its own way ([`harness.go`](../../../../../../../internal/modules/agents/internal/domain/harness.go), [`output.go`](../../../../../../../internal/modules/agents/internal/domain/output.go)):
+
+- **Claude Code** (`claude -p`) prints only its last message on standard output, and the agents layer caps that answer at 256 KiB, so it stays far below 8 MiB.
+- **Codex** (`codex exec --json`) and **`agy`** (`--output-format stream-json`) print every event of the run as JSON lines on standard output, and the final answer and completion event come last.
+
+Once a Codex or `agy` run prints more than 8 MiB on standard output, more than 12 MiB across both streams, or more than 320 parts, the server stops taking output and marks the stream `missing`. Past 64 MiB, the host drops the rest too. The agents layer then never sees the last event and fails the launch with `OutputMissing` ([`launch_state.go`](../../../../../../../internal/modules/agents/internal/domain/launch_state.go)), even after exit code 0. The workspace patch comes from the workspace disk rather than standard output. Truncated standard output never drops the run's file changes. Before people rely on Codex and `agy` for long runs, afakt has to store the newest output instead of the first (at least RFC-0019's 50 MiB, with the agents layer reading past a removed start for event harnesses). It also has to store every byte of an agent launch's log so no limit deletes its transcript. [Order of work](steps.md#keeping-the-answer-of-a-codex-or-agy-run) says which steps hold those changes.
 
 ## Scope
 

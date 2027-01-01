@@ -85,7 +85,7 @@ Somebody who comes back with `attach` or `logs` sees everything from the start, 
 Every harness is to speak ACP later, and its events then reach the server over the same connection. This RFC doesn't design them, and leaves room in these places:
 
 - **The one that takes the bytes confirms them.** For a container's output that's the supervisor. For standard output over ACP, it's the session's owner in the server. The guest deletes a byte when the one that it belongs to has confirmed it, and without a limit in time.
-- **Standard output that's passed on stays in the count of positions.** In the stored log, a gap with the reason `PassedOn` stands for it, and the log is still complete. A read goes on behind it.
+- **Standard output that's passed on stays in the count of positions.** Draft RFC 0031 designs the ACP tunnel. On that tunnel, the proxy sends channel `1` (standard output) straight to the session owner over the proxy-server connection, and passes channel `2` (standard error) to the supervisor. The proxy counts the channel `1` bytes that it sends and writes only that count on the proxy-supervisor message pipe (`outputPassedOn` with `size`, proposed), before the next standard error entry and before `outputEnd`. The supervisor advances the position and writes a `Gap` with `PassedOn` and `stderrSize` of 0. The final position still matches the guest's count, the log stays `Complete`, and a read goes on behind it.
 - **The transcript has a store and a limit of its own.** A program that prints without a pause can't push out what a person asked or allowed.
 - **A reader of a session can follow in the same way:** a position, what's missing, and then live.
 - **afakt never sends input twice,** whatever happens to the output.

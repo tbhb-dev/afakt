@@ -32,7 +32,7 @@ sidebar: {label: Failures, order: 5}
 | **The database is away** | The same | The same |
 | **The guest's system disk is full** | The guest counts what it can't write, and tries again with the next piece. The program doesn't wait, apart from an agent with `Whole` | A gap, `NotWritten`. An `exec` fails with an error that says so |
 | **The host's disk is full** | The supervisor does the same. It writes one line to its own log | The same |
-| **A stored segment has wrong bytes** | The server notices by the digest. A reader gets an error at that position, and never a shorter answer. A read with an `offset` after it still works | Doesn't change |
+| **A stored segment has wrong bytes** | The server notices by the digest. Before the response starts, it answers `500 LogDamaged`. After the `200` stream has started, it sends a `Stop` with the reason `LogDamaged` at that position (proposed), and never a shorter answer. A read with an `offset` after the segment still works | Doesn't change |
 | **A log never ends,** because a process hangs | More can come until the workload ends | `Open` |
 
 - **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end.
