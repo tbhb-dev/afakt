@@ -26,6 +26,7 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | --- | --- | --- | --- |
 | `log-complete-if-whole.yaml` | **If** a part of a process's output never arrived | show its log as `Incomplete` | Each [failure](failures.md#outcomes) that loses a byte, and a guest that reports a wrong size. After a stop and after an exit without output, the log is `Complete` |
 | `log-gap-marked.yaml` | **When** an answer gets to a part that's gone | put an entry there with the position, the size, and the reason | A log over its limit, a full disk, and a deletion. The bytes on both sides have their right positions |
+| `log-end-if-never-started.yaml` | **When** an instance ends before a process of it can have started | end each of its logs as `Complete`, with no bytes | An image that doesn't exist, a stop before a claim, and a boot that fails. A follower gets the end, and `run` returns the instance's failure |
 | `log-read-bounded.yaml` | **When** a reader sets a limit in lines or bytes | give at most that much, and the position where the next read starts | Reads in steps of 1, 1,000, and 65,536 bytes give the same whole |
 | `log-goes-on-after-restart.yaml` | **When** the server starts again after a crash | go on with each log, and have each byte once | `SIGKILL` at 20 random moments while a program prints numbers |
 | `log-follow-resumes.yaml` | **When** a reader comes back with its position | send each later byte once and in order | 100 breaks at random moments, two of them during a restart of the server |

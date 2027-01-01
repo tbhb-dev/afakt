@@ -23,8 +23,8 @@ sidebar: {label: Retention, order: 7}
 | Age | 30 days after the end of the instance, `retention.logs` | Each log of the instance with `Newest` |
 | The limit of a container or an instance | While the log grows | The oldest segments |
 | The limit for all logs | At 90% of the store | `Newest` logs of ended instances, the one that ended first before the others |
-| `afakt workload delete ID` | | Nothing on the server. The log stays for the rest of its time |
-| `afakt workload delete --logs ID` | At once | All logs of all instances |
+| `af workload delete ID` | | Nothing on the server. The log stays for the rest of its time |
+| `af workload delete --logs ID` | At once | All logs of all instances |
 | `DELETE …/instances/{instance}/logs` | At once, also while the instance runs | What's stored and in memory. New output goes on after a gap `Deleted` |
 | The end of an instance | | The task logs in the guest, with its system disk |
 | The end of the last log on the server | | The host's files |

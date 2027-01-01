@@ -20,6 +20,7 @@ sidebar: {label: Failures, order: 5}
 
 | What fails | What happens to the output | The log |
 | --- | --- | --- |
+| **The instance ends before its process starts,** such as with an image that doesn't exist | There's none | [`Complete`, `NotStarted`](log-format.md#an-instance-that-ends-before-its-process-starts) |
 | **The connection to the guest drops** | The virtual machine ends with it, [for now](#a-second-sign-in-of-the-guest). The host keeps what it had received. The output that was still in the guest doesn't arrive. That's 16 MiB at most | `Incomplete`, `GuestLost` |
 | **The guest crashes or restarts** | The same. A restart in the guest ends the virtual machine | `Incomplete`, `GuestLost` |
 | **The workload proxy ends** | The supervisor ends the virtual machine. The same | `Incomplete`, `GuestLost` |
@@ -35,7 +36,7 @@ sidebar: {label: Failures, order: 5}
 | **A stored segment has wrong bytes** | The server notices by the digest. Before the response starts, it answers `500 LogDamaged`. After the `200` stream has started, it sends a `Stop` with the reason `LogDamaged` at that position (proposed), and never a shorter answer. A read with an `offset` after the segment still works | Doesn't change |
 | **A log never ends,** because a process hangs | More can come until the workload ends | `Open` |
 
-- **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end.
+- **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end, or if no process started.
 - **No failure of the path ends a program,** apart from an agent that has to wait. Its run also needs the server for each request to its model, so it can't go on without it anyway.
 - **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. After that, the delete goes on, and the worker keeps the files of a log until the server has its end (proposed). `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
 

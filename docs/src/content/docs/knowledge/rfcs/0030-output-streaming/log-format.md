@@ -33,7 +33,7 @@ A log is a series of entries. Each one is a line of JSON, as `application/jsonl`
 | `Gap` | Bytes that aren't here | `offset` of the first one, `reason`, `size`, and the part of that from standard error (`stderrSize`). `midLine` names each stream whose next byte is inside a line |
 | `End` | The last entry | `offset`, which is the size of the whole output, the `reason`, and `leftRunning` |
 
-- **The supervisor writes the entries once,** and everything after it passes them on. The server checks each one against its schema and doesn't change it. It writes a `Gap` of its own when it deletes something.
+- **The supervisor writes the entries once,** and everything after it passes them on. The server checks each one against its schema and doesn't change it. It writes a `Gap` of its own when it deletes something, and an `End` with `NotStarted` or `WorkerLost`.
 - **`data` is always Base64.** Output can have any bytes, and a piece can end inside a character. That makes a log a third larger.
 - **The supervisor joins pieces** of one stream that arrive within 10 ms, up to 32 KiB. A program that writes each letter alone then doesn't get an entry for each letter.
 - **`time` is the host's clock** when the piece arrived. The guest's clock could be wrong or made up. `--since` and `--timestamps` use this time.
@@ -69,16 +69,38 @@ The format of Kubernetes' container runtimes, which [Supervision](../../engineer
 | State | When |
 | --- | --- |
 | `Open` | More can come |
-| `Complete` | The guest said how much the process wrote, and the server got each of those bytes |
+| `Complete` | The guest said how much the process wrote, and the server got each of those bytes. Or no process started, so there are none |
 | `Incomplete` | A part never arrived, or nobody knows where the end is |
 
-The guest sends the size of the output after the process has ended and its pipes are empty. Only that gives a log an `End` with the reason `Exited`. In each other case, the log ends where its known bytes end:
+The guest sends the size of the output after the process has ended and its pipes are empty. Only that gives a log an `End` with the reason `Exited`. In each other case, the log ends where its known bytes end, which can be at 0:
 
 | Reason of `End` | Who writes it |
 | --- | --- |
+| `NotStarted` | The server, when [an instance ends before its process starts](#an-instance-that-ends-before-its-process-starts). With startup containers, also the supervisor |
 | `Exited` | The supervisor, when the guest has sent the last byte. That also holds after a stop |
 | `GuestLost` | The supervisor, when the guest's connection ended first |
-| `SupervisorLost` | The worker, when it finds the supervisor gone and the log without an end |
+| `SupervisorLost` | The worker, when a process may have started and it finds the supervisor gone without an end in the host's log, or without a host log |
 | `WorkerLost` | The server, when the instance counts as lost |
 
-**A stop alone never makes a log incomplete.** The supervisor's record decides, and not the kind of the end. A log of 0 bytes with the reason `Exited` is `Complete`. That replaces today's state `Empty`.
+**A stop alone never makes a log incomplete.** The supervisor's record decides, and not the kind of the end. A log of 0 bytes with the reason `Exited` or `NotStarted` is `Complete`. That replaces today's state `Empty`.
+
+## An instance that ends before its process starts
+
+An instance can end before there's a supervisor, for example with an image that doesn't exist. No supervisor and no worker would then write an `End`, and `run` would follow forever. On `main`, these are the ways to an end without a process:
+
+| When | Ways |
+| --- | --- |
+| Before a worker has claimed the instance | The image doesn't exist, or it's invalid (`ImageNotFound`, `ImageInvalid`). A stop or a delete. The removal of the worker that the instance waits for (`NoWorkerFits`) |
+| After the claim, before a supervisor starts | A stop, the deadline, or the time to live. The server no longer has the input (`InputUnavailable`). The boot fails (`BootFailed`, `ImageNotReady`). The worker stops during the boot (`NotStarted`) |
+| With a supervisor, before the process starts | The guest doesn't come up, the workspace doesn't get its files, or the container isn't created |
+
+`main` already records whether a process may have started. The supervisor [writes a mark](../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) after it has created the container and before it starts it, and the worker reports the mark with the end of the instance.
+
+So each instance that ends has an `End` for its log (proposed):
+
+- **The server writes `NotStarted`** in the transaction that ends an instance without a claim, or one whose worker doesn't report a mark. It does so also if no entry ever arrived. The log is `Complete`, with 0 bytes.
+- **The log's row keeps that `End`.** The end of an instance then never needs the store for logs.
+- **The server writes `WorkerLost` in the same way,** when a claimed instance counts as lost. That also holds for one that never booted, because the server doesn't know whether it did.
+- **The supervisor doesn't write into a log before the mark,** so it can't disagree with the server.
+- **The first `End` stays.** The server takes no entry after it.
+- **With startup containers ([step 15](steps.md#steps)),** the mark comes before the first process of the instance, also a startup container's. The supervisor writes `NotStarted` for each container that never started.

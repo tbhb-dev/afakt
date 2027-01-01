@@ -73,7 +73,7 @@ An offset after the end of an open log isn't an error with `follow`. The server 
 2. **The server sends what's stored from there,** segment by segment, and then what's in memory.
 3. **After that, each new entry goes out as it arrives.** The reader can't tell the two parts apart, because both have the same entries and positions.
 4. **During silence,** the server sends `{"type":"Alive"}` every 15 seconds. A reader that gets nothing for 45 seconds connects again with its position.
-5. **When the log ends,** its `End` and a `Stop` follow.
+5. **When the log ends,** its `End` and a `Stop` follow. That also holds for an `End` that [the server writes itself](log-format.md#an-instance-that-ends-before-its-process-starts).
 
 ### How long it takes
 
@@ -109,10 +109,10 @@ In an earlier trial, a client got the same code for being too slow and for outpu
 
 With more than one server, later, the one that gets the worker's entries isn't always the one with the reader. Then the first one has to pass live entries on to the others. That belongs to the design of hosted mode.
 
-## `afakt workload logs`
+## `af workload logs`
 
 ```sh
-afakt workload logs --follow --tail 20 workload_01mb7f0000e008000000000001
+af workload logs --follow --tail 20 workload_01mb7f0000e008000000000001
 ```
 
 | Option | Meaning |
@@ -137,4 +137,4 @@ afakt workload logs --follow --tail 20 workload_01mb7f0000e008000000000001
 
 **Differences from Docker:** `logs` also works for one command and for an earlier instance, and after a `delete`. It returns 1 if something is missing. `--offset`, `--max-bytes`, `--stream`, and `--json` are new. Docker's `--until`, `--details`, and the short `-n` don't exist here. `--tail` and `--since` mean the same as [in Docker](https://github.com/docker/cli/blob/9e098b0f8257bfbb604cad944bc901c37d965686/docs/reference/commandline/container_logs.md).
 
-`run` uses the same reader and prints each byte once. It fails if a gap comes up, and names the stream that has it.
+`run` uses the same reader and prints each byte once. It fails if a gap comes up, and names the stream that has it. A log that ends `NotStarted` has no gap. `run` then reads the instance and returns its failure as on `main`, such as `workload ended with outcome failed (reason: ImageNotFound)`.

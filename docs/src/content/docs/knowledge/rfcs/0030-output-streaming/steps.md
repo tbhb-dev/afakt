@@ -25,12 +25,13 @@ Each step is one pull request with at most 400 added lines of code, and 1,500 wi
 | Step | What it adds | Then somebody can |
 | --- | --- | --- |
 | 1 | The entries: types, reading, writing, checks, and a fuzz test, in `internal/domain` and `api/common` | |
-| 2 | The host log: files, positions, times, joined pieces, gaps, the end, and the limit of 5 files, in `internal/adapters/supervisor` | |
+| 2 | The host log: files, positions, times, joined pieces, gaps, the end (but none before the mark for a command), and the limit of 5 files, in `internal/adapters/supervisor` | |
 | 3 | The tables `workload_logs` and `workload_log_segments` for both databases, with their rules, in `internal/store` | |
 | 4 | The bucket `AFAKT_LOGS`, the larger limit of the built-in NATS, and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
 | 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the limits for a container and an instance. Measures the store under load | |
+| 5a | The server's own `End`, [`NotStarted`](log-format.md#an-instance-that-ends-before-its-process-starts) and `WorkerLost`, in the write that ends an instance. The switch brings its first reader. In `internal/domain` and `internal/store` | |
 | 6 | Reading with `offset`, `tail`, `since`, `maxBytes`, and `stream`: the route with its SDK, and a reader for the commands | |
-| 7 | The worker's sender. It reads the host log and sends its entries, with the server's position in the file. It goes on after `409`. It ends the log of a supervisor that's gone. The end of an instance goes on its own, without a wait for the log. In `internal/app` and `internal/adapters/workerapi` | |
+| 7 | The worker's sender. It reads the host log and sends its entries, with the server's position in the file. It goes on after `409`. It ends the log of a supervisor that's gone, also one that didn't leave a host log, if a process may have started. The end of an instance goes on its own, without a wait for the log. In `internal/app` and `internal/adapters/workerapi` | |
 | 8 | `follow` in the server: from the store on into memory, `Alive`, the limits for readers, and the check of the right each minute | |
 | 9 | `follow` for the commands, in the reader for `logs` and `run`. After a lost connection, it connects again. It reports gaps and sets the exit status | |
 | 10 | `logs.keep` with `Whole`, and `OutputLimit`. No limit deletes a part of such a log, and the host makes the program wait. The agents layer sets it | |
@@ -38,7 +39,7 @@ Each step is one pull request with at most 400 added lines of code, and 1,500 wi
 | 12 | **The switch.** The supervisor writes the new log, and the worker sends it. `logs`, `run`, and the agents layer use the new readers. The old way goes | Read a log with both streams in order and its gaps, and follow it live. Rely on an agent's whole log. Long Codex and `agy` runs keep their final answer. `af agent logs` has all that it needs |
 | 13 | The limits on speed, for an instance and in the server, and the limit on what the proxy has in memory | Run a loud workload beside others |
 | 14 | Deletion by age and at the limit for all logs, the route for deletion, and `delete --logs` | Delete a log that has a secret |
-| 15 | The logs of startup, sidecar, and add-on containers, the list of logs, and the options `-c`, `-p`, and `--instance` | Find out why a startup container failed |
+| 15 | The logs of startup, sidecar, and add-on containers, the list of logs, and the options `-c`, `-p`, and `--instance`. Also `NotStarted` for a container that never started | Find out why a startup container failed |
 | 16 | The hold of a command's client, the time after the end, and the limit for all logs in the guest | |
 | 17 | `GET .../execs/{exec}/logs` and `logs --exec` | Read what a detached command prints |
 | 18 | Confirmed positions in the guest | Once a guest [can connect again](failures.md#a-second-sign-in-of-the-guest), lose nothing in a short break |
@@ -52,12 +53,13 @@ Each step is one pull request with at most 400 added lines of code, and 1,500 wi
 - **Steps 13 and 14 don't depend on each other.**
 - **Each step brings its [requirements](requirements.md#the-step-of-each-requirement)** as files, with their tests.
 
-### Sizes of steps 7 to 12
+### Sizes of steps 5a and 7 to 12
 
 The numbers come from the lines of the nearest files on `main`, without blank lines and comments, and a guess at what the new code needs. Nobody has written the code, so each number can be far off.
 
 | Step | Lines, about | Compared with |
 | --- | --- | --- |
+| 5a | 200 | `instance_end.go` has 137, and its test 249. One more write in `workload_end_repo.go`, with the choice of the reason and a test for each way to an end |
 | 7 | 350 | `claim_output.go` has 238, and its two test files 551. The new sender has no parts and no file with their sizes |
 | 8 | 350 | `content_output.go` has 173, and its test 159 |
 | 9 | 350 | `logs.go` has 271, and its two test files 380. Step 6 already reads and prints |
