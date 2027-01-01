@@ -286,7 +286,7 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	t.Parallel()
 
-	server := startQuickWorkerAPI(t)
+	server := startWorkerAPI(t)
 	member := server.newHolder("studio")
 	mine := member.claims("")
 	other := server.newHolder("other")

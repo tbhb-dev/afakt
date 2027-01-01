@@ -13,6 +13,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -70,6 +71,39 @@ type taken struct {
 	preparing map[workloads.Offer]*preparing
 	refused   map[workloads.Offer]bool // Ones that the worker doesn't take.
 	held      bool                     // A stop of the server isn't stored yet.
+	// grace is that of each instance that somebody has asked to stop. The server
+	// repeats a stop until the instance has ended, so a new run learns it again.
+	grace map[workloads.Offer]time.Duration
+}
+
+// ask keeps that somebody has asked to stop an instance, with this grace.
+func (t *taken) ask(offer workloads.Offer, grace time.Duration) {
+	if t == nil {
+		return
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.grace == nil {
+		t.grace = make(map[workloads.Offer]time.Duration)
+	}
+
+	t.grace[offer] = grace
+}
+
+// asked returns the grace of the stop that somebody has asked for, if one has.
+func (t *taken) asked(offer workloads.Offer) (time.Duration, bool) {
+	if t == nil {
+		return 0, false
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	grace, found := t.grace[offer]
+
+	return grace, found
 }
 
 // hold says whether a stop isn't stored yet.
@@ -333,6 +367,14 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 	// A person sees these words, and only afakt's own are in an error about an image.
 	if failed, ok := errors.AsType[*workloads.ImageError](cause); ok {
 		refusal.Message = domain.CleanText(failed.Reason)
+	}
+
+	for _, known := range []workloads.Error{workloads.ErrNoScope, workloads.ErrNoBreakaway} {
+		if errors.Is(cause, known) {
+			refusal.Message = known.Error()
+
+			break
+		}
 	}
 
 	d.log.WarnContext(ctx, "the worker doesn't take an instance",

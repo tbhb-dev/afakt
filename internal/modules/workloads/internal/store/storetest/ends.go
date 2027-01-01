@@ -54,6 +54,7 @@ func checkEnds(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	checkRepeatedEnd(t, fixture)
+	checkReportedPatchFailure(t, fixture)
 	checkEndAroundOutcome(t, fixture)
 	checkAbsentOutput(t, fixture)
 	checkEndsAtOnce(t, fixture)
@@ -96,6 +97,39 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 	if state := fixture.read(ctx, t, newer).State; state != workloads.InstanceClaimed ||
 		fixture.room(ctx, t, mine) != 1 {
 		t.Errorf("the newer instance is %s", state)
+	}
+}
+
+// The end keeps why the worker stored no patch, also over a repeated end. A stored
+// patch stands over a reported failure.
+func checkReportedPatchFailure(t *testing.T, fixture *lifecycle) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	end := func(instance string, failure workloads.PatchFailure) workloads.InstancePatch {
+		must(t, errors.Join(fixture.records.ConfirmEnd(ctx, workloads.EndReport{
+			Claim: mine.claim(instance), Result: exited(0), CreationMarker: true,
+			PatchFailure: failure,
+		})))
+
+		return fixture.read(ctx, t, instance).Patch
+	}
+
+	for _, failure := range []workloads.PatchFailure{workloads.PatchTooLarge, workloads.PatchMissing} {
+		bare, stored := fixture.claimed(ctx, t, mine), fixture.claimed(ctx, t, mine)
+		must(t, errors.Join(fixture.service.StorePatch(ctx, workloads.PatchUpload{
+			Claim: mine.claim(stored), Digest: domain.Digest(nil),
+		}, bytes.NewReader(nil))))
+
+		first, again := end(bare, failure), end(bare, "")
+		if first.Failure != failure || again.Failure != failure || first.Stored != nil {
+			t.Errorf("reported %s: got %+v, then %+v", failure, first, again)
+		}
+
+		if got := end(stored, failure); got.Failure != "" || got.Stored == nil {
+			t.Errorf("a stored patch and %s: got %+v", failure, got)
+		}
 	}
 }
 

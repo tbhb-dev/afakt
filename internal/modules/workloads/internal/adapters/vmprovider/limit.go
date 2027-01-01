@@ -12,13 +12,13 @@ import (
 
 // watchLimit holds the limits of the receipt until the returned function is
 // called, which says what failed.
-func watchLimit(stopping *halt, attached attachment, records *recorder) func() error {
+func watchLimit(stopping *halt, gate *mainGate, records *recorder) func() error {
 	watching, unwatch := context.WithCancel(stopping.stopped)
 	failed := make(chan error, 1)
 
 	go func() {
 		failed <- endAtLimit(watching.Done(), records, func(grace time.Duration) {
-			go attached.endMain(stopping, grace)
+			go gate.endMain(stopping, grace)
 		})
 	}()
 

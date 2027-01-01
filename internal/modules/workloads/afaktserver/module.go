@@ -64,10 +64,9 @@ type Deps struct {
 	//exhaustruct:optional
 	Now func() time.Time
 	Log *slog.Logger
-	// ReportWait, which only a test sets, ends a report's wait for news this long
-	// after its save, and so before the hold does. Zero leaves the hold.
+	// ReportWait is [app.ReportService.WaitLimit]. Nil leaves the normal hold.
 	//exhaustruct:optional
-	ReportWait time.Duration
+	ReportWait func(workloads.Report) time.Duration
 }
 
 // Module is the module of workloads in the server.
@@ -88,8 +87,6 @@ type Module struct {
 	// stopped closes when [Module.Run] ends, and stop closes it.
 	stopped chan struct{}
 	stop    func()
-	// reportWait is [Deps.ReportWait].
-	reportWait time.Duration
 }
 
 type deployments func(context.Context) (string, error)
@@ -126,6 +123,7 @@ func New(server Deps) (*Module, error) {
 
 	stopped := make(chan struct{})
 	reports := app.NewReportService(deps, server.Version)
+	reports.WaitLimit = server.ReportWait
 
 	return &Module{
 		deps:     deps,
@@ -142,8 +140,6 @@ func New(server Deps) (*Module, error) {
 		requests: requests,
 		stopped:  stopped,
 		stop:     sync.OnceFunc(func() { close(stopped) }),
-
-		reportWait: server.ReportWait,
 	}, nil
 }
 

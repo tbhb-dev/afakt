@@ -4,6 +4,7 @@
 package vmprovider
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -70,18 +71,18 @@ func TestPatch(t *testing.T) {
 			dir := managedFolder(t, provider, "patched")
 
 			if test.record != "" {
-				write(t, dir, keptPatchRecord, test.record)
+				write(t, dir, patchRecord, test.record)
 			}
 
 			switch test.file {
 			case noFile:
 			case asFolder:
-				err := os.Mkdir(filepath.Join(dir, keptPatchFile), privateDir)
+				err := os.Mkdir(filepath.Join(dir, patchFile), privateDir)
 				if err != nil {
 					t.Fatal(err)
 				}
 			default:
-				write(t, dir, keptPatchFile, test.file)
+				write(t, dir, patchFile, test.file)
 			}
 
 			var instance workloads.Folder
@@ -89,6 +90,39 @@ func TestPatch(t *testing.T) {
 			instance.Dir, instance.InstanceID, instance.Reservation = dir, anInstance().Instance, 2
 
 			got, err := provider.Patch(instance)
+			if err != nil || !reflect.DeepEqual(got, test.want) {
+				t.Errorf("patch = %d bytes %q %q, %v", len(got.Data), got.Digest, got.Failure, err)
+			}
+		})
+	}
+}
+
+// The send reads what the recorder has written: a whole patch with its size and
+// digest, and of one over the limit only why there's none.
+func TestPatchFromTheRecorderToTheSend(t *testing.T) {
+	t.Parallel()
+
+	tooLarge := workloads.KeptPatch{Failure: workloads.PatchTooLarge}
+
+	for name, test := range map[string]struct {
+		parts []string
+		want  workloads.KeptPatch
+	}{
+		"whole":             {[]string{patchText}, wholePatch(patchText)},
+		"one byte too many": {[]string{strings.Repeat("p", workloads.MaxPatch), "p"}, tooLarge},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider := managedProvider(t)
+			rec := recorderOf(managedFolder(t, provider, profileOwner))
+			watched(rec).Hydrated(startCommit)
+
+			guest := newStubborn(0)
+			guest.patch = sends(nil, test.parts...)
+			rec.takePatch(newHalt(), guest, io.Discard)
+
+			got, err := provider.Patch(onlyInstance(t, provider))
 			if err != nil || !reflect.DeepEqual(got, test.want) {
 				t.Errorf("patch = %d bytes %q %q, %v", len(got.Data), got.Digest, got.Failure, err)
 			}

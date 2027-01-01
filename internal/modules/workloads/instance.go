@@ -106,6 +106,12 @@ type Cause struct {
 	Grace time.Duration
 }
 
+// Limit says that the instance ends because its time is over, and not because
+// somebody asked. A nil cause is none.
+func (c *Cause) Limit() bool {
+	return c != nil && (c.Reason == DeadlineReason || c.Reason == ExpiredReason)
+}
+
 // KeptPatch is what the supervisor of an instance has left of the patch of its
 // workspace. The zero value means that it left no record.
 type KeptPatch struct {
@@ -142,7 +148,7 @@ func (f Folder) NeedsInput() bool {
 // TakesRoom says whether an instance still occupies the worker's slot.
 func (f Folder) TakesRoom() bool { return !f.Gone || f.Answer == "" && f.Waits() }
 
-// RecordedEnd says whether the supervisor recorded an end, including a loss.
+// RecordedEnd says whether the supervisor recorded an end.
 func (f Folder) RecordedEnd() bool { return f.ExitCode != nil || !f.FinishedAt.IsZero() }
 
 // Overdue says which limit of an instance that can still run has passed.
