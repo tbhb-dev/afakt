@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# The test writes into the Credential Manager of its user.
+go_test(
+    name = "statetest_test",
+    srcs = ["credentials_windows_test.go"],
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/identity",
+            "//internal/modules/identity/internal/adapters/afstate",
+            "//internal/modules/identity/internal/adapters/afstate/afstatetest",
+            "//internal/platform/osdrivers/files",
+            "//internal/platform/osdrivers/files/filestest",
+            "//internal/platform/osdrivers/secretstore/host",
+            "//internal/platform/spiffe",
+            "//internal/platform/spiffe/spiffetest",
+        ],
+        "//conditions:default": [],
+    }),
+)
