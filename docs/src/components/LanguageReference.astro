@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import LanguageFields from "./LanguageFields.astro"
 import GuardStepper from "./GuardStepper"
 import { base, graph, steps, cue, redex, trace, links } from "../records/language"
 
 interface Props { step: typeof steps[number] }
 const { step } = Astro.props
-const tabs = ["Fields", "Example", "Semantics", "Invariants", "Source", "Links"]
+const tabs = ["Fields", ...(step.example ? ["Example"] : []), ...(step.repair ? ["Semantics"] : []), "Invariants", "Source", "Links"]
 ---
 <div class="language-reference">
   <nav aria-label="Views of this step">
@@ -15,39 +16,34 @@ const tabs = ["Fields", "Example", "Semantics", "Invariants", "Source", "Links"]
   </nav>
   <section id="view-fields">
     <h2>Fields</h2>
-    <p>The draft covers the fields used in this repair. Select a field name to link to it.</p>
+    <p>These fields come from the draft CUE definition. The source also gives the conditions that apply across fields.</p>
     {step.fields.map(f => (
       <div class="field" id={"field-" + f.key}>
-        <a href={"#field-" + f.key}><code>{f.key}</code></a> <span>{f.type}</span> <small>{f.optional || "required"}</small>
+        <a href={"#field-" + f.key}><code>{f.key}</code></a> <span>{f.type}</span> <small>{f.optional ? "optional" : "required"}</small>
         <p>{f.text}</p>
-        {f.children.map(child => (
-          <details>
-            <summary><code>{child.key}</code> {child.type} · required</summary>
-            <p id={f.key + "." + child.key}>{child.text} <a href={"#" + f.key + "." + child.key}>Link to field</a></p>
-          </details>
-        ))}
+        <LanguageFields fields={f.children} />
       </div>
     ))}
   </section>
-  <section id="view-example">
+  {step.example && <section id="view-example">
     <h2>Example</h2>
-    <p>The <code>{step.kind === "call" ? "fix" : "done"}</code> step in a repair graph. Follow a number to its field.</p>
+    <p>{step.repair && <>The <code>{step.repair.label}</code> step in a repair graph. </>}Follow a number to its field.</p>
     <div class="annotated">
-      <pre><code>{"{\n"}{step.fields.map((f, i) => <span><a href={"#note-" + f.key} aria-label={"Note " + (i+1) + " for " + f.key}>{i+1}</a>{"  " + JSON.stringify(f.key) + ": " + f.value + (i+1 === step.fields.length ? "" : ",") + "\n"}</span>)}{"}"}</code></pre>
-      <ol>{step.fields.map(f => <li id={"note-" + f.key}><a href={"#field-" + f.key}><code>{f.key}</code></a><p>{f.text}</p></li>)}</ol>
+      <pre><code>{"{\n"}{step.notes.map((f, i) => <span><a href={"#note-" + f.key} aria-label={"Note " + (i+1) + " for " + f.key}>{i+1}</a>{"  " + JSON.stringify(f.key) + ": " + f.value + (i+1 === step.notes.length ? "" : ",") + "\n"}</span>)}{"}"}</code></pre>
+      <ol>{step.notes.map(f => <li id={"note-" + f.key}><a href={"#field-" + f.key}><code>{f.key}</code></a><p>{f.text}</p></li>)}</ol>
     </div>
-    <h3>Try an invalid definition</h3><p>{step.invalid}</p>
-  </section>
-  <section id="view-semantics">
+    {step.repair && <><h3>Try an invalid definition</h3><p>{step.repair.invalid}</p></>}
+  </section>}
+  {step.repair && <section id="view-semantics">
     <h2>Semantics</h2>
     <p>Read <code>(fix 1 2)</code> as visit 1, attempt 2. This Redex model checks one path through the repair graph.</p>
     <div class="trace">
-      <div hidden class="controls"><button>← Back</button><span></span><button>Next →</button></div>
+      <div hidden class="controls"><button type="button">← Back</button><span></span><button type="button">Next →</button></div>
       <div aria-live="polite">{trace.map(([state, text]) => <div><code>{state}</code><p>{text}</p></div>)}</div>
     </div>
-    <h3>Open question</h3><p>{step.question}</p>
+    <h3>Open question</h3><p>{step.repair.question}</p>
     {step.kind === "call" && <GuardStepper client:visible />}
-  </section>
+  </section>}
   <section id="view-invariants">
     <h2>Invariants</h2>
     <p>These rules apply beyond the shape of one step. Each needs a separate check.</p>
@@ -56,7 +52,7 @@ const tabs = ["Fields", "Example", "Semantics", "Invariants", "Source", "Links"]
   <section id="view-source">
     <h2>Source</h2>
     <h3>Step definitions in CUE</h3><pre><code>{cue}</code></pre>
-    <h3>Repair path in Redex</h3><pre><code>{redex}</code></pre>
+    {step.repair && <><h3>Repair path in Redex</h3><pre><code>{redex}</code></pre></>}
   </section>
   <section id="view-links">
     <h2>Links</h2>
@@ -77,38 +73,43 @@ const tabs = ["Fields", "Example", "Semantics", "Invariants", "Source", "Links"]
       else link.removeAttribute("aria-current")
     }
     if (target && active.contains(target)) {
-      const branch = target.closest("details")
-      if (branch) branch.open = true
+      for (const branch of active.querySelectorAll("details")) if (branch.contains(target)) branch.open = true
       if (target === active) nav.scrollIntoView({ block: "start" })
-      else target.scrollIntoView({ block: "center" })
+      else {
+        target.tabIndex = -1
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: "center" })
+      }
     }
   }
   reveal()
   window.addEventListener("hashchange", reveal)
-  const controls = root.querySelector<HTMLElement>(".controls")!
-  const states = [...root.querySelectorAll<HTMLElement>(".trace [aria-live] > div")]
-  const [back, next] = controls.querySelectorAll("button")
-  function show(i: number) {
-    states.forEach((state, index) => state.hidden = index !== i)
-    controls.querySelector("span")!.textContent = `${i + 1} / ${states.length}`
-    back.disabled = i === 0
-    next.disabled = i === states.length - 1
-    back.onclick = () => show(i - 1)
-    next.onclick = () => show(i + 1)
+  const controls = root.querySelector<HTMLElement>(".controls")
+  if (controls) {
+    const states = [...root.querySelectorAll<HTMLElement>(".trace [aria-live] > div")]
+    const [back, next] = controls.querySelectorAll("button")
+    const show = (i: number) => {
+      states.forEach((state, index) => state.hidden = index !== i)
+      controls.querySelector("span")!.textContent = `${i + 1} / ${states.length}`
+      back.disabled = i === 0
+      next.disabled = i === states.length - 1
+      back.onclick = () => show(i - 1)
+      next.onclick = () => show(i + 1)
+    }
+    controls.hidden = false
+    show(0)
   }
-  controls.hidden = false
-  show(0)
 </script>
 <style>
   .language-reference { --rule: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
   nav, footer, .controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: var(--afakt-space-16); }
-  nav { scroll-margin-block-start: var(--afakt-target-touch); }
+  nav { scroll-margin-block-start: var(--afakt-docs-nav-height); }
   nav, .field { border-bottom: var(--rule); }
   nav a, footer a, button { font: var(--afakt-text-label-medium); padding-block: var(--afakt-space-12); margin: 0; }
   nav a { color: inherit; text-decoration: none; }
   nav a:hover, nav a[aria-current] { box-shadow: inset 0 calc(-1 * var(--afakt-stroke-selection-width)) var(--afakt-color-accent-border); }
   .field, .trace { padding-block: var(--afakt-space-16); }
-  .field p, li p, details { margin-block: var(--afakt-space-4); }
+  .field p, li p { margin-block: var(--afakt-space-4); }
   .field span, small { margin-inline-start: var(--afakt-space-8); }
   .field:target, li:target { background: var(--afakt-color-accent-subtle); }
   .annotated { display: grid; gap: var(--afakt-space-24); align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }

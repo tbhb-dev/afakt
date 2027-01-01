@@ -72,7 +72,7 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
   {all.length > 1 && (
     <search hidden>
       <label class="text">Search {things} <input type="search" name="q" autocomplete="off" /></label>
-      <details>
+      <details hidden={filters.length === 0}>
         <summary>Filters</summary>
         {filters.map(group => (
           <fieldset name={group.name}>

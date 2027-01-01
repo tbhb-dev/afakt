@@ -21,6 +21,7 @@ load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//docs:d2-images.bzl", "d2_images")
 load("//docs:sidebar.bzl", "sidebar_configs")
@@ -211,7 +212,10 @@ d2_images(
 
 astro_build(
     name = "dist",
-    srcs = SITE + [":d2-images"],
+    srcs = SITE + [
+        ":d2-images",
+        ":language_schema",
+    ],
     # Bazel would send all files of the site, about 3,500, to the remote cache after
     # each build, also those that the cache has. Tests that end meanwhile wait to
     # send their results. The disk cache still keeps the site. As a tag, this would
@@ -229,8 +233,21 @@ astro_check_test(
     strip_prefix = "docs",
 )
 
-astro_dev(
+sh_binary(
     name = "dev",
+    srcs = ["language-dev.sh"],
+    args = [
+        "$(rootpath :astro_dev)",
+        "$(rootpath @afakt_rules//pins:cue)",
+    ],
+    data = [
+        ":astro_dev",
+        "@afakt_rules//pins:cue",
+    ],
+)
+
+astro_dev(
+    name = "astro_dev",
     node_modules = ":node_modules",
 )
 
@@ -932,7 +949,15 @@ depcruise_rules_test(
     node_modules = [":node_modules"],
 )
 
-LANGUAGE = glob(["src/records/language/*"]) + ["@afakt_rules//pins:cue"]
+genrule(
+    name = "language_schema",
+    srcs = ["src/records/language/steps.cue"],
+    outs = ["language-schema.json"],
+    cmd = "$(execpath @afakt_rules//pins:cue) def $< --out openapi+json > $@",
+    tools = ["@afakt_rules//pins:cue"],
+)
+
+LANGUAGE = glob(["src/records/language/**"]) + ["@afakt_rules//pins:cue"]
 
 sh_test(
     name = "language_test",
@@ -955,4 +980,12 @@ sh_test(
         "local",
         "manual",
     ],
+)
+
+js_test(
+    name = "language_catalog_test",
+    size = "small",
+    data = LANGUAGE,
+    entry_point = "language-catalog.test.ts",
+    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
