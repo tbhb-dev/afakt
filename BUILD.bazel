@@ -353,7 +353,7 @@ filegroup(
         ".agents/skills/**",
         ".claude/skills/**",
     ]),
-    visibility = ["//test/skills:__pkg__"],
+    visibility = ["//internal/modules/knowledge/af:__pkg__"],
 )
 
 # The harnesses' settings, for a test that runs their hooks.

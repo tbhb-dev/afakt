@@ -30,7 +30,7 @@ A page's folder says what it's about, and its front matter says what state it's 
 
 ## Declare the relations
 
-Put each link that has a meaning in `x-afakt-relations`, on one side only, as the [relations rule](../../../docs/src/rules/engineering/relations.yaml) says. A target is a relative path or a URL, always in a list. The [relations guide](../../../docs/src/content/docs/knowledge/engineering/guides/relations.md) has the names and their direction.
+Put each link that has a meaning in `x-afakt-relations`, on one side only, as the [relations rule](../../../docs/src/rules/engineering/relations.yaml) says. The [relations guide](../../../docs/src/content/docs/knowledge/engineering/guides/relations.md) has the names and their direction.
 
 Name under `describes` each requirement that an architecture page links in its text. Otherwise `af kb assemble` leaves it out.
 

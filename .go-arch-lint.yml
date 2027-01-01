@@ -19,7 +19,6 @@ exclude:
   - test/integration/identity
   - test/integration/signin
   - test/perf/webhooks
-  - test/skills  # it reads the commands of both trees
   - cmd/af-next
   - cmd/afakt-next
   - cmd/afakt-guest-next
@@ -33,6 +32,7 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
+  - test/e2e/afakt-next
   - test/e2e/afakt-release
   - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package skills_test checks the skills that the repository gives to agents.
-package skills_test
+package af_test
 
 import (
 	"errors"
@@ -17,9 +16,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	"go.tbhb.dev/afakt/internal/cmd/af/kb"
-	"go.tbhb.dev/afakt/internal/cmdutil"
 	knowledge "go.tbhb.dev/afakt/internal/modules/knowledge/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
@@ -31,7 +27,8 @@ const shared, claude = ".agents/skills", ".claude/skills"
 // Every command takes it.
 const helpFlag = "--help"
 
-var codePattern = regexp.MustCompile("(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```|`([^`\n]+)`")
+var codePattern = regexp.MustCompile("(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```|`([^`\n]+)`|" +
+	`(\n(?:[ \t]*\n|[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+))`)
 
 // commands has the flags of each af kb command. The empty name is af kb itself.
 type commands map[string]map[string]bool
@@ -112,19 +109,6 @@ func flags(command *cobra.Command) map[string]bool {
 	return found
 }
 
-// present builds the af kb commands of //cmd/af, without what they call.
-func present(t *testing.T) commands {
-	t.Helper()
-
-	var deps factory.Factory
-
-	root := new(cobra.Command)
-	cmdutil.RegisterOutputFlags(root)
-	root.AddCommand(kb.NewCmdKB(deps, nil, nil))
-
-	return read(t, root)
-}
-
 // next builds the af kb commands of //cmd/af-next, without what they call.
 func next(t *testing.T) commands {
 	t.Helper()
@@ -147,31 +131,23 @@ func next(t *testing.T) commands {
 	return read(t, root)
 }
 
-// both keeps what each of the two programs has.
-func both(one, other commands) commands {
-	found := commands{}
+// fragments groups code spans and code block lines by paragraph or list item.
+// It also returns the prose left without the code.
+func fragments(text string) ([][]string, string) {
+	found := [][]string{{}}
 
-	for name, own := range one {
-		if theirs, ok := other[name]; ok {
-			found[name] = maps.Clone(own)
-			maps.DeleteFunc(found[name], func(flag string, _ bool) bool { return !theirs[flag] })
+	for _, match := range codePattern.FindAllStringSubmatch(text, -1) {
+		if match[3] != "" {
+			found = append(found, []string{})
+
+			continue
 		}
+
+		i := len(found) - 1
+		found[i] = append(found[i], strings.Split(match[1]+match[2], "\n")...)
 	}
 
-	return found
-}
-
-// fragments returns each code span and each line of a code block, and the text
-// that's left without them.
-func fragments(text string) ([]string, string) {
-	matches := codePattern.FindAllStringSubmatch(text, -1)
-	found := make([]string, 0, len(matches))
-
-	for _, match := range matches {
-		found = append(found, strings.Split(match[1]+match[2], "\n")...)
-	}
-
-	return found, codePattern.ReplaceAllString(text, "")
+	return found, codePattern.ReplaceAllString(text, "$3")
 }
 
 // call splits a fragment that runs af kb into the command and the other words of af.
@@ -226,6 +202,29 @@ func wrong(command string, words []string, known commands) []string {
 	return found
 }
 
+func checkParagraph(code []string, known commands) ([]string, []string, bool) {
+	var found, alone, names []string
+
+	for _, fragment := range code {
+		command, words, runs := call(fragment)
+		switch {
+		case runs:
+			found = append(found, wrong(command, words, known)...)
+			if !slices.Contains(names, command) {
+				names = append(names, command)
+			}
+		case strings.HasPrefix(fragment, "--"):
+			alone = append(alone, strings.Fields(fragment)[0])
+		}
+	}
+
+	if len(names) == 1 && len(alone) > 0 {
+		return append(found, wrong(names[0], alone, known)...), nil, true
+	}
+
+	return found, alone, len(names) > 0
+}
+
 // mistakes lists what a skill names that known doesn't have.
 func mistakes(text string, known commands) []string {
 	var found, alone []string
@@ -233,19 +232,16 @@ func mistakes(text string, known commands) []string {
 	code, prose := fragments(text)
 	calls := false
 
-	for _, fragment := range code {
-		command, words, runs := call(fragment)
-		switch {
-		case runs:
-			calls = true
+	for _, paragraph := range code {
+		problems, flags, runs := checkParagraph(paragraph, known)
+		found = append(found, problems...)
 
-			found = append(found, wrong(command, words, known)...)
-		case strings.HasPrefix(fragment, "--"):
-			alone = append(alone, strings.Fields(fragment)[0])
-		}
+		alone = append(alone, flags...)
+
+		calls = calls || runs
 	}
 
-	// A flag alone belongs to some af kb command, in a skill that runs one.
+	// A flag without one named command can belong to any af kb command.
 	every := map[string]bool{}
 	for _, own := range known {
 		maps.Copy(every, own)
@@ -267,7 +263,7 @@ func mistakes(text string, known commands) []string {
 func TestCommands(t *testing.T) {
 	t.Parallel()
 
-	known := both(present(t), next(t))
+	known := next(t)
 
 	for name, text := range files(t, shared) {
 		for _, mistake := range mistakes(text, known) {
@@ -280,21 +276,23 @@ func TestMistakes(t *testing.T) {
 	t.Parallel()
 
 	known := commands{
-		"":      {helpFlag: true},
-		"check": {"--all": true, helpFlag: true},
-		"query": {"--root": true, helpFlag: true},
+		"":         {helpFlag: true},
+		"assemble": {helpFlag: true},
+		"check":    {helpFlag: true},
+		"query":    {"--all": true, "--root": true, helpFlag: true},
 	}
 
 	for _, test := range []struct{ text, want string }{
-		{"`af kb` and `af kb check --all`, then `--root`.", ""},
+		{"`af kb` and `af kb query --all`, then `--root`.", ""},
 		{"`bazelisk run //cmd/af-next -- kb query --root=. type:Term | grep --count x`", ""},
 		{"`bazel test //docs:kb_check_test --config=ci` and `--config`.", ""},
 		{"`af kb find`", "unknown command: af kb find"},
 		{"```sh\nbazelisk run //cmd/af -- kb find\n```", "unknown command: af kb find"},
-		{"`af kb query --all`", "unknown flag of af kb query: --all"},
+		{"`af kb assemble --all`", "unknown flag of af kb assemble: --all"},
 		{"`af --socket=x kb check`", "unknown flag of af kb check: --socket"},
 		{"`af kb check -x`", "unknown flag of af kb check: -x"},
-		{"`af kb check` takes `--every`.", "unknown flag: --every"},
+		{"`af kb check` takes `--every`.", "unknown flag of af kb check: --every"},
+		{"- `af kb query` takes `--all`.\n- `af kb assemble` takes `--all`.", "unknown flag of af kb assemble: --all"},
 		{"Run af kb check.", "write each af kb command as code, so that this test reads it"},
 	} {
 		if got := strings.Join(mistakes(test.text, known), "; "); got != test.want {
