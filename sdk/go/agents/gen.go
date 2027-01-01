@@ -278,6 +278,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAgentLaunchPatch Read the patch of an agent launch's repository.
+	//
+	// The stored patch from the start commit to the files at the end of the run, byte for byte. An empty body means that nothing changed. The server doesn't wait for a launch that still runs. The patch is data from a workload, so treat it as a change from a stranger.
+	//
+	// Corresponds with GET /api/v1/agent-launches/{id}/patch (the `GetAgentLaunchPatch` operationId).
+	GetAgentLaunchPatch(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgentLaunchResult Read the result of an agent launch.
 	//
 	// The server waits up to two seconds for a result. If the launch still runs, it returns 202 with its current outcome.
@@ -314,6 +321,23 @@ func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, contentType stri
 // Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 func (c *Client) SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSubmitAgentLaunchRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentLaunchPatch Read the patch of an agent launch's repository.
+//
+// The stored patch from the start commit to the files at the end of the run, byte for byte. An empty body means that nothing changed. The server doesn't wait for a launch that still runs. The patch is data from a workload, so treat it as a change from a stranger.
+//
+// Corresponds with GET /api/v1/agent-launches/{id}/patch (the `GetAgentLaunchPatch` operationId).
+func (c *Client) GetAgentLaunchPatch(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentLaunchPatchRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -377,6 +401,40 @@ func NewSubmitAgentLaunchRequestWithBody(server string, contentType string, body
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetAgentLaunchPatchRequest constructs an http.Request for the GetAgentLaunchPatch method
+func NewGetAgentLaunchPatchRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/agent-launches/" + pathParam0 + "/patch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -476,6 +534,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
 	SubmitAgentLaunchWithResponse(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
+
+	// GetAgentLaunchPatchWithResponse Read the patch of an agent launch's repository.
+	//
+	// The stored patch from the start commit to the files at the end of the run, byte for byte. An empty body means that nothing changed. The server doesn't wait for a launch that still runs. The patch is data from a workload, so treat it as a change from a stranger.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/agent-launches/{id}/patch (the `GetAgentLaunchPatch` operationId).
+	GetAgentLaunchPatchWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAgentLaunchPatchResponse, error)
 
 	// GetAgentLaunchResultWithResponse Read the result of an agent launch.
 	//
@@ -598,6 +665,89 @@ func (r SubmitAgentLaunchResponse) ContentType() string {
 	return ""
 }
 
+// GetAgentLaunchPatchResponse200Headers the declared response headers of an HTTP 200 response for GetAgentLaunchPatch
+type GetAgentLaunchPatchResponse200Headers struct {
+	ContentLength int64
+}
+
+type GetAgentLaunchPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSON504 the response for an HTTP 504 `application/problem+json` response
+	ApplicationproblemJSON504 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetAgentLaunchPatchResponse200Headers
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSON504 returns the response for an HTTP 504 `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSON504() *Problem {
+	return r.ApplicationproblemJSON504
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentLaunchPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentLaunchPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentLaunchPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentLaunchPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentLaunchPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentLaunchResultResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -709,6 +859,21 @@ func (c *ClientWithResponses) SubmitAgentLaunchWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseSubmitAgentLaunchResponse(rsp)
+}
+
+// GetAgentLaunchPatchWithResponse Read the patch of an agent launch's repository.
+//
+// The stored patch from the start commit to the files at the end of the run, byte for byte. An empty body means that nothing changed. The server doesn't wait for a launch that still runs. The patch is data from a workload, so treat it as a change from a stranger.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/agent-launches/{id}/patch (the `GetAgentLaunchPatch` operationId).
+func (c *ClientWithResponses) GetAgentLaunchPatchWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAgentLaunchPatchResponse, error) {
+	rsp, err := c.GetAgentLaunchPatch(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentLaunchPatchResponse(rsp)
 }
 
 // GetAgentLaunchResultWithResponse Read the result of an agent launch.
@@ -829,6 +994,83 @@ func ParseSubmitAgentLaunchResponse(rsp *http.Response) (*SubmitAgentLaunchRespo
 			headers.Location = &value
 		}
 		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentLaunchPatchResponse parses an HTTP response from a GetAgentLaunchPatchWithResponse call
+func ParseGetAgentLaunchPatchResponse(rsp *http.Response) (*GetAgentLaunchPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentLaunchPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON504 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetAgentLaunchPatchResponse200Headers
+		if values := rsp.Header.Values("Content-Length"); len(values) > 0 {
+			var value int64
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Length", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			}
+			headers.ContentLength = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

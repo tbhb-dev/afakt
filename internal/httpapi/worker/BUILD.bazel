@@ -66,6 +66,7 @@ go_test(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/platform/httpserver",
+        "//internal/platform/testutil/apitest",
         "//sdk/go/worker",
     ],
 )

@@ -5,8 +5,6 @@ package workers
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"time"
@@ -14,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	sdk "go.tbhb.dev/afakt/sdk/go/workers"
 )
 
@@ -93,7 +92,7 @@ func (h *Handler) RemoveWorker(
 
 	removed, err := h.deps.Workers.Remove(ctx, request.Ref, identifier, revision, force)
 	if refusal, has := errors.AsType[*workloads.HasWorkloadsError](err); has {
-		return stillHas(refusal.Held), nil
+		return stillHas(ctx, refusal.Held), nil
 	}
 
 	if err != nil {
@@ -148,14 +147,13 @@ func (h *Handler) cordon(
 
 // stillHas is the problem of a removal that the server refused, which names the
 // workloads and how many there are.
-func stillHas(found workloads.Held) RemoveWorker409ApplicationProblemPlusJSONResponse {
-	trace := [16]byte{}
-	rand.Read(trace[:])
-
+func stillHas(
+	ctx context.Context, found workloads.Held,
+) RemoveWorker409ApplicationProblemPlusJSONResponse {
 	return RemoveWorker409ApplicationProblemPlusJSONResponse{
 		Title: http.StatusText(http.StatusConflict), Status: http.StatusConflict,
 		Code: hasWorkloadsCode, Detail: hasWorkloadsDetail,
-		TraceID: hex.EncodeToString(trace[:]), Workloads: held(found),
+		TraceID: telemetry.TraceID(ctx), Workloads: held(found),
 	}
 }
 

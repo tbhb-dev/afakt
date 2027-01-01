@@ -9,9 +9,12 @@ package main
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -119,8 +122,21 @@ func TestWorkloadAPIModelNeverForAnotherToken(t *testing.T) {
 		t.Errorf("the gateway asked the secret store %d times", now-asked)
 	}
 
-	if got := rig.ask(good, harnessRequest(whole)); got.body != wholeAnswer {
-		t.Errorf("the good token: %s", got)
+	// With a valid token, only the provider's headers reach the caller.
+	want := http.Header{
+		"Afakt-Trace-Id": {"of-the-provider"}, "Content-Type": {"text/event-stream"},
+		"Content-Length": {strconv.Itoa(len(wholeAnswer))},
+		"Date":           {"Fri, 01 Jan 2027 00:00:00 GMT"},
+	}
+	answer := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		maps.Copy(writer.Header(), want)
+		_, _ = io.WriteString(writer, wholeAnswer)
+	})
+	rig.provider.instead.Store(&answer)
+
+	got = rig.ask(good, harnessRequest(whole))
+	if got.body != wholeAnswer || !maps.EqualFunc(got.header, want, slices.Equal) {
+		t.Errorf("the good token: %s %v, want headers %v", got, got.header, want)
 	}
 
 	rig.checkNothingRecorded()
@@ -432,14 +448,23 @@ func TestWorkloadAPIModelOneRecord(t *testing.T) {
 
 	rig := startModels(t)
 	token := rig.modelToken(rig.claims(primary))
-	rig.ask(token, harnessRequest(whole))
-	rig.ask(token, strings.NewReader("junk"))
+	traces := []string{"0af7651916cd43dd8448eb211c80319c", "4bf92f3577b34da6a3ce929d0e0e4736"}
+
+	for i, message := range []io.Reader{harnessRequest(whole), strings.NewReader("junk")} {
+		rig.ask(token, message, func(request *http.Request) {
+			request.Header.Set("Traceparent", "00-"+traces[i]+"-b7ad6b7169203331-01")
+		})
+	}
+
 	rig.cancel()
 	rig.exit() // It waits for the handlers, so the log is whole.
 
-	ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)".*(model request|"/v1/llm/requests")`)
-	if found := ends.FindAllString(rig.log.String(), -1); len(found) != 2 {
-		t.Errorf("two model requests end in %q", found)
+	for _, trace := range traces {
+		ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)",` +
+			`"msg":"(model request|request ended)".*"trace_id":"` + trace + `"`)
+		if found := ends.FindAllString(rig.log.String(), -1); len(found) != 1 {
+			t.Errorf("the model request of %s ends in %q", trace, found)
+		}
 	}
 }
 
