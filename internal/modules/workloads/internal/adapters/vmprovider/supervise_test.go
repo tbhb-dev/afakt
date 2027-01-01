@@ -587,13 +587,13 @@ func TestTakeGraceful(t *testing.T) {
 
 	ours, theirs := net.Pipe()
 	stopping := newHalt()
-	attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
+	gate := new(mainGate)
 
 	var rec recorder
 
 	rec.worker, rec.run = "worker", 1
 
-	go takeGraceful(theirs, attached, &rec, stopping)
+	go takeGraceful(theirs, gate, &rec, stopping)
 
 	var ack [1]byte
 
