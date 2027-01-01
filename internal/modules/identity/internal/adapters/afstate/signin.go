@@ -23,8 +23,9 @@ import (
 var errNoKey = errors.New("no key")
 
 // Exchange gets a sign-in from the server for this key. made says that the key is
-// new, because there was none.
-type Exchange func(ctx context.Context, key spiffe.Key, made bool) (identity.LocalSignIn, error)
+// new, because there was none. It's an alias, so that a command, which can't import
+// this package, can name the same function.
+type Exchange = func(ctx context.Context, key spiffe.Key, made bool) (identity.LocalSignIn, error)
 
 // SignIn holds the lock of the sign-in from its look for the key until signin.json is
 // replaced, so that two first sign-ins make one key. In between, it calls exchange.
