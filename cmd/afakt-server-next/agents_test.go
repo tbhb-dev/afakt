@@ -288,7 +288,8 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string
 	_, rest, found := strings.Cut(body, `"launchID":"`)
 	launchID, _, ended := strings.Cut(rest, `"`)
 
-	if status != http.StatusAccepted || !found || !ended {
+	if status != http.StatusAccepted || !found || !ended ||
+		!strings.Contains(body, `"agentID":"agent_`) {
 		t.Fatalf("submit: %d %s", status, body)
 	}
 

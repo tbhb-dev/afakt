@@ -18,7 +18,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-const idPrefix = "agent_launch"
+const (
+	idPrefix    = "agent_launch"
+	agentPrefix = "agent"
+)
 
 const (
 	startLimit = 5 * time.Second
@@ -26,9 +29,17 @@ const (
 	readPause  = 50 * time.Millisecond
 )
 
-// Store keeps the launches.
+// Store keeps the launches and their tasks.
 type Store interface {
+	// InTx runs work in one transaction, and keeps none of its writes after an error.
+	InTx(ctx context.Context, work func(context.Context) error) error
+	// InsertLaunch records a launch of a task, in the caller's transaction.
 	InsertLaunch(ctx context.Context, record agents.LaunchRecord) error
+	// InsertTask records a task with its first launch, in the transaction of that launch.
+	InsertTask(ctx context.Context, task agents.Task) error
+	// EndTask ends the open task whose newest launch end names, in the caller's
+	// transaction.
+	EndTask(ctx context.Context, end agents.TaskEnd) (bool, error)
 	// GetLaunch fails with [agents.ErrLaunchNotFound] without such a launch.
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
 	// SetLaunchWorkload records the workload of a launch that hasn't ended.
@@ -72,27 +83,32 @@ type Service struct {
 	Records   Records
 }
 
-// Submit gives the launch an ID, and records and starts it if its LLM profile is ready.
-// It returns the ID as soon as the launch is recorded, so also with
+// Submit gives the launch an ID, and records its task and starts it if its LLM profile is
+// ready. It returns the IDs as soon as both are recorded, so also with
 // [agents.ErrLaunchUnacknowledged]: a later [Service.Sweep] starts that one.
-func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, error) {
+func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error) {
+	var none agents.Submitted
+
 	now := time.Now()
 	launch.LaunchID = typeid.New(idPrefix, now, idbytes.New())
 	launch.TimeLimitSeconds = cmp.Or(launch.TimeLimitSeconds, agents.DefaultTimeLimit)
 
 	err := launch.Validate()
 	if err != nil {
-		return "", fmt.Errorf("submit: %w", err)
+		return none, fmt.Errorf("submit: %w", err)
 	}
 
 	err = s.checkProfile(ctx, launch)
 	if err != nil {
-		return "", err
+		return none, err
 	}
 
+	ids := agents.Submitted{
+		AgentID: typeid.New(agentPrefix, now, idbytes.New()), LaunchID: launch.LaunchID,
+	}
 	record := agents.LaunchRecord{
-		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
-		TraceParent: "",
+		ProjectID: s.ProjectID, AgentID: ids.AgentID, Launch: launch, CreatedAt: now,
+		WorkloadID: "", InstanceID: "", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -103,10 +119,10 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		func(ctx context.Context, traceParent string) error {
 			record.TraceParent = traceParent
 
-			return s.Store.InsertLaunch(ctx, record)
+			return s.record(ctx, record)
 		})
 	if err != nil {
-		return "", fmt.Errorf("record the launch: %w", err)
+		return none, fmt.Errorf("record the launch: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, startLimit)
@@ -114,11 +130,11 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 
 	err = s.Workflows.Start(ctx, launch.LaunchID)
 	if err != nil {
-		return launch.LaunchID, fmt.Errorf("agent launch %s: %w: %w",
+		return ids, fmt.Errorf("agent launch %s: %w: %w",
 			launch.LaunchID, agents.ErrLaunchUnacknowledged, err)
 	}
 
-	return launch.LaunchID, nil
+	return ids, nil
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and
@@ -182,6 +198,28 @@ func (s Service) Sweep(ctx context.Context) error {
 	}
 
 	return errors.Join(failed...)
+}
+
+// record keeps a new task and its first launch, both or neither.
+func (s Service) record(ctx context.Context, record agents.LaunchRecord) error {
+	var task agents.Task
+
+	task.AgentID, task.ProjectID = record.AgentID, record.ProjectID
+	task.LaunchID, task.CreatedAt = record.Launch.LaunchID, record.CreatedAt
+
+	err := s.Store.InTx(ctx, func(ctx context.Context) error {
+		err := s.Store.InsertLaunch(ctx, record)
+		if err != nil {
+			return fmt.Errorf("record the first launch: %w", err)
+		}
+
+		return s.Store.InsertTask(ctx, task)
+	})
+	if err != nil {
+		return fmt.Errorf("record the task: %w", err)
+	}
+
+	return nil
 }
 
 func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {

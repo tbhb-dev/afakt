@@ -239,12 +239,12 @@ func launch() agents.Launch {
 func (srv server) submit(t *testing.T) string {
 	t.Helper()
 
-	launchID, err := srv.module.Submit(t.Context(), launch())
+	ids, err := srv.module.Submit(t.Context(), launch())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return launchID
+	return ids.LaunchID
 }
 
 // await reads the launch's result until it has one.
@@ -286,6 +286,25 @@ func TestWholeLaunch(t *testing.T) {
 	}
 
 	checkAsked(t, work, launchID)
+	checkTask(t, srv, launchID)
+}
+
+// checkTask checks that the launch's task ended as the launch did.
+func checkTask(t *testing.T, srv server, launchID string) {
+	t.Helper()
+
+	saved := store.New(srv.saved.For("agents"))
+
+	record, err := saved.GetLaunch(t.Context(), project, launchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	task, err := saved.GetTask(t.Context(), project, record.AgentID)
+	if err != nil || task.State != agents.TaskEnded || task.Outcome != agents.Succeeded ||
+		!reflect.DeepEqual(task.ExitCode, new(0)) || task.LaunchID != launchID {
+		t.Errorf("task %+v, %v", task, err)
+	}
 }
 
 // checkAsked checks what the module asked of workloads for one launch.
@@ -426,13 +445,25 @@ func TestSweptLaunch(t *testing.T) {
 	left := launch()
 	left.LaunchID, left.TimeLimitSeconds = "agent_launch_01kc000000e008000000000005", 60
 
-	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
-		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
-		TraceParent: "",
-		Result: agents.Result{
-			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
-			Stdout: "", Stderr: "", Reason: "",
-		},
+	var task agents.Task
+
+	task.AgentID, task.ProjectID = "agent_01kc000000e008000000000005", project
+	task.LaunchID, task.CreatedAt = left.LaunchID, time.Now()
+
+	handle := srv.saved.For("agents")
+	saved := store.New(handle)
+
+	err := handle.InTx(t.Context(), func(ctx context.Context) error {
+		err := saved.InsertLaunch(ctx, agents.LaunchRecord{
+			ProjectID: project, AgentID: task.AgentID, Launch: left, CreatedAt: task.CreatedAt,
+			WorkloadID: "", InstanceID: "", TraceParent: "",
+			Result: agents.Result{
+				LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+				Stdout: "", Stderr: "", Reason: "",
+			},
+		})
+
+		return errors.Join(err, saved.InsertTask(ctx, task))
 	})
 	if err != nil {
 		t.Fatal(err)

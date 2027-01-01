@@ -28,6 +28,7 @@ import (
 
 const (
 	launchID = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	agentID  = "agent_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	requests = "/api/v1/agent-launch-requests"
 	result   = "/api/v1/agent-launches/" + launchID + "/result"
 	private  = "MADEUPforthistest0123456789"
@@ -44,10 +45,16 @@ type launches struct {
 	result agents.Result
 }
 
-func (l *launches) Submit(_ context.Context, launch agents.Launch) (string, error) {
+func (l *launches) Submit(
+	_ context.Context, launch agents.Launch,
+) (agents.Submitted, error) {
 	l.got = launch
 
-	return l.id, l.err
+	if l.id == "" {
+		return agents.Submitted{}, l.err
+	}
+
+	return agents.Submitted{AgentID: agentID, LaunchID: l.id}, l.err
 }
 
 func (l *launches) Result(context.Context, string) (agents.Result, error) {
@@ -220,7 +227,7 @@ func TestSubmit(t *testing.T) {
 		`"ref":"v1","branch":"agent/fix","createBranch":true}},`+
 		`"harnessSettings":{"allowedCommands":[{"command":"cat","refusedOptions":["-n"]}]}`))
 	if got.status != http.StatusAccepted || got.location != result ||
-		!strings.Contains(got.body, launchID) {
+		!sameJSON(got.body, `{"agentID":"`+agentID+`","launchID":"`+launchID+`"}`) {
 		t.Fatalf("accepted: %+v", got)
 	}
 
@@ -365,6 +372,14 @@ func TestResult(t *testing.T) {
 		`","outcome":"Failed","reason":"ImageTokenMissing","stderr":"","stdout":"",` +
 		`"worker":"","workloadID":""}`; got.status != http.StatusOK || !sameJSON(got.body, want) {
 		t.Errorf("a refused launch: %+v", got)
+	}
+
+	continued := ended
+	continued.ContinuedBy = "agent_launch_01kc000000e008000000000002"
+
+	got = serve(t, ends(continued)).call(t, http.MethodGet, result, "")
+	if !strings.Contains(got.body, `"continuedBy":"`+continued.ContinuedBy+`"`) {
+		t.Errorf("a continued launch: %+v", got)
 	}
 
 	got = serve(t, fails("", agents.ErrLaunchPending)).call(t, http.MethodGet, result, "")

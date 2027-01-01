@@ -81,6 +81,9 @@ func commandList(list []AllowedCommand) string {
 // LaunchRecord is what the server keeps of one launch.
 type LaunchRecord struct {
 	ProjectID string
+	// AgentID is the agent of the task that the launch belongs to.
+	//exhaustruct:optional
+	AgentID   string
 	Launch    Launch
 	CreatedAt time.Time
 	// WorkloadID and InstanceID are empty until the launch has a workload.
@@ -109,6 +112,16 @@ type Result struct {
 	// Message explains why it didn't succeed, in afakt's own words, when Reason isn't enough.
 	//exhaustruct:optional
 	Message string
+	// ContinuedBy is the ID of the launch that continues this one's work, or empty. Only a
+	// read of a launch has it.
+	//exhaustruct:optional
+	ContinuedBy string
+}
+
+// Submitted names what a submitted launch made: its task's agent, and the task's first
+// launch.
+type Submitted struct {
+	AgentID, LaunchID string
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,

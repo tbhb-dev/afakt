@@ -42,7 +42,7 @@ type Task struct {
 
 // TaskEnd is how a [Task] ended.
 type TaskEnd struct {
-	AgentID  string
+	LaunchID string // The task's newest launch, whose end is the task's.
 	Outcome  Outcome
 	Reason   string
 	ExitCode *int // Nil if nobody knows it.

@@ -26,6 +26,7 @@ import (
 
 const (
 	launchID   = "agent_launch_01kc000000e008000000000001"
+	agentID    = "agent_01kc000000e008000000000002"
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
 	submitPath = "/api/v1/agent-launch-requests"
@@ -119,7 +120,7 @@ func respond(writer http.ResponseWriter, status int, body string) {
 
 func accept(writer http.ResponseWriter, _ *http.Request) {
 	writer.Header().Set("Location", resultPath)
-	respond(writer, http.StatusAccepted, `{"launchID":"`+launchID+`"}`)
+	respond(writer, http.StatusAccepted, `{"agentID":"`+agentID+`","launchID":"`+launchID+`"}`)
 }
 
 func problem(writer http.ResponseWriter, status int, code string) {
@@ -260,7 +261,8 @@ func TestRunPrintsTheID(t *testing.T) {
 		"plain": {nil, launchID + "\n"},
 		"json": {
 			[]string{"--json"},
-			`{"launch":{"launchID":"` + launchID + `"},"schema_version":"v1"}` + "\n",
+			`{"launch":{"agentID":"` + agentID + `","launchID":"` + launchID +
+				`"},"schema_version":"v1"}` + "\n",
 		},
 	} {
 		server := new(standIn)

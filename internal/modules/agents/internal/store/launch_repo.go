@@ -32,13 +32,16 @@ var errRecord = errors.New("a stored agent launch can't be read")
 
 var errEnded = errors.New("the agent launch already has its result")
 
-// InsertLaunch records a launch that has no workload yet.
+// InsertLaunch records a launch of a task that has no workload yet, and makes it the
+// task's newest. It runs in the caller's transaction, and fails without one. A new task
+// comes after its first launch in that transaction, see [Store.InsertTask].
 func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) error {
 	key, keyErr := s.db.ID(launchPrefix, record.Launch.LaunchID)
 	project, projectErr := s.db.ID(projectPrefix, record.ProjectID)
+	task, taskErr := s.db.ID(agentPrefix, record.AgentID)
 	request, requestErr := json.Marshal(record.Launch)
 
-	err := errors.Join(keyErr, projectErr)
+	err := errors.Join(keyErr, projectErr, taskErr)
 	if err != nil {
 		return fmt.Errorf("insert agent launch: %w", err)
 	}
@@ -47,10 +50,28 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 		return errRecord
 	}
 
-	return s.exec(ctx, "insert agent launch", `INSERT INTO agent_launches
-		(id, project_id, request, created_at, state, traceparent) VALUES ($1,$2,$3,$4,$5,$6)`,
-		key, project, string(request), s.db.TimeValue(record.CreatedAt), running,
+	transaction, err := s.db.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("insert agent launch: %w", err)
+	}
+
+	_, err = transaction.ExecContext(ctx, `INSERT INTO agent_launches
+		(id, project_id, agent_task_id, request, created_at, state, traceparent)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		key, project, task, string(request), s.db.TimeValue(record.CreatedAt), running,
 		database.Optional(record.TraceParent))
+	if err != nil {
+		return fmt.Errorf("insert agent launch: %w", err)
+	}
+
+	_, err = transaction.ExecContext(ctx, `UPDATE agent_tasks
+		SET newest_agent_launch_id=$1, updated_at=`+s.db.Now()+` WHERE id=$2 AND state<>$3`,
+		key, task, string(agents.TaskEnded))
+	if err != nil {
+		return fmt.Errorf("name the newest launch of an agent task: %w", err)
+	}
+
+	return nil
 }
 
 func (s Store) exec(ctx context.Context, what, statement string, args ...any) error {
@@ -71,7 +92,7 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 type launchRow struct {
 	request, state                              string
 	workload, instance, worker, reason, message sql.NullString
-	traceParent                                 sql.NullString
+	traceParent, task, continuedBy              sql.NullString
 	created                                     database.Time
 	exitCode                                    sql.NullInt64
 	stdout, stderr                              []byte
@@ -100,12 +121,13 @@ func (s Store) GetLaunch(
 	}
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, message, exit_code, stdout, stderr, traceparent
+		worker_id, reason, message, exit_code, stdout, stderr, traceparent, agent_task_id,
+		continued_by_agent_launch_id
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
 		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
-		&row.exitCode, &row.stdout, &row.stderr, &row.traceParent)
+		&row.exitCode, &row.stdout, &row.stderr, &row.traceParent, &row.task, &row.continuedBy)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -129,8 +151,9 @@ func (s Store) record(
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
 	record.CreatedAt, record.TraceParent = row.created.Time, row.traceParent.String
 
-	var workloadErr, instanceErr, workerErr error
+	var workloadErr, instanceErr, workerErr, taskErr, continuedErr error
 
+	record.AgentID, taskErr = s.publicID(agentPrefix, row.task)
 	record.WorkloadID, workloadErr = s.publicID(workloadPrefix, row.workload)
 	record.InstanceID, instanceErr = s.publicID(instancePrefix, row.instance)
 
@@ -141,13 +164,14 @@ func (s Store) record(
 		result.Message = row.message.String
 		result.Stdout, result.Stderr = string(row.stdout), string(row.stderr)
 		result.Worker, workerErr = s.publicID(workerPrefix, row.worker)
+		result.ContinuedBy, continuedErr = s.publicID(launchPrefix, row.continuedBy)
 
 		if row.exitCode.Valid {
 			result.ExitCode = new(int(row.exitCode.Int64))
 		}
 	}
 
-	err := errors.Join(workloadErr, instanceErr, workerErr)
+	err := errors.Join(workloadErr, instanceErr, workerErr, taskErr, continuedErr)
 	if err != nil {
 		return agents.LaunchRecord{}, fmt.Errorf("read agent launch: %w", err)
 	}

@@ -33,17 +33,30 @@ var (
 // memory is a store that holds the launches of one test.
 type memory struct {
 	records map[string]agents.LaunchRecord
+	tasks   []agents.Task
 	listErr error
 }
 
 func newMemory(records ...agents.LaunchRecord) *memory {
-	store := &memory{records: map[string]agents.LaunchRecord{}, listErr: nil}
+	store := &memory{records: map[string]agents.LaunchRecord{}, tasks: nil, listErr: nil}
 	for _, record := range records {
 		store.records[record.Launch.LaunchID] = record
 	}
 
 	return store
 }
+
+func (*memory) InTx(ctx context.Context, work func(context.Context) error) error {
+	return work(ctx)
+}
+
+func (m *memory) InsertTask(_ context.Context, task agents.Task) error {
+	m.tasks = append(m.tasks, task)
+
+	return nil
+}
+
+func (*memory) EndTask(context.Context, agents.TaskEnd) (bool, error) { return true, nil }
 
 func (m *memory) InsertLaunch(_ context.Context, record agents.LaunchRecord) error {
 	m.records[record.Launch.LaunchID] = record
@@ -157,11 +170,13 @@ func refused(t *testing.T, launch agents.Launch, found *profiles, want error) {
 
 	store, temporal := newMemory(), new(workflows)
 
-	launchID, err := service(store, found, temporal).Submit(t.Context(), launch)
-	if launchID != "" || !errors.Is(err, want) || len(store.records) != 0 ||
-		len(temporal.started) != 0 {
-		t.Errorf("want %v: %q, %v, %d records, %d starts",
-			want, launchID, err, len(store.records), len(temporal.started))
+	var none agents.Submitted
+
+	ids, err := service(store, found, temporal).Submit(t.Context(), launch)
+	if ids != none || !errors.Is(err, want) || len(store.records) != 0 ||
+		len(store.tasks) != 0 || len(temporal.started) != 0 {
+		t.Errorf("want %v: %v, %v, %d records, %d starts",
+			want, ids, err, len(store.records), len(temporal.started))
 	}
 }
 
@@ -199,7 +214,17 @@ func TestSubmitProfile(t *testing.T) {
 	}
 }
 
-// The caller needs the ID also when Temporal doesn't acknowledge the launch, because it's
+// checkTask checks that the store has one task, with the IDs that the caller got.
+func checkTask(t *testing.T, store *memory, ids agents.Submitted) {
+	t.Helper()
+
+	if len(store.tasks) != 1 || store.tasks[0].AgentID != ids.AgentID ||
+		store.tasks[0].LaunchID != ids.LaunchID {
+		t.Errorf("tasks %+v", store.tasks)
+	}
+}
+
+// The caller needs the IDs also when Temporal doesn't acknowledge the launch, because it's
 // recorded, and a sweep starts it.
 func TestSubmitUnacknowledged(t *testing.T) {
 	t.Parallel()
@@ -209,11 +234,15 @@ func TestSubmitUnacknowledged(t *testing.T) {
 	ready := &profiles{state: models.StateReady, err: nil, reads: 0}
 	launches := service(store, ready, temporal)
 
-	launchID, err := launches.Submit(t.Context(), asked())
+	ids, err := launches.Submit(t.Context(), asked())
+	launchID := ids.LaunchID
+
 	if launchID == "" || !errors.Is(err, agents.ErrLaunchUnacknowledged) ||
 		!errors.Is(err, errOutside) {
-		t.Fatalf("%q, %v", launchID, err)
+		t.Fatalf("%v, %v", ids, err)
 	}
+
+	checkTask(t, store, ids)
 
 	if record := store.records[launchID]; record.Ended() || record.Launch.LaunchID != launchID ||
 		record.Launch.TimeLimitSeconds != agents.DefaultTimeLimit {

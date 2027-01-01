@@ -41,10 +41,10 @@ func Launches(t *testing.T, store, writer app.Store) {
 	older.TraceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 	newer := record(second)
 
-	must(t, store.InsertLaunch(t.Context(), newer))
-	must(t, store.InsertLaunch(t.Context(), older))
+	must(t, insert(t.Context(), store, newer))
+	must(t, insert(t.Context(), store, older))
 
-	if store.InsertLaunch(t.Context(), older) == nil {
+	if insert(t.Context(), store, older) == nil {
 		t.Error("a second launch of one ID")
 	}
 
@@ -74,6 +74,23 @@ func Launches(t *testing.T, store, writer app.Store) {
 	unended(t, writer, project)
 }
 
+// insert records a launch with a task of its own, as a submission does.
+func insert(ctx context.Context, store app.Store, record agents.LaunchRecord) error {
+	var task agents.Task
+
+	task.AgentID, task.ProjectID = record.AgentID, record.ProjectID
+	task.LaunchID, task.CreatedAt = record.Launch.LaunchID, record.CreatedAt
+
+	return store.InTx(ctx, func(ctx context.Context) error {
+		err := store.InsertLaunch(ctx, record)
+		if err != nil {
+			return err
+		}
+
+		return store.InsertTask(ctx, task)
+	})
+}
+
 func record(launchID string) agents.LaunchRecord {
 	launch := agents.Launch{
 		LaunchID: launchID, Harness: agents.Claude, LLMProfile: "claude-code:primary",
@@ -83,6 +100,7 @@ func record(launchID string) agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: project, Launch: launch,
+		AgentID:   strings.Replace(launchID, "agent_launch_", "agent_", 1),
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", InstanceID: "",
 		TraceParent: "",
 		Result:      result(""),
