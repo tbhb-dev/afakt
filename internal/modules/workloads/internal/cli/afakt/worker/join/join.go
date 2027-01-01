@@ -106,7 +106,7 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		return nil
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
-		cleaned := flagTextError(tokeninput.Redact("afakt_wt_", err.Error()))
+		cleaned := flagTextError(tokeninput.Redact(workloads.WorkerJoinPrefix, err.Error()))
 
 		return cli.FlagErrorFunc(command, cleaned)
 	})

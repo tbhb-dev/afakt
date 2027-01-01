@@ -43,9 +43,5 @@ func currentUser() (string, error) {
 		return "", fmt.Errorf("look up running user name: %w", err)
 	}
 
-	if name == "" {
-		return "", fmt.Errorf("%w: running user has no name", ErrUnavailable)
-	}
-
 	return name, nil
 }
