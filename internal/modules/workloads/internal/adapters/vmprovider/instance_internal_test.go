@@ -332,7 +332,7 @@ func TestCleanReleasesOnlyOnceGone(t *testing.T) {
 	go func() { cleaned <- provider.Clean(t.Context(), instance.Dir) }()
 
 	path := <-began
-	err = errors.Join(err, provider.Stop(t.Context(), instance, 0))
+	err = errors.Join(err, provider.Stop(t.Context(), instance, 1, 0))
 
 	finish <- errFull
 
