@@ -6,7 +6,7 @@ x-afakt-id: 01mb6kvyv5f5m8wadbjxdnq8ah
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T17:55:21Z"
+  at: "2027-01-01T01:00:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Design principles, order: 0.5}
 ---
@@ -39,6 +39,12 @@ Try a refusal. Can a test exercise that path without loading a project or starti
 Let people and agents [check a workflow definition](checking-definitions.md) before running it. What can a checker infer? For each proposed construct, state which assumptions the check needs and what it leaves open.
 
 Show the author where a rule fails. Give an agent a machine-readable finding and, when possible, a short example it can replay to check a correction. Measure the work it takes to write a property and keep it useful as the workflow changes.
+
+### Prefer established verification techniques
+
+Prefer constructs that authors can verify with established techniques. If a proposal makes a property harder to check, show a workflow that needs the extra freedom and explain how the checker could still establish the property. What must it assume? Measure the cost to the author.
+
+For example, [structured concurrency](../../../terms/structured-concurrency.md) gives each branch an enclosing scope. A checker can resolve routes within that scope. If a proposal lets authors pass live task handles between branches, how would a checker detect circular waits? Compare the proposed check with the [engine invariants](invariants.md) before adding the feature.
 
 ### Give a new rule a counterexample
 

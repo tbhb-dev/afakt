@@ -6,7 +6,7 @@ x-afakt-id: 01mb6k6zabe81az9wwvgfcv6sc
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T00:26:00Z"
+  at: "2027-01-01T01:00:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -18,7 +18,7 @@ sidebar: {label: Overview, order: 0}
 
 Suppose a workflow starts two checks. One fails while the other still runs. Should the workflow wait for the second result? What if a worker restarts before the result arrives?
 
-Start with the [design principles](principles.md). Use the [open questions](open-questions.md) to find a design choice and a case that could settle it. The [workflow engine references](../../../processes/workflow-engine/references.md) give starting points for answering them.
+Start with the [design principles](principles.md). The [invariant inventory](invariants.md) pairs each proposed guarantee with a way to test it. Use the [open questions](open-questions.md) to find a design choice and a case that could settle it. The [workflow engine references](../../../processes/workflow-engine/references.md) give starting points for answering them.
 
 ## Follow a repair
 
