@@ -9,10 +9,16 @@ repo_files()
 
 go_library(
     name = "agentdetect",
-    srcs = ["agentdetect.go"],
+    srcs = [
+        "agentdetect.go",
+        "sessionfiles.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/platform/agentdetect",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/platform/osdrivers/process"],
+    deps = [
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/process",
+    ],
 )
 
 go_test(
@@ -20,6 +26,7 @@ go_test(
     srcs = [
         "agentdetect_internal_test.go",
         "agentdetect_test.go",
+        "sessionfiles_internal_test.go",
     ],
     embed = [":agentdetect"],
     deps = ["//internal/platform/osdrivers/process"],
