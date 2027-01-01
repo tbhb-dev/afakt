@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -86,6 +87,28 @@ func (c Claims) credential(
 	credential.Name, credential.Kind, credential.Token = ref.Name, workloads.GitHubTokenKind, token
 
 	return credential, nil
+}
+
+// RecordWorkspace keeps what the workspace of the workload's instance with this
+// number started with, which a token names. The first answer stays, so a later
+// instance changes nothing. It fails as [Claims.Credentials] does.
+func (c Claims) RecordWorkspace(
+	ctx context.Context, workloadID string, number int64, status workloads.WorkspaceStatus,
+) error {
+	return c.store.InTx(ctx, func(ctx context.Context) error {
+		// The lock holds an end of the instance back until the record is there.
+		workload, err := c.store.LockWorkload(ctx, workloadID)
+		if err != nil {
+			return err
+		}
+
+		_, err = c.unstopped(ctx, workloadID, number)
+		if err != nil || workload.Workspace.Commit != "" {
+			return err
+		}
+
+		return errors.Join(c.store.SaveWorkspace(ctx, workload.ID, status))
+	})
 }
 
 // unstopped is the current instance with this number, if it has no stop.

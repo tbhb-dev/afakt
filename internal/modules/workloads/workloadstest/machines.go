@@ -186,7 +186,11 @@ func (m *Machines) KeepParts(
 }
 
 // Prepare needs no image.
-func (*Machines) Prepare(context.Context, workloads.Preparation, func(int64)) error { return nil }
+func (*Machines) Prepare(
+	context.Context, workloads.Preparation, workloads.InstanceImage, func(int64),
+) error {
+	return nil
+}
 
 // Intend makes the folder of an instance, with its disk.
 func (m *Machines) Intend(_ context.Context, intent workloads.Intent) error {

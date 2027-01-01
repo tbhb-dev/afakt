@@ -40,13 +40,20 @@ post:
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
-        ContentNotAvailable: the server has no stored input with the ID, size and digest of stdinContent.
-        ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
-        requirements after accounting for worker overhead. The problem says what is missing. The server
-        refuses the request without creating a workload or an instance.
+        ImageTokenMissing and ImageTokenRefused: the server's packages token can't read the private image.
+        ImageNotFound: the registry doesn't have it. ImageProcessorMismatch: it has no build for the processor
+        of any registered worker. ContentNotAvailable: the server has no stored input with the ID, size and digest
+        of stdinContent. ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet
+        the workload's requirements after accounting for worker overhead. The problem says what is missing. The
+        server refuses the request without creating a workload or an instance.
     '500':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InternalError: the server failed, such as on a write to its database.'
+    '502':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ImagePullFailed: the server can't download the private image, such as when the registry doesn't
+        answer and the image isn't in the server's cache. The server creates nothing.
     '503':
       description: 'Cancelled: the request ended during the call. The workload may have been recorded.'
       content:

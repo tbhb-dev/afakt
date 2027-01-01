@@ -265,6 +265,10 @@ func invalid() error {
 // detailedFailure answers an error that carries the detail of its own answer. It
 // returns nil for any other error.
 func detailedFailure(err error) error {
+	if refused, ok := errors.AsType[*workloads.RefusedImageError](err); ok {
+		return imageRefusal(refused)
+	}
+
 	answer := badField(err)
 	if answer == nil {
 		answer = credentialFailure(err)

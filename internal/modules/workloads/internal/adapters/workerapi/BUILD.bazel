@@ -10,6 +10,7 @@ go_library(
     name = "workerapi",
     srcs = [
         "client.go",
+        "images.go",
         "instances.go",
         "join.go",
         "report.go",

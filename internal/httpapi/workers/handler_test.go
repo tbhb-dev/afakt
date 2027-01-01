@@ -21,8 +21,9 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
-	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -387,18 +388,12 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 	}
 }
 
-// noGrants stands in for the secrets module, which no route here calls.
-type noGrants struct{}
+// noSignatures is a check that no route here reaches.
+type noSignatures struct{}
 
-func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]secrets.Data, error) {
-	return nil, secrets.ErrNotFound
+func (noSignatures) VerifyImage(context.Context, string, [][]byte, string) error {
+	return afaktdistrib.ErrSignature
 }
-
-func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
-	return secrets.ErrNotAllowed
-}
-
-func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
 
 // noContent stands in for the store of output, which no route here calls.
 type noContent struct{ afaktserver.ContentStore }
@@ -416,9 +411,19 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: noContent{nil}, Project: project, Version: version,
-		Audit: new(audittest.Logger), Log: slog.New(slog.DiscardHandler),
+		DB: opened.For(
+			"workloads",
+		),
+		DeploymentID: opened.DeploymentID,
+		Secrets:      secretstest.NewWorkloadGrants(),
+		Content:      noContent{nil},
+		Signatures:   noSignatures{},
+		CacheDir:     t.TempDir(),
+		Registry:     nil,
+		Project:      project,
+		Version:      version,
+		Audit:        new(audittest.Logger),
+		Log:          slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test

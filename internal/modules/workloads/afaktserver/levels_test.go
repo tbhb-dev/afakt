@@ -11,6 +11,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 )
@@ -21,11 +22,14 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 	t.Parallel()
 
 	// One server serves every check, so each starts its workers on a new run.
-	module, _ := run(t, slog.New(slog.DiscardHandler))
+	module, _ := run(
+		t, slog.New(slog.DiscardHandler),
+		secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil,
+	)
 	runs, keys := int64(0), 0
 	workers := map[string]string{
-		"desktop": join(t, module.Joins(), "desktop"),
-		"laptop":  join(t, module.Joins(), "laptop"),
+		desktop:  join(t, module.Joins(), desktop),
+		"laptop": join(t, module.Joins(), "laptop"),
 	}
 
 	rapid.Check(t, func(trial *rapid.T) {
@@ -50,12 +54,12 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 				newest[name], levels[name] = sequence, level
 			}
 		}
-		send("desktop", 1, "")
+		send(desktop, 1, "")
 		send("laptop", 1, "")
 
 		for step := range rapid.IntRange(1, 4).Draw(trial, "reports") {
 			send(
-				rapid.SampledFrom([]string{"desktop", "laptop"}).Draw(trial, "worker"),
+				rapid.SampledFrom([]string{desktop, "laptop"}).Draw(trial, "worker"),
 				rapid.IntRange(1, 5).Draw(trial, "sequence"),
 				rapid.SampledFrom([]string{"", workloads.HyperVGroup}).Draw(trial, "level"),
 			)
@@ -64,7 +68,7 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 
 			got := statedLevel(t, trial, module, strconv.Itoa(keys))
 
-			want := levels["desktop"]
+			want := levels[desktop]
 			if want == "" {
 				want = levels["laptop"]
 			}
@@ -83,7 +87,7 @@ func statedLevel(t *testing.T, trial *rapid.T, module *afaktserver.Module, key s
 	var request workloads.CreateWorkloadRequest
 
 	request.TTL, request.RequestKey = time.Hour, key
-	request.Spec.Type = "job"
+	request.Spec.Type = jobType
 	request.Spec.Resources.VCPUs, request.Spec.Resources.Memory = 1, "1GiB"
 	request.Spec.Containers = []workloads.JobContainer{{
 		Name: mainContainer, Command: nil, Image: image, StdinContent: nil,

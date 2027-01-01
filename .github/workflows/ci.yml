@@ -552,15 +552,14 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
           //test/e2e/bundle:bundle_test
-      # Room for two attempts and two minutes for diagnostics and restart. Without a
-      # disk cache, the job compiles everything, so each attempt gets longer.
+      # Room for two 25-minute attempts and two minutes for diagnostics and restart.
+      # A disk cache after a wide change can still leave most packages to compile.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
-        timeout-minutes: ${{ steps.caches.outputs.disk-cache == 'true' && 22 || 52 }}
+        timeout-minutes: 52
         shell: pwsh
         run: >-
-          ci/run/hang-watchdog.ps1 -Minutes ${{ steps.caches.outputs.disk-cache == 'true' && 10 || 25 }}
-          -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
+          ci/run/hang-watchdog.ps1 -Minutes 25 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           --flaky_test_attempts=1
           //internal/cmdutil/...
