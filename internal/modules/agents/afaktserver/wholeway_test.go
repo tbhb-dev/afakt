@@ -56,6 +56,12 @@ func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
 	return view, nil
 }
 
+// storedPatch is the empty patch of an instance that ends by itself. A run on a
+// repository that stored no patch fails.
+func storedPatch() *workloads.PatchRef {
+	return &workloads.PatchRef{Size: 0, Digest: "sha256:" + strings.Repeat("b", 64)}
+}
+
 // fakeWorkloads stands in for the module of workloads. It has one workload, whose worker
 // claimed it claimedAgo ago.
 type fakeWorkloads struct {
@@ -118,7 +124,7 @@ func (f *fakeWorkloads) GetInstance(context.Context, string, string) (workloads.
 		instance.StopRequestedAt = f.stopped
 	case !f.running:
 		instance.State, instance.Outcome = workloads.InstanceEnded, workloads.OutcomeSucceeded
-		instance.ExitCode = new(f.status)
+		instance.ExitCode, instance.Patch.Stored = new(f.status), storedPatch()
 	}
 
 	return instance, nil
@@ -284,6 +290,7 @@ func TestWholeLaunch(t *testing.T) {
 	want := agents.Result{
 		LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
 		Outcome: agents.Succeeded, ExitCode: new(0), Stdout: answer, Stderr: "", Reason: "",
+		Patch: storedPatch(),
 	}
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("result %+v", result)
