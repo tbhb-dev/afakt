@@ -13,4 +13,4 @@ const root = process.env.JS_BINARY__EXECROOT
 const [out, ...args] = process.argv.slice(2)
 const files = []
 for (let i = 0; i < args.length; i += 2) files.push([args[i], resolve(root, args[i + 1])])
-drawImages(resolve(root, out), files)
+await drawImages(resolve(root, out), files)

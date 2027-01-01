@@ -16,7 +16,6 @@ go_test(
         "killed_test.go",
         "port_test.go",
         "worker_test.go",
-        "workers_test.go",
     ],
     data = [
         "//cmd/afakt",  # keep: scripts are embedded

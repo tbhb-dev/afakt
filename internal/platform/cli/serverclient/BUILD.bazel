@@ -12,6 +12,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/cli/serverclient",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/platform/agentdetect",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//internal/platform/cli/shellword",
@@ -24,9 +26,13 @@ go_library(
 
 go_test(
     name = "serverclient_test",
-    srcs = ["serverclient_test.go"],
+    srcs = [
+        "agent_internal_test.go",
+        "serverclient_test.go",
+    ],
+    embed = [":serverclient"],
     deps = [
-        ":serverclient",
+        "//internal/platform/agentdetect",
         "//internal/platform/cli",
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/shell/shelltest",

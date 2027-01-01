@@ -467,6 +467,8 @@ func TestListFails(t *testing.T) {
 	for _, err := range []error{
 		issuer.CheckWorkerCertificate(ctx, worker, certificate),
 		issuer.ForgetWorkerCertificates(ctx, worker),
+		issuer.CheckAFCertificate(ctx, worker, certificate),
+		issuer.ForgetAFCertificates(ctx, worker),
 	} {
 		if !errors.Is(err, errCrash) || errors.Is(err, identity.ErrCertificateUnknown) {
 			t.Errorf("a failing database: %v", err)

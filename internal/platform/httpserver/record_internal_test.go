@@ -4,18 +4,24 @@
 package httpserver
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -36,17 +42,13 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /things/{id}", func(writer http.ResponseWriter, request *http.Request) {
-		if marked, ok := writer.(interface{ Problem(code string) }); ok {
-			marked.Problem("InternalError")
-		}
-
 		made.server.problems.Response(writer, request, errNoRoute) // Any unmarked error.
 	})
 	mux.HandleFunc("GET /stream", func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte("one"))
 
-		if len(made.spans.Ended()) != 1 {
-			t.Error("the span of a stream didn't end when its answer started")
+		if len(made.spans.Ended()) != 0 {
+			t.Error("the span of a stream ended before its completion line")
 		}
 	})
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
@@ -58,7 +60,7 @@ func newRecorded(t *testing.T, collected, refuse bool) recorded {
 
 	if collected {
 		opts.Record = telemetry.NewHTTP(
-			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)),
+			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)), nil,
 		)
 	}
 
@@ -160,7 +162,7 @@ func TestRecordRefused(t *testing.T) {
 }
 
 // Without a provider, requests still get trace IDs and debug logs for frequent routes;
-// streaming routes end their span when the answer starts.
+// a streaming route's span ends after its completion line.
 func TestRecordWithoutProviderAndStream(t *testing.T) {
 	t.Parallel()
 
@@ -190,5 +192,93 @@ func TestRecordWithoutProviderAndStream(t *testing.T) {
 	if line["level"] != slog.LevelInfo.String() ||
 		line["span_id"] != streamed.spans.Ended()[0].SpanContext().SpanID().String() {
 		t.Errorf("stream log %v", line)
+	}
+}
+
+// hijackable is a writer whose connection a handler can take over.
+type hijackable struct{ http.ResponseWriter }
+
+func (hijackable) Hijack() (net.Conn, *bufio.ReadWriter, error) { return nil, nil, nil }
+
+// A switch of protocols records 101, with or without a call of WriteHeader, and a stream
+// that the server aborts records a failure. The histogram of durations has the same labels
+// as the span. Both contain only the expected attributes when the request claims an agent.
+func TestRecordEnd(t *testing.T) {
+	t.Parallel()
+
+	for name, row := range map[string]struct {
+		handler http.HandlerFunc
+		want    string
+	}{
+		"switch": {func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusSwitchingProtocols)
+		}, "Unset http.request.method=GET http.route=/ http.response.status_code=101"},
+		"hijack": {func(writer http.ResponseWriter, _ *http.Request) {
+			_, _, _ = http.NewResponseController(writer).Hijack()
+		}, "Unset http.request.method=GET http.route=/ http.response.status_code=101"},
+		"abort": {func(writer http.ResponseWriter, _ *http.Request) {
+			_, _ = writer.Write([]byte("a part"))
+
+			panic(http.ErrAbortHandler)
+		}, "Error http.request.method=GET http.route=/ http.response.status_code=200" +
+			" error.type=aborted"},
+		"silent": {func(http.ResponseWriter, *http.Request) {
+			panic(http.ErrAbortHandler)
+		}, "Error http.request.method=GET http.route=/ error.type=aborted"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			spans, reader := tracetest.NewSpanRecorder(), sdkmetric.NewManualReader()
+			mux := http.NewServeMux()
+			mux.Handle("GET /", row.handler)
+
+			log := new(logs)
+			server := New(slog.New(slog.NewJSONHandler(log, nil)), mux, Options{
+				Caller:   func(*http.Request) (Caller, error) { return Caller{}, nil },
+				LogAgent: true,
+				Record: telemetry.NewHTTP(
+					sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
+					sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+				),
+			})
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			request.Header.Set(agentheader.Name, codexClaim+";session=test-session")
+
+			func() {
+				defer func() { _ = recover() }() // An aborted answer panics.
+
+				server.serve(hijackable{httptest.NewRecorder()}, request)
+			}()
+
+			if !strings.Contains(log.String(), `"agent.harness":"codex"`) {
+				t.Errorf("the completion log has no claim: %s", log)
+			}
+
+			made := recorded{server: server, spans: spans, log: nil}
+			made.wantSpan(t, "GET / "+row.want)
+			wantDuration(t, spans.Ended()[0], reader)
+		})
+	}
+}
+
+// wantDuration checks that the one duration has the same attributes as the span.
+func wantDuration(t *testing.T, span sdktrace.ReadOnlySpan, reader sdkmetric.Reader) {
+	t.Helper()
+
+	var got metricdata.ResourceMetrics
+
+	requireOK(t, reader.Collect(t.Context(), &got))
+
+	metric := got.ScopeMetrics[0].Metrics[0]
+
+	histogram, ok := metric.Data.(metricdata.Histogram[float64])
+	if !ok || metric.Name != "http.server.request.duration" || len(histogram.DataPoints) != 1 {
+		t.Fatalf("the metrics are %v", got.ScopeMetrics)
+	}
+
+	labels := attribute.NewSet(span.Attributes()...)
+	if !labels.Equals(&histogram.DataPoints[0].Attributes) {
+		t.Errorf("the labels are %v", histogram.DataPoints[0].Attributes.ToSlice())
 	}
 }

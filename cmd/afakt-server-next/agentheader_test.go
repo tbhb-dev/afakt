@@ -45,7 +45,8 @@ func TestAgentOnTheLogLine(t *testing.T) {
 
 	if len(lines) != 1 || !strings.Contains(lines[0], `"listener":"api"`) ||
 		!strings.Contains(lines[0], `"http.route":"`+path+`"`) ||
-		!strings.Contains(lines[0], `"agent.harness":"codex","agent.session":"made-up"`) {
+		!strings.Contains(lines[0], `"agent.harness":"codex"`) ||
+		!strings.Contains(lines[0], `"agent.session_hash":"sha-256-64:da53422a4618735f"`) {
 		t.Errorf("the lines with an agent are %q", lines)
 	}
 }

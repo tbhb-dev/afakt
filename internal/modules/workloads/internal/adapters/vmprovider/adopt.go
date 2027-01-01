@@ -44,5 +44,7 @@ func (p Provider) Adopt(ctx context.Context, instance workloads.Folder, run int6
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
-	return handle.call(ctx, adoptOp, caller{Worker: owner.Worker, Run: run, Grace: 0})
+	return handle.call(ctx, adoptOp, caller{
+		Worker: owner.Worker, Run: run, Grace: 0, Limit: false,
+	})
 }
