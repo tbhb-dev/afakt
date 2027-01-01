@@ -117,9 +117,9 @@ func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instance
 
 	select {
 	case got := <-started:
-		if got.Claim.InstanceID != instanceID ||
+		if got.InstanceID != instanceID ||
 			!slices.Equal(got.Receipt.Command, []string{"make"}) {
-			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+			t.Fatalf("the supervisor got a different instance: %s", got.InstanceID)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())

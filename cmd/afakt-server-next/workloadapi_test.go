@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -242,8 +241,8 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The routes for credentials and for the workspace are on the workload API. The one for
-// credentials stays on link.sock, too, and the one for the workspace doesn't.
+// Each caller has one way at any time: the routes for credentials and for the workspace
+// are on the workload API alone, and link.sock has neither.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
@@ -269,33 +268,17 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	}
 
 	link := unixClient(server.dir + "/" + linkSocketFile)
+	old := instancePath(mine.instance, "credentials") + "?id=" + mine.holder.id +
+		"&run=1&reservation=1"
+	workspace := instancePath(mine.instance, "workspace")
 
-	status, body := doRequest(t, link, http.MethodPost, "http://unix"+tokenPath)
-	if status != http.StatusNotFound {
-		t.Errorf("%s on link.sock: %d %s", tokenPath, status, body)
-	}
+	for _, route := range []string{"POST " + tokenPath, "GET " + old, "POST " + workspace} {
+		method, path, _ := strings.Cut(route, " ")
 
-	checkClaimRoutes(t, link, mine)
-}
-
-// The local socket still serves the route for a claimed instance's credentials, and no
-// longer the one for its workspace.
-func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
-	t.Helper()
-
-	run, reservation := strconv.Itoa(mine.holder.run), strconv.Itoa(mine.reservation)
-
-	status, body := doRequest(t, link, http.MethodGet, "http://unix"+
-		instancePath(mine.instance, "credentials")+"?id="+mine.holder.id+
-		"&run="+run+"&reservation="+reservation)
-	if status != http.StatusOK {
-		t.Errorf("the credentials on link.sock: %d %s", status, body)
-	}
-
-	status, body = doRequest(t, link, http.MethodPost,
-		"http://unix"+instancePath(mine.instance, "workspace"))
-	if status != http.StatusNotFound {
-		t.Errorf("the workspace on link.sock: %d %s", status, body)
+		status, body := doRequest(t, link, method, "http://unix"+path)
+		if status != http.StatusNotFound {
+			t.Errorf("%s on link.sock: %d %s", route, status, body)
+		}
 	}
 }
 
