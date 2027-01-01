@@ -83,7 +83,7 @@ func TestCheckShape(t *testing.T) {
 		full  string
 		cases []shapeCase
 	}{
-		{"workload namespace", "afakt workload", namespaceShapeCases("afakt workload", true)},
+		{"workload namespace", "af workload", namespaceShapeCases("af workload", true)},
 		{
 			"worker token namespace",
 			"afakt worker token",
@@ -93,8 +93,8 @@ func TestCheckShape(t *testing.T) {
 		{"unexpected runnable namespace", "afakt llm", namespaceShapeCases("afakt llm", false)},
 		{
 			"leaf and action-shaped parent",
-			"afakt workload list",
-			leafShapeCases("afakt workload list"),
+			"af workload list",
+			leafShapeCases("af workload list"),
 		},
 	}
 

@@ -140,6 +140,7 @@ jobs:
             out/afakt-worker/afakt-worker-darwin_arm64
             out/afakt-workload/afakt-workload-darwin_arm64
             out/afaktup/afaktup-darwin_arm64
+            out/af-next/af-next-darwin_arm64
             out/afakt-next/afakt-next-darwin_arm64
             out/afakt-server-next/afakt-server-next-darwin_arm64
             out/afakt-worker-next/afakt-worker-next-darwin_arm64
