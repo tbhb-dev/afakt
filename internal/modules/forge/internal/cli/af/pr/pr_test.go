@@ -43,22 +43,16 @@ func group(out io.Writer, mode func() (cli.OutputMode, error)) pr.Options {
 
 	return pr.Options{
 		Size: size.Options{
-			Stdout: out,
-			Getenv: getenv,
-			Mode:   mode,
+			Stdout: out, Getenv: getenv, Mode: mode,
 			Measure: func(context.Context, string, string, string, []string) (prsize.Size, int, error) {
 				return prsize.Size{Code: 1, Raw: 2}, 0, nil
 			},
 		},
 		Coverage: coverage.Options{Stdout: out, Mode: mode},
 		Check: check.Options{
-			Size:     nil, // The group gives check its parts.
-			Coverage: nil,
-			Stdout:   out,
-			Stderr:   io.Discard,
-			Getenv:   getenv,
-			Mode:     mode,
-			Lint:     func(context.Context, string) string { return "only:" },
+			Size: nil, Coverage: nil, // The group gives check its parts.
+			Stdout: out, Stderr: io.Discard, Getenv: getenv, Mode: mode,
+			Lint: func(context.Context, string) string { return "only:" },
 			Run: func(_ context.Context, stdout, _ io.Writer, name string, args ...string) error {
 				line := name + " " + strings.Join(args, " ")
 				for prefix, answer := range answers {

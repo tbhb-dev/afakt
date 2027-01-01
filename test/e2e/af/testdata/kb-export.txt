@@ -29,6 +29,12 @@ env AFAKT_OUTPUT=plain
 stderr '^error: usage: an export is always JSON, so use --json$'
 af kb export --json
 cmp stdout first.json
+
+# In the images' af, AFAKT_OUTPUT asks for JSON without a flag.
+env AFAKT_OUTPUT=json
+image-af kb export
+cmp stdout first.json
+! stderr .
 env AFAKT_OUTPUT=
 
 # Filters narrow by type, status and any field. A relation names a page that the

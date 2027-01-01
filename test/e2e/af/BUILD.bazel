@@ -26,7 +26,7 @@ go_test(
         "//:.claude/settings.json",
         "//:.codex/hooks.json",
         "//cmd/af",
-        "//cmd/af-next",
+        "//cmd/af-next:af",
     ],
     embedsrcs = [
         "testdata/kb-assemble.txt",
@@ -43,7 +43,7 @@ go_test(
         "testdata/agent-check-command.txt",
     ],
     env = {
-        "AF_NEXT_TEST_BINARY": "$(rootpath //cmd/af-next)",
+        "AF_IMAGE_TEST_BINARY": "$(rootpath //cmd/af-next:af)",
         "AF_TEST_BINARY": "$(rootpath //cmd/af)",
     },
     rundir = ".",

@@ -18,6 +18,20 @@ go_binary(
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
+# The images' af. It reads AFAKT_OUTPUT as the present af does, until the switch renames
+# AFAKT_NEXT_ to AFAKT_ and makes this target unneeded.
+go_binary(
+    name = "af",
+    embed = [":af-next_lib"],
+    pure = "on",
+    static = "on",
+    visibility = ["//test/e2e/af:__pkg__"],
+    x_defs = {
+        "main.outputPrefix": "AFAKT_",
+        "main.version": "{BUILD_EMBED_LABEL}",
+    },
+)
+
 go_library(
     name = "af-next_lib",
     srcs = [
@@ -97,7 +111,7 @@ linked_test(
     go_cross_binary(
         name = "af_" + arch,
         platform = "@rules_go//go/toolchain:linux_" + cpu,
-        target = ":af-next",
+        target = ":af",
     )
     for arch, cpu in [
         ("amd64", "amd64"),

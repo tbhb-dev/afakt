@@ -27,16 +27,8 @@ func TestAF(t *testing.T) {
 
 	params, _ := testkit.CommandScripts(t, "af", os.Getenv("AF_TEST_BINARY"), scripts)
 
-	// Only af-next has pr.
-	old := params.Cmds["af"]
-	next := testkit.Command("af", testkit.Binary(t, os.Getenv("AF_NEXT_TEST_BINARY")))
-	params.Cmds["af"] = func(script *testscript.TestScript, neg bool, args []string) {
-		if len(args) > 0 && args[0] == "pr" {
-			next(script, neg, args)
-		} else {
-			old(script, neg, args)
-		}
-	}
+	image := testkit.Binary(t, os.Getenv("AF_IMAGE_TEST_BINARY"))
+	params.Cmds["image-af"] = testkit.Command("af", image) // Only the images' af has pr.
 	params.Cmds["age"] = age
 	params.Cmds["capture"] = capture
 
