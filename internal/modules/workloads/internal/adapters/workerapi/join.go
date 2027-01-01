@@ -28,7 +28,7 @@ import (
 // with, over the network.
 func Membership(folder workerrecord.Folder, key *workerkey.Keeper) app.Membership {
 	return app.Membership{
-		Records: records{folder}, Key: key, NewRequest: workerkey.NewRequest,
+		Records: records{folder}, Key: key, NewRequest: spiffe.NewRequest,
 		Connect: func(address string, config *tls.Config) (app.Link, error) {
 			return connect(address, config)
 		},
