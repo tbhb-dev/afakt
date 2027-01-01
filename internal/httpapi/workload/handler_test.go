@@ -254,9 +254,16 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 		"a detached HEAD": {body(commit, ""), nil, http.StatusNoContent, kept},
 		"no commit":       {body("main", ""), nil, http.StatusBadRequest, nil},
 		"an empty name":   {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
-		"a claim":         {body(commit, `,"run":1`), nil, http.StatusBadRequest, nil},
-		"not JSON":        {"{", nil, http.StatusBadRequest, nil},
-		"a stop":          {body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict, kept},
+		"a control character": {
+			body(commit, `,"branch":"ma\u0007in"`), nil, http.StatusBadRequest, nil,
+		},
+		"256 bytes of name": {
+			body(commit, `,"branch":"`+strings.Repeat("é", 128)+`"`), nil,
+			http.StatusBadRequest, nil,
+		},
+		"a claim":  {body(commit, `,"run":1`), nil, http.StatusBadRequest, nil},
+		"not JSON": {"{", nil, http.StatusBadRequest, nil},
+		"a stop":   {body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict, kept},
 		"an old instance": {
 			body(commit, ""), workloads.ErrInstanceNotCurrent, http.StatusForbidden, kept,
 		},

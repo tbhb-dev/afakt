@@ -354,6 +354,46 @@ func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	}
 }
 
+// Never: a record of a workspace for another instance, or for one that has a stop or
+// has ended. The instance's own token records it.
+func TestWorkloadAPIWorkspaceOnlyOwn(t *testing.T) {
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	mine := server.newHolder("studio").claims("")
+	stopped := server.newHolder("other").claims("")
+	ended := server.newHolder("gone").claims("")
+	client := server.supervisor(mine.holder.token.bundle)
+	own, halted, gone := mine.token(), stopped.token(), ended.token()
+	commit := strings.Repeat("a", 40)
+
+	server.execute("workloads", `UPDATE workload_instances
+		SET stop_requested_at=claimed_at, stop_reason='user-request'
+		WHERE id='`+stopped.instance+`'`)
+	ended.end()
+
+	for _, row := range []struct{ instance, token, want string }{
+		{stopped.instance, own, "404 NotFound"},
+		{stopped.instance, halted, "409 WorkspaceNotAccepted"},
+		{ended.instance, gone, notCurrent},
+		{mine.instance, own, "204 "},
+	} {
+		got, err := server.call(client, http.MethodPost, instancePath(row.instance, "workspace"),
+			map[string]string{"commit": commit, "branch": "main"}, "Bearer "+row.token)
+		if err != nil || cell(got) != row.want {
+			t.Errorf("%s: got %q and %v, want %q", row.instance, cell(got), err, row.want)
+		}
+	}
+
+	all := "SELECT count(*) FROM workloads WHERE workspace_commit IS NOT NULL"
+	kept := all + " AND id='" + mine.workload + "' AND workspace_commit='" + commit +
+		"' AND workspace_branch='main'"
+
+	if server.count("workloads", all) != 1 || server.count("workloads", kept) != 1 {
+		t.Error("the server didn't keep the one record of the instance's own workspace")
+	}
+}
+
 // Never: a right that outlives its instance. On one open connection, the next request
 // fails.
 func TestWorkloadAPIRightEnds(t *testing.T) {
