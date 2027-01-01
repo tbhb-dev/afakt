@@ -17,7 +17,13 @@ sidebar: {label: Types, order: 2}
 x-afakt-paths:
   - internal/app/secrets/
   - internal/domain/secret/
+  - internal/modules/secrets/internal/domain/
+  - internal/modules/secrets/internal/app/
+  - api/server/secrets/v1/
+  - api/secrets/v1/
 x-afakt-relations:
+  derived-from:
+    - ../../../rfcs/0010-secret-types/index.md
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/server/secrets-stay-inside.yaml

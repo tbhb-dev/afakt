@@ -14,6 +14,23 @@ generated:
       at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
+x-afakt-paths:
+  - api/guest/v1/
+  - internal/guest/agent/
+  - internal/guest/hostconn/
+  - internal/guest/patch/
+  - internal/adapter/control/
+  - internal/adapter/inbound/guestconn/
+  - internal/adapter/supervisor/
+  - internal/support/guestconn/
+  - internal/support/wire/
+  - internal/support/wirecheck/
+  - internal/httpapi/guest/
+  - internal/modules/workloads/internal/adapters/control/
+  - internal/modules/workloads/internal/adapters/supervisor/
+  - internal/modules/workloads/internal/controlwire/
+  - internal/modules/workloads/internal/guest/agent/
+  - internal/modules/workloads/internal/guest/patch/
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml

@@ -28,6 +28,14 @@ x-afakt-code:
     names: [prepareFolder, serveAll]
   - file: internal/driver/sockets/listen_unix.go
     names: [clearPath, remove]
+  - file: internal/platform/httpserver/listen.go
+    names: [prepareFolder, listenSocket]
+  - file: internal/platform/osdrivers/sockets/leftover.go
+    names: [clearPath, unchanged]
+  - file: internal/platform/osdrivers/sockets/listen_unix.go
+    names: [listen, remove]
+  - file: internal/platform/osdrivers/sockets/sockets_windows.go
+    names: [listen, remove]
 ---
 
 # A killed server leaves its socket file behind

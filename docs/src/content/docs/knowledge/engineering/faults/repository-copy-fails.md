@@ -52,6 +52,12 @@ x-afakt-code:
     names: [sendRepository, createWithRepository, killFailedCopy, writeRepositoryMessage]
   - file: internal/app/workload/start.go
     names: [Create]
+  - file: internal/adapter/inbound/supervisorlink/repository.go
+    names: [repository, answer, send]
+  - file: internal/modules/workloads/internal/app/workload_repository.go
+    names: [runInRepository, result]
+  - file: internal/modules/workloads/internal/app/workload_repository_bundles.go
+    names: [Bundle, Add]
 ---
 
 # afakt can't copy a repository

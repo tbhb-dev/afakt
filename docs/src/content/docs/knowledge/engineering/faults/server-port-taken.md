@@ -30,6 +30,12 @@ x-afakt-code:
     names: [listen, listenOn, serveAll]
   - file: internal/adapter/inbound/httpapi/webhook.go
     names: [listenUnanswered]
+  - file: internal/platform/httpserver/listen.go
+    names: [listen, listenUnanswered]
+  - file: internal/platform/httpserver/server.go
+    names: [Start]
+  - file: internal/modules/github/afaktserver/webhook.go
+    names: [listenUnanswered]
 ---
 
 # Another program uses the server's port

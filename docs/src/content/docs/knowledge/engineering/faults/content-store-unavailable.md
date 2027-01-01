@@ -32,6 +32,8 @@ x-afakt-code:
     names: [NewWithContent]
   - file: internal/platform/events/nats/streams.go
     names: [enableJetStream]
+  - file: internal/modules/workloads/internal/adapters/nats/content.go
+    names: [Open, ensureContent, createContent]
 ---
 
 # NATS can't keep the store for workload content

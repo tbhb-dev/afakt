@@ -31,6 +31,18 @@ x-afakt-code:
     names: [unresolved]
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
+  - file: cmd/afakt-server-next/run.go
+    names: [serve, start]
+  - file: internal/platform/health/health.go
+    names: [Handler, readyz]
+  - file: internal/platform/health/registry.go
+    names: [Ready]
+  - file: internal/platform/events/nats/bus.go
+    names: [Start, Connected]
+  - file: internal/platform/temporalserver/server.go
+    names: [Start]
+  - file: internal/modules/models/internal/app/modelrequest.go
+    names: [unresolved]
 ---
 
 # A built-in service stops working

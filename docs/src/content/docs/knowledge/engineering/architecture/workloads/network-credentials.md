@@ -17,6 +17,9 @@ sidebar: {order: 21}
 x-afakt-paths:
   - internal/adapter/inbound/llmproxy/
   - internal/app/llmgateway/
+  - internal/modules/models/
+  - api/workloads/v1/schemas/WorkloadCredential.yaml
+  - api/workloads/v1/schemas/GitHubPersonalAccessToken.yaml
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml

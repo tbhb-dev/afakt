@@ -39,6 +39,16 @@ x-afakt-code:
     names: [reconcileVersions]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [notReady]
+  - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/keychain_darwin.go
+    names: [unlocked, Status]
+  - file: internal/modules/secrets/internal/app/secret_start.go
+    names: [Start]
+  - file: internal/modules/secrets/internal/app/secret.go
+    names: [reconcileVersions, grantHeld, GrantImagePull]
+  - file: internal/modules/models/internal/app/llmprofile_cache.go
+    names: [newCache, get]
+  - file: internal/modules/models/internal/app/modelrequest_agy.go
+    names: [renew, agyCredential]
 ---
 
 # The Mac locks its keychain

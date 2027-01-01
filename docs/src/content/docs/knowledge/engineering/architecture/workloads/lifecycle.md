@@ -24,6 +24,10 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 x-afakt-paths:
   - internal/domain/workload/
+  - internal/app/workload/
+  - internal/modules/workloads/internal/domain/
+  - api/workloads/v1/
+  - internal/httpapi/workloads/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml

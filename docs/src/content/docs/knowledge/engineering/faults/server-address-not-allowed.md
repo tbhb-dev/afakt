@@ -26,6 +26,10 @@ x-afakt-code:
     names: [Validate, validateWeb, permits, allowed]
   - file: internal/bootstrap/server/server.go
     names: [run]
+  - file: internal/platform/config/binds.go
+    names: [Permits, assigned]
+  - file: cmd/afakt-server-next/run.go
+    names: [serve]
 ---
 
 # The server isn't allowed to listen on an address

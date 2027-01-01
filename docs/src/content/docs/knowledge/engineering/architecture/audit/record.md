@@ -14,6 +14,9 @@ generated:
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
+x-afakt-paths:
+  - internal/modules/audit/action.go
+  - internal/domain/secret/audit.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
