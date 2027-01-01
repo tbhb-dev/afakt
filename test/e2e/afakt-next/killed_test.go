@@ -131,7 +131,8 @@ func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
 			return
 		}
 
-		if err := <-ended; err != nil {
+		err = <-ended
+		if err != nil {
 			t.Errorf("read server log: %v", err)
 		}
 	}()
