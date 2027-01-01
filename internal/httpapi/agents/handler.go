@@ -21,9 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
-	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	sdk "go.tbhb.dev/afakt/sdk/go/agents"
 )
@@ -173,9 +171,6 @@ func (h *Handler) SubmitAgentLaunch(
 		return nil, err
 	}
 
-	caller, _ := httpserver.CallerFrom(ctx)
-	asked.Requester = caller.Actor
-
 	launchID, err := h.deps.Launches.Submit(ctx, asked)
 	if launchID == "" {
 		return nil, &submitError{cause: err}
@@ -190,10 +185,7 @@ func (h *Handler) SubmitAgentLaunch(
 	h.deps.Log.InfoContext(ctx, "agent launch accepted", "launch_id", launchID)
 
 	return SubmitAgentLaunch202JSONResponse{
-		Body: sdk.AgentLaunchAccepted{
-			LaunchID: launchID, Requester: optionalRequester(asked.Requester),
-			RequesterClaims: claimsOf(agentheader.RequestFields(ctx)),
-		},
+		Body:    sdk.AgentLaunchAccepted{LaunchID: launchID},
 		Headers: SubmitAgentLaunch202ResponseHeaders{Location: location},
 	}, nil
 }
@@ -206,12 +198,7 @@ func (h *Handler) GetAgentLaunchResult(
 	result, err := h.deps.Launches.Result(ctx, request.Id)
 	if errors.Is(err, agents.ErrLaunchPending) {
 		return GetAgentLaunchResult202JSONResponse{
-			LaunchID: request.Id,
-			Outcome:  sdk.AgentLaunchPendingOutcomeRunning,
-			Requester: optionalRequester(
-				result.Requester,
-			),
-			RequesterClaims: claimsOf(result.RequesterClaims),
+			LaunchID: request.Id, Outcome: sdk.AgentLaunchPendingOutcomeRunning,
 		}, nil
 	}
 
@@ -229,8 +216,6 @@ func (h *Handler) GetAgentLaunchResult(
 		Outcome:  sdk.AgentLaunchResultOutcome(apiroute.Code(string(result.Outcome))),
 		ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
 		Reason: apiroute.Code(result.Reason), Message: message, Patch: patchOf(result.Patch),
-		Requester:       optionalRequester(result.Requester),
-		RequesterClaims: claimsOf(result.RequesterClaims),
 	}, nil
 }
 
@@ -261,31 +246,6 @@ func patchOf(stored *workloads.PatchRef) *sdk.AgentLaunchPatch {
 	return &sdk.AgentLaunchPatch{
 		Size: int(stored.Size), Sha256: strings.TrimPrefix(stored.Digest, "sha256:"),
 	}
-}
-
-func optionalRequester(actor string) *string {
-	if actor == "" {
-		return nil
-	}
-
-	return &actor
-}
-
-func claimsOf(claims []agentheader.Claim) *[]sdk.AgentRequesterClaim {
-	if len(claims) == 0 {
-		return nil
-	}
-
-	shown := make([]sdk.AgentRequesterClaim, 0, len(claims))
-	for _, claim := range claims {
-		shown = append(shown, sdk.AgentRequesterClaim{
-			Name:       claim.Name,
-			Value:      claim.Value,
-			SourceName: sdk.AgentRequesterClaimSourceName(claim.Source),
-		})
-	}
-
-	return &shown
 }
 
 // launchOf returns a launch without an ID.

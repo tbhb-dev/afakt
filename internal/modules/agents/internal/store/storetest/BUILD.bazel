@@ -16,6 +16,5 @@ go_library(
         "//internal/modules/agents",
         "//internal/modules/agents/internal/app",
         "//internal/modules/workloads",
-        "//internal/platform/agentheader",
     ],
 )

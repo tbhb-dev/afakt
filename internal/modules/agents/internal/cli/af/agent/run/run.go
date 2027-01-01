@@ -19,7 +19,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/cli/attribution"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
@@ -166,25 +165,22 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return err
 	}
 
-	err = printLaunch(request.Streams, launch)
+	err = printID(request.Streams, launch)
 	if err != nil {
-		return fmt.Errorf("write the launch %s: %w", launch.LaunchID, err)
+		return fmt.Errorf("write the ID of the launch %s: %w", launch, err)
 	}
 
 	return nil
 }
 
-func printLaunch(streams Streams, launch wire.AgentLaunchAccepted) error {
+func printID(streams Streams, launch string) error {
 	if streams.Format == cli.ModeJSON {
 		return errors.Join(cli.WriteJSON(streams.Out, map[string]any{
-			"schema_version": "v1", "launch": launch,
+			"schema_version": "v1", "launch": wire.AgentLaunchAccepted{LaunchID: launch},
 		}))
 	}
 
-	_, err := fmt.Fprintln(streams.Out, launch.LaunchID)
+	_, err := fmt.Fprintln(streams.Out, launch)
 
-	return errors.Join(
-		err,
-		attribution.Print(streams.ErrOut, launch.Requester, launch.RequesterClaims),
-	)
+	return errors.Join(err)
 }

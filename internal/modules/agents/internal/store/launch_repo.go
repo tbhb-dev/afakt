@@ -36,21 +36,19 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	key, keyErr := s.db.ID(launchPrefix, record.Launch.LaunchID)
 	project, projectErr := s.db.ID(projectPrefix, record.ProjectID)
 	request, requestErr := json.Marshal(record.Launch)
-	claims, claimsErr := json.Marshal(record.RequesterClaims, json.FormatNilSliceAsNull(true))
 
 	err := errors.Join(keyErr, projectErr)
 	if err != nil {
 		return fmt.Errorf("insert agent launch: %w", err)
 	}
 
-	if requestErr != nil || claimsErr != nil {
+	if requestErr != nil {
 		return errRecord
 	}
 
 	return s.exec(ctx, "insert agent launch", `INSERT INTO agent_launches
-		(id, project_id, request, created_at, state, requester, requester_claims)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`, key, project, string(request),
-		s.db.TimeValue(record.CreatedAt), running, record.Launch.Requester, string(claims))
+		(id, project_id, request, created_at, state) VALUES ($1,$2,$3,$4,$5)`,
+		key, project, string(request), s.db.TimeValue(record.CreatedAt), running)
 }
 
 func (s Store) exec(ctx context.Context, what, statement string, args ...any) error {
@@ -69,7 +67,7 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	request, state, requester, requesterClaims  string
+	request, state                              string
 	workload, instance, worker, reason, message sql.NullString
 	created                                     database.Time
 	exitCode, patchSize                         sql.NullInt64
@@ -100,14 +98,12 @@ func (s Store) GetLaunch(
 	}
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest,
-		requester, requester_claims
+		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
 		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
-		&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest,
-		&row.requester, &row.requesterClaims)
+		&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -124,13 +120,12 @@ func (s Store) record(
 ) (agents.LaunchRecord, error) {
 	var record agents.LaunchRecord
 
-	if json.Unmarshal([]byte(row.request), &record.Launch) != nil ||
-		json.Unmarshal([]byte(row.requesterClaims), &record.RequesterClaims) != nil {
+	if json.Unmarshal([]byte(row.request), &record.Launch) != nil {
 		return agents.LaunchRecord{}, errRecord
 	}
 
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
-	record.CreatedAt, record.Launch.Requester = row.created.Time, row.requester
+	record.CreatedAt = row.created.Time
 
 	var workloadErr, instanceErr, workerErr error
 

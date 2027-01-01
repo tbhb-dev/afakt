@@ -57,24 +57,6 @@ func (e AgentLaunchResultOutcome) Valid() bool {
 	}
 }
 
-// Defines values for AgentRequesterClaimSourceName.
-const (
-	AgentRequesterClaimSourceNameClient AgentRequesterClaimSourceName = "client"
-	AgentRequesterClaimSourceNameGuest  AgentRequesterClaimSourceName = "guest"
-)
-
-// Valid indicates whether the value is a known member of the AgentRequesterClaimSourceName enum.
-func (e AgentRequesterClaimSourceName) Valid() bool {
-	switch e {
-	case AgentRequesterClaimSourceNameClient:
-		return true
-	case AgentRequesterClaimSourceNameGuest:
-		return true
-	default:
-		return false
-	}
-}
-
 // AgentAllowedCommand One program and the words that must follow its name.
 type AgentAllowedCommand struct {
 	// Command The program and any required words, separated by single spaces.
@@ -94,12 +76,6 @@ type AgentHarnessSettings struct {
 type AgentLaunchAccepted struct {
 	// LaunchID The ID of the launch.
 	LaunchID string `json:"launchID"`
-
-	// Requester The verified caller that requested the launch.
-	Requester *string `json:"requester,omitempty"`
-
-	// RequesterClaims The claims the requester sent about its agent.
-	RequesterClaims *[]AgentRequesterClaim `json:"requesterClaims,omitempty"`
 }
 
 // AgentLaunchPatch The workspace patch that the server keeps for a launch. An empty one has the size 0.
@@ -118,12 +94,6 @@ type AgentLaunchPending struct {
 
 	// Outcome That the launch is still running.
 	Outcome AgentLaunchPendingOutcome `json:"outcome"`
-
-	// Requester The verified caller that requested the launch.
-	Requester *string `json:"requester,omitempty"`
-
-	// RequesterClaims The claims the requester sent about its agent.
-	RequesterClaims *[]AgentRequesterClaim `json:"requesterClaims,omitempty"`
 }
 
 // AgentLaunchPendingOutcome That the launch is still running.
@@ -179,12 +149,6 @@ type AgentLaunchResult struct {
 	// Reason A CamelCase reason code, empty after success.
 	Reason string `json:"reason"`
 
-	// Requester The verified caller that requested the launch.
-	Requester *string `json:"requester,omitempty"`
-
-	// RequesterClaims The claims the requester sent about its agent.
-	RequesterClaims *[]AgentRequesterClaim `json:"requesterClaims,omitempty"`
-
 	// Stderr The captured standard error.
 	Stderr string `json:"stderr"`
 
@@ -200,21 +164,6 @@ type AgentLaunchResult struct {
 
 // AgentLaunchResultOutcome How the launch ended.
 type AgentLaunchResultOutcome string
-
-// AgentRequesterClaim One piece of unverified attribution that came with the request to launch.
-type AgentRequesterClaim struct {
-	// Name The claim's name.
-	Name string `json:"name"`
-
-	// SourceName The source assigned by the listener.
-	SourceName AgentRequesterClaimSourceName `json:"sourceName"`
-
-	// Value The value claimed, or the hash of a claimed session or subagent ID.
-	Value string `json:"value"`
-}
-
-// AgentRequesterClaimSourceName The source assigned by the listener.
-type AgentRequesterClaimSourceName string
 
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error = common.Error

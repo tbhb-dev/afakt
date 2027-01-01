@@ -17,30 +17,26 @@ import (
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
 
-// submit sends the request that starts the launch, once, and returns its acceptance.
-func submit(ctx context.Context, server Server, request Request) (wire.AgentLaunchAccepted, error) {
+// submit sends the request that starts the launch, once, and returns its ID.
+func submit(ctx context.Context, server Server, request Request) (string, error) {
 	limited, cancel := context.WithTimeout(ctx, submitLimit)
 	defer cancel()
 
 	response, err := server.SubmitAgentLaunch(limited, request.Launch)
 	if err != nil {
 		if launch := cutAcceptance(err); launch != "" {
-			return wire.AgentLaunchAccepted{
-				LaunchID:        launch,
-				Requester:       nil,
-				RequesterClaims: nil,
-			}, nil
+			return launch, nil
 		}
 
-		return wire.AgentLaunchAccepted{}, submitFailure(ctx, request.Streams.Invocation, err)
+		return "", submitFailure(ctx, request.Streams.Invocation, err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
 
-	launch := acceptance(response)
+	launch := acceptedID(response)
 
-	if response.StatusCode != http.StatusAccepted || launch.LaunchID == "" {
-		return wire.AgentLaunchAccepted{}, unsure(ctx, request.Streams.Invocation, launch.LaunchID)
+	if response.StatusCode != http.StatusAccepted || launch == "" {
+		return "", unsure(ctx, request.Streams.Invocation, launch)
 	}
 
 	return launch, nil
@@ -57,21 +53,19 @@ func cutAcceptance(err error) string {
 	return locatedID(cut.Header)
 }
 
-// acceptance reads the launch from the response body. An incomplete body can
-// still leave the launch's ID in the Location header.
-func acceptance(response *http.Response) wire.AgentLaunchAccepted {
+// acceptedID is the ID that an answer to a submission names, in its body or else in its
+// Location header, or "" without a whole ID in either.
+func acceptedID(response *http.Response) string {
 	var accepted wire.AgentLaunchAccepted
 
-	err := json.NewDecoder(response.Body).Decode(&accepted)
-	if err == nil && isLaunchID(accepted.LaunchID) {
-		return accepted
+	// A body that doesn't decode leaves the header.
+	_ = json.NewDecoder(response.Body).Decode(&accepted)
+
+	if isLaunchID(accepted.LaunchID) {
+		return accepted.LaunchID
 	}
 
-	return wire.AgentLaunchAccepted{
-		LaunchID:        locatedID(response.Header),
-		Requester:       nil,
-		RequesterClaims: nil,
-	}
+	return locatedID(response.Header)
 }
 
 // locatedID is the ID of the launch whose result the Location header names, or "".

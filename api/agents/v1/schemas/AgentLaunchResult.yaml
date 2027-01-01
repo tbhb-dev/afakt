@@ -8,15 +8,6 @@ additionalProperties: false
 required: [launchID, worker, workloadID, outcome, exitCode, stdout, stderr, reason]
 properties:
   launchID: {description: The ID of the launch., type: string, maxLength: 39}
-  requester:
-    description: The verified caller that requested the launch.
-    type: string
-    maxLength: 128
-  requesterClaims:
-    description: The claims the requester sent about its agent.
-    type: array
-    maxItems: 8
-    items: {$ref: ./AgentRequesterClaim.yaml}
   worker: {description: 'The ID of the worker that ran it, empty if none claimed it.', type: string, maxLength: 63}
   workloadID: {description: 'The ID of the workload, empty if unknown.', type: string, maxLength: 35}
   outcome:
