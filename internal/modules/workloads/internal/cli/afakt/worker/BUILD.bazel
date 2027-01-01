@@ -42,6 +42,7 @@ go_test(
         "server_internal_test.go",
         "shell_test.go",
     ],
+    args = ["-test.timeout=150s"],
     embed = [":worker"],
     deps = [
         "//internal/modules/workloads",
