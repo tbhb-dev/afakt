@@ -36,7 +36,7 @@ If the interpreter embeds a language such as Starlark, which functions can it ca
 
 ## Workflow artifacts
 
-A **workflow artifact** is intermediate data that a workflow passes by reference. It can hold serialized data, a file, or a directory. We propose a core value that identifies one immutable version and its form. The interpreter can bind that reference, pass it through a nested graph, and record its origin without reading the contents. A reference alone grants no access.
+A **workflow artifact** holds intermediate data that steps pass by reference. The reference identifies an immutable version. It lets the interpreter track the producer without reading the contents. On each read, the service checks access.
 
 | Form | What the reference identifies | What a consuming step can request |
 | --- | --- | --- |
@@ -44,20 +44,20 @@ A **workflow artifact** is intermediate data that a workflow passes by reference
 | File | The contents of one file | A stream or a file in the attempt workspace |
 | Directory | A snapshot of the whole tree, including relative paths and the content of each file | A directory in the attempt workspace |
 
-A directory reference pins the tree as a unit. A retry must see the same set of entries even if the producer has since added a file. For serialized data, the encoding tells the reader how to decode the bytes. The schema tells it which values are valid. A checker could compare the declared schemas before execution. The step implementation still needs to validate the decoded value.
+A directory reference pins the tree as a unit. Even if the producer adds a file later, a retry must see the original entries. For serialized data, use the encoding to decode the bytes and the schema to check the value. Before execution, a checker can compare declared schemas.
 
-A workflow can exchange data without publishing it. An afakt extension could [publish files for people to read](../artifacts/publishing.md) or import an [artifact version](../artifacts/model.md#versions) into a workflow. The extension would handle afakt's project ownership, permissions and publication rules.
+Steps can exchange data without publishing it. An afakt extension could [publish files for people to read](../artifacts/publishing.md) or import an [artifact version](../artifacts/model.md#versions) into a workflow. The extension would handle afakt's project ownership, permissions, and publication rules.
 
 ### Who chooses how to store serialized data?
 
-Support both an explicit workflow artifact and automatic storage of large values outside the workflow history. The distinction matters to the checker and to a step that reads the data.
+Choose how to declare the value based on what the consumer needs.
 
-- **Explicit artifact.** The author declares an artifact. A consumer gets a reference even for a small value. It can forward that reference without decoding the contents.
-- **Automatic storage.** The author declares an ordinary value. The runtime can store the bytes inline or externally. The consumer sees the same declared type and uses the same expressions in either case.
+- **Explicit artifact.** Even for small values, the consumer gets a reference it can forward without decoding the contents.
+- **Automatic storage.** For an ordinary value, the runtime can store the bytes inline or externally. Consumers use the same expressions on the same declared type in either case.
 
-Suppose a guard reads the number of failures in a test report. Adding detailed logs can push the report over a storage threshold. The same guard must still work. If the author declares the report as an artifact instead, a step can expose the count alongside the reference so the guard can decide whether to fetch the report.
+Suppose a guard reads the number of failures in a test report. Adding detailed logs can push the report over a storage threshold. That change must preserve the guard decision. For an explicit artifact, expose the count alongside the reference so the workflow can branch without fetching the report.
 
-Check [INV-012](invariants.md#check-execution-and-recovery) by changing the threshold between execution and replay. The runtime must recover the original value and preserve the guard decision. If the stored bytes are unavailable, report that failure separately from an absent output or an explicit null.
+Check [INV-012](invariants.md#check-execution-and-recovery) by changing the threshold between execution and replay. Replay must recover the original value and preserve the guard decision. If the stored bytes are unavailable, report that failure separately from an absent output or an explicit null.
 
 ### Who handles the contents?
 
@@ -65,17 +65,17 @@ Check [INV-012](invariants.md#check-execution-and-recovery) by changing the thre
 | --- | --- | --- |
 | Language | Bind a reference from workflow input or an earlier step | Expose a confirmed reference with its producer |
 | Storage adapter | Open the exact version through the service after an access check | Confirm the stored content and recover the reference after a lost reply |
-| Step implementation | Decode a value, open a stream, or stage files in the attempt workspace | Store declared outputs before releasing the workspace and return their references |
+| Operation adapter | Decode a value, open a stream, or stage files in the attempt workspace | Store declared outputs before releasing the workspace and return their references |
 
 The workflow storage adapter needs to identify the same logical write across deliveries. Acknowledgment loss after upload should lead to a lookup of that write. Running the operation again could repeat an effect.
 
 ### When should the worker stage input?
 
-Bind the reference once per visit. A guard can inspect declared metadata. If it skips the work, the binding can forward the reference without a download. If it proceeds, the implementation stages the content before the operation uses it. Keep the local path inside that attempt. Another worker can stage the same version again. An expired or inaccessible version must surface as such. Reading the newest version instead could change the input.
+Bind the reference once per visit. A guard can inspect declared metadata and skip the work without a download. Otherwise the worker stages the content for that attempt. Keep the path local to the attempt. On retry, fetch the same version. Report an expired or inaccessible version instead of fetching the newest one.
 
-For example, a build produces a patch and a verifier accepts a patch file. The verifier binds the reference to the build's patch. A retry on another worker gets the same patch in a new workspace. A repair produces a new reference for the next verification visit. A checker can flag a route that reaches verification without a patch. The service still has to check access at read time.
+For example, a verifier binds a reference to a patch from a build. On retry, another worker gets the same patch in a new workspace. A repair produces a new reference for the next verification visit. A checker can flag a route to verification that doesn't provide a patch.
 
-What retains a workflow artifact across retries, child runs and recovery? Can a failed attempt expose diagnostic files without supplying a successful output? What happens if work succeeds and the upload fails?
+How long should the store keep diagnostic files from a failed attempt? Can a reader inspect those files without a successful output?
 
 ## Where does policy come from?
 

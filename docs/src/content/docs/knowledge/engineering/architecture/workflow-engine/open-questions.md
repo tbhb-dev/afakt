@@ -31,17 +31,17 @@ Keep one entry here for each choice that affects more than one part of the desig
 
 - **[Visits and limits](control-flow.mdx).** Can limit routes form a cycle that doesn't consume a visit?
 - **[History queries](data-flow.md).** Can a guard tell that a check last ran on an earlier pass? Which values must the next run recover?
-- **[Retry boundaries](failure-and-cancellation.md#what-repeats-after-a-failure).** Which recovery policies can authors configure? Can collection resume after the worker loses its files? Which deadline governs a receipt lookup?
+- **[Retry boundaries](failure-and-cancellation.md#what-repeats-after-a-failure).** Which recovery policies can authors configure, and which deadline applies to a receipt lookup?
 - **[Retry eligibility](failure-and-cancellation.md).** When does the clock start? Can the author bound scheduling, start, or completion? Queue a retry before the cutoff and deliver it a day later.
 - **[Containment](core-language.md#which-steps-can-contain-graphs).** Can built-in scopes express a review panel with a quorum and safe cleanup? Try a stop while a batch still has queued work.
-- **[Step lifecycle](dynamic-semantics.mdx#step-lifecycle).** Which bindings run before the guard? Which hooks can repeat? Can a hook own a nested graph? Which embedded script languages can the checker analyze?
+- **[Step lifecycle](dynamic-semantics.mdx#step-lifecycle).** Which bindings run before the guard? Decide when hooks can repeat or own a nested graph and which script languages the checker can analyze.
 - **[Attempt inputs](dynamic-semantics.mdx).** Can a retry use feedback from the previous attempt while retaining the original visit input? Which operations can repeat after an uncertain result?
 
 ## Which rules belong in the language?
 
 - **[Core rules](core-language.md).** Can one machine-readable specification drive examples, derivation trees, and a stepper? Try a choice with two possible next steps. Can a reader see why each step qualifies?
 - **[Operations](extensions.md).** Do agent tasks, shell commands or direct Activity calls need their own rules? Lose a launch reply and try to stop the work without launching a second copy.
-- **[Workflow artifacts](extensions.md#workflow-artifacts).** Who sets the threshold for automatic storage? How does replay recover a value that a guard needs? How long must a workflow artifact survive? Who stages inputs and retains outputs when a retry changes workers? What does the storage adapter need to recover a lost upload receipt?
+- **[Workflow artifacts](extensions.md#workflow-artifacts).** Who sets the storage threshold and retention period? How should adapters recover inputs and upload receipts when a retry changes workers?
 - **[Policy](extensions.md#where-does-policy-come-from).** How much of Cedar should the language understand? Change the policy after a workflow checks it. Which service checks authority when the action starts?
 - **[Events and waits](events-and-waits.md).** Can one instruction cover answers before the wait, after the deadline, and on a retry? Deliver an answer at the deadline and change runs before the workflow reads it.
 
