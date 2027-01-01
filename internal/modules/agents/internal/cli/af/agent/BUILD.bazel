@@ -9,11 +9,11 @@ repo_files()
 go_library(
     name = "agent",
     srcs = ["agent.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent",
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
-        "//internal/modules/agents/internal/cli/afakt/agent/result",
-        "//internal/modules/agents/internal/cli/afakt/agent/run",
+        "//internal/modules/agents/internal/cli/af/agent/result",
+        "//internal/modules/agents/internal/cli/af/agent/run",
         "//internal/platform/cli",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",

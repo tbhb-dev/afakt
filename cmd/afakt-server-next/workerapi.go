@@ -194,6 +194,7 @@ func newWorkerAPI(
 
 	handler, err := workerapi.NewHandler(workerapi.Deps{
 		Workloads: workerReports{Module: records},
+		Patches:   records,
 		Log:       log,
 		Join: &workerapi.Join{
 			Records:   workerRecords{joins: records.Joins()},

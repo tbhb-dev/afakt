@@ -218,6 +218,7 @@ type ContentRecords interface {
 	SweptRecords
 	OutputRecords
 	InputRecords
+	PatchRecords
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
@@ -288,6 +289,12 @@ type OutputRecords interface {
 	// have bytes of the query's range, in order, all read at one moment.
 	OutputParts(ctx context.Context, query workloads.OutputQuery) (
 		workloads.Output, []workloads.StoredPart, error)
+}
+
+// PatchRecords stores and looks up the workspace patch of an instance.
+type PatchRecords interface {
+	PatchRef(ctx context.Context, instanceID string) (*workloads.PatchRef, error)
+	SavePatch(ctx context.Context, instanceID string, content workloads.Content) error
 }
 
 // RecordStore reads workloads and their instances for the people and modules that ask.

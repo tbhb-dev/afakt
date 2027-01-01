@@ -21,6 +21,17 @@ if [ "$1" = info ]; then echo "$JAVA_HOME"; exit; fi
 echo started >>"$JAVA_HOME/clients"
 case $CLIENT in
 hangs) exec sleep 120 ;;
+retry)
+  if [ "$(wc -l <"$JAVA_HOME/clients")" -eq 1 ]; then exec sleep 120; fi
+  for pidfile in "$JAVA_HOME/server/server.pid.txt" "$JAVA_HOME/child.pid"; do
+    pid=$(cat "$pidfile")
+    if [ -r "/proc/$pid/stat" ] && ! grep -q ') Z ' "/proc/$pid/stat"; then
+      echo "process $pid from $pidfile is still running" >&2
+      exit 9
+    fi
+  done
+  exit 0
+  ;;
 lost) exit 37 ;;
 *) exit 7 ;;
 esac
@@ -60,3 +71,79 @@ grep -q idle-server-tasks "$TEST_TMPDIR/out/attempt2/jcmd-threads.txt"
 grep -q connection "$TEST_TMPDIR/out/attempt2/server-memory.log"
 # timeout ends this one with status 124, because a busy server may take long.
 check hangs command 124 1
+
+# A live server and its child are killed and gone before the retry starts.
+rm -f "$TEST_TMPDIR/child.pid"
+(
+  sh -c 'sleep 120 & echo "$!" >"$1"; wait' _ "$TEST_TMPDIR/child.pid" &
+  echo "$!" >"$TEST_TMPDIR/server/server.pid.txt"
+)
+for _ in $(seq 1 40); do
+  [[ -s $TEST_TMPDIR/child.pid ]] && break
+  sleep 0.05
+done
+[[ -s $TEST_TMPDIR/child.pid ]]
+check retry idle-server-tasks-0 0 2
+
+# Get-ProcessTreeIds finds descendants, and Wait-ProcessExit waits until a
+# process exits or stops at its own time limit.
+timeout 30 pwsh -NoProfile -NonInteractive -Command - <<'EOF'
+$ErrorActionPreference = 'Stop'
+$tokens = $null; $errs = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile(
+  (Resolve-Path 'ci/run/hang-watchdog.ps1').Path, [ref]$tokens, [ref]$errs)
+if ($errs.Count -gt 0) { throw "parse errors: $errs" }
+foreach ($name in @('Get-ChildMap', 'Get-ProcessTreeIds', 'Wait-ProcessExit')) {
+  $fn = $ast.Find({
+    $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+    $args[0].Name -eq $name
+  }, $true)
+  if (-not $fn) { throw "$name not found" }
+  Invoke-Expression $fn.Extent.Text
+}
+
+$childFile = Join-Path $env:JAVA_HOME 'tree-child.pid'
+$parent = Start-Process sh -ArgumentList '-c', "sleep 30 & echo `$! > `"$childFile`"; wait" -NoNewWindow -PassThru
+try {
+  $childText = ''
+  for ($i = 0; $i -lt 40 -and -not $childText; $i++) {
+    Start-Sleep -Milliseconds 50
+    $raw = Get-Content -LiteralPath $childFile -TotalCount 1 -ErrorAction SilentlyContinue
+    if ($raw) { $childText = "$raw".Trim() }
+  }
+  $childPid = [int]$childText
+  $tree = @(Get-ProcessTreeIds @([int]$parent.Id))
+  if ($tree -notcontains [int]$parent.Id -or $tree -notcontains $childPid) {
+    throw "tree ($($tree -join ',')) missing $($parent.Id) or $childPid"
+  }
+} finally {
+  if (-not $parent.HasExited) { $parent.Kill($true) }
+  $parent.Dispose()
+}
+
+$short = Start-Process sleep -ArgumentList 2 -NoNewWindow -PassThru
+try {
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $left = @(Wait-ProcessExit @($short) 10)
+  $sw.Stop()
+  if ($left.Count -ne 0 -or -not $short.HasExited -or $sw.Elapsed.TotalSeconds -lt 1.5) {
+    throw "expected exit wait: left=$($left -join ',') exited=$($short.HasExited) elapsed=$($sw.Elapsed.TotalSeconds)"
+  }
+} finally {
+  if (-not $short.HasExited) { $short.Kill() }
+  $short.Dispose()
+}
+
+$stuck = Start-Process sleep -ArgumentList 30 -NoNewWindow -PassThru
+try {
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $left = @(Wait-ProcessExit @($stuck) 1)
+  $sw.Stop()
+  if ($left.Count -ne 1 -or $left[0] -ne $stuck.Id -or $stuck.HasExited -or $sw.Elapsed.TotalSeconds -gt 5) {
+    throw "expected bounded wait: left=$($left -join ',') exited=$($stuck.HasExited) elapsed=$($sw.Elapsed.TotalSeconds)"
+  }
+} finally {
+  if (-not $stuck.HasExited) { $stuck.Kill() }
+  $stuck.Dispose()
+}
+EOF

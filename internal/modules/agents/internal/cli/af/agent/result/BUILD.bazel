@@ -7,37 +7,27 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "run",
-    srcs = [
-        "run.go",
-        "run_options.go",
-        "run_submit.go",
-    ],
-    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run",
+    name = "result",
+    srcs = ["result.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
-        "//internal/modules/agents",
-        "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
+        "//internal/platform/cli/shellword",
         "//internal/platform/typeid",
         "//sdk/go",
         "//sdk/go/agents",
         "//vendor/github.com/spf13/cobra",
-        "//vendor/github.com/spf13/pflag",
     ],
 )
 
 go_test(
-    name = "run_test",
-    srcs = [
-        "run_submit_test.go",
-        "run_test.go",
-    ],
+    name = "result_test",
+    srcs = ["result_test.go"],
     deps = [
-        ":run",
+        ":result",
         "//internal/platform/cli",
-        "//sdk/go",
         "//sdk/go/agents",
     ],
 )
