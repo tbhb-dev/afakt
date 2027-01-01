@@ -33,7 +33,7 @@ All telemetry of Claude Code and Codex takes this path. The request's address en
 
 **afakt doesn't open a new port.** The workload API has its address already, and no program on the worker or in the server listens for a harness.
 
-**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use the guest-proxy connection. Telemetry doesn't need code in a driver. A worker on another computer sends telemetry once it runs workloads, which [waits for the model route](steps.md) to leave `link.sock`.
+**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use the guest-proxy connection. Telemetry doesn't need code in a driver. On every computer, the server's own too, telemetry [waits for model requests to come with their instance](steps.md#the-instance-on-the-model-route).
 
 ## The token
 
@@ -68,7 +68,7 @@ After the guest stops, the proxy gets up to 5 seconds to send what's in its queu
 2. In its own records, the server finds the launch that's bound to that instance. A harness's last exports arrive after its launch has ended, so this route doesn't need a running one. Agent identity already [accepts telemetry](../../engineering/architecture/agents/identity.md#attribution-of-a-request) without a launch.
 3. Of the body, it reads at most 4 MiB, and [counts what's in the export before it parses it](limits.md#counting-before-parsing).
 4. Parsing discards the fields that the server's protobuf types don't know.
-5. It [removes](identity-and-content.md#what-passes) claims, content, and bodies, and [sets the identity](identity-and-content.md#identity).
+5. It [removes](identity-and-content.md#what-passes) claims, content, and bodies, records each known field [as its type allows](identity-and-content.md#types-of-known-fields), and [sets the identity](identity-and-content.md#identity).
 6. It runs the [filter for secrets](identity-and-content.md#secrets) over what's left, and then cuts the strings.
 7. The records go into a queue for the collector.
 8. Then it answers the proxy. A request never waits for the collector, so an answer doesn't show that the collector got anything.
@@ -87,4 +87,4 @@ Without a collector's URL, the server discards the records and counts them.
 
 ## Beside the model route
 
-A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. On `main`, model requests still go over `link.sock`, which has neither TLS nor a token, so the two don't share that last connection yet. An export doesn't have a credential in it, and the model route doesn't change. afakt doesn't set `TRACEPARENT` for a harness, and the [settings](harness-settings.md#files) keep both harnesses from adding trace headers to a model request. This RFC filters telemetry only, and the model route passes answers on as before.
+A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. On `main`, model requests still go over `link.sock`, which has neither TLS nor a token, so the two don't share that last connection yet. Before any export, [the model route moves](steps.md#the-instance-on-the-model-route) to that connection. A raw export can have a credential in it, such as in an error text. What leaves the server after the [filter](identity-and-content.md#secrets) has none that the filter finds. afakt doesn't set a [`traceparent`](harness-settings.md#traceparent) for a harness. This RFC filters telemetry only, and the model route passes answers on as before.

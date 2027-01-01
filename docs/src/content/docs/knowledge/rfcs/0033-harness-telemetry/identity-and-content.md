@@ -18,11 +18,11 @@ sidebar: {label: Identity and content, order: 3}
 
 ## What passes
 
-**A field of a log record or a span passes unless a list names it. Metrics and resource attributes pass only what's listed** (proposed), because they become labels. The server applies both, whatever the harness's settings say.
+**In log records and spans, the server records a field that it knows only as its [type](#types-of-known-fields) allows. It passes error text, and any field that it doesn't find on a list, without changing the type** (proposed). Metrics and resource attributes become labels. For them, only what's on a list gets through. The harness's settings don't change either rule.
 
 | Part of an export | What passes |
 | --- | --- |
-| Log records and spans, with their names, events, links, statuses, and scopes | Every field, except those of the [three lists](#three-lists) |
+| Log records and spans, with their names, events, links, statuses, and scopes | Known fields by their [type](#types-of-known-fields), and unknown fields and error text as they're sent. Nothing that the [three lists](#three-lists) remove |
 | Resource attributes, on every signal | `service.version` and `os.type`, each with [listed values](#labels-and-series), beside the [identity](#identity) that the server sets |
 | Metric names, units, scope names, and points | What the [lists for metrics](#labels-and-series) have |
 | Metric descriptions, exemplars, and fields that the server's protobuf types don't know | Nothing. The [filter](#secrets) can't read an unknown field, and an exemplar has open attributes and a trace ID |
@@ -31,7 +31,7 @@ Whatever passes then goes through the [filter for secrets](#secrets), and the se
 
 ## Three lists
 
-The code has three lists of names for log records and spans. A name counts wherever it's the key of an attribute or of a map, at any depth. A record's own body isn't a key, so it passes after the filter.
+The code has three lists of names for what it removes from log records and spans. A name counts wherever it's the key of an attribute or of a map, at any depth.
 
 ### Claims of identity or owner
 
@@ -48,7 +48,7 @@ Without `telemetry_content: include`, the server removes these. It counts each o
 | Codex | `arguments`, `output`, and `prompt` | `arguments` and `output` with default settings, `prompt` once turned on |
 | Codex | `response` and `rationale`, which [`log_agent_responses`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/agent_response.rs) and [`log_guardian_assessments`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/guardian_assessment.rs) add | Read in the source only |
 
-Each name holds for both harnesses. With `arguments` and `output` removed, Codex's [log event for a tool](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/tool_result.rs), which has the arguments whole and 2 KiB of the output, still says which tool ran, how long it took, and whether it worked.
+Each name holds for both harnesses. With `arguments` and `output` removed, Codex's [log event for a tool](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/tool_result.rs), which has the arguments whole and 2 KiB of the output, still says which of Codex's own tools ran, how long it took, and whether it worked.
 
 **A new content field passes until somebody sees it,** also without `include`, when a version of a harness puts content under a name that no list has. Only the [test with the real programs](trials.md#tests-that-the-pieces-bring) catches it, before the image takes that version, and only if a run of the test fills the field.
 
@@ -56,9 +56,25 @@ Each name holds for both harnesses. With `arguments` and `output` removed, Codex
 
 Bodies never pass, also not with `include`. The list has Claude Code's `api_request_body` and `api_response_body` events, which go as a whole, and the keys `body` and `body_ref`.
 
+## Types of known fields
+
+**Besides the three lists, the code has the names that the versions in the image send, and gives each one a type** (proposed). The names come from recordings of runs like the [trials](trials.md). The types are those of [values of flags and arguments](../../engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments), with one added. [`observability-018`](../../../../../rules/engineering/observability.yaml#observability-018) applies to known fields, without an exception.
+
+| A known field's type | Such as | What the server records |
+| --- | --- | --- |
+| Yes or no, a number, a duration, a size, a version | Counts of tokens, durations, `success` | The value |
+| One of a fixed list | `decision`, `tool_name` | The value, or `other` |
+| An ID or a model's name that a harness made, in a form that the server checks. This type is new (proposed) | `session.id`, `conversation.id`, `user.account_id`, `organization.id`, `model` | The value |
+| An address | An endpoint | The scheme and the host |
+| A command | `full_command`, `bash_command` | Only its word count |
+| A folder, a file, any other text, or a secret | `file_path`, `prompt`, `tool_input` | Only that it's there |
+| Error text | `error`, `error.message`, a span status's message | The text, after the filter, and cut |
+
+If a value doesn't fit its type, or a known name doesn't have a type, the server puts `[present]` in place of the value. It keeps a record's own body if that's the name of an event that it knows. Any other body of such an event becomes `[present]` too. For an event that isn't on a list, the body passes.
+
 ## New names
 
-**The server counts the names that it doesn't know, and passes them** (proposed). To tell a new name from an old one, the code also has the names that the versions in the image send, as recordings of runs like the [trials](trials.md) show them. Those names decide nothing about what passes. A name is new if they don't have it and none of the three lists does. That covers keys, and the names of events and spans.
+**The server counts the names that it doesn't know, and passes them** (proposed). A name is new if it isn't among the known names and none of the three lists has it. That covers keys, and the names of events and spans.
 
 - **The counter is `afakt.telemetry.workload.unlisted`,** with `afakt.harness` and the signal as its labels. A name comes from the workload, so it's never a label, as [`observability-008`](../../../../../rules/engineering/observability.yaml#observability-008) says.
 - **The name shows up in the server's own log,** in one line at the level info, with the harness, its `service.version`, and the instance. The server filters the name first and cuts it at 128 bytes. The field itself is in the store with the record.
@@ -83,16 +99,20 @@ afakt never gives a workload the provider's credential, and the guest has only a
 
 **The server runs a filter for secrets over whatever passes, before the queue to the collector.** It covers each key, each string and byte value, each name, each record's body, and each span status's message. **It runs before the cut at 1 KiB,** because a pattern can miss the half of a token that a cut leaves. Each match becomes `[redacted]`, and `afakt.telemetry.workload.redacted` counts it. It looks in this order:
 
-1. **The values that the server put in for this instance.** These are the sign-in's token or the API key, also after `Bearer`, and in base64. This check is exact, and matters most.
+1. **The values that the server put in for this instance,** and those of its current sign-in. These are the sign-in's token or the API key, also after `Bearer`, and in base64. This check is exact, and matters most.
 2. **afakt's own tokens and placeholders,** by their start, `afakt_`.
 3. **Known patterns,** for keys of providers, tokens of GitHub, JSON Web Tokens, private keys, and passwords in URLs. A brokered placeholder for GitHub looks like such a token.
 4. **The value after the name of a header:** `authorization`, `proxy-authorization`, `x-api-key`, `x-goog-api-key`, `cookie`, or `set-cookie`, in a text, or as a key. This step also takes `placeholder`, the word that stands for a sign-in's token in a workload.
 
-**The model gateway's module does the exact check** (proposed), and hands no secret to `harnesstelemetry`. It takes a text and the instance, and returns where the text has a run of 12 bytes or more of one of the secrets. A run of 12 also finds a token that a harness or a provider has cut. The gateway keeps in memory what it put into each instance's requests, so that a token that it renewed during a run still counts. If the check fails, the server doesn't pass the export on: it answers 503, and the proxy sends it again.
+**The model gateway's module does the exact check** (proposed), and hands no secret to `harnesstelemetry`. It takes a text and the instance, and returns where the text has a run of 12 bytes or more of one of the secrets. A run of 12 also finds a token that a harness or a provider has cut. If the check fails, the server doesn't pass the export on: it answers 503, and the proxy sends it again.
+
+**The check needs to know which instance each model request came from.** Today the model route has the workload's ID and the LLM profile, without an instance. [The exact check waits](steps.md#the-instance-on-the-model-route) for an authenticated one.
+
+**The check doesn't wait for a first model request.** For each instance, it starts from the current sign-in in the store, which the server finds through the LLM profile that the instance started with. This matters after a server restart, when the gateway's memory is empty and proxies still send exports from before. Beside that, the gateway keeps in memory every value that it put into the instance's requests, until the server records the instance's end (proposed). A token that it renewed during a run then still counts. The server refuses exports after the end.
 
 **The filter doesn't find everything:**
 
-- a secret that matches no pattern and that the server didn't put in, such as one in the workload's files or environment, or a brokered credential that the proxy adds
+- a secret that matches no pattern and that the server didn't put in, such as one in the workload's files or environment, or a [brokered credential](steps.md#later-work) that the proxy adds
 - another encoding, such as hexadecimal, percent-encoding, compression, or base64 of a longer text that has the token inside
 - a part shorter than 12 characters, or a token split over two fields or records
 - after a server restart, a token that the server had replaced before it, unless a pattern matches it
@@ -102,7 +122,9 @@ afakt never gives a workload the provider's credential, and the guest has only a
 
 **Until `telemetry_content` exists, every launch is `omit`.** With `omit`, the server removes the [names of prompts and tool content](#prompts-and-tool-content). Content can still arrive in [error text](#error-text) or under a new name, and a task can write it anywhere.
 
-**With `include`,** the launch sets Claude Code's content variables and Codex's `-c otel.log_user_prompt=true`, and the server keeps the prompts and tool content, with up to 64 KiB in each such field. Bodies still never pass. The filter for secrets still runs, and the cut for error text stays at 1 KiB.
+**With `include`, the same types apply** (proposed). The server no longer removes the names of prompts and tool content, and records each one only as its [type](#types-of-known-fields) allows. A command in `full_command` or `bash_command` gives its word count. Any other name, such as for a prompt, an answer, a tool's output, or a file's path, gives `[present]`. No text of a prompt or of tool content arrives by those names, and bodies never do.
+
+Recording the text itself takes a further change to [`observability-018`](../../../../../rules/engineering/observability.yaml#observability-018). The design of `include` has to propose that change, and say which content switches a launch sets. The operator then rules on it.
 
 **`omit` covers what the recordings show the harnesses sending, not a hostile task.** A task can write any text into any field that passes, such as a tool's name. By adding a field of its own, or by encoding a secret, it gets past the lists and the filter.
 
@@ -121,7 +143,8 @@ The server sets the identity, whatever the workload claims. It starts from the i
 - **`codex_exec` is the name that Codex gives itself in `codex exec`.** It's Codex's originator, which [`codex exec` sets](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L322) and Codex [uses as `service.name`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/otel_init.rs#L177-L178). A query by that name then finds runs of `codex exec` inside and outside afakt.
 - **The server replaces each trace ID,** in spans, records, and links, with a hash of the instance and the harness's own ID. Spans and logs of one run stay together, and a workload can't add to a trace of the server or of another workload.
 - **A time outside the instance's life,** with 5 minutes to spare on each side, becomes the time of arrival.
-- **The harness's own claims pass on records and spans,** such as `session.id`, `conversation.id`, `user.id`, `user.email`, and `organization.id`. afakt doesn't rely on them.
+- **The harness's own claims stay on records and spans,** such as `session.id`, `conversation.id`, and `organization.id`, each as its [type](#types-of-known-fields) allows. afakt doesn't rely on them.
+- **The account's email address passes unchanged** (proposed). A signed-in harness puts `user.email` on every record, by [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) and [Codex's source](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/events/shared.rs). It isn't on any list, which puts it under [choice 1](index.md#decisions-to-make). The trials didn't sign in. Whether a harness in a workload gets the address at all wasn't tried.
 
 ## Labels and series
 
