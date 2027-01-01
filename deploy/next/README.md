@@ -24,17 +24,12 @@ The server starts with an empty `server.toml`. It needs a table only for what yo
 origin = "http://127.0.0.1:8093"
 ```
 
-To run workloads, the worker needs the path of the server's link socket. On Linux, write it into `worker.env`. On macOS, it's in the worker's LaunchAgent.
-
-```sh
-printf 'AFAKT_NEXT_LINK_SOCKET=%s\n' "$HOME/afakt-next/server/link.sock" >~/afakt-next/worker.env
-```
-
-A worker takes its identity from a join. For that, the server needs the address of its worker API in `server.toml`:
+A worker takes its identity from a join. For that, the server needs the addresses of its worker API and workload API in `server.toml`:
 
 ```toml
 [server]
 worker_api_origin = "https://127.0.0.1:9440"
+workload_api_origin = "https://127.0.0.1:9441"
 ```
 
 ## Join the worker

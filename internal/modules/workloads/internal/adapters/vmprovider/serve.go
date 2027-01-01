@@ -276,7 +276,6 @@ func (plan boot) runGuest(
 		InstanceID:   instanceID,
 		Access:       attached.access,
 		Receipt:      receipt,
-		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,

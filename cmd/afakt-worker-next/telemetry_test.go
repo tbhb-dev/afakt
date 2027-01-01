@@ -47,7 +47,7 @@ func runWorker(t *testing.T, address string, use func(stderr *shared)) (int, str
 
 	dir := workloadstest.Folder(t)
 	proc := newTestProcess(
-		[]string{"--data-dir=" + dir, "--link-socket=" + dir + "/l", testHealthFlag},
+		[]string{"--data-dir=" + dir, testHealthFlag},
 		map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": address},
 		io.Discard,
 		&stderr,

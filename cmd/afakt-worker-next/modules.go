@@ -20,12 +20,12 @@ type runnerFunc func(context.Context) error
 
 // moduleDeps is what modules receive when wired into the worker.
 type moduleDeps struct {
-	version           string
-	dataDir, linkPath string
-	vmImage           string
-	keyInFile         bool
-	health            health.Registry
-	log               *slog.Logger
+	version   string
+	dataDir   string
+	vmImage   string
+	keyInFile bool
+	health    health.Registry
+	log       *slog.Logger
 }
 
 // wired is what the modules give the program: its runners, and what the worker's
@@ -49,7 +49,7 @@ func defaultModules() moduleSet {
 // registerModules builds and registers every module of afakt-worker.
 func registerModules(ctx context.Context, deps moduleDeps) (wired, error) {
 	module := afaktworker.Connect(ctx, afaktworker.HostConfig{
-		Version: deps.version, DataDir: deps.dataDir, LinkPath: deps.linkPath,
+		Version: deps.version, DataDir: deps.dataDir,
 		VMImage: deps.vmImage, KeyInFile: deps.keyInFile,
 	}, secretsworker.New(), deps.log)
 
@@ -84,7 +84,6 @@ func build(
 		built, err = mods.register(ctx, moduleDeps{
 			version:   version,
 			dataDir:   cfg.dataDir,
-			linkPath:  cfg.linkSocket,
 			vmImage:   cfg.vmImage,
 			keyInFile: cfg.keyInFile,
 			health:    checks,

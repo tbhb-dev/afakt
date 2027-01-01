@@ -70,9 +70,6 @@ type Provider struct {
 	VMImage string
 
 	//exhaustruct:optional
-	Link string // The server's link.sock, for a workload with a profile.
-
-	//exhaustruct:optional
 	client *Client // Set for a worker that waits for the main process.
 	//exhaustruct:optional
 	life *os.File // That worker's pipe, which the supervisor reads.

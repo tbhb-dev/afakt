@@ -126,12 +126,13 @@ func TestWorkerAPIJoinRefusalsOfAProgram(t *testing.T) {
 		tokenUsed, server.usedToken(*joined.WorkerID), hasServer)
 }
 
-// A worker without the server's link.sock joins and reports, and gets no workload.
-func TestWorkerAPIWithoutALinkSocket(t *testing.T) {
+// Never: a worker that takes workloads and can't run them, because its hypervisor is
+// missing. It joins and reports, and gets no workload.
+func TestWorkerAPIWithoutAHypervisor(t *testing.T) {
 	t.Parallel()
 
 	server := startReachable(t)
-	member := server.unlinkedProgram()
+	member := server.noHypervisorProgram()
 	workerID := member.join()
 	member.ready()
 
