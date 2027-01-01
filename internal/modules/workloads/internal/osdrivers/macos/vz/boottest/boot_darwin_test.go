@@ -352,9 +352,8 @@ func start(t *testing.T, script string) supervised {
 
 	var intent workloads.Intent
 
-	intent.InstanceID = "workload_instance_01kc000000e008000000000001"
+	intent.InstanceID, intent.Run, intent.Reservation = "workload_instance_01kc000000e008000000000001", 1, 1
 	intent.WorkerID, intent.WorkloadID = "worker_01kc000000e0080000000000", "boottest"
-	intent.Run, intent.Reservation = 1, 1
 	intent.Image, intent.Memory, intent.VCPUs = "alpine", "1GiB", 2
 	intent.WorkspaceBytes, intent.ScratchBytes = workloads.MinDiskSize, workloads.MinDiskSize
 	check(t, s.provider.Intend(intent))
