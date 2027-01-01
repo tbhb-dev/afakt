@@ -6,7 +6,7 @@ x-afakt-id: 01mb743sd9fgcvgg103cedsnfn
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T00:26:00Z"
+  at: "2027-01-01T01:00:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Open questions, order: 0.75}
 ---
@@ -49,7 +49,7 @@ Keep one entry here for each choice that affects more than one part of the desig
 - **[History](instance-history.md).** Which decisions can a reader reconstruct from Temporal events alone? Try two pure steps between calls to an Activity.
 - **[Persistence and replay](replay.md).** Which definition, operation contracts, pending commands and receipts must the interpreter keep across restarts and runs? Send two different answers with the same request ID on either side of the handoff.
 - **[Effects](effects.md).** Who resolves an uncertain write? Delay the original request until after a retry succeeds. Can an operator find both receipts and see the risk before authorizing another attempt?
-- **[Concurrency](concurrency.md).** When may a winner reply and when may the next task reuse a workspace? Let the losing task acknowledge cancellation and then write again.
+- **[Concurrency](concurrency.md).** Can a parent report the first success before the [scope finishes](invariants.md#check-execution-and-recovery)? When can the next task reuse a workspace? Let the losing task acknowledge cancellation and then write again.
 - **[Recovery](failure-and-cancellation.md).** What must the caller learn when cleanup also fails? Cancel a task after it creates a file and deny the removal twice. Can a replacement worker find the remaining work?
 - **[Child workflows](child-workflows.md).** Who can stop a child after its parent finishes? Try the same stop before and after a worker restart.
 
