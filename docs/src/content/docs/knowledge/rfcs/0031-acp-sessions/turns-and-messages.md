@@ -35,7 +35,7 @@ One Agent Client Protocol (ACP) launch runs one prompted turn at a time. Turn 1 
 | `Cancelling` | The server sent `session/cancel` (repeating once after 0.5 s if still open) and waits up to 45 s for the adapter to finish the turn | `Cancelled`, `Completed` (the adapter finished the turn before the cancel took effect), `Failed` (`refusal`, error answer, or fatal error), `Interrupted` (`CancelIgnored` after 45 s, or owner, tunnel, adapter, or VM lost) |
 | `Completed` | The adapter answered `session/prompt` with `end_turn`, `max_tokens`, or `max_turn_requests` | Terminal |
 | `Cancelled` | The adapter answered `session/prompt` with `cancelled` | Terminal |
-| `Interrupted` | afakt lost the owner, tunnel, guest, or adapter mid-turn, or ended an adapter that ignored a cancel. The agent may have acted, so afakt never resends the prompt | Terminal |
+| `Interrupted` | afakt lost the owner, tunnel, guest, or adapter mid-turn, ended an adapter that ignored a cancel, or the model provider [stopped the turn](security-and-limits.md#distinct-failure-reasons). The agent may have acted, so afakt never resends the prompt | Terminal |
 | `Failed` | The adapter answered `session/prompt` with `refusal` or an error, or a protocol violation, stall timeout, or output budget limit ended the turn (proposed for `refusal`) | Terminal |
 
 **When has the adapter taken a message?** ACP answers `session/prompt` only when the turn finishes, with no earlier acknowledgement, and `session/update` notifications have no prompt ID. The `send` trial showed that a first `session/update` doesn't prove receipt. Codex sends `session_info_update` and (on turn 1) `available_commands_update` before issuing the model request, and Claude Code's `session_info_update` can trail the previous turn.
@@ -54,7 +54,7 @@ Tasks and conversations share one `agent_messages` store and one set of message 
 | `Delivering` | The server recorded delivery before writing `session/prompt`, so a restart can't send it twice |
 | `Delivered` | The adapter took the message and its turn is running |
 | `Answered` | Its turn finished with `Completed` |
-| `Interrupted` | Its turn ended `Cancelled` or `Interrupted` after delivery: by `--interrupt`, `stop`, a time limit, an ignored cancel, a crash, a lost owner or tunnel, or a `cancelled` answer that nobody asked for. afakt never resends it |
+| `Interrupted` | Its turn ended `Cancelled` or `Interrupted` after delivery: by `--interrupt`, `stop`, a time limit, an ignored cancel, a crash, a lost owner or tunnel, a provider's limit or outage, or a `cancelled` answer that nobody asked for. afakt never resends it |
 | `Failed` (proposed) | Its turn ended `Failed` after delivery, for one of the causes in [the turn table](#turn-lifecycle). afakt never resends it |
 | `DeliveryUnknown` | Its turn ended `Interrupted` or `Failed` while the message was still `Delivering`, before any frame confirmed receipt. afakt never resends it |
 | `Refused` | The run closed or failed before afakt began delivering the message |
