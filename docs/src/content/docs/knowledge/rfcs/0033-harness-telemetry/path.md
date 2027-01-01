@@ -16,75 +16,39 @@ sidebar: {label: The path, order: 1}
 
 # The path of harness telemetry
 
-![In the workload guest, three harnesses use OTLP over HTTP. Every harness sends logs to the guest agent. Claude Code also sends traces and metrics. Codex adds metrics. agy adds traces. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
+![Harness exports flow through the guest agent and workload proxy to the server, which filters them before sending them to the operator's collector. The proxy and server use a separate route and token audience for telemetry and model requests.](./path.d2)
 
-Claude Code, Codex, and agy use this path for their configured native exports. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
+## Route and credentials
 
-## The hops
+The agents image and launch settings point the native exporters at `https://otel.afakt.internal` over HTTP with uncompressed protobuf. Exports use OpenTelemetry Protocol (OTLP). Inside the workload, the guest agent captures traffic to that name on port 443 and uses the existing guest-proxy connection. On the worker, the proxy terminates Transport Layer Security (TLS) with a certificate from the workload's authority. This guest path serves Linux, macOS, and Windows without a new listener on each worker. Any guest process can send to the endpoint. The instance token proves the sender's identity to the server.
 
-| Hop | Who listens | Connection | What proves the sender |
-| --- | --- | --- | --- |
-| Harness to guest agent | The guest agent, which [captures](../../engineering/architecture/workloads/network-egress.md#capture-in-the-guest) the connection to `otel.afakt.internal:443` | Inside the virtual machine. The harness's Transport Layer Security (TLS) ends at the proxy, with a certificate of the workload's own authority | Nothing. Any program in the workload can send |
-| Guest agent to proxy | `afakt-workload-proxy` | The guest-proxy connection, HTTP/2 over TLS 1.3 on a virtual socket | The keys of this boot. One proxy serves one instance |
-| Proxy to server | The server's [workload API](../0023-spiffe-identities/tokens-and-routes.md#workload-api) | The [proxy-server connection](../../terms/proxy-server-connection.md), which the model route uses under RFC 0023 | A token for the audience `telemetry`, as [below](#the-token) |
-| Server to collector | The operator's collector | OTLP over gRPC, to the URL in `OTEL_EXPORTER_OTLP_ENDPOINT` of the server. `https` encrypts it | The headers in `OTEL_EXPORTER_OTLP_HEADERS`, as for the server's own telemetry |
+The proxy listens for `POST /v1/logs`, `/v1/traces`, and `/v1/metrics`. After queuing each body and answering the harness, the proxy forwards the raw export to `POST /v1/telemetry/{signal}` on the workload API. For that hop the supervisor supplies a token for the `telemetry` audience, with the claims and lifetime of the `llm` token. Both stay outside the guest. From the first version the server checks that token and refuses it for ended or quarantined instances. [RFC 0023 token checks](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token)
 
-**Only the server has the collector's credential.** The address and the headers are settings of the server. No workload, proxy, supervisor, or worker gets them.
+At intake the server filters and queues accepted records before acknowledging them. It sends them by OTLP over gRPC to its configured `OTEL_EXPORTER_OTLP_ENDPOINT`, with `OTEL_EXPORTER_OTLP_HEADERS`. Both settings belong to the server configuration. Exports have their own queues, apart from model requests, the control connection, and afakt's own telemetry. A linked collector would replace the relay's sender and still use afakt's filter. The footprint spike estimated about 18 MB for the collector, and its latest version conflicted with an embedded Temporal dependency. [Collector trade-offs](../../engineering/architecture/observability/index.md#choices-that-are-open)
 
-**afakt doesn't open a new port.** The workload API has its address already, and no program on the worker or in the server listens for a harness.
+## Exporter settings
 
-**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use the guest-proxy connection. Telemetry doesn't need code in a driver. On every computer, the server's own too, telemetry [waits for model requests to come with their instance](steps.md#the-instance-on-the-model-route).
+Claude Code's managed settings pin the endpoint, enable beta traces, and keep metrics as deltas. afakt pins Codex's log and metric destinations. It disables the trace exporter. A user can override the content switches or make Codex send cumulative metric points, which the server refuses. afakt leaves its trace context out of the harness environment. If the user opts in to Claude Code propagation, the trace ID belongs to Claude Code or comes from the user's own setting. On the model route, the gateway forwards the harness's headers unchanged.
 
-## The token
+agy uses its native exporter with the `ANTIGRAVITY_OTEL_EXPORTER_OTLP_ENDPOINT` and `ANTIGRAVITY_OTEL_EXPORTER_OTLP_PROTOCOL` launch variables in print and Agent Client Protocol (ACP) modes. Because vendor documentation omits these variables, the [trial](../../engineering/architecture/observability/harness-telemetry-trials.md#agy) checked them with agy 1.6.4.
 
-**The route has a token from its first build.** It's a token of RFC 0023 for the audience `telemetry`, with the same [claims and lifetime](../0023-spiffe-identities/tokens-and-routes.md#claims) as the one for `llm`.
+## Limits and failure
 
-- **It gets to the proxy the same way as the one for `llm`.** The supervisor requests both from the server, and passes them on together. Both stay outside the guest.
-- **An instance gets one if the provider of its LLM profile is `claude-code`, `codex`, or `agy`** (proposed), because only those [send telemetry](harness-settings.md#files).
-- **The server takes the identity from the token, and the proxy states none.** A proxy that a guest took over must not be able to name another workload. As on every route, that also [relies on the proxy's sandbox](../0023-spiffe-identities/changes-and-plan.md#steps).
-- **The server refuses the token of an ended or quarantined instance,** by [check 6 of RFC 0023](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token). This route has no exception.
+These proposed limits apply to all three harnesses and use measurements from short runs. A 64 KiB cap would have rejected a Codex export of about 150 KiB.
 
-## The proxy
-
-1. It ends TLS for `otel.afakt.internal` as it does for `llm.afakt.internal`.
-2. It accepts `POST /v1/logs`, `/v1/traces`, and `/v1/metrics` with a protobuf body. Other requests get a refusal.
-3. It reads the body under the [limits](limits.md) and puts it in a queue in memory.
-4. **Then it answers the harness at once.**
-5. Later, it sends each export, unread, to the server as `POST /v1/telemetry/{signal}` with its token for telemetry.
-
-The proxy doesn't parse OTLP, and doesn't add to what the workload says. A proxy that a guest took over can change, drop, or invent its own workload's telemetry, so telemetry doesn't prove what a workload did.
-
-**The proxy's memory has raw exports** until the server has filtered them, with any prompt, tool content, error text, or secret in them.
-
-The proxy doesn't write its queue to a file (proposed). Exports that it can't send wait in memory, up to the [size of the queue](limits.md#limits). At a stop it has 5 seconds, and then the rest goes with the process.
-
-**A block of the workload's network stops telemetry too** (proposed), as it stops model requests in the [egress block](../../engineering/architecture/workloads/containment.md#egress-block), which `main` doesn't have yet. Commands and the control connection go on. For telemetry, the proxy refuses new connections to `otel.afakt.internal` and ends the open ones. It still sends what it had taken before the block, because those exports go to the operator's own server and show what the workload did.
-
-After the guest stops, the proxy gets up to 5 seconds to send what's in its queue. The supervisor waits for that before it ends, and the worker reports the instance's end only after the supervisor has ended. That way, the token still passes when the last exports arrive.
-
-## The server
-
-1. It [checks the token](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token), which identifies the workload and its instance.
-2. In its own records, the server finds the launch that's bound to that instance. A harness's last exports arrive after its launch has ended, so this route doesn't need a running one. Agent identity already [accepts telemetry](../../engineering/architecture/agents/identity.md#attribution-of-a-request) without a launch.
-3. Of the body, it reads at most 4 MiB, and [counts what's in the export before it parses it](limits.md#counting-before-parsing).
-4. Parsing discards the fields that the server's protobuf types don't know.
-5. It [removes](identity-and-content.md#what-passes) claims, content, and bodies, records each known field [as its type allows](identity-and-content.md#types-of-known-fields), and [sets the identity](identity-and-content.md#identity).
-6. It runs the [filter for secrets](identity-and-content.md#secrets) over what's left, and then cuts the strings.
-7. The records go into a queue for the collector.
-8. Then it answers the proxy. A request never waits for the collector, so an answer doesn't show that the collector got anything.
-
-Without a collector's URL, the server discards the records and counts them.
-
-## Rejected ways
-
-| Way | Why not |
+| Scope | Proposed bound |
 | --- | --- |
-| An address on the worker, as [observability](../../engineering/architecture/observability/index.md#the-path-from-each-source) proposes today | In the [workload design](../0019-workload-trust-boundary/processes.md#who-does-what), a guest's data doesn't pass through the worker or the supervisor. The address would be a new listener on each host, which also has to learn which workload sends |
-| The proxy or the worker sends to the collector | A hostile guest attacks the proxy, which for that reason can't be the program that says which workload sent. Each worker would need the collector's address, and perhaps its token. The proxy would also parse OTLP and link more packages |
-| Through the supervisor-proxy pipe | The supervisor reads nothing from the guest, and [limits what the proxy can make it write](../../engineering/architecture/workloads/vm-hardening.md#supervisor). One export of Codex was about 150 KiB in a trial |
-| A first version without a token, over `link.sock`, where the proxy states the workload's ID | A proxy that a guest took over could name another workload |
-| A collector linked into the server, in the first version | [It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal](../../engineering/architecture/observability/index.md#choices-that-are-open). The identity and content rules would still be afakt's code. When a collector comes, it takes the place of the relay's sender, and the sender goes in the same change |
+| Proxy per instance | Four connections, 4 MiB per body, 10 seconds to read it, 1 MiB and 50 requests per second with a 16 MiB burst. A 16 MiB queue and two exports in flight. |
+| Server admission | Up to 2 exports per instance and 8 in total. 4 MiB and 10 seconds per body. Count the wire data before parsing. |
+| Export structure | 10,000 records, spans, or points. Up to 128 attributes each and 100,000 total. Nesting depth of 4 and keys of up to 128 bytes. |
+| Collector queue | 64 MiB total and 8 MiB per instance. No disk queue. |
 
-## Beside the model route
+The server refuses an entire export over a parse limit. Counting before parsing bounds allocation from densely packed records. Slow bodies can still occupy admission slots for ten seconds. As queues fill, server debug logs stop at one quarter, traces at half, other logs at three quarters, and metrics at full capacity. The proxy only uses the signal and drops the newest excess export.
 
-A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. Before any export, model requests use the [authenticated workload API](steps.md#the-instance-on-the-model-route) and the gateway gets the instance from it. A raw export can contain a credential in an error message while it waits in the proxy's memory. The server removes credentials the [filter](identity-and-content.md#secrets) finds before it sends the export to the collector. afakt doesn't set a [`traceparent`](harness-settings.md#traceparent) for a harness. This RFC filters telemetry only, and the model route passes answers on as before.
+Recovery ignores this data.
+
+### Delivery and shutdown
+
+Missing or expired tokens prompt renewal through the supervisor. Transient failures retry at the proxy with backoff from one to 30 seconds and honor a longer `Retry-After`. The server drops and counts failed collector sends after one attempt of up to ten seconds. A missing collector address also causes counted drops. Counters track rejections, filter matches, unknown names, and drops by bounded labels. A failed collector send produces a warning and a `telemetry-lost` fault. A launch with no received exports gets a warning. The proxy sends its counts with its next export.
+
+When an egress block starts, the proxy stops taking new exports and can send what it already accepted. When the guest session ends, the proxy has up to five seconds to drain before the instance ends. Quarantine or abrupt termination can lose the proxy queue. On a clean stop the server allows up to five seconds to drain. On a crash it loses the queue. A harness failure can discard unsent exports. Launch records, model requests, and audit records are independent of telemetry delivery.

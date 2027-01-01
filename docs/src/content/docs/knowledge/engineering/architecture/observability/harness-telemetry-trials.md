@@ -1,20 +1,22 @@
 ---
-type: RFC Page
+type: Architecture
 title: Trials of harness telemetry
-description: How Claude Code, Codex, and agy behaved with telemetry against a made-up provider, what the trials didn't cover, and the tests that the pieces bring.
+description: Observed exporter signals, settings, content, and failure behavior for Claude Code, Codex, and Antigravity.
 x-afakt-id: 01mb8fgmdkefbs2fy7nw2mv8eq
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2027-01-01T11:30:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [observability, agents]
-sidebar: {label: Trials, order: 5}
+tags: [observability, workloads]
+sidebar: {order: 3}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
 # Trials of harness telemetry
+
+These trials tested native exporters against stand-ins. The original public summary is the evidence for the results below. Raw captures and trial code are unavailable for review here. The trials establish what the harnesses sent in these fixtures. Before enabling a pinned version in afakt, repeat the relevant checks through the shared intake, including the agy content probes and certificate check. [Original trial summary and observations](https://github.com/tbhb-dev/afakt/tree/c38ccc18e0a5717da7d1ef6800b3e413f9088510/docs/src/content/docs/knowledge/rfcs/0033-harness-telemetry) [RFC 0033](../../../rfcs/0033-harness-telemetry/index.md)
 
 ## Claude Code and Codex setup
 
@@ -27,6 +29,15 @@ sidebar: {label: Trials, order: 5}
 - **A second round,** on 2027-01-01, ran the same versions, with the digests of the image, in a network namespace with loopback only. Its stand-in provider didn't take WebSockets, so Codex fell back to HTTPS.
 - **A third round,** on 2027-01-01, ran the same versions, with the digests of the image, on Linux on x86-64, in a network namespace with loopback only. It had its own stand-in provider and collector, over plain HTTP with JSON bodies. Its made-up sign-in tokens had 105 characters for Claude Code and 196 for Codex. The commands were `claude -p` and `codex exec` without the other options of a launch, and the provider again didn't take WebSockets.
 
+## Signals and sizes
+
+| Harness | Logs | Traces | Metrics | Total export size |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.352 | 15 log events | 6 spans | 4 metric names | About 20 KiB in 3 requests |
+| Codex 0.180.0 | 31 log events with debug, info, and warn severities | 846 spans when its trace exporter was on | 76 names, 40 also sent as exponential histograms | About 190 KiB in 6 requests, the largest about 150 KiB |
+
+Claude Code's spans cover the turn, model requests, and the tool. Its logs had no severity in this trial. Codex's trace output includes spans for internal work. Both sent metric deltas at their default settings.
+
 ## Content
 
 | Run | Where marked content arrived |
@@ -37,7 +48,7 @@ sidebar: {label: Trials, order: 5}
 | Claude Code, an error that repeats the whole request, third round | In the same three places, 4,864 characters each: the request's headers with `Authorization` and the whole made-up token, and the prompt |
 | Codex, a failed stream that repeats the request, and then an answer, third round | In `error.message` of the `codex.sse_event` for `response.failed`, 1,979 characters: the headers with the whole made-up token, and the prompt. A `response.completed` event of the same run had them again |
 | Codex, an HTTP 400 that repeats the request, third round | Nowhere. The event's `error.message` was `http 400` |
-| Claude Code, content switches on | Prompt, command, output, and answer, in [the fields of the content rules](identity-and-content.md#prompts-and-tool-content) |
+| Claude Code, content switches on | Prompt, command, output, and answer, in fields including `prompt_text`, `tool_input`, `full_command`, and the `tool.output` span event |
 | Codex, default settings | Command and output, in `arguments` and `output` of `codex.tool_result` |
 | Codex, `log_user_prompt` on | Also the prompt, in `prompt` of `codex.user_prompt` |
 | agy 1.6.4, native HTTP/JSON export | No marked prompt, command output, or provider error text in the inspected exports |
@@ -58,7 +69,7 @@ Claude Code's and Codex's requests to the provider, with telemetry as the settin
 | Claude Code, `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` in the user's settings or the environment, with telemetry on | A `traceparent` header |
 | Codex, `trace_exporter = "none"` in `requirements.toml`, with `-c` or a user's config that turns it on, and a forged `TRACEPARENT` | None |
 
-The third round checked for `traceparent` and `tracestate`. The design for the [trace ID in the header](harness-settings.md#traceparent) follows Claude Code's documentation. The [proposed settings](harness-settings.md#files) keep Codex's trace exporter off and leave Claude Code's variable to the user under [choice 4](index.md#decisions-to-make).
+The third round checked for `traceparent` and `tracestate`. Claude Code documents how it propagates trace IDs when the user opts in. [Claude Code trace documentation](https://code.claude.com/docs/en/monitoring-usage#traces-beta)
 
 ## Settings and failure
 
@@ -82,11 +93,13 @@ The third round checked for `traceparent` and `tracestate`. The design for the [
 
 ## agy
 
-On Linux x86-64, agy 1.6.4 ran against a made-up provider in print and Agent Client Protocol (ACP) modes. Both exported native logs and spans over OpenTelemetry Protocol (OTLP) HTTP with JSON and protobuf. TLS worked with a trial certificate. Per-signal endpoints, headers, and resource and service overrides took effect. agy refused gRPC and sent only logs and spans even with a metrics exporter variable set.
+On Linux x86-64, agy 1.6.4 ran against a made-up provider in print and Agent Client Protocol (ACP) modes. Both exported native logs and spans over OpenTelemetry Protocol (OTLP) HTTP with JSON and protobuf. TLS worked with a trial certificate. Per-signal endpoints, headers, and resource and service overrides took effect. agy refused gRPC and sent only logs and spans even with a metrics exporter variable set. Setting the endpoint variable alone enabled export. Neither the plain `OTEL_*` variables nor the tested settings JSON keys enabled export. Setting `ANTIGRAVITY_OTEL_ENABLED=false` overrode the configured endpoint. Shell tools inherited the exporter settings. The intake would attribute exports from their child processes to the same workload.
 
-With the endpoint alone set and with export off, the captured print and ACP model requests matched in method, route, recorded headers, and JSON field paths. Captures excluded credential headers and decoded the bodies. The recorded headers lacked `traceparent`, `tracestate`, and `baggage`. Byte equality and behavior with a real provider remain unverified.
+With protobuf, each mode sent about 14 KiB in three requests. The resource's native `service.name` was `antigravity`. Log events included `antigravity.execution.completed`, `antigravity.gen_ai.usage`, `antigravity.step.completed`, and `antigravity.tool.execution`. Both modes logged at info, and both HTTP 400 runs logged at error, with `error.type` as an error category. Spans included `invoke_agent`, `chat`, `execute_tool`, steps, and startup. Chat spans and usage events had token counts for the observed generations. An ACP checkpoint request had no matching native chat span.
 
-The failure trial killed agy and recorded one dropped export in workload print mode. The proposed shared proxy and server were outside the trial.
+With the endpoint alone set and with export off, the captured print and ACP model requests matched in method, route, recorded headers, and JSON field paths. Captures excluded credential headers and decoded the bodies. Headers in the capture lacked `traceparent`, `tracestate`, and `baggage`. Byte equality and behavior with a real provider remain unverified.
+
+Killing agy during workload print mode dropped one export in the failure trial, which ran without the proposed proxy and server.
 
 ## Not tried
 
@@ -102,18 +115,4 @@ The failure trial killed agy and recorded one dropped export in workload print m
 - `traceparent` on requests to MCP servers, and in an interactive session.
 - The filter, the lists, and the server's check for the token. Their code doesn't exist yet.
 
-## Tests that the pieces bring
-
-**A made-up identity doesn't arrive.** A stand-in guest sends logs, spans, and points that claim another workload, launch, agent, and `service.name`, on each level, links included, with another run's trace ID. A stand-in collector gets them through the proxy and the server. No claimed value is in what it got. Each record and span has the identity of the instance. Points don't have a workload's or instance's ID. Their identity is `afakt.harness`, and the `service.name` and `deployment.environment.name` of their resource. A token of an ended or quarantined instance gets a refusal, as one for `llm` does.
-
-**A flood stops at the limits.** One workload sends broken exports and exports of the largest size as fast as it can, while a second one sends one record and a model request, and gets a call on its control stream. The second one's record arrives, its calls work, the first one's harness calls return within a second, the proxy's memory stays under its sandbox's limit, and the server counts the broken and dropped ones. Beside it, a second test checks that empty records don't fill the server's memory. Stand-in proxies of five instances send exports of 4 MiB, 2 at once for each, made of nothing but empty records, attributes, or array elements. Before parsing any of them, the server refuses it, and its memory grows by less than 128 MiB (proposed). Meanwhile, a sixth instance's ordinary export arrives.
-
-**A slow body ends at its limit.** A stand-in proxy starts an export and doesn't finish its body in time. The server refuses it after 10 seconds and frees its place for parsing.
-
-**A repeated request doesn't leak the token.** For Claude Code and Codex, at the image's versions, the stand-in provider repeats the whole request with its headers in an error, with a made-up token that the server put in. The harness's telemetry goes through the server's filter. The error's text arrives at the collector's stand-in, which doesn't get any part of that token of 12 characters or more. For Codex, the error is a failed stream with an answer after it, so that the events go out.
-
-**The exact check works after a restart.** Store a made-up current sign-in token whose value matches no pattern. After the server restarts and before a new model request, a stand-in proxy sends a queued export from before the restart. Put the token in the middle of the error text without a header name. The collector gets the error with `[redacted]` in place of the token.
-
-**Content doesn't get out of the real programs by name.** Claude Code, Codex, and agy run against the made-up provider through the server's filter, with marked texts for the prompt, the command, the output, and the answer. Runs with an API error and a failing tool are among them. Exercise agy in print and ACP modes and resolve the [open content item](identity-and-content.md#prompts-and-tool-content). Without `include`, the collector must not get a mark anywhere except in error text, which passes. With `include`, a content field arrives only as `[present]` or as a word count. A mark there fails the test. Bodies still don't arrive. Start the workload from an afakt trace. At the defaults, the harness receives neither `TRACEPARENT` nor `TRACESTATE`, and model requests have no trace headers. With a user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1`, the provider receives a header with Claude Code's own trace ID. A run with a cumulative preference for Codex's metrics gets its points refused.
-
-**Each run of the real programs lists the new names,** and fails if a marked text is in a field that it doesn't expect to have it, such as one under a new name. It runs before the image takes a new version. [The pieces](steps.md) bring it for logs and spans first, because it's what catches a new content field.
+The agy exports inspected in this trial lacked the prompt, tool output, and provider error markers. Which fields can record those values or tool arguments remains open.
