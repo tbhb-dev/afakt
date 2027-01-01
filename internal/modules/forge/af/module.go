@@ -41,8 +41,8 @@ func New(deps Deps) *Module {
 			Measure: prsize.Measure,
 		},
 		Coverage: coverage.Options{Stdout: process.Stdout, Mode: deps.Mode},
-		//nolint:exhaustruct_v5 // The group gives check its two parts.
 		Check: check.Options{
+			Size: nil, Coverage: nil, // The group gives check its parts.
 			Stdout: process.Stdout, Stderr: process.Stderr, Getenv: process.Getenv, Mode: deps.Mode,
 			Lint: func(ctx context.Context, base string) string {
 				return lintpackages.Select(ctx, ".", base, process.Stderr)

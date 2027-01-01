@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -17,5 +17,18 @@ go_library(
         "//internal/modules/forge/internal/cli/af/pr/size",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "pr_test",
+    srcs = ["pr_test.go"],
+    deps = [
+        ":pr",
+        "//internal/modules/forge/internal/cli/af/pr/check",
+        "//internal/modules/forge/internal/cli/af/pr/coverage",
+        "//internal/modules/forge/internal/cli/af/pr/size",
+        "//internal/modules/forge/internal/prsize",
+        "//internal/platform/cli",
     ],
 )
