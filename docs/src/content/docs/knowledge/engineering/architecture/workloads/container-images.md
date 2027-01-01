@@ -15,9 +15,15 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-paths:
+  - internal/adapter/outbound/imagecache/
+  - internal/adapter/outbound/imagedisk/
+  - internal/modules/workloads/internal/adapters/imagecache/
+  - internal/modules/workloads/internal/adapters/imagedisk/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/image-space-limit.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml

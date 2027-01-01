@@ -17,6 +17,7 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 x-afakt-paths:
   - internal/driver/windows/hcs/
+  - internal/modules/workloads/internal/osdrivers/windows/hcs/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -341,13 +342,13 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 
 Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
 
-The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the present driver's package writes to a raw disk, and only that boot test calls it. As on macOS, the guest signs in with the certificates from its `initrd`.
+The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs the guest in with the certificates from its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
-- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end.
 
 ## Open questions
 

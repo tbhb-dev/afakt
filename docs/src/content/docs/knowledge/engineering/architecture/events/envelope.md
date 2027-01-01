@@ -9,6 +9,9 @@ generated:
   at: "2026-12-28T15:20:00Z"
 tags: [afakt, events, architecture]
 sidebar: {label: Format, order: 1}
+x-afakt-paths:
+  - api/events/v1/
+  - internal/platform/events/record.go
 x-afakt-relations:
   describes:
     - "../../../../../../requirements/server/event-without-content.yaml"

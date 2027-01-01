@@ -9,6 +9,18 @@ generated:
   at: "2026-12-29T05:52:00Z"
 tags: [afakt, architecture, agents, sessions]
 sidebar: {label: Allowed commands, order: 3}
+x-afakt-paths:
+  - internal/adapter/outbound/shellguard/
+  - internal/cmd/af/agent/check-command/
+  - internal/domain/agent/commands.go
+  - internal/modules/agents/command.go
+  - internal/modules/agents/internal/domain/command.go
+x-afakt-relations:
+  derived-from:
+    - ../../../../rfcs/archived/0006-agent-spec/index.md
+  describes:
+    - ../../../../../../../systems/server.yaml
+    - ../../../../../../../systems/workload.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
