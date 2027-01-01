@@ -111,7 +111,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	// Last, so that the collector gets the records of the whole stop.
 	defer providers.Stop(ctx, telemetryStopLimit)
 
-	err = serve(ctx, log, cfg, proc.Version, mods)
+	err = serve(ctx, log, providers.Requests(), cfg, proc.Version, mods)
 
 	return cli.Exit(err, proc.Stderr, mode)
 }
@@ -119,6 +119,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 func serve(
 	ctx context.Context,
 	log *slog.Logger,
+	record *telemetry.HTTP,
 	cfg serverConfig,
 	version string,
 	mods moduleSet,
@@ -138,6 +139,8 @@ func serve(
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
+
+	prog.record = record
 
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
@@ -251,6 +254,7 @@ func startListeners(
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
+			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),
@@ -258,11 +262,13 @@ func startListeners(
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
 			Streams:          prog.linkStreams,
+			Record:           prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
+			Record:     prog.record, Frequent: []string{"GET /healthz", "GET /readyz"},
 		}),
 		web: webUI, worker: nil, workload: nil,
 	}
@@ -278,11 +284,13 @@ func startListeners(
 // server has them.
 func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener), prog.record)
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
+		srv.workload = prog.workloadAPI.listener(
+			log.With("listener", workloadAPIListener), prog.record,
+		)
 	}
 }
 
