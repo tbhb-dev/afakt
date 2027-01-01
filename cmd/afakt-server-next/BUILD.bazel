@@ -60,6 +60,7 @@ sh_test(
 go_library(
     name = "afakt-server-next_lib",
     srcs = [
+        "afapi.go",
         "config.go",
         "connections.go",
         "main.go",
@@ -77,6 +78,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
+        "//internal/httpapi/af",
         "//internal/httpapi/agents",
         "//internal/httpapi/auth",
         "//internal/httpapi/models",
@@ -142,6 +144,7 @@ go_test(
     name = "afakt-server-next_test",
     size = "large",
     srcs = [
+        "afapi_listener_test.go",
         "agents_test.go",
         "auth_test.go",
         "events_test.go",

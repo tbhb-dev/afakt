@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync/atomic"
+	"uuid"
+
+	afapi "go.tbhb.dev/afakt/internal/httpapi/af"
+	"go.tbhb.dev/afakt/internal/modules/audit"
+	identityactions "go.tbhb.dev/afakt/internal/modules/identity/actions"
+	"go.tbhb.dev/afakt/internal/platform/health"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+)
+
+const afAPIListener = "af-api"
+
+func newAFAPI(
+	deps moduleDeps, signIns afapi.SignIns, identities audit.Logger, trust authority,
+) (*remoteAPI, error) {
+	handler, err := afapi.NewHandler(afapi.Deps{
+		Log: deps.log.With("api", "af"), SignIns: signIns, Authority: trust.issuer,
+		Audit: afAudit{log: identities, limit: newRefusalLimit(deps.now)},
+		Now:   deps.now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build af API: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+	options := handler.Options()
+
+	return &remoteAPI{
+		mux: mux, caller: options.Caller, trust: trust, limits: options.BodyLimits,
+		tls:       spiffe.AFAPIConfig(trust.current, trust.certificate),
+		addresses: listenAt(deps.server.AFAPIAddresses, deps.server.AFAPIPort),
+		portFlag:  afAPIPortFlag,
+	}, nil
+}
+
+type afAudit struct {
+	log   audit.Logger
+	limit *refusalLimit
+}
+
+func (a afAudit) Refused(ctx context.Context, refusal afapi.Refusal) error {
+	var record audit.Record
+
+	record.Action = identityactions.CertificateChecked()
+	if refusal.Route == "POST /v1/auth/login" {
+		record.Action = identityactions.AFSignedIn()
+	}
+
+	record.Rule, record.Address = refusal.Rule, refusal.Address
+
+	id, err := uuid.Parse(refusal.AFID)
+	if err == nil && id.String() == refusal.AFID {
+		record.AFID = refusal.AFID
+	}
+
+	if len(refusal.Serial) <= maxSerial {
+		record.Serial = refusal.Serial
+	}
+
+	record.Count = a.limit.take(refusal.Route + " " + refusal.Rule + " " + refusal.Address)
+	if record.Count == 0 {
+		return nil
+	}
+
+	return a.log.Log(ctx, record)
+}
+
+// afListener reports its own failures through readiness and the log.
+type afListener struct {
+	server *httpserver.Server
+	log    *slog.Logger
+	ready  atomic.Bool
+}
+
+func newAFListener(log *slog.Logger, api *remoteAPI, checks *health.Checklist) *afListener {
+	if api == nil {
+		return nil
+	}
+
+	listener := new(afListener)
+	listener.log = log.With("listener", afAPIListener)
+	listener.server = api.listener(listener.log)
+	checks.Ready(afAPIListener, listener.healthy)
+
+	return listener
+}
+
+func (l *afListener) Start(ctx context.Context) error {
+	err := l.server.Start(ctx)
+	if err != nil {
+		l.log.ErrorContext(ctx, "start listener", "error", err)
+
+		return nil
+	}
+
+	l.ready.Store(true)
+
+	return nil
+}
+
+func (l *afListener) Run(ctx context.Context) error {
+	if l == nil || !l.ready.Load() {
+		return nil
+	}
+
+	err := l.server.Run(ctx)
+	l.ready.Store(false)
+
+	if err != nil {
+		l.log.ErrorContext(ctx, "serve listener", "error", err)
+	}
+
+	return err
+}
+
+func (l *afListener) healthy(context.Context) bool { return l.ready.Load() }

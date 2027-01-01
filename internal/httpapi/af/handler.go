@@ -39,7 +39,8 @@ var (
 
 	errIncomplete = errors.New("the af API needs the sign-ins, the authority, " +
 		"the audit records, a log, and a clock")
-	errNotProven = errors.New("a route of the af API ran without its proof")
+	errNotProven     = errors.New("a route of the af API ran without its proof")
+	errNoCertificate = errors.New("sign-in returned no certificate")
 )
 
 // SignIns is what the module of identity does for the af API. The methods are those
@@ -161,6 +162,10 @@ func (h *Handler) Login(
 	})
 	if err != nil {
 		return nil, loginFailure(err, proof.tokenID)
+	}
+
+	if certificate == nil {
+		return nil, unavailable(errNoCertificate)
 	}
 
 	trust, err := inSPIFFE(bundle)

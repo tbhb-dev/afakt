@@ -136,7 +136,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 `webhook_port`
 : The port of that address, 8084 by default. With 0, the system picks a free port.
 
-## The worker API and the workload API of afakt-server-next
+## The worker, workload, and af APIs of afakt-server-next
 
 `afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, of the address for supervisors and proxies, and of the address for `af`, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
 
@@ -144,7 +144,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : Which name each identity has, such as `prod.example.com`, in lowercase. A scheme or a path is an error. Without this key, the server makes a name from the database's ID. A database never changes its name, so with another one the server doesn't start. Flag: `--trust-domain`. Variable: `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
 
 `worker_api_origin`
-: Where workers reach the server, such as `https://worker-api.example.com:8443`. Write `https`, a host, and perhaps a port. A path, even only `/`, is an error. A person gets this address inside the string that they paste on a worker's computer. By default, the key is unset, so there's no worker API and no certificate authority. Set it together with `workload_api_origin`, because with only one of the two, the server doesn't start. A failing authority or listener then stops the server's start too. Flag: `--worker-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
+: Where workers reach the server, such as `https://worker-api.example.com:8443`. Write `https`, a host, and perhaps a port. A path, even only `/`, is an error. A person gets this address inside the string that they paste on a worker's computer. By default, the key is unset, so there's no worker API. Set it together with `workload_api_origin`, because with only one of the two, the server doesn't start. A failing authority or listener then stops the server's start too. Flag: `--worker-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
 
 `worker_api_addresses`
 : Which IP addresses the worker API listens on, `["127.0.0.1", "::1"]` by default. You can use an address that others reach, because each request needs a proof. Flag: `--worker-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ADDRESSES`, with commas between them.
@@ -162,7 +162,13 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : The port of the workload API, 9441 by default. A 0 works as it does for `worker_api_port`. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
 
 `af_api_origin`
-: Where `af` on another computer reaches the server, such as `https://af-api.example.com:8444`, in the same form as `worker_api_origin`. A person gets this address inside the string that signs `af` in. By default, the key is unset, and the server then refuses to create a sign-in token. With the key set, the server also starts its certificate authority, although it doesn't yet have a listener for `af`. Flag: `--af-api-origin`. Variable: `AFAKT_NEXT_SERVER_AF_API_ORIGIN`.
+: Where `af` on another computer reaches the server, such as `https://af-api.example.com:9442`, in the same form as `worker_api_origin`. A person gets this address inside the string that signs `af` in. Set it to open the `af` API and enable creation of sign-in tokens. A sign-in token proves a login, and an `af` SPIFFE certificate proves each later request. The server terminates TLS itself. Flag: `--af-api-origin`. Variable: `AFAKT_NEXT_SERVER_AF_API_ORIGIN`.
+
+`af_api_addresses`
+: Which IP addresses the `af` API listens on, `["127.0.0.1", "::1"]` by default. Use addresses on a private network. Flag: `--af-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_AF_API_ADDRESSES`, with commas between them.
+
+`af_api_port`
+: Which port those addresses use, 9442 by default. With 0, the system picks a free one. Flag: `--af-api-port`. Variable: `AFAKT_NEXT_SERVER_AF_API_PORT`.
 
 ## The web UI
 
