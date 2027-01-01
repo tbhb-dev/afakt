@@ -45,13 +45,10 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can start with, after the second that a person takes to
-// unlock it.
+// ready is a profile that a launch can start with.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
-	time.Sleep(time.Second)
-
 	var view models.View
 
 	view.State = models.StateReady
@@ -521,9 +518,8 @@ func (srv server) restarted(
 
 // A launch has its two spans and two log lines in one trace, also with a restart of the
 // server between them, and without a workload. None of them holds the prompt, the output,
-// why it failed, a URL, or the repository's path. The wait doesn't count the time to unlock
-// the profile, also after the restart. A refused workload also gets a warning with its reason, which
-// doesn't hold the value that was refused.
+// why it failed, a URL, or the repository's path. A refused workload also gets a warning with
+// its reason, which doesn't hold the value that was refused.
 func TestLaunchRecords(t *testing.T) {
 	t.Parallel()
 
@@ -536,7 +532,6 @@ func TestLaunchRecords(t *testing.T) {
 	refused := srv.submit(t)
 	reason := srv.await(t, refused).Reason
 	work.refusal, work.running = nil, true // Nothing reads them now.
-	start := time.Now()
 	ran := srv.submit(t)
 
 	stop()
@@ -544,19 +539,7 @@ func TestLaunchRecords(t *testing.T) {
 
 	srv, stop = first.restarted(t, work, got, &log)
 	srv.await(t, ran)
-
-	since := time.Since(start) - time.Second // The accept of ran is at most this long ago.
-
 	stop()
-
-	// Each stop sent the durations of its run once. The second has those of ran, the wait first.
-	early, late := <-got.Metrics, <-got.Metrics
-	sent := late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics()
-
-	points := early.String() + late.String()
-	if len(sent) != 2 || sent[0].GetHistogram().GetDataPoints()[0].GetSum() > since.Seconds() {
-		t.Errorf("accepted at most %s ago: %s", since, points)
-	}
 
 	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)
 	warning := warned.FindString(log.String())
@@ -567,7 +550,7 @@ func TestLaunchRecords(t *testing.T) {
 		t.Errorf("the warning: %q", warning)
 	}
 
-	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran) + points
+	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran)
 
 	for _, hidden := range []string{
 		prompt, "ready", reason, "https:", "hunter2", "hidden-",

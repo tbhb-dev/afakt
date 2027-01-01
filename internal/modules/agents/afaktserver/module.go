@@ -8,7 +8,6 @@ package afaktserver
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"time"
@@ -70,10 +69,7 @@ func New(deps Deps) (*Module, error) {
 
 	saved := store.New(deps.DB)
 
-	records, err := launchrecords.New(deps.Telemetry, deps.Log)
-	if err != nil {
-		return nil, fmt.Errorf("record agent launches: %w", err)
-	}
+	records := launchrecords.New(deps.Telemetry, deps.Log)
 
 	return &Module{
 		log: deps.Log,

@@ -44,7 +44,7 @@ If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a recor
 
 The records are gone, so somebody who looks for a slow or failed download at the collector doesn't find it. The command itself gives the same output and status as without a collector. It ends at most half a second later. Severity is 1.
 
-With a launch, every span, log line, and duration that the server still holds goes with it. Both the launch and its result stay in the database.
+With a launch, every span and log line that the server still holds goes with it. Both the launch and its result stay in the database.
 
 ## Cause
 
@@ -55,7 +55,7 @@ With a launch, every span, log line, and duration that the server still holds go
 
 People close terminals all the time, so probability is 4. That cause comes from reading the code. The committed tests reproduced a collector that's gone, never answers, or refuses, at `02a9f9a5d` with a local stand-in.
 
-For a launch, the server keeps records in memory and sends them in the background. Durations wait the longest, by default up to 60 seconds. A crash, a forced stop, or a power cut before then takes them along, and so does an end of the server between saving a result and recording it. No test covers this cause, which comes from reading the code.
+For a launch, the server keeps records in memory and sends them in the background. A crash, a forced stop, or a power cut before they're sent takes them along, and so does an end of the server between saving a result and recording it. No test covers this cause, which comes from reading the code.
 
 ## Prevention
 

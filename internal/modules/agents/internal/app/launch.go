@@ -58,9 +58,8 @@ type Records interface {
 	// Accept calls keep to save the launch with the trace context of its acceptance.
 	Accept(ctx context.Context, record agents.LaunchRecord,
 		keep func(context.Context, string) error) error
-	// End records the result of an ended launch, once. A worker took its workload at
-	// claimed, which is zero if none did. A zero CreatedAt says that nobody knows.
-	End(ctx context.Context, record agents.LaunchRecord, claimed time.Time)
+	// End records the result of an ended launch, once.
+	End(ctx context.Context, record agents.LaunchRecord)
 }
 
 // Service has the agent launches of one project.
@@ -90,7 +89,6 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		return "", err
 	}
 
-	now = time.Now() // The accept, after a person may have unlocked the profile.
 	record := agents.LaunchRecord{
 		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
 		TraceParent: "",

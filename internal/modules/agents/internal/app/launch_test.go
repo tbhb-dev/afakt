@@ -147,9 +147,7 @@ func service(store *memory, found *profiles, temporal *workflows) app.Service {
 
 // records writes only log lines, to nowhere.
 func records() *launchrecords.Records {
-	made, _ := launchrecords.New(nil, slog.New(slog.DiscardHandler))
-
-	return made
+	return launchrecords.New(nil, slog.New(slog.DiscardHandler))
 }
 
 // refused submits a launch that the service has to refuse, and checks that nothing was

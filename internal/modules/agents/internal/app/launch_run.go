@@ -69,10 +69,9 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
 			"launch_id", launchID, "reason", reason) // The error can have the registry's text.
 
-		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message), time.Time{})
+		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message))
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""),
-			time.Time{})
+		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""))
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
@@ -197,8 +196,7 @@ func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, err
 		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun, "",
 	)
 	lost.WorkloadID = record.WorkloadID
-	record.CreatedAt = time.Time{} // Nobody knows whether a worker took it: no duration.
-	err := r.end(ctx, record, lost, time.Time{})
+	err := r.end(ctx, record, lost)
 
 	return err == nil, err
 }
@@ -214,11 +212,8 @@ func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
 	return nil
 }
 
-// end records a launch's result. A worker took its workload at claimed, which is zero
-// if none did.
-func (r Runner) end(
-	ctx context.Context, record agents.LaunchRecord, result agents.Result, claimed time.Time,
-) error {
+// end records a launch's result.
+func (r Runner) end(ctx context.Context, record agents.LaunchRecord, result agents.Result) error {
 	ended, err := r.Store.EndLaunch(ctx, result)
 	if err != nil {
 		return fmt.Errorf("record the launch's result: %w", err)
@@ -227,7 +222,7 @@ func (r Runner) end(
 	// A repeated activity finds the launch ended, and records nothing.
 	if ended {
 		record.Result = result
-		r.Records.End(ctx, record, claimed)
+		r.Records.End(ctx, record)
 	}
 
 	return nil
@@ -250,8 +245,7 @@ func (r Runner) finish(
 		return false, err
 	}
 
-	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing),
-		instance.ClaimedAt)
+	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing))
 
 	return err == nil, err
 }
