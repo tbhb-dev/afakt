@@ -140,10 +140,14 @@ func TestReissueRecordsTheToken(t *testing.T) {
 }
 
 type patchWorkloads struct {
-	err    error
-	calls  int
-	upload workloads.PatchUpload
-	body   []byte
+	err, refused error
+	calls        int
+	upload       workloads.PatchUpload
+	body         []byte
+}
+
+func (p *patchWorkloads) AdmitPatch(context.Context, workloads.PatchUpload) error {
+	return p.refused
 }
 
 func (p *patchWorkloads) StorePatch(
@@ -175,6 +179,12 @@ func TestStorePatchRoute(t *testing.T) {
 		t.Fatalf("over limit: got %s (calls=%d)", got, fake.calls)
 	}
 
+	// A run without changes sends an empty patch.
+	got = world.send(using, http.MethodPut, address, []byte{})
+	if got.String() != "200 " || len(fake.body) != 0 {
+		t.Errorf("an empty patch: got %s %s", got, got.body)
+	}
+
 	for err, want := range map[error]string{
 		nil: "200 ", workloads.ErrWorkloadNotFound: "404 NotFound",
 		workloads.ErrContentDigest:           "400 ContentDigestMismatch",
@@ -194,5 +204,59 @@ func TestStorePatchRoute(t *testing.T) {
 
 	if fake.upload != want || !bytes.Equal(fake.body, payload) {
 		t.Errorf("got upload %+v body=%q", fake.upload, fake.body)
+	}
+}
+
+type endWorkloads struct {
+	worker.Workloads
+
+	calls  int
+	report workloads.EndReport
+}
+
+func (e *endWorkloads) ConfirmEnd(_ context.Context, report workloads.EndReport) error {
+	e.calls, e.report = e.calls+1, report
+
+	return nil
+}
+
+// A patch failure that a worker reports with an end reaches the module. One that the
+// API doesn't list is refused, and the module gets nothing to store.
+func TestEndRoutePatchFailure(t *testing.T) {
+	t.Parallel()
+
+	fake, world := new(endWorkloads), newStand(t)
+	world.module = fake
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	using := client(t, server, world.identity("/worker/"+oldWorker))
+	address := server.URL + "/v1/workload-instances/" + heldInstance + "/end"
+	report := api.InstanceEndReport{
+		Run: 2, Reservation: 3, CreationMarker: true, PatchFailure: nil,
+		Result: api.InstanceResult{
+			ExitCode: new(0), Reason: nil, StartedAt: nil, FinishedAt: nil,
+			Stdout: api.InstanceStreamResult{Size: 0, Missing: false},
+			Stderr: api.InstanceStreamResult{Size: 0, Missing: false},
+		},
+	}
+
+	// The module's own spelling of a failure isn't one of the API's.
+	report.PatchFailure = new(api.InstanceEndReportPatchFailure("patch-too-large"))
+
+	got := world.send(using, http.MethodPost, address, report)
+	if got.String() != badRequest || fake.calls != 0 {
+		t.Fatalf("unlisted: got %s %s (calls=%d)", got, got.body, fake.calls)
+	}
+
+	for sent, want := range map[api.InstanceEndReportPatchFailure]workloads.PatchFailure{
+		api.InstanceEndReportPatchFailurePatchTooLarge: workloads.PatchTooLarge,
+		api.InstanceEndReportPatchFailurePatchMissing:  workloads.PatchMissing,
+	} {
+		report.PatchFailure = &sent
+
+		got = world.send(using, http.MethodPost, address, report)
+		if got.status != http.StatusOK || fake.report.PatchFailure != want {
+			t.Errorf("%s: got %s %s with %q", sent, got, got.body, fake.report.PatchFailure)
+		}
 	}
 }

@@ -192,9 +192,7 @@ func (h *Handler) ConfirmInstanceEnd(
 		return nil, invalid()
 	}
 
-	err = h.workloads.ConfirmEnd(ctx, workloads.EndReport{
-		Claim: claim, Result: result, CreationMarker: body.CreationMarker,
-	})
+	err = h.workloads.ConfirmEnd(ctx, endReport(claim, result, body))
 	if err != nil {
 		return nil, failure(err, "EndNotAccepted")
 	}
@@ -230,26 +228,6 @@ func (h *Handler) AppendInstanceOutput(
 	return AppendInstanceOutput200JSONResponse{
 		NextOffset: int(answer.NextOffset), Stop: answer.Stop,
 	}, nil
-}
-
-// StoreInstancePatch stores the workspace patch of a claimed instance.
-func (h *Handler) StoreInstancePatch(
-	ctx context.Context, request StoreInstancePatchRequestObject,
-) (StoreInstancePatchResponseObject, error) {
-	params := request.Params
-
-	claim, err := claimOf(ctx, request.Id, params.Run, params.Reservation)
-	if err != nil {
-		return nil, err
-	}
-
-	err = h.patches.StorePatch(ctx, workloads.PatchUpload{Claim: claim, Digest: params.Digest},
-		request.Body)
-	if err != nil {
-		return nil, failure(err, "")
-	}
-
-	return StoreInstancePatch200JSONResponse{}, nil
 }
 
 // ReadWorkloadInstanceInput sends the whole input of a claimed instance to the

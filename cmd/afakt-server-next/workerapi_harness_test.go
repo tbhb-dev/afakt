@@ -37,6 +37,7 @@ import (
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -58,9 +59,11 @@ const (
 	workersPath      = "/api/v1/workers"
 	csrBlockType     = "CERTIFICATE REQUEST"
 	startLimit       = 60 * time.Second
-	// quickCycle is how long a report waits for news, and a worker between two reports,
-	// where a test would only sit out the ten seconds of each.
+	// quickCycle caps ordinary test reports. The worker can report sooner when
+	// there is news, but need not wait ten seconds after an immediate answer.
 	quickCycle = time.Second
+	// watchedHold gives a test time to act on a report that is already waiting.
+	watchedHold = 4 * time.Second
 )
 
 // testClock is the computer's clock, moved by as much as a test says.
@@ -128,8 +131,9 @@ type testServer struct {
 	vouched *testClock
 	log     *serverLog
 	args    []string // Beside the data folder and the health address.
-	// cycle is [quickCycle], or zero for the server's and the worker's own times.
-	cycle time.Duration
+	// cycle is how often the worker program reports.
+	cycle      time.Duration
+	reportWait func(workloads.Report) time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
 
@@ -137,6 +141,8 @@ type testServer struct {
 	keys   secrets.ServerKeys
 	db     *database.DB
 	issuer authorityIssuer
+
+	workerAPI, workloadAPI *remoteAPI
 
 	address   string     // Of the worker API, as https://host:port.
 	front     *portRelay // The port in front of the worker API, or nil.
@@ -181,6 +187,8 @@ func newTestServer(t *testing.T) *testServer {
 	// has made.
 	server.t, server.dir, server.key = t, filepath.Join(folder, "d"), key
 	server.clock, server.vouched, server.log = new(testClock), new(testClock), new(serverLog)
+	server.cycle = quickCycle
+	server.reportWait = func(workloads.Report) time.Duration { return quickCycle }
 
 	return server
 }
@@ -209,21 +217,28 @@ func startWorkerAPI(t *testing.T) *testServer {
 	return server
 }
 
-// startQuickWorkerAPI starts one for a test that sends its own reports, and doesn't
-// look at how long they wait.
-func startQuickWorkerAPI(t *testing.T) *testServer {
-	t.Helper()
+// watchReports announces when a report that echoes a known control number can be woken.
+func (s *testServer) watchReports() <-chan time.Time {
+	waiting := make(chan time.Time, 1)
+	s.reportWait = func(report workloads.Report) time.Duration {
+		if report.Control == nil {
+			return quickCycle
+		}
 
-	server := newTestServer(t)
-	server.cycle = quickCycle
-	server.start(server.workerAPIArgs()...)
+		select {
+		case waiting <- time.Now():
+		default:
+		}
 
-	return server
+		return watchedHold
+	}
+
+	return waiting
 }
 
 // moduleStandIn gives the module of workloads what the test has in place of its own.
 func (s *testServer) moduleStandIn(module *workloadsserver.Deps) {
-	module.ReportWait = s.cycle
+	module.ReportWait = s.reportWait
 	if s.standIn != nil {
 		s.standIn(module)
 	}
@@ -257,6 +272,7 @@ func (s *testServer) modules() moduleSet {
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
+			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}
 
 		return hooks, nil

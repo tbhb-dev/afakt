@@ -121,6 +121,11 @@ func (w *world) give() bool {
 		return true
 	}
 
+	return w.hand(conn)
+}
+
+// hand passes a socket on, unless the link has ended.
+func (w *world) hand(conn net.Conn) bool {
 	select {
 	case w.sockets.connected <- conn:
 		return true
@@ -667,35 +672,29 @@ func (h hushed) Write(data []byte) (int, error) {
 	return h.Conn.Write(data)
 }
 
-// A server that goes silent gets noticed by the pings, and the link asks for the next socket within 10 s.
+// A server that goes silent gets noticed by the pings within 10 s, and the next request asks for a socket.
 func TestASilentConnectionIsDropped(t *testing.T) {
 	t.Parallel()
 
 	world := newWorld(t)
+	world.replace(world.access("token"))
 
-	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", world.server.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
+	answered := world.send(request(t))
+	world.awaitAsk("for the first request")
 
 	cut := new(atomic.Bool)
+	closed := world.pass(func(conn net.Conn) net.Conn { return hushed{Conn: conn, cut: cut} })
 
-	world.replace(world.access("token"))
-	<-world.link.Wanted()
-
-	world.sockets.connected <- hushed{Conn: conn, cut: cut}
-
-	if got := world.get(); got.err != nil {
+	if got := <-answered; got.err != nil {
 		t.Fatal(got.err)
 	}
 
 	cut.Store(true)
 
-	select {
-	case <-world.link.Wanted():
-	case <-time.After(patience):
-		t.Error("the link kept a connection that says nothing")
-	}
+	await(t, closed, "the link kept a connection that says nothing")
+
+	world.send(request(t))
+	world.awaitAsk("after a silent connection")
 }
 
 // The end of the link ends a handshake that hangs, and every request that waits.
@@ -812,8 +811,8 @@ func wrongAccess(token func(string) *serverlink.Token) map[string]func(*serverli
 	}
 }
 
-// quiet is a world with one connected socket, which the test can silence, and a server that never ends an answer.
-// The server says when a request has arrived, unless it sends the request half an answer.
+// quiet is a world with a set and no socket yet, a server that never ends an answer, and the switch for a socket that
+// can be silenced. The server says when a request has arrived, unless it sends the request half an answer.
 func quiet(t *testing.T) (*world, *atomic.Bool, chan struct{}) {
 	t.Helper()
 
@@ -831,19 +830,9 @@ func quiet(t *testing.T) (*world, *atomic.Bool, chan struct{}) {
 		<-request.Context().Done()
 	})
 
-	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", made.server.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cut := new(atomic.Bool)
-
 	made.replace(made.access("token"))
-	<-made.link.Wanted()
 
-	made.sockets.connected <- hushed{Conn: conn, cut: cut}
-
-	return made, cut, arrived
+	return made, new(atomic.Bool), arrived
 }
 
 // A server that hangs is told apart from one that closed the connection, both for a request that waits for its
@@ -873,6 +862,9 @@ func TestASilentServerIsToldApart(t *testing.T) {
 			failed := make(chan error, 1)
 
 			go func() { failed <- world.fails(asked, reached) }()
+
+			world.awaitAsk("for the request")
+			world.pass(func(conn net.Conn) net.Conn { return hushed{Conn: conn, cut: cut} })
 
 			<-reached
 

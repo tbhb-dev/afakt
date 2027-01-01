@@ -33,6 +33,9 @@ func TestPlacePatch(t *testing.T) {
 	check(4, "d2", domain.Holds, ref, false, workloads.ErrPatchConflict)
 	check(4, "d1", domain.Repeats, nil, false, workloads.ErrPatchRefused)
 	check(4, "d1", domain.NotHeld, ref, false, workloads.ErrPatchRefused)
+	// Before the bytes arrive, only the digest says which patch it is.
+	check(domain.PatchSizeUnsent, "d1", domain.Holds, ref, true, nil)
+	check(domain.PatchSizeUnsent, "d2", domain.Holds, ref, false, workloads.ErrPatchConflict)
 }
 
 // A stream misses something if anyone said so, or if bytes didn't arrive.

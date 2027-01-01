@@ -15,7 +15,9 @@ import (
 	"go.tbhb.dev/afakt/api"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	sdk "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
 // ReportRoute is the pattern of the reports of workers. The server of the mux
@@ -61,7 +63,23 @@ type Workloads interface {
 
 // Patches stores the workspace patch of a claimed instance.
 type Patches interface {
+	// AdmitPatch says whether the worker may send this patch, before anything reads
+	// it. It fails as StorePatch does.
+	AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error
 	StorePatch(ctx context.Context, upload workloads.PatchUpload, body io.Reader) error
+}
+
+// endReport is the end of a claimed instance as its worker reports it. The route's schema
+// has already refused a patch failure that the API doesn't list.
+func endReport(
+	claim workloads.Claim, result workloads.Result, body *sdk.InstanceEndReport,
+) workloads.EndReport {
+	report := workloads.EndReport{Claim: claim, Result: result, CreationMarker: body.CreationMarker}
+	if body.PatchFailure != nil {
+		report.PatchFailure = workloads.PatchFailure(apiwire.Reason(string(*body.PatchFailure)))
+	}
+
+	return report
 }
 
 // Limits returns the most bytes of the body of each route, which the server of the
@@ -73,7 +91,9 @@ func Limits() map[string]int64 {
 	}
 
 	limits[outputRoute] = outputLimit
-	limits[patchRoute] = patchLimit
+	// The server reads a limited body before the handler runs, so before the handler
+	// can give a patch more time. The handler holds the limit itself.
+	limits[patchRoute] = httpserver.NoLimit
 
 	return limits
 }

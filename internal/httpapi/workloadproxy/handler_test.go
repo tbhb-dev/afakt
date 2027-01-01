@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"testing/iotest"
 
@@ -33,13 +34,20 @@ func (i *inputs) SendInput(_ context.Context, data []byte) error {
 	return nil
 }
 
+// unheard takes the name servers, which no test here looks at.
+type unheard struct{}
+
+func (unheard) SetServers([]netip.AddrPort) {}
+
 // routes serves the orders over these containers, with a link to the server that no order here touches.
 func routes(t *testing.T, containers workloads.GuestContainers) *http.ServeMux {
 	t.Helper()
 
 	link := serverlink.New(serverlink.Config{Clock: nil, Log: nil})
 
-	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: containers, Server: link})
+	handler, err := workloadproxy.New(workloadproxy.Deps{
+		Containers: containers, NameServers: unheard{}, Server: link,
+	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 

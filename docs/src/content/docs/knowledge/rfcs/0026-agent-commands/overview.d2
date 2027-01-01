@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: down
+
+caller: Computer of the calling session {
+  class: trust-boundary
+
+  session: "Agent session" {class: external-entity}
+  cli: "af" {class: process}
+
+  session -> cli: "command,\narguments"
+  cli -> session: "exit status and JSON,\nstandard output"
+}
+
+server: afakt-server {
+  class: trust-boundary
+
+  api: "REST API" {class: process}
+  content: "Content store" {class: data-store}
+  db: "Server database" {class: data-store}
+
+  api -> content: "prompts, output, patches, JetStream"
+  content -> api: "stored output, JetStream"
+  api -> db: "records,\nSQL"
+  db -> api: "states,\nSQL"
+}
+
+host: Worker computer {
+  class: trust-boundary
+
+  worker: "afakt-worker" {class: process}
+  workload: "Agent workload" {class: process}
+
+  worker -> workload: "prompt and stop,\ncontrol socket"
+  workload -> worker: "output and patch,\ncontrol socket"
+}
+
+caller.cli -> server.api: "create, read, wait, stop,\nHTTPS or Unix socket"
+server.api -> caller.cli: "IDs, states, results, patches,\nHTTPS or Unix socket"
+host.worker -> server.api: "reports, output, patches,\nHTTPS"
+server.api -> host.worker: "reservations, stops,\nHTTPS"

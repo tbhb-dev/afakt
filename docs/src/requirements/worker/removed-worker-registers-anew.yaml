@@ -24,7 +24,8 @@ x-afakt-verification:
   new-token:
     method: test
     level: part
-    shows: A removed worker doesn't register without a new token. With one, it joins under a new ID.
+    platforms: [Linux, macOS]
+    shows: "`TestWorkerRemove` in `test/e2e/afakt-next` checks that a removed running worker is absent from the list. After an explicit join with a new token, it reports under the same name with a new ID and only its own labels."
   whole:
     method: test
     level: whole

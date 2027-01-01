@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# The rule in api/defs.bzl gives the package and the output file. The types are in sdk/go/auth.
+generate:
+  std-http-server: true
+  strict-server: true
+additional-imports:
+  - {alias: ., package: go.tbhb.dev/afakt/sdk/go/auth}
+output-options:
+  skip-prune: true
+  # The formatter runs the go command, which a Bazel action doesn't have. apigen -generated does its work.
+  skip-fmt: true

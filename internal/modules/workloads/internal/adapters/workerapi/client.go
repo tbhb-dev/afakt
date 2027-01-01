@@ -21,6 +21,8 @@ const (
 	callTimeout   = 10 * time.Second
 	reportTimeout = 20 * time.Second
 	inputTimeout  = 5 * time.Minute
+	// patchTimeout lets a patch of the largest size go over a slow link.
+	patchTimeout = 5 * time.Minute
 )
 
 var errUnexpectedResponse = errors.New("unexpected worker API response")
@@ -141,6 +143,8 @@ func problemError(status int, problem *worker.Problem) error {
 			"OutputNotAccepted":     {http.StatusConflict, workloads.ErrOutputRefused},
 			"OutputConflict":        {http.StatusConflict, workloads.ErrOutputConflict},
 			"ImageNotResolved":      {http.StatusConflict, workloads.ErrImageNotResolved},
+			"PatchNotAccepted":      {http.StatusConflict, workloads.ErrPatchRefused},
+			"PatchConflict":         {http.StatusConflict, workloads.ErrPatchConflict},
 			"ContentSizeMismatch":   {http.StatusBadRequest, workloads.ErrContentSize},
 			"ContentDigestMismatch": {http.StatusBadRequest, workloads.ErrContentDigest},
 			"ContentStoreFull": {

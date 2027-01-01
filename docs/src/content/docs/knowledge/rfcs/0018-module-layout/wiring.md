@@ -20,8 +20,8 @@ sidebar: {label: Programs and wiring, order: 3}
 
 | Program | Module packages that it uses |
 | --- | --- |
-| `af` | `af` of each module with commands |
-| `afakt` | `afakt` of each module |
+| `af` | `af` of each module with everyday commands (`agents`, `workloads`, `models`, `knowledge`, `forge`) |
+| `afakt` | `afakt` of each module with administration commands (`workloads`, `secrets`, `models`, `audit`, `projects`) |
 | `afakt-server` | `afaktserver` of each module |
 | `afakt-worker` | `afaktworker` of each module |
 | `afakt-workload` | `workloads/afaktworkload` |

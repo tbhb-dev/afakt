@@ -247,7 +247,8 @@ needs() {
     feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
       //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
     ;;
-  # The Linux guest boot and local workload tests.
+  # The Linux guest boot and local workload tests. //test/e2e/workload runs the
+  # module's drivers, and a change to one picks what a change to the old one does.
   boot)
     feeds '//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test +
       //test/e2e/workload:workload_test'

@@ -206,6 +206,7 @@ func TestRunLooksAtTheClock(t *testing.T) {
 	t.Parallel()
 
 	for _, asleep := range []time.Duration{3 * time.Hour, 30 * 24 * time.Hour} {
+		spiffetest.FillEncoders(t)
 		synctest.Test(t, func(t *testing.T) {
 			world := newFake(t)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -284,6 +285,7 @@ func busiest(moments []time.Duration) int {
 func TestCrowdRenewsApart(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		all := crowd(t, nil, 33*time.Minute)
 		renewals := make([]time.Duration, 0, len(all))
@@ -324,6 +326,7 @@ func permitted(t *testing.T, tries []time.Duration) {
 func TestCrowdWithTheServerAway(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		all := crowd(t, app.ErrServerAway, 10*time.Minute)
 		second := make([]time.Duration, 0, len(all))
@@ -349,6 +352,7 @@ func TestCrowdWithTheServerAway(t *testing.T) {
 func TestRequestsAddNoTries(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		world := newFake(t)
 		world.set(app.ErrServerAway, nil)
@@ -391,6 +395,7 @@ func TestRequestsAddNoTries(t *testing.T) {
 func TestLockedKeychain(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		world := newFake(t)
 		world.set(nil, secrets.ErrSecretStoreLocked)
@@ -449,6 +454,7 @@ func joinAt(ctx context.Context, t *testing.T, world *fake) error {
 func TestJoinUntilTheTokenEnds(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		world := newFake(t)
 		world.set(app.ErrAnswerLost, nil)
@@ -476,6 +482,7 @@ func TestJoinUntilTheTokenEnds(t *testing.T) {
 func TestJoinThatIsGivenUp(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		world := newFake(t)
 		world.set(app.ErrAskAgain, nil)

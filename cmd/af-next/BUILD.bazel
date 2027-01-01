@@ -47,7 +47,10 @@ go_test(
         "server_test.go",
         "sibling_test.go",
     ],
-    data = [":af-next"],
+    data = [
+        ":af-next",
+        "//test/e2e/af:testdata/agent-check-command.txt",
+    ],
     embed = [":af-next_lib"],
     env = {"AF_NEXT_TEST_BIN": "$(rootpath :af-next)"},
     rundir = ".",
@@ -59,6 +62,7 @@ go_test(
         "//internal/platform/osdrivers/process",
         "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
 

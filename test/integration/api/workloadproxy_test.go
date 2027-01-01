@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,12 +87,30 @@ func (c *containers) Health(context.Context) (workloads.GuestHealth, error) {
 	return workloads.GuestHealth{Uptime: time.Second, ContainerdReady: true}, c.failure
 }
 
+func (c *containers) Patch(_ context.Context, from string) ([]byte, error) {
+	c.orders = append(c.orders, "patch "+from)
+
+	return []byte("diff --git"), c.failure
+}
+
 func (c *containers) Save(context.Context) (bool, error) { return true, c.failure }
 
-func ordersClient(t *testing.T, guest *containers) (string, *api.Client) {
+// nameServers records the name servers that the proxy got.
+type nameServers struct{ got [][]netip.AddrPort }
+
+func (n *nameServers) SetServers(servers []netip.AddrPort) { n.got = append(n.got, servers) }
+
+func ordersClient(t *testing.T, guest *containers, servers ...*nameServers) (string, *api.Client) {
 	t.Helper()
 
-	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest, Server: newLink()})
+	names := new(nameServers)
+	if len(servers) > 0 {
+		names = servers[0]
+	}
+
+	handler, err := workloadproxy.New(workloadproxy.Deps{
+		Containers: guest, NameServers: names, Server: newLink(),
+	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -183,6 +203,9 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 			return client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalINT})
 		}),
 		answerOf(t, func() (*http.Response, error) { return client.GetHealth(ctx) }),
+		answerOf(t, func() (*http.Response, error) {
+			return client.MakePatch(ctx, api.PatchOrder{From: "c0ffee"})
+		}),
 		answerOf(t, func() (*http.Response, error) { return client.SaveWorkspace(ctx) }),
 	}
 }
@@ -203,6 +226,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		`200 {"branch":"agent/fix","commit":"c0ffee"}`,
 		orderDone, orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
+		"200 diff --git",
 		`200 {"workspace":true}`,
 	}
 	got := everyOrder(t, client)
@@ -214,7 +238,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	}
 
 	asked := "hydrate https://example.test/widgets.git v1," +
-		"create main wide,start,input prompt,signal INT"
+		"create main wide,start,input prompt,signal INT,patch c0ffee"
 	if strings.Join(guest.orders, ",") != asked {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
@@ -269,7 +293,7 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 	guest := &containers{failure: nil, messages: nil, orders: nil}
 	address, _ := ordersClient(t, guest)
 
-	for _, path := range []string{"/v1/container", "/v1/container/signal"} {
+	for _, path := range []string{"/v1/container", "/v1/container/signal", "/v1/workspace/patch"} {
 		request, err := http.NewRequestWithContext(
 			t.Context(), http.MethodPost, address+path, strings.NewReader(`{"command":["sh"]}`),
 		)
@@ -286,8 +310,9 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 	}
 
 	for name, deps := range map[string]workloadproxy.Deps{
-		"containers": {Containers: nil, Server: newLink()},
-		"a link":     {Containers: guest, Server: nil},
+		"containers":   {Containers: nil, NameServers: new(nameServers), Server: newLink()},
+		"name servers": {Containers: guest, NameServers: nil, Server: newLink()},
+		"a link":       {Containers: guest, NameServers: new(nameServers), Server: nil},
 	} {
 		_, err := workloadproxy.New(deps)
 		if err == nil {
@@ -335,7 +360,9 @@ func accessClient(t *testing.T, taken *link) (string, *api.Client) {
 	t.Helper()
 
 	handler, err := workloadproxy.New(workloadproxy.Deps{
-		Containers: idle{&containers{failure: nil, messages: nil, orders: nil}}, Server: taken,
+		Containers:  idle{&containers{failure: nil, messages: nil, orders: nil}},
+		NameServers: new(nameServers),
+		Server:      taken,
 	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
@@ -532,5 +559,35 @@ func TestWorkloadProxyAccessPrintsAMask(t *testing.T) {
 			strings.Contains(printed, modelToken) {
 			t.Errorf("a token shows in %q", printed)
 		}
+	}
+}
+
+// The supervisor's name servers reach the proxy whole, and an entry that isn't an address with a port refuses all.
+func TestWorkloadProxyNameServers(t *testing.T) {
+	t.Parallel()
+
+	servers := new(nameServers)
+	_, client := ordersClient(t, &containers{failure: nil, messages: nil, orders: nil}, servers)
+
+	for _, test := range []struct {
+		send []string
+		want string
+	}{
+		{[]string{"127.0.0.53:53", "[2606:4700::1111]:53"}, orderDone},
+		{[]string{"127.0.0.53:53", "resolver.test:53"}, "400 "},
+	} {
+		got := answerOf(t, func() (*http.Response, error) {
+			return client.SetNameServers(t.Context(), api.NameServers{Servers: test.send})
+		})
+		if got != test.want {
+			t.Errorf("%q: got %q", test.send, got)
+		}
+	}
+
+	want := []netip.AddrPort{
+		netip.MustParseAddrPort("127.0.0.53:53"), netip.MustParseAddrPort("[2606:4700::1111]:53"),
+	}
+	if len(servers.got) != 1 || !slices.Equal(servers.got[0], want) {
+		t.Errorf("the proxy got %v", servers.got)
 	}
 }
