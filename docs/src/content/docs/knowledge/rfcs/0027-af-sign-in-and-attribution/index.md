@@ -4,7 +4,7 @@ title: Sign-in and agent attribution
 description: Proposes how the everyday command-line program signs in to a server with an X.509-SVID, how it shares code with worker join, and how afakt records which Claude Code, Codex, or agy session outside a workload sent a request.
 x-afakt-id: 01mb7gtzdbf4cbs4em00z24dbc
 x-afakt-label: RFC-0027
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 x-afakt-relations: {depends-on: [../0022-passkeys-and-oauth/index.md, ../0023-spiffe-identities/index.md]}
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -38,6 +38,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T09:01:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2027-01-01T09:40:00Z"
 tags: [security, cli, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -58,7 +62,7 @@ Agents in Claude Code, Codex, and agy sessions on the operator's computer run `a
 5. **`af` detects the agent that runs it,** by the nearest harness process and that harness's variables, and sends what it found with each request. The server stores that beside the caller, as a claim. See [attribution](attribution.md).
 6. **Until the sign-in exists, `af` uses the server's Unix socket as on `main`.** It doesn't open an SSH connection.
 
-The operator settled points 1, 2, 3, 4, 6, the principle of point 5, and how `af` works with [Codex's sandbox](sign-in.md#codexs-sandbox) (one user `allow` rule in `~/.codex/rules` for `af agent` and `af workload`, without afakt writing Codex's settings). Remaining details marked as proposed in this RFC are proposals. The RFC on essential agent commands settles the commands under `af agent` and `af workload`, and who may see, steer, and stop a run.
+**The operator approved the design on 2027-01-01.** That includes how `af` works with [Codex's sandbox](sign-in.md#codexs-sandbox) (one user `allow` rule in `~/.codex/rules` for `af agent` and `af workload`, without afakt writing Codex's settings). The RFC on essential agent commands settles the commands under `af agent` and `af workload`, and who may see, steer, and stop a run.
 
 ## Problem
 
@@ -149,7 +153,7 @@ These are the requirements that the design needs, to become records when afakt b
 
 ## Changes to other pages
 
-Approved pages don't change in this draft. Once the operator approves this RFC, these pages need updates:
+These pages change in pull requests of their own, next to the build steps that they describe:
 
 | Page | Change |
 | --- | --- |

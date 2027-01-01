@@ -32,6 +32,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T09:01:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2027-01-01T09:40:00Z"
 tags: [security, cli]
 sidebar: {label: Sign-in, order: 1}
 ---
@@ -51,7 +55,7 @@ One paste signs `af` in. Without user accounts, `af` signs in to a remote server
 
 | Command | Does |
 | --- | --- |
-| `afakt auth token create` | Creates a one-time sign-in token valid for 5 minutes. At a terminal, prints the encoded string once and the `af auth login` command apart, with no line that has both (printing the string once is fine because it works once, for five minutes). `--plain` (proposed, also for `afakt worker token create`) prints only the encoded string for pipes and scripts. `--json` prints the structured object |
+| `afakt auth token create` | Creates a one-time sign-in token valid for 5 minutes. At a terminal, prints the encoded string once and the `af auth login` command apart, with no line that has both (printing the string once is fine because it works once, for five minutes). `--plain` (also for `afakt worker token create`) prints only the encoded string for pipes and scripts. `--json` prints the structured object |
 | `afakt auth token list` | Shows each token with its ID, when it ends, and which sign-in ID and computer name used it. Never prints the token itself |
 | `afakt auth token delete ID` | Deletes an unused token (with `--dry-run` support). Refuses a token that somebody already used |
 | `afakt auth list` | Lists active `af` sign-ins with their ID, computer hostname, sign-in time, and certificate expiry (plus sign-in kind once RFC-0022 adds person sign-in) |
@@ -106,7 +110,7 @@ A signed-in `af` gets the SPIFFE ID `spiffe://DOMAIN/af/ID`, where `DOMAIN` is t
 
 ### What goes into the hash
 
-`af` computes UUIDv5 using a fixed afakt namespace UUID (a constant in code, never changed) over the NUL-delimited triple `<os>\x00<machine-id>\x00<username>` (proposed):
+`af` computes UUIDv5 using a fixed afakt namespace UUID (a constant in code, never changed) over the NUL-delimited triple `<os>\x00<machine-id>\x00<username>`:
 
 | System | Machine ID source | Notes |
 | --- | --- | --- |
@@ -116,7 +120,7 @@ A signed-in `af` gets the SPIFFE ID `spiffe://DOMAIN/af/ID`, where `DOMAIN` is t
 
 - **No hostname or hardware address.** A hostname changes when somebody renames the computer, and a hardware address changes with the network adapter or private Wi-Fi addresses. Neither belongs in the hash.
 - **The raw machine ID never leaves the computer.** `af` sends only the one-way UUIDv5 hash to the server.
-- **Missing machine ID (proposed).** If the system has no readable machine ID (for example, a minimal Linux container without `/etc/machine-id` or an all-zero value), `af auth login` fails closed with `no-machine-id`, naming where it looked and how to initialize one (such as `systemd-machine-id-setup` on Linux). It doesn't fall back to a hostname or a random value on its own.
+- **Missing machine ID.** If the system has no readable machine ID (for example, a minimal Linux container without `/etc/machine-id` or an all-zero value), `af auth login` fails closed with `no-machine-id`, naming where it looked and how to initialize one (such as `systemd-machine-id-setup` on Linux). It doesn't fall back to a hostname or a random value on its own.
 - **Cloned virtual machines.** Cloned virtual machines that haven't reset their machine ID produce the same UUIDv5 for the same user name. A clone made before the first sign-in makes its own key. Its sign-in ends the original's [at once](#the-key-and-lifetime). A clone made after it has a copy of the key, so both stay signed in as one and nothing stops either. The audit record of each sign-in has the hostname and network address. To separate them, reset the clone's machine ID, run `af auth logout` and sign in again on it, and then sign in again on the original, because that logout ended the shared sign-in.
 - **The hash doesn't prove anything.** The one-time token is the proof that authorizes the sign-in. The UUIDv5 only identifies which record it belongs to.
 - **Human-readable hostname.** `af auth login` also sends the computer's sanitized hostname (lowercase ASCII letters, digits, dots, and hyphens, up to 63 characters, stripping control characters as in RFC-0022) so `afakt auth list` and audit records show a name people can read.

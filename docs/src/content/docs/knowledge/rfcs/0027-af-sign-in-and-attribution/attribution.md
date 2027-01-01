@@ -7,6 +7,15 @@ x-afakt-relations: {part-of: [index.md]}
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2027-01-01T02:20:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T02:20:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2027-01-01T09:40:00Z"
 tags: [security, cli, agents]
 sidebar: {label: Attribution, order: 3}
 ---
@@ -22,7 +31,7 @@ The sources on this page come from a trial on macOS with Claude Code 2.1.358, Co
 
 ## Which agent ran the command
 
-**The nearest harness process decides (proposed).** `af` walks up its parent processes, at most 32 of them, to the first one whose program is `claude`, `codex`, or `agy`. That's the harness, and `af` reads the variables of that harness only.
+**The nearest harness process decides.** `af` walks up its parent processes, at most 32 of them, to the first one whose program is `claude`, `codex`, or `agy`. That's the harness, and `af` reads the variables of that harness only.
 
 **Without such a process, `af` doesn't send an agent,** even if variables of a harness are there. Everything that a harness starts inherits them. In the trial, commands that ran through the shared background server of Codex also carried another harness's variables, from the session that had started the server.
 
@@ -68,7 +77,7 @@ A later step reads what no variable gives, from the files that a harness keeps a
 | Claude Code | Model of the main agent | The session's transcript. Its line can come late |
 
 - **Codex's and agy's values were right in every trial.** Each vendor calls its format internal, or doesn't describe it.
-- **Claude Code's model is the main agent's.** No variable says whether a subagent ran the command. Proposed: the later step leaves the model out while a subagent of the session runs, after a trial of how the files show that.
+- **Claude Code's model is the main agent's.** No variable says whether a subagent ran the command. Whether the later step leaves the model out while a subagent of the session runs still depends on a trial of how the files show that.
 - **Models have the form of the trailers too.** Claude's gets `anthropic:` in front, and Codex's `openai:`. agy's gets what the trailers give it: the provider and model for a name in their table, and otherwise the whole name.
 - **Reading has bounds.** Detection takes at most 50 ms. `af` reads no more than the last 256 KiB of a harness's file, and drops what it hasn't found in time.
 - **These files belong to the harnesses and change without notice.** `af` reads only the fields that it knows. A changed file costs a detail, and the command runs as before.
@@ -81,11 +90,11 @@ Try the walk up the processes and the variables on Linux with Claude Code and Co
 
 Today, `IsAgent` in `internal/platform/cli/output.go` and `internal/cmdutil/output.go` looks at `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. It picks an output format with it, and keeps agents from getting questions. A new package `internal/platform/agentdetect` takes its place, and `IsAgent` goes in the same change. Reading parent processes differs by system. That part belongs in the package for processes below `internal/driver`, or `osdrivers` in the [new layout](../0018-module-layout/index.md).
 
-**Whether to ask a question still depends on the variables (proposed),** and not on the nearest process. An inherited variable at worst costs a person a question, while an agent that the walk misses would wait at one.
+**Whether to ask a question still depends on the variables,** and not on the nearest process. An inherited variable at worst costs a person a question, while an agent that the walk misses would wait at one.
 
 ## The header
 
-When `af` finds an agent, it sends one header, `Afakt-Agent`, on each request, with and without a sign-in. `afakt` sends it too (proposed), because it uses the same client.
+When `af` finds an agent, it sends one header, `Afakt-Agent`, on each request, with and without a sign-in. `afakt` sends it too, because it uses the same client.
 
 ```text
 Afakt-Agent: harness=claude-code:2.1.358;session=0199c1a2-7b3e-7c11-9a4f-2f6d1e8b5c40;effort=high;surface=cli
@@ -105,7 +114,7 @@ A standard header doesn't fit. `User-Agent` names the program that sends the req
 | --- | --- | --- |
 | The request's log line | `agent.harness`, `agent.session`, `agent.subagent`, `agent.model`, `agent.effort`, `agent.surface` | The claimed values |
 | Audit record | [`afakt.claims`](../../engineering/architecture/audit/record.md#claims), one claim for each, with those names | `source_name` is `client`, without checks |
-| Launch (proposed) | `requesterClaims` | Those of the request that created it, or of the message that led to it. Lists and reports of runs can show them |
+| Launch | `requesterClaims` | Those of the request that created it, or of the message that led to it. Lists and reports of runs can show them |
 | Each of the three | `agent.session_hash` and `agent.subagent_hash` | See [below](#the-session-id) |
 
 - **The person remains the actor.** A claim never goes into a field that the public schema defines, such as `actor.session` or `ai_agent`.
