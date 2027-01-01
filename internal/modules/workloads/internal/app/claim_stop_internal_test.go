@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -99,18 +100,29 @@ func (f *limitFolder) Stop(_ context.Context, instance workloads.Folder, _ int64
 	return nil
 }
 
-// askedCase is a stop that comes while a limit's stop goes on.
+var errStored = errors.New("a reason would be stored")
+
+// Cause fails, because no case here may store a reason: it would change the
+// recorded outcome of an instance.
+func (f *limitFolder) Cause(context.Context, workloads.Folder, workloads.Cause) error {
+	return errStored
+}
+
+// askedCase is a stop that comes to an instance whose supervisor still runs.
 type askedCase struct {
+	// reason is the stored one, whose stop goes on. Empty means that the command
+	// ended by itself, which stores none.
 	reason, answer string
 	stops          []workloads.Stop
-	// grace is that of the second stop. Zero means that there's none.
+	// grace is that of the asked stop. Zero means that there's none.
 	grace time.Duration
 }
 
-// Safety: a stop that somebody asks for after the limit of an instance, whose
-// stored reason stays, reaches the supervisor with its own grace, while the
-// limit's stop still goes on. No other answer of the server does.
-func TestAskedStopDuringALimit(t *testing.T) {
+// Safety: a stop that somebody asks for reaches the supervisor with its own grace
+// after the limit of an instance, whose stored reason stays, while the limit's
+// stop still goes on. It also does while the supervisor collects the patch of a
+// command that ended by itself. No other answer of the server does.
+func TestAskedStopOfARunningSupervisor(t *testing.T) {
 	t.Parallel()
 
 	const deadline, expired = workloads.DeadlineReason, workloads.ExpiredReason
@@ -130,6 +142,8 @@ func TestAskedStopDuringALimit(t *testing.T) {
 		"an unknown instance":    {deadline, "", stop(1, true), 0},
 		"not a limit":            {workloads.StoppedReason, "", stop(1, false), 0},
 		"a removal of the owner": {deadline, domain.RemovedAnswer, nil, 10 * time.Second},
+		"its own end":            {"", "", stop(1, false), time.Second},
+		"its own end, no asker":  {"", "", stop(1, true), 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -144,8 +158,16 @@ func (test askedCase) run(t *testing.T) {
 	folders.instance.Dir, folders.instance.InstanceID = "folder", "instance"
 	folders.instance.Reservation, folders.instance.Held = 1, true
 	folders.instance.Answer = test.answer
-	folders.instance.Cause = &workloads.Cause{
-		Reason: test.reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
+
+	var want []workloads.Cause
+
+	if test.reason == "" {
+		folders.instance.ExitCode = new(int)
+	} else {
+		folders.instance.Cause = &workloads.Cause{
+			Reason: test.reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
+		}
+		want = append(want, *folders.instance.Cause)
 	}
 
 	loop := new(delivery)
@@ -161,10 +183,10 @@ func (test askedCase) run(t *testing.T) {
 	close(folders.release)
 	loop.work.wait()
 
-	want := []workloads.Cause{*folders.instance.Cause}
 	if test.grace != 0 {
+		// No time passes in the bubble.
 		want = append(want, workloads.Cause{
-			Reason: workloads.StoppedReason, At: folders.instance.Cause.At, Grace: test.grace,
+			Reason: workloads.StoppedReason, At: time.Now(), Grace: test.grace,
 		})
 	}
 

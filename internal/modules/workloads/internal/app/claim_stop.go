@@ -93,18 +93,27 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 	})
 }
 
-// halt has the machine of an instance with a stored reason stopped. After another
-// last word of the server, the machine stays, unless the server removed the worker.
+// halt has the machine of an instance with a stored reason stopped, or of one whose
+// command has ended if somebody asks. After another last word of the server, the
+// machine stays, unless the server removed the worker.
 func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
-	if instance.Cause == nil || !instance.Held ||
+	if instance.Cause == nil && !instance.RecordedEnd() || !instance.Held ||
 		instance.Answer != "" && instance.Answer != domain.RemovedAnswer {
 		return
 	}
 
-	d.end(ctx, "stop ", instance)
+	if instance.Cause != nil {
+		d.end(ctx, "stop ", instance)
+
+		if !instance.Cause.Limit() {
+			return
+		}
+	}
 
 	// The stored reason of a limit stays, so a stop that somebody asks for
-	// meanwhile goes to the supervisor beside it, with its own shorter time.
+	// meanwhile goes to the supervisor beside it, with its own shorter time. A
+	// command that ended by itself has no reason, and gets none, so that its
+	// outcome stays. Its supervisor may still collect the patch.
 	grace, asked := d.taken.asked(workloads.Offer{
 		InstanceID: instance.InstanceID, Reservation: instance.Reservation, Number: 0,
 	})
@@ -112,9 +121,9 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 		grace, asked = workloads.DefaultTerminationGrace, true
 	}
 
-	if asked && instance.Cause.Limit() {
+	if asked {
 		instance.Cause = &workloads.Cause{
-			Reason: workloads.StoppedReason, At: instance.Cause.At, Grace: grace,
+			Reason: workloads.StoppedReason, At: time.Now(), Grace: grace,
 		}
 		d.end(ctx, "asked stop ", instance)
 	}
