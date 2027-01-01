@@ -13,6 +13,13 @@ import (
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
+const (
+	e2eWorkloadID = "workload_01j00000000000000000000001"
+	e2eVersion    = "v1.2.3"
+	e2eImage      = "example.test/agent@sha256:" +
+		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)
+
 type runCase struct {
 	name   string
 	args   []string
@@ -106,37 +113,40 @@ func TestCommandNames(t *testing.T) {
 }
 
 // Inside a workload nothing names a socket, so every workload command refuses with
-// socket-required before connecting anywhere, and ignores present afakt variables.
+// socket-required before connecting anywhere. The present afakt's variables name none.
 func TestWorkloadRequiresSocket(t *testing.T) {
 	t.Parallel()
 
-	env := map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"}
+	present := map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"}
 
-	for _, test := range []struct {
-		args   string
-		status int
-	}{
-		{"workload list", 1},
-		{"workload view " + e2eWorkloadID, 1},
-		{"workload logs " + e2eWorkloadID, 1},
-		{"workload stop " + e2eWorkloadID, 1},
-		{"workload create --image " + e2eImage, 1},
-		{"workload run --image " + e2eImage + " -- echo hi", 125},
-	} {
-		var out, stderr strings.Builder
+	for _, env := range []map[string]string{nil, present} {
+		for _, test := range []struct {
+			args   string
+			status int
+		}{
+			{"workload list", 1},
+			{"workload view " + e2eWorkloadID, 1},
+			{"workload logs " + e2eWorkloadID, 1},
+			{"workload stop " + e2eWorkloadID, 1},
+			{"workload create --image " + e2eImage, 1},
+			{"workload run --image " + e2eImage + " -- echo hi", 125},
+		} {
+			var out, stderr strings.Builder
 
-		status := run(t.Context(), cli.Process{
-			Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
-			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
-			LookupEnv: func(key string) (string, bool) {
-				value, set := env[key]
+			status := run(t.Context(), cli.Process{
+				Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
+				Stdout: &out, Stderr: &stderr, Version: e2eVersion,
+				LookupEnv: func(key string) (string, bool) {
+					value, set := env[key]
 
-				return value, set
-			},
-		})
-		if status != test.status || out.Len() != 0 ||
-			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q", test.args, status, &out, &stderr)
+					return value, set
+				},
+			})
+			if status != test.status || out.Len() != 0 ||
+				!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+				t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
+					env, test.args, status, &out, &stderr)
+			}
 		}
 	}
 }

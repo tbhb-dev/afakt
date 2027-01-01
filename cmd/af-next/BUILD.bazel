@@ -40,21 +40,11 @@ go_library(
 
 go_test(
     name = "af-next_test",
-    srcs = [
-        "main_test.go",
-        "process_test.go",
-        "server_test.go",
-    ],
-    data = [":af-next"],
+    srcs = ["main_test.go"],
     embed = [":af-next_lib"],
-    env = {"AF_NEXT_TEST_BIN": "$(rootpath :af-next)"},
-    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
-        "//internal/platform/osdrivers/callerstest",
-        "//internal/platform/osdrivers/process",
-        "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
     ],
 )

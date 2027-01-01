@@ -34,7 +34,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-A named worker starts agents from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). It takes that image only from its own computer's cache. It has no token for the registry, and doesn't ask the server for the image.
+A named `afakt worker` starts agents from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). It takes that image only from its own computer's cache. It has no token for the registry, and doesn't ask the server for the image.
 
 ## Effect
 
@@ -74,4 +74,4 @@ Copy the folder only from the Mac that ran step 1, because the worker doesn't ch
 
 ### Not built yet
 
-The plan is that a named worker gets this image through the server, as `create` and `run` with `--local` do already.
+The present `afakt worker` doesn't get this image through the server. [`afakt-worker-next` does](worker-image-download-fails.md).

@@ -633,6 +633,20 @@ func (response CreateWorkload500ApplicationProblemPlusJSONResponse) VisitCreateW
 	return err
 }
 
+type CreateWorkload502ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload502ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateWorkload503ApplicationProblemPlusJSONResponse Error
 
 func (response CreateWorkload503ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
