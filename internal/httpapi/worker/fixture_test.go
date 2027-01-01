@@ -97,6 +97,7 @@ type stand struct {
 	unvouched error // What a vouching fails with.
 	vouchings []string
 	patches   worker.Patches
+	module    worker.Workloads
 
 	// limit is the server's time limit for a request and for its answer, or 0 for
 	// the one that the programs have.
@@ -574,8 +575,13 @@ func (s *stand) serve(join *worker.Join) *listener {
 		patches = unused{Workloads: nil, Patches: nil}
 	}
 
+	module := s.module
+	if module == nil {
+		module = unused{Workloads: nil, Patches: nil}
+	}
+
 	mux, options := s.handler(worker.Deps{
-		Workloads: unused{Workloads: nil, Patches: nil},
+		Workloads: module,
 		Patches:   patches,
 		Log:       slog.New(slog.NewTextHandler(s.logs, nil)),
 		Join:      join,

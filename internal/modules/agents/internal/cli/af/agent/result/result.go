@@ -368,11 +368,18 @@ func aboutOutput(launch agents.AgentLaunchResult) string {
 		return "Some of its output didn't reach the server, so it's missing."
 	case reason == answerMissing:
 		return "The agent ended without an answer."
-	case launch.Outcome != agents.AgentLaunchResultOutcomeFailed || reason == workloadNotRemoved:
+	case unfinished(launch):
 		return "Some of its output may be missing."
 	default:
 		return "The server reports no missing output."
 	}
+}
+
+// unfinished says whether the launch ended in a way that doesn't tell that all of its
+// output arrived, such as before anybody confirmed that its workload is gone.
+func unfinished(launch agents.AgentLaunchResult) bool {
+	return launch.Outcome != agents.AgentLaunchResultOutcomeFailed ||
+		launch.Reason == workloadNotRemoved || strings.HasSuffix(launch.Reason, mayStillRun)
 }
 
 // aboutWorkload says whether the workload may still run, and returns the command that

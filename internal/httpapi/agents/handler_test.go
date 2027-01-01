@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -376,6 +377,29 @@ func TestResult(t *testing.T) {
 	got = serve(t, fails("", agents.ErrLaunchNotFound)).call(t, http.MethodGet, result, "")
 	if !got.is(http.StatusNotFound, "LaunchNotFound", "") {
 		t.Errorf("no launch: %+v", got)
+	}
+}
+
+// A launch with a patch gives its size and digest, also an empty one.
+func TestResultPatch(t *testing.T) {
+	t.Parallel()
+
+	digest := strings.Repeat("a", 64)
+
+	for _, size := range []int{4812, 0} {
+		ended := agents.Result{
+			LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: agents.Succeeded,
+			ExitCode: new(0), Stdout: "out", Stderr: "", Reason: "",
+			Patch: &workloads.PatchRef{Size: int64(size), Digest: "sha256:" + digest},
+		}
+
+		got := serve(t, ends(ended)).call(t, http.MethodGet, result, "")
+		if want := `{"exitCode":0,"launchID":"` + launchID + `","outcome":"Succeeded",` +
+			`"patch":{"size":` + strconv.Itoa(size) + `,"sha256":"` + digest + `"},"reason":"",` +
+			`"stderr":"","stdout":"out","worker":"","workloadID":""}`; got.status != http.StatusOK ||
+			!sameJSON(got.body, want) {
+			t.Errorf("a patch of %d bytes: %+v", size, got)
+		}
 	}
 }
 
