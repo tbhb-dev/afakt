@@ -26,7 +26,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,10 +55,8 @@ const (
 	restartFixture = "restart-test-supervisor"
 	// restartProxy is the file beside the fixture that names the proxy's program,
 	// and restartSeen the one where its guest writes what each boot got.
-	restartProxy = "proxy"
-	restartSeen  = "seen"
-	// restartHold, while it's there, holds a boot back before it reads its claim.
-	restartHold    = "hold"
+	restartProxy   = "proxy"
+	restartSeen    = "seen"
 	restartPrompt  = "a prompt"
 	restartProject = "project_01kc000000e008000000000001"
 	restartWorker  = "worker_01kc000000e008000000000004"
@@ -145,142 +142,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 	}
 }
 
-// A worker that starts again during a boot takes the supervisor over before the
-// server has saved its first report. The boot asks for its credentials again,
-// whichever run it read its claim with, and the command runs.
-func TestSuperviseTakenOverDuringTheBoot(t *testing.T) {
-	t.Parallel()
-	needsUnixPaths(t)
-
-	for name, early := range map[string]bool{
-		"a claim with the new run, which the server hasn't saved": true,
-		"a claim with the run before, which the server has left":  false,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			verifyTakeover(t, early)
-		})
-	}
-}
-
-// verifyTakeover has a second run of the worker take a boot over, before the
-// boot reads its claim if early, and otherwise once it has asked with it.
-func verifyTakeover(t *testing.T, early bool) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(t.Context(), restartLimit)
-	t.Cleanup(cancel)
-
-	world := newRestart(ctx, t, true)
-	instance, claim := world.claimOnly(ctx)
-	hold := filepath.Join(world.dir, restartHold)
-	asked := make(chan int64, 1)
-
-	world.server.first(func(run int64, answer func()) {
-		if !early {
-			world.takeOver(ctx)
-			world.reportSecondRun(ctx, claim)
-		}
-
-		answer() // A refusal.
-
-		if early {
-			world.reportSecondRun(ctx, claim)
-		}
-
-		asked <- run
-	})
-
-	if early {
-		err := os.WriteFile(hold, nil, 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	access := madeUpAccess(t)
-	booted := make(chan error, 1)
-
-	go func() { booted <- world.worker.RunInstance(ctx, instance, 1, always, access) }()
-
-	want := int64(1)
-
-	if early {
-		world.takeOver(ctx)
-
-		want = 2
-
-		err := os.Remove(hold)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	world.expectTakenBoot(ctx, asked, booted, want)
-}
-
-// takeOver has the worker's second run adopt the supervisor, once it listens.
-func (world *restart) takeOver(ctx context.Context) {
-	for world.worker.Adopt(ctx, world.folder(ctx), 2) != nil && ctx.Err() == nil {
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// expectTakenBoot fails unless the supervisor first asked with the run want, and
-// the boot then got its credentials and ran its command.
-func (world *restart) expectTakenBoot(
-	ctx context.Context, asked <-chan int64, booted <-chan error, want int64,
-) {
-	world.t.Helper()
-
-	select {
-	case run := <-asked:
-		if run != want {
-			world.t.Errorf("the supervisor first asked with run %d, want %d", run, want)
-		}
-	case <-ctx.Done():
-		world.t.Fatal("the supervisor never asked", world.log())
-	}
-
-	err := <-booted
-	if err != nil {
-		world.t.Fatal(err, world.log())
-	}
-
-	world.expectExit(ctx, true)
-}
-
 func always(context.Context) bool { return true }
-
-// heardClaims is the server's side of link.sock, and lets a test act around the
-// first request.
-type heardClaims struct {
-	app.Claims
-
-	hook atomic.Pointer[func(run int64, answer func())] //exhaustruct:optional
-}
-
-func (h *heardClaims) ClaimCredentials(
-	ctx context.Context, claim workloads.Claim,
-) ([]workloads.Credential, error) {
-	var (
-		got []workloads.Credential
-		err error
-	)
-
-	answer := func() { got, err = h.Claims.ClaimCredentials(ctx, claim) }
-
-	if hook := h.hook.Swap(nil); hook != nil {
-		(*hook)(claim.Run, answer)
-	} else {
-		answer()
-	}
-
-	return got, err
-}
-
-func (h *heardClaims) first(hook func(run int64, answer func())) { h.hook.Store(&hook) }
 
 // madeUpAccess answers a boot's request for a token with a whole document, without
 // which a supervisor doesn't boot. It reaches no server, because this workload has
@@ -301,7 +163,6 @@ type restart struct {
 	dir     string // Of the fixture's program.
 	reports *app.ReportService
 	claims  app.Claims
-	server  *heardClaims
 	content *app.ContentService
 	created workloads.CreatedWorkload
 	report  workloads.Report
@@ -344,7 +205,6 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	world.t, world.dir = t, filepath.Dir(listener.Addr().String())
 	world.reports, world.claims = app.NewReportService(deps, "test"), app.NewClaims(deps)
 	world.content = app.NewContentService(deps, restartProject, time.Now)
-	world.server = &heardClaims{Claims: world.claims}
 	world.serveClaims(listener)
 	world.worker = world.provider(listener.Addr().String())
 	world.create(ctx, token)
@@ -397,7 +257,7 @@ func (world *restart) serveClaims(listener net.Listener) {
 	world.t.Helper()
 
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: world.server, Log: slog.New(slog.DiscardHandler),
+		Claims: world.claims, Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil || handler == nil {
 		world.t.Fatal(err)
@@ -531,28 +391,6 @@ func (world *restart) create(ctx context.Context, token bool) {
 func (world *restart) claimAndRestart(ctx context.Context) workloads.Folder {
 	world.t.Helper()
 
-	claim := world.claimed(ctx)
-	world.reportSecondRun(ctx, claim)
-
-	claim.Run = 2
-
-	return world.fetchInput(ctx, claim)
-}
-
-// claimOnly is a worker's first run that has claimed the instance and has its
-// prompt, so that the instance is due to boot.
-func (world *restart) claimOnly(ctx context.Context) (workloads.Folder, workloads.Claim) {
-	world.t.Helper()
-
-	claim := world.claimed(ctx)
-
-	return world.fetchInput(ctx, claim), claim
-}
-
-// claimed has the worker claim the instance in its first run.
-func (world *restart) claimed(ctx context.Context) workloads.Claim {
-	world.t.Helper()
-
 	answer, err := world.reports.Answer(ctx, world.report)
 	if err != nil || len(answer.Reserved) != 1 {
 		world.t.Fatal(err, answer.Reserved)
@@ -583,26 +421,18 @@ func (world *restart) claimed(ctx context.Context) workloads.Claim {
 		world.t.Fatal(err)
 	}
 
-	return claim
-}
-
-// reportSecondRun has the server save the first report of the worker's second run.
-func (world *restart) reportSecondRun(ctx context.Context, claim workloads.Claim) {
+	claim.Run = 2
 	report := world.report
-	report.Run, report.Sequence = 2, 1
+	report.Run, report.Sequence = claim.Run, 1
 	report.Instances = []workloads.InstanceReport{{
 		ID: claim.InstanceID, Reservation: claim.Reservation, Phase: workloads.PhasePreparing,
 		StartedAt: time.Time{}, Progress: nil,
 	}}
 
-	_, err := world.reports.Report(ctx, report)
+	_, err = world.reports.Report(ctx, report)
 	if err != nil {
-		world.t.Error(err)
+		world.t.Fatal(err)
 	}
-}
-
-func (world *restart) fetchInput(ctx context.Context, claim workloads.Claim) workloads.Folder {
-	world.t.Helper()
 
 	data, err := world.content.ReadInput(ctx, claim)
 	if err == nil {
@@ -893,11 +723,6 @@ func runRestartSupervisor() error {
 	}
 
 	return vmprovider.Serve(supervise, func(string) hypervisor.Driver {
-		// The supervisor listens by now, and hasn't read its claim.
-		for _, err := folder.Stat(restartHold); err == nil; _, err = folder.Stat(restartHold) {
-			time.Sleep(10 * time.Millisecond)
-		}
-
 		return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 	})
 }

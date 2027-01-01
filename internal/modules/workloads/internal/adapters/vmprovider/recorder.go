@@ -31,7 +31,6 @@ type recorder struct {
 	// run is the highest one of the worker's program that the workload has heard
 	// of: at first that of the boot.
 	run        int64
-	booted     int64 // That of the boot.
 	unrecorded error // Why the record of run isn't on the disk.
 
 	ran       chan struct{} // Closes once startedAt is set.
@@ -85,7 +84,6 @@ func openRecorder(dir string) (*recorder, error) {
 	r := new(recorder)
 	r.dir, r.worker, r.now = dir, record.Worker, time.Now
 	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
-	r.booted = attempt.Run
 
 	return r, nil
 }
@@ -190,14 +188,6 @@ func (r *recorder) newestRun() int64 {
 	defer r.owner.Unlock()
 
 	return r.run
-}
-
-// takenOver is [Boot.TakenOver].
-func (r *recorder) takenOver() (int64, bool) {
-	r.owner.Lock()
-	defer r.owner.Unlock()
-
-	return r.run, r.run > r.booted
 }
 
 // fail stores why the host ends the instance. A reason that's there already
