@@ -85,6 +85,12 @@ func (c *containers) Health(context.Context) (workloads.GuestHealth, error) {
 	return workloads.GuestHealth{Uptime: time.Second, ContainerdReady: true}, c.failure
 }
 
+func (c *containers) Patch(_ context.Context, from string) ([]byte, error) {
+	c.orders = append(c.orders, "patch "+from)
+
+	return []byte("diff --git"), c.failure
+}
+
 func (c *containers) Save(context.Context) (bool, error) { return true, c.failure }
 
 func ordersClient(t *testing.T, guest *containers) (string, *api.Client) {
@@ -183,6 +189,9 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 			return client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalINT})
 		}),
 		answerOf(t, func() (*http.Response, error) { return client.GetHealth(ctx) }),
+		answerOf(t, func() (*http.Response, error) {
+			return client.MakePatch(ctx, api.PatchOrder{From: "c0ffee"})
+		}),
 		answerOf(t, func() (*http.Response, error) { return client.SaveWorkspace(ctx) }),
 	}
 }
@@ -203,6 +212,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		`200 {"branch":"agent/fix","commit":"c0ffee"}`,
 		orderDone, orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
+		"200 diff --git",
 		`200 {"workspace":true}`,
 	}
 	got := everyOrder(t, client)
@@ -214,7 +224,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	}
 
 	asked := "hydrate https://example.test/widgets.git v1," +
-		"create main wide,start,input prompt,signal INT"
+		"create main wide,start,input prompt,signal INT,patch c0ffee"
 	if strings.Join(guest.orders, ",") != asked {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
@@ -269,7 +279,7 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 	guest := &containers{failure: nil, messages: nil, orders: nil}
 	address, _ := ordersClient(t, guest)
 
-	for _, path := range []string{"/v1/container", "/v1/container/signal"} {
+	for _, path := range []string{"/v1/container", "/v1/container/signal", "/v1/workspace/patch"} {
 		request, err := http.NewRequestWithContext(
 			t.Context(), http.MethodPost, address+path, strings.NewReader(`{"command":["sh"]}`),
 		)
