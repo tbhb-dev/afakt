@@ -89,6 +89,10 @@ The program waits because the other choice is to drop most of what it prints, an
 
 **When `AFAKT_LOGS` holds only `Whole` logs,** the server has no `Newest` logs of ended instances to delete at 90%, because no limit removes a `Whole` log. Usage stays above 80%, and the server raises an alarm that no `Newest` logs remain to free space (proposed). At 100%, `AFAKT_LOGS` refuses new writes, while `AFAKT_CONTENT` keeps taking inputs, results, and instance ends. Containers with `Newest` run on and drop their oldest host files with `Dropped` gaps. Agent launches with `Whole` wait once their 50 MiB host logs fill, until their time limit ends them, or until an operator deletes old agents or logs or raises `workloads.limits.server.logs_total` and the NATS store limit.
 
+**Content and events keep their room,** because NATS sets the largest size of each bucket and stream aside when it makes it. A full `AFAKT_LOGS` takes nothing from them. A full disk of the server is another matter.
+
+**The end of an instance doesn't wait for its last log upload (proposed).** The worker reports the end on its own, and keeps the host's files and sends until the server has the log's `End`. An agent's launch gets its result after that.
+
 The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today. That number has to grow with the bucket, or NATS refuses to make it.
 
 ## Trial of the store

@@ -64,7 +64,7 @@ The draft of the agent commands (RFC 0026) has an `af agent logs` that prints a 
 
 With the Agent Client Protocol (ACP), the harness's standard output is a protocol between two programs. It goes into the [session's transcript](../../engineering/architecture/agents/execution.md#sessions-and-agent-start), and not into the log a second time. What's left for the log is the standard error. [Room for harness events](path.md#room-for-harness-events) says what that still needs.
 
-The command can come after [step 7](steps.md#steps). Step 8 adds the last row.
+Build the command after [step 12](steps.md#steps), the switch. From then on, each row of the table is true.
 
 ## Decisions to make
 
@@ -72,13 +72,13 @@ The command can come after [step 7](steps.md#steps). Step 8 adds the last row.
 | --- | --- | --- |
 | [Does the server store the output of commands from `exec`?](path.md#which-output-there-is) | No. It stays in the guest, for 10 minutes after the command's end and never longer than the instance | With a yes, people could read it after the workload's end. Whatever somebody prints in a shell, such as a key, would then stay for 30 days |
 | [What happens to a program that floods its log?](limits.md#a-flood) | After 50 MiB at full speed, it gets 1 MiB a second, and waits at its next write | If it didn't wait, the log would lose most of what the program prints |
-| [May a limit delete a part of an agent's log?](retention.md#the-logs-of-agents) | No. At 1 GiB, the instance ends with the reason `OutputLimit` | If the oldest part went, an agent could push out the record of what it did first |
+| [May a limit delete a part of an agent's log?](retention.md#the-logs-of-agents) | No. An agent's launch may store up to 1 GiB, and then the instance ends with the reason `OutputLimit`. This breaks the approved limit of [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), where the oldest output of a container goes after 50 MiB | The approved limit holds for agents too. A run that prints more than 50 MiB loses the start of its transcript forever, and an agent could push out the record of what it did first |
 | [How much room do all logs get together?](limits.md#one-set-of-limits) | 8 GiB, in a store of their own | Less room deletes logs before their 30 days are over. Nobody has measured how much a day of work prints |
 | [Does a deleted workload keep its logs?](retention.md#what-deletes-a-log) | Yes, for the rest of the 30 days. `delete --logs` takes them along | If they went at once, nobody could look up later why it failed |
 | [Does afakt remove secrets from output?](security.md#secrets-in-output) | No, and it says so. A person can delete a log | A filter for known patterns misses others, and people would rely on it |
 | [Does the audit log record each read of a log?](security.md#who-may-read-a-log) | No. It records each deletion | Agents read logs all the time. Among those records, nobody would find the others |
 | [What does `afakt workload logs` print without options?](reading.md#afakt-workload-logs) | Everything that's kept. In a harness, or with `--json`, the last 200 lines, up to 64 KiB | The whole output is an approved requirement. A bounded default for everybody has to change that first |
-| [Keep the end of Codex and `agy` runs on the old path first?](steps.md#keeping-the-answer-of-a-codex-or-agy-run) | No. Build steps 1 to 7 first, then step 8 for whole agent logs | A separate step at the front adds about 400 lines on the old path that step 7 deletes, and still needs a bucket of its own for 50 MiB |
+| [Keep the end of Codex and `agy` runs on the old path first?](steps.md#keeping-the-answer-of-a-codex-or-agy-run) | No. Whole agent logs (step 10) and the agents' reader (step 11) take effect with the switch (step 12) | Long runs work before the switch. The price is a bucket of its own for 50 MiB, and about 400 lines on the old path, without their tests, which the switch deletes |
 
 ## What exists today
 
@@ -101,7 +101,7 @@ These facts are from the code of `main`, in the new module tree:
 - **Claude Code** (`claude -p`) prints only its last message on standard output, and the agents layer caps that answer at 256 KiB, so it stays far below 8 MiB.
 - **Codex** (`codex exec --json`) and **`agy`** (`--output-format stream-json`) print every event of the run as JSON lines on standard output, and the final answer and completion event come last.
 
-Once a Codex or `agy` run prints more than 8 MiB on standard output, more than 12 MiB across both streams, or more than 320 parts, the server stops taking output and marks the stream `missing`. Past 64 MiB, the host drops the rest too. The agents layer then never sees the last event and fails the launch with `OutputMissing` ([`launch_state.go`](../../../../../../../internal/modules/agents/internal/domain/launch_state.go)), even after exit code 0. The workspace patch comes from the workspace disk rather than standard output. Truncated standard output never drops the run's file changes. Before people rely on Codex and `agy` for long runs, afakt has to store the newest output instead of the first (at least RFC-0019's 50 MiB, with the agents layer reading past a removed start for event harnesses). It also has to store every byte of an agent launch's log so no limit deletes its transcript. [Order of work](steps.md#keeping-the-answer-of-a-codex-or-agy-run) says which steps hold those changes.
+Once a Codex or `agy` run prints more than 8 MiB on standard output, more than 12 MiB across both streams, or more than 320 parts, the server stops taking output and marks the stream `missing`. Past 64 MiB, the host drops the rest too. The agents layer then never sees the last event and fails the launch with `OutputMissing` ([`launch_state.go`](../../../../../../../internal/modules/agents/internal/domain/launch_state.go)), even after exit code 0. The workspace patch comes from the workspace disk rather than standard output. Truncated standard output never drops the run's file changes. Before people rely on Codex and `agy` for long runs, afakt has to store every byte of an agent launch's log, so that no limit deletes its transcript. [Order of work](steps.md#keeping-the-answer-of-a-codex-or-agy-run) says which steps do that.
 
 ## Scope
 

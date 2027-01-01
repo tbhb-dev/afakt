@@ -16,7 +16,7 @@ sidebar: {label: Requirements, order: 8}
 
 # Proposed requirements
 
-Each row becomes a file in `docs/src/requirements/`, with the status `draft` and with the code of its step. The words in bold are the fields of `x-afakt-ears`, and the third column goes into `shall`. The last column goes into `x-afakt-verification`, with the method `test`.
+Each row becomes a file in `docs/src/requirements/`, with the status `draft` and with the code of [its step](#the-step-of-each-requirement). The words in bold are the fields of `x-afakt-ears`, and the third column goes into `shall`. The last column goes into `x-afakt-verification`, with the method `test`.
 
 ## For the server
 
@@ -63,6 +63,18 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | `logs-missing-part.yaml` | **If** a part of what the person asked for is missing | print the rest, say on standard error what's missing and from which stream, and return 1 | A gap in the middle, one at the start, and one before the last 200 lines, which doesn't count |
 | `logs-broken-answer.yaml` | **If** an answer ends without its last line | connect again with its position | A server that closes the connection after each byte of an answer |
 | `logs-earlier-instance.yaml` | **Where** a person gives `--instance` | print the log of that instance | Each of two instances, with its own text |
+
+## The step of each requirement
+
+Steps 1 to 11 [add parts that nothing uses](steps.md#steps), so no requirement holds before the switch. A case in a test that needs a later step comes with that step.
+
+| [Step](steps.md#steps) | Requirements |
+| --- | --- |
+| 12, the switch | Each one that isn't named below, such as `log-agent-whole`, `log-follow-resumes`, and `log-shown-soon` |
+| 13, limits on speed | `log-flood-other-work`, `supervisor/log-flood-slows-program` |
+| 14, deletion | `log-after-delete`, `log-deleted-for-good` |
+| 15, more containers | `logs-earlier-instance` |
+| 17, logs of commands | `workload/exec-output-kept`, `workload/exec-output-after-end` |
 
 ## Requirements that exist
 

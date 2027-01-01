@@ -38,7 +38,7 @@ Both routes with entries take the same parameters:
 | `follow` | Go on with live output until the log ends |
 | `run` | The run of the container. Without it, the newest |
 
-Without `offset`, `tail`, or `since`, the answer starts at the first byte that's kept.
+Without `offset`, `tail`, or `since`, the answer starts at position 0. If retention or a person removed the start, its first entry is a `Gap` at 0 with the reason and the size, and `missing` is true (proposed).
 
 ### The answer
 
@@ -63,11 +63,13 @@ It's the [entries of the log](log-format.md#entries), with a line before and a l
 | `500 LogDamaged` | A stored segment fails its digest check before the response starts (proposed) |
 | `503 LogStoreUnavailable` | The server can't read the store. What's in memory alone wouldn't be the whole answer |
 
+**A reader can get past a damaged segment (proposed).** The `Stop` with `LogDamaged` has `missing` true, the last good offset in `nextOffset`, and in `resumeOffset`, which the `500` error has too, the first position behind that segment. `logs` reads on from `resumeOffset`. It says which bytes are missing and returns 1.
+
 An offset after the end of an open log isn't an error with `follow`. The server waits until the log gets there. That happens when a reader saw output that the server hadn't stored before it restarted.
 
 ## Following
 
-1. **The reader asks with a position,** or with `tail`, and `follow`.
+1. **The reader asks with a position,** or with `tail`, and `follow`. A container of an instance that exists has an open, empty log from the start (proposed), because `run` follows from before the boot.
 2. **The server sends what's stored from there,** segment by segment, and then what's in memory.
 3. **After that, each new entry goes out as it arrives.** The reader can't tell the two parts apart, because both have the same entries and positions.
 4. **During silence,** the server sends `{"type":"Alive"}` every 15 seconds. A reader that gets nothing for 45 seconds connects again with its position.
@@ -126,7 +128,9 @@ afakt workload logs --follow --tail 20 workload_01mb7f0000e008000000000001
 
 - **Standard output goes to standard output, and standard error to standard error.** `--stream` takes lowercase values (`stdout` or `stderr`, proposed) and sends the API's `Stdout` or `Stderr`.
 - **Without options, it prints everything that's kept.** [`workload-logs`](../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml), an approved requirement, has a test with 1 MB in full. In a harness, or with `--json`, it's the last 200 lines and at most 64 KiB, and the answer says how to get more.
-- **`--json` without `--follow`** prints one object with `schema_version`, `id` (the workload's ID, `workload_…`), the log's target (`instance` as `workload_instance_…`, `container`, and `run`, or `exec` as `workload_exec_…` with `--exec`, proposed), `offset`, `nextOffset`, `more`, `missing`, and `text`. In `text`, bytes that aren't UTF-8 become a replacement character, and the offsets still count the stored bytes.
+- **`--json` without `--follow`** prints one object with `schema_version`, `id` (the workload's ID, `workload_…`), the log's target, `first`, `offset`, `nextOffset`, `more`, `missing`, and `text`. In `text`, bytes that aren't UTF-8 become a replacement character, and the offsets still count the stored bytes.
+- **The target of a container's log** is `instance` (`workload_instance_…`), `container`, and `run`. A command has only `exec` (`workload_exec_…`), because the server's record of it has the instance and the container (proposed).
+- **`first` is the first position that's kept (proposed).** Above 0, it says that the start is gone, also when the last 200 lines didn't ask for it.
 - **On a terminal,** control characters show as text. A file or a pipe gets the bytes unchanged.
 - **After a lost connection,** it connects again with its position for up to 5 minutes, and prints each byte once. `run` and `exec` have [30 seconds](../0003-workload-commands/behaviors.md).
 - **The exit status** is 0 after a log without a gap in the part that the person asked for. It's 1 with a gap, or if the log ended `Incomplete` there, and 2 after an interrupt. Ctrl-C ends only the view.

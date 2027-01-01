@@ -37,7 +37,7 @@ sidebar: {label: Failures, order: 5}
 
 - **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end.
 - **No failure of the path ends a program,** apart from an agent that has to wait. Its run also needs the server for each request to its model, so it can't go on without it anyway.
-- **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
+- **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. After that, the delete goes on, and the worker keeps the files of a log until the server has its end (proposed). `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
 
 **The exit status goes its own way.** A lost part of the output doesn't change the outcome of the instance, and a known exit status doesn't make a log complete.
 
@@ -75,4 +75,4 @@ The design is the same on each system. It doesn't need the system's messages abo
 - **For Windows,** this is from the source of Go 1.27.5: `syscall.Open` shares a file for reading and writing, and the functions behind `os.Root` also for deleting. Today's code [already opens the output through a root](../../../../../../../internal/modules/workloads/internal/adapters/vmprovider/managedstreams.go). If a delete fails anyway, the supervisor tries again with the next file.
 - **For the end without a supervisor,** it's from the measurements in [Supervision](../../engineering/architecture/workloads/supervision.md#dead-processes).
 - **The server stores logs in the same way everywhere,** but the speed of the disk differs. On macOS, Go asks the disk to empty its cache with each sync. The [trial](limits.md#trial-of-the-store) ran on macOS only.
-- **Nobody has run this design** on any of the three. [Step 7](steps.md#steps) needs the test with a real workload on each.
+- **Nobody has run this design** on any of the three. [The switch](steps.md#steps), step 12, needs the test with a real workload on each.
