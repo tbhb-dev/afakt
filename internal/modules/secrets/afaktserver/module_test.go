@@ -34,17 +34,17 @@ const (
 )
 
 // auditLog stands in for the module audit, which keeps no entry of secrets yet.
-type auditLog struct{ entries []audit.Entry }
+type auditLog struct{ entries []audit.Record }
 
-func (l *auditLog) AppendSecretAudit(_ context.Context, entry audit.Entry) error {
+func (l *auditLog) Log(_ context.Context, entry audit.Record) error {
 	l.entries = append(l.entries, entry)
 
 	return nil
 }
 
-func (l *auditLog) HasSecretCreation(_ context.Context, secretID string) (bool, error) {
-	return slices.ContainsFunc(l.entries, func(entry audit.Entry) bool {
-		return entry.Action == actions.Created() && entry.SecretID == secretID
+func (l *auditLog) Has(_ context.Context, action audit.Action, secretID string) (bool, error) {
+	return slices.ContainsFunc(l.entries, func(entry audit.Record) bool {
+		return entry.Action == action && entry.SecretID == secretID
 	}), nil
 }
 
@@ -279,13 +279,13 @@ func TestServerKeyStaysOverARestart(t *testing.T) {
 	}
 
 	// An interrupted create leaves the audit entry and the value, and no record.
-	var entry audit.Entry
+	var entry audit.Record
 
 	entry.Action, entry.SecretID = actions.Created(), secrets.NewID(time.Now(), idbytes.New())
 	deployment, orphan := module.LeaveOrphan(t, entry.SecretID)
 
 	deps := server.deps(t)
-	deps.Audit = &auditLog{[]audit.Entry{entry}}
+	deps.Audit = &auditLog{[]audit.Record{entry}}
 
 	again := started(t, deps)
 	checkOnlyServerKey(t, again, orphan, deployment)

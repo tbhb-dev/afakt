@@ -167,12 +167,12 @@ func TestGrantImagePull(t *testing.T) {
 
 // checkPull expects a grant of got, with its audit entry before the read.
 func checkPull(run *rapid.T, values imageValues, grant secrets.Grant, got secrets.Secret) {
-	var want audit.Entry
+	var want audit.Record
 
 	want.Action, want.SecretID, want.Version = actions.Granted(), got.ID, got.Version
 	want.GrantID, want.Part, want.Purpose = grant.ID, secrets.ImageRegistry, secrets.ImagePull
 
-	if !slices.Equal(values.database.entries, []audit.Entry{want}) ||
+	if !slices.Equal(values.database.entries, []audit.Record{want}) ||
 		len(values.reads) != 1 || values.reads[keyOf(got)] != 1 {
 		run.Fatalf("entries %+v, want %+v, reads %v", values.database.entries, want, values.reads)
 	}

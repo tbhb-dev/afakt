@@ -41,9 +41,11 @@ const (
 // auditLog stands in for the module audit, which keeps no entry of secrets yet.
 type auditLog struct{}
 
-func (auditLog) AppendSecretAudit(context.Context, audit.Entry) error { return nil }
+func (auditLog) Log(context.Context, audit.Record) error { return nil }
 
-func (auditLog) HasSecretCreation(context.Context, string) (bool, error) { return false, nil }
+func (auditLog) Has(context.Context, audit.Action, string) (bool, error) {
+	return false, nil
+}
 
 type serverLock struct{}
 

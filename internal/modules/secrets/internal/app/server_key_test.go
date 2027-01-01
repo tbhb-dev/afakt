@@ -128,7 +128,7 @@ func TestRecoverLeavesServerKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var entry audit.Entry
+	var entry audit.Record
 
 	entry.Action, entry.SecretID = actions.Created(), secrets.NewID(time.Unix(1, 0), idbytes.New())
 	fix.database.entries = append(fix.database.entries, entry)

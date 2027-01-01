@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 )
@@ -31,7 +32,7 @@ func (noRecords) ReadSecret(context.Context, string) (secrets.Secret, error) {
 
 type everyCreation struct{ app.AuditLog }
 
-func (everyCreation) HasSecretCreation(context.Context, string) (bool, error) { return true, nil }
+func (everyCreation) Has(context.Context, audit.Action, string) (bool, error) { return true, nil }
 
 type held struct{}
 

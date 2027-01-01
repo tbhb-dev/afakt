@@ -32,9 +32,11 @@ import (
 // auditLog stands in for the module audit. No server key has an entry.
 type auditLog struct{}
 
-func (auditLog) AppendSecretAudit(context.Context, audit.Entry) error { return nil }
+func (auditLog) Log(context.Context, audit.Record) error { return nil }
 
-func (auditLog) HasSecretCreation(context.Context, string) (bool, error) { return true, nil }
+func (auditLog) Has(context.Context, audit.Action, string) (bool, error) {
+	return true, nil
+}
 
 type held struct{}
 

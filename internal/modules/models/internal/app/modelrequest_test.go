@@ -150,7 +150,7 @@ func (b *backing) GetSecretsByIDs(
 	return found, nil
 }
 
-func (b *backing) AppendSecretAudit(context.Context, audit.Entry) error {
+func (b *backing) Log(context.Context, audit.Record) error {
 	if b.auditErr == nil {
 		b.grants++
 	}

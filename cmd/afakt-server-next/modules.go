@@ -26,6 +26,7 @@ import (
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	workflowsapi "go.tbhb.dev/afakt/internal/httpapi/workflows"
 	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
@@ -141,10 +142,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	auditMod, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
-		Created: secretsactions.Created(),
-		Granted: secretsactions.Granted(),
-	})
+	auditMod, err := auditserver.New(deps.db.For("audit"))
 	if err != nil {
 		return nil, moduleHooks{}, fmt.Errorf("build audit module: %w", err)
 	}
@@ -238,13 +236,25 @@ func registerWorkers(
 	return module, nil
 }
 
+// secretsAudit is the audit log as secrets needs it: the logger of its own actions, and
+// the module, which answers whether the log has a record.
+type secretsAudit struct {
+	*audit.ActionLogger
+	*auditserver.Module
+}
+
 func buildSecretsModule(
-	deps moduleDeps, auditLog *auditserver.Module,
+	deps moduleDeps, auditMod *auditserver.Module,
 ) (*secretsserver.Module, error) {
+	records, err := auditMod.Logger(secretsactions.All()...)
+	if err != nil {
+		return nil, fmt.Errorf("build secrets module: %w", err)
+	}
+
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
 		DB:           deps.db.For("secrets"),
 		DeploymentID: deps.db.DeploymentID,
-		Audit:        auditLog,
+		Audit:        secretsAudit{records, auditMod},
 		Hold:         deps.hold,
 		KeyFile:      deps.secretKeyFile,
 		Folder:       deps.folder,

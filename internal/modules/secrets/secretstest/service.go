@@ -24,7 +24,7 @@ type Backend interface {
 	SetSecretState(
 		ctx context.Context, read secrets.Secret, next secrets.State, reason string,
 	) error
-	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
+	Log(ctx context.Context, record audit.Record) error
 	Held(ctx context.Context) error
 }
 
@@ -49,8 +49,8 @@ type auditLog struct {
 	Backend
 }
 
-func (a auditLog) AppendSecretAudit(ctx context.Context, entry audit.Entry) error {
-	return a.Backend.AppendSecretAudit(ctx, entry)
+func (a auditLog) Log(ctx context.Context, record audit.Record) error {
+	return a.Backend.Log(ctx, record)
 }
 
 // NewService returns a secrets service on backend and values, which [Put] fills.

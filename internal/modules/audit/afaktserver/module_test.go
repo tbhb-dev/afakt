@@ -14,17 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-const (
-	createActionName = "secrets.create"
-	grantActionName  = "secrets.grant"
-)
-
-func testActions() afaktserver.SecretActions {
-	return afaktserver.SecretActions{
-		Created: audit.Action{Name: createActionName, Kind: audit.Act},
-		Granted: audit.Action{Name: grantActionName, Kind: audit.HandOver},
-	}
-}
+func create() audit.Action { return audit.Action{Name: "secrets.create", Kind: audit.Act} }
 
 func testSecretID(suffix byte) string {
 	var random [10]byte
@@ -34,9 +24,7 @@ func testSecretID(suffix byte) string {
 	return typeid.New("secret", time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), random)
 }
 
-func openAuditModule(
-	t *testing.T, path string, actions afaktserver.SecretActions,
-) (*afaktserver.Module, func() error) {
+func openAuditModule(t *testing.T, path string) (*afaktserver.Module, func() error) {
 	t.Helper()
 
 	opened, err := sqlite.Open(t.Context(), path, afaktserver.Migrations())
@@ -46,7 +34,7 @@ func openAuditModule(
 		return new(afaktserver.Module), func() error { return nil }
 	}
 
-	mod, err := afaktserver.New(opened.For("audit"), actions)
+	mod, err := afaktserver.New(opened.For("audit"))
 	if err != nil || mod == nil {
 		_ = opened.Close()
 
@@ -61,70 +49,53 @@ func openAuditModule(
 func TestNewValidation(t *testing.T) {
 	t.Parallel()
 
-	_, err := afaktserver.New(nil, testActions())
+	_, err := afaktserver.New(nil)
 	if err == nil {
 		t.Error("New with nil db succeeded")
 	}
+}
 
-	path := sqlitetest.Path(t)
+func TestActionClaimedByTwoModules(t *testing.T) {
+	t.Parallel()
 
-	opened, err := sqlite.Open(t.Context(), path, afaktserver.Migrations())
-	if err != nil || opened == nil {
+	mod, closeDB := openAuditModule(t, sqlitetest.Path(t))
+
+	t.Cleanup(func() { _ = closeDB() })
+
+	_, err := mod.Logger(create())
+	if err != nil {
 		t.Fatal(err)
-
-		return
 	}
 
-	t.Cleanup(func() { _ = opened.Close() })
-
-	var empty afaktserver.SecretActions
-
-	_, err = afaktserver.New(opened.For("audit"), empty)
-	if err == nil {
-		t.Error("New with empty actions succeeded")
-	}
-
-	dup := afaktserver.SecretActions{
-		Created: audit.Action{Name: createActionName, Kind: audit.Act},
-		Granted: audit.Action{Name: createActionName, Kind: audit.HandOver},
-	}
-
-	_, err = afaktserver.New(opened.For("audit"), dup)
-	if err == nil {
-		t.Error("New with duplicate action names succeeded")
+	logger, err := mod.Logger(create())
+	if err == nil || logger != nil {
+		t.Errorf("a second claim = %v, %v; want a refusal", logger, err)
 	}
 }
 
-func TestAppendAndHasAcrossRestart(t *testing.T) {
+func TestHasAcrossRestart(t *testing.T) {
 	t.Parallel()
 
 	path := sqlitetest.Path(t)
-	actions := testActions()
 	secretID := testSecretID(1)
 
-	mod1, close1 := openAuditModule(t, path, actions)
+	mod1, close1 := openAuditModule(t, path)
 
-	var entry audit.Entry
+	logger, err := mod1.Logger(create())
+	if err != nil || logger == nil {
+		t.Fatal(err)
 
-	entry.Action = actions.Created
-	entry.SecretID = secretID
-	entry.Version = 1
-	entry.Actor = "uid:1000"
-
-	err := mod1.AppendSecretAudit(t.Context(), entry)
-	if err != nil {
-		t.Fatalf("AppendSecretAudit: %v", err)
+		return // For the nil analyzer.
 	}
 
-	var unclaimed audit.Entry
+	var record audit.Record
 
-	unclaimed.Action = audit.Action{Name: "secrets.other", Kind: audit.Act}
-	unclaimed.SecretID = secretID
-	unclaimed.Version = 1
+	record.Action, record.SecretID = create(), secretID
+	record.Version, record.Actor = 1, "uid:1000"
 
-	err = mod1.AppendSecretAudit(t.Context(), unclaimed)
-	if err == nil {
-		t.Error("AppendSecretAudit accepted unclaimed action")
+	err = logger.Log(t.Context(), record)
+	if err != nil {
+		t.Fatalf("Log: %v", err)
 	}
 
 	err = close1()
@@ -132,17 +103,17 @@ func TestAppendAndHasAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mod2, close2 := openAuditModule(t, path, actions)
+	mod2, close2 := openAuditModule(t, path)
 
 	t.Cleanup(func() { _ = close2() })
 
-	found, err := mod2.HasSecretCreation(t.Context(), secretID)
+	found, err := mod2.Has(t.Context(), create(), secretID)
 	if err != nil || !found {
-		t.Fatalf("HasSecretCreation after restart = %v, %v; want true, nil", found, err)
+		t.Fatalf("Has after restart = %v, %v; want true, nil", found, err)
 	}
 
-	found, err = mod2.HasSecretCreation(t.Context(), testSecretID(2))
+	found, err = mod2.Has(t.Context(), create(), testSecretID(2))
 	if err != nil || found {
-		t.Fatalf("HasSecretCreation missing = %v, %v; want false, nil", found, err)
+		t.Fatalf("Has of another secret = %v, %v; want false, nil", found, err)
 	}
 }

@@ -10,10 +10,7 @@ go_library(
     name = "afaktserver",
     srcs = ["module.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/audit/afaktserver",
-    visibility = [
-        "//cmd/afakt-server-next:__subpackages__",
-        "//internal/modules/secrets/afaktserver:__pkg__",
-    ],
+    visibility = ["//cmd/afakt-server-next:__subpackages__"],
     deps = [
         "//internal/modules/audit",
         "//internal/modules/audit/internal/store",

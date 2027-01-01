@@ -35,13 +35,14 @@ type Records interface {
 	) error
 }
 
-// AuditLog keeps the audit entries of secrets. An entry stays after its
+// AuditLog keeps the records of the actions of secrets. A record stays after its
 // secret is deleted, and can come before the record of a new secret.
 type AuditLog interface {
-	// AppendSecretAudit returns once the entry is durable.
-	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
-	// HasSecretCreation reports whether the log has a actions.Created entry for the ID.
-	HasSecretCreation(ctx context.Context, secretID string) (bool, error)
+	// Logger logs the actions of [actions.All]. Log returns once the record of a new
+	// secret or of a grant is durable.
+	audit.Logger
+	// Has reports whether the log has a record of the action for the secret.
+	Has(ctx context.Context, action audit.Action, secretID string) (bool, error)
 }
 
 // Authority is the server's hold on its database.
