@@ -10,6 +10,7 @@ go_library(
     name = "store",
     srcs = [
         "af_signin_repo.go",
+        "af_token_repo.go",
         "authority_repo.go",
         "certificate_repo.go",
         "store.go",
@@ -25,7 +26,9 @@ go_library(
         "migrate/sqlite/20261231054000_create_identity_token_keys.sql",
         "migrate/sqlite/20270101093500_rename_identity_certificates_subject_id.sql",
         "migrate/postgresql/20270101123000_create_af_signins.sql",
+        "migrate/postgresql/20270101123001_create_af_tokens.sql",
         "migrate/sqlite/20270101123000_create_af_signins.sql",
+        "migrate/sqlite/20270101123001_create_af_tokens.sql",
         "queries/delete_af_signin.sql",
         "queries/select_af_signins.sql",
         "queries/write_af_signin.sql",

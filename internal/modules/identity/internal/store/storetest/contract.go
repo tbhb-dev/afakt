@@ -37,7 +37,10 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"lists certificates":             checkCertificates,
 		"keeps token keys":               checkTokenKeys,
 		"agrees with a model":            checkModel,
+		"keeps af tokens":                checkAFTokens,
 		"keeps af sign-ins":              checkAFSignIns,
+		"uses an af token once":          checkAFTokenOnce,
+		"keeps a used af token used":     checkAFTokenStaysUsed,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

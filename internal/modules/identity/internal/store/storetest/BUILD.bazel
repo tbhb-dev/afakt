@@ -11,6 +11,7 @@ go_library(
     testonly = True,
     srcs = [
         "afsignins.go",
+        "aftokens.go",
         "contract.go",
         "fakes.go",
         "migration.go",
