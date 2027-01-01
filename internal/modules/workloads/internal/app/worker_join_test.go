@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain_test
+package app_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 func TestJudgeJoin(t *testing.T) {
@@ -42,7 +42,7 @@ func TestJudgeJoin(t *testing.T) {
 				token.UsedAt, token.LastingKey = now, mine
 			}
 
-			repeat, err := domain.JudgeJoin(token, test.key, now)
+			repeat, err := app.JudgeJoin(token, test.key, now)
 			if repeat != test.repeat || !errors.Is(err, test.want) {
 				t.Errorf("got %t and %v, want %t and %v", repeat, err, test.repeat, test.want)
 			}

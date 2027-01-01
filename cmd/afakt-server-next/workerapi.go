@@ -36,8 +36,6 @@ const (
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
-
-	pastedPrefix = "afakt_wt_"
 )
 
 var errNoWorkerLock = errors.New(
