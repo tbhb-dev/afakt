@@ -437,7 +437,7 @@ func workerLoop(disk *workerDisk, server *workerServer) *delivery {
 	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
 	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
 	reporter.taken = new(taken)
-	reporter.self = new(atomic.Pointer[workloads.Claim])
+	reporter.self, reporter.adopted = new(atomic.Pointer[workloads.Claim]), new(marks)
 
 	loop := new(delivery)
 	loop.Reporter, loop.log = reporter, log

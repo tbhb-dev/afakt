@@ -99,6 +99,9 @@ type Reporter struct {
 	// self names this worker and its run, also while the server hasn't taken a report.
 	//exhaustruct:optional
 	self *atomic.Pointer[workloads.Claim]
+	// adopted has the supervisors that listen to this run.
+	//exhaustruct:optional
+	adopted *marks
 }
 
 // Run gets the worker's run, does the work on the folders until ctx ends, reports
@@ -114,7 +117,7 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	defer func() { _ = identity.Close() }()
 
 	r.taken = new(taken)
-	r.self = new(atomic.Pointer[workloads.Claim])
+	r.self, r.adopted = new(atomic.Pointer[workloads.Claim]), new(marks)
 
 	var (
 		claim    atomic.Pointer[workloads.Claim]
@@ -126,6 +129,8 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	group.Go(func() { r.deliver(ctx, log, claim.Load) })
 
 	r.Serve(ctx, func(session context.Context, attached Attachment) {
+		// Supervisors that still run hear of this run right away.
+		r.adoptAll(session, log, attached.WorkerID, identity.Run)
 		r.identify(attached.WorkerID, identity.Run)
 		report := r.describe(attached.WorkerID, identity.Run)
 		report.Sequence = sequence
