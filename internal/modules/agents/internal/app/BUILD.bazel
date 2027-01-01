@@ -20,7 +20,6 @@ go_library(
         "//internal/modules/models",
         "//internal/modules/workloads",
         "//internal/platform/idbytes",
-        "//internal/platform/telemetry",
         "//internal/platform/typeid",
     ],
 )
@@ -36,6 +35,5 @@ go_test(
         "//internal/modules/agents",
         "//internal/modules/models",
         "//internal/modules/workloads",
-        "//internal/platform/telemetry",
     ],
 )

@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/activities"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/temporal"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
@@ -69,7 +70,7 @@ func New(deps Deps) (*Module, error) {
 
 	saved := store.New(deps.DB)
 
-	records, err := telemetry.NewAgentLaunches(deps.Telemetry, deps.Log)
+	records, err := launchrecords.New(deps.Telemetry, deps.Log)
 	if err != nil {
 		return nil, fmt.Errorf("record agent launches: %w", err)
 	}

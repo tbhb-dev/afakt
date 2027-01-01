@@ -112,7 +112,7 @@ func follow(t *testing.T, fake *ended) (agents.LaunchRecord, error) {
 
 	store := newMemory(record)
 	runner := app.Runner{
-		ProjectID: project, Store: store, Workloads: fake, Records: records(),
+		ProjectID: project, Store: store, Workloads: fake, Records: unrecorded{},
 		Log: slog.New(slog.DiscardHandler),
 	}
 
@@ -246,7 +246,7 @@ func create(t *testing.T, fake *ended, logs *strings.Builder) (agents.LaunchReco
 
 	store := newMemory(record)
 	runner := app.Runner{
-		ProjectID: project, Store: store, Workloads: fake, Records: records(),
+		ProjectID: project, Store: store, Workloads: fake, Records: unrecorded{},
 		Log: slog.New(slog.NewTextHandler(logs, nil)),
 	}
 

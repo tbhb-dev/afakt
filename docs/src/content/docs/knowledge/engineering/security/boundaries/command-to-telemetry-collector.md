@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "afakt to the telemetry collector (TB11)"
 sidebar:
   order: 11
-description: "Records of the calls to an image registry, and the log records of the server and worker, if the user chose a collector."
+description: "Records of the calls to an image registry, the log records of the server and worker, and the server's spans and metrics, if the user chose a collector."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2027-01-01"
@@ -29,10 +29,12 @@ From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 | Records of calls to an image registry, from local `create` and `run` | The host name of the registry and its port, also of a private one. The operation, the number of tries, and the times. The result, with the kind of failure. The version of `afakt` |
 | Durations of these calls, when the command ends | Each with its operation and result. For a failed call, that includes the name of the fault, as in its record |
 | Log records of `afakt-server-next` and `afakt-worker-next` | The message, level, time, and values of each log line, such as a workload's ID, an address, a path on the computer, and the text of an error. The line of a model request has the path that the guest wrote, without its query. Also the trace and span IDs, the program's name and version, and the environment's name |
-| Metrics and spans of `afakt-server-next` and `afakt-worker-next` | The program's name, its version, and what each metric or span records. The server records [each agent launch](../../architecture/observability/instrumentation.md#agent-launches), with the repository's host and path, the model, and the worker's ID. The worker doesn't record any yet |
+| Metrics and spans of `afakt-server-next` and `afakt-worker-next` | The program's name, its version, and what each metric or span records. The server records [each agent launch](../../architecture/observability/instrumentation.md#agent-launches), with the repository's host but not its path, the model, and the worker's ID. The worker doesn't record any yet |
 | OpenTelemetry's own variables | What the user puts into them, such as a token for the collector |
 
 Local `create` and `run`, the server, and the worker send all this only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. What `afakt` itself adds to a record of a call doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything to such a record, because `afakt` makes all these calls before the guest starts. Neither is true of a log record.
+
+The server also keeps a copy of the trace context of each launch, the W3C `traceparent` of its first span, in the `agent_launches` table of its database. It has the trace and span IDs and nothing of the request. The server reads it back to put the launch's result in the same trace.
 
 ## What protects it
 

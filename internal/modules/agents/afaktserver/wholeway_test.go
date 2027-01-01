@@ -228,7 +228,7 @@ func launch() agents.Launch {
 		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
 		Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
-			Repository: "https://example.test/widgets.git",
+			Repository: "https://example.test/hidden-owner/hidden-repo.git",
 			Ref:        "", Branch: "", CreateBranch: false,
 		}},
 	}
@@ -481,10 +481,27 @@ func TestLaunchAfterRestart(t *testing.T) {
 	}
 }
 
+// unlocking is a profile that a person takes a second to unlock.
+type unlocking struct {
+	ready
+
+	answered *time.Time
+}
+
+func (u unlocking) Get(
+	ctx context.Context, projectID string, key models.Lookup,
+) (models.View, error) {
+	time.Sleep(time.Second)
+	*u.answered = time.Now()
+
+	return u.ready.Get(ctx, projectID, key)
+}
+
 // restarted is srv with a new module that records to got and log. The function that it
 // returns stops its worker, and sends the rest.
 func (srv server) restarted(
 	t *testing.T, work *fakeWorkloads, got otlptest.Collector, log *bytes.Buffer,
+	unlocked *time.Time,
 ) (server, func()) {
 	t.Helper()
 
@@ -500,8 +517,8 @@ func (srv server) restarted(
 
 	srv.module, err = afaktserver.New(afaktserver.Deps{
 		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
-		Profiles: ready{}, Workloads: work, ProjectID: project,
-		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
+		Profiles: unlocking{ready: ready{}, answered: unlocked}, Workloads: work,
+		ProjectID: project, Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
 	})
 	if err != nil {
 		panic(err)
@@ -517,7 +534,8 @@ func (srv server) restarted(
 
 // A launch has its two spans and two log lines in one trace, also with a restart of the
 // server between them, and without a workload. None of them holds the prompt, the output,
-// why it failed, or a URL. A refused workload also gets a warning with its reason, which
+// why it failed, a URL, or the repository's path. The wait doesn't count the time to unlock
+// the profile, also after the restart. A refused workload also gets a warning with its reason, which
 // doesn't hold the value that was refused.
 func TestLaunchRecords(t *testing.T) {
 	t.Parallel()
@@ -536,10 +554,12 @@ func TestLaunchRecords(t *testing.T) {
 		return // nilaway doesn't see that t.Fatal ends the test.
 	}
 
+	var unlocked time.Time
+
 	got, work := otlptest.Start(t), new(fakeWorkloads)
 	work.refusal = refusal
 	first := open(t, work)
-	srv, stop := first.restarted(t, work, got, &log)
+	srv, stop := first.restarted(t, work, got, &log, &unlocked)
 	refused := srv.submit(t)
 	reason := srv.await(t, refused).Reason
 	work.refusal, work.running = nil, true // Nothing reads them now.
@@ -548,12 +568,25 @@ func TestLaunchRecords(t *testing.T) {
 	stop()
 	work.release()
 
-	srv, stop = first.restarted(t, work, got, &log)
+	srv, stop = first.restarted(t, work, got, &log, &unlocked)
 	srv.await(t, ran)
+	since := time.Since(unlocked) // Of the accept of ran, and a little more.
+
 	stop()
 
-	// Each stop sent the durations of its run once.
-	points := (<-got.Metrics).String() + (<-got.Metrics).String()
+	// Each stop sent the durations of its run once, so the second has only those of ran.
+	early, late := <-got.Metrics, <-got.Metrics
+	total := 0.0
+
+	for _, metric := range late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics() {
+		total += metric.GetHistogram().GetDataPoints()[0].GetSum()
+	}
+
+	if total > since.Seconds() {
+		t.Errorf("waited and ran %f s, but was accepted %s ago", total, since)
+	}
+
+	points := early.String() + late.String()
 	if !strings.Contains(points, "afakt.agent_launch.wait.duration") ||
 		!strings.Contains(points, "afakt.agent_launch.run.duration") {
 		t.Errorf("the durations: %s", points)
@@ -569,8 +602,12 @@ func TestLaunchRecords(t *testing.T) {
 	}
 
 	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran) + points
+	if !strings.Contains(kept, `"afakt.repository.host":"example.test"`) {
+		t.Errorf("no host of the repository: %s", kept)
+	}
+
 	for _, hidden := range []string{
-		prompt, "ready", reason, "https:", refusal.Error(), password,
+		prompt, "ready", reason, "https:", refusal.Error(), password, "hidden-",
 	} {
 		if strings.Contains(kept, hidden) {
 			t.Errorf("a record holds %q: %s", hidden, kept)

@@ -14,7 +14,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 // The size of the virtual machine of a launch.
@@ -46,7 +45,7 @@ type Runner struct {
 	ProjectID string
 	Store     Store
 	Workloads Workloads
-	Records   *telemetry.AgentLaunches
+	Records   Records
 	Log       *slog.Logger
 }
 
@@ -227,10 +226,8 @@ func (r Runner) end(
 
 	// A repeated activity finds the launch ended, and records nothing.
 	if ended {
-		launch := described(record.Launch)
-		launch.WorkloadID, launch.Worker = result.WorkloadID, result.Worker
-		launch.Outcome, launch.ExitCode = string(result.Outcome), result.ExitCode
-		r.Records.End(ctx, record.TraceParent, launch, record.CreatedAt, claimed)
+		record.Result = result
+		r.Records.End(ctx, record, claimed)
 	}
 
 	return nil

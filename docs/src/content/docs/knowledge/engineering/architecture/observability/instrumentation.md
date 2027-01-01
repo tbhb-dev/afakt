@@ -68,20 +68,20 @@ A span and its line have these attributes, as far as the launch has them:
 | `afakt.agent_launch.harness` | `claude`, `codex`, or `agy` |
 | `gen_ai.request.model` | The model in the request |
 | `afakt.agent_launch.effort` | The effort in the request |
-| `afakt.repository` | The host and path of the repository, without `https://` |
+| `afakt.repository.host` | The host of the repository, without its port or path |
 | `afakt.workload.id` | The workload, at the end |
 | `afakt.worker.id` | The worker, at the end |
 | `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
 | `process.exit.code` | The harness's exit status, at the end |
 
-Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these spans, their two lines, and the durations. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the reason, such as `image-not-found`. It leaves out the text of the error, which can have the registry's text.
+Of the repository, record only the host, as [an address](#values-of-flags-and-arguments) allows. Its path can name a private repository. Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these spans, their two lines, and the durations. A refused workload also gets the warning `no workload for an agent launch`, with the launch's ID and the reason, such as `image-not-found`. It leaves out the text of the error, which can have the registry's text.
 
 For durations, the server has histograms in seconds, labeled only with the harness and the outcome:
 
-- `afakt.agent_launch.wait.duration`, from the accept until a worker takes the workload, or until the result if none does.
+- `afakt.agent_launch.wait.duration`, from the accept until a worker takes the workload, or until the result if none does. The accept is when the server saves the launch, after it has checked the LLM profile. The time that the operator takes to answer an unlock prompt doesn't count. The database keeps that time, so this also holds after a restart.
 - `afakt.agent_launch.run.duration`, from there to the result. A launch that no worker took has none.
 
-With a workload that's gone from the server, nobody knows whether a worker took it, so that launch adds to neither histogram. Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two loses that record.
+With a workload that's gone from the server, nobody knows whether a worker took it, so that launch adds to neither histogram. Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two [loses that record](../../faults/telemetry-lost.md).
 
 The spans and histograms go to the collector as [the records of the server](#records-of-the-server-and-worker) do.
 

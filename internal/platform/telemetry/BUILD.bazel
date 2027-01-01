@@ -9,9 +9,9 @@ repo_files()
 go_library(
     name = "telemetry",
     srcs = [
-        "agentlaunch.go",
         "records.go",
         "telemetry.go",
+        "traces.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/telemetry",
     visibility = ["//:__subpackages__"],
@@ -19,8 +19,6 @@ go_library(
         "//vendor/github.com/go-logr/logr",
         "//vendor/go.opentelemetry.io/contrib/bridges/otelslog",
         "//vendor/go.opentelemetry.io/otel",
-        "//vendor/go.opentelemetry.io/otel/attribute",
-        "//vendor/go.opentelemetry.io/otel/codes",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
