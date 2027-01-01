@@ -19,38 +19,37 @@ sidebar: {label: Overview, order: 0}
 
 ## Problem
 
-Agents planning, building, or reviewing a change use `af kb assemble` to find what binds their work. Today it starts from paths or IDs in one commit and follows recorded relations. `af kb query` filters front matter. Both miss matches in headings and prose.
+Today neither `af kb assemble` nor `af kb query` searches headings or prose.
 
-A replay of 71 merged pull requests counted 189 pages that reviews cited and assembly missed. The misses included 52 gaps in references to changed code and 48 in front matter relations. Another 44 had a link only in prose, 12 sat below a starting folder, and 33 shared only a topic with the change.
+Reviews cited 189 pages that assembly missed across a replay of 71 merged pull requests. For plain full-text ranking, the replay used issue text for 45 changes and pull request titles for the other 26. Paths and symbols stayed out of the search terms. The report is outside this repository.
 
-Adding up to 10 full-text results per change recovered 40 of the missed pages and added 710 results across the replay. The brief and review for each change together cited some of the results but left 629 without a citation. Search with a longer walk found 43 pages versus 40 for search alone, but the gain of 3 pages was unclear given the interval from 4 fewer to 11 more. The replay counts citations. It leaves the value of the other pages and the effect on finished work open.
+| Added per change | Missed pages found | Total pages added |
+| --- | --- | --- |
+| 3 | 23 | 213 |
+| 5 | 29 | 355 |
+| 10 | 40 | 710 |
+| 20 | 57 | 1,420 |
+
+Some results drew no citations. At ten results, following more links alongside search found 43 pages. Search alone found 40. The estimated gain ranged from 4 fewer to 11 more, and the effect on finished work remains open.
 
 ## Proposal
 
-An agent asking `af kb assemble` for context gets binding items and linked pages first, then up to 10 new pages with citations. Search includes the agent's uncommitted edits by default. Local text search works offline without a model.
+**Proposed.** `af kb assemble` switches its default from the committed files at `HEAD` to the worktree, including uncommitted edits. It puts binding items and linked pages first, then adds up to five new pages with citations. The caller can raise that limit. The default answer limit is 16,384 bytes of UTF-8 text.
 
-**Decided.** The first release includes full search, with `af kb grep` as the fallback. Embeddings come from afakt's own service. A program assembles context from the task before a brief or plan.
+**Proposed.** Search the task text supplied by the caller. The program that writes the brief passes the issue text. Without task text, search uses the titles of the starting pages and the names of changed files. The replay didn't test that fallback.
 
-**Decided.** Under the repository-wide `af kb check` work underway, whoever moves a file fixes references in the same change, missing code gives advice on a work in progress or retired page and an error elsewhere, and pages a reviewer used but the brief omitted prompt link suggestions.
+**Proposed.** Add ranked text search to `af kb query` and introduce `af kb grep` for exact terms or patterns. Each ranked search brings its local text index up to date before answering. If the refresh fails, use grep and say why. Local text search works offline. Save the answer with its sources and omissions.
 
-**Proposed.** Keep today's relation walk and start with one repository. Cite the source and report the relation or match for each item. Search uses the paths and symbols the task names, seed titles, and any supplied query. Drop the lowest search hits first under a size limit, then linked items. Keep the identity of every binding item and report any omitted items or excerpts.
-
-**Proposed.** Add ranked body-text search to `af kb query` alongside field filters. `af kb grep` scans the selected files for literal terms or a supplied pattern. The worktree view reflects deletions. An explicit commit selects its own files. Relations also work offline. If embeddings are missing or behind, say why or how much is pending. An unusable text index triggers a marked grep answer.
-
-**Proposed.** Start with local full-text search and a flat list that shows each linked item's relation step. Try a versioned merge by rank when evaluating semantic search. Binding and linked items precede the merged hits. Compare rankings from text, meaning, and both, and measure whether graph proximity improves the order or candidate set. Give agents the same pages in different forms to learn whether showing connections helps them finish work.
-
-**Proposed.** Save the ordered answer, origins, gaps, omissions, and the exact input identities in a manifest. Recomputing it requires the same file snapshot, search versions, and recorded model inputs and availability. Readers can inspect the saved answer after replay inputs expire. The manifest and its inputs may contain private worktree text.
+**Decided.** The first release includes full search and a grep fallback. Later embeddings come from afakt's own service. A program assembles context before a brief or plan.
 
 ## Decisions to make
 
-**Proposed.** Adopt the [search behavior](retrieval.md) detailed in this RFC.
-
 | Choice | Recommendation | Alternative | Strongest reason against the recommendation |
 | --- | --- | --- | --- |
-| Results to include | Keep the relation walk and append up to 10 unique hits. | Follow more links or raise the cap. | Another hop or more slots can reach useful pages outside that short list. |
-| Rank and display | Use text first and keep the relation step. Try rank fusion when testing semantics. | Mix graph candidates in or show the connections as a tree. | The flat answer can hide useful connections, and rank fusion can rank an exact match lower. |
-| Freshness | Read the worktree and label reduced coverage or grep fallback. | Require a complete index for a pinned commit. | A partly embedded or grep answer can rank the same task differently. |
-| Repeatability | Keep the answer and pin the inputs for recomputation. | Save only the result. | Keeping input bytes costs space and can keep copies of private edits. |
-| Build order | Build local text first and gate rollout with the harness. | Wait for the shared index and model. | Building locally first may require changes when shared data arrives. |
+| Results | Keep following today's links and add up to five pages. | Add up to ten. | At ten, the replay found 11 more missed pages. |
+| Freshness | Refresh the local text index on each search. | Require a prepared index. | The command takes on the cost of refreshing the index. |
+| Saved answer | Keep the answer and its sources. | Keep the inputs too. | The saved answer alone can't reproduce a search of earlier uncommitted files. |
 
-**Proposed.** Build local full-text search in parallel with RFC 0039 (Knowledge search evaluation harness). Use the replay baseline from that RFC before enabling text search by default, and its ranking and agent comparisons before enabling semantic search or changing graph behavior. Shared index reuse and semantic search await RFC 0040 (Shared knowledge index) and compatible embeddings.
+**Proposed.** Adopt the [search behavior](retrieval.md). The replay cases also served to choose five, so the comparison in RFC 0039, *Knowledge base evaluations*, can change that limit.
+
+Local text search and `af kb grep` can go out before either follow-up. Search becomes the default in briefs once RFC 0039's check is on `main`. RFC 0040, *Shared knowledge base index*, adds the central index, `af kb index`, and `af kb watch`.
