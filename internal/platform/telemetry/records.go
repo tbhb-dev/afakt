@@ -6,6 +6,7 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 )
 
@@ -27,7 +28,12 @@ func (r remote) Handle(ctx context.Context, record slog.Record) error {
 		return true
 	})
 
-	return r.next.Handle(ctx, copied) //nolint:wrapcheck // The bridge has no errors.
+	err := r.next.Handle(ctx, copied)
+	if err != nil {
+		return fmt.Errorf("hand a record to the bridge: %w", err)
+	}
+
+	return nil
 }
 
 func (r remote) WithAttrs(attrs []slog.Attr) slog.Handler {
