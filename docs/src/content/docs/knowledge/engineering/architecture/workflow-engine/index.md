@@ -22,7 +22,7 @@ Start with the [design principles](principles.md). The [invariant inventory](inv
 
 ## Follow a repair
 
-Read the [definition](abstract-syntax.md#build-and-check-a-patch), then count [three repairs and four checks](control-flow.mdx). Inspect the [second visit](configuration.md#identify-a-visit) before its result arrives. Compare [a retry after downtime](failure-and-cancellation.md) with a new visit. Run the graph [once per pull request](concurrency.md).
+Read the [definition](abstract-syntax.mdx#example-repair-cycle), then count [three repairs and four checks](control-flow.mdx#example-visit-limit). Inspect the [second visit](configuration.md#identify-a-visit) before its result arrives. Compare [a retry after downtime](failure-and-cancellation.md) with a new visit. Run the graph [once per pull request](concurrency.md).
 
 The [step inventory](dynamic-semantics.md) collects the behaviors under discussion. The examples use provisional field names.
 
@@ -33,7 +33,7 @@ The [step inventory](dynamic-semantics.md) collects the behaviors under discussi
 | [Computational model](computational-model.mdx) | How a program runs and what each observer can tell from the result. |
 | [Temporal execution foundations](temporal-foundations.md) | What Go and Temporal provide and which guarantees the language must define. |
 | [Core language](core-language.md) | Which operations need a rule in the language and which can use existing rules or call an activity. |
-| [Abstract syntax](abstract-syntax.md) | The parts of a workflow definition and how they fit together. |
+| [Abstract syntax](abstract-syntax.mdx) | The parts of a workflow definition and how they fit together. |
 | [Types and bindings](types-and-bindings.md) | How a step refers to a value and what it can do with that value. |
 | [Static semantics](static-semantics.md) | Which mistakes the engine can detect before a workflow starts. |
 | [Dynamic semantics](dynamic-semantics.md) | What one step of a workflow can change and when it can run. |
@@ -52,7 +52,7 @@ The [step inventory](dynamic-semantics.md) collects the behaviors under discussi
 
 ## Programs and instances
 
-Start with the [abstract syntax](abstract-syntax.md) of a definition. Suppose two checks finish and a third branch waits for an answer. What happens if the workflow continues as new?
+Start with the [abstract syntax](abstract-syntax.mdx) of a definition. Suppose two checks finish and a third branch waits for an answer. What happens if the workflow continues as new?
 
 | Design area | Question |
 | --- | --- |

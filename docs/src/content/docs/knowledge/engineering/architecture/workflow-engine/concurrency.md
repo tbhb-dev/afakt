@@ -16,7 +16,7 @@ sidebar: {label: Concurrency, order: 11}
 
 # Concurrency
 
-Run the [repair graph](abstract-syntax.md) for ten pull requests. The collection step contains one body in the definition. Each item gets a separate [scope instance](configuration.md#identify-a-visit). In this proposal each item can make three repairs. One difficult patch can't spend another item's budget.
+Run the [repair graph](abstract-syntax.mdx) for ten pull requests. The collection step contains one body in the definition. Each item gets a separate [scope instance](configuration.md#identify-a-visit). In this proposal each item can make three repairs. One difficult patch can't spend another item's budget.
 
 ## Where can work overlap?
 

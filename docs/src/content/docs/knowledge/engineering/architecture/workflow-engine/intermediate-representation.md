@@ -18,6 +18,6 @@ sidebar: {label: Intermediate representation, order: 15}
 
 Suppose a checker resolves a reference to an earlier step. If the value is missing, how could the interpreter point back to the original reference?
 
-Start with one [syntax tree](abstract-syntax.md) that tools can exchange as JSON. Could the Go interpreter derive a checked program with resolved references and parsed guards? What would justify a separate format for that program?
+Start with one [syntax tree](abstract-syntax.mdx) that tools can exchange as JSON. Could the Go interpreter derive a checked program with resolved references and parsed guards? What would justify a separate format for that program?
 
 Run two instances of the same definition. They might share a resolved reference to a check. The check result belongs to one visit in one [instance's configuration](configuration.md). Which other values belong to that visit?

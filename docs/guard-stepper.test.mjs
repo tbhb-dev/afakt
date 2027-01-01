@@ -43,6 +43,18 @@ try {
   await page.evaluate(axe.source)
   const violations = await panel.evaluate(async el => (await axe.run(el)).violations.map(v => v.id))
   assert.deepEqual(violations, [])
+  // The second navigation targets the fragment already in the address bar.
+  const summary = page.getByText("Example 1. Publish a patch", { exact: true })
+  for (let i = 0; i < 2; i++) {
+    await summary.press("Enter")
+    assert.equal(await panel.isVisible(), false)
+    await page.getByRole("link", { name: "publication example", exact: true }).click()
+    await panel.waitFor()
+    await panel.getByText("Start the first attempt.").waitFor()
+  }
+  await page.getByRole("link", { name: "patch example in Abstract syntax" }).click()
+  await page.waitForURL("**/abstract-syntax/#example-repair-cycle")
+  await page.getByText("Example 1. A repair cycle", { exact: true }).waitFor()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

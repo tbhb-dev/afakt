@@ -11,8 +11,7 @@ tags: [afakt, workflows, architecture]
 sidebar: {label: Abstract syntax, order: 3}
 ---
 
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Copyright Tony Burns -->
+import WorkedExample from "../../../../../../components/WorkedExample.astro"
 
 # Abstract syntax
 
@@ -30,7 +29,7 @@ In this proposal, a graph has an entry and a map of steps. Use the step name as 
 
 Each step appears once in its own graph. During execution the interpreter can visit that step more than once.
 
-:::note[Example 1. A repair cycle]
+<WorkedExample id="example-repair-cycle" title="Example 1. A repair cycle">
 
 Start at `build` even though `verify` appears first. Follow the `failed` route to `fix` and then return to `verify`. The example uses provisional field names and omits input bindings and operation contracts.
 
@@ -66,7 +65,7 @@ Start at `build` even though `verify` appears first. Follow the `failed` route t
 
 The graph contains one `verify` step. If the first check rejects the patch and the second accepts the repair, the [history](data-flow.md) contains two visits to that step.
 
-:::
+</WorkedExample>
 
 ## Compose a definition
 
@@ -88,7 +87,7 @@ Should the top level and every nested body accept the same fields?
 
 ## Related pages
 
-- [Control flow](control-flow.mdx#count-the-work-that-has-a-limit) traces the repair cycle through its visit limit.
+- [Control flow](control-flow.mdx#example-visit-limit) traces the repair cycle through its visit limit.
 - [Core language](core-language.md#which-steps-can-contain-graphs) explores which steps can own nested graphs.
 - [Concrete syntax](concrete-syntax.md) describes how authors write the tree.
 

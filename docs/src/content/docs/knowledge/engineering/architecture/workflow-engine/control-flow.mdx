@@ -11,6 +11,7 @@ tags: [afakt, workflows, architecture]
 sidebar: {label: Control flow, order: 7}
 ---
 
+import WorkedExample from "../../../../../../components/WorkedExample.astro"
 import GuardStepper from "../../../../../../components/GuardStepper"
 
 # Control flow
@@ -21,7 +22,7 @@ Routes belong to the definition. Each [transition](../../../terms/workflow-trans
 
 ## Where does a guard run?
 
-A **guard** is a condition on a transition. The interpreter can take that transition only if the guard evaluates to true.
+A **guard** is a condition on a transition. If the guard evaluates to false, the interpreter can't take that transition.
 
 The exclusive choice pattern allows one branch to proceed (Russell et al., 2006, pattern 4). If two guards hold at once, the language needs a rule to resolve the choice.
 
@@ -30,7 +31,7 @@ The placement of a guard determines what the instance has already recorded when 
 - A **route guard** controls entry. Bypassing a step leaves its visit count unchanged.
 - A **step guard** controls work after entry. Under the proposed rule, the visit exists even when the interpreter skips the work. The skip consumes one visit and zero attempts.
 
-:::note[Example 1. Publish a patch]
+<WorkedExample id="example-publish" title="Example 1. Publish a patch">
 
 Suppose a workflow requires approval to publish a patch. Both paths lead to `archive` after a declined review. Compare the counts for `publish`.[^approval]
 
@@ -40,7 +41,7 @@ Select **Next** to advance both paths. Select a box to inspect a transition. The
 
 Select **Approved**. Both paths now start one attempt. In this example the call succeeds and control passes to `notify`.
 
-:::
+</WorkedExample>
 
 ## Count the work that has a limit
 
@@ -48,9 +49,9 @@ A cycle lets control return to a step. Each entry opens a new visit. A retry sta
 
 Under the proposed rule, the interpreter checks an optional visit limit before entry. At the limit, it follows `onLimit` without opening a visit or starting work. A step without a limit can repeat indefinitely.
 
-:::note[Example 2. Check the third repair]
+<WorkedExample id="example-visit-limit" title="Example 2. Check the third repair">
 
-In the [patch example in Abstract syntax](abstract-syntax.md#build-and-check-a-patch), `build` creates the first patch. Each time `verify` reports a defect, the workflow routes to `fix`, then back to `verify`. Each run visits `build` once. Only `fix` has a limit of three visits.
+In the [patch example in Abstract syntax](abstract-syntax.mdx#example-repair-cycle), `build` creates the first patch. Each time `verify` reports a defect, the workflow routes to `fix`, then back to `verify`. Each run visits `build` once. Only `fix` has a limit of three visits.
 
 | Verdicts | Fix visits | Verify visits | Return |
 | --- | --- | --- | --- |
@@ -62,7 +63,7 @@ In the [patch example in Abstract syntax](abstract-syntax.md#build-and-check-a-p
 
 Counting repairs gives the third fix its own verification. If that check finds a defect, the interpreter follows the limit route to `escalate`. If the checker crashes before returning a verdict, retrying the check spends an attempt within the same visit.
 
-:::
+</WorkedExample>
 
 ## Check cycles
 
@@ -72,11 +73,11 @@ A cycle that waits for a new event can serve a long-lived workflow. Can the chec
 
 ## Open question
 
-Should a skip consume a visit? Suppose `publish` allows one visit. A review declines the patch and a later review approves it. Under the proposed step guard rule, the first review spends the only visit. Under the route guard rule, the later review can still lead to publication.
+Should a skip consume a visit? Suppose `publish` allows one visit in the [publication example](#example-publish). A review declines the patch and a later review approves it. Under the proposed step guard rule, the first review spends the only visit. Under the route guard rule, the later review can still lead to publication.
 
 ## Related pages
 
-- [Abstract syntax](abstract-syntax.md) shows how a definition represents routes and nested graphs.
+- [Abstract syntax](abstract-syntax.mdx) shows how a definition represents routes and nested graphs.
 - [Dynamic semantics](dynamic-semantics.md#units-of-repetition) distinguishes visits, attempts, and Activity deliveries.
 - [Failure and cancellation](failure-and-cancellation.md) discusses when the interpreter can retry a call.
 
