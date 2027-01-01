@@ -14,9 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/sessions"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
 
@@ -33,7 +32,7 @@ type Request struct {
 type Runner func(context.Context, *auth.ClientWithResponses, Request) error
 
 // NewCmdDelete constructs the sign-in delete command.
-func NewCmdDelete(opts client.Options, run Runner) *cobra.Command {
+func NewCmdDelete(opts authclient.Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "delete ID", "End a sign-in"
 	cmd.Long = cmd.Short + " immediately. Preview the deletion with --dry-run.\n\n" +
@@ -42,7 +41,7 @@ func NewCmdDelete(opts client.Options, run Runner) *cobra.Command {
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
 	dryRun := cmd.Flags().Bool("dry-run", false, "Preview the deletion")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if !client.SessionID(args[0]) {
+		if !authclient.SessionID(args[0]) {
 			return cli.FlagErrorFunc(cmd, errID)
 		}
 
@@ -64,11 +63,11 @@ func Run(ctx context.Context, server *auth.ClientWithResponses, request Request)
 
 	response, err := server.DeleteAuthSessionWithResponse(ctx, request.ID)
 	if err != nil {
-		return client.Failure(err)
+		return authclient.Failure(err)
 	}
 
 	if response.StatusCode() != http.StatusNoContent {
-		return client.AnswerError()
+		return authclient.AnswerError()
 	}
 
 	_, err = fmt.Fprintf(request.Out, "Ended sign-in %s.\n", request.ID)
@@ -77,7 +76,7 @@ func Run(ctx context.Context, server *auth.ClientWithResponses, request Request)
 }
 
 func preview(ctx context.Context, server *auth.ClientWithResponses, request Request) error {
-	records, err := sessions.Read(ctx, server)
+	records, err := authclient.ReadSessions(ctx, server)
 	if err != nil {
 		return err
 	}

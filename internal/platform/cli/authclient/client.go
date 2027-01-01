@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package client connects the auth commands to the server's Unix socket.
-package client
+// Package authclient connects sign-in commands to the server's Unix socket.
+package authclient
 
 import (
 	"errors"

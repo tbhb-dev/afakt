@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -61,7 +61,7 @@ func createToken(
 
 	process.LookupEnv = func(string) (string, bool) { return "", false }
 	root.AddCommand(create.NewCmdCreate(create.Options{
-		Client: client.Options{
+		Client: authclient.Options{
 			Connect: func() (*sdk.Client, error) {
 				var config sdk.Config
 
@@ -132,6 +132,8 @@ func TestCreateFailures(t *testing.T) {
 		{"cut", list, truncated},
 		{"bad JSON", list, answer(http.StatusCreated, `{"token":"`+pasted)},
 		{"bad date", list, answer(http.StatusCreated, strings.ReplaceAll(made, expiry, signedPart))},
+		{"bad token", list, answer(http.StatusCreated, strings.ReplaceAll(made, pasted, signedPart))},
+		{"refused", "not-allowed", answer(http.StatusForbidden, pasted)},
 		{"missing origin", "server.af_api_origin", answer(http.StatusConflict,
 			`{"code":"AFAPIOriginNotSet","detail":"`+signedPart+` `+pasted+`"}`)},
 	} {

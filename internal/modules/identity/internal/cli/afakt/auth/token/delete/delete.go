@@ -13,9 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/tokens"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
@@ -33,7 +32,7 @@ type Request struct {
 type Runner func(context.Context, *auth.ClientWithResponses, Request) error
 
 // NewCmdDelete constructs the token delete command.
-func NewCmdDelete(opts client.Options, invocation func() string, run Runner) *cobra.Command {
+func NewCmdDelete(opts authclient.Options, invocation func() string, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "delete ID", "Delete an unused sign-in token"
 	cmd.Long = cmd.Short + ". Preview the deletion with --dry-run.\n\n" +
@@ -42,7 +41,7 @@ func NewCmdDelete(opts client.Options, invocation func() string, run Runner) *co
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
 	dryRun := cmd.Flags().Bool("dry-run", false, "Preview the deletion")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if !client.TokenID(args[0]) {
+		if !authclient.TokenID(args[0]) {
 			return cli.FlagErrorFunc(cmd, errID)
 		}
 
@@ -65,16 +64,16 @@ func Run(ctx context.Context, server *auth.ClientWithResponses, request Request)
 	response, err := server.DeleteAuthTokenWithResponse(ctx, request.ID)
 	if err != nil {
 		if wasUsed(err) {
-			record, _ := tokens.Find(ctx, server, request.ID)
+			record, _ := authclient.FindToken(ctx, server, request.ID)
 
 			return used(request.Invocation, record.UsedBy)
 		}
 
-		return client.Failure(err)
+		return authclient.Failure(err)
 	}
 
 	if response.StatusCode() != http.StatusNoContent {
-		return client.AnswerError()
+		return authclient.AnswerError()
 	}
 
 	_, err = fmt.Fprintf(request.Out, "Deleted sign-in token %s.\n", request.ID)
@@ -83,7 +82,7 @@ func Run(ctx context.Context, server *auth.ClientWithResponses, request Request)
 }
 
 func preview(ctx context.Context, server *auth.ClientWithResponses, request Request) error {
-	record, err := tokens.Find(ctx, server, request.ID)
+	record, err := authclient.FindToken(ctx, server, request.ID)
 	if err != nil {
 		return err
 	}

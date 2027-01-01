@@ -15,8 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/auth"
@@ -28,7 +28,7 @@ var errArguments = errors.New("this command takes no arguments")
 
 // Options is what this command gets from its program.
 type Options struct {
-	Client       client.Options
+	Client       authclient.Options
 	Invocation   func() string
 	LoginProgram string
 }
@@ -76,13 +76,14 @@ func Run(ctx context.Context, server *auth.ClientWithResponses, request Request)
 	}
 
 	created := response.JSON201
-	if created == nil || !client.TokenID(created.Id) || !pastedPattern.MatchString(created.Token) {
-		return pending(request.Invocation, client.AnswerError())
+	if created == nil || !authclient.TokenID(created.Id) ||
+		!pastedPattern.MatchString(created.Token) {
+		return pending(request.Invocation, authclient.AnswerError())
 	}
 
 	_, err = time.Parse(time.RFC3339Nano, created.ExpiresAt)
 	if err != nil {
-		return pending(request.Invocation, client.AnswerError())
+		return pending(request.Invocation, authclient.AnswerError())
 	}
 
 	return writeToken(request, created)
@@ -136,8 +137,8 @@ func failed(invocation string, err error) error {
 			"Set server.af_api_origin on the afakt server.",
 		)
 	case errors.Is(err, sdk.ErrUnknownResult), serverfailure.Unreadable(err):
-		return pending(invocation, client.Failure(err))
+		return pending(invocation, authclient.Failure(err))
 	default:
-		return client.Failure(err)
+		return authclient.Failure(err)
 	}
 }

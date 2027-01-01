@@ -11,9 +11,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -34,7 +34,7 @@ func New(deps Deps) *Module { return &Module{deps: deps} }
 // RegisterCLI adds the identity commands to the root.
 func (m *Module) RegisterCLI(root *cobra.Command) {
 	root.AddCommand(auth.NewCmdAuth(create.Options{
-		Client: client.Options{
+		Client: authclient.Options{
 			Connect: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
 		},
 		Invocation: m.deps.Invocation, LoginProgram: loginProgram(m.deps.Process.Program),
