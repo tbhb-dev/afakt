@@ -78,16 +78,16 @@ The exporter lines also go into `/etc/codex/requirements.toml`, which [pins them
 
 **afakt doesn't set `CLAUDE_CODE_PROPAGATE_TRACEPARENT`.** Without it, Claude Code [doesn't add `traceparent`](https://code.claude.com/docs/en/monitoring-usage#traces-beta) to model requests for a base URL that isn't Anthropic's, and in a workload that URL is `llm.afakt.internal`. By default, then, no `traceparent` goes to the provider.
 
-**A user who sets `1` in their own workload gets what Claude Code does with it.** Claude Code adds the header to its model requests, and the gateway passes it on like the harness's other headers. By Claude Code's documentation, the header then also goes to Model Context Protocol (MCP) servers that it reaches over HTTP, and the commands that it starts get `TRACEPARENT`. In [trials](trials.md#model-requests), these were the IDs in the header:
+**A user who sets `1` in their own workload gets what Claude Code does with it.** Claude Code adds the header to its model requests, and the gateway passes it on like the harness's other headers. By Claude Code's documentation, the header then also goes to Model Context Protocol (MCP) servers that it reaches over HTTP, and the commands that it starts get `TRACEPARENT`. The [trials](trials.md#model-requests) checked for the header. The [documented trace behavior](https://code.claude.com/docs/en/monitoring-usage#traces-beta) gives these trace IDs in a headless or Agent SDK run:
 
 | `TRACEPARENT` in the harness's environment | Trace ID in the header |
 | --- | --- |
 | Unset | The one of Claude Code's own spans |
-| Set | The one in the variable, which `claude -p` continues |
+| Set | The one in the variable, which Claude Code continues |
 
 **For that reason, afakt keeps its trace context out of the harness's environment.** [`observability-015`](../../../../../rules/engineering/observability.yaml#observability-015) says that afakt's trace never goes to a service that afakt doesn't run.
 
-- **afakt sets neither `TRACEPARENT` nor `TRACESTATE` for a harness,** and no code on `main` does. The [`traceparent` of a call to the guest](../../engineering/architecture/workloads/vm-control-api.md) stays with the call, and never becomes a variable of a command (proposed).
+- **afakt sets neither `TRACEPARENT` nor `TRACESTATE` for a harness,**. The [`traceparent` of a call to the guest](../../engineering/architecture/workloads/vm-control-api.md) stays with the call, and never becomes a variable of a command (proposed).
 - **The proxy's own `traceparent` doesn't reach the provider.** It's on the [outer request](../../engineering/architecture/workloads/network-credentials.md) to the server, and the gateway sends the harness's inner request.
 - **The ID that Claude Code makes isn't afakt's** (proposed reading of the rule). The server gets the spans of that trace, and passes its ID on only [as a hash](identity-and-content.md#identity).
 

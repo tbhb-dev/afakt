@@ -18,7 +18,7 @@ sidebar: {label: Identity and content, order: 3}
 
 ## What passes
 
-**In log records and spans, the server records a field that it knows only as its [type](#types-of-known-fields) allows. It passes error text, and any field that it doesn't find on a list, without changing the type** (proposed). Metrics and resource attributes become labels. For them, only what's on a list gets through. The harness's settings don't change either rule.
+**In log records and spans, the server records a field that it knows only as its [type](#types-of-known-fields) allows. Error text and fields that no list names keep their values, subject to the filter and size limit** (proposed). Metrics and resource attributes become labels. For them, only what's on a list gets through. The harness's settings don't change either rule.
 
 | Part of an export | What passes |
 | --- | --- |
@@ -58,17 +58,16 @@ Bodies never pass, also not with `include`. The list has Claude Code's `api_requ
 
 ## Types of known fields
 
-**Besides the three lists, the code has the names that the versions in the image send, and gives each one a type** (proposed). The names come from recordings of runs like the [trials](trials.md). The types are those of [values of flags and arguments](../../engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments), with one added. [`observability-018`](../../../../../rules/engineering/observability.yaml#observability-018) applies to known fields, without an exception.
+**The receiver checks known fields against their type** (proposed). Recordings of the versions in the image, such as the [trials](trials.md), supply the names. For each one, [`observability-018`](../../../../../rules/engineering/observability.yaml#observability-018) requires the receiver to record only what the [value type](../../engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments) allows. Only the error message gets the proposed exception for error text.
 
 | A known field's type | Such as | What the server records |
 | --- | --- | --- |
 | Yes or no, a number, a duration, a size, a version | Counts of tokens, durations, `success` | The value |
-| One of a fixed list | `decision`, `tool_name` | The value, or `other` |
-| An ID or a model's name that a harness made, in a form that the server checks. This type is new (proposed) | `session.id`, `conversation.id`, `user.account_id`, `organization.id`, `model` | The value |
+| One of a fixed list | `decision`, `tool_name`, `model` | A listed value, or `other` |
 | An address | An endpoint | The scheme and the host |
 | A command | `full_command`, `bash_command` | Only its word count |
-| A folder, a file, any other text, or a secret | `file_path`, `prompt`, `tool_input` | Only that it's there |
-| Error text | `error`, `error.message`, a span status's message | The text, after the filter, and cut |
+| A folder, a file, any other text, or a secret | `file_path`, `prompt`, `tool_input`, `user.email` | Only that it's there |
+| Error text | The message in `error`, `error.message`, or a span status | The text, after the filter, and cut |
 
 If a value doesn't fit its type, or a known name doesn't have a type, the server puts `[present]` in place of the value. It keeps a record's own body if that's the name of an event that it knows. Any other body of such an event becomes `[present]` too. For an event that isn't on a list, the body passes.
 
@@ -106,9 +105,9 @@ afakt never gives a workload the provider's credential, and the guest has only a
 
 **The model gateway's module does the exact check** (proposed), and hands no secret to `harnesstelemetry`. It takes a text and the instance, and returns where the text has a run of 12 bytes or more of one of the secrets. A run of 12 also finds a token that a harness or a provider has cut. If the check fails, the server doesn't pass the export on: it answers 503, and the proxy sends it again.
 
-**The check needs to know which instance each model request came from.** Today the model route has the workload's ID and the LLM profile, without an instance. [The exact check waits](steps.md#the-instance-on-the-model-route) for an authenticated one.
+**The check needs to know which instance each model request came from.** Today the model route passes the workload's ID and LLM profile to the gateway. [The exact check waits](steps.md#the-instance-on-the-model-route) until the gateway also gets the authenticated instance.
 
-**The check doesn't wait for a first model request.** For each instance, it starts from the current sign-in in the store, which the server finds through the LLM profile that the instance started with. This matters after a server restart, when the gateway's memory is empty and proxies still send exports from before. Beside that, the gateway keeps in memory every value that it put into the instance's requests, until the server records the instance's end (proposed). A token that it renewed during a run then still counts. The server refuses exports after the end.
+**The check doesn't wait for a first model request.** For each instance, it starts from the current sign-in in the store, which the server finds through the LLM profile that the instance started with. This matters after a server restart, when the gateway's memory is empty and proxies still send exports from before. Before forwarding a model request, the gateway records any credential it puts into that request against the authenticated instance. It keeps those values in memory until the instance ends or the server restarts (proposed). A token that it renewed during a run then still counts. The server refuses exports after the end.
 
 **The filter doesn't find everything:**
 
@@ -126,7 +125,7 @@ afakt never gives a workload the provider's credential, and the guest has only a
 
 Recording the text itself takes a further change to [`observability-018`](../../../../../rules/engineering/observability.yaml#observability-018). The design of `include` has to propose that change, and say which content switches a launch sets. The operator then rules on it.
 
-**`omit` covers what the recordings show the harnesses sending, not a hostile task.** A task can write any text into any field that passes, such as a tool's name. By adding a field of its own, or by encoding a secret, it gets past the lists and the filter.
+**`omit` covers what the recordings show the harnesses sending, not a hostile task.** A task can write any text into an unknown field or an error message. By adding a field of its own, or by encoding a secret, it gets past the lists and the filter.
 
 ## Identity
 
@@ -144,7 +143,7 @@ The server sets the identity, whatever the workload claims. It starts from the i
 - **The server replaces each trace ID,** in spans, records, and links, with a hash of the instance and the harness's own ID. Spans and logs of one run stay together, and a workload can't add to a trace of the server or of another workload.
 - **A time outside the instance's life,** with 5 minutes to spare on each side, becomes the time of arrival.
 - **The harness's own claims stay on records and spans,** such as `session.id`, `conversation.id`, and `organization.id`, each as its [type](#types-of-known-fields) allows. afakt doesn't rely on them.
-- **The account's email address passes unchanged** (proposed). A signed-in harness puts `user.email` on every record, by [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) and [Codex's source](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/events/shared.rs). It isn't on any list, which puts it under [choice 1](index.md#decisions-to-make). The trials didn't sign in. Whether a harness in a workload gets the address at all wasn't tried.
+- **A signed-in harness puts `user.email` on each log record when the address is available.** The server records its presence. Under [choice 1](index.md#decisions-to-make), a copy of the address can still pass in error text or an unknown field. The trials didn't sign in. [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) and [Codex's source](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/events/shared.rs) describe the field.
 
 ## Labels and series
 

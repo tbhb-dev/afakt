@@ -32,12 +32,12 @@ The server filters what arrives and passes it to the collector that gets the ser
 
 ## Results of the trials
 
-The trials used the versions of Claude Code and Codex in the agents image, with a made-up provider, in four rounds. [Trials](trials.md) says how, and what they didn't cover.
+The trials used the versions of Claude Code and Codex in the agents image, with a made-up provider, in three rounds. [Trials](trials.md) says how, and what they didn't cover.
 
 - **Codex puts tool arguments and tool output into its log events,** even with `log_user_prompt = false`.
 - **In runs that succeeded, Claude Code's events and spans didn't have content at their defaults.** After an API error, they had the provider's error text, in which the stand-in provider had repeated the prompt.
 - **An error that repeats the request puts the token into telemetry.** It did so in Claude Code and in Codex. The stand-in put the request's headers and its made-up token into an error, and they arrived in the error text.
-- **Codex's trace exporter adds `traceparent` and `tracestate` to its model requests.** With its other exporters, and with each one of Claude Code's at their defaults, the header names and the paths in the body didn't change. A user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` makes Claude Code add `traceparent`, with the ID of its own trace, or of the one that `TRACEPARENT` names in its environment. [afakt sets neither](harness-settings.md#traceparent).
+- **Codex's trace exporter adds `traceparent` and `tracestate` to its model requests.** With its other exporters, and with each one of Claude Code's at their defaults, the header names and the paths in the body didn't change. A user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` made Claude Code add `traceparent`. [The launch keeps afakt's trace context out of the harness's environment](harness-settings.md#traceparent).
 - **A repository's settings can't change either harness's telemetry.** User settings and flags can turn content on, so the server has to remove it.
 - **A user's preference can turn either one's metrics cumulative.** A managed setting holds Claude Code to deltas, and afakt doesn't have such a setting for Codex.
 - **A collector that never answers delays the end of a run,** by about 2 seconds for Claude Code and 35 for Codex. For that reason, the proxy answers before it forwards anything.
@@ -49,7 +49,7 @@ The operator hasn't ruled on this RFC. Choice 1 is how it reads their answer on 
 
 | # | Question | Recommendation (proposed) | What it changes, and its cost |
 | --- | --- | --- | --- |
-| 1 | Do unknown fields and error texts of log records and spans pass? | Yes, after the [filter for secrets](identity-and-content.md#secrets), and a cut at 1 KiB | It changes [two rules](#rules-that-change). Also with `omit`, a part of a prompt, a path, an account's name, or a repeated header can get to the collector, and a new content field passes until somebody sees it. That includes the account's email address, because a signed-in harness puts `user.email` on every record, not only into an error text |
+| 1 | Do unknown fields and error texts of log records and spans pass? | Yes, after the [filter for secrets](identity-and-content.md#secrets), and a cut at 1 KiB | It changes [two rules](#rules-that-change). Also with `omit`, a part of a prompt, a path, an account's name, or a repeated header can get to the collector, and a new content field passes until somebody sees it. A signed-in harness adds `user.email` to every log record when the address is available. That known field records presence. A copy of the address in error text or an unknown field can still pass |
 | 2 | Do metric points and resource attributes keep closed lists, with model names as one? | Yes, because they become [labels](identity-and-content.md#labels-and-series). One could read the answer on unknown fields to cover them too | [`observability-008`](../../../../../rules/engineering/observability.yaml#observability-008) stays. Until the code lists it, a new value is `other`, and the server drops a new metric |
 | 3 | Keep Codex's trace exporter off? | Yes. It adds two headers to each model request, and nothing that a harness sends to the model may change. Turning it on takes the operator's word | Codex doesn't send spans. A `codex exec` run that fails at once then doesn't send any telemetry |
 | 4 | May the server add up the metrics, so that no session or workload is a label? | Yes. [`observability-009`](../../../../../rules/engineering/observability.yaml#observability-009) keeps identifiers out of labels | No metric of one run. The logs and spans have the numbers of each run |
@@ -67,7 +67,7 @@ Choice 1 changes approved rules. The [rules file](../../../../../rules/engineeri
 
 **`observability-017`:**
 
-> Treat telemetry from a workload as untrusted. Set its owner, and drop what claims another one. In metrics and resource attributes, accept only known names and values. In log records and spans, drop request and response bodies, and drop prompts and tool content unless the agent's profile includes them. Record a field that the receiver knows only as its type allows, as `observability-018` says. Pass an error text, and a field that no list of the receiver names, as they're sent and without that check, and count the names that aren't known. Limit its size, rate, and number of series, and never start a recovery from it.
+> Treat telemetry from a workload as untrusted. Set its owner, and drop what claims another one. In metrics and resource attributes, accept only known names and values. In log records and spans, drop request and response bodies, and drop prompts and tool content unless the agent's profile includes them. Record a field that the receiver knows only as its type allows, as `observability-018` says. Pass error text and fields that no list of the receiver names after the filter for secrets and the size check. Count the names that aren't known. Limit its size, rate, and number of series, and never start a recovery from it.
 
 The rule's check then reads that the receiver sets each record's owner. It has closed lists for whatever becomes a label. For log records and spans, it lists what it removes, and gives each field that it knows a type. It also counts unknown names, and has a number for the size, the rate, and the series that it accepts. No recovery starts from this data.
 
@@ -111,7 +111,6 @@ Its check gets one more part: telemetry of a workload goes through the filter fo
 This RFC doesn't change another page. After approval, the pieces change these:
 
 - The [observability rules](../../../../../rules/engineering/observability.yaml) get the [new wording](#rules-that-change), with piece 2.
-- The [value types](../../engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments) get one for an ID or a model's name that a harness made, with piece 2.
 - [Observability](../../engineering/architecture/observability/index.md#the-path-from-each-source) says that a harness sends to an address on the worker, and that the worker accepts only known fields. It becomes the workload proxy, and the server applies the rule as changed.
 - The [building block view](../../engineering/architecture/05-building-block-view.md) moves its telemetry endpoint from the worker to the proxy and the server.
 - RFC 0023 gets `telemetry` in its [audiences](../0023-spiffe-identities/tokens-and-routes.md#audiences), the route in its [workload API](../0023-spiffe-identities/tokens-and-routes.md#workload-api), and a body of 4 MiB in its [limits](../0023-spiffe-identities/tokens-and-routes.md#limits), with piece 7. Its [step 3](../0023-spiffe-identities/changes-and-plan.md#steps) comes before piece 5.
