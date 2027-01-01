@@ -129,6 +129,13 @@ func (w *wrongTokens) subjects() {
 		w.dep.WorkloadToken(w.tb, workloadA, spiffe.ServiceAPI),
 	)
 
+	signInToken, err := spiffe.AFTokenID(w.dep.Domain, afSignInA)
+	must(w.tb, err)
+
+	atJoin := w.dep.TokenClaims(w.tb, signInToken, spiffe.ServiceWorkerAPI)
+	w.add("af sign-in token's subject at the join", spiffe.ServiceWorkerAPI, spiffe.CheckSubject,
+		w.dep.SignToken(w.tb, w.dep.TokenHeader(), atJoin))
+
 	// Wrong subjects with the af-api audience, at the af login check.
 	for name, subject := range map[string]spiffe.ID{
 		"workload at af login":     w.workload,

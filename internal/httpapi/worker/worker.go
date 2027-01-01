@@ -232,6 +232,18 @@ func (h *Handler) AppendInstanceOutput(
 	}, nil
 }
 
+// StoreInstancePatch stores the workspace patch of a claimed instance.
+func (*Handler) StoreInstancePatch(
+	ctx context.Context, request StoreInstancePatchRequestObject,
+) (StoreInstancePatchResponseObject, error) {
+	_, err := claimOf(ctx, request.Id, request.Params.Run, request.Params.Reservation)
+	if err != nil {
+		return nil, err
+	}
+
+	return nil, failure(workloads.ErrWorkloadNotFound, "")
+}
+
 // ReadWorkloadInstanceInput sends the whole input of a claimed instance to the
 // worker that holds its claim.
 func (h *Handler) ReadWorkloadInstanceInput(

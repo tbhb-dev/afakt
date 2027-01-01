@@ -133,7 +133,7 @@ func listen(t *testing.T, api *workload.API, log *lines) string {
 	t.Helper()
 
 	handler, err := workload.New(workload.Deps{
-		Claims: nil, Log: slog.New(slog.NewTextHandler(log, nil)), API: api,
+		Log: slog.New(slog.NewTextHandler(log, nil)), API: api,
 	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
@@ -348,9 +348,7 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 		}
 		without(api)
 
-		_, err := workload.New(workload.Deps{
-			Claims: nil, Log: slog.New(slog.DiscardHandler), API: api,
-		})
+		_, err := workload.New(workload.Deps{Log: slog.New(slog.DiscardHandler), API: api})
 		if err == nil {
 			t.Errorf("a handler without %s", name)
 		}

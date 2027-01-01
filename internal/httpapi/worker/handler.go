@@ -27,8 +27,11 @@ const (
 	bodyLimit = 64 << 10
 	// outputLimit is the most bytes of one part of an output stream.
 	outputLimit = 128 << 10
+	// patchLimit is the most bytes of an instance's workspace patch.
+	patchLimit = workloads.MaxPatchSize
 
 	outputRoute = "POST /v1/workload-instances/{id}/output"
+	patchRoute  = "PUT /v1/workload-instances/{id}/patch"
 )
 
 var (
@@ -65,6 +68,7 @@ func Limits() map[string]int64 {
 	}
 
 	limits[outputRoute] = outputLimit
+	limits[patchRoute] = patchLimit
 
 	return limits
 }

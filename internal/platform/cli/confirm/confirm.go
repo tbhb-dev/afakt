@@ -1,30 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker
+// Package confirm asks a yes-or-no question at the person's terminal, even while
+// standard input carries piped data.
+package confirm
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 )
 
-// ask shows text at the person's terminal, and asks the question there. Standard input
-// can have something else, such as the string of a join. Only y answers yes. Without a
+// Terminal opens the terminal that the person is at.
+type Terminal func() (keyboard, screen *os.File, err error)
+
+// Ask shows text at the person's terminal, and asks the question there. Standard input
+// can have something else, such as a pasted string. Only y answers yes. Without a
 // person who can answer, it fails with [cliprompt.ErrInteractiveRequired] and shows
 // nothing. The mode is the command's, resolved as for a terminal.
-func (o Options) ask(
-	ctx context.Context, mode cli.OutputMode, text, question string,
+func Ask(
+	ctx context.Context,
+	getenv func(string) string,
+	terminal Terminal,
+	mode cli.OutputMode,
+	text, question string,
 ) (bool, error) {
-	if mode.Agent || mode.Format != cli.ModeHuman || o.Process.Getenv("CI") != "" {
+	if mode.Agent || mode.Format != cli.ModeHuman || getenv("CI") != "" {
 		return false, cliprompt.ErrInteractiveRequired
 	}
 
-	keyboard, screen, err := o.Terminal()
+	keyboard, screen, err := terminal()
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", cliprompt.ErrInteractiveRequired, err)
 	}

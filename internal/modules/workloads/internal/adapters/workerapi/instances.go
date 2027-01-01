@@ -277,6 +277,7 @@ func (c Client) End(ctx context.Context, report workloads.EndReport) error {
 	body := worker.InstanceEndReport{
 		Run: int(report.Run), Reservation: int(report.Reservation),
 		CreationMarker: report.CreationMarker, Result: wireResult(report.Result),
+		PatchFailure: nil,
 	}
 
 	_, err := receive(c.wire.ConfirmInstanceEndWithResponse(ctx, report.InstanceID, body))

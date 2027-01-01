@@ -106,7 +106,9 @@ No layer inside the guest is in this list. The guest's own hardening catches acc
 - **No network interface.** Everything goes through the guest-proxy connection, so there's one place for the rules, and one place to cut the workload off. A guest that turns off its own firewall still can't send a packet.
 - **No shared folder.** File sharing is a large interface that gives the guest names and paths of the host. On Hyper-V, it even works with the rights of the system. Files travel through calls and disks instead.
 
-**The host never mounts or reads a disk that a guest wrote,** because a crafted file system can attack the kernel that mounts it. Archives and patches work the same way: the host counts and hashes the bytes. Where somebody has to look inside, a program without rights or another virtual machine does it.
+**The host never mounts a disk that a guest wrote, or reads the file system on it,** because a crafted file system can attack the kernel that mounts it. Archives and patches work the same way: the host counts and hashes the bytes. Where somebody has to look inside, a program without rights or another virtual machine does it.
+
+**On Windows, the worker reads the workspace disk as bytes after the virtual machine ended,** to [release its zero ranges](windows-vmm.md#disks). It reads the raw disk in blocks and only compares them with zero. That comparison picks the ranges to release. Apart from that, the guest's bytes don't change an offset, a length, a path, or another branch. afakt doesn't read any field of the guest's file system. Before a later boot, the supervisor copies a released disk to a `.plain` file next to it, which has the same rights. It removes that file when the copy fails, and at the next start.
 
 **The hypervisor doesn't offer nested virtualization** (proposed). A guest that can start its own virtual machines gets access to much more of the hypervisor's code. A workload that needs that isn't supported yet.
 
