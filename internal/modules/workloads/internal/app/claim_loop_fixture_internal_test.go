@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,7 +33,6 @@ type workerDisk struct {
 	outputDir            string
 	boots, stops, causes int
 	bootRun              int64 // The run that the last boot names.
-	stopWorker           workloads.Claim
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -280,11 +278,8 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(
-	_ context.Context, instance workloads.Folder, worker workloads.Claim,
-) error {
+func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	d.stops++
-	d.stopWorker = worker
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
@@ -462,11 +457,6 @@ func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workload
 
 func workerPass(t *testing.T, loop *delivery, sender *workloads.Claim) {
 	t.Helper()
-
-	if sender != nil {
-		loop.identify(sender.WorkerID, sender.Run)
-	}
-
 	loop.pass(t.Context(), sender)
 	loop.work.wait()
 }

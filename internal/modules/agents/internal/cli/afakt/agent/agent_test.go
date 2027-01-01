@@ -32,6 +32,7 @@ const (
 	resultPath = "/api/v1/agent-launches/" + launchID + "/result"
 	digest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	invocation = "afakt-next --socket /run/s"
+	workloads  = "af-next --socket /run/s" // The start of a command line for a workload.
 	readIt     = invocation + " agent result " + launchID
 
 	succeeded = `"outcome":"Succeeded","reason":"","exitCode":0`
@@ -196,7 +197,8 @@ func (l line) root(args []string) *cobra.Command {
 			})
 		},
 		Process: process, Output: output,
-		Invocation: func() string { return invocation },
+		Invocation:         func() string { return invocation },
+		WorkloadInvocation: func() string { return workloads },
 	}))
 
 	return root
@@ -703,7 +705,7 @@ func TestSubmitInterrupted(t *testing.T) {
 			errOut.String(),
 			"error: interrupted: Nobody knows whether the launch",
 		) ||
-		!strings.Contains(errOut.String(), invocation+" workload list") {
+		!strings.Contains(errOut.String(), workloads+" workload list") {
 		t.Errorf("out %q, err %q", out.String(), errOut.String())
 	}
 }

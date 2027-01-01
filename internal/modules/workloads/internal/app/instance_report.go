@@ -45,8 +45,8 @@ type Folders interface {
 	// refuses every lower run from then on. It fails without a supervisor that listens.
 	Adopt(ctx context.Context, instance workloads.Folder, worker workloads.Claim) error
 	// Stop ends a supervisor with the grace of the stored cause, in the name of the
-	// worker with its run.
-	Stop(ctx context.Context, instance workloads.Folder, worker workloads.Claim) error
+	// worker with this run.
+	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
 	OpenOutput(

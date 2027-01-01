@@ -8,11 +8,14 @@ package vmprovider
 import (
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,15 +28,6 @@ import (
 // socketsFolder is a relative folder of control sockets.
 const socketsFolder = "sockets"
 
-// aWorker is the worker of anIntent in its run with this number.
-func aWorker(run int64) workloads.Claim {
-	var worker workloads.Claim
-
-	worker.WorkerID, worker.Run = anIntent().WorkerID, run
-
-	return worker
-}
-
 // supervised is an instance whose supervisor listens, as one that the worker's
 // run 3 booted.
 type supervised struct {
@@ -41,7 +35,8 @@ type supervised struct {
 	instance workloads.Folder
 	records  *recorder
 	stopping *halt
-	ends     func() // As the supervisor that exits: it lets go of the folder.
+	drops    *atomic.Bool // From here on, it closes each connection without a word.
+	ends     func()       // As the supervisor that exits: it lets go of the folder.
 }
 
 func supervise3(t *testing.T) supervised {
@@ -80,10 +75,13 @@ func supervise3(t *testing.T) supervised {
 
 	stopping := newHalt()
 
-	var attached attachment
+	var (
+		attached attachment
+		drops    atomic.Bool
+	)
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
-		if !otherKind(opcode, plan.Managed) {
+		if !drops.Load() && !otherKind(opcode, plan.Managed) {
 			take(conn, opcode, newReception(), attached, records, stopping)
 		}
 	})
@@ -99,31 +97,23 @@ func supervise3(t *testing.T) supervised {
 	t.Cleanup(ends)
 
 	return supervised{
-		provider: provider, instance: instance, records: records, stopping: stopping, ends: ends,
+		provider: provider, instance: instance, records: records, stopping: stopping,
+		drops: &drops, ends: ends,
 	}
 }
 
-// Safety: an earlier run, another worker, or an unnamed caller never stops a
-// workload or ends its supervisor. Liveness: a current or newer run stops it and
-// is recorded.
+// Safety: an earlier run never stops a workload or ends its supervisor. Liveness: a
+// newer run stops it, named with the worker of the folder, and is recorded.
 func TestEarlierRunCannotStop(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	running := supervise3(t)
 	provider, instance := running.provider, running.instance
+	worker := anIntent().WorkerID
 
-	other := aWorker(9)
-	other.WorkerID = strings.Replace(other.WorkerID, "01kc", "01kd", 1)
-
-	var nobody workloads.Claim
-
-	for name, sender := range map[string]workloads.Claim{
-		"an earlier run": aWorker(2), "another worker": other, "nobody": nobody,
-	} {
-		err := provider.Stop(t.Context(), instance, sender, 0)
-		if !errors.Is(err, errRefused) {
-			t.Errorf("%s: Stop() = %v, want %v", name, err, errRefused)
-		}
+	err := provider.Stop(t.Context(), instance, 2, 0)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("an earlier run: Stop() = %v, want %v", err, errRefused)
 	}
 
 	if running.stopping.stopped.Err() != nil {
@@ -132,7 +122,7 @@ func TestEarlierRunCannotStop(t *testing.T) {
 
 	go func() { <-running.stopping.stopped.Done(); running.ends() }()
 
-	err := provider.Stop(t.Context(), instance, aWorker(5), time.Second)
+	err = provider.Stop(t.Context(), instance, 5, time.Second)
 	if err != nil || running.stopping.stopped.Err() == nil {
 		t.Fatalf("Stop() of a newer run = %v", err)
 	}
@@ -145,7 +135,7 @@ func TestEarlierRunCannotStop(t *testing.T) {
 			data, claim.Run, errors.Join(err, claimErr))
 	}
 
-	if running.records.accept(aWorker(4).WorkerID, 4) {
+	if running.records.accept(worker, 4) {
 		t.Error("an earlier run was accepted after run 5")
 	}
 }
@@ -210,15 +200,110 @@ func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	}
 }
 
+// Liveness: a supervisor that drops each connection, can't read the request, or
+// answers with an unknown byte doesn't refuse the stop, which ends it.
+func TestStopEndsASupervisorThatDrops(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	running := supervise3(t)
+	running.drops.Store(true)
+
+	theirs, ours := net.Pipe()
+
+	go func() {
+		var attached attachment
+
+		takeGraceful(theirs, attached, running.records, running.stopping)
+
+		_ = theirs.Close()
+	}()
+
+	_, err := ours.Write([]byte("?"))
+	answer, readErr := io.ReadAll(ours)
+
+	if errors.Join(err, readErr) != nil || len(answer) != 0 {
+		t.Errorf("a request that can't be read got %q, %v", answer, errors.Join(err, readErr))
+	}
+
+	// The write of the request itself can fail, too.
+	handle, err := running.provider.reach(running.instance)
+	if err != nil || handle == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	// By then the supervisor has given up on the key, and closed.
+	handle.dialed = func() { time.Sleep(answerLimit + answerLimit/2) }
+
+	var sender caller
+
+	err = handle.askGraceful(t.Context(), sender)
+	if err == nil || errors.Is(err, errRefused) {
+		t.Errorf("askGraceful() = %v, want a failure that's no refusal", err)
+	}
+
+	// Nor is an answer that the worker doesn't know.
+	silentControlSocket(t, "odd", []byte{'X'}, nil)
+
+	handle.socket, handle.dialed = "odd", nil
+
+	err = handle.askGraceful(t.Context(), sender)
+	if err == nil || errors.Is(err, errRefused) {
+		t.Errorf("an unknown answer: askGraceful() = %v, want no refusal", err)
+	}
+
+	standsIn(t, running)
+
+	err = running.provider.Stop(t.Context(), running.instance, 5, 0)
+	if err != nil {
+		t.Fatalf("Stop() = %v", err)
+	}
+}
+
+// standsIn starts this test binary as the supervisor's process, which lets go of
+// the folder as it ends.
+func standsIn(t *testing.T, running supervised) {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	supervisor := new(exec.Cmd)
+	supervisor.Path, supervisor.Args = self, []string{self}
+
+	supervisor.Env = append(os.Environ(), slotHolder+"=1")
+
+	input, err := supervisor.StdinPipe()
+	if err == nil {
+		err = supervisor.Start()
+	}
+
+	if err == nil {
+		err = recordProcess(running.instance.Dir, supervisor.Process.Pid)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = input.Close() })
+
+	go func() { _ = supervisor.Wait(); running.ends() }()
+}
+
 // Safety: a failure to write the run record doesn't refuse a newer run's stop,
-// and shows up in runFailure. A nil recorder accepts nothing and has no failure.
+// and shows up in runFailure. Another worker or none is refused. A nil recorder
+// accepts nothing and has no failure.
 func TestAcceptRunRecordFailure(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
 	dir := managedFolder(t, provider, profileOwner)
 	rec := recorderOf(dir)
-	rec.worker = aWorker(1).WorkerID
+	rec.worker = anIntent().WorkerID
 	rec.writer.Fail = func(atomicfile.Step, string) error { return os.ErrPermission }
 
 	if !rec.accept(rec.worker, rec.run+1) {
@@ -227,6 +312,11 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 
 	if !errors.Is(rec.runFailure(), os.ErrPermission) || rec.newestRun() != 2 {
 		t.Errorf("run = %d, failure = %v", rec.newestRun(), rec.runFailure())
+	}
+
+	other := strings.Replace(rec.worker, "01kc", "01kd", 1)
+	if rec.accept(other, 9) || rec.accept("", 9) {
+		t.Error("another worker was accepted")
 	}
 
 	var none *recorder

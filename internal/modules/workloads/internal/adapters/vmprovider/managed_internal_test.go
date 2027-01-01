@@ -250,13 +250,13 @@ func TestCause(t *testing.T) {
 	later := workloads.Cause{Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
 
 	if !errors.Is(provider.Cause(old, stopped), errOtherInstance) ||
-		!errors.Is(provider.Stop(t.Context(), old, aWorker(1), 0), errOtherInstance) {
+		!errors.Is(provider.Stop(t.Context(), old, 1, 0), errOtherInstance) {
 		t.Error("another reservation got through")
 	}
 
 	instance := onlyInstance(t, provider)
 	err := errors.Join(provider.Cause(instance, stopped), provider.Cause(instance, later),
-		provider.Stop(t.Context(), instance, aWorker(1), 0))
+		provider.Stop(t.Context(), instance, 1, 0))
 	got := onlyInstance(t, provider).Cause
 
 	if err != nil || got == nil || *got != stopped {

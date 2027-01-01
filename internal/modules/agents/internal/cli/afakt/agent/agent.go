@@ -20,6 +20,8 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// WorkloadInvocation is the start of an af command line that reaches the same server.
+	WorkloadInvocation func() string
 }
 
 // NewCmdAgent builds the agent command group.
@@ -35,11 +37,11 @@ func NewCmdAgent(opts Options) *cobra.Command {
 	cmd.AddCommand(
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-			Invocation: opts.Invocation,
+			Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
 		}, run.Run),
 		result.NewCmdResult(result.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-			Invocation: opts.Invocation,
+			Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
 		}, result.Run),
 	)
 

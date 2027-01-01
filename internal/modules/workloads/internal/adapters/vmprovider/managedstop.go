@@ -29,6 +29,8 @@ const (
 	stopSlack = 5 * time.Second
 	// maxCaller is more than a caller takes.
 	maxCaller = 1 << 10
+	// refusedCall answers a caller that the workload doesn't listen to.
+	refusedCall byte = 'R'
 )
 
 // caller is what a worker says of itself with a call that changes a workload.
@@ -39,15 +41,24 @@ type caller struct {
 	Grace int64 `json:"grace,omitempty"`
 }
 
-// accept reads who calls on conn, and says whether the workload listens to them.
+// accept reads who calls on conn, and says whether the workload listens to them. One
+// that it doesn't listen to gets refusedCall, and one that it can't read nothing.
 func accept(conn net.Conn, records *recorder) (caller, bool) {
 	var sender caller
 
 	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
 
 	err := json.NewDecoder(io.LimitReader(conn, maxCaller)).Decode(&sender)
+	if err != nil {
+		return sender, false
+	}
 
-	return sender, err == nil && records.accept(sender.Worker, sender.Run)
+	accepted := records.accept(sender.Worker, sender.Run)
+	if !accepted {
+		_, _ = conn.Write([]byte{refusedCall})
+	}
+
+	return sender, accepted
 }
 
 // Cause stores why the host ends the instance, unless a reason is there already.
@@ -104,15 +115,16 @@ func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 }
 
 // Stop ends the virtual machine of the instance, with grace between TERM and KILL
-// for its main process, in the name of the worker with its run. A supervisor that
-// doesn't acknowledge the stop within a second, or isn't done a moment after the
-// grace period, is ended with its machine. One that refuses the stop, because a
-// later run of the worker has taken it over, is left alone. Without a supervisor,
-// there's nothing to do: a launch looks for the stored reason before it starts one.
+// for its main process, in the name of the folder's worker with this run. A
+// supervisor that doesn't acknowledge the stop within a second, or isn't done a
+// moment after the grace period, is ended with its machine. One that answers that it
+// refuses the stop, because a later run of the worker has taken it over, is left
+// alone. Without a supervisor, there's nothing to do: a launch looks for the stored
+// reason before it starts one.
 func (p Provider) Stop(
-	ctx context.Context, instance workloads.Folder, worker workloads.Claim, grace time.Duration,
+	ctx context.Context, instance workloads.Folder, run int64, grace time.Duration,
 ) error {
-	_, err := instanceOf(instance)
+	owner, err := ownerOf(instance)
 	if err != nil {
 		return err
 	}
@@ -136,7 +148,10 @@ func (p Provider) Stop(
 
 	go watchRelease(watching, instance.Dir, handle.done)
 
-	err = handle.askGraceful(ctx, worker, grace)
+	err = handle.askGraceful(ctx, caller{
+		Worker: owner.Worker, Run: run,
+		Grace: int64(min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second),
+	})
 
 	switch {
 	case errors.Is(err, errRefused):
@@ -176,18 +191,11 @@ func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
 	}
 }
 
-// askGraceful asks the supervisor for a stop with grace, and returns nil once it
-// has acknowledged that. It has a second for it.
-func (handle *guest) askGraceful(
-	ctx context.Context, worker workloads.Claim, grace time.Duration,
-) error {
+// askGraceful asks the supervisor for a stop, and returns nil once it has
+// acknowledged that. It has a second for it.
+func (handle *guest) askGraceful(ctx context.Context, sender caller) error {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
-
-	sender := caller{
-		Worker: worker.WorkerID, Run: worker.Run,
-		Grace: int64(min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second),
-	}
 
 	err := handle.call(ctx, graceOp, sender)
 	for errors.Is(err, errUnheard) && ctx.Err() == nil && !handle.exited(retryDelay) {
@@ -198,7 +206,7 @@ func (handle *guest) askGraceful(
 }
 
 // call sends opcode with who calls, and waits for the supervisor to take it. It fails
-// with errRefused if the supervisor doesn't, and with another error if it's silent.
+// with errRefused only if the supervisor answers with refusedCall.
 func (handle *guest) call(ctx context.Context, opcode byte, sender caller) error {
 	data, err := json.Marshal(sender)
 	if err != nil {
@@ -222,11 +230,11 @@ func (handle *guest) call(ctx context.Context, opcode byte, sender caller) error
 	}
 
 	switch {
-	case errors.Is(err, os.ErrDeadlineExceeded):
-		return fmt.Errorf("the supervisor didn't answer: %w", err)
-	case err != nil || ack[0] != opcode:
+	case err == nil && ack[0] == refusedCall:
 		return errRefused
+	case err == nil && ack[0] != opcode:
+		err = os.ErrInvalid
 	}
 
-	return nil
+	return errors.Join(err)
 }

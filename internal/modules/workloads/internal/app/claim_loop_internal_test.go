@@ -331,10 +331,8 @@ func TestWorkerEnforcesDeadline(t *testing.T) {
 	}
 
 	if disk.causes != 1 || disk.stops != 1 ||
-		disk.stopWorker.WorkerID != claim.WorkerID || disk.stopWorker.Run != claim.Run ||
 		server.ended.Result.Reason != workloads.DeadlineReason {
-		t.Fatalf("stop writes %d, stops %d (%+v), end %+v",
-			disk.causes, disk.stops, disk.stopWorker, server.ended)
+		t.Fatalf("stop writes %d, stops %d, end %+v", disk.causes, disk.stops, server.ended)
 	}
 }
 

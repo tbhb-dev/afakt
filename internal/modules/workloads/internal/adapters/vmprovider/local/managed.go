@@ -98,10 +98,8 @@ func (s Server) Adopt(
 }
 
 // Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason, in the name of the worker with its run.
-func (s Server) Stop(
-	ctx context.Context, instance workloads.Folder, worker workloads.Claim,
-) error {
+// reason, in the name of the worker with this run.
+func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
@@ -112,7 +110,7 @@ func (s Server) Stop(
 		grace = instance.Cause.Grace
 	}
 
-	return provider.Stop(ctx, instance, worker, grace)
+	return provider.Stop(ctx, instance, run, grace)
 }
 
 // OpenOutput opens a stream kept in the instance's folder.

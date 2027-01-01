@@ -29,6 +29,10 @@ type Settings struct {
 	// Unlinked starts the worker without the server's link.sock, so the program
 	// itself says whether it can run workloads.
 	Unlinked bool
+	// ReportInterval is the shortest time from one report to the next. Zero means
+	// what a worker's program has.
+	//exhaustruct:optional
+	ReportInterval time.Duration
 }
 
 // Worker is one start of a worker's program: its module, running.
@@ -82,6 +86,7 @@ func Start(t *testing.T, settings Settings) *Worker {
 		KeyInFile: true, Now: settings.Now,
 	}, noStore{}, settings.Log)
 	deps.Folders, deps.Computer = settings.Machines, roomy{}
+	deps.ReportInterval = settings.ReportInterval
 
 	if !settings.Unlinked {
 		deps.Hypervisor = vz{}

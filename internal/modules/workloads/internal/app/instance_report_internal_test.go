@@ -43,7 +43,7 @@ func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error
 
 func (noFolders) Adopt(context.Context, workloads.Folder, workloads.Claim) error { return nil }
 
-func (noFolders) Stop(context.Context, workloads.Folder, workloads.Claim) error { return nil }
+func (noFolders) Stop(context.Context, workloads.Folder, int64) error { return nil }
 
 func (noFolders) Input(context.Context, workloads.Folder, []byte) error { return nil }
 

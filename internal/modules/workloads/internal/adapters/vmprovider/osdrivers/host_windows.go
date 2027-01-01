@@ -62,6 +62,8 @@ func life() *os.File {
 		handle = uint64(windows.InvalidHandle)
 	}
 
+	_ = windows.SetHandleInformation(windows.Handle(handle), windows.HANDLE_FLAG_INHERIT, 0)
+
 	return os.NewFile(uintptr(handle), "life")
 }
 

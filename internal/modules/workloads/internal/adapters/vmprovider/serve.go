@@ -21,7 +21,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -92,7 +91,10 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
-		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
+		attached, err = fromWorker(*plan.Client, stopping)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = openRecords(&plan, ".")
@@ -116,11 +118,13 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	finish := plan.finish(room, attached, stopping)
 
+	limited := watchLimit(stopping, attached, plan.records)
+
 	err = stopping.see(room, func(ctx context.Context) error {
 		return plan.run(ctx, room, attached, superviseFn, driver, finish)
 	})
 
-	return errors.Join(err, plan.records.runFailure())
+	return errors.Join(err, limited(), plan.records.runFailure())
 }
 
 // reception is where a supervisor's clients get to the guest.
@@ -270,6 +274,7 @@ func (plan boot) runGuest(
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
 		Claim:        claim,
+		Access:       attached.access,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),

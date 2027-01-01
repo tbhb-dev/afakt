@@ -15,12 +15,12 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/modules/workloads/internal/cli/afakt/workload/run/run_test.go#TestRunStopOnInterruptAfterCreate"
+  - test: "internal/modules/workloads/internal/cli/af/workload/run/run_test.go#TestRunStopOnInterruptAfterCreate"
     shows: stand-in
 x-afakt-code:
-  - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
+  - file: internal/modules/workloads/internal/cli/af/workload/run/run.go
     names: [Run, stopWorkload]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/stop/stop.go
+  - file: internal/modules/workloads/internal/cli/af/workload/stop/stop.go
     names: [Instance]
 x-afakt-relations:
   handled-by: [../../../../../systems/run-command.yaml]
@@ -33,7 +33,7 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Run command](../../../../../systems/run-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-`afakt-next workload run` tries to stop its workload after an interrupt or an error reading the output or instance status. The server can refuse the stop or fail to answer.
+`af-next workload run` tries to stop its workload after an interrupt or an error reading the output or instance status. The server can refuse the stop or fail to answer.
 
 ## Effect
 
@@ -59,7 +59,7 @@ It returns 2 for an interrupt or 125 for its own error. The exit status describe
 
 ### What to do
 
-Once the server answers again, check `afakt-next workload view ID` using the ID in the warning and the same socket. To end a running workload, use `afakt-next workload stop ID`.
+Once the server answers again, check `af-next workload view ID` using the ID in the warning and the same socket. To end a running workload, use `af-next workload stop ID`.
 
 ### Not built yet
 
