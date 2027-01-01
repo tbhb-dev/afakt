@@ -139,7 +139,7 @@ func Command(args ...string) guestv1.ExecParams {
 
 // Begin starts a command in the held container.
 //
-//coverage:ignore Only a live guest runs commands in the container.
+//coverage:ignore A signed-in guest has to start the process.
 func (v *VM) Begin(command guestv1.ExecParams) error {
 	spec := command.Command
 	cmd := guestclient.Command{Args: spec.Args, Dir: spec.Dir, Env: spec.Env}
@@ -168,7 +168,7 @@ func (v *VM) Expect(want, input string, command guestv1.ExecParams) {
 // ExpectEnd feeds a started command its input, and compares its output, error
 // output, exit code, and error against want.
 //
-//coverage:ignore Only a live guest runs commands in the container.
+//coverage:ignore Its input goes to a process in a guest.
 func (v *VM) ExpectEnd(want, input, taskID string) {
 	v.t.Helper()
 
