@@ -19,20 +19,41 @@ import (
 func (i *Issuer) JoinToken(
 	ctx context.Context, workerTokenID string,
 ) (identity.Token, error) {
+	return i.oneTimeToken(
+		ctx, spiffe.WorkerTokenID, workerTokenID, spiffe.ServiceWorkerAPI, domain.JoinClaims,
+	)
+}
+
+// AFToken signs the sign-in token of the af token that the caller names.
+func (i *Issuer) AFToken(
+	ctx context.Context, afTokenID string,
+) (identity.Token, error) {
+	return i.oneTimeToken(
+		ctx, spiffe.AFTokenID, afTokenID, spiffe.ServiceAFAPI, domain.AFTokenClaims,
+	)
+}
+
+func (i *Issuer) oneTimeToken(
+	ctx context.Context,
+	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
+	partyID string,
+	service spiffe.Service,
+	makeClaims func(subject, audience, tokenID string, now time.Time) domain.Claims,
+) (identity.Token, error) {
 	return i.sign(ctx, func(
 		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
 	) (domain.Claims, error) {
-		subject, err := partyName(spiffe.WorkerTokenID, trustDomain, workerTokenID)
+		subject, err := partyName(build, trustDomain, partyID)
 		if err != nil {
 			return domain.Claims{}, err
 		}
 
-		audience, err := audienceName(trustDomain, spiffe.ServiceWorkerAPI)
+		audience, err := audienceName(trustDomain, service)
 		if err != nil {
 			return domain.Claims{}, err
 		}
 
-		return domain.JoinClaims(subject.String(), audience.String(), tokenID, now), nil
+		return makeClaims(subject.String(), audience.String(), tokenID, now), nil
 	})
 }
 
