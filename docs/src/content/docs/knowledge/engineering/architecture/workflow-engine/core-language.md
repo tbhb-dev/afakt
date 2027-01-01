@@ -46,7 +46,7 @@ The following kinds are candidates. A step without a child graph can still wait,
 
 | Candidate | Graphs in the definition | Execution question |
 | --- | --- | --- |
-| Call, assign, choose, receive, sleep, return, or fail | None | Which [common step behaviors](dynamic-semantics.md) apply? |
+| Call, assign, choose, receive, sleep, return, or fail | None | Which [common step behaviors](dynamic-semantics.mdx) apply? |
 | Group | One body | Which parent values can it read or change? |
 | For each | One body | What limits [concurrent items](concurrency.md)? |
 | Parallel | Named branches | Which results let the owner finish? |

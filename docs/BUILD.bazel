@@ -985,7 +985,7 @@ sh_test(
 js_test(
     name = "language_catalog_test",
     size = "small",
-    data = LANGUAGE,
+    data = LANGUAGE + ["//docs/src/content/docs/knowledge/engineering/architecture:pages"],
     entry_point = "language-catalog.test.ts",
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )

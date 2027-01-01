@@ -54,7 +54,7 @@ Suppose the first successful check decides the result. Waiting for both checks c
 
 ### Build on Go and Temporal
 
-Use [Go and Temporal](temporal-foundations.md) to run workflow definitions. Start with what an author wants to express. One step can combine a Signal with a timer. Describe what each observer can see precisely enough to simulate the [rules for that step](dynamic-semantics.md) and check the [execution model](execution-model.md) against them.
+Use [Go and Temporal](temporal-foundations.md) to run workflow definitions. Start with what an author wants to express. One step can combine a Signal with a timer. Describe what each observer can see precisely enough to simulate the [rules for that step](dynamic-semantics.mdx) and check the [execution model](execution-model.md) against them.
 
 If a timer and an answer arrive together, which outcomes do the rules allow? A successful [replay](replay.md) alone can't show that the original choice was valid.
 

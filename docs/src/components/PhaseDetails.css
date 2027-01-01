@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.phase-details dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--afakt-space-8) var(--afakt-space-12);
+  margin: var(--afakt-space-12) 0;
+  text-align: start;
+  font: var(--afakt-docs-text-body-small);
+  overflow-wrap: anywhere;
+}
+
+.phase-details dt { font: var(--afakt-text-label-medium); }
+.phase-details dd { margin: 0; }
+
+.phase-details {
+  margin-block: var(--afakt-space-12);
+  text-align: start;
+  color: var(--afakt-color-fg-default);
+  font: var(--afakt-docs-text-body-small);
+}
+
+.phase-details details {
+  border-block-start: var(--line);
+}
+
+.phase-details summary {
+  cursor: pointer;
+  padding-block: var(--afakt-space-12);
+  font: var(--afakt-text-label-medium);
+}
+
+.phase-details summary:focus-visible {
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
+}
+
+.phase-details a {
+  display: inline-block;
+  margin-inline-end: var(--afakt-space-8);
+  color: var(--afakt-color-accent-fg-on-subtle);
+  text-decoration: underline;
+}
+
+@media (max-width: 32rem) {
+  .phase-details dl { grid-template-columns: 1fr; }
+  .phase-details dd { margin-block-end: var(--afakt-space-4); }
+}

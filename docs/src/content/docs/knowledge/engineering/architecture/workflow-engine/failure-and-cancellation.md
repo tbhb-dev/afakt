@@ -20,9 +20,27 @@ A builder returns an invalid result. The interpreter can start another attempt i
 
 ## Who retries?
 
-The interpreter manages step retries. Authors control how long a retry remains eligible. Keep the [logical attempts](dynamic-semantics.md) visible to expressions and record their inputs, results, and errors. Use a durable Temporal timer for backoff.
+The interpreter manages step retries. Authors control how long a retry remains eligible. Keep the [logical attempts](dynamic-semantics.mdx) visible to expressions and record their inputs, results, and errors. Use a durable Temporal timer for backoff.
 
 The operation contract determines when the runtime can use Temporal Activity retries. A delivery retry should recover the same invocation. If the service can't confirm whether a launch took effect, preserve the uncertainty. What evidence would permit a new launch?
+
+## What repeats after a failure?
+
+Choose the smallest operation that can safely recover the missing result. The [step lifecycle](dynamic-semantics.mdx#step-lifecycle) currently models one author control for execution attempts. The narrower boundaries below are proposals for the contracts of services and adapters.
+
+| Boundary | What can repeat | What stays fixed |
+| --- | --- | --- |
+| Delivery | Recover the response to the same invocation | Invocation identity and arguments |
+| Input staging | Fetch the pinned version again | Visit input and intended attempt |
+| Execution | Start a new attempt when the retry policy permits it | Visit identity and bound input |
+| Output collection | Resume an upload or look up its receipt | Producing attempt, retained bytes and write identity |
+| Notification | Deliver the recorded outcome to the observer again | Settled visit and notification identity |
+
+A failed transfer can resume only while the source still exists. If a build finished and its upload reply went missing, look up the write first. If the worker also lost the only copy of the patch, the adapter cannot recreate it by retrying the upload. Starting another build needs an explicit decision about the earlier effects.
+
+A binding that fails on the same fixed input has no reason to succeed on an identical retry. A repair route can supply new input on a new visit. Retrying a whole scope could also repeat successful sibling steps.
+
+Which limits should authors control? Try a call with three attempts and two deliveries per attempt. Six deliveries are possible. Record each count separately and check the remaining time before starting more work. Should a pending receipt lookup continue after the deadline for new attempts?
 
 ## A worker returns a day later
 

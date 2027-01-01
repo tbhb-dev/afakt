@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.lifecycle-map {
+  padding: var(--afakt-space-12);
+  font: var(--afakt-docs-text-body-small);
+  overflow-wrap: anywhere;
+}
+
+.map-key {
+  display: flex;
+  justify-content: center;
+  gap: var(--afakt-space-8);
+  margin-block-end: var(--afakt-space-12);
+}
+
+.map-key span {
+  padding: var(--afakt-space-4) var(--afakt-space-12);
+  border: var(--line);
+  border-radius: var(--afakt-space-8);
+}
+
+.lifecycle-map .map-hook {
+  border-radius: var(--afakt-shape-pill-corner);
+  background: var(--afakt-docs-badge-tip-bg);
+  color: var(--afakt-docs-badge-tip-fg);
+  border-color: var(--afakt-docs-badge-tip-border);
+}
+
+.map-entry, .map-pair, .map-branches {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--afakt-space-8);
+}
+
+.map-flow { padding-block: var(--afakt-space-4); }
+.map-visit, .map-attempt {
+  padding: var(--afakt-space-8);
+  border: var(--line);
+  border-radius: var(--afakt-space-12);
+}
+
+.map-pair { margin-block-start: var(--afakt-space-8); }
+.map-branches { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: stretch; }
+.map-attempt, .map-skip, .map-retry {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-attempt {
+  background: var(--afakt-color-accent-subtle);
+  color: var(--afakt-color-accent-fg-on-subtle);
+}
+
+.map-attempt strong { margin-block-end: var(--afakt-space-8); }
+.map-retry {
+  margin-block: var(--afakt-space-8);
+  padding: var(--afakt-space-8);
+  border: var(--line);
+  border-style: dashed;
+  border-radius: var(--afakt-space-12);
+}
+
+.map-sequence {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--afakt-space-4);
+  margin-block-start: var(--afakt-space-8);
+}
+
+@media (max-width: 32rem) {
+  .map-sequence { grid-template-columns: 1fr; }
+}
+
+.lifecycle-map button[data-next="true"] {
+  border: var(--afakt-stroke-selection-width) dashed var(--afakt-color-accent-border);
+  padding: calc(var(--afakt-space-8) - var(--afakt-stroke-selection-width) + var(--afakt-stroke-rule-width));
+}
+
+.map-skip span { margin-block: var(--afakt-space-8); }
+.map-skip::after {
+  content: "";
+  flex: 1;
+  margin-inline: auto;
+  border-inline-start: var(--line);
+}
+
+.map-inspector {
+  text-align: start;
+  margin-block-start: var(--afakt-space-12);
+  padding: var(--afakt-space-12);
+  border-block-start: var(--line);
+  background: var(--afakt-color-surface-level-1);
+}
+
+.map-inspector small { font: var(--afakt-text-label-medium); }

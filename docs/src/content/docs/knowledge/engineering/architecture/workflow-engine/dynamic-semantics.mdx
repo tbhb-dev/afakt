@@ -1,0 +1,114 @@
+---
+type: Architecture
+title: Dynamic semantics
+description: What one step of a workflow can change and when it can run.
+x-afakt-id: 01mb6k6zabfhjskcfvqrf7qd1j
+x-afakt-architecture-status: wip
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2027-01-01T08:50:19Z"
+tags: [afakt, workflows, architecture]
+sidebar: {label: Dynamic semantics, order: 6}
+---
+
+import WorkedExample from "../../../../../../components/WorkedExample.astro"
+import StepLifecycle from "../../../../../../components/StepLifecycle"
+import LifecycleMap from "../../../../../../components/LifecycleMap"
+
+# Dynamic semantics
+
+When a worker loses a reply, did the workflow return to the step? Did the interpreter start another attempt? Or did Temporal deliver the same Activity again? The answer determines which budget changes.
+
+## Units of repetition
+
+| Unit | What starts it | What it retains |
+| --- | --- | --- |
+| [Visit](control-flow.mdx) | Control enters a step within a scope instance | Step identity, visit number, and resolved input |
+| [Attempt](failure-and-cancellation.md) | The interpreter starts work or retries within a visit | Visit identity, attempt number, and the outcome when known |
+| Activity delivery | Temporal dispatches an Activity Task | The identity of the operation invocation that the Activity serves |
+
+One visit can span a series of [transitions](computational-model.mdx). For example, the interpreter can schedule separate Activities to submit a task and read its result within one attempt. Replay uses the recorded results without starting another attempt. With four visits and three attempts per visit, a call has at most twelve logical attempts in that scope instance. External writes need their own guarantees.
+
+## Step lifecycle
+
+The **step lifecycle** orders the transitions within a visit. A **hook** gives a workflow author or a registered extension a point in that order to read data, check a condition, or supply a value. The point determines what data exists and how often the hook can run.
+
+Check the visit limit before entry. A [route guard](control-flow.mdx) can bypass the step entirely. Once the interpreter opens a visit, a false step guard records `Skipped`. That visit counts toward `maxVisits` and has zero attempts. Retrying keeps the visit open and starts another attempt.
+
+This proposed order binds input before the guard. Select a phase to highlight its possible successors with dashed borders. Expand the sections below the diagram to inspect the selected phase. The contract distinguishes external constraints from proposed requirements. Preconditions describe what must hold before the phase and postconditions describe what must hold afterward. Follow an invariant to the rule it must preserve. Simulation and verification describe checks to try. State changes belong to the workflow. Side effects include timer requests and calls to other services. Failure modes describe what could go wrong at that phase. The traces show selected paths and leave recovery rules open. An extension must declare any additional effects. A retry returns to **Before execution** in the same visit. The diagram covers success, skip, retry, and the limit route. Failure after the final attempt and cancellation remain open.
+
+<LifecycleMap client:visible />
+
+<WorkedExample id="example-lifecycle" title="Example 1. Refresh a cached value">
+
+Select **Retry** and compare the two attempts. Select any numbered point to inspect it. The counters show work added by this path. **At limit** starts with all visits already spent.
+
+<StepLifecycle client:visible />
+
+The stepper reads five traces from a small Redex model. It tries binding input before checking the guard. On **Skip**, the step copies the cached value from that input. On **Skip without output**, it goes straight to completion. On **Success**, it selects the value from the operation result. Either path can expose the same value. The outcome and the source of the value still differ.
+
+</WorkedExample>
+
+### Which data can a hook read?
+
+Most core steps should support input and output bindings. A binding selects or computes a value for the step. This candidate order separates data available throughout a visit from work that can repeat.
+
+| When | Available data | Example |
+| --- | --- | --- |
+| Before input, once per visit | Workflow input and prior history | Check that a cache key exists |
+| After input, once per visit | Resolved visit input | Check the expiry |
+| Before execution, per attempt | Visit input and attempt number | Check the arguments for this attempt |
+| After execution, per attempt | The result or error of this attempt | Identify a transient failure |
+| Before retry, per scheduled retry | Failed attempt, policy and remaining budget | Prepare feedback and a deadline |
+| Retry due, after the wait | Recorded deadline and current eligibility | Check whether another attempt may start |
+| On skip, once on the skipped path | Visit input and prior history | Supply a cached value |
+| Before output, per binding | Result or skip source | Check the source key |
+| After output, per binding | Bound value | Validate its type |
+| Before completion, once per visit that reaches settlement | Proposed outcome and any output | Check a postcondition |
+| After completion, once per recorded transition | Recorded outcome and output presence | Observe the settled visit |
+
+### What can repeat?
+
+A retry has two decision points. Before waiting, the interpreter records when another attempt can start. When the wait ends, it checks whether the retry remains eligible. A worker that resumes a day late can reach the second point without starting another attempt. The stepper shows the eligible path.
+
+Output hooks surround a binding. Completion hooks surround the decision that settles the visit. A visit can reach completion without an output binding. In this proposal an observer after completion cannot change the recorded outcome. Delivering an observation can take several tries. Keep those deliveries separate from attempts to execute the step.
+
+If a step produces a workflow artifact, the [staging contract](extensions.md#workflow-artifacts) determines when the implementation has a stable reference to return. The output binding can then select that reference. A failure while collecting files calls for a separate recovery decision before repeating work.
+
+A skipped visit has no operation result. In this proposal, its output stays absent unless the author supplies a binding. An explicit null is a present value. A reader that supplies its own default leaves the recorded visit unchanged. If a binding reads an earlier result, preserve the identity of its producer. A successful lookup for one key can be wrong for another.
+
+### Who defines a hook?
+
+- **Declarative hooks** belong to the workflow definition. An author can use bindings, assertions, and embedded scripts. Try Starlark first. The choice of language and support for multiple languages remain open.
+- **Extension hooks** belong to a registered integration. Its contract should identify the lifecycle point, available inputs, possible results, failures, and effects. A service still checks authority when it acts.
+
+For a script that computes a value, try a deterministic environment with explicit inputs and a work limit. Keep the script fixed in the definition. Treat operation output as data. If a checker only knows a script's input and output types, it must leave stronger claims about its behavior open. A hook that consults a live service needs a way to record its decision for replay.
+
+### Open questions
+
+- If a guard checks whether a value exists, should the interpreter defer binding arguments that need that value until the guard passes?
+- If a hook fails after an operation succeeds, how can the interpreter recover without repeating the effect?
+- Should a hook be able to run a nested graph? Which scope would own its retries and cancellation?
+
+## What can a step do?
+
+This inventory guides the design of individual step kinds. Which behaviors apply depends on the kind. The order of checks within each row remains open.
+
+| Point | Candidate behavior | Question for the checker |
+| --- | --- | --- |
+| Entry | Resolve the local name and check the visit budget | Can a limit route return to an exhausted step? |
+| Binding | Bind input values and check types | Is the referenced [output available](data-flow.md) on every incoming route? |
+| Authorization | Check policy before dispatch | Can the service still refuse a stale request when it acts? |
+| Execution | Start an attempt or open [child scopes](concurrency.md) | What can repeat after a lost reply? |
+| Waiting | Track timers, outstanding calls, and cancellation requests | What happens if a result and a deadline arrive together? |
+| Settlement | Record one outcome and any output or error | Can a second delivery change the result? |
+| Exit | Route to a peer or return to the owner | Are there missing or overlapping routes? |
+| Recovery | Restore the [configuration](configuration.md) and reconcile pending effects | Does the same evidence permit the same next steps? |
+
+A retry policy makes sense on a call. Repeating a group could repeat a successful write in a sibling branch. Specify what happens to those effects before allowing a whole group to retry.
+
+## Related pages
+
+- [Control flow](control-flow.mdx) compares guards before and after entry.
+- [Extension points](extensions.md) describes the contracts that a checker needs.
+- [Instance history](instance-history.md) asks what evidence survives a run.

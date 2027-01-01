@@ -1,0 +1,622 @@
+{
+  "entry": {
+    "label": "Check visit limit",
+    "description": "Read the visit count in this scope. An exhausted budget prevents entry.",
+    "kind": "action",
+    "group": "entry",
+    "execution": {
+      "input": "Visit count in this scope and optional limit",
+      "output": "Entry allowed or limit reached",
+      "failure": "None with a valid count and limit. Reaching the limit is a normal decision."
+    },
+    "constraint": null,
+    "requirement": "Check the budget before opening a visit.",
+    "precondition": "Control reaches a step in a live scope.",
+    "postcondition": "The count stays unchanged until entry succeeds.",
+    "invariants": [
+      "INV-009"
+    ],
+    "durability": "Recover the count for this scope and step across runs.",
+    "simulation": "Try zero, one below the limit and exactly the limit.",
+    "staticCheck": "Check that a positive limit has a limit route.",
+    "modelCheck": "At the limit, no path starts an attempt.",
+    "runtimeCheck": "Compare counts before and after a run change.",
+    "example": {
+      "label": "Check limit",
+      "description": "Compare earlier visits with the limit before opening a visit."
+    }
+  },
+  "onLimit": {
+    "label": "Limit route",
+    "description": "Leave without opening a visit, binding input or running a hook.",
+    "kind": "action",
+    "group": "entry",
+    "execution": {
+      "input": "Exhausted budget and limit route",
+      "output": "Destination of the limit route",
+      "state": "Transfer control without opening a visit.",
+      "failure": "A cycle of exhausted steps can keep routing without making progress."
+    },
+    "constraint": null,
+    "requirement": "Take the limit route without opening a visit.",
+    "precondition": "The count has reached the limit.",
+    "postcondition": "Control transfers within this graph. No attempt starts.",
+    "invariants": [
+      "INV-002",
+      "INV-009"
+    ],
+    "durability": "Preserve the exhausted budget on recovery.",
+    "simulation": "Route two exhausted steps back to each other.",
+    "staticCheck": "Find cycles consisting only of limit routes.",
+    "modelCheck": "Following a limit route never resets a count.",
+    "runtimeCheck": "Trace repeated visits to the limit check without progress.",
+    "example": {
+      "label": "Limit route",
+      "description": "Follow the limit route. No visit opens, so no visit hook runs."
+    }
+  },
+  "beforeInput": {
+    "label": "Before input",
+    "description": "Open one visit. A hook can read workflow input and earlier visits.",
+    "kind": "hook",
+    "group": "input",
+    "execution": {
+      "input": "Workflow input, prior visits and scope",
+      "output": "Precondition decision",
+      "state": "Open the visit and increment its count.",
+      "failure": "A precondition can fail or its script can exceed its work limit."
+    },
+    "constraint": null,
+    "requirement": "Open exactly one visit for an allowed entry.",
+    "precondition": "The budget allows entry.",
+    "postcondition": "The new visit has an identity and zero attempts.",
+    "invariants": [
+      "INV-009"
+    ],
+    "durability": "Recover the same visit if interrupted before binding.",
+    "simulation": "Interrupt immediately after allocating the visit.",
+    "staticCheck": "Reject references to the current result.",
+    "modelCheck": "A restart cannot count one entry twice.",
+    "runtimeCheck": "Compare the visit identity before and after restart.",
+    "example": {
+      "label": "Before input",
+      "description": "The visit opens. A precondition can read the workflow input and earlier visits."
+    }
+  },
+  "input": {
+    "label": "Bind input",
+    "description": "Resolve the values that stay fixed throughout this visit.",
+    "kind": "action",
+    "group": "input",
+    "execution": {
+      "input": "Input bindings and values in scope",
+      "output": "Resolved visit input",
+      "state": "Keep the input for every attempt in this visit.",
+      "failure": "A required value is absent, has the wrong type or cannot be retrieved."
+    },
+    "constraint": null,
+    "requirement": "Resolve visit input once and retain its origin.",
+    "precondition": "The visit is open.",
+    "postcondition": "A successful binding fixes the input for this visit.",
+    "invariants": [
+      "INV-004",
+      "INV-012"
+    ],
+    "durability": "Preserve the value or its immutable reference through retries.",
+    "simulation": "Repeat with inline data, external data and an unavailable reference.",
+    "staticCheck": "Check types and availability on incoming routes.",
+    "modelCheck": "Changing storage preserves the bound value.",
+    "runtimeCheck": "Compare the input used by two attempts on different workers.",
+    "example": {
+      "label": "Bind input",
+      "description": "Capture the cache key, value and expiry for this visit.",
+      "output": "Cache key, value and expiry"
+    }
+  },
+  "guard": {
+    "label": "Evaluate guard",
+    "description": "Read the visit input. A false condition spends the visit and starts zero attempts.",
+    "kind": "action",
+    "group": "guard",
+    "execution": {
+      "input": "Guard expression and visit input",
+      "output": "True to execute or false to skip",
+      "failure": "Evaluation can fail or return a non-Boolean value. False is a valid decision."
+    },
+    "constraint": null,
+    "requirement": "Evaluate a Boolean guard against the visit input.",
+    "precondition": "Input binding succeeded in this candidate order.",
+    "postcondition": "False takes the skip path. True permits the first attempt.",
+    "invariants": [
+      "INV-008",
+      "INV-012"
+    ],
+    "durability": "Replay the decision from the same input and recorded observations.",
+    "simulation": "Try true, false, a missing value and an evaluation error.",
+    "staticCheck": "Check the result type and referenced fields.",
+    "modelCheck": "False always leads to zero attempts.",
+    "runtimeCheck": "Compare the chosen path before and after a storage threshold change.",
+    "example": {
+      "label": "Check guard",
+      "description": "The cached value needs a refresh. Start an attempt.",
+      "input": "Expiry and current workflow time",
+      "output": "True",
+      "cases": {
+        "skip.0": {
+          "output": "False",
+          "description": "The cached value is still fresh. Skip this call."
+        },
+        "absent.0": {
+          "output": "False",
+          "description": "The cached value is still fresh. Skip this call."
+        }
+      }
+    }
+  },
+  "beforeExecution": {
+    "label": "Before execution",
+    "description": "Read the visit input and the new attempt number. Check the arguments for this attempt.",
+    "kind": "hook",
+    "group": "attempt",
+    "execution": {
+      "input": "Visit input, attempt number and any retry feedback",
+      "output": "Checked arguments for this attempt",
+      "state": "Start and count a new attempt.",
+      "failure": "Argument validation can fail before the operation starts."
+    },
+    "constraint": null,
+    "requirement": "Allocate an attempt within the open visit.",
+    "precondition": "The guard passed or a retry remains eligible.",
+    "postcondition": "The attempt count increases by one. The visit count stays fixed.",
+    "invariants": [
+      "INV-005",
+      "INV-009"
+    ],
+    "durability": "Keep the attempt identity distinct from Activity delivery.",
+    "simulation": "Redeliver the same Activity, then start a logical retry.",
+    "staticCheck": "Check arguments against the operation contract.",
+    "modelCheck": "Only a logical attempt spends attempt budget.",
+    "runtimeCheck": "Compare attempt numbers with delivery identifiers.",
+    "example": {
+      "label": "Before execution",
+      "description": "Check the attempt arguments. The service still checks authority when it acts."
+    }
+  },
+  "execute": {
+    "label": "Execute",
+    "description": "Run the work for this step kind. Activity redelivery alone does not start another attempt.",
+    "kind": "action",
+    "group": "attempt",
+    "execution": {
+      "input": "Attempt arguments and operation identity",
+      "output": "Operation result or error",
+      "effect": "Depends on the operation. It may read or write external data.",
+      "failure": "The service can report a failure. A timeout or lost reply can leave the effect uncertain."
+    },
+    "constraint": "A service can commit a write before the caller loses the reply.",
+    "requirement": "Associate each dispatch with its owning scope and attempt.",
+    "precondition": "The interpreter has checked the attempt arguments.",
+    "postcondition": "A result, a failure or an uncertain outcome belongs to this invocation.",
+    "invariants": [
+      "INV-005",
+      "INV-010"
+    ],
+    "durability": "Retain invocation identity and evidence of any committed effect.",
+    "simulation": "Lose the reply immediately after a service commits a write.",
+    "staticCheck": "Check the declared effects and required capabilities.",
+    "modelCheck": "An uncertain reply cannot prove that no write occurred.",
+    "runtimeCheck": "Compare destination receipts with recorded attempts.",
+    "example": {
+      "label": "Call",
+      "description": "Ask the service to refresh the value for the bound key.",
+      "input": "Cache key",
+      "output": "Refresh result",
+      "effect": "Request a refresh from the service.",
+      "cases": {
+        "retry.1": {
+          "output": "Transient error"
+        }
+      }
+    }
+  },
+  "afterExecution": {
+    "label": "After execution",
+    "description": "Inspect the result or error of this attempt. A retry needs an eligible failure and remaining budget.",
+    "kind": "hook",
+    "group": "attempt",
+    "execution": {
+      "input": "Attempt result or error and retry policy",
+      "output": "Result for binding or a failure decision",
+      "state": "Record the attempt outcome.",
+      "failure": "A result check can fail after the operation has already changed external data."
+    },
+    "constraint": null,
+    "requirement": "Match the response to the attempt before using it.",
+    "precondition": "A result or error is available.",
+    "postcondition": "Only a matching response can advance the attempt.",
+    "invariants": [
+      "INV-005",
+      "INV-008"
+    ],
+    "durability": "Retain the response and its invocation identity for replay.",
+    "simulation": "Deliver a late success from the previous attempt.",
+    "staticCheck": "Check result types and failure categories.",
+    "modelCheck": "A stale response cannot settle another attempt.",
+    "runtimeCheck": "Compare the recorded producer with the responding invocation.",
+    "example": {
+      "label": "After execution",
+      "description": "The service returned a value. Check its type before binding the output.",
+      "input": "Refresh result",
+      "output": "Result for binding",
+      "cases": {
+        "retry.1": {
+          "input": "Transient error",
+          "output": "Retry eligible",
+          "description": "The service reported a transient failure. One retry remains."
+        }
+      }
+    }
+  },
+  "beforeRetry": {
+    "label": "Before retry",
+    "description": "Read the failed attempt and retry policy. Record when the next attempt can start and any cutoff.",
+    "kind": "hook",
+    "group": "retry",
+    "execution": {
+      "input": "Failure, retry policy and remaining budget",
+      "output": "Earliest retry time, optional cutoff and feedback",
+      "state": "Save the retry plan without starting an attempt.",
+      "failure": "The policy can produce an invalid deadline or fail to compute feedback."
+    },
+    "constraint": null,
+    "requirement": "Prepare a retry only for an eligible failure.",
+    "precondition": "An attempt failed and budget remains.",
+    "postcondition": "The plan records when to retry without spending the next attempt.",
+    "invariants": [
+      "INV-008",
+      "INV-009"
+    ],
+    "durability": "Carry the deadline and feedback across recovery.",
+    "simulation": "Fail once with budget remaining and once with none.",
+    "staticCheck": "Check retry limits and deadline expressions.",
+    "modelCheck": "Preparing a retry preserves both counters.",
+    "runtimeCheck": "Compare retry plans before and after a restart.",
+    "example": {
+      "label": "Before retry",
+      "description": "Use the transient failure to schedule another refresh. The attempt count stays at one."
+    }
+  },
+  "backoff": {
+    "label": "Wait to retry",
+    "description": "Keep the visit open until the timer fires. The next phase checks whether another attempt may start.",
+    "kind": "action",
+    "group": "retry",
+    "execution": {
+      "input": "Earliest retry time",
+      "output": "Wake event",
+      "state": "Suspend the visit until the timer fires.",
+      "effect": "Schedule a durable Temporal timer.",
+      "failure": "A worker may resume after the retry window closes, even if the timer fired on time."
+    },
+    "constraint": "A timer can fire while no worker is available to process it.",
+    "requirement": "Wait for the recorded retry deadline.",
+    "precondition": "A retry plan exists.",
+    "postcondition": "A wake permits an eligibility check. It spends no attempt.",
+    "invariants": [
+      "INV-008",
+      "INV-009"
+    ],
+    "durability": "Retain the absolute wake time and any cutoff. Recover the pending timer or its recorded wake.",
+    "simulation": "Advance virtual time, stop the worker and resume a day late.",
+    "staticCheck": "Check the types of the delay and any cutoff.",
+    "modelCheck": "Waiting never starts an attempt.",
+    "runtimeCheck": "Compare the scheduled wake time with the recorded wake.",
+    "example": {
+      "label": "Wait to retry",
+      "description": "Wait until the next attempt is eligible. The visit input stays fixed."
+    }
+  },
+  "retryReady": {
+    "label": "Retry due",
+    "description": "Read the deadline and current eligibility after the wait. Only an eligible retry starts a new attempt.",
+    "kind": "hook",
+    "group": "retry",
+    "execution": {
+      "input": "Wake time, deadline and retry eligibility rules",
+      "output": "Start another attempt or refuse a late retry",
+      "failure": "Eligibility evaluation can fail. An expired window is a normal refusal."
+    },
+    "constraint": null,
+    "requirement": "Check eligibility again after waiting.",
+    "precondition": "The retry wait has ended.",
+    "postcondition": "Only an eligible retry may start another attempt.",
+    "invariants": [
+      "INV-008",
+      "INV-009"
+    ],
+    "durability": "Use the recorded deadline and workflow time on replay.",
+    "simulation": "Resume just before, at and after the cutoff.",
+    "staticCheck": "Check that the policy covers late retries.",
+    "modelCheck": "A policy that forbids late retries blocks an expired attempt.",
+    "runtimeCheck": "Compare actual start times with the policy cutoff.",
+    "example": {
+      "label": "Retry due",
+      "description": "The wait ended and the retry is still eligible. The second attempt can now start.",
+      "output": "Start attempt 2"
+    }
+  },
+  "onSkip": {
+    "label": "On skip",
+    "description": "A binding can supply an output from visit input or earlier history. There is no execution result.",
+    "kind": "hook",
+    "group": "skip",
+    "execution": {
+      "input": "Visit input, prior history and optional skip binding",
+      "output": "Source for the skip binding or no output",
+      "state": "Propose Skipped without starting an attempt.",
+      "failure": "A binding can require a prior result that does not exist. Omitting the binding is valid."
+    },
+    "constraint": null,
+    "requirement": "Record a skipped visit even if it supplies a value.",
+    "precondition": "The step guard evaluated to false.",
+    "postcondition": "The visit spends zero attempts and keeps the skip outcome.",
+    "invariants": [
+      "INV-009",
+      "INV-012"
+    ],
+    "durability": "Keep absence, explicit null and an earlier producer distinct.",
+    "simulation": "Skip the first visit, then skip after a success for another key.",
+    "staticCheck": "Check which values the skip binding can read.",
+    "modelCheck": "A skipped path cannot dispatch the operation.",
+    "runtimeCheck": "Count actual calls and inspect output provenance.",
+    "example": {
+      "label": "On skip",
+      "description": "Read the cached value from the visit input. No operation produced this value.",
+      "output": "Cached value from visit input",
+      "failure": "The cached value may be missing.",
+      "cases": {
+        "absent.0": {
+          "output": "No output",
+          "failure": "No skip binding runs.",
+          "description": "No binding was supplied. Proceed directly to completion."
+        }
+      }
+    }
+  },
+  "beforeOutput": {
+    "label": "Before output",
+    "description": "Check the source for this binding. A skipped visit can use input or history. It has no operation result.",
+    "kind": "hook",
+    "group": "output",
+    "execution": {
+      "input": "Operation result or source for the skip binding",
+      "output": "Checked source for the binding",
+      "failure": "The source can be missing or belong to a different request."
+    },
+    "constraint": null,
+    "requirement": "Check the source selected for binding.",
+    "precondition": "A result or skip source is available.",
+    "postcondition": "The binding can read only the selected source.",
+    "invariants": [
+      "INV-004",
+      "INV-012"
+    ],
+    "durability": "Keep the producing visit and any immutable reference.",
+    "simulation": "Return a valid value for the wrong request.",
+    "staticCheck": "Reject a skip binding that reads the current operation result.",
+    "modelCheck": "A skip cannot invent a successful operation.",
+    "runtimeCheck": "Compare the source key and request identity.",
+    "example": {
+      "label": "Before output",
+      "description": "Check that the refresh returned a value for the requested key.",
+      "input": "Refresh result",
+      "output": "Matching entry",
+      "cases": {
+        "skip.0": {
+          "input": "Cached entry",
+          "description": "Check that the cached value belongs to the requested key."
+        }
+      }
+    }
+  },
+  "output": {
+    "label": "Bind output",
+    "description": "Compute the step output from the selected source. An explicit null is a value.",
+    "kind": "action",
+    "group": "output",
+    "execution": {
+      "input": "Checked source and output binding",
+      "output": "Proposed step value and its origin",
+      "failure": "The binding can fail to evaluate. Any earlier operation effects may still stand."
+    },
+    "constraint": null,
+    "requirement": "Bind a value without repeating the operation.",
+    "precondition": "The source passed its checks.",
+    "postcondition": "The proposed output retains its origin.",
+    "invariants": [
+      "INV-004",
+      "INV-012"
+    ],
+    "durability": "Preserve the value and origin when external storage is used.",
+    "simulation": "Move a value across the storage threshold.",
+    "staticCheck": "Check expression types and reject circular references.",
+    "modelCheck": "Inline and external values give identical logical outputs.",
+    "runtimeCheck": "Compare downstream arguments under both storage policies.",
+    "example": {
+      "label": "Bind output",
+      "description": "Select the value from the operation result.",
+      "input": "Refresh result",
+      "output": "Refreshed value",
+      "cases": {
+        "skip.0": {
+          "input": "Cached entry",
+          "output": "Cached value",
+          "description": "Bind the value from the visit input."
+        }
+      }
+    }
+  },
+  "afterOutput": {
+    "label": "After output",
+    "description": "Check the bound value against its contract before the visit settles.",
+    "kind": "hook",
+    "group": "output",
+    "execution": {
+      "input": "Bound value and declared output type",
+      "output": "Validation decision",
+      "failure": "The bound value can violate the declared output type."
+    },
+    "constraint": null,
+    "requirement": "Validate the value before settlement.",
+    "precondition": "The binding produced a value.",
+    "postcondition": "Only a value satisfying the output contract passes.",
+    "invariants": [
+      "INV-012"
+    ],
+    "durability": "Retain the value and contract revision needed to repeat validation.",
+    "simulation": "Try a valid value, explicit null and a value of the wrong type.",
+    "staticCheck": "Compare the binding type with the declared output type.",
+    "modelCheck": "A rejected value cannot become a successful output.",
+    "runtimeCheck": "Compare validation results for inline and external values.",
+    "example": {
+      "label": "After output",
+      "description": "Validate the selected value against the step output type.",
+      "input": "Refreshed value",
+      "output": "Valid value",
+      "cases": {
+        "skip.0": {
+          "input": "Cached value"
+        }
+      }
+    }
+  },
+  "beforeComplete": {
+    "label": "Before completion",
+    "description": "Check the proposed outcome and output presence, even if no value was bound.",
+    "kind": "hook",
+    "group": "completion",
+    "execution": {
+      "input": "Proposed outcome, output presence and any value",
+      "output": "Postcondition decision",
+      "failure": "A postcondition can reject the proposed outcome even after successful execution."
+    },
+    "constraint": null,
+    "requirement": "Check the proposed outcome before settling.",
+    "precondition": "The step has an outcome and knows whether it has output.",
+    "postcondition": "The outcome must satisfy the postcondition before settlement.",
+    "invariants": [
+      "INV-006",
+      "INV-007"
+    ],
+    "durability": "Recover the proposed outcome without repeating completed work.",
+    "simulation": "Reject a postcondition after a successful write.",
+    "staticCheck": "Check postconditions on paths without output.",
+    "modelCheck": "A scope with a live child cannot settle even if its postcondition passes.",
+    "runtimeCheck": "Inspect the recorded outcome and any outstanding children.",
+    "example": {
+      "label": "Before completion",
+      "description": "Check that the proposed outcome permits this output or its absence."
+    }
+  },
+  "complete": {
+    "label": "Complete visit",
+    "description": "Record the outcome and whether an output exists. A skipped visit can have an output.",
+    "kind": "action",
+    "group": "completion",
+    "execution": {
+      "input": "Checked outcome and optional output",
+      "output": "Settled visit",
+      "state": "Record the outcome, output presence and any value with its origin.",
+      "failure": "A lost acknowledgment can leave the caller unsure whether settlement succeeded."
+    },
+    "constraint": null,
+    "requirement": "Settle each visit once.",
+    "precondition": "Completion checks passed and owned computations have finished.",
+    "postcondition": "The outcome and output presence are fixed.",
+    "invariants": [
+      "INV-006",
+      "INV-009",
+      "INV-012"
+    ],
+    "durability": "Retain the settled visit across replay and continuation.",
+    "simulation": "Repeat a completion after its acknowledgment is lost.",
+    "staticCheck": "Check that each exit has a defined outcome.",
+    "modelCheck": "One visit cannot acquire two final outcomes.",
+    "runtimeCheck": "Compare the settled record before and after redelivery.",
+    "example": {
+      "label": "Complete visit",
+      "description": "Record Succeeded and the output from the operation.",
+      "output": "Succeeded with the refreshed value",
+      "cases": {
+        "skip.0": {
+          "output": "Skipped with the cached value",
+          "description": "Record Skipped and the output from the input binding."
+        },
+        "absent.0": {
+          "output": "Skipped without output",
+          "description": "Record Skipped with no output."
+        }
+      }
+    }
+  },
+  "afterComplete": {
+    "label": "After completion",
+    "description": "Observe the recorded visit. An observer failure cannot reopen it or retry the operation.",
+    "kind": "hook",
+    "group": "completion",
+    "execution": {
+      "input": "Settled visit",
+      "output": "No change to the recorded outcome",
+      "effect": "An extension may notify an observer if its contract declares that effect.",
+      "failure": "An observer can fail or receive a duplicate notification. The visit stays settled."
+    },
+    "constraint": null,
+    "requirement": "Keep observation separate from settlement.",
+    "precondition": "A settled visit exists.",
+    "postcondition": "The recorded visit stays unchanged.",
+    "invariants": [
+      "INV-008"
+    ],
+    "durability": "Track notification delivery separately from the recorded outcome.",
+    "simulation": "Lose an observer reply and redeliver the notification.",
+    "staticCheck": "Check observer effects against its contract.",
+    "modelCheck": "Observer failure cannot reopen the visit.",
+    "runtimeCheck": "Check for repeated operations after notification failure.",
+    "example": {
+      "label": "After completion",
+      "description": "Observe the recorded outcome. A failed notification cannot repeat the refresh.",
+      "output": "No change to the visit",
+      "effect": "None in this example",
+      "failure": "No observer runs in this example."
+    }
+  },
+  "route": {
+    "label": "Select route",
+    "description": "Use the recorded outcome and available values to determine where control goes next.",
+    "kind": "action",
+    "group": "route",
+    "execution": {
+      "input": "Recorded outcome, available values and route guards",
+      "output": "Selected destination",
+      "state": "Transfer control to the destination.",
+      "failure": "A guard can fail to evaluate, or the rules can leave the destination ambiguous."
+    },
+    "constraint": null,
+    "requirement": "Resolve a destination within the current graph.",
+    "precondition": "The visit has settled.",
+    "postcondition": "The next destination belongs to this graph.",
+    "invariants": [
+      "INV-002",
+      "INV-008"
+    ],
+    "durability": "Preserve the outcome and inputs to route selection.",
+    "simulation": "Supply overlapping guards and a case with no matching guard.",
+    "staticCheck": "Resolve targets and check coverage where possible.",
+    "modelCheck": "Each outcome reaches its intended destination.",
+    "runtimeCheck": "Compare the selected target and command arguments on replay.",
+    "example": {
+      "label": "Select route",
+      "description": "Follow the route for the recorded outcome."
+    }
+  }
+}

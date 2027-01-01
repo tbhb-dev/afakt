@@ -47,3 +47,23 @@ assert.match(seconds.type, /maximum 50/)
 assert.throws(() => catalog(schema, { "./examples/pause.json": example }), /must match/)
 assert.throws(() => catalog(read(trial.replace("// Wait this many seconds.", "")), examples), /duration.seconds needs/)
 assert.throws(() => catalog(read(trial.replace('"pause"', '"call"')), examples), /Duplicate step kind/)
+
+// Every phase and example override must be reachable in a checked trace.
+const directory = "docs/src/records/language/"
+const phases = JSON.parse(readFileSync(directory + "phases.json", "utf8"))
+const traces = JSON.parse(readFileSync(directory + "lifecycle.json", "utf8"))
+const inventory = readFileSync("docs/src/content/docs/knowledge/engineering/architecture/workflow-engine/invariants.md", "utf8")
+const seen = new Set<string>()
+const cases = new Set<string>()
+for (const name of Object.keys(traces)) {
+  for (const { phase, attempts } of traces[name]) {
+    seen.add(phase)
+    cases.add(phase + "." + name + "." + attempts)
+  }
+}
+assert.deepEqual(seen, new Set(Object.keys(phases)))
+for (const id of seen) {
+  const phase = phases[id]
+  for (const inv of phase.invariants) assert.ok(inventory.includes("| " + inv + " |"), inv)
+  for (const key of Object.keys(phase.example.cases ?? {})) assert.ok(cases.has(id + "." + key), key)
+}

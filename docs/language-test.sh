@@ -5,7 +5,8 @@
 set -euo pipefail
 cue=$PWD/$1
 cd docs/src/records/language
-"$cue" fmt --diff steps.cue
+"$cue" fmt --diff steps.cue phases.cue
+"$cue" vet -c -d '#Phases' phases.cue phases.json
 for file in examples/*.json; do
   "$cue" vet -c -d '#Step' steps.cue "$file"
 done
@@ -20,5 +21,6 @@ for invalid in '{"kind":"call","use":{"operation":"agent.run"},"next":"verify","
 done
 if [[ $# == 2 ]]; then
   : "${RACKET:?Pass --test_env=RACKET=/absolute/path/to/racket}"
+  "$RACKET" lifecycle.rkt
   exec "$RACKET" repair.rkt
 fi
