@@ -118,10 +118,10 @@ func read() (string, error) {
 		return "", fmt.Errorf("%w: %s is not a readable string", ErrUnavailable, darwinSource)
 	}
 
-	nulIndex := bytes.IndexByte(buf, 0)
-	if nulIndex < 0 {
+	value, _, terminated := bytes.Cut(buf, []byte{0})
+	if !terminated {
 		return "", fmt.Errorf("%w: %s was not terminated", ErrUnavailable, darwinSource)
 	}
 
-	return normalize(string(buf[:nulIndex]), darwinSource)
+	return normalize(string(value), darwinSource)
 }

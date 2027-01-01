@@ -218,7 +218,7 @@ func TestChainFor(t *testing.T) {
 
 	authority := spiffetest.NewAuthority(t, "prod.example.com")
 	answer, key := issue(t, authority, []string{issuedFor})
-	above, _ := issue(t, authority, []string{issuedFor})
+	above := inPEM(authority.Certificate.Raw)
 
 	shown, err := spiffe.ChainFor(answer+above, requested(t), key)
 	if err != nil || shown == nil {
@@ -229,7 +229,7 @@ func TestChainFor(t *testing.T) {
 
 	if len(shown.Certificate) != 2 || inPEM(shown.Certificate[0]) != answer ||
 		shown.Leaf == nil || !bytes.Equal(shown.Leaf.Raw, shown.Certificate[0]) ||
-		shown.PrivateKey != key.Reveal() {
+		inPEM(shown.Certificate[1]) != above || shown.PrivateKey != key.Reveal() {
 		t.Error("not the chain with its key")
 	}
 }

@@ -71,9 +71,17 @@ func TestReadFilesFallback(t *testing.T) {
 
 	writeIDFile(t, fallback, "uninitialized\n")
 
+	// One file that can't be read and one that's invalid make both kinds of reason.
+	_ = os.Remove(primary)
+
 	got, err := readFiles([]string{primary, fallback})
-	if got != "" || !errors.Is(err, ErrUnavailable) ||
-		!strings.Contains(err.Error(), primary) || !strings.Contains(err.Error(), fallback) {
-		t.Errorf("both invalid: got (%q, %v)", got, err)
+	if got != "" || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("both invalid: got (%q, %v)", got, err)
+	}
+
+	for _, once := range []string{ErrUnavailable.Error(), primary, fallback} {
+		if strings.Count(err.Error(), once) != 1 {
+			t.Errorf("%q isn't once in %q", once, err)
+		}
 	}
 }
