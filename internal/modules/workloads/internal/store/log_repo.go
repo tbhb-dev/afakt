@@ -32,6 +32,7 @@ type LogStatus struct {
 // Log is the durable metadata for a container run. Bytes is the next position.
 type Log struct {
 	LogStatus
+
 	Keep        string
 	Bytes       int64
 	StoredBytes int64
