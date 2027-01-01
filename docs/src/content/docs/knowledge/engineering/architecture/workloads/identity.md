@@ -119,7 +119,7 @@ Connections always start in the guest, which dials the host. It has no listener 
 
 1. The supervisor adds [two files that aren't secret](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-files) to the files that the guest boots from: the authorities of the trust bundle, and the workload's ID.
 2. The guest agent connects with TLS 1.3. It accepts only a certificate that one of these authorities signed and that has this ID, and shows none. It [doesn't check the certificate's end](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check), because its clock can be wrong.
-3. HTTP/2 starts after the handshake, which has 4 seconds. The guest agent is the server on this connection, and the proxy's first call is `hello`. On `main`, [the guest shows a certificate too](#in-the-first-iteration).
+3. HTTP/2 starts after the handshake, which has 4 seconds. The guest agent is the server on this connection, and the proxy's first call is `hello`. In today's programs, [the guest shows a certificate too](#in-the-first-iteration).
 
 ## From the workload to the server
 
@@ -185,7 +185,8 @@ On `main`, the first iteration has these differences:
 - **`afakt workload create --local` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` also makes it, and the supervisor reads it from its standard input.
 - **A supervisor ends with its worker's program,** also in the new programs, whose names end in `-next`. It stops its workload then. The design lets it run on and take the next worker.
-- **Both ends of the guest's connection show a certificate.** For each boot, the supervisor makes two that sign themselves, and puts the guest's files, with its key, into its initrd. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate. The guest sends `hello`, within 2 seconds after its certificate passed. The guest keeps the key only in memory, so a crash of its agent ends the instance. See [one connection for each boot](../../security/controls/one-connection-per-boot.md).
+- **Both ends of the guest's connection show a certificate in today's programs.** For each boot, the supervisor makes two that sign themselves, and puts the guest's files, with its key, into its initrd. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate. The guest sends `hello`, within 2 seconds after its certificate passed. The guest keeps the key only in memory, so a crash of its agent ends the instance. See [one connection for each boot](../../security/controls/one-connection-per-boot.md). `afakt-next` works as [From the guest to the host](#from-the-guest-to-the-host) says.
+- **The server's authority doesn't sign the host certificate yet.** Until the supervisor gets its certificate from the server, it makes an authority for each boot in memory and signs that one certificate with it. The authority's key then goes.
 - **The supervisor of a local workload has no certificate and no token.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor.
 - **Only today's `afakt worker` registers itself.** It makes its own ID, registers with its first report on `link.sock`, and after a removal registers again by itself with a new ID. `afakt-worker-next` doesn't. It joins with a worker token, and then shows its certificate on each request.
 

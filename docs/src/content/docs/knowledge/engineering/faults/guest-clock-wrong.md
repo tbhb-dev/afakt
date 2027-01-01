@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchLogsClockRefusal"
     shows: stand-in
+  - test: "internal/platform/spiffe/guestcheck/guestcheck_test.go#TestAWrongClock"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -28,6 +30,8 @@ x-afakt-code:
     names: [Watch]
   - file: internal/support/guestconn/credentials.go
     names: [selfSigned]
+  - file: internal/platform/spiffe/guestcheck/guestcheck.go
+    names: [verify]
   - file: internal/adapter/inbound/llmproxy/ca.go
     names: [clockSkew, lifetime]
 ---
@@ -48,7 +52,7 @@ Some connections to public servers fail, but not all:
 
 | Certificate or sign-in | With a clock that's behind |
 | --- | --- |
-| The connection between the supervisor and its guest | Works. Its certificates are valid from 1970 to 9999 |
+| The connection between the supervisor and its guest | Works. In `afakt`, its certificates are valid from 1970 to 9999. In `afakt-next`, the guest takes the host certificate's own start as the time |
 | The model proxy in the supervisor | Works. Its certificates are valid from 24 hours before the start of the workload, for 10 years |
 | A public website | Works, unless the site got its certificate after the time that the guest's clock shows |
 | A request with a signature that has a time | Fails if the service allows only a small difference, such as 5 minutes |
@@ -66,7 +70,7 @@ A pause alone doesn't cause it. After another test froze the process of a real v
 
 ## Prevention
 
-For the two connections of afakt's own, the long validity of the certificates.
+For the two connections of afakt's own, the long validity of the certificates. The guest of `afakt-next` doesn't use its clock for the check of its host.
 
 ## Detection
 
