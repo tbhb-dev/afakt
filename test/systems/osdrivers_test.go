@@ -169,6 +169,7 @@ const (
 	jobFiles      = "internal/platform/osdrivers/files/"
 	nested        = inModule + "adapters/a/osdrivers/"
 	smallPicker   = "internal/platform/osdrivers/service/host/a.go"
+	outside       = "into a folder below"
 )
 
 // TestOsdriversMistakes plants one file in the new tree, beside a job's package,
@@ -213,14 +214,10 @@ func osdriversMistakes() map[string]struct{ file, text, want string } {
 		"a driver outside osdrivers": {
 			inModule + "adapters/a/a_linux.go",
 			shared,
-			"into a folder below",
+			outside,
 		},
-		"a driver outside PDK osdrivers": {
-			"pdk/go/bytesize/a_linux.go",
-			shared,
-			"into a folder below",
-		},
-		"a system without a name": {jobFiles + "b.go", sharedWindows, "path says all three"},
+		"a driver outside PDK osdrivers": {"pdk/go/bytesize/a_linux.go", shared, outside},
+		"a system without a name":        {jobFiles + "b.go", sharedWindows, "path says all three"},
 		"a named internal test": {
 			jobFiles + "b_windows_internal_test.go",
 			sharedWindows,
@@ -263,7 +260,7 @@ func osdriversMistakes() map[string]struct{ file, text, want string } {
 			"",
 		},
 		"a picker for a small job":      {smallPicker, shared, "for a small job"},
-		"a driver outside its picker":   {nested + "host/b.go", goos, "into a folder below"},
+		"a driver outside its picker":   {nested + "host/b.go", goos, outside},
 		"a guest that needs no drivers": {inModule + "guest/b_linux.go", xsys, ""},
 		"an import from every system": {
 			inModule + "app/a.go",

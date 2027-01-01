@@ -145,12 +145,11 @@ func treeOf(folder string) string {
 // nothing.
 func refusal(name, local string) (string, string) {
 	from, target := placeOf(path.Dir(name)), placeOf(local)
-	mine, its := treeOf(path.Dir(name)), treeOf(local)
 
 	switch {
-	case strings.HasPrefix(name, "pdk/go/") && strings.HasPrefix(local, "internal/"):
+	case importsInternalFromPDK(name, local):
 		return sdkRule, "Public packages do not import internal packages"
-	case mine != "" && its != "" && mine != its:
+	case differentTrees(name, local):
 		return trees, "The new tree and the present one don't import each other. Each has " +
 			"its own copy of the code until the switch"
 	case from.module+">"+target.module == "workloads>agents":
@@ -162,6 +161,16 @@ func refusal(name, local string) (string, string) {
 	default:
 		return inside(name, local)
 	}
+}
+
+func differentTrees(file, imported string) bool {
+	mine, its := treeOf(path.Dir(file)), treeOf(imported)
+
+	return mine != "" && its != "" && mine != its
+}
+
+func importsInternalFromPDK(file, imported string) bool {
+	return strings.HasPrefix(file, "pdk/go/") && strings.HasPrefix(imported, "internal/")
 }
 
 func allowedInPlatform(target place) bool {
@@ -435,7 +444,7 @@ func TestModuleRules(t *testing.T) {
 		{platformRule, platFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
-		{sdkRule, "pdk/go/bytesize/x_test.go", "pdk/go/typeid", "internal/platform/typeid"},
+		{sdkRule, "pdk/go/bytesize/x_test.go", "pdk/go/typeid", "internal/platform/bytesize"},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
 		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
 		{guestRule, "internal/httpapi/g/x.go", mineRoot, client},
