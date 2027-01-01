@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
@@ -20,7 +19,7 @@ func TestServerSendsLogs(t *testing.T) {
 	reader, done := launchTestServer(ctx, shortfoldertest.Data(t), defaultModules(),
 		envLookup(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": collector.URL}))
 
-	go func() { _, _ = io.Copy(io.Discard, reader) }()
+	awaitHealthAddress(t, reader)
 
 	resource, record := collector.LogRecord(t, "the server's worker runs")
 	if resource["service.name"] != programName || resource["deployment.environment.name"] == "" ||
