@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { address, convert, marked } from "@afakt/starlight-as-markdown"
+import { satteri } from "@astrojs/markdown-satteri"
 import { copyMarkdown, markdownURL } from "@afakt/starlight-as-markdown/client"
 import { copyLink } from "@afakt/starlight-links"
 import { toString } from "mdast-util-to-string"
@@ -12,6 +13,7 @@ import remarkGfm from "remark-gfm"
 import remarkParse from "remark-parse"
 import { unified } from "unified"
 import { parse as yaml } from "yaml"
+import bibliography, { satteriCitations } from "./src/bibliography/transform.mjs"
 import { inline } from "./src/inline-diagrams.mjs"
 import registry from "./src/markdown-components.mjs"
 
@@ -91,6 +93,54 @@ for (const [file, { data, tree, html }] of copies) {
   ], file)
 }
 checkLinks("/llms.txt", markdown.parse(read("llms.txt")))
+
+const catalogPath = "/knowledge/bibliography/"
+const catalog = copies.get(catalogPath + "index.md")
+const works = JSON.parse(readFileSync("docs/src/bibliography.json", "utf8"))
+const catalogIds = nodes(catalog.html).map(node => attribute(node, "id")).filter(id => id?.startsWith("ref-"))
+assert.deepEqual(catalogIds.toSorted(), works.map(({ id }) => "ref-" + id).toSorted())
+assert.deepEqual([...catalog.anchors].filter(id => id.startsWith("ref-")), catalogIds)
+for (const [name, key, label] of [
+  ["abstract-syntax", "rfc6901", "Bryan et al., 2013, sec. 6"],
+  ["control-flow", "workflow-patterns", "Russell et al., 2006, pattern 4"],
+]) {
+  const file = `knowledge/engineering/architecture/workflow-engine/${name}`
+  const copy = page(file)
+  const html = nodes(copies.get("/" + file + "/index.md").html)
+  const id = "ref-" + key
+  const reference = html.find(node => attribute(node, "id") === id)
+  const link = html.find(node => attribute(node, "href") === "#" + id)
+  const footnote = html.find(node => attribute(node, "data-footnotes") !== undefined)
+  assert.equal(content(link), label, file)
+  assert.ok(html.indexOf(reference) < html.indexOf(footnote), file)
+  const source = works.find(({ id }) => id === key).URL
+  assert.ok(nodes(reference).some(node => attribute(node, "href") === source), file)
+  assert.ok(copy.includes(`[${label}](#${id})`), file)
+  assert.ok(copy.indexOf(`<a id="${id}"></a>`) < copy.indexOf("\n[^", copy.indexOf("\n## References")), file)
+}
+
+const citations = "[@workflow-patterns, pattern 4] and @rfc6901.[^note] [@rfc6901]\n\n[^note]: A detail."
+const citationRenderer = await satteri({ mdastPlugins: [satteriCitations] }).createRenderer({ syntaxHighlight: false }, {})
+for (const local of [true, false]) {
+  const frontmatter = { bibliography: local }
+  const { code: html } = await citationRenderer.render(citations, { frontmatter })
+  assert.ok(html.includes(`href="${local ? "" : catalogPath}#ref-rfc6901">Bryan et al. (2013)</a>`))
+  assert.equal((html.match(/id="ref-rfc6901"/g) ?? []).length, Number(local))
+  if (local) assert.ok(html.indexOf('id="ref-rfc6901"') < html.indexOf('id="ref-workflow-patterns"'))
+  for (const isMdx of [true, false]) {
+    const result = convert(citations, {
+      title: "Fixture", description: "Citation rendering", isMdx,
+      resolve: url => address(url, "/fixture/"),
+      transform: tree => bibliography(tree, { source: citations, frontmatter, file: "fixture" }),
+    })
+    assert.ok(result.includes(`[Bryan et al. (2013)](${local ? "" : catalogPath + "index.md"}#ref-rfc6901)`))
+    assert.equal((result.match(/<a id="ref-rfc6901"><\/a>/g) ?? []).length, Number(local))
+    assert.equal(result.includes("\n## References\n"), local)
+  }
+}
+for (const source of ["[@unknown]", "@unknown"]) {
+  await assert.rejects(citationRenderer.render(source, { frontmatter: { bibliography: false } }), /unknown citation @unknown/)
+}
 
 for (const [from, list, id] of [
   ["supervisor/control-socket-path", "engineering/constraints", "macos-unix-socket-path"],

@@ -13,6 +13,7 @@ import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
 import sidebar from "@afakt/starlight-sidebar"
 import { parse } from "yaml"
+import { satteriCitations } from "./src/bibliography/transform.mjs"
 import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
 import writeSearchIndex from "./src/pagefind-index.mjs"
@@ -38,7 +39,7 @@ export default {
     optimizeDeps: { exclude: ["@afakt/tokens"] },
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
-  markdown: { processor: satteri({ features: { definitionList: true } }) },
+  markdown: { processor: satteri({ features: { definitionList: true }, mdastPlugins: [satteriCitations] }) },
   integrations: [react(), inlineDiagrams(), pagefindGuard(), writeSearchIndex(starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
@@ -47,7 +48,7 @@ export default {
     routeMiddleware: ["./src/design-tabs.ts", "./src/page-dates.ts"],
     plugins: [
       frontmatter, links(parse), diagrams(parse), theme, lightbox, breadcrumbs, sidebar, terms,
-      asMarkdown({ registry: "./src/markdown-components.mjs" }),
+      asMarkdown({ registry: "./src/markdown-components.mjs", transform: "./src/bibliography/transform.mjs" }),
     ],
   }))],
 }

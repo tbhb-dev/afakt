@@ -5,6 +5,7 @@
 import { parentPort, workerData } from "node:worker_threads"
 import { copyPage } from "./index.mjs"
 
-const { entries, site, registry } = workerData
+const { entries, site, modules: { registry, transform } } = workerData
 const components = registry ? (await import(registry)).default : undefined
-parentPort.postMessage(entries.map(entry => copyPage(entry, site, components)).filter(Boolean))
+const transformTree = transform ? (await import(transform)).default : undefined
+parentPort.postMessage(entries.map(entry => copyPage(entry, site, components, transformTree)).filter(Boolean))

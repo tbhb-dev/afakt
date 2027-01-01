@@ -118,7 +118,7 @@ function attributed(copy, html) {
 }
 
 // Writes the copy of one content page, and returns its path. An entry without a page has none.
-export function copyPage(entry, { root, dir, base }, registry) {
+export function copyPage(entry, { root, dir, base }, registry, transform) {
   const file = pathToFileURL(join(root, entry))
   const source = readFileSync(file, "utf8")
   const header = source.match(/^---\r?\n([\s\S]*?)\n---\s*/)
@@ -133,8 +133,10 @@ export function copyPage(entry, { root, dir, base }, registry) {
     const built = readFileSync(html, "utf8")
     let tree
     const parsed = () => (tree ??= parse(built))
-    const result = convert(source.slice(header[0].length), {
+    const body = source.slice(header[0].length)
+    const result = convert(body, {
       title: data.title, description: data.description, isMdx: entry.endsWith(".mdx"), registry,
+      transform: transform && (tree => transform(tree, { source: body, frontmatter: data, file: entry })),
       ...(built.includes("data-markdown") ? marked(parsed()) : {}),
       resolve: url => address(resolveLink(url, file, root, base, yaml) ?? url, page),
       diagram: url => readFileSync(new URL(url, file), "utf8"),
@@ -150,10 +152,10 @@ export function copyPage(entry, { root, dir, base }, registry) {
 
 // Each page is converted alone, so each processor takes its share of them. One thread
 // would need more time for this than all other steps after the pages.
-function inThreads(entries, site, registry) {
+function inThreads(entries, site, modules) {
   const count = Math.min(availableParallelism(), entries.length)
   return Promise.all(Array.from({ length: count }, (_, at) => new Promise((done, failed) => {
-    const workerData = { entries: entries.filter((_, i) => i % count === at), site, registry }
+    const workerData = { entries: entries.filter((_, i) => i % count === at), site, modules }
     new Worker(new URL("./copies.mjs", import.meta.url), { workerData })
       .once("message", done)
       .once("error", failed)
@@ -161,10 +163,11 @@ function inThreads(entries, site, registry) {
   })))
 }
 
-async function build(config, dir, registry) {
+async function build(config, dir, { registry, transform }) {
   const site = { root: fileURLToPath(new URL("content/docs/", config.srcDir)), dir: fileURLToPath(dir), base: config.base }
   const entries = readdirSync(site.root, { recursive: true }).filter(entry => /\.mdx?$/.test(entry))
-  const written = new Set((await inThreads(entries, site, registry && new URL(registry, config.root).href)).flat())
+  const moduleURL = path => path && new URL(path, config.root).href
+  const written = new Set((await inThreads(entries, site, { registry: moduleURL(registry), transform: moduleURL(transform) })).flat())
   // Astro routes write the other copies, and their pages show a status and a date too.
   for (const entry of readdirSync(site.dir, { recursive: true })) {
     const file = join(site.dir, entry)
@@ -173,8 +176,8 @@ async function build(config, dir, registry) {
   }
 }
 
-// `registry` is the path, from the project's folder, of the module that converts its components.
-export default function asMarkdown({ registry } = {}) {
+// Module paths are relative to the project. The transform receives the parsed page before component expansion.
+export default function asMarkdown({ registry, transform } = {}) {
   return {
     name: "starlight-as-markdown",
     hooks: {
@@ -185,7 +188,7 @@ export default function asMarkdown({ registry } = {}) {
           name: "starlight-as-markdown",
           hooks: {
             "astro:config:done"(context) { config = context.config },
-            "astro:build:done": ({ dir }) => build(config, dir, registry),
+            "astro:build:done": ({ dir }) => build(config, dir, { registry, transform }),
           },
         })
       },
@@ -194,3 +197,4 @@ export default function asMarkdown({ registry } = {}) {
 }
 
 export { convert }
+export { writeMarkdown } from "./convert.mjs"

@@ -5,8 +5,8 @@ description: How a workflow chooses a path, repeats a step, and finishes.
 x-afakt-id: 01mb6k6zabe05bvpcz16v2p2mt
 x-afakt-architecture-status: wip
 generated:
-  by: codex/gpt-6.3-astra
-  at: "2027-01-01T03:38:55Z"
+  by: codex/gpt-6.2-sol
+  at: "2027-01-01T05:47:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Control flow, order: 7}
 ---
@@ -24,7 +24,7 @@ Routes belong to the definition. Each [transition](/knowledge/terms/workflow-tra
 
 A **guard** is a condition on a transition. If the guard evaluates to false, the interpreter can't take that transition.
 
-The exclusive choice pattern allows one branch to proceed (Russell et al., 2006, pattern 4). If two guards hold at once, the language needs a rule to resolve the choice.
+The exclusive choice pattern allows one branch to proceed [@workflow-patterns, pattern 4]. If two guards hold at once, the language needs a rule to resolve the choice.
 
 The placement of a guard determines what the instance has already recorded when it checks the condition.
 
@@ -80,11 +80,5 @@ Should a skip consume a visit? Suppose `publish` allows one visit in the [public
 - [Abstract syntax](/knowledge/engineering/architecture/workflow-engine/abstract-syntax/) shows how a definition represents routes and nested graphs.
 - [Dynamic semantics](/knowledge/engineering/architecture/workflow-engine/dynamic-semantics/#units-of-repetition) distinguishes visits, attempts, and Activity deliveries.
 - [Failure and cancellation](/knowledge/engineering/architecture/workflow-engine/failure-and-cancellation/) discusses when the interpreter can retry a call.
-
-## References
-
-Russell, N. C., ter Hofstede, A. H. M., van der Aalst, W. M. P., & Mulyar, N. A. (2006). *[Workflow control-flow patterns: a revised view](https://research.tue.nl/p/en/research-outputs/workflow-control-flow-patterns-a-revised-view)* (Report 06-22). BPMcenter.org.
-
----
 
 [^approval]: The review supplies a value for the guard. The service that publishes the patch still checks whether the caller has permission to publish.

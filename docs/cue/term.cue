@@ -29,14 +29,15 @@ import (
 #TermWriter: =~"^((human|process):[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$"
 
 #TermFrontmatter: {
-	sidebar?:     #PageSidebar
-	type!:        "Term"
-	title!:       #TermName
-	description!: #TermSentence
-	tags!:        [#TermArea, ...#TermArea] & list.UniqueItems()
-	updated?:     #Date
-	generated?:   {by!: #TermWriter, at!: #TermInstant}
-	sources?:     [#TermSource, ...#TermSource]
+	sidebar?:      #PageSidebar
+	bibliography?: bool
+	type!:         "Term"
+	title!:        #TermName
+	description!:  #TermSentence
+	tags!:         [#TermArea, ...#TermArea] & list.UniqueItems()
+	updated?:      #Date
+	generated?:    {by!: #TermWriter, at!: #TermInstant}
+	sources?:      [#TermSource, ...#TermSource]
 
 	"x-afakt-id"!:              #Id
 	"x-afakt-term-status"~(S)!: #TermState
@@ -60,6 +61,7 @@ import (
 
 #TermAliasFrontmatter: {
 	sidebar?:                         #PageSidebar
+	bibliography?:                    bool
 	type!:                            "Term Alias"
 	title!:                           #TermName
 	description!:                     #TermSentence

@@ -1,0 +1,33 @@
+[
+  {
+    "id": "rfc6901",
+    "type": "report",
+    "title": "JavaScript Object Notation (JSON) Pointer",
+    "author": [
+      {"family": "Bryan", "given": "P."},
+      {"family": "Zyp", "given": "K."},
+      {"family": "Nottingham", "given": "M."}
+    ],
+    "issued": {"date-parts": [[2013, 4]]},
+    "genre": "RFC",
+    "number": "6901",
+    "publisher": "RFC Editor",
+    "URL": "https://www.rfc-editor.org/rfc/rfc6901.html"
+  },
+  {
+    "id": "workflow-patterns",
+    "type": "report",
+    "title": "Workflow control-flow patterns: a revised view",
+    "author": [
+      {"family": "Russell", "given": "N. C."},
+      {"family": "Hofstede", "non-dropping-particle": "ter", "given": "A. H. M."},
+      {"family": "Aalst", "non-dropping-particle": "van der", "given": "W. M. P."},
+      {"family": "Mulyar", "given": "N. A."}
+    ],
+    "issued": {"date-parts": [[2006]]},
+    "genre": "Report",
+    "number": "BPM-06-22",
+    "publisher": "BPMcenter.org",
+    "URL": "https://research.tue.nl/p/en/research-outputs/workflow-control-flow-patterns-a-revised-view"
+  }
+]

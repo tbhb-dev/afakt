@@ -3,7 +3,7 @@
 
 import { defineCollection } from "astro:content"
 import { z } from "astro/zod"
-import { glob } from "astro/loaders"
+import { file, glob } from "astro/loaders"
 import { docsLoader } from "@astrojs/starlight/loaders"
 import { docsSchema } from "@astrojs/starlight/schema"
 import { Ajv2020 } from "ajv/dist/2020.js"
@@ -74,8 +74,25 @@ const apiGroups = defineCollection({
   schema: z.strictObject({ title: z.string(), description: z.string() }),
 })
 
+const bibliographyOption = { bibliography: z.boolean().optional() }
+
 export const collections = {
   ...records,
   apiGroups,
-  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, process, fault, requirement, extend]) }) }),
+  bibliography: defineCollection({
+    loader: file("src/bibliography.json"),
+    schema: z.looseObject({ id: z.string(), type: z.string(), title: z.string() }),
+  }),
+  docs: defineCollection({
+    loader: withDiagrams(docsLoader({ generateId })),
+    schema: docsSchema({ extend: z.discriminatedUnion("type", [
+      security.safeExtend(bibliographyOption),
+      term.safeExtend(bibliographyOption),
+      alias.safeExtend(bibliographyOption),
+      process.safeExtend(bibliographyOption),
+      fault.safeExtend(bibliographyOption),
+      requirement.safeExtend(bibliographyOption),
+      extend.safeExtend(bibliographyOption),
+    ]) }),
+  }),
 }
