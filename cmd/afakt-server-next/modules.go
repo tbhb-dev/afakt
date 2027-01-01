@@ -101,6 +101,7 @@ type moduleHooks struct {
 	// supervisors serve. Both are nil without the origins.
 	workerAPI   *remoteAPI //exhaustruct:optional
 	workloadAPI *remoteAPI //exhaustruct:optional
+	afAPI       *remoteAPI
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -168,6 +169,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 			{start: secretsMod.Start, stop: nil},
 		},
 		runners: []runnerFunc{secretsMod.Run},
+		afAPI:   nil,
 	}
 
 	err = registerGitHub(&hooks, deps)
@@ -402,6 +404,7 @@ type program struct {
 	apiLimits   map[string]int64
 	workerAPI   *remoteAPI // Nil without the origins.
 	workloadAPI *remoteAPI
+	afAPI       *remoteAPI // Nil without the af origin.
 	// record records the requests of the listeners.
 	record *telemetry.HTTP //exhaustruct:optional
 }
@@ -465,5 +468,6 @@ func build(
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
 		workloadAPI: hooks.workloadAPI,
+		afAPI:       hooks.afAPI,
 	}, nil
 }

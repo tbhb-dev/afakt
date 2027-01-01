@@ -67,6 +67,7 @@ type listeners struct {
 	web    *webserver.Module // It opens no listener without an origin.
 	// Those of the worker API and the workload API. Both are nil without the origins.
 	worker, workload *httpserver.Server
+	af               *afListener
 }
 
 type listener interface {
@@ -225,6 +226,8 @@ func startListeners(
 	prog *program,
 	webUI *webserver.Module,
 ) (listeners, error) {
+	afService := newAFListener(log, prog.afAPI, prog.checks, prog.record)
+
 	healthHandler, err := health.Handler(readyCtx, http.NotFoundHandler(), prog.checks)
 	if err != nil {
 		return listeners{}, fmt.Errorf("build health handler: %w", err)
@@ -263,7 +266,7 @@ func startListeners(
 			Open:       []string{"GET /healthz", "GET /readyz"},
 			Record:     prog.record, Frequent: []string{"GET /healthz", "GET /readyz"},
 		}),
-		web: webUI, worker: nil, workload: nil,
+		web: webUI, worker: nil, workload: nil, af: afService,
 	}
 
 	openRemote(&srv, log, prog)
@@ -323,11 +326,13 @@ func registerSystemRoutes(
 func (srv listeners) start(ctx context.Context) error {
 	var started []listener
 
-	entries := []struct {
+	type listenEntry struct {
 		name string
 		s    listener
 		hint string // What a failure to listen is about.
-	}{
+	}
+
+	entries := []listenEntry{
 		{"api", srv.api, ""},
 		{"link", srv.link, ""},
 		{"health", srv.health, ""},
@@ -341,20 +346,26 @@ func (srv listeners) start(ctx context.Context) error {
 		{workloadAPIListener, "server.workload_api", srv.workload},
 	} {
 		if remote.s != nil {
-			entries = append(entries, struct {
-				name string
-				s    listener
-				hint string
-			}{
+			entries = append(entries, listenEntry{
 				remote.name, remote.s,
 				" (" + remote.key + "_addresses and " + remote.key + "_port)",
 			})
 		}
 	}
 
+	if srv.af != nil {
+		entries = append(entries, listenEntry{afAPIListener, srv.af, ""})
+	}
+
 	for _, entry := range entries {
 		err := entry.s.Start(ctx)
 		if err != nil {
+			if afService, isolated := entry.s.(*afListener); isolated && afService != nil {
+				afService.log.ErrorContext(ctx, "start listener", "error", err)
+
+				continue
+			}
+
 			closeStarted(ctx, started)
 
 			return fmt.Errorf("start %s listener%s: %w", entry.name, entry.hint, err)
@@ -392,7 +403,7 @@ func closeStarted(ctx context.Context, started []listener) {
 
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
 // runner returns, then stops in reverse dependency order: readiness off, API, web, link,
-// worker API and workload API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
+// remote API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
 // stopped, Temporal stopped, database closed, and folder lock released. The worker stops before the modules, because
 // its activities call them.
 func runAndStop(
@@ -416,6 +427,7 @@ func runAndStop(
 	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
 	workerRunner := startRunner(linkCtx, workerAPIListener, optional(srv.worker), early)
 	workloadRunner := startRunner(linkCtx, workloadAPIListener, optional(srv.workload), early)
+	afRunner := startRunner(linkCtx, afAPIListener, srv.af.Run, nil)
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
@@ -436,7 +448,7 @@ func runAndStop(
 
 	runErr := errors.Join(
 		apiRunner.wait(), webRunner.wait(), linkRunner.wait(), workerRunner.wait(),
-		workloadRunner.wait(),
+		workloadRunner.wait(), afRunner.wait(),
 	)
 
 	cancelWork()
