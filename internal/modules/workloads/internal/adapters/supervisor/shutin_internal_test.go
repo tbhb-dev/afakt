@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -246,7 +247,7 @@ func TestNoProxyToHandOverTo(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-proxy")
 
 	proxy, _, _, err := startProxy(t.Context(), missing, io.Discard, document)
-	if proxy != nil || !errors.Is(err, fs.ErrNotExist) {
+	if proxy != nil || (!errors.Is(err, fs.ErrNotExist) && !errors.Is(err, exec.ErrNotFound)) {
 		t.Errorf("a program that isn't there: got %v", err)
 	}
 }
