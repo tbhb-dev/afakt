@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ const (
 	agentID  = "agent_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	requests = "/api/v1/agent-launch-requests"
 	result   = "/api/v1/agent-launches/" + launchID + "/result"
+	patch    = "/api/v1/agent-launches/" + launchID + "/patch"
 	private  = "MADEUPforthistest0123456789"
 	invalid  = "InvalidRequest"
 )
@@ -43,6 +45,8 @@ type launches struct {
 	id     string
 	err    error
 	result agents.Result
+	patch  []byte
+	asked  int // How often a patch was read.
 }
 
 func (l *launches) Submit(
@@ -59,6 +63,12 @@ func (l *launches) Submit(
 
 func (l *launches) Result(context.Context, string) (agents.Result, error) {
 	return l.result, l.err
+}
+
+func (l *launches) Patch(context.Context, string) ([]byte, error) {
+	l.asked++
+
+	return l.patch, l.err
 }
 
 // accepts stands in for a module that takes each launch.
@@ -159,6 +169,7 @@ func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "agents") }
 type answer struct {
 	status         int
 	location, body string
+	kind, length   string
 }
 
 func (a api) call(t *testing.T, method, path, body string) answer {
@@ -187,6 +198,7 @@ func (a api) call(t *testing.T, method, path, body string) answer {
 
 	return answer{
 		status: response.StatusCode, location: response.Header.Get("Location"), body: string(read),
+		kind: response.Header.Get("Content-Type"), length: response.Header.Get("Content-Length"),
 	}
 }
 
@@ -394,6 +406,74 @@ func TestResult(t *testing.T) {
 	}
 }
 
+// A launch with a patch gives its size and digest, also an empty one.
+func TestResultPatch(t *testing.T) {
+	t.Parallel()
+
+	digest := strings.Repeat("a", 64)
+
+	for _, size := range []int{4812, 0} {
+		ended := agents.Result{
+			LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: agents.Succeeded,
+			ExitCode: new(0), Stdout: "out", Stderr: "", Reason: "",
+			Patch: &workloads.PatchRef{Size: int64(size), Digest: "sha256:" + digest},
+		}
+
+		got := serve(t, ends(ended)).call(t, http.MethodGet, result, "")
+		if want := `{"exitCode":0,"launchID":"` + launchID + `","outcome":"Succeeded",` +
+			`"patch":{"size":` + strconv.Itoa(size) + `,"sha256":"` + digest + `"},"reason":"",` +
+			`"stderr":"","stdout":"out","worker":"","workloadID":""}`; got.status != http.StatusOK ||
+			!sameJSON(got.body, want) {
+			t.Errorf("a patch of %d bytes: %+v", size, got)
+		}
+	}
+}
+
+// A stored patch comes back byte for byte, also an empty one and one that isn't text.
+func TestPatch(t *testing.T) {
+	t.Parallel()
+
+	for _, stored := range []string{"", "diff --git a/f b/f\r\n\x00\xff", strings.Repeat("+", 8<<20)} {
+		module := new(launches)
+		module.patch = []byte(stored)
+
+		got := serve(t, module).call(t, http.MethodGet, patch, "")
+		if got.status != http.StatusOK || got.body != stored ||
+			got.kind != "application/octet-stream" || got.length != strconv.Itoa(len(stored)) {
+			t.Errorf("a patch of %d bytes: %d %s %s", len(stored), got.status, got.kind, got.length)
+		}
+	}
+}
+
+// Each reason for no patch has its own answer.
+func TestPatchRefusals(t *testing.T) {
+	t.Parallel()
+
+	const missing = "PatchMissing"
+
+	for _, test := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{agents.ErrLaunchNotFound, 404, "LaunchNotFound"},
+		{agents.ErrNoRepository, 404, "NoRepository"},
+		{agents.ErrPatchPending, 404, "PatchPending"},
+		{agents.ErrPatchTooLarge, 404, missing},
+		{agents.ErrPatchMissing, 404, missing},
+		{agents.ErrPatchLost, 404, missing},
+		{workloads.ErrContentDamaged, 500, "ContentDamaged"},
+		{workloads.ErrContentStoreUnavailable, 503, "ContentStoreUnavailable"},
+		{workloads.ErrNoPatch, 500, "InternalError"}, // A result names a patch that's gone.
+	} {
+		got := serve(t, fails("", test.err)).call(t, http.MethodGet, patch, "")
+		if !got.is(test.status, test.code, "") ||
+			test.status == 404 && !strings.Contains(got.body, test.err.Error()) {
+			t.Errorf("%v: %+v", test.err, got)
+		}
+	}
+}
+
 func sameJSON(got, want string) bool {
 	var left, right any
 
@@ -415,7 +495,9 @@ func TestUnknownCaller(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	for method, path := range map[string]string{http.MethodPost: requests, http.MethodGet: result} {
+	for path, method := range map[string]string{
+		requests: http.MethodPost, result: http.MethodGet, patch: http.MethodGet,
+	} {
 		recorder := httptest.NewRecorder()
 		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(
 			t.Context(), method, path, strings.NewReader(body("")),
@@ -424,6 +506,10 @@ func TestUnknownCaller(t *testing.T) {
 		if recorder.Code != http.StatusForbidden {
 			t.Errorf("%s %s: %d", method, path, recorder.Code)
 		}
+	}
+
+	if module.asked != 0 {
+		t.Error("read a patch for an unknown caller")
 	}
 
 	if module.got.Prompt != "" {

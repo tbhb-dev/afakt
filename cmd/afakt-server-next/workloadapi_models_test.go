@@ -9,8 +9,12 @@ package main
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -410,12 +414,44 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	close(begin)
 	ends.Wait()
 
+	// An end that the server didn't take leaves its requests open.
+	if t.Failed() {
+		t.FailNow()
+	}
+
 	refused := many.check()
 
 	rig.provider.onlyOpen(t, 1)
 	other.goesOn(t)
 	t.Logf("of %d requests, %d were refused and %d broke off", len(many.results), refused,
 		len(many.results)-refused)
+}
+
+// One line of the log at info or above ends a model request, also one that the gateway
+// refuses and answers with a trace ID. The test's server logs at debug.
+func TestWorkloadAPIModelOneRecord(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	token := rig.modelToken(rig.claims(primary))
+	traces := []string{"0af7651916cd43dd8448eb211c80319c", "4bf92f3577b34da6a3ce929d0e0e4736"}
+
+	for i, message := range []io.Reader{harnessRequest(whole), strings.NewReader("junk")} {
+		rig.ask(token, message, func(request *http.Request) {
+			request.Header.Set("Traceparent", "00-"+traces[i]+"-b7ad6b7169203331-01")
+		})
+	}
+
+	rig.cancel()
+	rig.exit() // It waits for the handlers, so the log is whole.
+
+	for _, trace := range traces {
+		ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)",` +
+			`"msg":"(model request|request ended)".*"trace_id":"` + trace + `"`)
+		if found := ends.FindAllString(rig.log.String(), -1); len(found) != 1 {
+			t.Errorf("the model request of %s ends in %q", trace, found)
+		}
+	}
 }
 
 // A stop of the server waits for an open model request, as on link.sock.
@@ -460,6 +496,21 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	server.start("--secrets-key-file=" + server.key)
 	server.profile("primary", signInOne)
 
+	// The provider's answer has a trace header of its own.
+	want := http.Header{
+		"Afakt-Trace-Id": {"of-the-provider"}, "Content-Type": {"text/event-stream"},
+		"Content-Length": {strconv.Itoa(len(wholeAnswer))},
+		"Date":           {"Fri, 01 Jan 2027 00:00:00 GMT"},
+	}
+	authorizations := make(chan string, 1)
+	answer := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		authorizations <- request.Header.Get("Authorization")
+
+		maps.Copy(writer.Header(), want)
+		_, _ = io.WriteString(writer, wholeAnswer)
+	})
+	provider.instead.Store(&answer)
+
 	request, err := http.NewRequestWithContext(
 		t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
 	)
@@ -474,13 +525,16 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	request.Header.Set("Afakt-Workload-Id", "workload-1")
 	request.Header.Set("Afakt-Profile", primary)
 
+	// The harness gets the provider's headers with their values, and none of the
+	// server's own.
 	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
-	if got.status != http.StatusOK || string(got.body) != wholeAnswer {
-		t.Fatalf("on link.sock: %s %s", got, got.body)
+	if got.status != http.StatusOK || string(got.body) != wholeAnswer ||
+		!maps.EqualFunc(got.header, want, slices.Equal) {
+		t.Fatalf("on link.sock: %s %v %s", got, got.header, got.body)
 	}
 
-	if call := provider.next(t); call.authorization != "Bearer "+signInOne {
-		t.Errorf("the provider got %q", call.authorization)
+	if authorization := <-authorizations; authorization != "Bearer "+signInOne {
+		t.Errorf("the provider got %q", authorization)
 	}
 
 	if strings.Contains(server.log.String(), workloadAPIListener) {

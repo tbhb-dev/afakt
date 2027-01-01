@@ -32,17 +32,16 @@ type Records struct {
 
 // New records to providers and log. Without providers, it only writes the log lines.
 func New(providers *telemetry.Providers, log *slog.Logger) *Records {
-	tracer := notrace.NewTracerProvider().Tracer(scope)
-	if providers != nil {
-		tracer = providers.Tracers.Tracer(scope)
+	if providers == nil {
+		return &Records{tracer: notrace.NewTracerProvider().Tracer(scope), log: log}
 	}
 
-	return &Records{tracer: tracer, log: log}
+	return &Records{tracer: providers.Tracers.Tracer(scope), log: log}
 }
 
 // Accept records the acceptance of a launch, in the trace of ctx if there's one. It calls
-// keep to save the launch with the traceparent of its span, which is empty without a
-// collector. A launch that keep fails to save isn't accepted, and gets no log line.
+// keep to save the launch with its span's traceparent, or the caller's traceparent
+// without a collector. A launch that keep fails to save gets no acceptance log line.
 func (r *Records) Accept(
 	ctx context.Context, record agents.LaunchRecord, keep func(context.Context, string) error,
 ) error {
@@ -72,9 +71,8 @@ func (r *Records) End(ctx context.Context, record agents.LaunchRecord, refusal s
 	ctx = telemetry.Resume(context.WithoutCancel(ctx), record.TraceParent)
 	all, failure := attributes(record), ""
 
-	outcome := record.Result.Outcome
-	if outcome != agents.Succeeded && outcome != agents.Cancelled {
-		failure = cmp.Or(refusal, string(outcome))
+	if result := record.Result.Outcome; result != agents.Succeeded && result != agents.Cancelled {
+		failure = cmp.Or(refusal, string(result))
 		all = append(all, attribute.String("error.type", failure))
 	}
 

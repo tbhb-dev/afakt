@@ -199,6 +199,7 @@ func (l line) root(args []string) *cobra.Command {
 		Process: process, Output: output,
 		Invocation:       func() string { return invocation },
 		SecretInvocation: func() string { return "afakt-next --socket /run/s" },
+		Refused:          nil, LogRefusal: nil,
 	}))
 
 	return root
@@ -599,6 +600,101 @@ func TestResultArgument(t *testing.T) {
 			!strings.HasPrefix(errOut, "error: usage: ") || strings.Contains(errOut, "made-up") {
 			t.Errorf("%v: status %d, %q", args, status, errOut)
 		}
+	}
+}
+
+// located answers a submission and names the launch.
+func located(status int, body string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Location", resultPath)
+		respond(writer, status, body)
+	}
+}
+
+// cut sends the headers, and drops the connection before the body is whole.
+func cut(status int, at string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		if at != "" {
+			writer.Header().Set("Location", at)
+		}
+
+		writer.Header().Set("Content-Length", "100")
+		writer.WriteHeader(status)
+		_, _ = io.WriteString(writer, "{")
+		_ = http.NewResponseController(writer).Flush()
+
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func coded(status int, code string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) { problem(writer, status, code) }
+}
+
+func lost(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+
+// If nobody knows whether the launch started, run says so, with the ID that the server
+// gave, and never sends the request again.
+func TestRunUnsure(t *testing.T) {
+	t.Parallel()
+
+	const (
+		known = "error: launch-unconfirmed: The agent of the launch " + launchID +
+			" may be running"
+		unknown = "error: launch-unknown: Nobody knows whether the launch started, so the " +
+			"agent may be running"
+		unavailable = `{"code":"TemporalUnavailable"}`
+	)
+
+	unnamed := func(w http.ResponseWriter, _ *http.Request) { respond(w, 202, `{}`) }
+	wrongName := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/api/v1/agent-launches/x;rm/result")
+		respond(w, 503, unavailable)
+	}
+
+	for name, test := range map[string]struct {
+		submit http.HandlerFunc
+		says   string
+	}{
+		"not acknowledged":           {located(503, unavailable), known},
+		"a cut refusal":              {cut(503, resultPath), known},
+		"a cut answer without an ID": {cut(202, ""), unknown},
+		"a lost connection":          {lost, unknown},
+		"a fault of the server":      {coded(500, "Internal"), unknown},
+		"an answer without an ID":    {unnamed, unknown},
+		"an ID that's none":          {wrongName, "error: temporal-unavailable: "},
+		"a refusal":                  {coded(404, "ProfileNotFound"), "error: profile-not-found: "},
+		"not ready":                  {coded(422, "ProfileNotReady"), "error: profile-not-ready: "},
+		"no secret store": {
+			coded(503, "SecretStoreUnavailable"), "error: secret-store-unavailable: ",
+		},
+		"too slow": {coded(504, "Timeout"), "error: timeout: "},
+	} {
+		server := new(standIn)
+		server.submit = test.submit
+
+		status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x")...)
+		submitted, reads := server.counts()
+		commanded := strings.HasSuffix(errOut, "Read its result: "+readIt+"\n")
+
+		if status != 1 || out != "" || submitted != 1 || reads != 0 ||
+			!strings.HasPrefix(errOut, test.says) || commanded != (test.says == known) {
+			t.Errorf("%s: status %d, out %q, err %q, %d", name, status, out, errOut, submitted)
+		}
+	}
+}
+
+// An answer that says accepted and names the launch needs no body.
+func TestRunCutAcceptance(t *testing.T) {
+	t.Parallel()
+
+	server := new(standIn)
+	server.submit = cut(202, resultPath)
+
+	status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x")...)
+
+	if submitted, _ := server.counts(); status != 0 || out != launchID+"\n" || submitted != 1 {
+		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
 }
 

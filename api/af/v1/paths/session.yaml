@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+delete:
+  operationId: deleteSession
+  summary: End the caller's own sign-in.
+  description: >-
+    The proof is the certificate of a sign-in of af, and the request ends that sign-in and no other. It takes no ID.
+    The certificates of the sign-in stop working at once, and its other open requests end.
+  responses:
+    '204':
+      description: The sign-in has ended.
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotSignedIn: the connection has no certificate of a sign-in that works now.'
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        DatabaseUnavailable or AuditUnavailable: the server can't answer for now. Send the same request again.
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [auth.delete]
+    when: In the transaction that deletes the sign-in. A refused proof has a record too.
+    holds: The sign-in's ID, the computer's name, and who ended it.
+    never_holds: A key or the certificate.
+    on_failure: The request fails, and the sign-in stays.

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Run the boot test of the Mac VM driver. Fill the inputs folder as vz.yml does,
-# and build the test and its helper for the guest as that does, with built.sh.
+# Run the boot tests of the Mac VM driver and of the new tree's supervisor. Fill the
+# inputs folder as vz.yml does, and build the test, the helper for the guest and
+# the new tree's programs as that does, with built.sh.
 set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 test_binary=${2:?driver boot test binary}
 helper=${3:?dial helper for the guest}
+export AFAKT_SUPERVISOR=${4:?signed supervisor} AFAKT_PROXY=${5:?workload proxy}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 dir=$(mktemp -d /tmp/vz-driver.XXXXXX)
 dir=$(cd "$dir" && pwd -P)
@@ -44,23 +46,22 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-tar -C "$dir" -xf "$inputs/arm64.tar"
+tar -C "$dir" -xf "$inputs/next-arm64.tar"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS)
-cp "$inputs/workspace.ext4" "$dir/workspace.ext4"
 cp -R "$inputs/oci" "$dir/oci"
 cp "$helper" "$dir/dial"
 cp "$test_binary" "$dir/driver_test"
 chmod u+w "$dir/driver_test"
 /usr/bin/codesign -f -s - --entitlements "$root/images/vm-base/vz.plist" "$dir/driver_test"
 
-# Run every test of a binary from its package directory, and require the named ones
-# to pass: `go test` exits 0 after a skip, or without a test that's gone. The
+# Run the tests that a filter picks from their package directory, and require the named
+# ones to pass: `go test` exits 0 after a skip, or without a test that's gone. The
 # security pages can only name a test as one with a real guest if it's here.
 run() {
-  local package=$1 binary=$2 name status=0
-  shift 2
+  local package=$1 binary=$2 filter=$3 name status=0
+  shift 3
   # In the background, so that a signal reaches the traps at once.
-  (cd "$root/$package" && TMPDIR=$dir AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
+  (cd "$root/$package" && TMPDIR=$dir AFAKT_VZ_TEST=$dir exec "$binary" "$filter" -test.v \
     -test.timeout=5m -test.parallel=4) >"$dir/test.log" 2>&1 &
   wait "$!" || status=$?
   # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
@@ -79,5 +80,14 @@ run() {
   return "$status"
 }
 
-run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBoot TestTerminal TestAttach \
-  TestFourAtOnce TestScratchWithData TestFailedVM TestBootKey TestStray TestSlowReader
+# A panic or a timeout ends a whole run, so the supervisor's tests have their own
+# one. A failure in one run must not hide what the other finds.
+supervised='Pinned|Supervisor'
+status=0
+run internal/modules/workloads/internal/osdrivers/macos/vz/boottest "$dir/driver_test" \
+  -test.skip="$supervised" \
+  TestBoot TestTerminal TestAttach TestFourAtOnce TestScratchWithData TestFailedVM TestStray \
+  TestSlowReader || status=1
+run internal/modules/workloads/internal/osdrivers/macos/vz/boottest "$dir/driver_test" \
+  -test.run="$supervised" TestPinnedGuest TestSandboxedSupervisor TestSupervisorCrash || status=1
+((status == 0))

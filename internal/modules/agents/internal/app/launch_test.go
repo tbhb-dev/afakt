@@ -155,6 +155,7 @@ func asked() agents.Launch {
 func service(store *memory, found *profiles, temporal *workflows) app.Service {
 	return app.Service{
 		ProjectID: project, Store: store, Profiles: found, Workflows: temporal, Records: records(),
+		Patches: nil,
 	}
 }
 

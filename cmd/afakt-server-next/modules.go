@@ -410,6 +410,8 @@ type program struct {
 	apiLimits   map[string]int64
 	workerAPI   *remoteAPI // Nil without the origins.
 	workloadAPI *remoteAPI
+	// record records the requests of the listeners.
+	record *telemetry.HTTP //exhaustruct:optional
 }
 
 func build(

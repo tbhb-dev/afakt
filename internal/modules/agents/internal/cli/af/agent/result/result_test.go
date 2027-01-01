@@ -28,7 +28,7 @@ func shown(
 ) agents.AgentLaunchResult {
 	launch := agents.AgentLaunchResult{
 		LaunchID: launchID, Worker: "", WorkloadID: workloadID, Outcome: outcome, ExitCode: nil,
-		Stdout: "the start", Stderr: "", Reason: reason, Message: nil, ContinuedBy: nil,
+		Stdout: "the start", Stderr: "", Reason: reason, Message: nil, Patch: nil, ContinuedBy: nil,
 	}
 	if claimed {
 		launch.Worker = workerID
@@ -91,6 +91,11 @@ func failures() map[string]failure {
 		},
 		"not removed": {
 			shown(failed, "WorkloadNotRemoved", true), failedCode,
+			[]string{maybe, running},
+			view,
+		},
+		"no patch, not confirmed gone": {
+			shown(failed, "PatchMissingWorkloadMayStillRun", true), failedCode,
 			[]string{maybe, running},
 			view,
 		},

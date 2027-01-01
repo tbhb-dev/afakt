@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	sdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
@@ -62,7 +63,7 @@ func (h *Handler) noCredentials(ctx context.Context, instanceID string, err erro
 	}
 
 	h.log.WarnContext(ctx, "refused a supervisor's request for credentials",
-		"instance", instanceID, "answer", answer)
+		"instance", instanceID, "answer", answer, "trace_id", telemetry.TraceID(ctx))
 
 	return answer
 }

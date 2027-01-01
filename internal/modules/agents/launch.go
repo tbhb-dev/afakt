@@ -88,8 +88,8 @@ type LaunchRecord struct {
 	CreatedAt time.Time
 	// WorkloadID and InstanceID are empty until the launch has a workload.
 	WorkloadID, InstanceID string
-	// TraceParent is the W3C trace context of the span that accepted the launch. It's
-	// empty without a collector.
+	// TraceParent is the W3C trace context at acceptance. Without a collector,
+	// it comes from the caller's traceparent, if valid.
 	TraceParent string
 	// Result has an empty outcome until the launch ends.
 	Result Result
@@ -112,6 +112,9 @@ type Result struct {
 	// Message explains why it didn't succeed, in afakt's own words, when Reason isn't enough.
 	//exhaustruct:optional
 	Message string
+	// Patch is the stored patch of the run's repository. It's nil without one.
+	//exhaustruct:optional
+	Patch *workloads.PatchRef
 	// ContinuedBy is the ID of the launch that continues this one's work, or empty. Only a
 	// read of a launch has it.
 	//exhaustruct:optional

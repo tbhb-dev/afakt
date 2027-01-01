@@ -397,6 +397,14 @@ func TestFailures(t *testing.T) {
 			}
 
 			noSecret(t, status, answer+api.log.String(), text)
+
+			// A refusal's body has the ID of the server's record of the request.
+			_, rest, _ := strings.Cut(answer, `"traceID":"`)
+			traceID, _, _ := strings.Cut(rest, `"`)
+
+			if traceID == "" || !strings.Contains(api.log.String(), "trace_id="+traceID) {
+				t.Errorf("the log lacks the trace ID of %s: %s", answer, api.log.String())
+			}
 		})
 	}
 }

@@ -35,3 +35,6 @@ properties:
     description: The ID of the launch that continues this one's work. It's left out without one.
     type: string
     maxLength: 39
+  patch:
+    description: Missing for a launch without a repository, or without a whole patch.
+    $ref: ./AgentLaunchPatch.yaml

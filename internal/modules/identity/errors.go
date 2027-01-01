@@ -18,6 +18,15 @@ var (
 	// or lists it no longer. Somebody else may have the authority's key.
 	ErrCertificateUnknown = errors.New("the server doesn't know the certificate")
 
+	ErrAFTokenNotFound  = errors.New("there's no such af token")
+	ErrAFTokenUsed      = errors.New("the af token has been used")
+	ErrAFSignInNotFound = errors.New("there's no such af sign-in")
+	// ErrAFTokenRefused is for a token that ended, that isn't there, or that somebody
+	// deleted: a caller of af can't do anything different for one of the three.
+	ErrAFTokenRefused = errors.New("the af token has ended, or there's no such token")
+	ErrAFRequest      = errors.New("the login of af is malformed")
+	ErrAFNotSignedIn  = errors.New("not signed in")
+
 	ErrNoAuthority     = errors.New("the database has no authority")
 	ErrAuthorityExists = errors.New("the database already has an authority")
 	ErrTrustDomain     = errors.New("a deployment's trust domain never changes")

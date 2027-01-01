@@ -148,11 +148,6 @@ func (m *Module) Report(ctx context.Context, report workloads.Report) (workloads
 		return workloads.Answer{}, err
 	}
 
-	// The save above had the whole hold, so only the wait gets shorter.
-	if m.reportWait > 0 {
-		defer time.AfterFunc(m.reportWait, cancel).Stop()
-	}
-
 	if wait() {
 		return workloads.Answer{}, workloads.ErrRemoved
 	}
@@ -210,9 +205,20 @@ func (m *Module) StoreOutput(
 	return m.content.StoreOutput(ctx, part, body)
 }
 
+// AdmitPatch says whether a worker may send a patch, before its bytes arrive.
+func (m *Module) AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error {
+	return m.content.AdmitPatch(ctx, upload)
+}
+
 // StorePatch stores the workspace patch of a claimed instance.
 func (m *Module) StorePatch(
 	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
 ) error {
 	return m.content.StorePatch(ctx, upload, body)
+}
+
+// ReadPatch returns the stored workspace patch of an instance, see
+// [app.ContentService.ReadPatch].
+func (m *Module) ReadPatch(ctx context.Context, workloadID, instanceID string) ([]byte, error) {
+	return m.content.ReadPatch(ctx, workloadID, instanceID)
 }

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Who used the token, missing while nobody has.
+type: object
+additionalProperties: false
+required: [sessionID, computer]
+properties:
+  sessionID: {description: The sign-in's ID., type: string, maxLength: 36}
+  computer: {description: The computer's name., type: string, maxLength: 63}

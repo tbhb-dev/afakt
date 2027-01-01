@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -241,8 +242,8 @@ func checkTakesCallerOrNobody(
 	}
 }
 
-// refusedWith fails unless the server refused the certificate itself.
-func refusedWith(tb testing.TB, served *server) {
+// refusedWith fails unless the server's first refusal is by one of the checks in want.
+func refusedWith(tb testing.TB, served *server, want ...spiffe.Check) {
 	tb.Helper()
 
 	refusals := served.refused()
@@ -251,8 +252,7 @@ func refusedWith(tb testing.TB, served *server) {
 	}
 
 	var refusal *spiffe.RefusalError
-	if !errors.As(refusals[0], &refusal) ||
-		refusal.Check != spiffe.CheckSubject && refusal.Check != spiffe.CheckCertificate {
+	if !errors.As(refusals[0], &refusal) || !slices.Contains(want, refusal.Check) {
 		tb.Errorf("refused with %v", refusals[0])
 	}
 }
@@ -279,7 +279,7 @@ func TestWorkerAPIRefusesCertificates(t *testing.T) {
 				t.Fatal("the server answered")
 			}
 
-			refusedWith(t, served)
+			refusedWith(t, served, spiffe.CheckSubject, spiffe.CheckCertificate)
 		})
 	}
 }
@@ -291,7 +291,7 @@ func TestWorkloadAPIIgnoresCertificates(t *testing.T) {
 	dep := newDeployment(t)
 
 	for name, certificate := range map[string]*tls.Certificate{
-		"a worker":   dep.Worker(t, workerA),
+		nameWorker:   dep.Worker(t, workerA),
 		nameWorkload: dep.Workload(t, workloadA),
 		nameAF:       dep.AF(t, afA),
 		nameServer:   dep.Server(t),
@@ -381,7 +381,7 @@ func TestWrongServerGetsNothing(t *testing.T) {
 
 	dep := newDeployment(t)
 	wrong := wrongCertificates(t, dep)
-	wrong["a worker"] = dep.Worker(t, workerA)
+	wrong[nameWorker] = dep.Worker(t, workerA)
 	wrong[nameAF] = dep.AF(t, afA)
 
 	for name, certificate := range wrong {
@@ -715,7 +715,7 @@ func refusesOldClient(t *testing.T, dep deployment, config *tls.Config, change f
 	}
 }
 
-// Both sides of the two APIs speak TLS 1.3 and HTTP/2, and nothing else.
+// Both sides of each API speak TLS 1.3 and HTTP/2, and nothing else.
 func TestServersRefuseOtherProtocols(t *testing.T) {
 	t.Parallel()
 
@@ -795,5 +795,26 @@ func TestSourceFails(t *testing.T) {
 	_, err = get(t, caller, asked.url)
 	if !errors.Is(err, errNoCertificateYet) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// A rule has no space, comma or underscore.
+func TestRefusalRule(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		check spiffe.Check
+		want  string
+	}{
+		{spiffe.CheckVerification, "signature-expiry-or-audience"},
+		{spiffe.CheckVouchedAt, "vouched-at"},
+		{spiffe.CheckSubject, "subject"},
+	} {
+		refusal := new(spiffe.RefusalError)
+		refusal.Check = row.check
+
+		if got := refusal.Rule(); got != row.want {
+			t.Errorf("%s: %q, want %q", row.check, got, row.want)
+		}
 	}
 }

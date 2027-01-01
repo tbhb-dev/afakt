@@ -10,9 +10,13 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/spf13/pflag"
 
+	"go.tbhb.dev/afakt/internal/platform/agentdetect"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
@@ -29,6 +33,9 @@ const (
 	SocketFlag = "socket"
 	// SocketVariable names the server's socket when --socket doesn't.
 	SocketVariable = EnvPrefix + "SOCKET"
+
+	// detectLimit is how long the detection of an agent can hold up a command.
+	detectLimit = 50 * time.Millisecond
 )
 
 // AddFlags registers the server socket flag on flags.
@@ -48,11 +55,53 @@ type Session struct {
 	process cli.Process
 	flags   *pflag.FlagSet
 	server  *sdk.Client // The one that the command used, if it made one.
+	// agent returns the value of the Afakt-Agent header. It detects once.
+	agent func() string
 }
 
 // New returns a session that reads the socket flag from flags and environment from process.
 func New(process cli.Process, flags *pflag.FlagSet) *Session {
-	return &Session{process: process, flags: flags, server: nil}
+	return newSession(process, flags, agentdetect.Detect)
+}
+
+// detector is [agentdetect.Detect], or what a test puts in its place.
+type detector func(getenv func(string) string) (agentdetect.Agent, bool)
+
+func newSession(process cli.Process, flags *pflag.FlagSet, detect detector) *Session {
+	agent := sync.OnceValue(func() string { return agentHeader(process.Getenv, detect) })
+
+	return &Session{process: process, flags: flags, server: nil, agent: agent}
+}
+
+// agentHeader says which agent runs the program, or nothing without one. A detection
+// that panics or lasts past the limit gives nothing too, and the command goes on.
+func agentHeader(getenv func(string) string, detect detector) string {
+	answer := make(chan string, 1)
+
+	go func() {
+		header := ""
+
+		defer func() {
+			_ = recover()
+
+			answer <- header
+		}()
+
+		found, ok := detect(getenv)
+		if ok {
+			header = agentheader.Format(agentheader.Claims{
+				Harness: found.Harness, Session: found.Session, Subagent: found.Subagent,
+				Model: found.Model, Effort: found.Effort, Surface: found.Surface,
+			})
+		}
+	}()
+
+	select {
+	case header := <-answer:
+		return header
+	case <-time.After(detectLimit):
+		return ""
+	}
 }
 
 // Client returns the client of the server, checking that the listener is the same user.
@@ -66,6 +115,7 @@ func (s *Session) Client() (*sdk.Client, error) {
 
 	client, err := sdk.New(sdk.Config{
 		Address: "", Socket: socket, CheckPeer: SameUser, Timeout: 0, MaxAnswer: 0,
+		Agent: s.agent(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("make the client: %w", err)
