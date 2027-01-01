@@ -55,10 +55,24 @@ func (w listed) ready() string {
 	return ""
 }
 
+// reportedAt returns when the server got the worker's last report, or the zero time.
+func (w listed) reportedAt() time.Time {
+	var status struct {
+		ReportedAt time.Time `json:"reportedAt"`
+	}
+
+	if json.Unmarshal(w.Status, &status) != nil {
+		return time.Time{}
+	}
+
+	return status.ReportedAt
+}
+
 // workerSetup is a real server, and what a real worker and command need to reach it.
 type workerSetup struct {
 	afakt, home, socket, folder string // The folder is the worker's.
 	server                      *service
+	stdin                       string // What a command reads.
 }
 
 // service is a running program. It logs to standard error.
@@ -84,8 +98,11 @@ func (s workerSetup) start(
 	started.cmd.Stdout = &started.out
 
 	logs, err := started.cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	err = errors.Join(err, started.cmd.Start())
+	err = started.cmd.Start()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,9 +248,10 @@ func (s workerSetup) join(ctx context.Context, t *testing.T) {
 		t.Fatal(err)
 	}
 
+	s.stdin = created.Token // Other programs can see arguments.
+
 	for {
-		status, output := s.command(t,
-			"worker", "join", "--token", created.Token, "--yes", "--name", "alpha")
+		status, output := s.command(t, "worker", "join", "-", "--yes", "--name", "alpha")
 		if status == 0 {
 			return
 		}
@@ -270,8 +288,9 @@ func (s workerSetup) restart(
 	before := s.awaitWorker(ctx, t, name, reported)
 	s.startWorker(ctx, t)
 
+	// The status also changes without a report, when the last one gets old.
 	return s.awaitWorker(ctx, t, name, func(found listed) bool {
-		return !bytes.Equal(found.Status, before.Status)
+		return found.reportedAt().After(before.reportedAt())
 	})
 }
 
@@ -285,6 +304,7 @@ func (s workerSetup) command(t *testing.T, args ...string) (int, string) {
 
 	cmd.Path, cmd.Args = s.afakt, append([]string{s.afakt, "--socket", s.socket}, args...)
 	cmd.Env = []string{"HOME=" + s.home, "AFAKT_NEXT_STORAGE_ASSETS=" + s.folder}
+	cmd.Stdin = strings.NewReader(s.stdin)
 
 	output, err := cmd.CombinedOutput()
 	if cmd.ProcessState == nil {
@@ -303,18 +323,8 @@ func (s workerSetup) awaitWorker(
 	t.Helper()
 
 	for {
-		status, output := s.command(t, "worker", "list", "--json")
-
-		var list struct {
-			Workers []listed `json:"workers"`
-		}
-
-		err := json.Unmarshal([]byte(output), &list)
-		if status != 0 || err != nil {
-			t.Fatalf("afakt worker list: %d %s %v", status, output, err)
-		}
-
-		for _, worker := range list.Workers {
+		workers := s.list(t)
+		for _, worker := range workers {
 			if worker.Name == name && match(worker) {
 				return worker
 			}
@@ -322,10 +332,28 @@ func (s workerSetup) awaitWorker(
 
 		select {
 		case <-ctx.Done():
-			t.Fatalf("no worker %s in time: %s", name, output)
+			t.Fatalf("no worker %s in time: %+v", name, workers)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// list returns the workers as `worker list --json` has them.
+func (s workerSetup) list(t *testing.T) []listed {
+	t.Helper()
+
+	var list struct {
+		Workers []listed `json:"workers"`
+	}
+
+	output := s.afaktOK(t, "worker", "list", "--json")
+
+	err := json.Unmarshal([]byte(output), &list)
+	if err != nil {
+		t.Fatalf("afakt worker list: %s %v", output, err)
+	}
+
+	return list.Workers
 }
 
 // reported says that the server has a report of the worker. From its join to that, the
@@ -347,7 +375,9 @@ func TestWorkerList(t *testing.T) {
 
 	found := setup.awaitWorker(ctx, t, "alpha", reported)
 
-	// Without the server's link.sock, a worker takes no launches on any system.
+	// This worker has no --link-socket to the server's link.sock, and no
+	// afakt-workload-next beside it, so it takes no launches on any system. A Mac worker
+	// with both reports ready, which this test doesn't check.
 	want := "false (TakesNoLaunchesYet)"
 
 	if got := found.ready(); got != "False" {
@@ -379,6 +409,11 @@ func TestWorkerLabel(t *testing.T) {
 	first := setup.awaitWorker(ctx, t, "alpha", reported)
 
 	setup.afaktOK(t, "worker", "label", "alpha", "network=home", "room=study")
+
+	if got := setup.awaitWorker(ctx, t, "alpha", reported).Labels["room"]; got != "study" {
+		t.Errorf("room = %q, want study", got)
+	}
+
 	setup.afaktOK(t, "worker", "label", "alpha", "room-", "floor=")
 
 	want := maps.Clone(first.Labels)
@@ -435,6 +470,10 @@ func TestWorkerRemove(t *testing.T) {
 		if status != 0 || !strings.Contains(output, first.ID) {
 			t.Fatalf("remove %s: %d %s", args, status, output)
 		}
+	}
+
+	if left := setup.list(t); len(left) != 0 {
+		t.Errorf("after the removal: %+v", left)
 	}
 
 	setup.join(ctx, t)
