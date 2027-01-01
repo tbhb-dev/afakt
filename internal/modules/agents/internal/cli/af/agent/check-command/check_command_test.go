@@ -106,6 +106,7 @@ func stalledHook(t *testing.T, stall string) {
 // Safety: a hook whose list refuses everything never passes silently.
 func FuzzHook(f *testing.F) {
 	f.Add(hook)
+	f.Add("not a hook call")
 	f.Fuzz(func(t *testing.T, input string) {
 		var out, log strings.Builder
 
