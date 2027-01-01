@@ -25,6 +25,7 @@ go_test(
     srcs = ["pr_test.go"],
     deps = [
         ":pr",
+        "//internal/modules/forge/internal/adapters/devtool",
         "//internal/modules/forge/internal/cli/af/pr/check",
         "//internal/modules/forge/internal/cli/af/pr/coverage",
         "//internal/modules/forge/internal/cli/af/pr/size",

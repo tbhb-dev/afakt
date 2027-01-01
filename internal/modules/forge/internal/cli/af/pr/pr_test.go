@@ -9,10 +9,10 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/modules/forge/internal/adapters/devtool"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/check"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr/coverage"
@@ -24,11 +24,13 @@ import (
 func git(t *testing.T, args string) {
 	t.Helper()
 
+	var out bytes.Buffer
+
 	args = "-c user.name=t -c user.email=t@example.org -c commit.gpgsign=false " + args
-	//nolint:gosec // The test's own arguments.
-	out, err := exec.CommandContext(t.Context(), "git", strings.Fields(args)...).CombinedOutput()
+
+	err := devtool.Run(t.Context(), &out, &out, "git", strings.Fields(args)...)
 	if err != nil {
-		t.Fatalf("git: %v: %s", err, out)
+		t.Fatalf("git: %v: %s", err, &out)
 	}
 }
 
@@ -52,11 +54,11 @@ func group(out io.Writer, mode func() (cli.OutputMode, error)) pr.Options {
 		Check: check.Options{
 			Size:     nil, // The group gives check its parts.
 			Coverage: nil,
-			Stdout: out,
-			Stderr: io.Discard,
-			Getenv: getenv,
-			Mode:   mode,
-			Lint:   func(context.Context, string) string { return "only:" },
+			Stdout:   out,
+			Stderr:   io.Discard,
+			Getenv:   getenv,
+			Mode:     mode,
+			Lint:     func(context.Context, string) string { return "only:" },
 			Run: func(_ context.Context, stdout, _ io.Writer, name string, args ...string) error {
 				line := name + " " + strings.Join(args, " ")
 				for prefix, answer := range answers {

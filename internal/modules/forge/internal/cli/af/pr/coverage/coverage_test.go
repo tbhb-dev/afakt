@@ -46,9 +46,12 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 	t.Helper()
 
 	var out bytes.Buffer
+
 	cmd := coverage.NewCmdCoverage(coverage.Options{
 		Stdout: &out,
-		Mode:   func() (cli.OutputMode, error) { return cli.OutputMode{Format: format}, nil },
+		Mode: func() (cli.OutputMode, error) {
+			return cli.OutputMode{Format: format, Agent: false}, nil
+		},
 	})
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(t.Context())
