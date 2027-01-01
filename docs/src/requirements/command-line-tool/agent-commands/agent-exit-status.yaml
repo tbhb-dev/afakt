@@ -20,4 +20,4 @@ x-afakt-verification:
   same-with-result:
     method: test
     level: part
-    shows: For the same launch, `result` ends with the same status as `exec --wait`.
+    shows: For the same launch, `result` ends with the same status as `run --wait`.

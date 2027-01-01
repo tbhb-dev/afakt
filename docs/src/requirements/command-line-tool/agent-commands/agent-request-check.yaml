@@ -17,7 +17,7 @@ x-afakt-verification:
   missing-option:
     method: test
     level: part
-    shows: "`exec` names the option that's missing if the command lacks `--harness` or `--llm-profile`. The server doesn't get a request."
+    shows: "`run` names the option that's missing if the command lacks `--harness` or `--llm-profile`. The server doesn't get a request."
   long-prompt:
     method: test
     level: part
