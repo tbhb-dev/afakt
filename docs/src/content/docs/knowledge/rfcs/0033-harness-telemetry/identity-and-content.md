@@ -48,7 +48,9 @@ Without `telemetry_content: include`, the server removes these. It counts each o
 | Codex | `arguments`, `output`, and `prompt` | `arguments` and `output` with default settings, `prompt` once turned on |
 | Codex | `response` and `rationale`, which [`log_agent_responses`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/agent_response.rs) and [`log_guardian_assessments`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/guardian_assessment.rs) add | Read in the source only |
 
-Each name holds for both harnesses. With `arguments` and `output` removed, Codex's [log event for a tool](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/tool_result.rs), which has the arguments whole and 2 KiB of the output, still says which of Codex's own tools ran, how long it took, and whether it worked.
+The listed names apply to every harness. With `arguments` and `output` removed, Codex's [log event for a tool](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/tool_result.rs), which has the arguments whole and 2 KiB of the output, still says which of Codex's own tools ran, how long it took, and whether it worked.
+
+**Open item for agy.** The native exports in the [trial](trials.md#agy) lacked the markers for the prompt, tool output, and provider error text. The inventory leaves the fields for those values unidentified. `error.type` is an observed error category. Before enabling export, exercise those four values with distinct markers in both modes and add any confirmed prompt and tool fields to the content list. Check any confirmed error text against the shared error rules and the body and secret filters.
 
 **A new content field passes until somebody sees it,** also without `include`, when a version of a harness puts content under a name that no list has. Only the [test with the real programs](trials.md#tests-that-the-pieces-bring) catches it, before the image takes that version, and only if a run of the test fills the field.
 
@@ -90,7 +92,7 @@ Such a text can contain:
 - the name of the account or of the organization
 - a request header that the provider repeats, the one with the token included
 
-In [trials](trials.md#content), the stand-in provider repeated its request in an error. Each harness then sent the headers, the made-up token, and the prompt, in 4,864 characters from Claude Code and 1,979 from Codex. The token stood near the start, inside the first 1 KiB. Only the filter keeps it out, then, and not the cut. [Choice 1](index.md#decisions-to-make) puts error text before the operator.
+In [trials](trials.md#content), the stand-in provider repeated its request in an error. Claude Code and Codex then sent the headers, the made-up token, and the prompt, in 4,864 characters from Claude Code and 1,979 from Codex. The token stood near the start, inside the first 1 KiB. Only the filter keeps it out, then, and not the cut. [Choice 1](index.md#decisions-to-make) puts error text before the operator.
 
 ## Secrets
 
@@ -133,13 +135,14 @@ The server sets the identity, whatever the workload claims. It starts from the i
 
 | Attribute | Where | From |
 | --- | --- | --- |
-| `service.name` | Resource | A table in the code, by the provider of the instance's LLM profile: `claude-code` for `claude-code`, and `codex_exec` for `codex` (proposed) |
+| `service.name` | Resource | A table in the code, by the provider of the instance's LLM profile: `claude-code` for `claude-code`, `codex_exec` for `codex`, and `antigravity` for `agy` (proposed) |
 | `deployment.environment.name` | Resource | The server's |
 | `afakt.workload.id`, `afakt.workload.instance.id` | Each record and span | The instance that the token names, in the server's records |
 | `afakt.agent.id`, `afakt.agent_launch.id` | Each record and span | The launch that's bound to the instance, if there is one |
-| `afakt.harness` | Each record, span, and metric point | `claude` or `codex`, from the profile |
+| `afakt.harness` | Each record, span, and metric point | `claude`, `codex`, or `agy`, from the profile |
 
 - **`codex_exec` is the name that Codex gives itself in `codex exec`.** It's Codex's originator, which [`codex exec` sets](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L322) and Codex [uses as `service.name`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/otel_init.rs#L177-L178). A query by that name then finds runs of `codex exec` inside and outside afakt.
+- **The agy trial recorded `antigravity` as the native `service.name`.** The server sets it from the profile, even when an export claims another name.
 - **The server replaces each trace ID,** in spans, records, and links, with a hash of the instance and the harness's own ID. Spans and logs of one run stay together, and a workload can't add to a trace of the server or of another workload.
 - **A time outside the instance's life,** with 5 minutes to spare on each side, becomes the time of arrival.
 - **The harness's own claims stay on records and spans,** such as `session.id`, `conversation.id`, and `organization.id`, each as its [type](#types-of-known-fields) allows. afakt doesn't rely on them.
@@ -157,7 +160,7 @@ Grafana Mimir [makes `service.name` into the label `job` and `service.instance.i
 
 | Key | Harness | Values |
 | --- | --- | --- |
-| `model` | Both | A list of model names. Any other is `other` |
+| `model` | Claude Code and Codex | A list of model names. Any other is `other` |
 | `type` | Claude Code | `input`, `output`, `cacheRead`, `cacheCreation`, `added`, `removed`, `user`, `cli` |
 | `query_source` | Claude Code | `main`, `subagent`, `auxiliary`, `plugin_model_complete`, `plugin_model_classify` |
 | `effort` | Claude Code | `low`, `medium`, `high`, `xhigh`, `max` |
@@ -171,7 +174,7 @@ Grafana Mimir [makes `service.name` into the label `job` and `service.instance.i
 | `success` | Codex | `true`, `false` |
 | `status` | Codex | HTTP status codes that the code names, and `complete`, `failed`, `ready`, `success`, `upserted` |
 | `kind` | Codex | The names of the provider's streamed events, and `snapshot` |
-| `afakt.harness` | Both | `claude`, `codex` |
+| `afakt.harness` | Claude Code and Codex | `claude`, `codex` |
 
 Claude Code's values are the [documented ones](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events). Every other key goes, such as `session.id`, `user.id`, `terminal.type`, and the names of skills, plugins, and Model Context Protocol (MCP) servers.
 
@@ -179,7 +182,9 @@ Claude Code's values are the [documented ones](https://code.claude.com/docs/en/m
 
 **A histogram's bucket bounds become the label `le`.** The code also states the bounds of each histogram, and the server refuses a point with other bounds.
 
-**The server adds the points up.** Without a session in a label, two runs share a series. Each harness sends deltas by default, and the server keeps a running total for each series and sends the totals every 10 seconds. A restart starts them at zero. The server refuses a point that isn't a delta. The managed settings [pin Claude Code's deltas](harness-settings.md#files), but a user of Codex can change them, and then that run has no metrics. The server drops Codex's exponential histograms, because each of them also came with fixed buckets in the trial.
+The trial recorded only logs and spans from agy. The metric allowlist covers Claude Code and Codex.
+
+**The server adds the points up.** Without a session in a label, two runs share a series. Claude Code and Codex send deltas by default, and the server keeps a running total for each series and sends the totals every 10 seconds. A restart starts them at zero. The server refuses a point that isn't a delta. The managed settings [pin Claude Code's deltas](harness-settings.md#files), but a user of Codex can change them, and then that run has no metrics. The server drops Codex's exponential histograms, because each of them also came with fixed buckets in the trial.
 
 **A run can make only a limited number of series.** It adds one only for a set of label values that nobody has sent before. One instance can add 500, and the server keeps 3,000.
 

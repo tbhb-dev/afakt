@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: The path of harness telemetry
-description: Each hop from Claude Code or Codex to the operator's collector, with the program that listens and the proof of the sender.
+description: Each hop from Claude Code, Codex, or agy to the operator's collector, with the program that listens and the proof of the sender.
 x-afakt-id: 01mb8fgmdkefbs2fy7ncsv34mp
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -16,9 +16,9 @@ sidebar: {label: The path, order: 1}
 
 # The path of harness telemetry
 
-![In the workload guest, two harnesses use OTLP over HTTP. Claude Code sends logs, traces, and metrics to the guest agent, and Codex sends logs and metrics. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
+![In the workload guest, three harnesses use OTLP over HTTP. Every harness sends logs to the guest agent. Claude Code also sends traces and metrics. Codex adds metrics. agy adds traces. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
 
-All telemetry of Claude Code and Codex takes this path. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
+Claude Code, Codex, and agy use this path for their configured native exports. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
 
 ## The hops
 
@@ -40,7 +40,7 @@ All telemetry of Claude Code and Codex takes this path. The request's address en
 **The route has a token from its first build.** It's a token of RFC 0023 for the audience `telemetry`, with the same [claims and lifetime](../0023-spiffe-identities/tokens-and-routes.md#claims) as the one for `llm`.
 
 - **It gets to the proxy the same way as the one for `llm`.** The supervisor requests both from the server, and passes them on together. Both stay outside the guest.
-- **An instance gets one if the provider of its LLM profile is `claude-code` or `codex`** (proposed), because only those [send telemetry](harness-settings.md#files).
+- **An instance gets one if the provider of its LLM profile is `claude-code`, `codex`, or `agy`** (proposed), because only those [send telemetry](harness-settings.md#files).
 - **The server takes the identity from the token, and the proxy states none.** A proxy that a guest took over must not be able to name another workload. As on every route, that also [relies on the proxy's sandbox](../0023-spiffe-identities/changes-and-plan.md#steps).
 - **The server refuses the token of an ended or quarantined instance,** by [check 6 of RFC 0023](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token). This route has no exception.
 

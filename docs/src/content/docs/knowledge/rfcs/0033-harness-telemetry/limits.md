@@ -18,7 +18,7 @@ sidebar: {label: Limits and failure, order: 4}
 
 ## Limits
 
-The numbers are proposals. They start from the [sizes of a short run](harness-settings.md#signals), and nobody has measured a long one.
+The same limits and dropping order apply to Claude Code, Codex, and agy. The numbers are proposals. They start from the [sizes of a short run](harness-settings.md#signals), and nobody has measured a long one.
 
 | Where | Limit |
 | --- | --- |
@@ -60,7 +60,7 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 | Other logs, also those without a severity | Three quarters |
 | Metrics | The whole queue |
 
-Since the proxy doesn't parse an export, it goes by signal alone. A trial showed the severities debug, info, and warn in Codex's logs, and none in Claude Code's.
+Since the proxy doesn't parse an export, it goes by signal alone. A trial showed the severities debug, info, and warn in Codex's logs, and none in Claude Code's. The agy trial recorded info in both modes and error in both HTTP 400 runs.
 
 **The harness doesn't learn about a drop.** It gets success, or an error that the OpenTelemetry Protocol (OTLP) doesn't retry. Dropping never stops or slows the harness.
 
@@ -134,6 +134,7 @@ A launch and its harness run on through each of these, and no recovery starts fr
 | --- | --- |
 | Claude Code ends by itself, or Codex ends with success | Nothing on the way to the server, if it takes the proxy's queue in [the 5 seconds after the guest stops](path.md#the-proxy). Each harness sends what's left as it ends. That doesn't show that the collector got it, because the server answers before it exports |
 | A `codex exec` run that fails | What Codex hadn't sent. Codex [ends the process](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L1867-L1869) without sending it. In [trials](trials.md#settings-and-failure), a run that failed at once didn't send anything, and one that failed after 6 seconds sent its first log events only |
+| The trial kills agy during a run | The Linux [failure trial](trials.md#agy) recorded one dropped export in print mode. The shared proxy drain covers only exports that reached its queue |
 | A harness ends before it sent, such as after a crash or at its time limit | What the harness hadn't sent. Claude Code sends logs every 5 seconds and metrics every 60 [by default](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables). If the supervisor destroys the machine, the proxy's queue too, because [it ends the proxy at once](../0019-workload-trust-boundary/processes.md#isolating-a-workload) |
 | An [egress block](path.md#the-proxy) is on, and the control connection goes on | What the harness sends during the block. What the proxy had taken still goes to the server |
 | The guest's session ends | What the harness hasn't sent. The proxy doesn't take anything new, and sends its queue before the supervisor ends |

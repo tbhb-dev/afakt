@@ -20,6 +20,7 @@ guest: Workload guest {
   class: trust-boundary
   claude: Claude Code {class: process}
   codex: Codex {class: process}
+  agy: agy {class: process}
   agent: Guest agent {class: process}
 }
 
@@ -41,6 +42,7 @@ internet: Internet {class: external-entity}
 
 guest.claude -> guest.agent: "telemetry\nHTTPS"
 guest.codex -> guest.agent: "telemetry\nHTTPS"
+guest.agy -> guest.agent: "logs and traces\nOTLP over HTTPS"
 guest.agent -> worker.proxy: "exports and model requests\nHTTP/2 over TLS"
 control.server -> worker.supervisor: "token for telemetry\nHTTPS"
 worker.supervisor -> worker.proxy: "token for telemetry\nHTTP over a pipe"

@@ -1,7 +1,7 @@
 ---
 type: RFC
 title: Harness telemetry
-description: Proposes a path for the logs, traces, and metrics of Claude Code and Codex from a workload to the operator's collector, with their identity, what afakt removes, and what passes.
+description: Proposes a path for the logs, traces, and metrics of Claude Code, Codex, and agy from a workload to the operator's collector, with their identity, what afakt removes, and what passes.
 x-afakt-id: 01mb8fgmdkefbs2fy7na8fgv05
 x-afakt-label: RFC-0033
 x-afakt-rfc-status: draft
@@ -19,11 +19,11 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-Claude Code and Codex record their own turns, tool calls, timings, and token counts with OpenTelemetry. The operator already reads that in their stack, but only for runs that don't use afakt. Today, a run on afakt doesn't send it. This RFC changes that.
+The operator can use the native OpenTelemetry from Claude Code, Codex, and Antigravity (`agy`) to inspect turns, tool calls, timings, and token counts. This RFC proposes sending that telemetry from afakt workloads to the operator's collector.
 
 | Question | Answer (proposed) | Page |
 | --- | --- | --- |
-| What do the harnesses send? | Logs and metrics, and from Claude Code also traces, as OpenTelemetry Protocol (OTLP) over HTTP, set by files in the agents image | [Harness settings](harness-settings.md) |
+| What do the harnesses send? | All three send logs. Claude Code and agy send traces. Claude Code and Codex send metrics. The agents image and the launch configure OpenTelemetry Protocol (OTLP) over HTTP | [Harness settings](harness-settings.md) |
 | To which address? | `https://otel.afakt.internal`, which the workload proxy answers, like `llm.afakt.internal` | [The path](path.md) |
 | What proves who sent it? | A token of RFC 0023 for `telemetry`, which the supervisor gives the proxy. The server takes the identity from it | [The path](path.md#the-token) |
 | What does afakt remove? | From log records and spans: claims of identity, prompts and tool content without `include`, bodies, and secrets that the filter finds. The server records a field that it knows only as its type allows. It passes error text, and any field that it doesn't find on a list. Metrics and resource attributes have closed lists. Whatever is over a limit goes | [Identity and content](identity-and-content.md) |
@@ -32,13 +32,14 @@ The server filters what arrives and passes it to the collector that gets the ser
 
 ## Results of the trials
 
-The trials used the versions of Claude Code and Codex in the agents image, with a made-up provider, in three rounds. [Trials](trials.md) says how, and what they didn't cover.
+The trials ran Claude Code and Codex at the agents image's versions against a made-up provider. A separate trial used agy 1.6.4 in print and Agent Client Protocol (ACP) modes, also with a made-up provider. [Trials](trials.md) describes both.
 
 - **Codex puts tool arguments and tool output into its log events,** even with `log_user_prompt = false`.
 - **In runs that succeeded, Claude Code's events and spans didn't have content at their defaults.** After an API error, they had the provider's error text, in which the stand-in provider had repeated the prompt.
 - **An error that repeats the request puts the token into telemetry.** It did so in Claude Code and in Codex. The stand-in put the request's headers and its made-up token into an error, and they arrived in the error text.
 - **Codex's trace exporter adds `traceparent` and `tracestate` to its model requests.** With its other exporters, and with each one of Claude Code's at their defaults, the header names and the paths in the body didn't change. With a user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1`, Claude Code added `traceparent` only when telemetry was on. [The launch keeps afakt's trace context out of the harness's environment](harness-settings.md#traceparent).
-- **A repository's settings can't change either harness's telemetry.** User settings and flags can turn content on, so the server has to remove it.
+- **agy sends native logs and spans in print and ACP modes.** Its endpoint variable enabled OTLP over HTTP, and no metrics arrived.
+- **A repository's settings couldn't change Claude Code's or Codex's telemetry in the trials.** User settings and flags can turn content on, so the server has to remove it.
 - **A user's preference can turn either one's metrics cumulative.** A managed setting holds Claude Code to deltas, and afakt doesn't have such a setting for Codex.
 - **A collector that never answers delays the end of a run,** by about 2 seconds for Claude Code and 35 for Codex. For that reason, the proxy answers before it forwards anything.
 - **A `codex exec` run that fails loses what Codex hadn't sent.** In the trials, that was always the failed request's events and the metrics.
@@ -85,25 +86,24 @@ Its check gets one more part: telemetry of a workload goes through the filter fo
 - Each harness's own OpenTelemetry setting points at afakt. The operator's rule covers what a harness sends to the model. [Choices 3 and 4](#decisions-to-make) cover the settings that can add trace headers to model requests.
 - Telemetry of a harness isn't a choice of the agent. Only its content is: prompts and tool content stay out unless the agent's profile sets `telemetry_content` to `include`. The default is `omit`. With `include`, under the [proposed types](identity-and-content.md#omit-include-and-a-hostile-task), only a command's word count and the presence of the rest arrive, without their text. No page or code on `main` has that field yet. The server removes content by the names that it has, so under [choice 1](#decisions-to-make) some content can still get through.
 - A workload's telemetry is untrusted. It can be false or contain a secret, and there can be far too much of it. A detector doesn't start a recovery from it.
-- `agy` comes later.
+- The 2027-01-01 decision includes agy's own exporter in this RFC. It points at afakt in both print and ACP modes.
 - The operator's stack is outside afakt, behind an OpenTelemetry endpoint.
 
 ## First version and after
 
-**The first build on afakt doesn't wait for harness telemetry.** It has to be there before runs that aren't builds move to production.
+**Claude Code and Codex telemetry are on the critical path** before runs other than builds move to production. The first version also includes agy's native exporter.
 
-**The first version** is [pieces 1 to 13](steps.md), after [model requests come with their instance](steps.md#the-instance-on-the-model-route). It sends the logs of Claude Code and Codex, and Claude Code's traces, to the operator's collector, filtered, and with their identity. Each export has a token, and piece 13 tests the content rules and the filter against the real programs. Metrics follow in pieces 14 and 15, the other tests with the real programs in piece 16, and one run of each harness on each platform, on a subscription and read in the operator's stack, in piece 17. Later work has its own designs:
+**The first version** is [pieces 1 to 13](steps.md), after [model requests come with their instance](steps.md#the-instance-on-the-model-route). It sends all three harnesses' logs and the traces of Claude Code and agy to the operator's collector after filtering and attribution. Each export has a token, and piece 13 tests the content rules and the filter against the real programs. Claude Code and Codex metrics follow in pieces 14 and 15, the other tests with the real programs in piece 16, and subscription runs on each worker platform, read in the operator's stack, in piece 17. Later work has its own designs:
 
 - content with `include`
 - a linked collector and a store
-- `agy`
 
 ## Pages
 
 | Page | Covers |
 | --- | --- |
 | [The path](path.md) | Each hop from the harness to the collector, and the ways that this RFC rejects |
-| [Harness settings](harness-settings.md) | What each harness sends, how afakt sets it, what a task can change, and `agy` |
+| [Harness settings](harness-settings.md) | What each harness sends, how afakt sets it, and what a task can change |
 | [Identity and content](identity-and-content.md) | What passes, the three lists, error text, the filter for secrets, the identity, and the labels |
 | [Limits and failure](limits.md) | Sizes, rates, what's dropped first, what's counted, the faults, and what's lost |
 | [Trials](trials.md) | What the harnesses did, what nobody tried, and the tests to build |
