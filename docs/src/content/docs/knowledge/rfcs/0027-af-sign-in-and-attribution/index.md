@@ -26,6 +26,10 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-neon
       at: "2027-01-01T07:05:00Z"
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T07:50:00Z"
 tags: [security, cli, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -84,7 +88,7 @@ On the other computer, run:
 
 ```console
 $ af auth login
-Sign-in string:
+Paste the sign-in string (it stays hidden; press Enter after pasting, or Ctrl+D when done):
 Server:        https://af-api.example.com:8444
 Trust domain:  prod.example.com
 

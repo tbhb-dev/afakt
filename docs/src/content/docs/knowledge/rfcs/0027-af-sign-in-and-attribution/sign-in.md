@@ -20,6 +20,10 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-neon
       at: "2027-01-01T07:05:00Z"
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-neon
+      at: "2027-01-01T07:50:00Z"
 tags: [security, cli]
 sidebar: {label: Sign-in, order: 1}
 ---
@@ -78,7 +82,7 @@ The string has the prefix `afakt_af_` followed by base64url (without padding) of
 - **Distinct prefix.** `afakt_af_` belongs to `af`, while `afakt_wt_` belongs to workers. Neither `af auth login` nor `afakt worker join` accepts the other's prefix. The prefix also avoids colliding with RFC-0022's `afakt_at_`, `afakt_rt_`, `afakt_dc_`, and `afakt_ac_`.
 - **Single-use, 5-minute JSON Web Token (JWT) SVID.** The `joinToken` field is a JWT-SVID that expires after 5 minutes. Its subject is `spiffe://DOMAIN/af-token/ID`, and its single audience is `spiffe://DOMAIN/service/af-api`.
 - **No shell quoting hazards.** Base64url contains only American Standard Code for Information Interchange (ASCII) letters, digits, `-`, and `_`, so it passes unchanged through `sh`, `bash`, `zsh`, and PowerShell. `af auth login` reuses `worker join`'s byte-order-mark stripping for files written by Windows PowerShell.
-- **Hidden prompt and confirmation before sending.** Running `af auth login` without an argument prompts for the string at the terminal without echoing what somebody pastes (`golang.org/x/term`). The string never appears on the screen, in shell history, or on a command line. Without a terminal (including under `--json`, `CI`, or a detected agent), it refuses with `interactive-required` before reading or sending anything. Piping (`ssh server.example.com afakt auth token create --plain | af auth login -`) displays the string nowhere. When copying by hand, `afakt auth token create` prints the string once and `af auth login` apart (never on the same line), which is fine because the string works once for five minutes. Before sending the token, unless the caller passes `--yes`, `af auth login` prints `Server:` and `Trust domain:`, states that signing in lets `af` start, read, and stop runs and workloads on that server, and asks `Sign in? [y/N]` on the terminal (even while standard input holds a piped string). Without a terminal and without `--yes`, it refuses with `interactive-required` and doesn't send anything.
+- **Hidden prompt and confirmation before sending.** Running `af auth login` without an argument prompts for the string at the terminal with `Session.Secret` of `internal/platform/cliprompt`. It reads key by key without echoing pastes and drops line breaks inside a paste up to 32 KiB, ending on Enter after a marked paste or on Ctrl+D (so the prompt names Ctrl+D). A sign-in string (about 1,700 to 2,100 characters) is longer than the 1,024-byte line that a macOS terminal takes in line mode, so the prompt can't read a line at a time. The string never appears on the screen, in shell history, or on a command line. Without a terminal (including under `--json`, `CI`, or a detected agent), it refuses with `interactive-required` before reading or sending anything. Piping (`ssh server.example.com afakt auth token create --plain | af auth login -`) displays the string nowhere. When copying by hand, `afakt auth token create` prints the string once and `af auth login` apart (never on the same line), which is fine because the string works once for five minutes. Before sending the token, unless the caller passes `--yes`, `af auth login` prints `Server:` and `Trust domain:`, states that signing in lets `af` start, read, and stop runs and workloads on that server, and asks `Sign in? [y/N]` on the terminal (even while standard input holds a piped string). Without a terminal and without `--yes`, it refuses with `interactive-required` and doesn't send anything.
 
 ### A login sent again
 
