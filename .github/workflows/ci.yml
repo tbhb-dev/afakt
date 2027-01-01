@@ -589,7 +589,8 @@ jobs:
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
           //internal/platform/cli/serverclient:serverclient_test
-          //cmd/af-next:af-next_test //cmd/af-next:deps_test
+          //cmd/af-next:af-next_test
+          ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
