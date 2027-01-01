@@ -156,7 +156,7 @@ func report(t *testing.T, address, workerID, level string) {
 	state := t.TempDir()
 	computer := &measured{reports: atomic.Int32{}, answered: make(chan struct{})}
 	log := slog.New(slog.DiscardHandler)
-	server := workerapi.New(client)
+	server := workerapi.New(client, "")
 	machines := local.Server{Folders: func(context.Context) (folders.Folders, error) {
 		var own folders.Folders
 

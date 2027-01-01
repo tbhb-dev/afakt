@@ -17,7 +17,7 @@ x-afakt-verification:
   ctrl-c:
     method: test
     level: part
-    shows: After Ctrl+C during `exec --wait`, the command ends with status 2 and the agent goes on. The command in the message later shows the result.
+    shows: After Ctrl+C during `run --wait`, the command ends with status 2 and the agent goes on. The command in the message later shows the result.
   server-ends:
     method: test
     level: part

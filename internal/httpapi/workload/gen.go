@@ -72,9 +72,9 @@ func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter,
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetInstanceCredentialsParams
 
-	// ------------- Required query parameter "id" -------------
+	// ------------- Optional query parameter "id" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -85,9 +85,9 @@ func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter,
 		return
 	}
 
-	// ------------- Required query parameter "run" -------------
+	// ------------- Optional query parameter "run" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -98,9 +98,9 @@ func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter,
 		return
 	}
 
-	// ------------- Required query parameter "reservation" -------------
+	// ------------- Optional query parameter "reservation" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -420,18 +420,18 @@ func (response GetInstanceCredentials200JSONResponse) VisitGetInstanceCredential
 	return err
 }
 
-type GetInstanceCredentials400ApplicationProblemPlusJSONResponse struct {
+type GetInstanceCredentials401ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetInstanceCredentials400ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials401ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -489,17 +489,6 @@ func (response GetInstanceCredentials503ApplicationProblemPlusJSONResponse) Visi
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetInstanceCredentials503TextResponse ServerStopping
-
-func (response GetInstanceCredentials503TextResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
 	return err
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // heed stores the stops of an answer, so that a worker that starts again still
@@ -106,14 +107,17 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 // boot needs a stored receipt and an accepted report of this worker run.
 // The driver rechecks the folder before recording its attempt.
 func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance workloads.Folder) {
-	if !dueToBoot(instance, time.Now()) || sender == nil || d.Gate == nil ||
+	if !dueToBoot(instance, time.Now()) || sender == nil || d.Gate == nil || d.Instances == nil ||
 		!d.Hypervisor.RunsWorkloads() ||
 		d.work.running("claim "+instance.Dir) {
 		return
 	}
 
+	claim := *sender
+	claim.InstanceID, claim.Reservation = instance.InstanceID, instance.Reservation
+
 	d.work.start(ctx, "boot "+instance.Dir,
-		func() error { return d.Folders.Boot(ctx, instance, sender.Run, d.free) },
+		func() error { return d.Folders.Boot(ctx, instance, claim.Run, d.free, d.reissue(claim)) },
 		func(err error) {
 			d.log.WarnContext(
 				ctx,
@@ -130,6 +134,31 @@ func dueToBoot(instance workloads.Folder, now time.Time) bool {
 	return instance.Claimed && instance.Unbooted && !instance.Held && instance.Cause == nil &&
 		!instance.NeedsInput() &&
 		instance.Answer == "" && !instance.RecordedEnd() && instance.Overdue(now) == ""
+}
+
+// reissue asks the server for what the supervisor of the claimed instance needs. A boot
+// calls it right before it starts the supervisor, and again while the server doesn't
+// answer.
+func (d *delivery) reissue(
+	claim workloads.Claim,
+) func(context.Context) (handover.Access, error) {
+	return func(ctx context.Context) (handover.Access, error) {
+		given, err := d.Instances.Reissue(ctx, claim)
+		_, refused := errors.AsType[workloads.RefusalError](err)
+
+		switch {
+		case errors.Is(err, workloads.ErrRunSuperseded):
+			// As after such a report: a newer program of this worker has the work.
+			d.taken.offer(nil)
+			d.taken.hold(true)
+			note(ctx, d.log, err)
+		case refused || errors.Is(err, workloads.ErrInstanceEnded):
+			d.log.InfoContext(ctx, "the server gives no token for an instance, so it "+
+				"doesn't boot", "instance", claim.InstanceID, "answer", err)
+		}
+
+		return given, err
+	}
 }
 
 // free says whether an instance may boot now.

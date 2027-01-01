@@ -249,7 +249,7 @@ func startImages(t *testing.T) *images {
 		image: workloads.PrivateImage + "@" + index.Digest.String(),
 		layer: "",
 		other: otherID, caller: callerID,
-		client: workerapi.New(srv.worker), claim: noClaim(), created: nil,
+		client: workerapi.New(srv.worker, ""), claim: noClaim(), created: nil,
 	}
 	fixture.layer = layer
 	fixture.reserve(t)

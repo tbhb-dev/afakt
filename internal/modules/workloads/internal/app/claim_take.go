@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 const prepareKey = "prepare"
@@ -34,6 +35,11 @@ type Instances interface {
 	// ended.
 	Image(ctx context.Context, claim workloads.Claim, arch string) (workloads.ImagePull, error)
 	ImageFile(ctx context.Context, claim workloads.Claim, digest string) (io.ReadCloser, error)
+	// Reissue asks for what the supervisor of a claimed instance needs for the
+	// workload API. It fails with [workloads.ErrInstanceEnded],
+	// [workloads.ErrRunSuperseded] or a [workloads.RefusalError] for an instance that
+	// mustn't boot here.
+	Reissue(ctx context.Context, claim workloads.Claim) (handover.Access, error)
 }
 
 // claimImage is the private image of the instance that a claim names, as the server has it.

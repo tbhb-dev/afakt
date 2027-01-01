@@ -38,8 +38,8 @@ const (
 	answerMissing      = "AnswerMissing"
 )
 
-var errLaunchID = errors.New("LAUNCH takes the ID of a launch: agent_launch_ and 26 " +
-	"characters")
+var errLaunchID = errors.New("LAUNCH takes the ID of a launch, which agent run prints: " +
+	"agent_launch_ and 26 characters")
 
 // Server is what the command asks the server. The client of the API group agents has it.
 type Server interface {
