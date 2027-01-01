@@ -286,6 +286,12 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 
 	requireUnixFixture(t)
 
+	// Another test's program that's starting could hold the slot after its
+	// supervisor has ended.
+	if !alone(t) {
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 
@@ -325,7 +331,14 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
 	}
 
-	held, err = provider.HeldSlots()
+	wantNoHeldSlot(t, provider)
+}
+
+// wantNoHeldSlot wants every slot free at once, without a wait.
+func wantNoHeldSlot(t *testing.T, provider Provider) {
+	t.Helper()
+
+	held, err := provider.HeldSlots()
 	if err != nil || len(held) != 0 {
 		t.Fatalf("held slots after exit = %v, %v", held, err)
 	}

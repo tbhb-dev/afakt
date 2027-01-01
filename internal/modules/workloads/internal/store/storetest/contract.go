@@ -41,6 +41,7 @@ func Contract(t *testing.T, fresh Database) {
 	Content(t, store, database, postgres)
 	Outputs(t, store, database, postgres)
 	OutputParts(t, store, database, postgres)
+	Patches(t, store, database, postgres)
 	Lifecycle(t, store, database, postgres)
 	Claims(t, store, fresh.Open(t), database, postgres)
 	Numbering(t, store, fresh.Open(t), database, postgres)

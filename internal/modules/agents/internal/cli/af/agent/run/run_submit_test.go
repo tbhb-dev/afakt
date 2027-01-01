@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
@@ -109,7 +109,7 @@ func TestSubmitOutcomes(t *testing.T) {
 
 		request.Streams = run.Streams{
 			Format: test.format, Out: &out, ErrOut: &out,
-			Invocation: invocation, WorkloadInvocation: invocation,
+			Invocation: invocation,
 		}
 
 		err := run.Run(ctx, test.server, request)
@@ -138,7 +138,7 @@ func TestPrintFails(t *testing.T) {
 
 	request.Streams = run.Streams{
 		Format: cli.ModePlain, Out: writer, ErrOut: writer,
-		Invocation: invocation, WorkloadInvocation: invocation,
+		Invocation: invocation,
 	}
 
 	named := "/api/v1/agent-launches/" + launchID + "/result"

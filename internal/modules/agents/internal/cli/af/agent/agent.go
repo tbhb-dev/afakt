@@ -7,8 +7,8 @@ package agent
 import (
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/result"
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
@@ -20,8 +20,9 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
-	// WorkloadInvocation is the start of an af command line that reaches the same server.
-	WorkloadInvocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 }
 
 // NewCmdAgent builds the agent command group.
@@ -37,11 +38,11 @@ func NewCmdAgent(opts Options) *cobra.Command {
 	cmd.AddCommand(
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-			Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
+			Invocation: opts.Invocation,
 		}, run.Run),
 		result.NewCmdResult(result.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-			Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
+			Invocation: opts.Invocation, SecretInvocation: opts.SecretInvocation,
 		}, result.Run),
 	)
 

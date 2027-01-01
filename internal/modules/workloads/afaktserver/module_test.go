@@ -123,7 +123,7 @@ func join(t *testing.T, joins *app.AuditedJoins, name string) string {
 // workerRoutes is the worker API of a server that names its caller by itself.
 func workerRoutes(module *afaktserver.Module, log *slog.Logger) *workerhttp.Handler {
 	handler, err := workerhttp.NewHandler(workerhttp.Deps{
-		Workloads: module, Log: log,
+		Workloads: module, Patches: module, Log: log,
 		Join: &workerhttp.Join{
 			Records:           records{Records: nil, joins: module.Joins()},
 			Authority:         struct{ workerhttp.Authority }{Authority: nil},

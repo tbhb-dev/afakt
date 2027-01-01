@@ -18,7 +18,6 @@ pytest_test(
     srcs = [
         "test_watchdog.py",
         "//:.bazelrc",
-        "//.github:actions/remote-cache/action.yml",
         "//.github:workflows/ci.yml",
     ],
     args = ["ci/run/test_watchdog.py"],

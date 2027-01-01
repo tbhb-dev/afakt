@@ -7,6 +7,7 @@ package worker
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -49,7 +50,7 @@ func NewCmdWorker(opts Options) *cobra.Command {
 	cmd.AddCommand(
 		list.NewCmdList(list.Options{
 			Connect: func() (list.Server, error) { return connect(opts.Client) },
-			Process: opts.Process, Output: opts.Output,
+			Process: opts.Process, Output: opts.Output, Now: time.Now,
 		}, list.Run),
 		remove.NewCmdRemove(remove.Options{
 			Connect: func() (remove.Server, error) { return connect(opts.Client) },
