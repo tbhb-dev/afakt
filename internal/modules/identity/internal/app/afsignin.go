@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"context"
+	"fmt"
+
+	"go.tbhb.dev/afakt/internal/modules/audit"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/actions"
+)
+
+// AFRecords keeps the records of af's sign-ins.
+type AFRecords interface {
+	// InTx runs work in a transaction that the context it gets carries.
+	InTx(ctx context.Context, work func(context.Context) error) error
+	ListAFSignIns(ctx context.Context) ([]identity.AFSignIn, error)
+	// DeleteAFSignIn returns the computer's name of the sign-in that it deleted. It
+	// fails with identity.ErrAFSignInNotFound.
+	DeleteAFSignIn(ctx context.Context, afID string) (string, error)
+}
+
+// AFSignIns lists and deletes the sign-ins of af. Each change and its audit record are one
+// transaction, so without the record neither happens.
+type AFSignIns struct {
+	records AFRecords
+	issuer  *Issuer
+	log     audit.Logger
+}
+
+// NewAFSignIns takes the records of the database that the issuer lists certificates in.
+func NewAFSignIns(records AFRecords, issuer *Issuer, log audit.Logger) *AFSignIns {
+	return &AFSignIns{records: records, issuer: issuer, log: log}
+}
+
+// ListSignIns returns every sign-in, the one that signed in longest ago first.
+func (a *AFSignIns) ListSignIns(ctx context.Context) ([]identity.AFSignIn, error) {
+	signIns, err := a.records.ListAFSignIns(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list af sign-ins: %w", err)
+	}
+
+	return signIns, nil
+}
+
+// DeleteSignIn ends a sign-in on behalf of actor: its record and the entries of its
+// certificates go in one transaction.
+func (a *AFSignIns) DeleteSignIn(ctx context.Context, actor, afID string) error {
+	err := a.records.InTx(ctx, func(ctx context.Context) error {
+		// The record goes first: its row's lock keeps another writer of this sign-in
+		// waiting until the certificates are gone too.
+		computer, err := a.records.DeleteAFSignIn(ctx, afID)
+		if err != nil {
+			return err
+		}
+
+		err = a.issuer.ForgetAFCertificates(ctx, afID)
+		if err != nil {
+			return err
+		}
+
+		var record audit.Record
+
+		record.Action, record.Actor = actions.AFSignInEnded(), actor
+		record.AFID, record.Computer = afID, computer
+
+		return a.log.Log(ctx, record)
+	})
+	if err != nil {
+		return fmt.Errorf("delete an af sign-in: %w", err)
+	}
+
+	return nil
+}
