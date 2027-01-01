@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
+)
+
+const detachedLaunch = "AFAKT_TEST_DETACHED_LAUNCH"
+
+// startedAsSupervisor reports whether a worker started the test binary as its
+// supervisor: without arguments, in a folder that has a boot record. A supervisor
+// gets no variable of the worker's that could say so.
+func startedAsSupervisor() bool {
+	_, err := os.Stat("spec")
+
+	return len(os.Args) == 1 && err == nil
+}
+
+// superviseWithoutAMachine is the supervisor's program with no hypervisor. It
+// returns the program's exit status.
+func superviseWithoutAMachine() int {
+	// As the supervisor does, it has the machine booted, and there is none.
+	boot := func(ctx context.Context, boot Boot) (Session, error) {
+		_, err := boot.Machine(ctx)
+
+		return nil, err
+	}
+
+	err := Serve(boot, func(string) hypervisor.Driver {
+		// Time to find the worker gone. That stops the boot, and Serve then drops
+		// the answer of the driver.
+		time.Sleep(time.Second)
+
+		return hypervisor.None{}
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
+
+	return Status(err)
+}
+
+func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
+	t.Helper()
+
+	provider := managedProvider(t)
+	provider.Logs, provider.Cache = t.TempDir(), t.TempDir()
+	provider.Sockets = folderstest.Short(t)
+
+	vmFiles := vmimagetest.VMFiles(runtime.GOARCH)
+	for i := range vmFiles {
+		if vmFiles[i].Name == baseDisk {
+			vmFiles[i].Data = strings.Repeat("b", templateSize)
+		}
+	}
+
+	vmFiles[len(vmFiles)-1].Data = vmimagetest.Sums(vmFiles[:len(vmFiles)-1])
+	provider.VMImage = writeLocalVMArchive(t, vmFiles)
+	provider.Assets = t.TempDir()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	provider.Binary = self
+
+	err = errors.Join(
+		writeSparse(filepath.Join(provider.Assets, scratchDisk), templateSize, true),
+		writeSparse(filepath.Join(provider.Assets, workspaceDisk), templateSize, true),
+		os.WriteFile(filepath.Join(provider.Assets, workspaceDisk)+newMark, nil, privateFile),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	intent := anIntent()
+	intent.WorkspaceBytes, intent.ScratchBytes = templateSize, templateSize
+	intent.Image, intent.ImageDigest = launchImage(t, &provider)
+
+	err = provider.Intend(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	instance := onlyInstance(t, provider)
+
+	err = provider.Received(instance, aReceipt(time.Time{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return provider, instance
+}
+
+// A managed launch gives the supervisor its boot record, its log, the folder's
+// lock and the worker's pipe in the way that this system takes them. So the
+// supervisor starts, finds its worker there, and gets to the VM's start.
+func TestLaunchReachesTheVM(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	provider, instance := prepareLaunch(t)
+
+	var startedPID int
+
+	provider.start = func(cmd *exec.Cmd) error {
+		process.Group(cmd)
+
+		err := process.Start(cmd)
+		if err == nil && cmd.Process != nil {
+			startedPID = cmd.Process.Pid
+		}
+
+		return err
+	}
+
+	t.Cleanup(func() {
+		if startedPID > 1 {
+			_ = process.KillGroup(context.WithoutCancel(t.Context()), startedPID)
+		}
+	})
+
+	err := provider.RunInstance(ctx, instance, 1, free)
+	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
+		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
+	}
+}
+
+// Safety: a managed launch asks the system to detach the supervisor from this
+// program's job. Inside a job that forbids breakaway, the default start fails
+// with Windows's refusal rather than running an attached supervisor.
+func TestLaunchDetachesSupervisor(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	if os.Getenv(detachedLaunch) == "" {
+		runInChildGroup(ctx, t)
+
+		return
+	}
+
+	provider, instance := prepareLaunch(t)
+	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
+
+	err := provider.RunInstance(ctx, instance, 1, free)
+	if forbidsBreakaway {
+		if err == nil || !errors.Is(err, os.ErrPermission) ||
+			!strings.Contains(err.Error(), "start afakt from outside it") {
+			t.Fatalf("the launch ended with %v; want a refused breakaway", err)
+		}
+
+		return
+	}
+
+	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
+		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
+	}
+}
+
+func runInChildGroup(ctx context.Context, t *testing.T) {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.CommandContext(ctx, "./self", "-test.run=^TestLaunchDetachesSupervisor$")
+	cmd.Path, cmd.Args[0], cmd.Err = self, self, nil
+
+	cmd.Env = append(os.Environ(), detachedLaunch+"=1")
+
+	var out bytes.Buffer
+
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	process.Group(cmd)
+
+	err = process.Start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pid := cmd.Process.Pid
+
+	t.Cleanup(func() { _ = process.KillGroup(context.WithoutCancel(ctx), pid) })
+
+	err = cmd.Wait()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+}
+
+func jobForbidsBreakaway(t *testing.T, binary string) bool {
+	t.Helper()
+
+	control := new(exec.Cmd)
+	control.Path, control.Args = binary, []string{binary, "-test.run=^$"}
+	control.Env = []string{}
+
+	process.Detach(control)
+
+	err := control.Start()
+	switch {
+	case err == nil:
+		_ = control.Wait()
+
+		return false
+	case errors.Is(err, os.ErrPermission):
+		return true
+	default:
+		t.Fatal(err)
+
+		return false
+	}
+}

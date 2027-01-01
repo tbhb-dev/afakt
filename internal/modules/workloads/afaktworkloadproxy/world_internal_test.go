@@ -38,9 +38,11 @@ import (
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -168,38 +170,34 @@ func (a *authority) pool() *x509.CertPool {
 }
 
 // linkKeys are the keys of one boot's link to the guest, as each end gets them.
-func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
+func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	t.Helper()
 
-	var host, client x509.Certificate
+	identity, boot, errBoot := bootfiles.New(workloadID)
 
-	host.DNSNames, host.KeyUsage = []string{"host.test"}, x509.KeyUsageDigitalSignature
-	host.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	client.KeyUsage, client.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{
-		x509.ExtKeyUsageClientAuth,
+	host, errHost := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+
+	err := errors.Join(errBoot, errHost)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	hostCertificate, _ := signed(t, &host, nil)
-	guestCertificate, _ := signed(t, &client, nil)
-
-	key, err := x509.MarshalPKCS8PrivateKey(hostCertificate.PrivateKey)
+	key, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return handover.Document{
-			WorkloadID:       workloadID,
-			LLMProfile:       "claude-code:main",
-			ServerSocket:     "set by the world",
-			HostCertificate:  hostCertificate.Certificate[0],
-			HostKey:          handover.NewKey(key),
-			GuestCertificate: guestCertificate.Certificate[0],
-			AllowPrivate:     nil,
-			NameServers:      nil,
-			Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
-			Inherited:        nil,
-		},
-		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
+		WorkloadID:      workloadID,
+		LLMProfile:      "claude-code:main",
+		ServerSocket:    "set by the world",
+		HostCertificate: identity.Certificate.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		AllowPrivate:    nil,
+		NameServers:     nil,
+		Networks:        []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+		Inherited:       nil,
+	}, host
 }
 
 // fakeGuest is a guest with one task that has printed "hello", after it dropped some output, and ended with 7.
@@ -667,7 +665,7 @@ func launch(t *testing.T, change func(*handover.Values), early bool) *world {
 			t,
 		)
 
-	document, guestIdentity := linkKeys(t)
+	document, host := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
 
 	values := handover.Values{Credentials: []handover.Credential{
@@ -677,7 +675,7 @@ func launch(t *testing.T, change func(*handover.Values), early bool) *world {
 		change(&values)
 	}
 
-	around.run(document, values, guestIdentity, roots)
+	around.run(document, values, host, roots)
 
 	return around
 }
@@ -698,8 +696,7 @@ func handedOver(t *testing.T, document handover.Document, values handover.Values
 
 // run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
 func (w *world) run(
-	document handover.Document, values handover.Values,
-	guestIdentity guest.Identity, roots *authority,
+	document handover.Document, values handover.Values, host guestcheck.Host, roots *authority,
 ) {
 	t := w.t
 	t.Helper()
@@ -736,7 +733,7 @@ func (w *world) run(
 
 	w.module = module
 	w.register(module, link)
-	w.serve(module, guestEnd, guestIdentity)
+	w.serve(module, guestEnd, host)
 	w.supervise()
 }
 
@@ -876,7 +873,7 @@ func (w *world) message() api.Message {
 func (w *world) serve(
 	module *Module,
 	guestEnd net.Conn,
-	identity guest.Identity,
+	host guestcheck.Host,
 ) {
 	t := w.t
 	t.Helper()
@@ -898,7 +895,7 @@ func (w *world) serve(
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, identity, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, host, mux) }()
 
 	go func() { w.done <- module.Run(ctx) }()
 

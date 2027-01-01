@@ -25,6 +25,8 @@ import (
 const (
 	line  = "POST /v1/messages HTTP/1.1\r\nhost: llm.afakt.internal\r\n"
 	plain = line + "Content-Length: 2\r\n\r\nhi"
+	// The codes of the refusals for a server that gave no answer.
+	silentCode, awayCode = "server-hung", "server-unavailable"
 )
 
 // link is a fake of the link to the server. It returns the body of an answer.
@@ -89,23 +91,40 @@ func (a agent) receive(t *testing.T) string {
 	body, err := io.ReadAll(response.Body)
 	code := response.Header.Get("Afakt-Llm-Gateway-Error")
 
-	if code == "server-hung" {
-		checkHungResponse(t, a.answers, response.Header, string(body))
+	checkRetry(t, code, response.Header)
+
+	if noAnswer(code) {
+		checkEnd(t, a.answers, response.Header, string(body))
 	}
 
 	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode, code, response.Close, body, err)
 }
 
-func checkHungResponse(t *testing.T, reader *bufio.Reader, headers http.Header, body string) {
+// noAnswer says whether a refusal is for a server that gave no answer.
+func noAnswer(code string) bool { return code == silentCode || code == awayCode }
+
+// checkRetry says that only a request without an answer of the server says when to send it again.
+func checkRetry(t *testing.T, code string, headers http.Header) {
 	t.Helper()
 
-	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: server-hung: ` +
-		`the afakt server isn't answering model requests. Check whether it is paused or needs a restart"}}` + "\n"
+	want := ""
+	if noAnswer(code) {
+		want = "5"
+	}
+
+	if headers.Get("Retry-After") != want || headers.Get("X-Should-Retry") != "" {
+		t.Errorf("%s: %v", code, headers)
+	}
+}
+
+// checkEnd says that nothing follows the body of a refusal for the server's silence or absence.
+func checkEnd(t *testing.T, reader *bufio.Reader, headers http.Header, body string) {
+	t.Helper()
 
 	_, err := reader.ReadByte()
-	if body != want || err != io.EOF || headers.Get("Content-Type") != "application/json" ||
-		headers.Get("X-Should-Retry") != "" || headers.Get("Retry-After") != "" {
-		t.Errorf("hung refusal: %q, %v, read after body: %v", body, headers, err)
+	if !strings.HasSuffix(body, "}}\n") || err != io.EOF ||
+		headers.Get("Content-Type") != "application/json" {
+		t.Errorf("refusal: %q, %v, read after body: %v", body, headers, err)
 	}
 }
 
@@ -296,12 +315,14 @@ func TestRefusals(t *testing.T) {
 			server                link
 		}{
 			{
-				plain, "server-unavailable",
-				"the afakt server can't be reached. If it isn't running, start it with " +
-					"`afakt server start`. If it's running, restart it",
+				plain, awayCode,
+				"the afakt server can't be reached or doesn't answer. The request can be sent again",
 				503, down,
 			},
-			{plain, "server-hung", "", 504, hung},
+			{
+				plain, silentCode,
+				"the afakt server stopped answering. The request can be sent again", 504, hung,
+			},
 			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", "", 426, echo},
 			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", "", 400, echo},
 			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", "", 400, echo},

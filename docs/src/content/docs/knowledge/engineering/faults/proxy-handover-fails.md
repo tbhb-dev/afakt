@@ -70,7 +70,7 @@ no guest signed in within a minute
 
 On Windows, the error can also have `limit the workload proxy`, or `give the proxy the` and the name of a pipe. A supervisor that can't set error reporting says `disable core dumps before reading credentials`. If only the proxy can't, the supervisor's log has `keep the handover out of crash reports`.
 
-A connection that doesn't sign in doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in.
+A connection whose handshake doesn't complete doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in. A completed handshake makes its connection the only one of the boot.
 
 ## Handling
 

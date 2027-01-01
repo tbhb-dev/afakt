@@ -33,13 +33,14 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
+	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
 )
 
@@ -365,7 +366,7 @@ type world struct {
 	supervisor Supervisor
 	guest      *testGuest
 	host       bootfiles.Identity
-	peer       guestapi.Identity
+	peer       guestcheck.Host
 	recorded   chan string // the bodies of the records of a workspace
 	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.

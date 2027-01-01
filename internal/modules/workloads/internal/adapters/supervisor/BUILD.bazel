@@ -97,6 +97,7 @@ go_test(
         "//internal/platform/serverlink",
         "//internal/platform/serverlink/serverlinktest",
         "//internal/platform/spiffe",
+        "//internal/platform/spiffe/guestcheck",
         "//internal/platform/spiffe/spiffetest",
         "//internal/platform/testutil",
         "//internal/platform/testutil/sqlitetest",

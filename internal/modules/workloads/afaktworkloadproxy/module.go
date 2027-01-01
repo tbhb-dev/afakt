@@ -160,7 +160,7 @@ func New(deps Deps) (*Module, error) {
 		ready:     deps.Ready,
 		roots:     deps.Roots,
 		shutIn:    false,
-		identity:  guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
+		identity:  guestclient.Identity{Certificate: certificate},
 		brokered:  map[string]http.Handler{},
 		models:    nil,
 		programs:  nil,

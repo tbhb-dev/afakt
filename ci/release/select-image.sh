@@ -17,7 +17,7 @@ vm-base-next-*)
     cmd/afakt-guest-init-next cmd/afakt-guest-next cmd/afakt-guest cmd/afakt-entrypoint \
     internal/guestclient internal/httpapi/guest \
     ':(glob)internal/modules/workloads/*' internal/modules/workloads/afakt{entrypoint,guest,guestinit} \
-    internal/modules/workloads/internal/{entrypoint,guest} internal/platform/{bytesize,capture,safego} \
+    internal/modules/workloads/internal/{entrypoint,guest} internal/platform/{bytesize,capture,safego} internal/platform/spiffe/guestcheck \
     api/guest ':(glob)api/*' \
     cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest'

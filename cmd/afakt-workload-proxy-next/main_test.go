@@ -111,7 +111,7 @@ func handover(t *testing.T) string {
 		`"hostCertificate":"aG9zdA==","hostKey":"` + base64.StdEncoding.EncodeToString(
 		der,
 	) + `",` +
-		`"guestCertificate":"Z3Vlc3Q=","networks":["127.0.0.1/8"]}` + "\n" +
+		`"networks":["127.0.0.1/8"]}` + "\n" +
 		`{"credentials":[{"name":"github","kind":"github-token","token":"` + madeUp + `"}]}`
 }
 

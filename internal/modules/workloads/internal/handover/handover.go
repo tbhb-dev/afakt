@@ -38,10 +38,9 @@ type Document struct {
 	// ServerSocket is the path of the server's socket, which takes model requests.
 	ServerSocket string
 
-	// The keys of this boot's link to the guest.
-	HostCertificate  []byte // DER
-	HostKey          Key
-	GuestCertificate []byte // DER. The one certificate that the host accepts.
+	// What the host shows on this boot's link to the guest.
+	HostCertificate []byte // DER
+	HostKey         Key
 
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
@@ -65,16 +64,15 @@ type Values struct {
 
 // wire is a Document as JSON, with its secrets as they are.
 type wire struct {
-	WorkloadID       string           `json:"workloadId"`
-	LLMProfile       string           `json:"llmProfile,omitzero"`
-	ServerSocket     string           `json:"serverSocket"`
-	HostCertificate  []byte           `json:"hostCertificate"`
-	HostKey          []byte           `json:"hostKey"`
-	GuestCertificate []byte           `json:"guestCertificate"`
-	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
-	NameServers      []netip.Addr     `json:"nameServers,omitempty"`
-	Networks         []netip.Prefix   `json:"networks"`
-	Inherited        []byte           `json:"inherited,omitempty"`
+	WorkloadID      string           `json:"workloadId"`
+	LLMProfile      string           `json:"llmProfile,omitzero"`
+	ServerSocket    string           `json:"serverSocket"`
+	HostCertificate []byte           `json:"hostCertificate"`
+	HostKey         []byte           `json:"hostKey"`
+	AllowPrivate    []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers     []netip.Addr     `json:"nameServers,omitempty"`
+	Networks        []netip.Prefix   `json:"networks"`
+	Inherited       []byte           `json:"inherited,omitempty"`
 }
 
 type wireValues struct {
@@ -90,16 +88,15 @@ type wireCredential struct {
 // Encode writes the document, secrets included, to the proxy's standard input.
 func (d Document) Encode(writer io.Writer) error {
 	out := wire{
-		WorkloadID:       d.WorkloadID,
-		LLMProfile:       d.LLMProfile,
-		ServerSocket:     d.ServerSocket,
-		HostCertificate:  d.HostCertificate,
-		HostKey:          d.HostKey.Reveal(),
-		GuestCertificate: d.GuestCertificate,
-		AllowPrivate:     d.AllowPrivate,
-		NameServers:      d.NameServers,
-		Networks:         d.Networks,
-		Inherited:        d.Inherited,
+		WorkloadID:      d.WorkloadID,
+		LLMProfile:      d.LLMProfile,
+		ServerSocket:    d.ServerSocket,
+		HostCertificate: d.HostCertificate,
+		HostKey:         d.HostKey.Reveal(),
+		AllowPrivate:    d.AllowPrivate,
+		NameServers:     d.NameServers,
+		Networks:        d.Networks,
+		Inherited:       d.Inherited,
 	}
 
 	return encode(writer, out)
@@ -157,16 +154,15 @@ func (r Reader) Document() (Document, error) {
 	}
 
 	return Document{
-		WorkloadID:       got.WorkloadID,
-		LLMProfile:       got.LLMProfile,
-		ServerSocket:     got.ServerSocket,
-		HostCertificate:  got.HostCertificate,
-		HostKey:          NewKey(got.HostKey),
-		GuestCertificate: got.GuestCertificate,
-		AllowPrivate:     got.AllowPrivate,
-		NameServers:      got.NameServers,
-		Networks:         got.Networks,
-		Inherited:        got.Inherited,
+		WorkloadID:      got.WorkloadID,
+		LLMProfile:      got.LLMProfile,
+		ServerSocket:    got.ServerSocket,
+		HostCertificate: got.HostCertificate,
+		HostKey:         NewKey(got.HostKey),
+		AllowPrivate:    got.AllowPrivate,
+		NameServers:     got.NameServers,
+		Networks:        got.Networks,
+		Inherited:       got.Inherited,
 	}, nil
 }
 
@@ -208,6 +204,5 @@ func (r Reader) next(into any) error {
 
 func (w wire) complete() bool {
 	return w.WorkloadID != "" && w.ServerSocket != "" &&
-		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0 &&
-		len(w.Networks) != 0
+		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.Networks) != 0
 }

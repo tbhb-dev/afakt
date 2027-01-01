@@ -127,7 +127,7 @@ On `main`, each boot gets two certificates that sign themselves, and the guest g
 
 ### The guest's check
 
-As today, the guest agent dials the host. It accepts only a certificate that one of these authorities signed and that has the ID in `workload-id`, and doesn't show one of its own.
+As today, the guest agent dials the host. It accepts only a certificate that one of these authorities signed and that has the ID in `workload-id`, and doesn't show one of its own, because it has no secret that proves its identity.
 
 **It doesn't check whether the certificate has ended.** Until the supervisor sets it, the guest's clock is wrong, and that happens after the connection stands. With a clock three hours behind, the usual check of `go-spiffe` refuses a certificate that lasts an hour. Instead, the guest agent gives the library the certificate's own start as the time, with the option `x509svid.WithTime`.
 

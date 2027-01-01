@@ -630,15 +630,14 @@ func handoverToRead(t *testing.T) *bytes.Buffer {
 	var sent bytes.Buffer
 
 	document := handover.Document{
-		WorkloadID:       "wl_1",
-		LLMProfile:       "",
-		ServerSocket:     "/nowhere/link.sock",
-		HostCertificate:  []byte("host"),
-		HostKey:          handover.NewKey(der),
-		GuestCertificate: []byte("guest"),
-		AllowPrivate:     nil,
-		NameServers:      nil,
-		Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+		WorkloadID:      "wl_1",
+		LLMProfile:      "",
+		ServerSocket:    "/nowhere/link.sock",
+		HostCertificate: []byte("host"),
+		HostKey:         handover.NewKey(der),
+		AllowPrivate:    nil,
+		NameServers:     nil,
+		Networks:        []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
 	}
 
 	err = document.Encode(&sent)

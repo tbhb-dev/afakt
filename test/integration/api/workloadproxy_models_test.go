@@ -93,13 +93,12 @@ func (s onlySite) Dial(ctx context.Context, _ string, _ uint16) (interface {
 
 // document is the handover as the supervisor writes it on its proxy's standard input.
 type document struct {
-	WorkloadID       string   `json:"workloadId"`
-	LLMProfile       string   `json:"llmProfile"`
-	ServerSocket     string   `json:"serverSocket"`
-	HostCertificate  []byte   `json:"hostCertificate"`
-	HostKey          []byte   `json:"hostKey"`
-	GuestCertificate []byte   `json:"guestCertificate"`
-	Networks         []string `json:"networks"`
+	WorkloadID      string   `json:"workloadId"`
+	LLMProfile      string   `json:"llmProfile"`
+	ServerSocket    string   `json:"serverSocket"`
+	HostCertificate []byte   `json:"hostCertificate"`
+	HostKey         []byte   `json:"hostKey"`
+	Networks        []string `json:"networks"`
 }
 
 // values is what the supervisor writes after the document, once the proxy says that it's shut in.
@@ -185,8 +184,7 @@ func handedOver(t *testing.T, identity tls.Certificate) io.Reader {
 	made, err := json.Marshal(document{
 		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
 		HostCertificate: identity.Certificate[0], HostKey: key,
-		GuestCertificate: identity.Certificate[0],
-		Networks:         []string{"127.0.0.1/8"},
+		Networks: []string{"127.0.0.1/8"},
 	})
 	if err != nil {
 		t.Fatal(err)

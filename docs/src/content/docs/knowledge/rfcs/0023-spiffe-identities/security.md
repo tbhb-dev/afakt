@@ -105,7 +105,7 @@ An agent that runs outside a workload, in the operator's own account, can use th
 
 **What it costs:** one pasted command for each worker. Workloads go on running. Between steps 2 and 3, they have no models and no API. A guest that loses its connection in that time ends, and its workload gets a new instance from its disks.
 
-**A stolen token key ends with the same command,** and there's no second one for it. Without the command, it works for 25 hours at most from when the server made it: one day of signing, and one hour in which its public half still checks tokens. That takes a server that changes the key on time. If the server is off at that time, or the change fails, the key's tokens can pass for longer, at most until an hour after the server has made the next key.
+**A stolen token key ends with the same command,** and there's no second one for it. Without the command, it works for 25 hours at most from when the server made it: one day of signing, and one hour in which its public half still checks tokens. That takes a server that changes the key on time. If the server is off at that time, or the change fails, the key's tokens can pass for longer, at most until an hour after the server has made the next key. For now, `main` has [longer lifetimes](lifecycle.md#lifetimes): 49 hours at most from when the server made the key, or until 25 hours after the server has made the next key if the change comes late.
 
 ## Effects of a removal
 
@@ -159,6 +159,8 @@ Allow only the addresses of your workers, or use a private network between them.
 ## The guest's connection
 
 Only the own host is at the other end of a machine's virtual socket. With the certificate, a guest notices if somebody connected the wrong ends. It isn't protected from its own host, which starts the machine and writes its files.
+
+**The guest has no secret that proves its identity.** The key for `dns.afakt.internal`, which [RFC-0019 keeps](../0019-workload-trust-boundary/changes.md#parts-of-the-older-designs), is no identity.
 
 Which program in the guest has connected is unknown to the host. That's no loss. Root in the guest could read the old key too, and the host doesn't trust anything that a guest says.
 
