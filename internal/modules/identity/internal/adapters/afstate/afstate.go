@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/keystore"
+	"go.tbhb.dev/afakt/internal/platform/keystore/osdrivers/keyplace"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -28,6 +29,7 @@ import (
 
 const (
 	recordName = "signin.json"
+	lockName   = "signin.lock"
 	keyName    = "af.key"
 	// itemName is outside afakt/, where a server of the same user deletes what it
 	// has no record of.
@@ -48,11 +50,12 @@ type State struct {
 	folder string
 	store  SystemStore
 	marker string
+	inFile bool // This system keeps a new key in a file.
 }
 
 // New returns the state in folder, which [Folder] names.
 func New(folder string, store SystemStore) *State {
-	return &State{folder: folder, store: store, marker: workloadMarker}
+	return &State{folder: folder, store: store, marker: workloadMarker, inFile: keyplace.InFile()}
 }
 
 // Format masks all of it. fmt follows a pointer into a store that holds keys.
