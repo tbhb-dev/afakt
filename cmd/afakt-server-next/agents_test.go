@@ -30,8 +30,9 @@ const (
 
 // The whole program takes a launch, stores its prompt, and creates its workload with the
 // launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
-// sends the answer, which the launch's result has. A stand-in registry has the image of
-// the launch, which the server checks before it creates the workload.
+// sends the answer, which the launch's result has. It sends no patch, so the launch fails
+// with PatchMissing. A stand-in registry has the image of the launch, which the server
+// checks before it creates the workload.
 func TestAgentLaunchWholeProgram(t *testing.T) {
 	skipWhileCallersAreRefused(t)
 	t.Parallel()
@@ -303,7 +304,8 @@ func checkLaunchResult(
 		}
 
 		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
+		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
+			got.Reason != "PatchMissing" || got.Patch != nil ||
 			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
 		}

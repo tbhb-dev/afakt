@@ -27,7 +27,7 @@ func shown(
 ) agents.AgentLaunchResult {
 	launch := agents.AgentLaunchResult{
 		LaunchID: launchID, Worker: "", WorkloadID: workloadID, Outcome: outcome, ExitCode: nil,
-		Stdout: "the start", Stderr: "", Reason: reason,
+		Stdout: "the start", Stderr: "", Reason: reason, Patch: nil,
 	}
 	if claimed {
 		launch.Worker = workerID

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
@@ -69,7 +70,8 @@ type launchRow struct {
 	request, state                     string
 	workload, instance, worker, reason sql.NullString
 	created                            database.Time
-	exitCode                           sql.NullInt64
+	exitCode, patchSize                sql.NullInt64
+	patchDigest                        sql.NullString
 	stdout, stderr                     []byte
 }
 
@@ -96,12 +98,12 @@ func (s Store) GetLaunch(
 	}
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, exit_code, stdout, stderr
+		worker_id, reason, exit_code, stdout, stderr, patch_size, patch_digest
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
 		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.exitCode,
-		&row.stdout, &row.stderr)
+		&row.stdout, &row.stderr, &row.patchSize, &row.patchDigest)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -139,6 +141,12 @@ func (s Store) record(
 
 		if row.exitCode.Valid {
 			result.ExitCode = new(int(row.exitCode.Int64))
+		}
+
+		if row.patchDigest.Valid {
+			result.Patch = &workloads.PatchRef{
+				Size: row.patchSize.Int64, Digest: row.patchDigest.String,
+			}
 		}
 	}
 
@@ -192,12 +200,24 @@ func (s Store) EndLaunch(ctx context.Context, result agents.Result) error {
 		exitCode = sql.NullInt64{Int64: int64(*result.ExitCode), Valid: true}
 	}
 
+	var (
+		patchSize   sql.NullInt64
+		patchDigest sql.NullString
+	)
+
+	if result.Patch != nil {
+		patchSize = sql.NullInt64{Int64: result.Patch.Size, Valid: true}
+		patchDigest = database.Optional(result.Patch.Digest)
+	}
+
 	// The output is bytes, because a harness can write any byte.
 	return s.exec(ctx, "end agent launch", `UPDATE agent_launches
-		SET state=$1, reason=$2, worker_id=$3, exit_code=$4, stdout=$5, stderr=$6, ended_at=$7
-		WHERE id=$8 AND state=$9`,
+		SET state=$1, reason=$2, worker_id=$3, exit_code=$4, stdout=$5, stderr=$6, ended_at=$7,
+			patch_size=$8, patch_digest=$9
+		WHERE id=$10 AND state=$11`,
 		string(result.Outcome), database.Optional(result.Reason), worker, exitCode,
-		[]byte(result.Stdout), []byte(result.Stderr), s.db.TimeValue(time.Now()), key, running)
+		[]byte(result.Stdout), []byte(result.Stderr), s.db.TimeValue(time.Now()),
+		patchSize, patchDigest, key, running)
 }
 
 // UnendedLaunches returns the IDs of the project's launches without a result, the

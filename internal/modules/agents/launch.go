@@ -103,6 +103,9 @@ type Result struct {
 	Stdout     string
 	Stderr     string
 	Reason     string // Why it didn't succeed, in kebab case.
+	// Patch is the stored patch of the run's repository. It's nil without one.
+	//exhaustruct:optional
+	Patch *workloads.PatchRef
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,

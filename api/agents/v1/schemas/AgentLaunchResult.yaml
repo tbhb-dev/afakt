@@ -27,3 +27,6 @@ properties:
     type: string
     maxLength: 63
     pattern: ^([A-Z][A-Za-z]*)?$
+  patch:
+    description: Missing for a launch without a repository, or without a whole patch.
+    $ref: ./AgentLaunchPatch.yaml

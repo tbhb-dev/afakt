@@ -15,12 +15,15 @@ go_library(
     embedsrcs = [
         "migrate/postgresql/20261231034000_create_agent_launches.sql",
         "migrate/sqlite/20261231034000_create_agent_launches.sql",
+        "migrate/postgresql/20270101103915_add_agent_launch_patch.sql",
+        "migrate/sqlite/20270101103915_add_agent_launch_patch.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/store",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/modules/agents",
         "//internal/modules/agents/internal/app",
+        "//internal/modules/workloads",
         "//internal/platform/database",
     ],
 )
