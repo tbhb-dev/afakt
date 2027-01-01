@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Retrieval and context assembly
-description: Describes how context assembly and field queries work today, how search results join relation traversal, how manifests preserve replay with embeddings, and how missing links appear.
+description: Describes context assembly and field queries today, then the merge of graph, text, and semantic results, ways to show the graph, and replay manifests.
 x-afakt-id: 01mb75esf4fs5ss2ah923mrs67
 generated:
   by: antigravity/gemini-4-neon
@@ -11,6 +11,11 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T23:15:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      at: "2027-01-01T00:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [knowledge-base, search, agents]
 sidebar: {label: Retrieval, order: 1}
@@ -30,50 +35,105 @@ Reading the code in `internal/app/kb/`, `internal/domain/`, and `internal/module
 
 Both commands skip prose, headings, and source symbols, and both reload and parse the repository on every invocation.
 
+The answer of `af kb assemble` is a flat list in which each item records one step that led to it. A whole path never shows, and neither do the links among the items.
+
 ## Proposed retrieval pipeline
 
-Context assembly remains a mechanical program that runs before briefs and plans, usable both from `af` on a developer or agent worktree and from the server's `AssembleContext` activity.
+Context assembly remains a mechanical program that runs before briefs and plans. `af` runs it in a worktree, and a planned workflow activity on the server runs it centrally. This section is a **proposal**.
 
-### 1. Preserve relation traversal whole
+Where can a result come from? It has one of three origins, namely the graph, text search, or semantic search, and the graph doesn't share a ranking with the other two.
 
-Every item that today's relation walk finds remains in the answer unchanged. Relation matches remain the source of `binding` records (`K1..Kn`) and direct structural neighbors in `index`. Search never removes or downgrades a relation-derived binding item.
+### 1. What binds comes from the graph
 
-In a replay of the 71 merged pull requests where `af kb assemble` missed 189 reviewer-cited pages, walking further along relations didn't reliably improve recall without flooding the context. Earlier graph traversal measurements on hub nodes confirm the same trade-off: bounding a graph walk loses most hub results, while expanding it pulls in hundreds of unrelated neighbors. Adding ranked search hits beside the existing one-hop walk avoids that explosion.
+Binding items come from the records and files that the task names, along links with a type. An answer returns each one, and search never competes with them. That keeps every binding item (`K1..Kn`) and direct neighbor that today's walk finds.
 
-### 2. Append ranked search results
+The first version walks no further than today. A replay of 71 merged pull requests counted 189 pages that reviewing agents had cited and `af kb assemble` left out. A longer walk together with search found 43 of them, against 40 without the longer walk. Noise alone can explain a difference that small.
 
-After relation traversal finishes, assembly queries the local index using terms drawn from the task inputs (changed paths, symbol names, seed titles, and optional query text passed to `af kb assemble`). It appends up to 10 deduplicated search results (default limit 10, configurable by flag) to a dedicated search section of the answer.
+The report of the [first agent trial](evals.md#the-first-agent-trial) also advises walking further along links, for example to the pages below a folder, but this RFC doesn't take that over, because in the replay, even with no limit on the list's length, folders brought 12 of the 189 pages and 10 results of plain text search brought 40.
 
-In the 71-pull-request replay, adding 10 plain-text search results recovered 40 of the 189 missed pages at a cost of 710 added pages across the 71 changes, of which 629 weren't cited by reviewers. That signal-to-noise ratio explains why the proposal caps appended search results near 10 and why the [evaluation harness](evals.md) gives extra weight to precision.
+### 2. Text and semantic results compete for the places left
 
-### 3. Record discovery provenance on every item
+After the walk, assembly searches the local index with terms from the task: changed paths and symbol names. It also uses the titles of the starting records and any query text. It adds up to 10 results that the list doesn't have yet. A flag changes that number.
 
-Every returned page or record states how assembly found it:
+In the replay, 10 plain text results added to today's list recovered 40 of the 189 missed pages. Text search alone, without today's list, found 39 of them in its top 10. The 40 came at a cost of 710 added pages across the 71 changes, and the reviews didn't cite 629 of them. That ratio keeps the limit near 10, and the [evaluation harness](evals.md) gives extra weight to precision.
 
-| Source | Provenance fields recorded |
+### 3. The graph can help rank those places
+
+The graph can also help decide which found pages get the places. The harness compares these ways of doing that.
+
+| Way | What happens | What could go wrong |
+| --- | --- | --- |
+| Third ranked list | Pages near what binds form a ranked list that merges with the text and semantic lists | Pages with a lot of incoming links push the rest off the list |
+| Boost | A page that search found moves up if a link joins it to what binds | It can't add a page that search missed |
+| One more step | The best search hits become new starting points for one step along links | It adds pages, and a wrong hit brings its neighbors along |
+
+The first version uses none of them. If somebody has to pick one before the comparison, take the boost, because it only reorders what search found.
+
+### 4. Order, labels, and limits
+
+An answer lists the three origins in a fixed order:
+
+1. **What binds**, with its number (`K1`) and the link that led there.
+2. **Linked**, the other items of the walk, as today.
+3. **Found**, ranked, each labeled `text`, `semantic` or both. A result that the graph moved up or brought in also names the binding item that it links to.
+
+Every item states how assembly found it:
+
+| Source | Fields of the record |
 | --- | --- |
-| Relation walk | `from`, `by` (field or relation name), and `back` (same `step` structure as today) |
-| Full-text search | `method: "bm25"`, rank, normalized score, and matched section headings |
-| Semantic search | `method: "vector"`, rank, cosine score, model name, and matched section headings |
-| Merged search | `method: "hybrid"`, final rank, per-signal ranks, and merge rule name |
+| Walk along links | `from`, `by` (field or relation name), and `back` (the same `step` structure as today) |
+| Text search | `method: "bm25"`, rank, normalized score, and matched headings |
+| Semantic search | `method: "vector"`, rank, cosine score, model name, and matched headings |
+| Both | `method: "hybrid"`, final rank, the rank from each, and the name of the merge rule |
 
-In-body Markdown links remain weak ranking signals (for example, a small score tie-breaker or candidate boost) and never replace `x-afakt-relations` as formal graph edges.
+Links in the body of a page are only weak hints for ranking, such as a tiebreaker. They never replace `x-afakt-relations` as formal edges of the graph.
 
-### 4. Text search, semantic search, and merging (open)
+An answer has a size limit. When it runs out of room, the lowest search results go first, and then linked items. A binding item never drops out in silence: if its quoted text doesn't fit, its ID and title stay in the list with a note. The answer ends by naming everything that it left out, and why.
 
-Full-text search runs locally over SQLite FTS5 using Best Matching 25 (BM25) ranking with field weights (title and description above section headings above body text). Everything works with text search alone when embeddings aren't available.
+### 5. Merging text and semantic results (open)
 
-When embeddings exist for the active model, semantic search runs an exact cosine scan over section vectors and collapses section hits to their parent page by highest section score.
+Text search runs locally over SQLite FTS5 with Best Matching 25 (BM25) ranking, with field weights (title and description above headings above body text). It works alone when no embeddings exist.
 
-**How to merge text and semantic results remains open.** An earlier embedding-service trial found that semantic search with a larger 4-billion-parameter model alone scored higher than a reciprocal rank fusion merge with text search by 0.063 normalized discounted cumulative gain at 10 (nDCG@10, 95% confidence interval 0.021 to 0.109). That trial's relevance judgments came from pooling only embedding models' outputs, so pages found solely by text search could register as wrong. With a smaller embedding model, merging helped slightly on one of two query sets. Until the [evaluation harness](evals.md) compares merge strategies over pooled judgments from every method, retrieval puts the merge step behind a versioned strategy interface and compares:
+When embeddings exist for the active model, semantic search compares the query with every section vector and gives each page the score of its best section.
 
-- Reciprocal rank fusion with tunable constant `k` and signal weights.
-- Normalized linear score blending after scaling scores per query.
-- Semantic-primary ordering with BM25 rescue for exact identifiers, error codes, and paths.
+**How to merge the two lists remains open.** In an earlier embedding trial, semantic search alone with a model of 4 billion parameters scored higher than a reciprocal rank fusion with text search, by 0.063 in normalized discounted cumulative gain at 10 (nDCG@10, 95% confidence interval 0.021 to 0.109). That trial judged only the pages that embedding models had returned, so a page that only text search found could count as wrong. With a smaller model, merging helped slightly on one of two sets of queries. For that reason, the merge step goes behind an interface with versions, and the harness compares these over judgments pooled from every method:
 
-### 5. Fallback with `af kb grep`
+- Reciprocal rank fusion with a tunable constant `k` and a weight for each list.
+- A weighted sum of scores, scaled for each query.
+- Semantic order first, with BM25 rescuing exact identifiers, error codes, and paths.
 
-As an earlier ruling requires, `af kb grep` (backed by `ripgrep` over the repository tree) remains available whenever the local index is missing, corrupt, or turned off. An earlier text-search trial measured `af kb grep` at 0.95 nDCG on exact rare terms and 0.97 nDCG on facet lines in front matter, though only 0.20 to 0.29 on natural-language questions because it lacks inverse document frequency and stemming. Keeping `af kb grep` preserves literal lookup with high precision even without an index.
+### 6. Fallback with `af kb grep`
+
+An earlier ruling requires a command `af kb grep`, which runs `ripgrep` over the repository when the index is missing, stale, or turned off. `main` doesn't have the command yet. In an earlier trial of text search, a ranked grep scored 0.95 nDCG on exact rare terms and 0.97 on lines of front matter, but only 0.20 to 0.29 on questions in plain language, because it ignores how rare a word is and doesn't reduce words to their stems.
+
+## Showing the graph to the agent
+
+Finding single items through the graph is one thing. Showing the agent how they connect is another, and no trial has tested whether that helps. In the first agent trial, 30 of 77 misses came from an agent that stood on a page with a link to the right one and didn't follow it. That's a reason to test the form. [One study](research.md#locagent) of finding code to change measured a small gain from a tool that walks a graph, and gaps between forms on fewer than 40 cases. It didn't measure finished work.
+
+**Proposed comparison.** Give A to D the same pages, and change only the form:
+
+| Setup | Form |
+| --- | --- |
+| A | A flat list without links |
+| B | Today's form, one step for each item |
+| C | A tree with the type and direction of each link, and with full IDs |
+| D | B, and a command with which the agent walks the graph when it wants to |
+
+D changes which pages the agent reads. Report it apart from A to C.
+
+An example of C, with invented records. An arrow points the way that somebody wrote the link: `→` from the line above to this one, and `←` from this line to the one above.
+
+```text
+internal/retry/retry.go   (named by the task)
+└─ ← x-afakt-paths  01mb799nmnf8pb39j26dh6f1k3  Architecture "Retries"
+   ├─ describes →   01mb799mq4eexs479wx321nfbp  Requirement "Give up"      [K1]
+   │  ├─ derived-from → 01mb799mczfenvcw42fzcx5raw  Need "Keeps running"
+   │  └─ ← verifies    internal/retry/retry_test.go TestGivesUp
+   └─ describes →   01mb799n5dfaran3npv9wr9wd3  Requirement "Say why"      [K2]
+      └─ ← verifies    GAP: no tagged test
+```
+
+The runs should test an expectation. The tree probably helps most in review, where an agent follows a requirement on to its page and from there to code and tests. In simple lookups it probably helps least. The [evaluation harness](evals.md#comparing-how-answers-show-the-graph) measures it.
 
 ## Replay and manifest
 
@@ -86,7 +146,7 @@ This RFC preserves replay through explicit freshness metadata and two replay mod
    - The commit hash (plus a worktree dirty digest when run against uncommitted edits, or clean commit when pinned with `--at`).
    - Index metadata holding the indexer version, the database engine and version, and the full embedding configuration (`model`, `revision`, `dimensions`, `query_prefix`, `passage_prefix`, `chunking_version`).
    - Embedding coverage state: `complete` (every indexed section at that commit had a matching vector), `lagging` (lists the count and blob IDs of sections without vectors), or `unavailable` (lexical-only fallback, with reason such as `offline`, `model_mismatch`, or `service_unreachable`).
-   - The exact ordered `binding`, `index`, `search`, and `gaps` lists with per-item provenance.
+   - The exact ordered `binding`, `index`, `search`, `gaps` and left-out lists with per-item provenance, and the form that showed them.
 2. **Exact replay.** A judge or audit reads the saved manifest directly without re-indexing or calling a model.
 3. **Re-derived replay.** Re-running `af kb assemble` with the same commit, seeds, plan version, indexer version, and embedding snapshot reproduces the manifest byte for byte. Ties break deterministically by permanent `x-afakt-id`, then path. When a run occurred in `unavailable` mode, re-derived replay passes `--lexical-only` and matches the exact lexical result. When a run occurred in `lagging` mode, exact replay remains authoritative because background embedding later fills those missing vectors. Re-derived replay then reproduces the lexical component and checks that any differences come solely from newly embedded sections.
 4. **Model mismatch behavior.** If the local store holds vectors from a different model, revision, dimension count, prefix set, or chunking version than the configured query model, retrieval ignores those vectors and marks coverage `unavailable` (`model_mismatch`). It warns in the answer and continues with BM25 text search.
@@ -98,12 +158,3 @@ Search covers semantic and missing-link gaps, but clean front matter relations r
 - **Broken relations** stay an error in `af kb check`, so unresolved targets continue to fail existing checks.
 - **Suggested missing relations (advisory report).** Compares Markdown body links, co-edited files in recent pull requests, and high-similarity search pairs against `x-afakt-relations` and `x-afakt-paths`, emitting concrete suggestions for a person or agent to review. It never edits files automatically.
 - **Outdated relations (reviewer hint, non-blocking).** Flags pages whose linked code paths changed heavily since the page's last edit or whose `describes` targets moved, reporting them to reviewers without failing CI checks.
-
-## Draft requirements (prose)
-
-If approved, these become draft requirement records in `docs/src/requirements/`:
-
-- When an agent runs `af kb assemble` against a worktree with uncommitted edits, the command reflects added, modified, renamed, and deleted pages and code in both relations and search results, unless `--at COMMIT` pins an immutable Git commit.
-- When `af kb assemble` appends search results, every binding item from front matter relations remains present and distinct from search results, and every returned item records the relation or search method that selected it.
-- When the embedding service is unreachable or stored vectors belong to a different model configuration, `af kb` search and assembly succeed using text search and state the missing or lagging embedding status in the output.
-- When two invocations of `af kb assemble` receive the same commit, seeds, plan version, indexer version, and vector availability state, they produce byte-identical manifests.

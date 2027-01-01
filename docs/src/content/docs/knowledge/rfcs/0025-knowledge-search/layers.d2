@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# The three index layers of a worktree and how tombstones mask lower entries.
+# Which files a worktree's answer covers, and where their fragments come from.
 
 vars: {
   d2-config: {
@@ -13,63 +13,45 @@ vars: {
 direction: down
 
 classes: {
-  layer: {
-    style.border-radius: 8
-    style.stroke-dash: 4
-    style.font-size: 16
+  process: {
+    style.border-radius: 16
   }
   store: {
     shape: cylinder
   }
-  process: {
-    style.border-radius: 16
-  }
 }
 
-sources: Index layers {
-  class: layer
-  label.near: top-left
-  direction: right
-
-  central: "1. Central main layer\n(fragments from afakt-server)" {
-    class: store
-    width: 280
-  }
-  branch: "2. Branch commits\n(main..HEAD diffs)" {
-    class: store
-    width: 250
-  }
-  worktree: "3. Uncommitted edits\n(staged, unstaged, untracked,\nplus tombstones)" {
-    class: store
-    width: 300
-  }
-}
-
-cache: "Shared local fragment cache\n(keyed by repo, blob ID, indexer version;\nno paths inside)" {
+git: "Git's index\n(with the branch's\ncommits)" {
   class: store
-  width: 390
 }
 
-resolver: "Per-worktree overlay and link join\n(uncommitted > branch > main;\ntombstones hide lower entries)" {
-  class: process
-  width: 390
-}
-
-index: "Per-worktree SQLite index\n(FTS5 text, section vectors,\njoined relations and symbols)" {
+disk: "Files on disk\n(edited, new,\ndeleted, renamed)" {
   class: store
-  width: 390
 }
 
-answer: "af kb query / af kb assemble\n(relations + ranked search + provenance)" {
+sources: "Fragments by blob ID\n(cache, server or\nlocal parser)" {
+  class: store
+}
+
+list: "The worktree's file list\n(path and blob ID)" {
   class: process
-  width: 390
 }
 
-sources.central -> cache: "fetched fragments"
-sources.branch -> cache: "fetched or parsed"
-sources.worktree -> cache: "locally parsed"
+main: "Main's file list\n(newest indexed commit)" {
+  class: store
+}
 
-cache -> resolver: "pathless fragments\nby active blob ID"
-sources.worktree -> resolver: "active paths and\ntombstones"
-resolver -> index: "writes active docs,\ndrops tombstoned paths"
-index -> answer: "queries all layers together"
+index: "Worktree index\n(a path that leaves the list\nloses its rows)" {
+  class: store
+}
+
+answer: "Answer" {
+  class: process
+}
+
+git -> list
+disk -> list
+list -> index: "paths"
+sources -> index: "fragments"
+index -> answer
+main -> answer: "note only:\nmain changed it"

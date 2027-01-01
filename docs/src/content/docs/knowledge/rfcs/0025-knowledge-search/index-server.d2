@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The server side: a push to main becomes index rows.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 20
+  }
+}
+
+direction: right
+
+classes: {
+  process: {
+    style.border-radius: 16
+  }
+  store: {
+    shape: cylinder
+  }
+}
+
+github: "GitHub" {
+  class: process
+}
+
+server: "afakt-server\n(webhooks, REST,\nmodel APIs)" {
+  class: process
+}
+
+stream: "NATS" {
+  class: store
+}
+
+kb: "afakt-kb" {
+  class: process
+}
+
+db: "afakt\ndatabase" {
+  class: store
+}
+
+inference: "Inference server\n(embedding VM,\nat most 8 GB of RAM)" {
+  class: process
+}
+
+github -> server: "push webhook"
+server -> stream: "push event"
+stream -> kb
+kb -> db: "writes"
+server -> db: "reads"
+kb -> server: "asks for\nembeddings"
+server -> inference: "gRPC"

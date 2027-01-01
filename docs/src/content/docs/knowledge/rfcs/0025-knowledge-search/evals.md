@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Evaluation harness
-description: Specifies the model-free Bazel regression test, the five-setup agent evaluation suite, the three task groups, blind cross-provider grading, sample-size math, and governance.
+description: Reports the first agent trial, then specifies the model-free Bazel test, the agent suite, comparisons of graph forms and tracing, grading, sample sizes, cost, and governance.
 x-afakt-id: 01mb75ev1repzrb3f38hq2by1j
 generated:
   by: antigravity/gemini-4-neon
@@ -11,9 +11,14 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T23:15:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      at: "2027-01-01T00:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [knowledge-base, search, evals]
-sidebar: {label: Evaluation harness, order: 5}
+sidebar: {label: Evaluation harness, order: 7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -24,6 +29,31 @@ sidebar: {label: Evaluation harness, order: 5}
 **Decided.** The knowledge base gets a standing evaluation harness with a clear process around it. Agent comparisons include a control with built-in search only and no `af`, and gains in design, planning, or review count as a win even when finished code only breaks even.
 
 The harness runs in two tiers: a fast deterministic Go test in Bazel on every code change, and a scheduled agent suite that measures end-to-end work.
+
+## The first agent trial
+
+One of two agent trials has ended, and the one with only grep and a file reader still runs.
+
+The finished trial took 15 merged pull requests through three setups, on one harness and model, with one session for each pair of pull request and setup. Agents started from the issue, the touched folders, and up to three pages. Then each one listed the pages that bind the work. Its score counted the 50 pages that reviewing agents had used and that `af kb assemble` leaves out.
+
+| Setup | Found of 50 | With an issue about the task (28 pages) | With a broad epic as the issue (22 pages) |
+| --- | --- | --- | --- |
+| Links and grep, without `af` | 23 | 22 | 1 |
+| `af kb` | 24 | 19 | 5 |
+| Full output of `af kb assemble` in the prompt | 26 | 22 | 4 |
+
+Because pages of one case aren't independent, each interval comes from drawing whole cases again and again. The difference between 23 and 24 lies between -16 and +13 points, and the one between 23 and 26 between -9 and +16. The trial can't rank the setups. Agents did far better where the linked issue was about the task than with a broad epic. That suggests that the text of the task counts for more than the tool, though only three cases had an epic. Each session listed about 70 pages, and about 60 of them were in neither of the trial's two target lists. An agent judged afterward that about 30% of those that two or more setups had listed do bind the work. That makes the target lists incomplete, which is a reason for the [pooled grading](#ground-truth-pooling-and-grading) below.
+
+An agent read the session records and sorted the 77 misses:
+
+| Reason for a miss | Misses |
+| --- | --- |
+| The agent stood on a page with a link to it and didn't follow | 30 |
+| The agent never opened a page that leads to it | 21 |
+| No page leads to it | 16 |
+| The agent opened it and left it out | 10 |
+
+The trial has limits. Its first setup isn't the control with built-in search only, because its starting pages came from `af kb assemble` and its agent could run programs in the shell. The trial measured which pages an agent lists, not whether its finished work got better. And it tested no semantic search, so it says nothing about whether meaning finds the pages that words and links miss.
 
 ## Tier 1: model-free Bazel regression test
 
@@ -36,7 +66,7 @@ Because retrieval results enter an agent's context window directly, noise hurts 
 | Metric | Formula and meaning | Why this metric |
 | --- | --- | --- |
 | **Recall@10** | Fraction of relevant pages (grade ≥ 1) present in the top 10 results | Measures whether retrieval actually finds the pages that relations missed |
-| **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with irrelevant hits (as in the 71-PR replay where 629 of 710 added pages weren't cited) |
+| **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with irrelevant hits (as in the replay where the reviews didn't cite 629 of 710 added pages) |
 | **Condensed nDCG@10 (and binary preference)** | Computes normalized discounted cumulative gain (gain `2^grade - 1` divided by `log2(rank + 1)`) after dropping ungraded documents from the ranked list, reported beside binary preference | Ignores ungraded pages instead of counting newly discovered relevant pages as wrong before grading catches up |
 
 The test also reports the **ungraded rate@10** (share of top-10 results lacking a judgment). If ungraded rate@10 exceeds 20%, the test emits a warning so the evaluation maintainer queues those pages for grading.
@@ -50,7 +80,7 @@ Because Tier 1 runs deterministically on pinned inputs, metric variance between 
 
 ## Tier 2: scheduled agent suite
 
-Before any major change to ranking, embedding models, re-rankers, or code-graph features (and otherwise weekly), the harness runs full agent tasks across **five setups** on identical pinned cases. Tier 2 writes a report and doesn't block merges.
+Before any major change to ranking, embedding models, re-rankers, or code-graph features, and otherwise at most once a week, the harness runs full agent tasks across **five setups** on identical pinned cases. Tier 2 writes a report and doesn't block merges.
 
 | Setup | What the agent receives | What it isolates |
 | --- | --- | --- |
@@ -82,6 +112,24 @@ Tier 2 starts with the **review** group because review answers check cleanly aga
 
 Code and design/planning suites join after the review harness passes calibration and runs steadily.
 
+## Comparing how answers show the graph
+
+[Retrieval](retrieval.md#showing-the-graph-to-the-agent) proposes the forms A to D, each with the same pages, and this comparison doesn't cross them with the five setups. Setup 4 uses today's form, so its runs are form B. A, C and D add one arm each, with the same tools as setup 4 and, for D, the walk command.
+
+Run them on the review cases first, once, and again only when the form changes. With 45 review cases that's 135 extra runs. A and C differ from B only in form. D changes which pages the agent reads. Give it a report of its own.
+
+Each arm reports finished work in the three [task groups](#task-groups-never-averaged) and which pages the agent read, and not only which pages it found. Keep the tokens of the list equal across forms, or report them beside the result. With 30 faulty cases, only a large effect on recall shows, and more arms need a stricter correction.
+
+## Tracing
+
+A separate evaluation covers [tracing](tracing.md). Its cases are review tasks whose right links somebody confirmed. Before a run, the harness removes some of those links on purpose, both tags and relations, in the isolated clone. The score counts:
+
+- links that the agent missed,
+- wrong links that it claimed, including a suggestion that it shows as recorded,
+- removed links that the agent reported as gaps.
+
+It runs when tracing changes, not every week.
+
 ## Ground truth, pooling, and grading
 
 **Pooling across all methods.** Earlier embedding trials showed that judging only one retriever's outputs penalizes other retrievers for finding valid ungraded pages. To build relevance judgments for Tier 1 and oracle sets for Tier 2, the harness pools the top candidates returned by every method (relation traversal, BM25, semantic search, hybrid merge, and pages cited by agents during runs). It then deduplicates the pool by `x-afakt-id` and grades each item.
@@ -99,7 +147,7 @@ Code and design/planning suites join after the review harness passes calibration
 - **Pinned to the parent commit.** Every case checks out the exact Git commit right before the original pull request or design task, inside an isolated clone stripped of Git remotes, later commit history, later knowledge base pages, and pull request comments. An agent can't look up the answer in Git log or newer docs.
 - **Permanent identifiers.** Ground-truth page lists store each page's permanent `x-afakt-id`, never fragile paths, so later documentation moves don't break historical cases.
 - **Tuning split and held-out split.** Cases divide into a tuning set (used during ranking and prompt iteration) and a locked held-out set (at least one third of cases, never inspected during tuning and run only before promotion decisions).
-- **Continuous case intake.** Whenever a real reviewer cites a knowledge base page that the task brief omitted, that pull request enters a candidate queue for new Tier 1 and Tier 2 cases.
+- **Continuous case intake.** Whenever a review cites a knowledge base page that the task brief omitted, that pull request enters a candidate queue for new Tier 1 and Tier 2 cases.
 
 ## Sample size and statistical arithmetic
 
@@ -134,7 +182,7 @@ Detecting a 10-point binary gap at `p_d = 0.20..0.25` with 80% power (`alpha = 0
 
 ## Process and governance
 
-![The evaluation loop showing real pull requests feeding case curation, Tier 1 Bazel checks on every change, scheduled Tier 2 agent runs with blind grading, and separated governance over baselines and private reports.](./eval-loop.d2)
+![Real pull requests and reviews become pinned cases, which feed the Tier 1 test on every change and the Tier 2 agent runs. Blind grading adds judgments to the cases and writes a report, and a promotion can raise the Tier 1 limits.](./eval-loop.d2)
 
 ### Separation of duties
 
@@ -145,9 +193,20 @@ The person or agent whose work an evaluation scores never alters that evaluation
 
 ### Cadence, cost caps, and priority
 
-- **Cost budget.** Tier 2 runs stay within a fixed weekly session cap (proposed: at most 5% of each provider account's weekly quota window). Runs stop right away if any shared account exceeds 60% of its seven-day window or signals quota pressure, adopting the lesson from earlier factory evaluation runs that paused after 32 of 384 runs under quota pressure.
-- **Yielding to urgent work.** Weekly agent evaluations run in spare headroom (for example Sunday morning UTC after weekly windows reset) at lower scheduler priority than live builds, reviews, and incident response. Active production work preempts queued evaluation jobs.
-- **Reading and acting on reports.** The evaluation maintainer and the search owner review each weekly or pre-promotion report. A bad report (a statistically detectable drop below Control or Setup 3, or a spike in false blocks on clean changes) halts promotion of the candidate change, opens a follow-up investigation task, and never triggers a silent threshold relaxation.
+The first agent trial gives a measure of cost. Its 45 sessions took about 6 hours of agent time, 11.8 million new input tokens, 2.3 million output tokens and 175 million cached ones. At that rate:
+
+| Batch | Runs | Agent time | New input | Output | Cached input |
+| --- | --- | --- | --- | --- | --- |
+| Weekly suite | 225 | 30 hours | 59 million | 11.5 million | 875 million |
+| Gate before a major change | 300 | 40 hours | 79 million | 15 million | 1.17 billion |
+
+These are estimates. The trial's sessions only looked for pages, so a run that finishes a review or a design can cost more. Nobody has checked that 225 runs a week fit within 5% of an account's week. As a **proposal**, with numbers that nobody has tested:
+
+- **The limit comes first.** Tier 2 uses at most 5% of each provider account's weekly quota. Runs stop right away if a shared account passes 60% of its seven-day window or signals quota pressure. An earlier set of evaluation runs paused after 32 of 384, partly to save quota.
+- **Only changes trigger runs.** A batch waits until search, the form of the pages, or a model has changed since the last report.
+- **A full limit means a longer interval.** When a batch hits the limit, the next one comes later.
+- **Urgent work comes first.** Runs use spare headroom, such as a Sunday morning UTC after weekly windows reset, at lower priority than builds, reviews, and incident response.
+- **Somebody reads each report.** The evaluation maintainer and the search owner review it. A bad report (a detectable drop below Control or setup 3, or more false blocks on clean changes) halts promotion of the candidate, opens a follow-up task, and never relaxes a threshold in silence.
 
 ### Private storage and public visibility
 

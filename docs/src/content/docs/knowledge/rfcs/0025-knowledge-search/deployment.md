@@ -11,6 +11,11 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T23:15:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      at: "2027-01-01T00:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [knowledge-base, search, deployment]
 sidebar: {label: Daemon and deployment, order: 3}
@@ -29,6 +34,8 @@ Following [RFC-0018](../0018-module-layout/index.md), all knowledge indexing, fr
 | --- | --- | --- |
 | [Hosted mode](../../terms/hosted-mode.md) (larger installation) | Standalone `afakt-kb` daemon on an always-on Linux host, beside `afakt-server` | PostgreSQL and NATS JetStream |
 | [Embedded mode](../../terms/embedded-mode.md) (single server for one person) | Inside `afakt-server`'s own process via the module's server package | Built-in SQLite and built-in NATS |
+
+![A push to main reaches afakt-server as a webhook, which the receiver publishes to NATS. afakt-kb writes the changed files' index rows to the database. It asks the server for embeddings, which the server gets from the inference server over gRPC. For a local worktree, the server reads the database after an access check.](./index-server.d2)
 
 In both modes, one store package serves SQLite and PostgreSQL, keeping fragment tables private to the `knowledge` module with migrations under `internal/modules/knowledge/internal/store/migrate/{sqlite,postgresql}/`.
 
@@ -64,7 +71,7 @@ This keeps one credential and network boundary around the inference server while
 
 `afakt-kb` tracks `main` through two paths:
 
-1. **Event-driven indexing.** `afakt-server`'s existing [GitHub webhook receiver](../../engineering/architecture/github-webhooks/index.md) validates webhook signatures and publishes push events onto `AFAKT_EXTERNAL_EVENTS` in NATS JetStream. `afakt-kb` subscribes to push events for each tracked repository's default branch and fetches new Git objects from the repository mirror (or GitHub via the configured GitHub App). It then computes fragments for changed blobs and commits them to afakt's database.
+1. **Event-driven indexing.** `afakt-server`'s [GitHub webhook receiver](../../engineering/architecture/github-webhooks/index.md) checks signatures and publishes to `AFAKT_EXTERNAL_EVENTS` in NATS JetStream. On `main` it publishes only pull request webhooks. Push events have to join them. `afakt-kb` then subscribes to push events for each tracked repository's default branch and fetches new Git objects from the repository mirror (or GitHub via the configured GitHub App). It then computes fragments for changed blobs and commits them to afakt's database.
 2. **Periodic reconciliation.** Webhooks can drop during network outages or restarts, and single-server embedded installations may run without a public webhook address. On a regular schedule (for example every 10 minutes), `afakt-kb` compares each tracked repository's indexed commit against the current remote `main` head and indexes any missed commits.
 
 **Two-phase commit per push (awaiting approval).** `afakt-kb` writes parsed text, metadata, symbols, and unresolved links first, advancing `indexed_commit` right away so text search and relations update within seconds of a push. It enqueues new `section_hash` values for asynchronous embedding through the model API. Once vectors arrive, it writes them to the section-embedding table and decrements `pending_sections`. If the inference server is unreachable, the queue backs off and retries automatically without blocking text indexing.

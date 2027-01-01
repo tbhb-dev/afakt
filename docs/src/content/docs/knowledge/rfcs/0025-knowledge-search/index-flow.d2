@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# One af kb index run from Git and working files to the query answer.
+# One af kb index run in a worktree.
 
 vars: {
   d2-config: {
@@ -10,14 +10,9 @@ vars: {
   }
 }
 
-direction: down
+direction: right
 
 classes: {
-  boundary: {
-    style.stroke-dash: 5
-    style.fill: transparent
-    style.font-size: 16
-  }
   process: {
     style.border-radius: 16
   }
@@ -26,79 +21,38 @@ classes: {
   }
 }
 
-local: Agent worktree (Linux, macOS, Windows) {
-  class: boundary
-  label.near: top-left
-  direction: right
-
-  git: "Git index + working tree\n(normalized paths and\nGit blob IDs)" {
-    class: store
-    width: 240
-  }
-
-  cache: "Local fragment cache\n(shared across worktrees)" {
-    class: store
-    width: 240
-  }
-
-  parser: "Local parser\n(unfetched or edited blobs)" {
-    class: process
-    width: 240
-  }
-
-  join: "Overlay and link join\n(SQLite FTS5 + vectors)" {
-    class: store
-    width: 240
-  }
-
-  answer: "Query answer\n(provenance + freshness)" {
-    class: process
-    width: 240
-  }
-
-  grep: "af kb grep (ripgrep)\n(fallback without index)" {
-    class: process
-    width: 240
-  }
-
-  git -> cache: "look up blob IDs"
-  cache -> parser: "misses or offline"
-  cache -> join: "cached fragments"
-  parser -> join: "new fragments"
-  join -> answer: "BM25 + vector scan"
-  git -> grep: "index missing\nor corrupt"
+list: "Worktree\nfile list" {
+  class: store
 }
 
-server: Server side {
-  class: boundary
-  label.near: top-left
-  direction: right
-
-  api: "afakt-server REST API\n(GET /index-status,\nPOST /fragments/fetch)" {
-    class: process
-    width: 250
-  }
-
-  db: "afakt database\n(repo-scoped fragments\n+ section embeddings)" {
-    class: store
-    width: 250
-  }
-
-  kb: "afakt-kb daemon\n(indexes pushes to main)" {
-    class: process
-    width: 240
-  }
-
-  inf: "Inference server\n(embedding VM <= 8 GB RAM)" {
-    class: process
-    width: 260
-  }
-
-  api -> db: "authorized\nrepo lookup"
-  kb -> db: "writes fragments"
-  kb -> api: "model API call\nfor embeddings"
-  api -> inf: "gRPC only"
+cache: "Local\nfragment cache" {
+  class: store
 }
 
-local.cache -> server.api: "fetch missing blob IDs\n(zstd JSONL, <= 1,000/batch)"
-local.cache <- server.api: "found fragments +\nmissing list"
+server: "afakt-server" {
+  class: process
+}
+
+parser: "Local parser" {
+  class: process
+}
+
+index: "Worktree\nindex" {
+  class: store
+}
+
+answer: "Answer" {
+  class: process
+}
+
+grep: "af kb grep" {
+  class: process
+}
+
+list -> cache: "blob IDs"
+server -> cache: "missing\nfragments"
+cache -> parser: "still missing"
+cache -> index
+parser -> index
+index -> answer
+list -> grep: "no usable index"

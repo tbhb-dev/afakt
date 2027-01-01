@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Code indexing and graph
-description: Proposes per-file code fragments with symbols and unresolved links that connect requirements to functions and tests, along with trial accuracy and open parser choices.
+description: Proposes per-file code fragments with symbols and unresolved references, joined locally into a code graph, along with trial accuracy and open parser choices.
 x-afakt-id: 01mb75etppfy7v4cfdga12ymez
 generated:
   by: antigravity/gemini-4-neon
@@ -11,6 +11,11 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-4-neon
       at: "2026-12-31T23:15:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      at: "2027-01-01T00:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [knowledge-base, search, code-graph]
 sidebar: {label: Code, order: 4}
@@ -23,9 +28,9 @@ sidebar: {label: Code, order: 4}
 
 ## Scope and gate
 
-**Decided.** The code indexing layer belongs to afakt on top of tree-sitter or a similar parser. No third-party product for code graphs becomes a dependency. Earlier knowledge-graph storage research reached the same conclusion: every maintained off-the-shelf graph engine runs as a separate Python or TypeScript service and creates a second system of record.
+**Decided.** The code indexing layer belongs to afakt on top of tree-sitter or a similar parser. No third-party product for code graphs becomes a dependency.
 
-**Proposed gate.** Building the code graph waits until the [evaluation harness](evals.md) proves that knowledge base search helps agents and shows where code-graph edges add further value. Knowledge base text and semantic search come first. Code symbol indexing and cross-file linking follow only once agent runs justify the added parser and maintenance cost.
+**Proposed gate.** Building the code graph waits until the [evaluation harness](evals.md) proves that knowledge base search helps agents and shows where code-graph edges add further value. Knowledge base text and semantic search come first. Code symbol indexing and cross-file linking follow only once agent runs justify the added parser and maintenance cost. [Test tags](tracing.md#tags-in-tests) are an exception, because reading their comment lines doesn't depend on a code graph.
 
 ## Fragments for source files
 
@@ -48,24 +53,18 @@ In a trial of a third-party code graph over this repository's Go code:
 | False links among interface implementers | About 25% (one quarter) |
 | Call links resolvable from one file alone | 0% (none) |
 
-One file alone didn't hold enough context to compute a call link, and syntax-only inference of interface implementers produced about one quarter false edges. That empirical result validates splitting indexing into two stages:
+One file alone didn't hold enough context to compute a call link, and about a quarter of the tool's links between interfaces and implementers were false. Because of the first result, indexing splits between a stage for each file and a join:
 
 1. **Fragment stage (pure, per-file, cacheable).** The parser extracts symbols, doc comments, and raw unresolved call and import references from one file's bytes.
 2. **Join stage (local or central, cross-file).** Once all active paths in a commit or worktree resolve, the linker joins imports and package or module namespaces against declared symbols to construct call edges and test links.
 
-Because the join runs over active worktree paths after applying tombstones, editing or renaming a Go file updates its callers and called functions right away without re-parsing untouched files.
+Because the join runs over the paths on the worktree's file list, editing or renaming a Go file updates its callers and called functions right away without re-parsing untouched files.
 
-## One graph from requirement to test
+## From a requirement down to functions
 
-An earlier ruling emphasizes tying requirement verification to code mechanically rather than by memory. Combining knowledge base relations with the code graph creates one traversable path:
+[Tracing requirements](tracing.md) describes the chain from a requirement to its pages, code, and tests. A code graph would lengthen the chain at its lower end, below a folder that a page lists or a test with a tag. There it would add functions and the calls between them. An agent that changes a helper function could then follow the calls up to a listed file, and from there to the requirements. In the replay of merged pull requests, `af kb assemble` missed 52 of the 189 pages because no page listed the changed code. No trial has tested how much of that gap this path would close.
 
-1. **Requirement record** (`docs/src/requirements/...`) links via `describes` (reverse) to its **architecture page**, and directly via `x-afakt-paths`, `x-afakt-code`, and `x-afakt-tests` to source files and test targets.
-2. **Code path** resolves to the **declared functions and types** in those files.
-3. **Call graph edges** connect each function to its **callers** and **called functions** along with the **unit or integration tests** that invoke it.
-
-During review or planning, an agent changing a helper function can trace upward from the edited function to its callers and to the files listed in `x-afakt-paths`. From there, relation links lead directly to the binding requirements and security controls. That path closes the 52-page missing-code-link gap observed in the 71-pull-request trial when a change touches an internal helper rather than the top-level file listed in front matter.
-
-Interface-implementer edges include an explicit `inferred` or lower-confidence label unless resolved by a full type checker. That label keeps the ~25% false-implementer rate out of binding context.
+An edge from an interface to an implementer has an `inferred` label unless a full type checker resolved it, and never makes anything bind.
 
 ## Open choices
 
@@ -86,7 +85,7 @@ Go is afakt's primary language, and Go's standard library provides both syntax p
 
 | Option | Strengths | Drawbacks |
 | --- | --- | --- |
-| **Syntax-only per file (`go/parser` for Go, tree-sitter for other languages) (recommended first)** | Pure Go with no cgo and fast parsing (~1 ms per file). Keeps fragments pure per file for worktree caching, and works even when the worktree doesn't compile yet | Can't resolve runtime interface implementations with 100% precision. Method calls on inferred variable types rely on name and package heuristics |
+| **Syntax-only per file (`go/parser` for Go, tree-sitter for other languages) (recommended first)** | Pure Go with no cgo and fast parsing (about 1 ms per file, an estimate). Keeps fragments pure per file for worktree caching, and works even when the worktree doesn't compile yet | Can't resolve runtime interface implementations with 100% precision. Method calls on inferred variable types rely on name and package heuristics |
 | **Full type checking (`go/types` and `go/packages`)** | Exact method dispatch and exact interface-implementer edges, eliminating the ~25% false implementer rate | Much slower and requires loading the whole Go module and generated Bazel or API files. Fails when uncommitted edits have syntax or type errors and breaks pure per-file fragments |
 
 **Recommendation.** Use Go's standard `go/parser` for Go fragments without WebAssembly overhead or cgo, and tree-sitter for TypeScript, Starlight Markdown with JSX, Python, and shell files. Join call edges across files in the local index. Reserve optional `go/types` enrichment on `afakt-kb` (for clean `main` commits only) if the evaluation harness later demonstrates that interface-implementer accuracy moves review or planning outcomes.

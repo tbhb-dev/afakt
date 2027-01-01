@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# The standing evaluation loop and separation of duties.
+# The standing evaluation loop.
 
 vars: {
   d2-config: {
@@ -13,11 +13,6 @@ vars: {
 direction: down
 
 classes: {
-  group: {
-    style.stroke-dash: 5
-    style.fill: transparent
-    style.font-size: 16
-  }
   process: {
     style.border-radius: 16
   }
@@ -26,64 +21,44 @@ classes: {
   }
 }
 
-intake: "Real pull requests and reviews\n(missed citations and confirmed faults)" {
+intake: "Real pull requests and reviews" {
   class: process
-  width: 360
 }
 
-curation: Eval maintainer (separate duty) {
-  class: group
-  label.near: bottom-center
-  direction: right
-
-  cases: "Parent-pinned case set\n(tuning + locked held-out;\npermanent x-afakt-id refs)" {
-    class: store
-    width: 280
-  }
-
-  floors: "Tier 1 baseline limits\n(updated only after\nverified gains)" {
-    class: store
-    width: 260
-  }
-}
-
-runners: Two-tier harness {
-  class: group
-  label.near: bottom-center
-  direction: right
-
-  tier1: "Tier 1: Bazel Go test\n(model-free, every PR;\nRecall, F0.5, condensed nDCG)" {
-    class: process
-    width: 290
-  }
-
-  tier2: "Tier 2: Weekly agent suite\n(5 setups: Control, Passive,\nAssemble, Search, Oracle)" {
-    class: process
-    width: 290
-  }
-}
-
-grading: "Blind cross-provider grading\n(2 model families, pooled candidates;\noperator spot-check on disagreements;\nlabeled agent-judged)" {
-  class: process
-  width: 380
-}
-
-report: "Report and private archive\n(n, 95% CI, smallest gap; three groups\nnever averaged; stored in private repo)" {
+cases: "Pinned cases\n(the maintainer's)" {
   class: store
-  width: 380
 }
 
-decision: "Promotion or investigation\n(blocks promotion on detectable drops;\nfeeds ranking and relation fixes)" {
+limits: "Tier 1 limits\n(the maintainer's)" {
+  class: store
+}
+
+tier1: "Tier 1: model-free test\n(every change)" {
   class: process
-  width: 380
 }
 
-intake -> curation.cases: "new candidate cases"
-curation.cases -> runners.tier1: "saved queries + PR replays"
-curation.floors -> runners.tier1: "non-regression gate"
-curation.cases -> runners.tier2: "pinned parent commits"
-runners.tier2 -> grading: "blind traces + pooled pages"
-grading -> report: "scored outcomes"
-grading -> curation.cases: "newly graded pool items"
-report -> decision: "evidence above smallest gap"
-decision -> curation.floors: "approved baseline raise"
+tier2: "Tier 2: agent runs\n(at most weekly)" {
+  class: process
+}
+
+grading: "Blind grading\n(two model providers)" {
+  class: process
+}
+
+report: "Report" {
+  class: store
+}
+
+decision: "Promote or investigate" {
+  class: process
+}
+
+intake -> cases
+cases -> tier1
+limits -> tier1
+cases -> tier2
+tier2 -> grading
+grading -> report
+report -> decision
+grading -> cases: "new judgments"
+decision -> limits: "raise"
