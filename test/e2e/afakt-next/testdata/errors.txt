@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! afakt-next completion
+! stdout .
+stderr '^error: usage:'
+
+! afakt-server-next start
+! stdout .
+stderr '^error: usage: unknown command "start" for "afakt-server-next"$'
+
+! afakt-worker-next start
+! stdout .
+stderr '^error: usage: unknown command "start" for "afakt-worker"$'
+
+# Nothing listens there, as when no server runs.
+! afakt-next --socket /nonexistent/server.sock llm profile create claude-code primary --secret work
+! stdout .
+stderr '^error: server-unreachable: '

@@ -103,6 +103,9 @@ x-afakt-rules:
         program: //test/e2e/afakt:afakt_test
         shows: The scripts run the built `afakt` with wrong calls, and find each error on standard error and nothing on standard output.
       - method: test
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: The scripts find the same for wrong calls of `afakt-next`, `afakt-server-next`, and `afakt-worker-next`.
+      - method: test
         program: //test/e2e/af:af_test
         shows: The scripts find the same for wrong calls of `af`.
       - method: test

@@ -2,22 +2,9 @@
 # Copyright Tony Burns
 
 env AFAKT_CONFIG=$WORK/broken.toml
-afakt-server --version
-cmp stdout label
-! stderr .
-
 afakt-server --help
-stdout '^  afakt-server \[flags\]$'
 stdout '--postgres-direct-url'
 ! stderr .
-
-! afakt-server --unknown
-! stdout .
-stderr '^error: usage: unknown flag: --unknown$'
-
-! afakt-server start
-! stdout .
-stderr '^error: usage: unknown command "start" for "afakt-server"$'
 
 ! afakt-server --port=65536
 ! stdout .

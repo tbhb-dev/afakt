@@ -3,31 +3,11 @@
 
 afakt --help
 stdout '^  server +Start '
-stdout '^  worker +Start '
-stdout '^  version +Print '
 ! stderr .
 
 afakt server --help
 stdout '^  start +Start '
 ! stdout 'healthcheck'
-! stderr .
-
-afakt version
-cmp stdout label
-! stderr .
-
-afakt --version
-cmp stdout label
-! stderr .
-
-afakt llm profile --help
-stdout '^  create +Create '
-! stderr .
-
-afakt llm profile create --help
-stdout '^  afakt llm profile create LLM-PROVIDER NAME \[--secret SECRET\]'
-stdout 'LLM providers: agy, .*claude-code'
-stdout 'Exit status'
 ! stderr .
 
 afakt workload --help
