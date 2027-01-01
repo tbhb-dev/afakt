@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
 const (
-	jsonFormat  = "json"
 	sessionPath = "/api/v1/auth/sessions"
 	signInTime  = "2027-01-01T12:00:00Z"
 	certEnd     = "2027-01-02T12:00:00Z"
@@ -24,56 +24,71 @@ const (
 func TestSessionAdministration(t *testing.T) {
 	t.Parallel()
 
+	var removed atomic.Bool
+
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			serveSessions(t, writer, request, &removed)
+		}),
+	)
+	defer server.Close()
+
 	for _, test := range []struct {
-		name, format, body string
-		response, status   int
-		text               []string
+		args    []string
+		text    []string
+		status  int
+		removed bool
 	}{
-		{"human", "human", sessionList, http.StatusOK, 0, []string{`studio\x1b[2J\nnext`, sessionID, signInTime, certEnd}},
-		{"json", jsonFormat, sessionList, http.StatusOK, 0, []string{sessionID, signInTime, certEnd}},
-		{"missing", jsonFormat, "{}", http.StatusOK, 1, nil},
-		{"sign-in date", jsonFormat, strings.ReplaceAll(sessionList, signInTime, signedPart), http.StatusOK, 1, nil},
-		{"certificate date", jsonFormat, strings.ReplaceAll(sessionList, certEnd, pasted), http.StatusOK, 1, nil},
-		{"refused", jsonFormat, pasted, http.StatusForbidden, 1, nil},
+		{[]string{listWord}, []string{`studio\x1b[2J\nnext`, sessionID, signInTime, certEnd}, 0, false},
+		{[]string{listWord, jsonFlag}, []string{sessionID, signInTime, certEnd}, 0, false},
+		{[]string{deleteWord, sessionID, dryRunFlag}, []string{"Would end sign-in " + sessionID}, 0, false},
+		{[]string{deleteWord, pasted}, []string{"usage"}, 1, false},
+		{[]string{deleteWord, sessionID}, []string{"Ended sign-in " + sessionID}, 0, true},
+		{[]string{listWord, jsonFlag}, []string{`"sessions":[]`}, 0, true},
+		{[]string{deleteWord, sessionID, dryRunFlag}, []string{"No sign-in has this ID."}, 1, true},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		status, out, diagnostic := execute(t, server, test.args...)
+		if status != test.status || removed.Load() != test.removed {
+			t.Error("unexpected sign-in administration result")
+		}
 
-			handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				if request.Method != http.MethodGet || request.URL.Path != sessionPath {
-					t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
-				}
-
-				writer.Header().Set("Content-Type", "application/json")
-				writer.WriteHeader(test.response)
-				_, _ = io.WriteString(writer, test.body)
-			})
-
-			server := httptest.NewServer(handler)
-			defer server.Close()
-
-			status, out, diagnostic := execute(t, server, listWord, "--format="+test.format)
-			if status != test.status || (status != 0 && out != "") {
-				t.Error("unexpected sign-in list result")
+		for _, text := range test.text {
+			if !strings.Contains(out+diagnostic, text) {
+				t.Errorf("missing %q", text)
 			}
+		}
 
-			checkSessionOutput(t, test.text, out, diagnostic)
-		})
+		for _, secret := range []string{"example_string", signedPart, "\x1b", "\nnext"} {
+			if strings.Contains(out+diagnostic, secret) {
+				t.Errorf("unsafe output for %v", test.args)
+			}
+		}
 	}
 }
 
-func checkSessionOutput(t *testing.T, want []string, out, diagnostic string) {
+func serveSessions(
+	t *testing.T,
+	writer http.ResponseWriter,
+	request *http.Request,
+	removed *atomic.Bool,
+) {
 	t.Helper()
 
-	for _, text := range want {
-		if !strings.Contains(out, text) {
-			t.Errorf("missing %q", text)
-		}
-	}
+	writer.Header().Set("Content-Type", "application/json")
 
-	for _, secret := range []string{"example_string", signedPart, "\x1b", "\nnext"} {
-		if strings.Contains(out+diagnostic, secret) {
-			t.Error("unsafe sign-in list output")
+	switch {
+	case request.Method == http.MethodGet && request.URL.Path == sessionPath:
+		body := sessionList
+		if removed.Load() {
+			body = `{"sessions":[]}`
 		}
+
+		_, _ = io.WriteString(writer, body)
+	case request.Method == http.MethodDelete && request.URL.Path == sessionPath+"/"+sessionID:
+		removed.Store(true)
+		writer.WriteHeader(http.StatusNoContent)
+	default:
+		t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+		writer.WriteHeader(http.StatusBadRequest)
 	}
 }

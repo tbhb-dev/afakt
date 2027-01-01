@@ -4,6 +4,8 @@
 package auth_test
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -17,7 +19,14 @@ import (
 )
 
 const (
-	listWord = "list"
+	deleteWord = "delete"
+	listWord   = "list"
+	dryRunFlag = "--dry-run"
+	jsonFlag   = "--json"
+
+	contentType   = "Content-Type"
+	jsonType      = "application/json"
+	pasteFragment = "example_string"
 
 	sessionID  = "e56f87e7-e705-59d8-9329-c037113715d0"
 	pasted     = "afakt_af_example_string_to_paste"
@@ -61,4 +70,46 @@ func execute(t *testing.T, server *httptest.Server, args ...string) (int, string
 	t.Logf("auth %v exited %d, stdout %q, stderr %q", args, status, stdout, stderr)
 
 	return status, stdout, stderr
+}
+
+func TestBadAuthAnswers(t *testing.T) {
+	t.Parallel()
+
+	sessionArgs := []string{listWord}
+	sessionDelete := []string{deleteWord, sessionID}
+
+	const empty = "{}"
+
+	for _, test := range []struct {
+		name   string
+		args   []string
+		status int
+		body   string
+	}{
+		{"session list missing", sessionArgs, http.StatusOK, empty},
+		{"session date", sessionArgs, http.StatusOK, strings.ReplaceAll(sessionList, signInTime, signedPart)},
+		{"certificate date", sessionArgs, http.StatusOK, strings.ReplaceAll(sessionList, certEnd, pasted)},
+		{"session list refused", sessionArgs, http.StatusForbidden, pasted},
+		{"session deletion bad status", sessionDelete, http.StatusOK, empty},
+		{"session deletion refused", sessionDelete, http.StatusForbidden, pasted},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(
+				http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+					writer.Header().Set(contentType, jsonType)
+					writer.WriteHeader(test.status)
+					_, _ = io.WriteString(writer, test.body)
+				}),
+			)
+			defer server.Close()
+
+			status, out, diagnostic := execute(t, server, test.args...)
+			if status != 1 || out != "" || strings.Contains(diagnostic, pasteFragment) ||
+				strings.Contains(diagnostic, signedPart) {
+				t.Error("expected a diagnostic without credentials")
+			}
+		})
+	}
 }

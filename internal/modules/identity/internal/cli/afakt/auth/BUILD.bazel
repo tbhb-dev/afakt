@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
+        "//internal/modules/identity/internal/cli/afakt/auth/delete",
         "//internal/modules/identity/internal/cli/afakt/auth/list",
         "//internal/platform/cli",
         "//internal/platform/cli/authclient",

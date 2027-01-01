@@ -33,7 +33,7 @@ afakt-next auth [--help]
 
 ## Description
 
-Use [`afakt-next auth list`](afakt-next-auth-list.1.md) to see sign-ins.
+Use [`afakt-next auth list`](afakt-next-auth-list.1.md) to see sign-ins and [`afakt-next auth delete`](afakt-next-auth-delete.1.md) to end a sign-in.
 
 Run the command on the server's computer. Use `--socket PATH` or `AFAKT_NEXT_SOCKET` to name the server's Unix socket.
 

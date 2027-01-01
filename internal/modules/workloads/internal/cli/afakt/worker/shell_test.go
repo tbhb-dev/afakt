@@ -143,7 +143,7 @@ func printedJoin(t *testing.T, text string) string {
 	var out, stderr strings.Builder
 
 	proc := cli.Process{
-		Args:   []string{noun, "token", "create", asPlain},
+		Args:   []string{noun, "token", "create", "--format=human"},
 		Stdin:  strings.NewReader(""),
 		Stdout: &out, Stderr: &stderr, Version: release,
 		LookupEnv: func(string) (string, bool) { return "", false },

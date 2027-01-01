@@ -58,7 +58,7 @@ The server needs the setting `server.worker_api_origin`. Without it, the server 
 : Write JSON, the same as `--format json`.
 
 `--plain`
-: Write plain text.
+: Write only the string, followed by a line break.
 
 `--format FORMAT`
 : Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_NEXT_OUTPUT` sets the format. Without that, the format is `json` for an agent, `human` in a terminal, and `plain` elsewhere.
