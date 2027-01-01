@@ -25,6 +25,8 @@ x-afakt-relations:
     - ../../../../../../requirements/server/spare-the-only-mac.yaml
     - ../../../../../../requirements/server/waiting-launch.yaml
     - ../../../../../../requirements/server/worker-that-fits.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../../../../../requirements/server/one-server-per-database.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -221,6 +221,9 @@ func TestDiffRefused(t *testing.T) {
 	for _, from := range []string{"HEAD", strings.Repeat("1", 40), tree} {
 		guest.refused(t.Context(), t, from, 1<<20, "bad_from")
 	}
+
+	write(t, guest.workspace, ".git/HEAD", []byte("ref: refs/heads/.invalid\n"))
+	guest.refused(t.Context(), t, guest.from, 1<<20, "bad_head")
 }
 
 func pipe(t *testing.T, folder, name string) {

@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
-load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+load("//cmd:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -39,11 +39,16 @@ go_library(
 
 go_test(
     name = "af-next_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "server_test.go",
+    ],
     embed = [":af-next_lib"],
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverclient",
+        "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/testutil",
         "//internal/platform/testutil/cli",
     ],
 )

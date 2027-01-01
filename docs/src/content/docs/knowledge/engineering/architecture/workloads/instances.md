@@ -6,6 +6,9 @@ x-afakt-id: 01mb1aawx5etg8d5cvzpcg1qcy
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/worker/second-start.yaml
+    - ../../../../../../requirements/server/spare-the-only-mac.yaml
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"

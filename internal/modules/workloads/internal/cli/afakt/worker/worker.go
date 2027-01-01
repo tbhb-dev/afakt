@@ -5,6 +5,7 @@
 package worker
 
 import (
+	"context"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -17,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/uncordon"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/confirm"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -63,7 +65,14 @@ func NewCmdWorker(opts Options) *cobra.Command {
 		}, uncordon.Run),
 		join.NewCmdJoin(join.Options{
 			Connect: func(dataDir string) (join.Worker, error) { return opts.dialLocal(dataDir) },
-			Ask:     opts.ask, Stdin: opts.Process.Stdin, Hostname: os.Hostname,
+			Ask: func(
+				ctx context.Context, mode cli.OutputMode, text, question string,
+			) (bool, error) {
+				return confirm.Ask(
+					ctx, opts.Process.Getenv, opts.Terminal, mode, text, question,
+				)
+			},
+			Stdin: opts.Process.Stdin, Hostname: os.Hostname,
 			FolderVariable: opts.FolderVariable, Process: opts.Process, Output: opts.Output,
 		}, join.Run),
 		token.NewCmdToken(token.Options{

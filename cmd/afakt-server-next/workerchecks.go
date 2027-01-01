@@ -11,8 +11,6 @@ import (
 	"crypto"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,7 +20,9 @@ import (
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
@@ -124,17 +124,12 @@ func (a authority) paste(origin string) func(secrets.Bytes, []byte) (string, err
 			return "", err
 		}
 
-		data, err := json.Marshal(struct {
-			Address     string          `json:"address"`
-			TrustDomain string          `json:"trustDomain"`
-			TrustBundle json.RawMessage `json:"trustBundle"`
-			JoinToken   string          `json:"joinToken"`
-		}{origin, bundle.TrustDomain().String(), trustBundle, string(joinToken.Reveal())})
-		if err != nil {
-			return "", fmt.Errorf("write the string to paste: %w", err)
-		}
-
-		return pastedPrefix + base64.RawURLEncoding.EncodeToString(data), nil
+		return joinstring.JoinString{
+			Address:     origin,
+			TrustDomain: bundle.TrustDomain().String(),
+			TrustBundle: trustBundle,
+			JoinToken:   spiffe.NewSecret(string(joinToken.Reveal())),
+		}.Encode(workloads.WorkerJoinPrefix)
 	}
 }
 
