@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt-next --help
+stdout '^  worker +Manage '
+stdout '^  version +Print '
+! stderr .
+
+afakt-next llm profile --help
+stdout '^  create +Create '
+! stderr .
+
+afakt-next llm profile create --help
+stdout '^  afakt llm profile create LLM-PROVIDER NAME --secret SECRET'
+stdout 'LLM providers: agy, .*claude-code'
+stdout 'Exit status'
+! stderr .
+
+# Help needs no configuration, so a broken one changes nothing.
+env AFAKT_NEXT_CONFIG=$WORK/broken.toml
+afakt-next config --help
+stdout '^  check +Check configuration files without starting anything'
+stdout '^  show +Show configuration values and where they come from'
+! stderr .
+
+afakt-server-next --help
+stdout '^  afakt-server-next \[flags\]$'
+stdout ' +--health-address '
+! stderr .
+
+afakt-worker-next --help
+stdout '^  afakt-worker \[flags\]$'
+stdout ' +--health-address '
+! stderr .
+
+-- broken.toml --
+port=

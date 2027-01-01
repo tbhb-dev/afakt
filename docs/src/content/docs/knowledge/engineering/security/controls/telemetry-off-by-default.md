@@ -62,7 +62,7 @@ x-afakt-requirements:
 
 A record of a call has a fixed set of fields. The user's input fills one of them, with the host name of the registry. [The boundary](../boundaries/command-to-telemetry-collector.md) lists them all.
 
-`afakt-server-next` and `afakt-worker-next` read the same variable, and with an `http` or `https` URL there, send their log records. A broken URL stops their start. Unlike a record of a call, a log record has no fixed set of fields, and contains what its log line does, such as a workload's ID and the text of an error. What the table below says about a record of a call doesn't hold for it.
+`afakt-server-next` and `afakt-worker-next` read the same variable, and with an `http` or `https` URL there, send their log records. The server also sends spans of its agent launches. A broken URL stops their start. Unlike a record of a call, a log record has no fixed set of fields, and contains what its log line does, such as a workload's ID and the text of an error. What the table below says about a record of a call doesn't hold for it.
 
 ## Requirements
 

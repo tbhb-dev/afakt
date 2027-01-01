@@ -111,7 +111,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	// Last, so that the collector gets the records of the whole stop.
 	defer providers.Stop(ctx, telemetryStopLimit)
 
-	err = serve(ctx, log, providers.Requests(), cfg, proc.Version, mods)
+	err = serve(ctx, log, cfg, proc.Version, providers, mods)
 
 	return cli.Exit(err, proc.Stderr, mode)
 }
@@ -119,9 +119,9 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 func serve(
 	ctx context.Context,
 	log *slog.Logger,
-	record *telemetry.HTTP,
 	cfg serverConfig,
 	version string,
+	providers *telemetry.Providers,
 	mods moduleSet,
 ) error {
 	// Before anything opens, so that a refused address of the web UI stops the start here.
@@ -135,12 +135,12 @@ func serve(
 		return err
 	}
 
-	prog, err := build(log, cfg, version, conn, mods)
+	prog, err := build(log, cfg, version, providers, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
 
-	prog.record = record
+	prog.record = providers.Requests()
 
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
@@ -250,6 +250,7 @@ func startListeners(
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
 			Runtime:       cfg.dataDir,
+			LogAgent:      true, // The commands of people call this listener only.
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
