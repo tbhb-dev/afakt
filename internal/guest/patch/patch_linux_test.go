@@ -41,7 +41,7 @@ type workspace struct {
 	from   string // The start commit.
 }
 
-// newWorkspace has one commit with the files "a" and "dir/b", after prepare.
+// newWorkspace has one commit with the files "a" and inFolder, after prepare.
 func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
 	tb.Helper()
 
@@ -49,7 +49,7 @@ func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
 	repo := workspace{tb, source, ""}
 	repo.git("init", "-q")
 	repo.write("a", "one\n")
-	repo.write("dir/b", "two\r\n")
+	repo.write(inFolder, "two\r\n")
 
 	for _, step := range prepare {
 		step(repo)
@@ -486,7 +486,7 @@ func changes(module workspace, submodule string) map[string]change {
 		}, submodule, "sub/", nil},
 		"removed submodule": {
 			func(w workspace, _ string) { remove(w, "sub") },
-			"\ta\n",
+			entryA,
 			"sub\n",
 			nil,
 		},
@@ -495,7 +495,7 @@ func changes(module workspace, submodule string) map[string]change {
 		}, "\tsub/g\n", submodule, nil},
 		"new repository": {func(w workspace, p string) {
 			w.repositoryIn("new/inner", p)
-		}, submodule, "inner", []string{"new/inner"}},
+		}, submodule, nestedName, []string{"new/inner"}},
 		"repository without a commit": {func(w workspace, _ string) {
 			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, made), 0o700))
 			w.git("init", "-q", made)
@@ -504,7 +504,7 @@ func changes(module workspace, submodule string) map[string]change {
 		"repository in place of a file": {func(w workspace, p string) {
 			remove(w, "a")
 			w.repositoryIn("a", p)
-		}, submodule, "\ta\n", []string{"a"}},
+		}, submodule, entryA, []string{"a"}},
 	}
 }
 
@@ -690,7 +690,7 @@ func TestFrom(t *testing.T) {
 	})
 	long.write("a", "changed\n")
 
-	if got := long.applied(long.patch()); !strings.Contains(got, "\ta\n") {
+	if got := long.applied(long.patch()); !strings.Contains(got, entryA) {
 		t.Errorf("sha256: %s", got)
 	}
 }
@@ -785,7 +785,7 @@ func TestPackOfAnotherOwner(t *testing.T) {
 
 	if got := repo.applied(
 		diff,
-	); !strings.Contains(got, "\ta\n") ||
+	); !strings.Contains(got, entryA) ||
 		!strings.Contains(diff, "+changed") {
 		t.Errorf("tree:\n%s\npatch:\n%s", got, diff)
 	}
@@ -797,11 +797,11 @@ func TestIgnored(t *testing.T) {
 	t.Parallel()
 
 	repo := newWorkspace(t)
-	repo.write(".gitignore", "out/\n*.log\n")
+	repo.write(ignoreFile, "out/\n*.log\n")
 	repo.write("out/1", "")
 	repo.write("out/deep/2", "")
 	repo.write("x.log", "")
-	repo.write("new", "")
+	repo.write(newName, "")
 
 	diff, left := repo.patchAndLeft()
 	if left.Ignored != 3 || strings.Contains(diff, "b/out/") || !strings.Contains(diff, "b/new") {
@@ -811,13 +811,13 @@ func TestIgnored(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "outside")
 	must(t, os.WriteFile(outside, []byte("* binary\nnew\n"), 0o600))
 
-	for _, name := range []string{".gitignore", ".gitattributes"} {
+	for _, name := range []string{ignoreFile, ".gitattributes"} {
 		repo.write(name, "")
 		must(t, os.Remove(filepath.Join(repo.source.Workspace, name)))
 		must(t, os.Symlink(outside, filepath.Join(repo.source.Workspace, name)))
 	}
 
-	repo.write("new", "text\n")
+	repo.write(newName, "text\n")
 
 	diff, left = repo.patchAndLeft()
 	if left.Ignored != 0 || !strings.Contains(diff, "+text") {
@@ -844,7 +844,7 @@ func TestEnds(t *testing.T) {
 	}
 
 	repo.clean()
-	must(t, unix.Mkfifo(filepath.Join(repo.source.Workspace, ".gitignore"), 0o600))
+	must(t, unix.Mkfifo(filepath.Join(repo.source.Workspace, ignoreFile), 0o600))
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
