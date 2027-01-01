@@ -10,11 +10,11 @@ package main
 import (
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -184,7 +184,7 @@ func wrongTokens(rig *modelRig, good string) map[string]wrongToken {
 	}
 }
 
-// A stop of the server waits for an open model request, as on link.sock.
+// A stop of the server waits for an open model request.
 func TestWorkloadAPIModelServerStops(t *testing.T) {
 	t.Parallel()
 
@@ -218,21 +218,16 @@ func TestWorkloadAPIModelServerStops(t *testing.T) {
 	}
 }
 
-// Without the address of the workload API, the server and link.sock work as before.
-func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
-	t.Parallel()
-
-	server, provider, _ := newModelServer(t)
-	server.start("--secrets-key-file=" + server.key)
-	server.profile("primary", signInOne)
+func requestWithOldHeaders(t *testing.T, target string) *http.Request {
+	t.Helper()
 
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
+		t.Context(), http.MethodPost, target, harnessRequest(whole),
 	)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
-		return
+		return nil
 	}
 
 	request.Header.Set("Content-Type", "message/http")
@@ -240,16 +235,87 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	request.Header.Set("Afakt-Workload-Id", "workload-1")
 	request.Header.Set("Afakt-Profile", primary)
 
-	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
-	if got.status != http.StatusOK || string(got.body) != wholeAnswer {
-		t.Fatalf("on link.sock: %s %s", got, got.body)
+	return request
+}
+
+// Never: a caller that the server believes without a proof. A request with the old
+// headers and no token gets a refusal on every listener, and the server creates no
+// extra Unix socket in its data folder.
+func TestWorkloadAPIModelNeverWithoutAProof(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	assertOnlyAPISocket(t, rig.dir)
+	calls, asked := rig.provider.calls.Load(), rig.store.asked.Load()
+
+	// Workload API: refused with 401 token-invalid.
+	got := rig.do(rig.client, requestWithOldHeaders(t, rig.workloads+modelPath))
+	if got.status != http.StatusUnauthorized || got.header.Get(gatewayCode) != tokenInvalid {
+		t.Errorf("workload API without token: %d %q %s",
+			got.status, got.header.Get(gatewayCode), got.body)
 	}
 
-	if call := provider.next(t); call.authorization != "Bearer "+signInOne {
-		t.Errorf("the provider got %q", call.authorization)
+	// Worker API: refused as 404 both for a joined worker and for an unauthenticated caller.
+	for name, client := range map[string]*http.Client{
+		"worker API (joined)":   rig.member.held(),
+		"worker API (stranger)": rig.client,
+	} {
+		got = rig.do(client, requestWithOldHeaders(t, rig.address+modelPath))
+		if got.status != http.StatusNotFound {
+			t.Errorf("%s: %s %s, want 404", name, got, got.body)
+		}
 	}
 
-	if strings.Contains(server.log.String(), workloadAPIListener) {
+	checkLocalListenersRefuseModelHeaders(t, rig.testServer)
+
+	if now := rig.provider.calls.Load(); now != calls {
+		t.Errorf("%d requests reached the provider", now-calls)
+	}
+
+	if now := rig.store.asked.Load(); now != asked {
+		t.Errorf("the gateway asked the secret store %d times", now-asked)
+	}
+
+	checkPlainServerRefusesModelHeaders(t)
+}
+
+func checkLocalListenersRefuseModelHeaders(t *testing.T, server *testServer) {
+	t.Helper()
+
+	got := server.do(tcpClient(), requestWithOldHeaders(t, server.health+modelPath))
+	if got.status != http.StatusForbidden {
+		t.Errorf("health listener: %s %s, want 403", got, got.body)
+	}
+
+	if callerstest.Named {
+		got = server.do(
+			unixClient(server.apiSocket()), requestWithOldHeaders(t, testAPI+modelPath),
+		)
+		if got.status != http.StatusNotFound {
+			t.Errorf("API socket: %s %s, want 404", got, got.body)
+		}
+	}
+}
+
+func checkPlainServerRefusesModelHeaders(t *testing.T) {
+	t.Helper()
+
+	// Without remote API origins, the server opens no workload API and no extra Unix socket.
+	plain, plainProvider, plainStore := newModelServer(t)
+	plain.start("--secrets-key-file=" + plain.key)
+	plain.profile("primary", signInOne)
+	assertOnlyAPISocket(t, plain.dir)
+
+	plainCalls, plainAsked := plainProvider.calls.Load(), plainStore.asked.Load()
+
+	checkLocalListenersRefuseModelHeaders(t, plain)
+
+	if plainProvider.calls.Load() != plainCalls || plainStore.asked.Load() != plainAsked {
+		t.Errorf("plain server reached provider=%d store=%d",
+			plainProvider.calls.Load()-plainCalls, plainStore.asked.Load()-plainAsked)
+	}
+
+	if strings.Contains(plain.log.String(), workloadAPIListener) {
 		t.Error("the server opened a workload API")
 	}
 }

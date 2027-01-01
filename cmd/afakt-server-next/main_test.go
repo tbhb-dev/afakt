@@ -321,7 +321,6 @@ func testModule(slowGate <-chan struct{}, events func(string)) moduleSet {
 		register: func(deps moduleDeps) (moduleHooks, error) {
 			registerProbeNoteRoutes(deps.apiMux, deps.db)
 			registerSlowRoute(deps.apiMux, slowGate, events)
-			registerLinkRoute(deps.linkMux, deps.bus.Connected)
 
 			deps.health.Ready("probe", func(context.Context) bool { return true })
 
@@ -336,7 +335,6 @@ func testModule(slowGate <-chan struct{}, events func(string)) moduleSet {
 
 					return nil
 				}},
-				linkStreams: nil,
 			}, nil
 		},
 	}
@@ -359,23 +357,6 @@ func registerSlowRoute(
 		}
 
 		_, _ = io.WriteString(writer, "slow-ok")
-	})
-}
-
-func registerLinkRoute(
-	linkMux *http.ServeMux, connected func(context.Context) bool,
-) {
-	linkMux.HandleFunc("GET /probe/link", func(writer http.ResponseWriter, req *http.Request) {
-		checkCtx, cancel := context.WithTimeout(req.Context(), time.Second)
-		defer cancel()
-
-		if !connected(checkCtx) {
-			http.Error(writer, "bus disconnected", http.StatusServiceUnavailable)
-
-			return
-		}
-
-		_, _ = io.WriteString(writer, "link-ok")
 	})
 }
 
@@ -493,23 +474,23 @@ func doRequest(t *testing.T, client *http.Client, method, url string) (int, stri
 	return resp.StatusCode, string(body)
 }
 
-func assertPrivatePaths(t *testing.T, dataDir, apiSocket, linkSocket string) {
+func assertPrivatePaths(t *testing.T, dataDir, apiSocket string) {
 	t.Helper()
 
-	for _, socket := range []string{apiSocket, linkSocket} {
-		info, err := os.Stat(socket)
-		if err != nil || info == nil {
-			t.Fatalf("stat %s: info=%v err=%v", socket, info, err)
+	info, err := os.Stat(apiSocket)
+	if err != nil || info == nil {
+		t.Fatalf("stat %s: info=%v err=%v", apiSocket, info, err)
 
-			return
-		}
-
-		if !filestest.HasMode(info, 0o600) {
-			t.Errorf("%s mode = %o, want 600", socket, info.Mode().Perm())
-		}
+		return
 	}
 
-	info, err := os.Stat(dataDir)
+	if !filestest.HasMode(info, 0o600) {
+		t.Errorf("%s mode = %o, want 600", apiSocket, info.Mode().Perm())
+	}
+
+	assertOnlyAPISocket(t, dataDir)
+
+	info, err = os.Stat(dataDir)
 	if err != nil || !filestest.HasMode(info, 0o700) {
 		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
 	}
@@ -517,6 +498,23 @@ func assertPrivatePaths(t *testing.T, dataDir, apiSocket, linkSocket string) {
 	_, err = os.Stat(filepath.Join(dataDir, natsDirName))
 	if err != nil {
 		t.Errorf("nats directory missing: %v", err)
+	}
+}
+
+// assertOnlyAPISocket fails if dataDir contains any Unix socket other than server.sock.
+func assertOnlyAPISocket(t *testing.T, dataDir string) {
+	t.Helper()
+
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dataDir, err)
+	}
+
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasSuffix(name, ".sock") && name != apiSocketFile {
+			t.Errorf("unexpected socket %q in %s", name, dataDir)
+		}
 	}
 }
 
@@ -547,7 +545,7 @@ func assertReady(t *testing.T, client *http.Client, healthAddr string) {
 	}
 }
 
-func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
+func assertRoutes(t *testing.T, apiSocket string) {
 	t.Helper()
 
 	if !callerstest.Named {
@@ -558,15 +556,10 @@ func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 	if status != http.StatusOK || body != "hello" {
 		t.Fatalf("GET /probe/note = %d %q, want 200 hello", status, body)
 	}
-
-	status, body = doRequest(t, unixClient(linkSocket), http.MethodGet, "http://unix/probe/link")
-	if status != http.StatusOK || body != "link-ok" {
-		t.Fatalf("GET /probe/link = %d %q, want 200 link-ok", status, body)
-	}
 }
 
 // saveNote stores a note in the database over the API's socket, and reads it back.
-func saveNote(t *testing.T, apiSocket, linkSocket string) {
+func saveNote(t *testing.T, apiSocket string) {
 	t.Helper()
 
 	if !callerstest.Named {
@@ -580,7 +573,7 @@ func saveNote(t *testing.T, apiSocket, linkSocket string) {
 		t.Fatalf("POST /probe/note = %d %q", status, body)
 	}
 
-	assertRoutes(t, apiSocket, linkSocket)
+	assertRoutes(t, apiSocket)
 }
 
 func TestServerLifecycle(t *testing.T) {
@@ -589,14 +582,13 @@ func TestServerLifecycle(t *testing.T) {
 
 	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
-	linkSocket := filepath.Join(dir, linkSocketFile)
 
 	ctx1, cancel1 := context.WithCancel(t.Context())
 	defer cancel1()
 
 	healthAddr1, done1 := startServer(ctx1, t, dir, testModule(nil, nil))
-	assertPrivatePaths(t, dir, apiSocket, linkSocket)
-	saveNote(t, apiSocket, linkSocket)
+	assertPrivatePaths(t, dir, apiSocket)
+	saveNote(t, apiSocket)
 	assertReady(t, tcpClient(), healthAddr1)
 
 	var secondStderr bytes.Buffer
@@ -622,7 +614,7 @@ func TestServerLifecycle(t *testing.T) {
 	defer cancel2()
 
 	healthAddr2, done2 := startServer(ctx2, t, dir, testModule(nil, nil))
-	assertRoutes(t, apiSocket, linkSocket)
+	assertRoutes(t, apiSocket)
 	assertReady(t, tcpClient(), healthAddr2)
 
 	cancel2()

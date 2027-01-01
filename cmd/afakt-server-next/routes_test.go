@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
@@ -139,18 +138,6 @@ func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 		status, body := doRequest(t, tcpClient(), method, "http://"+healthAddr+"/api/v1/secrets")
 		if status != http.StatusForbidden {
 			t.Errorf("health listener %s /api/v1/secrets = %d %q, want 403", method, status, body)
-		}
-	}
-
-	// tbhb-dev/afakt#2500: on Windows, the link refuses every caller before it looks for
-	// a route.
-	if callerstest.Named {
-		status, body := doRequest(
-			t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
-			testAPI+"/api/v1/secrets",
-		)
-		if status != http.StatusNotFound {
-			t.Errorf("link.sock GET /api/v1/secrets = %d %q, want 404", status, body)
 		}
 	}
 

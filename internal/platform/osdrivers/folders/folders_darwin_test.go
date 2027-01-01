@@ -45,14 +45,12 @@ func TestResolve(t *testing.T) {
 		{"", "", "", "", ""},
 		{"", "/file", "", "", ""},
 	} {
-		// Only an absolute folder gets the socket for supervisors.
-		link := map[bool]string{true: test.store + "/link.sock"}[filepath.IsAbs(test.store)]
 		socket := map[bool]string{true: test.socket + "/server.sock"}[test.socket != ""]
 
 		assets := folders.Assets{File: test.file, Env: test.override}
 
 		got, err := folders.Resolver{}.Resolve(environment(test.home), assets, false)
-		if err != nil || got.Store != test.store || got.Link != link || got.Socket != socket {
+		if err != nil || got.Store != test.store || got.Socket != socket {
 			t.Errorf("%+v: got %+v, %v", test, got, err)
 		}
 	}
@@ -70,17 +68,17 @@ func TestLocal(t *testing.T) {
 	home := t.TempDir()
 	support, own := filepath.Join(home, macUserDir), filepath.Join(workdir, "own")
 
-	for _, test := range []struct{ file, override, assets, state, logs, link string }{
-		{"", "", support, support + "/state", home + "/Library/Logs/dev.afakt", support},
-		{own, "", own, own + "/local", "", support},
-		{"file", own, own, own + "/local", "", own},
-		{"own", "", own, own + "/local", "", support},
+	for _, test := range []struct{ file, override, assets, state, logs string }{
+		{"", "", support, support + "/state", home + "/Library/Logs/dev.afakt"},
+		{own, "", own, own + "/local", ""},
+		{"file", own, own, own + "/local", ""},
+		{"own", "", own, own + "/local", ""},
 	} {
 		assets := folders.Assets{File: test.file, Env: test.override}
 		got, err := folders.Resolver{}.Local(t.Context(), environment(home), assets)
-		paths := [...]string{got.Assets, got.State, got.Logs, got.Link, got.Cache}
+		paths := [...]string{got.Assets, got.State, got.Logs, got.Cache}
 		want := [...]string{
-			test.assets, test.state, test.logs, test.link + "/run/link.sock",
+			test.assets, test.state, test.logs,
 			home + "/Library/Caches/dev.afakt",
 		}
 

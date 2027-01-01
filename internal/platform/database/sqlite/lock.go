@@ -35,8 +35,8 @@ type Folder struct {
 	Log   *slog.Logger
 }
 
-// Acquire takes the lock that keeps every other server off the folder with server.db,
-// link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock file of a
+// Acquire takes the lock that keeps every other server off the folder with server.db
+// and sign-ins. A server with PostgreSQL takes it too, on the lock file of a
 // server.db that it doesn't have. It's an [ownership.Acquire].
 func (f Folder) Acquire(ctx context.Context) (ownership.Acquired, string, error) {
 	var none ownership.Acquired

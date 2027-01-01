@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -179,8 +178,8 @@ func checkNoResumption(t *testing.T, member *joiner, address string) {
 	}
 }
 
-// Each caller has one way at any time: a worker the worker API, and proxies link.sock
-// for model requests, which has no route of a worker anymore.
+// Each listener serves only its own routes: the worker API serves neither model
+// requests nor operator routes.
 func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 
@@ -201,21 +200,6 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 			if got.status != http.StatusNotFound {
 				t.Errorf("%s on the worker API, %s: %s", route, name, got)
 			}
-		}
-	}
-
-	link := unixClient(filepath.Join(server.dir, linkSocketFile))
-
-	for _, route := range []string{
-		"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath, "POST " + reportRoute,
-		"POST /v1/workload-instances/" + testInstance + "/claim",
-		"POST /v1/workload-instances/" + testInstance + "/reissue",
-	} {
-		method, path, _ := strings.Cut(route, " ")
-
-		status, body := doRequest(t, link, method, "http://unix"+path)
-		if status != http.StatusNotFound {
-			t.Errorf("%s on link.sock: %d %s", route, status, body)
 		}
 	}
 }
