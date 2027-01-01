@@ -610,6 +610,7 @@ CONTROL_CODE = [
     "//internal/domain/workload:repo_files",
     "//internal/modules/workloads/internal/adapters/supervisor:repo_files",
     "//internal/modules/workloads/internal/adapters/vmprovider:repo_files",
+    "//internal/modules/workloads/internal/osdrivers/windows/proxysandbox:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
     "//internal/support/health:repo_files",
