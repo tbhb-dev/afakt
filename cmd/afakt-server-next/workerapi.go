@@ -234,8 +234,7 @@ func newWorkloadAPI(
 	deps moduleDeps, records *workloadsserver.Module, trust authority,
 ) (*remoteAPI, error) {
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: nil,
-		Log:    deps.log.With("api", "workload"),
+		Log: deps.log.With("api", "workload"),
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),

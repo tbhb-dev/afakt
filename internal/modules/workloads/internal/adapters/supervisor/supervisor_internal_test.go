@@ -409,19 +409,14 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		return absent
 	}
 
-	fixture.serveLink(server, status)
+	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
-	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI())
+	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI(status))
 
 	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			InstanceID:  "instance-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
+		ID:           "wl_1",
+		InstanceID:   "instance-1",
 		Access:       api,
 		Guest:        guest,
 		Identity:     fixture.host,
@@ -468,16 +463,23 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-// workloadAPI is the server's route for the record of a workspace.
-func (fixture *world) workloadAPI() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/workload-instances/instance-1/workspace", fixture.takeRecord)
-
-	return mux
+// workloadAPI is the server's routes for the supervisor of an instance, which answer
+// only its own token.
+func (fixture *world) workloadAPI(status int) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	})
 }
 
-// serveLink serves link.sock, which has the routes for credentials and for models.
-func (fixture *world) serveLink(server net.Listener, status int) {
+// serveLink serves link.sock, which has the route for models.
+func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
 	var protocols http.Protocols
@@ -488,8 +490,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/credentials":
-			refuseOrSendCredentials(writer, request, status)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
