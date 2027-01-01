@@ -243,6 +243,19 @@ func (s *ContentService) readPart(ctx context.Context, part workloads.StoredPart
 	return data, nil
 }
 
+// AdmitPatch says whether a worker may send this patch, before anybody reads
+// its bytes. [ContentService.StorePatch] checks again when it stores them.
+func (s *ContentService) AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error {
+	return errors.Join(s.records.InTx(ctx, func(ctx context.Context) error {
+		standing, stored, err := s.patchStanding(ctx, upload)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(domain.AdmitPatch(upload.Digest, standing, stored))
+	}))
+}
+
 // StorePatch stores the workspace patch of a claimed instance. A repeat with
 // the same digest succeeds without writing a second object.
 func (s *ContentService) StorePatch(
@@ -330,6 +343,21 @@ func (s *ContentService) commitPatch(
 func (s *ContentService) placePatch(
 	ctx context.Context, upload workloads.PatchUpload, size int64,
 ) (bool, error) {
+	standing, stored, err := s.patchStanding(ctx, upload)
+	if err != nil {
+		return false, err
+	}
+
+	done, err := domain.PlacePatch(size, upload.Digest, standing, stored)
+
+	return done, errors.Join(err)
+}
+
+// patchStanding locks the instance of an upload, and says how its sender holds
+// it and which patch it has.
+func (s *ContentService) patchStanding(
+	ctx context.Context, upload workloads.PatchUpload,
+) (domain.Standing, *workloads.PatchRef, error) {
 	var worker domain.WorkerRow
 
 	var stored *workloads.PatchRef
@@ -348,11 +376,8 @@ func (s *ContentService) placePatch(
 	}
 
 	if err != nil {
-		return false, errors.Join(err)
+		return domain.NotHeld, nil, errors.Join(err)
 	}
 
-	done, err := domain.PlacePatch(size, upload.Digest,
-		domain.Hold(domain.OutputMessage, instance, worker, upload.Claim), stored)
-
-	return done, errors.Join(err)
+	return domain.Hold(domain.OutputMessage, instance, worker, upload.Claim), stored, nil
 }

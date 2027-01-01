@@ -243,13 +243,42 @@ func (h *Handler) StoreInstancePatch(
 		return nil, err
 	}
 
-	err = h.patches.StorePatch(ctx, workloads.PatchUpload{Claim: claim, Digest: params.Digest},
-		request.Body)
+	upload := workloads.PatchUpload{Claim: claim, Digest: params.Digest}
+
+	// Before the longer limit, so that nobody else can hold a request open longer.
+	err = h.patches.AdmitPatch(ctx, upload)
+	if err != nil {
+		return nil, failure(err, "")
+	}
+
+	err = allowPatchUpload(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = h.patches.StorePatch(ctx, upload, request.Body)
 	if err != nil {
 		return nil, failure(err, "")
 	}
 
 	return StoreInstancePatch200JSONResponse{}, nil
+}
+
+// allowPatchUpload gives the request of a patch its longer limit to arrive.
+func allowPatchUpload(ctx context.Context) error {
+	control, ok := ctx.Value(controlKey{}).(*http.ResponseController)
+	if !ok {
+		return errNoControl
+	}
+
+	until := time.Now().Add(patchUploadLimit)
+
+	// The server's limit to write an answer runs from the request's start, and
+	// would reset the request while its body still arrives.
+	return errors.Join(
+		control.SetReadDeadline(until),
+		control.SetWriteDeadline(until.Add(httpserver.Timeout)),
+	)
 }
 
 // ReadWorkloadInstanceInput sends the whole input of a claimed instance to the

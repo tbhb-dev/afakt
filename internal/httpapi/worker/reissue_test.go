@@ -140,10 +140,14 @@ func TestReissueRecordsTheToken(t *testing.T) {
 }
 
 type patchWorkloads struct {
-	err    error
+	refused, err error
 	calls  int
 	upload workloads.PatchUpload
 	body   []byte
+}
+
+func (p *patchWorkloads) AdmitPatch(context.Context, workloads.PatchUpload) error {
+	return p.refused
 }
 
 func (p *patchWorkloads) StorePatch(
@@ -166,18 +170,14 @@ func TestStorePatchRoute(t *testing.T) {
 
 	const digest = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
-	payload, big := []byte("hello"), make([]byte, workloads.MaxPatchSize+1)
+	payload := []byte("hello")
 	address := server.URL + "/v1/workload-instances/" + heldInstance +
 		"/patch?run=2&reservation=3&digest=" + digest
-
-	got := world.send(using, http.MethodPut, address, big)
-	if got.String() != "413 RequestTooLarge" || fake.calls != 0 {
-		t.Fatalf("over limit: got %s (calls=%d)", got, fake.calls)
-	}
 
 	for err, want := range map[error]string{
 		nil: "200 ", workloads.ErrWorkloadNotFound: "404 NotFound",
 		workloads.ErrContentDigest:           "400 ContentDigestMismatch",
+		workloads.ErrContentTooLarge:         "413 RequestTooLarge",
 		workloads.ErrPatchConflict:           "409 PatchConflict",
 		workloads.ErrPatchRefused:            "409 PatchNotAccepted",
 		workloads.ErrContentStoreUnavailable: "503 ContentStoreUnavailable",

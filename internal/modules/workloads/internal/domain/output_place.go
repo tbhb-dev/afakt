@@ -56,19 +56,34 @@ func FitsOutput(part workloads.OutputPart, usage OutputUsage, size int64) bool {
 		usage.Stored+usage.Writing+part.Size <= MaxOutputInstanceSize
 }
 
+// AdmitPatch says whether a sender with this [Hold] for an output message may
+// send the patch with this digest.
+func AdmitPatch(digest string, standing Standing, stored *workloads.PatchRef) error {
+	switch {
+	case standing == NotHeld || (standing != Holds && stored == nil):
+		return workloads.ErrPatchRefused
+	case stored != nil && stored.Digest != digest:
+		return workloads.ErrPatchConflict
+	default:
+		return nil
+	}
+}
+
 // PlacePatch says whether a worker's patch upload is already stored or should
 // be written, for a sender with this [Hold] for an output message.
 func PlacePatch(
 	size int64, digest string, standing Standing, stored *workloads.PatchRef,
 ) (bool, error) {
+	err := AdmitPatch(digest, standing, stored)
+
 	switch {
-	case standing == NotHeld || (standing != Holds && stored == nil):
-		return false, workloads.ErrPatchRefused
+	case err != nil:
+		return false, err
 	case stored == nil:
 		return false, nil
-	case stored.Size == size && stored.Digest == digest:
-		return true, nil
-	default:
+	case stored.Size != size:
 		return false, workloads.ErrPatchConflict
+	default:
+		return true, nil
 	}
 }

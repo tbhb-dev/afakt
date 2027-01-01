@@ -36,6 +36,7 @@ var (
 	// reaches the log.
 	errProofUnchecked = errors.New("a check of a proof failed")
 	errNotProven      = errors.New("a route to join ran without its proof")
+	errNoControl      = errors.New("a patch's request ran without its writer")
 )
 
 // RuleNotIssued is the rule that refuses a certificate that the server didn't issue.
@@ -385,6 +386,10 @@ type proven struct {
 
 type provenKey struct{}
 
+// controlKey holds the [http.ResponseController] of a patch's request, whose
+// method gets no writer.
+type controlKey struct{}
+
 // errCertificateEnded ends what a request waits for once its certificate has ended.
 var errCertificateEnded = errors.New("the caller's certificate has ended")
 
@@ -396,6 +401,10 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
 	) (any, error) {
 		switch body.(type) {
+		case StoreInstancePatchRequestObject:
+			ctx = context.WithValue(ctx, controlKey{}, http.NewResponseController(writer))
+
+			return h.whileProven(ctx, next, writer, request, body)
 		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
 			ReissueWorkloadInstanceTokenRequestObject:
 		default:

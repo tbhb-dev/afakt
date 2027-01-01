@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/api"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
@@ -27,8 +28,10 @@ const (
 	bodyLimit = 64 << 10
 	// outputLimit is the most bytes of one part of an output stream.
 	outputLimit = 128 << 10
-	// patchLimit is the most bytes of an instance's workspace patch.
-	patchLimit = workloads.MaxPatchSize
+	// patchUploadLimit is how long a worker gets to send a workspace patch, in
+	// place of the server's limit. It assumes a slow link that sends 1 Mbit/s,
+	// which takes 67 seconds for the 8 MiB of [workloads.MaxPatchSize].
+	patchUploadLimit = 2 * time.Minute
 
 	outputRoute = "POST /v1/workload-instances/{id}/output"
 	patchRoute  = "PUT /v1/workload-instances/{id}/patch"
@@ -61,11 +64,15 @@ type Workloads interface {
 
 // Patches stores the workspace patch of a claimed instance.
 type Patches interface {
+	// AdmitPatch fails unless the worker may send this patch. It reads no bytes
+	// of the patch.
+	AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error
 	StorePatch(ctx context.Context, upload workloads.PatchUpload, body io.Reader) error
 }
 
 // Limits returns the most bytes of the body of each route, which the server of the
-// mux has to hold before a handler reads anything.
+// mux has to hold before a handler reads anything. A patch's body is left to its
+// handler, because it gets more time only once its worker may send it.
 func Limits() map[string]int64 {
 	limits := make(map[string]int64)
 	for pattern := range routeProofs() {
@@ -73,7 +80,7 @@ func Limits() map[string]int64 {
 	}
 
 	limits[outputRoute] = outputLimit
-	limits[patchRoute] = patchLimit
+	limits[patchRoute] = httpserver.NoLimit // The module stops at workloads.MaxPatchSize.
 
 	return limits
 }
