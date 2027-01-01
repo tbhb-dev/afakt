@@ -40,14 +40,18 @@ func New(deps Deps) (*Module, error) {
 	return &Module{
 		list: list.Options{
 			Publish: publish.Options{
-				Dir: "", Root: "", Release: "",
+				Dir: "", Root: "", Release: "", Platforms: nil,
 				Stdout: process.Stdout, Stderr: process.Stderr, Getenv: process.Getenv,
-				Run: func(opts publish.Options) error { return runPublish(signer, opts) },
+				Run: func(opts publish.Options) error {
+					return runPublish(signer.WithPlatforms(opts.Platforms), opts)
+				},
 			},
 			Renew: listrenew.Options{
-				Dir: "", Root: "", PreviousRoot: "",
+				Dir: "", Root: "", PreviousRoot: "", Platforms: nil,
 				Stdout: process.Stdout, Stderr: process.Stderr, Getenv: process.Getenv,
-				Run: func(opts listrenew.Options) error { return runRenew(signer, opts) },
+				Run: func(opts listrenew.Options) error {
+					return runRenew(signer.WithPlatforms(opts.Platforms), opts)
+				},
 			},
 		},
 		root: root.Options{

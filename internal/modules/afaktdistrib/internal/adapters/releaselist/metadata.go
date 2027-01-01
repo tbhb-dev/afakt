@@ -34,7 +34,7 @@ type published struct {
 // listed reads the published list. A directory without metadata holds no list
 // yet.
 func listed(
-	dir string, root *metadata.Metadata[metadata.RootType], now time.Time,
+	dir string, root *metadata.Metadata[metadata.RootType], platforms []string, now time.Time,
 ) (published, error) {
 	var (
 		list  published
@@ -67,10 +67,9 @@ func listed(
 	delete(releases, latest) // It repeats the newest release.
 
 	for path, file := range releases {
-		var old entry
-
-		if file.Custom == nil || json.Unmarshal(*file.Custom, &old) != nil {
-			return empty, fmt.Errorf("%w: no release for %s", errList, path)
+		old, err := readEntry(path, file, platforms)
+		if err != nil {
+			return empty, err
 		}
 
 		list.entries = append(list.entries, old)
@@ -79,6 +78,21 @@ func listed(
 	slices.SortFunc(list.entries, newestFirst)
 
 	return list, nil
+}
+
+func readEntry(path string, file *metadata.TargetFiles, platforms []string) (entry, error) {
+	var old entry
+
+	if file.Custom == nil || json.Unmarshal(*file.Custom, &old) != nil {
+		return entry{}, fmt.Errorf("%w: no release for %s", errList, path)
+	}
+
+	err := checkPlatformSet(old.Release, platforms)
+	if err != nil {
+		return entry{}, fmt.Errorf("published release %q: %w", old.Release.Version, err)
+	}
+
+	return old, nil
 }
 
 // highest is the version that the next publish has to pass: the signed one, or

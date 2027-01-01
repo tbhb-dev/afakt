@@ -37,9 +37,9 @@ func TestRenewReplacesTheOnlineKey(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	keys := piped(t, "", "root", "create", "--root", dir+"/1.root.json")
+	keys := piped(t, "", "root", "create", rootFlag, dir+"/1.root.json")
 	got := piped(
-		t, keys["root"], "root", "renew", "--replace-online-key", "--root", dir+"/1.root.json",
+		t, keys["root"], "root", renewVerb, "--replace-online-key", rootFlag, dir+"/1.root.json",
 	)
 
 	key, ok := (releaselist.Signer{Now: time.Now}).ParseKey(got["online"])
@@ -69,7 +69,7 @@ func TestNoRootIsLeftWithoutItsKeys(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	keys := piped(t, "", "root", "create", "--root", dir+"/1.root.json")
+	keys := piped(t, "", "root", "create", rootFlag, dir+"/1.root.json")
 	file, fileErr := os.CreateTemp(t.TempDir(), "")
 	reader, gone, pipeErr := os.Pipe()
 
@@ -79,8 +79,8 @@ func TestNoRootIsLeftWithoutItsKeys(t *testing.T) {
 
 	for stdout, want := range map[*os.File]string{file: "is not a pipe", gone: "write keys: "} {
 		for path, args := range map[string][]string{
-			dir + "/new.json":    {"root", "create", "--root", dir + "/new.json"},
-			dir + "/2.root.json": {"root", "renew", "--replace-online-key", "--root", dir + "/1.root.json"},
+			dir + "/new.json":    {"root", "create", rootFlag, dir + "/new.json"},
+			dir + "/2.root.json": {"root", renewVerb, "--replace-online-key", rootFlag, dir + "/1.root.json"},
 		} {
 			status, stderr := runCommand(stdout, "RELEASE_ROOT_KEY", keys["root"], args...)
 			_, err := os.Stat(path)

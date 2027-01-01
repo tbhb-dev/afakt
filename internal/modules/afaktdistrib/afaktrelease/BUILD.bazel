@@ -38,6 +38,7 @@ go_test(
     deps = [
         ":afaktrelease",
         "//internal/modules/afaktdistrib/internal/adapters/releaselist",
+        "//internal/modules/afaktdistrib/internal/domain:release",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",

@@ -15,6 +15,7 @@ import (
 // Options is one request to renew. As for publish, the key isn't a flag.
 type Options struct {
 	Dir, Root, PreviousRoot string
+	Platforms               []string
 	Stdout, Stderr          io.Writer
 	Getenv                  func(string) string
 	Run                     func(Options) error
@@ -34,6 +35,8 @@ func NewCmdRenew(deps Options) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Root, "root", "", "root metadata file")
 	cmd.Flags().StringVar(&opts.PreviousRoot, "previous-root", "",
 		"once after the online key was replaced: the root version right before --root")
+	cmd.Flags().StringArrayVar(&opts.Platforms, "platform", nil,
+		"required release platform (repeat for each platform, defaults to afakt's four)")
 
 	for _, name := range []string{"dir", "root"} {
 		cobra.CheckErr(cmd.MarkFlagRequired(name))
