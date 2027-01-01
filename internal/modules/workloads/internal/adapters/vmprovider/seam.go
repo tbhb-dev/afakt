@@ -35,6 +35,8 @@ type Session interface {
 	Ended() <-chan struct{}
 	Err() error
 	Save(ctx context.Context) error
+	// Patch writes the patch from the commit to the files of the workspace to out.
+	Patch(ctx context.Context, from string, out io.Writer) error
 	Watch(ctx context.Context, every time.Duration, log io.Writer)
 	MainOutputDone() <-chan struct{}
 	Close()

@@ -107,14 +107,7 @@ func (ask patchAsk) run(t *testing.T) {
 
 	var patch bytes.Buffer
 
-	taker, ok := booted.(*session)
-	if !ok {
-		t.Fatalf("the session is a %T", booted)
-
-		return
-	}
-
-	err = taker.Patch(ctx, started, &patch)
+	err = booted.Patch(ctx, started, &patch)
 	ask.check(t, patch.String(), err)
 
 	if asked := receive(ctx, t, from); asked == nil || *asked != commit {
