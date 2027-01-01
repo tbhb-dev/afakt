@@ -78,10 +78,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		ResponseErrorHandlerFunc: h.problems.Response,
 	}
 
-	// The server passes no Models yet, so it has no route for models.
-	if h.api.Models != nil {
-		mux.HandleFunc(ModelRoute, h.serveModel)
-	}
+	mux.HandleFunc(ModelRoute, h.serveModel)
 
 	routes := apiwire.Routes{ServeMux: mux, Keep: keeps}
 	_ = HandlerWithOptions(NewStrictHandlerWithOptions(h, nil, options), StdHTTPServerOptions{

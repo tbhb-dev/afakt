@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+// These tests have no unix fixture, so the Windows job runs them too.
+
+import (
+	"crypto/rand"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+)
+
+// socketsFolder is a relative folder of control sockets.
+const socketsFolder = "sockets"
+
+// supervised is an instance whose supervisor listens, as one that the worker's
+// run 3 booted.
+type supervised struct {
+	provider Provider
+	instance workloads.Folder
+	records  *recorder
+	stopping *halt
+	drops    *atomic.Bool // From here on, it closes each connection without a word.
+	ends     func()       // As the supervisor that exits: it lets go of the folder.
+}
+
+func supervise3(t *testing.T) supervised {
+	t.Helper()
+
+	provider, instance := claimedInstance(t, time.Time{})
+	// A whole path can be too long for a socket, so this one is relative to the
+	// folder that the test is in.
+	provider.Sockets = socketsFolder
+
+	var plan boot
+
+	plan.Managed, plan.Key = true, []byte(rand.Text() + rand.Text())[:control.KeySize]
+	plan.Socket = provider.controlSocket(instance.Dir)
+	plan.Spec.Labels = map[string]string{idLabel: instance.WorkloadID}
+
+	err := errors.Join(
+		writeBoot(instance.Dir, plan),
+		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord, attempted{
+			ManagedInstance: anInstance(), Boot: "b", Run: 3,
+		}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	records, err := openRecorder(instance.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := files.TryLock(filepath.Join(instance.Dir, ownerLock), files.Exclusive)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopping := newHalt()
+
+	var (
+		attached attachment
+		drops    atomic.Bool
+	)
+
+	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
+		if !drops.Load() && !otherKind(opcode, plan.Managed) {
+			take(conn, opcode, newReception(), attached, records, stopping)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ends := sync.OnceFunc(func() {
+		closeSocket()
+
+		_ = lock.Unlock()
+	})
+	t.Cleanup(ends)
+
+	return supervised{
+		provider: provider, instance: instance, records: records, stopping: stopping,
+		drops: &drops, ends: ends,
+	}
+}
+
+// Safety: an earlier run never stops a workload or ends its supervisor. Liveness: a
+// newer run stops it, named with the worker of the folder, and is recorded.
+func TestEarlierRunCannotStop(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	running := supervise3(t)
+	provider, instance := running.provider, running.instance
+	worker := anIntent().WorkerID
+
+	err := provider.Stop(t.Context(), instance, 2, 0)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("an earlier run: Stop() = %v, want %v", err, errRefused)
+	}
+
+	if running.stopping.stopped.Err() != nil {
+		t.Fatal("a refused worker stopped the workload")
+	}
+
+	go func() { <-running.stopping.stopped.Done(); running.ends() }()
+
+	err = provider.Stop(t.Context(), instance, 5, time.Second)
+	if err != nil || running.stopping.stopped.Err() == nil {
+		t.Fatalf("Stop() of a newer run = %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(instance.Dir, runRecord))
+	got := recorderRun(running.records)
+
+	if err != nil || string(data) != "5" || got != 5 {
+		t.Errorf("run on disk = %q, recorder run = %d, %v", data, got, err)
+	}
+
+	if running.records.accept(worker, 4) {
+		t.Error("an earlier run was accepted after run 5")
+	}
+}
+
+// Liveness: a supervisor that drops each connection, can't read the request, or
+// answers with an unknown byte doesn't refuse the stop, which ends it.
+func TestStopEndsASupervisorThatDrops(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	running := supervise3(t)
+	running.drops.Store(true)
+
+	theirs, ours := net.Pipe()
+
+	go func() {
+		var attached attachment
+
+		takeGraceful(theirs, attached, running.records, running.stopping)
+
+		_ = theirs.Close()
+	}()
+
+	_, err := ours.Write([]byte("?"))
+	answer, readErr := io.ReadAll(ours)
+
+	if errors.Join(err, readErr) != nil || len(answer) != 0 {
+		t.Errorf("a request that can't be read got %q, %v", answer, errors.Join(err, readErr))
+	}
+
+	// The write of the request itself can fail, too.
+	handle, err := running.provider.reach(running.instance)
+	if err != nil || handle == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	// By then the supervisor has given up on the key, and closed.
+	handle.dialed = func() { time.Sleep(answerLimit + answerLimit/2) }
+
+	var sender caller
+
+	err = handle.askGraceful(t.Context(), sender)
+	if err == nil || errors.Is(err, errRefused) {
+		t.Errorf("askGraceful() = %v, want a failure that's no refusal", err)
+	}
+
+	// Nor is an answer that the worker doesn't know.
+	silentControlSocket(t, "odd", []byte{'X'}, nil)
+
+	handle.socket, handle.dialed = "odd", nil
+
+	err = handle.askGraceful(t.Context(), sender)
+	if err == nil || errors.Is(err, errRefused) {
+		t.Errorf("an unknown answer: askGraceful() = %v, want no refusal", err)
+	}
+
+	standsIn(t, running)
+
+	err = running.provider.Stop(t.Context(), running.instance, 5, 0)
+	if err != nil {
+		t.Fatalf("Stop() = %v", err)
+	}
+}
+
+// standsIn starts this test binary as the supervisor's process, which lets go of
+// the folder as it ends.
+func standsIn(t *testing.T, running supervised) {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	supervisor := new(exec.Cmd)
+	supervisor.Path, supervisor.Args = self, []string{self}
+
+	supervisor.Env = append(os.Environ(), slotHolder+"=1")
+
+	input, err := supervisor.StdinPipe()
+	if err == nil {
+		err = supervisor.Start()
+	}
+
+	if err == nil {
+		err = recordProcess(running.instance.Dir, supervisor.Process.Pid)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = input.Close() })
+
+	go func() { _ = supervisor.Wait(); running.ends() }()
+}
+
+// Safety: a failure to write the run record doesn't refuse a newer run's stop,
+// and shows up in runFailure. Another worker or none is refused. A nil recorder
+// accepts nothing and has no failure.
+func TestAcceptRunRecordFailure(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	rec := recorderOf(dir)
+	rec.worker = anIntent().WorkerID
+	rec.writer.Fail = func(atomicfile.Step, string) error { return os.ErrPermission }
+
+	if !rec.accept(rec.worker, rec.run+1) {
+		t.Fatal("a full disk refused a newer run")
+	}
+
+	if !errors.Is(rec.runFailure(), os.ErrPermission) || recorderRun(rec) != 2 {
+		t.Errorf("run = %d, failure = %v", recorderRun(rec), rec.runFailure())
+	}
+
+	other := strings.Replace(rec.worker, "01kc", "01kd", 1)
+	if rec.accept(other, 9) || rec.accept("", 9) {
+		t.Error("another worker was accepted")
+	}
+
+	var none *recorder
+	if none.accept(rec.worker, 1) || none.runFailure() != nil {
+		t.Error("a nil recorder accepted a run or reported a failure")
+	}
+}
+
+func recorderRun(r *recorder) int64 {
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return r.run
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,7 +24,14 @@ type recorder struct {
 	dir    string
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
+	worker string
 	now    func() time.Time
+
+	owner sync.Mutex // Guards run, and the write of its record.
+	// run is the highest one of the worker's program that the workload has heard
+	// of: at first that of the boot.
+	run        int64
+	unrecorded error // Why the record of run isn't on the disk.
 
 	ran chan struct{} // Closes once startedAt is set.
 	// orphaned closes when the worker of the workload has gone. The exit status of
@@ -77,8 +85,8 @@ func openRecorder(dir string) (*recorder, error) {
 	}
 
 	r := new(recorder)
-	r.dir, r.now = dir, time.Now
-	r.ran, r.boot = make(chan struct{}), attempt.marked
+	r.dir, r.worker, r.now = dir, record.Worker, time.Now
+	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
 
 	return r, nil
 }
@@ -130,8 +138,46 @@ func (r *recorder) claim() (string, workloads.Receipt, error) {
 	return r.boot.Instance, receipt, nil
 }
 
-// fail stores why the instance can't run, before any command may have run. A
-// reason that's there already stays.
+// accept says whether the workload listens to the worker with this run, and keeps a
+// run that's higher than each one before. A nil recorder listens to no worker.
+func (r *recorder) accept(worker string, run int64) bool {
+	if r == nil {
+		return false
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	if worker == "" || worker != r.worker || run < r.run {
+		return false
+	}
+
+	if run > r.run {
+		r.run = run
+		// The supervisor's memory decides, so a full disk can't stop a stop. The
+		// failure shows when the supervisor ends.
+		r.unrecorded = r.writer.Replace(
+			filepath.Join(r.dir, runRecord), []byte(strconv.FormatInt(run, 10)),
+		)
+	}
+
+	return true
+}
+
+// runFailure is why the record of the newest run isn't on the disk, or nil.
+func (r *recorder) runFailure() error {
+	if r == nil {
+		return nil
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return errors.Join(r.unrecorded)
+}
+
+// fail stores why the host ends the instance. A reason that's there already
+// stays.
 func (r *recorder) fail(reason string) error {
 	if r == nil {
 		return nil

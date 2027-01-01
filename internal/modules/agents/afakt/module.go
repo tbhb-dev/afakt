@@ -18,6 +18,8 @@ type Deps struct {
 	// Invocation is the start of a command line that runs this program against the same
 	// server, for a message that a person pastes.
 	Invocation func() string
+	// WorkloadInvocation is the same for af, which has the workload commands.
+	WorkloadInvocation func() string
 }
 
 // Module is the commands for agents.

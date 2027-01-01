@@ -286,7 +286,7 @@ func (world *restart) serveWorkloadAPI(ctx context.Context) {
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: slog.New(slog.DiscardHandler),
 		API: &workloadapi.API{
-			Proofs: stand, Instances: world.claims, Requests: stand, Models: nil,
+			Proofs: stand, Instances: world.claims, Requests: stand, Models: stand,
 			Authority: stand, VouchClock: time.Now,
 		},
 	})
@@ -389,6 +389,11 @@ var errNotSigned = errors.New("this stand-in signs nothing")
 func (restartAuthority) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
 	return ctx, func() {}
 }
+
+// These tests send no model requests.
+func (restartAuthority) ServeModelRequest(http.ResponseWriter, *http.Request, string, string) {}
+
+func (restartAuthority) RefuseModelRequest(http.ResponseWriter, int, string, string) {}
 
 // image writes the workload's image into the assets, and returns its digest.
 func (world *restart) image() string {

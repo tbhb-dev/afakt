@@ -99,6 +99,12 @@ func (s Supervisor) Supervise(
 	return session, nil
 }
 
+// limitBackstop is what the session gets past the receipt's limit. The provider
+// ends the workload at the limit: TERM, the grace period, KILL, and the save. The
+// session is cut off only if that didn't happen.
+const limitBackstop = workloads.DefaultTerminationGrace + vmprovider.SaveLimit +
+	10*time.Second
+
 func lifetime(
 	ctx context.Context,
 	receipt workloads.Receipt,
@@ -110,7 +116,7 @@ func lifetime(
 	}
 
 	if !deadline.IsZero() {
-		return context.WithDeadline(ctx, deadline)
+		return context.WithDeadline(ctx, deadline.Add(limitBackstop))
 	}
 
 	return context.WithCancel(ctx)

@@ -14,11 +14,11 @@ const REQUIREMENTS = "/knowledge/engineering/requirements/"
 export const plain = (text: string) => text.replaceAll("`", "")
 export const capital = (text: string) => (text === "afakt" ? text : text[0]!.toUpperCase() + text.slice(1))
 
-/** Where the list of needs is. Each need has an anchor on it. */
+/** Where the list of needs is. Each need has a page below it. */
 const NEEDS = "/knowledge/product/needs/"
 export const NEEDS_DESCRIPTION = "What people and agents need from afakt, and the requirements that come from each need."
 
-/** Where the list of constraints is. Each constraint has an anchor on it. */
+/** Where the list of constraints is. Each constraint has a page below it. */
 const CONSTRAINTS = "/knowledge/engineering/constraints/"
 export const CONSTRAINTS_DESCRIPTION = "Limits from outside that afakt can't change, and the requirements that each limit causes."
 
@@ -66,10 +66,10 @@ async function origin(from: Requirement, link: string): Promise<Origin> {
   const { collection, id } = to ?? {}
   if (collection === "needs") {
     const need = await getEntry("needs", id!)
-    if (need) return { kind: "Need", label: need.data.title, text: text("Need", need.data), href: `${NEEDS}#${id}` }
+    if (need) return { kind: "Need", label: need.data.title, text: text("Need", need.data), href: `${NEEDS}${id}/` }
   } else if (collection === "constraints") {
     const constraint = await getEntry("constraints", id!)
-    if (constraint) return { kind: "Constraint", label: text("Constraint", constraint.data), text: `${text("Constraint", constraint.data)}.`, href: `${CONSTRAINTS}#${id}` }
+    if (constraint) return { kind: "Constraint", label: text("Constraint", constraint.data), text: `${text("Constraint", constraint.data)}.`, href: `${CONSTRAINTS}${id}/` }
   } else if (collection === "requirements") {
     const other = await getEntry("requirements", id!)
     if (other) return { kind: "Requirement", label: id!, text: text("Requirement", other.data), href: `${REQUIREMENTS}${id}/` }
@@ -104,28 +104,42 @@ async function causes() {
 }
 
 /** Every need by title, each with the requirements that come from it. */
-export async function needs() {
+export const needs = once(async () => {
   const from = await causes()
-  return (await getCollection("needs")).map(need => ({
-    id: need.id,
-    title: need.data.title,
-    text: text("Need", need.data),
-    badge: status("Need", need.data["x-afakt-need-status"]),
-    requirements: from(`${NEEDS}#${need.id}`),
-  })).sort((a, b) => a.title.localeCompare(b.title))
-}
+  return (await getCollection("needs")).map(need => {
+    const href = `${NEEDS}${need.id}/`
+    const state = need.data["x-afakt-need-status"]
+    return {
+      id: need.id,
+      href,
+      title: need.data.title,
+      who: need.data["x-afakt-need"].who,
+      text: text("Need", need.data),
+      state,
+      badge: status("Need", state),
+      requirements: from(href),
+    }
+  }).sort((a, b) => a.title.localeCompare(b.title))
+})
 
 /** Every constraint by its sentence, which starts with what imposes it, each with the requirements that come from it. */
-export async function constraints() {
+export const constraints = once(async () => {
   const from = await causes()
-  return (await getCollection("constraints")).map(constraint => ({
-    id: constraint.id,
-    title: text("Constraint", constraint.data),
-    consequence: constraint.data["x-afakt-consequence"],
-    platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
-    again: constraint.data["x-afakt-look-again"],
-    sources: constraint.data.sources,
-    badge: status("Constraint", constraint.data["x-afakt-constraint-status"]),
-    requirements: from(`${CONSTRAINTS}#${constraint.id}`),
-  })).sort((a, b) => a.title.localeCompare(b.title))
-}
+  return (await getCollection("constraints")).map(constraint => {
+    const href = `${CONSTRAINTS}${constraint.id}/`
+    const state = constraint.data["x-afakt-constraint-status"]
+    return {
+      id: constraint.id,
+      href,
+      title: text("Constraint", constraint.data),
+      imposedBy: constraint.data["x-afakt-constraint"]["imposed-by"],
+      consequence: constraint.data["x-afakt-consequence"],
+      platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
+      again: constraint.data["x-afakt-look-again"],
+      sources: constraint.data.sources,
+      state,
+      badge: status("Constraint", state),
+      requirements: from(href),
+    }
+  }).sort((a, b) => a.title.localeCompare(b.title))
+})
