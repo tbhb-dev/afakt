@@ -136,6 +136,8 @@ type testServer struct {
 	reportWait func(workloads.Report) time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
+	// afOutput stands in for a client whose output stays open indefinitely.
+	afOutput http.HandlerFunc
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
@@ -264,6 +266,11 @@ func (s *testServer) modules() moduleSet {
 
 		if s.fixtures != nil {
 			s.fixtures(module, deps)
+		}
+
+		if s.afOutput != nil && hooks.afAPI != nil {
+			hooks.afAPI.mux.HandleFunc(afTestOutputRoute, whileAFRequest(s.afOutput))
+			hooks.afAPI.streams = append(hooks.afAPI.streams, afTestOutputRoute)
 		}
 
 		if hooks.workerAPI != nil {
@@ -693,27 +700,6 @@ func (w *joiner) joinBody(statement string) worker.JoinRequest {
 			Os: "windows", Architecture: "arm64", Hypervisor: "hcs",
 		},
 	}
-}
-
-// client keeps one connection to the worker API, and accepts only the server's own
-// certificate. It shows certificate, if it isn't nil.
-func (s *testServer) client(bundle spiffe.Bundle, certificate *tls.Certificate) *http.Client {
-	s.t.Helper()
-
-	var source spiffe.CertificateSource
-	if certificate != nil {
-		source = func() (*tls.Certificate, error) { return certificate, nil }
-	}
-
-	transport := new(http.Transport)
-	transport.TLSClientConfig = spiffe.ClientConfig(func() spiffe.Bundle { return bundle }, source)
-	transport.ForceAttemptHTTP2 = true
-	s.t.Cleanup(transport.CloseIdleConnections)
-
-	client := new(http.Client)
-	client.Transport, client.Timeout = transport, 30*time.Second
-
-	return client
 }
 
 // send sends a request to the worker API, with a JSON body unless body is nil.
