@@ -41,7 +41,8 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
-	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	// Server gives the proxy the server. Without it, a boot with a worker's document makes one from that document,
+	// and the proxy of another boot gets no server.
 	//exhaustruct:optional
 	Server *Server
 }
@@ -56,6 +57,11 @@ func (s Supervisor) Supervise(
 	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
 	defer func() { _ = instance.Guest.Close() }()
+
+	s, err := s.withServer(instance)
+	if err != nil {
+		return nil, err
+	}
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
@@ -114,6 +120,24 @@ func lifetime(
 	}
 
 	return context.WithCancel(ctx)
+}
+
+// withServer is s with the way to the server of a boot whose worker gave the supervisor a document. It's made for each
+// boot, because the token and the address are the document's.
+func (s Supervisor) withServer(instance vmprovider.Boot) (Supervisor, error) {
+	if s.Server != nil || instance.Access.Origin == "" {
+		return s, nil
+	}
+
+	renewal, err := NewModelRenewal(instance.Access, instance.Receipt.LLMProfile != "")
+	if err != nil {
+		return s, fmt.Errorf("give the workload proxy the server: %w", err)
+	}
+
+	//nolint:forbidigo // The link paces its own tries, and limits each one.
+	s.Server = &Server{Renewal: renewal, Dial: new(net.Dialer).DialContext}
+
+	return s, nil
 }
 
 // booted is a proxy whose guest has signed in. Each field is there as far as the boot got.
