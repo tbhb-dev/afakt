@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -172,7 +173,7 @@ func checkPull(run *rapid.T, values imageValues, grant secrets.Grant, got secret
 	want.Action, want.SecretID, want.Version = actions.Granted(), got.ID, got.Version
 	want.GrantID, want.Part, want.Purpose = grant.ID, secrets.ImageRegistry, secrets.ImagePull
 
-	if !slices.Equal(values.database.entries, []audit.Entry{want}) ||
+	if !reflect.DeepEqual(values.database.entries, []audit.Entry{want}) ||
 		len(values.reads) != 1 || values.reads[keyOf(got)] != 1 {
 		run.Fatalf("entries %+v, want %+v, reads %v", values.database.entries, want, values.reads)
 	}

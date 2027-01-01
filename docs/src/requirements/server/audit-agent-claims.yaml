@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mb995vs2frmvb3vh4dz6pj5t
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: it writes an audit record for a request with agent claims
+  system: server
+  shall: keep the usable claims and their source in the record's claims
+x-afakt-reason: An operator can use the session ID to find the session that made the request.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/index.md
+x-afakt-verification:
+  store-claims:
+    method: test
+    level: part
+    shows: A request with each header field leaves an audit record with those fields, both ID hashes, and the source assigned by the listener.
