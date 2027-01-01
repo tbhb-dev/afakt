@@ -35,7 +35,6 @@ var errLocked = errors.New("the database is locked")
 
 type claims struct {
 	asked       []workloads.Claim
-	recorded    []workloads.WorkspaceStatus
 	credentials []workloads.Credential
 	err         error
 }
@@ -46,15 +45,6 @@ func (c *claims) ClaimCredentials(
 	c.asked = append(c.asked, claim)
 
 	return c.credentials, c.err
-}
-
-func (c *claims) ClaimRecordWorkspace(
-	_ context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
-) error {
-	c.asked = append(c.asked, claim)
-	c.recorded = append(c.recorded, status)
-
-	return c.err
 }
 
 // ask sends one request to the handler, and returns its answer and its log.
@@ -108,7 +98,7 @@ func TestClaimCredentials(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			module := &claims{nil, nil, row.credentials, nil}
+			module := &claims{nil, row.credentials, nil}
 			answer, log := ask(t.Context(), t, module, target(instanceID, workerID, "3", "2"))
 
 			if answer.Code != http.StatusOK || answer.Header().Get("Cache-Control") != noStore ||
@@ -164,7 +154,7 @@ func TestRefusals(t *testing.T) {
 		t.Run(code, func(t *testing.T) {
 			t.Parallel()
 
-			module := &claims{nil, nil, nil, row.err}
+			module := &claims{nil, nil, row.err}
 			answer, log := ask(t.Context(), t, module, target(instanceID, workerID, "1", "1"))
 
 			refused(t, answer, row.status, code)
@@ -188,7 +178,7 @@ func TestCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	module := &claims{nil, nil, nil, workloads.ErrCredentialsUnavailable}
+	module := &claims{nil, nil, workloads.ErrCredentialsUnavailable}
 	answer, _ := ask(ctx, t, module, target(instanceID, workerID, "1", "1"))
 
 	refused(t, answer, http.StatusServiceUnavailable, "Cancelled")
@@ -214,7 +204,7 @@ func TestInvalidRequests(t *testing.T) {
 		target(instanceID, workerID, pasted, "1"),
 		"/v1/workload-instances/" + instanceID + "/credentials?run=1&reservation=1",
 	} {
-		module := &claims{nil, nil, nil, nil}
+		module := &claims{nil, nil, nil}
 		answer, log := ask(t.Context(), t, module, request)
 
 		refused(t, answer, http.StatusBadRequest, "InvalidRequest")
@@ -231,77 +221,12 @@ func TestNewNeedsItsDependencies(t *testing.T) {
 
 	for _, deps := range []workload.Deps{
 		{Claims: nil, Log: slog.Default()},
-		{Claims: &claims{nil, nil, nil, nil}, Log: nil},
+		{Claims: &claims{nil, nil, nil}, Log: nil},
 	} {
 		handler, err := workload.New(deps)
 		if err == nil || handler != nil {
 			t.Errorf("New(%+v) = %v, %v", deps, handler, err)
 		}
-	}
-}
-
-// The handler keeps what a supervisor says about a workspace, and refuses what
-// the server couldn't store, without repeating it.
-func TestClaimRecordInstanceWorkspace(t *testing.T) {
-	t.Parallel()
-
-	commit := strings.Repeat("a", 40)
-	body := func(commit, branch string) string {
-		return `{"id":"` + workerID + `","run":1,"reservation":1,"commit":"` + commit + `"` +
-			branch + `}`
-	}
-
-	for name, row := range map[string]struct {
-		body     string
-		err      error
-		status   int
-		recorded []workloads.WorkspaceStatus
-	}{
-		"a branch": {
-			body(commit, `,"branch":"main"`), nil, http.StatusNoContent,
-			[]workloads.WorkspaceStatus{{Commit: commit, Branch: "main"}},
-		},
-		"a detached HEAD": {
-			body(commit, ""), nil, http.StatusNoContent,
-			[]workloads.WorkspaceStatus{{Commit: commit, Branch: ""}},
-		},
-		"no commit":     {body("main", ""), nil, http.StatusBadRequest, nil},
-		"an empty name": {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
-		"not JSON":      {"{", nil, http.StatusBadRequest, nil},
-		"not its claim": {
-			body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict,
-			[]workloads.WorkspaceStatus{{Commit: commit, Branch: ""}},
-		},
-		"the store fails": {
-			body(commit, ""), errLocked, http.StatusServiceUnavailable,
-			[]workloads.WorkspaceStatus{{Commit: commit, Branch: ""}},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			module := &claims{nil, nil, nil, row.err}
-
-			handler, err := workload.New(workload.Deps{
-				Claims: module, Log: slog.New(slog.DiscardHandler),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			mux := http.NewServeMux()
-			handler.RegisterHTTP(mux)
-
-			answer := httptest.NewRecorder()
-			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-				"/v1/workload-instances/"+instanceID+"/workspace", strings.NewReader(row.body))
-			request.Header.Set("Content-Type", "application/json")
-			mux.ServeHTTP(answer, request)
-
-			if answer.Code != row.status || !slices.Equal(module.recorded, row.recorded) {
-				t.Errorf("status %d, recorded %v", answer.Code, module.recorded)
-			}
-		})
 	}
 }
 
@@ -322,14 +247,23 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 		status   int
 		recorded []workloads.WorkspaceStatus
 	}{
-		"branch": {
+		"a branch": {
 			body(commit, `,"branch":"main"`), nil, http.StatusNoContent,
 			[]workloads.WorkspaceStatus{{Commit: commit, Branch: "main"}},
 		},
-		"no commit":     {body("main", ""), nil, http.StatusBadRequest, nil},
-		"an empty name": {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
-		"not JSON":      {"{", nil, http.StatusBadRequest, nil},
-		"a stop":        {body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict, kept},
+		"a detached HEAD": {body(commit, ""), nil, http.StatusNoContent, kept},
+		"no commit":       {body("main", ""), nil, http.StatusBadRequest, nil},
+		"an empty name":   {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
+		"a control character": {
+			body(commit, `,"branch":"ma\u0007in"`), nil, http.StatusBadRequest, nil,
+		},
+		"256 bytes of name": {
+			body(commit, `,"branch":"`+strings.Repeat("é", 128)+`"`), nil,
+			http.StatusBadRequest, nil,
+		},
+		"a claim":  {body(commit, `,"run":1`), nil, http.StatusBadRequest, nil},
+		"not JSON": {"{", nil, http.StatusBadRequest, nil},
+		"a stop":   {body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict, kept},
 		"an old instance": {
 			body(commit, ""), workloads.ErrInstanceNotCurrent, http.StatusForbidden, kept,
 		},
