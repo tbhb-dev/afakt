@@ -274,6 +274,7 @@ func TestStatementsWork(t *testing.T) {
 func TestStatementEnds(t *testing.T) {
 	t.Parallel()
 
+	spiffetest.FillEncoders(t)
 	synctest.Test(t, func(t *testing.T) {
 		dep := newDeployment(t)
 		authorization := spiffetest.Bearer(dep.statement(t, dep.worker))
