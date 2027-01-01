@@ -55,11 +55,37 @@ func TestAFAPIRefusesCertificates(t *testing.T) {
 	wrong["af that may sign"] = dep.Issue(t, []string{dep.af.String()}, spiffetest.MaySign)
 	wrong["an af sign-in token's ID"] = dep.Issue(t, []string{signInToken.String()})
 	wrong[nameServer] = dep.Server(t)
-	wrong["a worker"] = dep.Worker(t, workerA)
+	wrong[nameWorker] = dep.Worker(t, workerA)
 	wrong["worker with af's ID"] = dep.Worker(t, afA)
 	wrong["a longer path below af"] = dep.Issue(t, []string{dep.af.String() + "/a"})
 	wrong["an ended af"] = dep.Issue(t, []string{dep.af.String()},
 		spiffetest.Ends(time.Now().Add(-time.Minute)))
+
+	// The check that has to refuse each certificate.
+	checks := map[string]spiffe.Check{
+		"the server of another authority":  spiffe.CheckCertificate,
+		"a worker of another authority":    spiffe.CheckCertificate,
+		"the server of another deployment": spiffe.CheckCertificate,
+		"server with two URIs":             spiffe.CheckCertificate,
+		"worker with two URIs":             spiffe.CheckCertificate,
+		"server that may sign":             spiffe.CheckCertificate,
+		"worker that may sign":             spiffe.CheckCertificate,
+		"a longer path below server":       spiffe.CheckSubject,
+		"a longer path below worker":       spiffe.CheckSubject,
+		nameNoURI:                          spiffe.CheckCertificate,
+		"an ordinary certificate":          spiffe.CheckCertificate,
+		nameWorkload:                       spiffe.CheckSubject,
+		"an ended one":                     spiffe.CheckCertificate,
+		"an af of another authority":       spiffe.CheckCertificate,
+		"af with two URIs":                 spiffe.CheckCertificate,
+		"af that may sign":                 spiffe.CheckCertificate,
+		"an af sign-in token's ID":         spiffe.CheckSubject,
+		nameServer:                         spiffe.CheckSubject,
+		nameWorker:                         spiffe.CheckSubject,
+		"worker with af's ID":              spiffe.CheckSubject,
+		"a longer path below af":           spiffe.CheckSubject,
+		"an ended af":                      spiffe.CheckCertificate,
+	}
 
 	for name, certificate := range wrong {
 		t.Run(name, func(t *testing.T) {
@@ -74,7 +100,7 @@ func TestAFAPIRefusesCertificates(t *testing.T) {
 				t.Fatal("the server answered")
 			}
 
-			refusedWith(t, served)
+			refusedWith(t, served, checks[name])
 		})
 	}
 }
