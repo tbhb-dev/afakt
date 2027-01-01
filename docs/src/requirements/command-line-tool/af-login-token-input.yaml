@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb98hhg2e49rj7qys0dqvwnm
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: the operator enters a sign-in string
+  system: command-line tool
+  shall: accept the string only through a hidden prompt, standard input, or a file, and keep the string and its token out of diagnostics and output
+x-afakt-reason: A process listing, terminal, or log can expose a token that still works.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  input:
+    method: test
+    level: part
+    shows: The command refuses a positional string without showing it. A hidden paste, pipe, and file supply the string without echo.

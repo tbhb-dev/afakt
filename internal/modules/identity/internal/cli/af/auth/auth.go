@@ -7,12 +7,14 @@ package auth
 import (
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/status"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-// Options supplies the local status command.
+// Options supplies the three auth commands.
 type Options struct {
+	Login  login.Options
 	Status status.Options
 }
 
@@ -22,7 +24,10 @@ func NewCmdAuth(opts Options) *cobra.Command {
 	cmd.Use, cmd.Short = "auth", "Manage this computer's sign-in"
 	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
-	cmd.AddCommand(status.NewCmdStatus(opts.Status, status.Run))
+	cmd.AddCommand(
+		login.NewCmdLogin(opts.Login, login.Run),
+		status.NewCmdStatus(opts.Status, status.Run),
+	)
 
 	return cmd
 }

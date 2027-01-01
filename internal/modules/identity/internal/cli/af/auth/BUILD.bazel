@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
+        "//internal/modules/identity/internal/cli/af/auth/login",
         "//internal/modules/identity/internal/cli/af/auth/status",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
