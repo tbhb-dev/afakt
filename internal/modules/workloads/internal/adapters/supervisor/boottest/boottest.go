@@ -177,6 +177,8 @@ func (v *VM) Expect(want, input string, args ...string) {
 }
 
 // ExpectMain starts the container's main process and compares how it ends.
+//
+//coverage:ignore Only a real guest starts the main process here.
 func (v *VM) ExpectMain(want string) {
 	v.t.Helper()
 
