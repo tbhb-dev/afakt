@@ -115,6 +115,7 @@ go_test(
         "store_fake_test.go",
         "worker_change_test.go",
         "worker_join_test.go",
+        "worker_refusal_internal_test.go",
         "worker_remove_test.go",
         "worker_remove_workloads_test.go",
         "worker_report_apply_test.go",
@@ -147,6 +148,9 @@ go_test(
         "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
         "//vendor/pgregory.net/rapid",
     ],
 )
