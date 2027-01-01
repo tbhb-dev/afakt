@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 const prepareKey = "prepare"
@@ -28,6 +29,11 @@ type Instances interface {
 	// can ever read is [workloads.ErrContentDamaged].
 	Input(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
+	// Reissue asks for what the supervisor of a claimed instance needs for the
+	// workload API. It fails with [workloads.ErrInstanceEnded],
+	// [workloads.ErrRunSuperseded] or a [workloads.RefusalError] for an instance that
+	// mustn't boot here.
+	Reissue(ctx context.Context, claim workloads.Claim) (handover.Access, error)
 }
 
 // taken is what the worker has of its reservations before they have folders. A

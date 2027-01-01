@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 const (
@@ -78,9 +79,11 @@ type Taking interface {
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
 	// The supervisor's lifetime is bound to ctx. run is the current one of the
-	// worker's program, which the boot names to the server.
+	// worker's program, which the boot names to the server. reissue gets what the
+	// supervisor needs for the workload API, right before it starts.
 	Boot(
 		ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
+		reissue func(context.Context) (handover.Access, error),
 	) error
 }
 

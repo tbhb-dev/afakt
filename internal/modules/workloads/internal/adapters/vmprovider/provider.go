@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
@@ -79,8 +80,12 @@ type Provider struct {
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
+	// vouch gets what a supervisor needs for the workload API right before it starts,
+	// and refuses one whose instance has a reason to end by then.
 	//exhaustruct:optional
-	lastLook func() error // Refuses a supervisor right before it starts.
+	vouch func(context.Context) (handover.Access, error)
+	//exhaustruct:optional
+	reissue Reissue // Asks the server once, for vouch.
 	//exhaustruct:optional
 	start func(*exec.Cmd) error // Set only by tests, in place of (*exec.Cmd).Start.
 }
@@ -107,10 +112,14 @@ type guest struct {
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
 // due and the worker has the room. run is the current one of the worker's program,
-// which the boot names to the server.
+// which the boot names to the server. reissue gets what its supervisor needs for the
+// workload API, once the images are there.
 func (p Provider) RunInstance(
 	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
+	reissue Reissue,
 ) error {
+	p.reissue = reissue
+
 	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
 }
 
@@ -191,8 +200,8 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	dir := handle.dir
 
 	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
-	if err == nil && p.lastLook != nil {
-		err = p.lastLook()
+	if err == nil && p.vouch != nil {
+		_, err = p.vouch(ctx)
 	}
 
 	if err != nil {
