@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
@@ -112,6 +113,9 @@ type Options struct {
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
 	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
 	UnencryptedHTTP2 bool //exhaustruct:optional
+
+	// AgentSource enables Afakt-Agent and names the source of its claims.
+	AgentSource agentheader.Source //exhaustruct:optional
 
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
@@ -342,7 +346,7 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	// The mux says which route it would take, and no handler of it runs yet.
 	handler, pattern := s.mux.Handler(request)
 	ctx, record := s.opts.Record.Start(request.Context(), request.Method, pattern, request.Header)
-	request = request.WithContext(ctx)
+	request = request.WithContext(s.agentContext(ctx, request.Header))
 
 	// A handler that passes on another server's answer takes these two off.
 	response := &answer{ResponseWriter: writer}

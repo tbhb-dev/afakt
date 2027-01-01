@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -172,7 +173,7 @@ func TestDeleteAFSignIn(t *testing.T) {
 
 	err = world.signIns.DeleteSignIn(ctx, operator, signInA)
 	if !errors.Is(err, identity.ErrAFSignInNotFound) ||
-		!slices.Equal(world.log.Records(), []audit.Record{want}) {
+		!reflect.DeepEqual(world.log.Records(), []audit.Record{want}) {
 		t.Errorf("again: %v, and the records %+v", err, world.log.Records())
 	}
 }
