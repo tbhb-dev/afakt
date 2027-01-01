@@ -10,6 +10,9 @@ go_library(
     name = "storetest",
     testonly = True,
     srcs = [
+        "aflogins.go",
+        "afsignins.go",
+        "aftokens.go",
         "contract.go",
         "fakes.go",
         "migration.go",
@@ -18,6 +21,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/store/storetest",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
+        "//internal/modules/audit",
         "//internal/modules/identity",
         "//internal/modules/identity/internal/app",
         "//internal/modules/identity/internal/store",
