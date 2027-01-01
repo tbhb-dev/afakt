@@ -131,7 +131,9 @@ func (m *modelWorld) renewal() *ModelRenewal {
 func (m *modelWorld) serve() chan<- struct{} {
 	m.t.Helper()
 
-	near, far := pair(m.t)
+	// Not [pair]: nothing here needs a file descriptor, and it doesn't work on Windows.
+	near, far := net.Pipe()
+	other, connected := net.Pipe()
 	proxy := new(http.Server)
 	proxy.Handler, proxy.Protocols = http.HandlerFunc(m.take), new(http.Protocols)
 	proxy.Protocols.SetUnencryptedHTTP2(true)
@@ -148,6 +150,10 @@ func (m *modelWorld) serve() chan<- struct{} {
 		_ = proxy.Close()
 
 		served.Wait()
+
+		for _, end := range []net.Conn{near, far, other, connected} {
+			_ = end.Close()
+		}
 	})
 
 	orders, err := openOrders(ctx, near)
@@ -155,7 +161,6 @@ func (m *modelWorld) serve() chan<- struct{} {
 		m.t.Fatal(err)
 	}
 
-	_, connected := pair(m.t)
 	said := &inbox{
 		messages: nil,
 		err:      nil,
