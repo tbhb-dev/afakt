@@ -124,18 +124,31 @@ for (const key of ["title", "id"]) {
   assert.ok(missing.length <= requirements.length / 10, `Not in the first five by ${key}: ${missing.join(", ")}`)
 }
 
+// A search for a catalog's name returns its list, even one whose only other words are in the title band.
+for (const [name, page] of [
+  ["needs", "/knowledge/product/needs/"],
+  ["constraints", "/knowledge/engineering/constraints/"],
+  ["requirements", "/knowledge/engineering/requirements/"],
+  ["faults", "/knowledge/engineering/faults/"],
+  ["rules", "/knowledge/engineering/rules/"],
+  ["design rules", "/knowledge/design/rules/"],
+  ["schemas", "/knowledge/engineering/schemas/"],
+  ["terms", "/knowledge/terms/"],
+]) {
+  await destroy()
+  await options({ basePath, baseUrl: "/" })
+  const { results } = await search(name)
+  const found = await Promise.all(results.map(result => result.data()))
+  const at = found.findIndex(({ url }) => url === page)
+  assert.ok(at >= 0, `A search for "${name}" returns ${page}`)
+  assert.ok(found[at].meta.section, `${page} has no section in the search for "${name}"`)
+  console.log(`List of ${name}: place ${at + 1} of ${found.length}`)
+}
+
 for (const [label, pattern, prefix, titleOf] of [
   ["Needs", "docs/src/needs/*.yaml", "/knowledge/product/needs/", data => data.title],
   ["Constraints", "docs/src/constraints/*.yaml", "/knowledge/engineering/constraints/", data => text("Constraint", data).replaceAll("`", "")],
 ]) {
-  await destroy()
-  await options({ basePath, baseUrl: "/" })
-  const { results } = await search(label.toLowerCase())
-  const found = await Promise.all(results.map(result => result.data()))
-  const at = found.findIndex(({ url }) => url === prefix)
-  assert.ok(at >= 0, `A search for "${label.toLowerCase()}" returns ${prefix}`)
-  assert.ok(found[at].meta.section, `${prefix} has no section in the search for "${label.toLowerCase()}"`)
-  console.log(`${label} list: place ${at + 1} of ${found.length}`)
   const items = load(pattern).map(({ file, data }) => {
     const id = basename(file, ".yaml")
     return { page: `${prefix}${id}/`, id, title: titleOf(data) }
