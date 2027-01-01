@@ -158,6 +158,6 @@ jobs:
             //internal/adapter/outbound/vz/boottest:boottest_test \
             //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial \
             //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test \
-            //cmd/afakt-workload-next:signed //cmd/afakt-workload-proxy-next)
+            //cmd/afakt-workload-next:signed //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next)
           { read -r binary && read -r helper && read -r next && read -r supervisor && read -r proxy; } <<<"$outputs"
           bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper" "$next" "$supervisor" "$proxy"

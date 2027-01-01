@@ -9,7 +9,8 @@ repo_files()
 # It boots VMs, so it needs Apple silicon and the network, for the VM image that
 # vmimage pins and for the default workload image. vz.yml runs it on main, with
 # images/vm-base/driver-test.sh. To run it by hand, build
-# //cmd/afakt-workload-next:signed and //cmd/afakt-workload-proxy-next with
+# //cmd/afakt-workload-next:signed and
+# //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next with
 # images/vm-base/built.sh, and pass their paths:
 # bazelisk test --test_output=all --test_env=AFAKT_SUPERVISOR=/path --test_env=AFAKT_PROXY=/path \
 #   //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test
