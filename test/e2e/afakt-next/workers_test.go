@@ -183,7 +183,7 @@ func (s workerSetup) beside(t *testing.T, program, other string) string {
 	t.Helper()
 
 	for _, path := range []string{program, other} {
-		content, err := os.ReadFile(testutil.Binary(t, path)) //nolint:gosec // Bazel's.
+		content, err := os.ReadFile(testutil.Binary(t, path))
 		if err != nil {
 			t.Fatal(err)
 		}
