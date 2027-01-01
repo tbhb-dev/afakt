@@ -88,9 +88,9 @@ This RFC **proposes** to start small. One pilot tests the grading, and the other
 1. **Grading.** *Do two graders give a page the same grade?* Graders from two providers judge the same pages blind, without seeing which method found a page or what the other grader said. The report shows how often they agree, also corrected for chance, and where they don't. Before the run, somebody sets the lowest agreement that's good enough.
    - With agreement at or above that, later runs use these grades.
    - Below it, the grading instructions get better first and the pilot runs again, because every later score rests on these grades.
-2. **Spread between runs.** *How much of a difference between setups is only chance from one run to the next?* One setup runs a small set of cases more than once. Until now each case had one session, so nobody knows.
-   - If runs of one case differ a lot, later evaluations add runs for each case.
-   - If they differ little next to how much the cases differ, later evaluations add cases.
+2. **Spread between runs.** *How much of a difference between setups is only chance from one run to the next?* Both setups of one comparison, the control and one with `af kb`, run a small set of cases more than once, because later evaluations compare two setups on the same case. Until now each case had one session, so nobody knows.
+   - If the difference on one case varies a lot between runs, later evaluations add runs for each case.
+   - If it varies little next to how much it varies between cases, later evaluations add cases.
 
 ## Tier 1: model-free Bazel regression test
 
@@ -105,6 +105,8 @@ Because retrieval results enter an agent's context window directly, noise hurts 
 | **Recall@10** | Fraction of relevant pages (grade ≥ 1) present in the top 10 results | Measures whether retrieval actually finds the pages that relations missed |
 | **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with hits that don't help (in the replay, no brief and no review of the pull request named 629 of the 710 added pages) |
 | **Condensed nDCG@10 (and binary preference)** | Computes normalized discounted cumulative gain (gain `2^grade - 1` divided by `log2(rank + 1)`) after dropping ungraded documents from the ranked list, reported beside binary preference | Ignores ungraded pages instead of counting newly discovered relevant pages as wrong before grading catches up |
+
+An ungraded page counts as not relevant in Precision@10 and F0.5@10 (**proposed**), so a change can't fill the list with pages that nobody has judged. A change that finds good new pages can then fail until somebody grades them.
 
 The test also reports the **ungraded rate@10** (share of top-10 results lacking a judgment). If ungraded rate@10 exceeds 20%, the test emits a warning so the evaluation maintainer queues those pages for grading.
 
@@ -177,15 +179,16 @@ It runs when tracing changes, not every week.
 
 **Blind cross-provider agent grading.**
 
-1. Grading agents from **two different model providers** read each candidate page alongside the task prompt and diff, without seeing which method retrieved the page or which setup produced a review.
+1. Grading agents from **two different model providers** read each candidate page alongside the task prompt and diff, without seeing which method retrieved the page or which setup produced a review. No grader judges work that its own model produced, as far as two other providers are available (**proposed**). When they aren't, the report says so, names each grader that judged its own model's work, and shows those scores apart.
 2. Each grader assigns a graded relevance score (`0` = irrelevant, `1` = useful context, `2` = directly governs or answers the task). For review traces, it checks whether the confirmed fault and governing rule appear accurately.
-3. Ungraded pages discovered in later runs enter a grading queue and stay excluded from denominator penalties (via condensed metrics) until graded.
+3. Ungraded pages discovered in later runs enter a grading queue. Until graded, only the condensed measures leave them out.
 4. The operator spot-checks a small sample of each batch, focusing on cases where the two graders disagree.
 5. Every report and dataset labels these grades explicitly as **agent-judged**, never human-judged.
 
 ## Case construction and anti-leakage
 
 - **Pinned to the parent commit.** Every case checks out the exact Git commit right before the original pull request or design task, inside an isolated clone stripped of Git remotes, later commit history, later knowledge base pages, and pull request comments. An agent can't look up the answer in Git log or newer docs.
+- **No public pages (proposed).** The runs have no access to the public repository's pages, through any tool, because a clone without remotes doesn't keep an agent from finding the published fix on the web.
 - **Permanent identifiers.** Ground-truth page lists store each page's permanent `x-afakt-id`, never fragile paths, so later documentation moves don't break historical cases.
 - **Tuning split and held-out split.** Cases divide into a tuning set (used during ranking and prompt iteration) and a locked held-out set (at least one third of cases, never inspected during tuning and run only before promotion decisions).
 - **Continuous case intake.** Whenever a review cites a knowledge base page that the task brief omitted, that pull request enters a candidate queue for new Tier 1 and Tier 2 cases.

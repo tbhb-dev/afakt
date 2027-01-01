@@ -96,7 +96,7 @@ An answer has a size limit. When it runs out of room, the lowest search results 
 
 Text search runs locally over SQLite FTS5 with Best Matching 25 (BM25) ranking, with field weights (title and description above headings above body text). It works alone when no embeddings exist.
 
-When embeddings exist for the active model, semantic search compares the query with every section vector and gives each page the score of its best section.
+When sections and the query have vectors from the active model, semantic search compares the query's with every section's and gives each page the score of its best section.
 
 **How to merge the two lists remains open.** In an earlier embedding trial, semantic search alone with a model of 4 billion parameters scored higher than a reciprocal rank fusion with text search, by 0.063 in normalized discounted cumulative gain at 10 (nDCG@10, 95% confidence interval 0.021 to 0.109). That trial judged only the pages that embedding models had returned, so a page that only text search found could count as wrong. With a smaller model, merging helped slightly on one of two sets of queries. For that reason, the merge step goes behind an interface with versions, and the harness compares these over judgments pooled from every method:
 
@@ -139,19 +139,26 @@ The runs should test an expectation. The tree probably helps most in review, whe
 
 ## Replay and manifest
 
-An earlier context-assembly design requires assembly to act as a pure function of its inputs and emit a recorded manifest so verdicts can replay deterministically. Adding embeddings introduces two sources of drift: embeddings can lag behind the newest commit, or the embedding service can be unreachable on a laptop.
+An earlier context-assembly design, which this RFC keeps to, makes assembly a pure function of its inputs: the same inputs give the same manifest, byte for byte. Vectors arrive late, the model can be out of reach, and asking it again needn't give the same numbers. For that reason vectors are inputs too, and a repeated run never asks the model.
 
-This RFC preserves replay through explicit freshness metadata and two replay modes:
+Every `af kb assemble` run emits a manifest. It holds the exact ordered `binding`, `index`, `search`, `gaps` and left-out lists with where each item came from, and the form that showed them. It also holds each input, or its digest (**proposed**):
 
-1. **Manifest fields.** Every `af kb assemble` run emits a manifest containing:
-   - `schema_version`, assembly plan version, and query parameters (including the result limit and merge rule version).
-   - The commit hash (plus a worktree dirty digest when run against uncommitted edits, or clean commit when pinned with `--at`).
-   - Index metadata holding the indexer version, the database engine and version, and the full embedding configuration (`model`, `revision`, `dimensions`, `query_prefix`, `passage_prefix`, `chunking_version`).
-   - Embedding coverage state: `complete` (every indexed section at that commit had a matching vector), `lagging` (lists the count and blob IDs of sections without vectors), or `unavailable` (lexical-only fallback, with reason such as `offline`, `model_mismatch`, or `service_unreachable`).
-   - The exact ordered `binding`, `index`, `search`, `gaps` and left-out lists with per-item provenance, and the form that showed them.
-2. **Exact replay.** A judge or audit reads the saved manifest directly without re-indexing or calling a model.
-3. **Re-derived replay.** Re-running `af kb assemble` with the same commit, seeds, plan version, indexer version, and embedding snapshot reproduces the manifest byte for byte. Ties break deterministically by permanent `x-afakt-id`, then path. When a run occurred in `unavailable` mode, re-derived replay passes `--lexical-only` and matches the exact lexical result. When a run occurred in `lagging` mode, exact replay remains authoritative because background embedding later fills those missing vectors. Re-derived replay then reproduces the lexical component and checks that any differences come solely from newly embedded sections.
-4. **Model mismatch behavior.** If the local store holds vectors from a different model, revision, dimension count, prefix set, or chunking version than the configured query model, retrieval ignores those vectors and marks coverage `unavailable` (`model_mismatch`). It warns in the answer and continues with BM25 text search.
+| Input | The manifest holds | Kept beside it |
+| --- | --- | --- |
+| Program | The assembler's build, the versions of schema, plan, indexer and merge rule, and the database engine and version | Nothing |
+| Request | Starting paths and IDs, query text, limits, and the form of the graph | Nothing |
+| Files | The commit (`HEAD` or `--at`), each path that differs from it with its blob ID or a mark that it's gone, and a digest of the whole list of paths and blob IDs | The content of uncommitted files |
+| `main` | The indexed commit and the merge base | Nothing, because Git can fetch both |
+| Model | `model`, `revision`, `dimensions`, `query_prefix`, `passage_prefix`, `chunking_version` | Nothing |
+| Vectors | The coverage state with its reason, the hashes of sections that had no vector, and digests of the query's vector and of the section vectors used | The query's vector. Section vectors stay in the local cache |
+
+The coverage state is `complete` (every section had a vector), `lagging` (some had none), or `unavailable` (no vector was used, because of `offline`, `model_mismatch`, or `service_unreachable`). Vectors of another model, revision, dimension count, prefix set or chunking version count as `model_mismatch`. Retrieval ignores them, warns in the answer, and goes on with text search. A re-ranker's scores would be inputs like vectors.
+
+**Exact replay** reads the saved manifest, without an index or a model. A **repeated run**, `af kb assemble --replay MANIFEST` (**proposed**), takes its inputs from that manifest. A section that had no vector stays without one, even if a vector has arrived since, and `unavailable` uses none at all. That way all three states give the same manifest. Ties break by `x-afakt-id`, then path. A different result from the same inputs is a fault in the assembler, and the command says so.
+
+**Inputs can be gone.** Cleanup deletes old vectors, a new indexer version deletes old fragments and can't remake them, uncommitted text expires, Git can drop a rebased commit, and the assembler itself changes. A vector that was made again can have other numbers, which its digest shows. Then the command names that input and refuses, and never returns a manifest that looks like the old one. Exact replay still works for as long as somebody keeps the manifest. The earlier design has the same limit for records whose source has expired.
+
+**Where inputs stay (proposed).** `af` writes them to the user's cache folder, readable only by that user, because uncommitted text can be private. It sends none of them to the server to be kept. After 14 days it deletes the uncommitted text and query vectors, plus the section vectors that nothing has read. The manifest can quote that text, so it stays with the same user unless they pass it on, and the caller keeps it as long as the record of its run. `af` also reuses a query's vector for the same text and model. A run on the server reads committed text only, and keeps the manifest and the query's vector with the run.
 
 ## Maintaining relations
 

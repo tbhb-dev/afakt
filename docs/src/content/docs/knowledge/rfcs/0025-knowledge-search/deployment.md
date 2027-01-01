@@ -52,7 +52,7 @@ In both modes, one store package serves SQLite and PostgreSQL, keeping fragment 
 **Decided.** The virtual machine hosting the embedding model stays within **8 GB of RAM**, while its GPU use has no cap. Separating the indexing daemon from the GPU host keeps search available around the clock:
 
 - **`afakt-kb` runs on an always-on Linux host** (no GPU required). It handles push events and parses changed files into text and link fragments, then updates index status and coordinates embedding requests.
-- **Only the inference server and model run in the virtual machine on a host with a GPU.** If the GPU host sleeps, restarts, or goes offline, `afakt-kb` keeps indexing text and links on every push, and `af` keeps serving full-text search and cached embeddings. Answers report that embeddings lag or are unavailable until the GPU host returns and drains the queue.
+- **Only the inference server and model run in the virtual machine on a host with a GPU.** If the GPU host sleeps, restarts, or goes offline, `afakt-kb` keeps indexing text and links on every push, and `af` keeps serving full-text search and links. Semantic search also needs a vector for the query, which only the model makes, so without the model it works only for a query whose vector is cached already (**proposed**). Answers report that embeddings lag or are unavailable until the GPU host returns and drains the queue.
 
 ## Model API boundary
 
@@ -66,6 +66,8 @@ This RFC reconciles both rules with one path to models and no second gRPC client
 4. **Section-level caching reduces GPU load.** `afakt-kb` caches section vectors in afakt's database by `(repository_id, section_hash, embedding_model_key)`. Identical sections across branches or worktrees hit that database cache instead of calling the inference server again.
 
 This keeps one credential and network boundary around the inference server while letting `afakt-kb` own indexing, batching, caching, and lag tracking.
+
+**Uncommitted text (proposed).** `af` sends sections of uncommitted text to `afakt-server` for vectors. Before this call, and before each read of a stored vector, the server runs the same [check for read access](protocol.md#authorization-and-preventing-cross-repository-probing) to the repository as before a fetch of fragments. It keeps the vector and the section's hash, not the text. A vector that current `main` doesn't use goes 14 days after its last read, as [retention](protocol.md#offline-behavior-and-fragment-retention) says.
 
 ## Event intake and reconciliation
 
@@ -88,7 +90,7 @@ At afakt's expected repository scale, an **exact brute-force cosine scan** over 
 
 | Failure | Effect on `afakt-kb` | Effect on `af` queries |
 | --- | --- | --- |
-| GPU virtual machine off or inference server unreachable | Text and link indexing continues while new sections queue for embedding | Full-text search and cached vectors still work, and the answer marks `embedding.status: lagging` or `unavailable` |
-| `afakt-server` unreachable | Daemon continues indexing `main` if database and Git mirror are up | `af` uses cached local fragments and parses local edits for BM25 text search, marking `offline` |
+| GPU virtual machine off or inference server unreachable | Text and link indexing continues while new sections queue for embedding | Full-text search and links still work, semantic search works only for a query with a cached vector, and the answer marks `embedding.status: lagging` or `unavailable` |
+| `afakt-server` unreachable | Daemon continues indexing `main` if database and Git mirror are up | `af` uses cached local fragments and parses local edits for BM25 text search, with semantic search only for a cached query vector, marking `offline` |
 | NATS webhook event lost | Periodic reconciliation catches up on the next check | Central fragments lag briefly while local `af` still indexes local Git blobs directly |
 | Corrupt local SQLite index | No central effect | `af kb index` rebuilds the worktree index, and `af kb grep` answers right away |

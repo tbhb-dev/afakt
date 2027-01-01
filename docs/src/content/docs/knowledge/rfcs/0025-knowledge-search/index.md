@@ -55,7 +55,7 @@ The replay shows that search recovers pages that today's list leaves out. No tri
 ## Proposal in short
 
 1. **Add search to what links give (proposed).** [`af kb assemble`](retrieval.md) keeps today's answer. Then it appends about 10 results from text search, or from text and semantic search together where embeddings exist, and each item says how assembly found it.
-2. **Share per-file index fragments (proposed).** A [fragment](protocol.md) describes one file, keyed by repository, Git blob ID, and indexer version. Each answer follows the worktree's own files, and `afakt-server` only supplies fragments.
+2. **Share per-file index fragments (proposed).** A [fragment](protocol.md) describes one file, keyed by repository, Git blob ID, parse kind, and indexer version. Each answer follows the worktree's own files, and `afakt-server` only supplies fragments.
 3. **Run `afakt-kb` in the `knowledge` module (decided in part).** The [daemon](deployment.md) indexes pushes to `main`. Its embedding model runs in a virtual machine within 8 GB of RAM.
 4. **Trace requirements (proposed).** [Tracing](tracing.md) answers with a chain that shows each gap, and a tagged test says which requirement it checks.
 5. **Build the code graph only after agent runs show a gain (proposed).** [Code indexing](code.md) uses afakt's own parser layer.
@@ -70,7 +70,7 @@ Settled by the operator:
 1. afakt stores the central index in its database. No Bazel cache takes part, nor a cache's wire format.
 2. Every index entry belongs to one repository, whether it's a page or a file of code.
 3. afakt's REST API serves pieces of the index called fragments.
-4. `af kb index` and `af kb watch` first fetch the newest central index, then put the worktree's own changes on top.
+4. `af kb index` and `af kb watch` first fetch the newest central index, then put the worktree's own changes on top. The [proposal differs from these words](protocol.md#which-files-a-worktrees-answer-covers) (**proposed**): the central index only supplies fragments for the files that the worktree has, which still reuses the central work and shows each change, without text that only `main` has.
 5. A daemon `afakt-kb` in `internal/modules/knowledge` listens on NATS for pushes to `main` and indexes them. It serves embeddings for queries and local indexing, and any re-ranking model runs behind it.
 6. The virtual machine with the embedding model stays within 8 GB of RAM. Its GPU use has no cap.
 7. The code index belongs to afakt, on tree-sitter or a similar parser, without a third-party code graph.
@@ -85,7 +85,7 @@ Settled by the operator:
 
 The operator favored these, and this RFC puts them up:
 
-- **Pathless fragments.** A fragment holds content and unresolved links without a path, so a move or rename reuses it.
+- **Pathless fragments.** A fragment holds content and unresolved links without a path, so a move or rename that keeps the parse kind reuses it.
 - **Embeddings by section.** An edit of one heading leaves the other sections' embeddings in place.
 - **Marks for deleted and renamed files.** Central entries can't come back, because the worktree's file list decides. That leaves the marks one job, removing rows from the worktree's own index.
 - **Text now, embeddings later.** Text search and links update at once, and each answer says when vectors are missing or behind.
@@ -171,6 +171,6 @@ This draft changes only files inside this RFC folder. On approval, its content m
 | `docs/src/rules/engineering/` | Adds the rule on comparing changes |
 | [Knowledge API](../../../../../../../api/knowledge/v1/README.md) | Gains the OpenAPI 3.2 routes for status, file list, and fragments |
 | `api/models/` | Gains embeddings and re-ranking, which `main` doesn't serve yet |
-| [`af-kb-assemble(1)`](../../../manual/reference/commands/af/af-kb-assemble.1.md) | Documents search results, their origin, freshness, and the worktree |
+| [`af-kb-assemble(1)`](../../../manual/reference/commands/af/af-kb-assemble.1.md) | Documents search results, their origin, freshness, the worktree, and repeated runs |
 | [`af-kb-query(1)`](../../../manual/reference/commands/af/af-kb-query.1.md) | Documents text search, and what happens without an index, beside field filters |
 | New manual pages | Adds `af kb index`, `watch`, `grep`, `trace`, and the link checker |

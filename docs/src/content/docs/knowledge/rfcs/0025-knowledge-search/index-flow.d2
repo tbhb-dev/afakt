@@ -49,7 +49,7 @@ grep: "af kb grep" {
   class: process
 }
 
-list -> cache: "blob IDs"
+list -> cache: "blob IDs and\nparse kinds"
 server -> cache: "missing\nfragments"
 cache -> parser: "still missing"
 cache -> index

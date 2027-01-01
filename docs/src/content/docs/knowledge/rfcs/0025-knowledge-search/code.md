@@ -34,7 +34,7 @@ sidebar: {label: Code, order: 4}
 
 ## Fragments for source files
 
-Source files follow the same fragment protocol as knowledge base pages. Each file produces one fragment keyed by `(repository_id, blob_id, indexer_version)`, with no path stored inside.
+Source files follow the same fragment protocol as knowledge base pages. Each file produces one fragment keyed by `(repository_id, blob_id, parse_kind, indexer_version)`, with no path stored inside.
 
 Each code fragment extracts:
 
@@ -55,7 +55,7 @@ In a trial of a third-party code graph over this repository's Go code:
 
 One file alone didn't hold enough context to compute a call link, and about a quarter of the tool's links between interfaces and implementers were false. Because of the first result, indexing splits between a stage for each file and a join:
 
-1. **Fragment stage (pure, per-file, cacheable).** The parser extracts symbols, doc comments, and raw unresolved call and import references from one file's bytes.
+1. **Fragment stage (pure, per-file, cacheable).** The parser extracts symbols, doc comments, and raw unresolved call and import references from one file's bytes, read as its parse kind says.
 2. **Join stage (local or central, cross-file).** Once all active paths in a commit or worktree resolve, the linker joins imports and package or module namespaces against declared symbols to construct call edges and test links.
 
 Because the join runs over the paths on the worktree's file list, editing or renaming a Go file updates its callers and called functions right away without re-parsing untouched files.
