@@ -6,7 +6,6 @@ package storetest
 import (
 	"context"
 	"crypto/sha256"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -201,7 +200,7 @@ func (w world) read(t *testing.T, query audit.Query, want ...audit.Record) []aud
 		got = append(got, entry.Record)
 	}
 
-	if !slices.Equal(got, want) {
+	if !sameRecords(got, want) {
 		t.Errorf("%+v: got %+v, want %+v", query, got, want)
 	}
 

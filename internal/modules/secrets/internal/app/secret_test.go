@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -487,7 +488,7 @@ func TestGrantForProfile(t *testing.T) {
 			}
 		case err != nil || string(grant.Value()) != madeUpValue:
 			t.Errorf("%s: %v", kind, err)
-		case fix.database.entries[1] != want:
+		case !reflect.DeepEqual(fix.database.entries[1], want):
 			t.Errorf("%s: entries %+v, want %+v", kind, fix.database.entries, want)
 		}
 

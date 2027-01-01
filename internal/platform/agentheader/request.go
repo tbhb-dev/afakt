@@ -55,3 +55,33 @@ func HashID(id string) string {
 
 	return "sha-256-64:" + hex.EncodeToString(sum[:8])
 }
+
+// Claim is one name and value supplied by a request, labelled with the source its
+// listener assigned.
+type Claim struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Source Source `json:"sourceName"`
+}
+
+// RequestFields returns the claims of this request in the form kept by the server.
+func RequestFields(ctx context.Context) []Claim {
+	claims, source := FromContext(ctx)
+
+	var saved []Claim
+
+	add := func(name, value string) {
+		if value != "" {
+			saved = append(saved, Claim{Name: "agent." + name, Value: value, Source: source})
+		}
+	}
+
+	for _, pair := range fields(&claims) {
+		add(pair.key, *pair.value)
+	}
+
+	add("session_hash", HashID(claims.Session))
+	add("subagent_hash", HashID(claims.Subagent))
+
+	return saved
+}
