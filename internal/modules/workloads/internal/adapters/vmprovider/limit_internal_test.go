@@ -74,6 +74,7 @@ func TestSupervisorEndsAtItsLimit(t *testing.T) {
 		"a time to live": {0, soon, soon, workloads.ExpiredReason},
 		"the earlier":    {later, soon, soon, workloads.ExpiredReason},
 		"no limit":       {0, 0, 0, ""},
+		"not over yet":   {4 * time.Hour, 0, 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
