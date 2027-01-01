@@ -17,7 +17,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-next",
     visibility = ["//visibility:private"],
     deps = [
-        "//internal/modules/agents/afakt",
         "//internal/modules/models/afakt",
         "//internal/modules/secrets/afakt",
         "//internal/modules/workloads",
@@ -55,6 +54,7 @@ go_test(
         "main_test.go",
         "ownworker_test.go",
         "server_test.go",
+        "sibling_test.go",
         "worker_test.go",
     ],
     embed = [":afakt-next_lib"],

@@ -26,6 +26,7 @@ import (
 const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
+	e2eLaunchID     = "agent_launch_01kc000000e008000000000001"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
@@ -34,8 +35,8 @@ const (
 	workloadWord    = "workload"
 	socketOption    = "--" + serverclient.SocketFlag
 	shortName       = "af"
-	e2eImage        = "example.test/agent@sha256:" +
-		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eDigest       = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eImage        = "example.test/agent@" + e2eDigest
 
 	oldVersion, newVersion = "v1.0.0", "v2.0.0"
 	olderAdvice            = "The running afakt server (v1.0.0) is older than this afakt " +
