@@ -34,6 +34,12 @@ x-afakt-code:
     names: [Open]
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [Open, migrateDatabase]
+  - file: internal/platform/database/migrate.go
+    names: [Migrate, apply, ErrMigration]
+  - file: internal/platform/database/sqlite/store.go
+    names: [Open]
+  - file: internal/platform/database/postgres/store.go
+    names: [Open, migrateDatabase]
 ---
 
 # Something interrupts a database update

@@ -497,6 +497,7 @@ playwright_js_test(
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([
+        "src/constraints/*.yaml",
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",
@@ -630,6 +631,7 @@ CONTROL_CODE = [
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",
+    "//internal/platform/telemetry:repo_files",
 ]
 
 js_test(

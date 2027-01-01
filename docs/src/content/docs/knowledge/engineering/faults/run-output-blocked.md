@@ -30,7 +30,7 @@ x-afakt-code:
     names: [execute, interrupt]
   - file: internal/cmdutil/exit.go
     names: [Exit]
-  - file: internal/modules/workloads/internal/cli/afakt/workload/logs/logs.go
+  - file: internal/modules/workloads/internal/cli/af/workload/logs/logs.go
     names: [readOnce]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -73,7 +73,7 @@ It waits without a time limit for the output write. An interrupt goes to the com
 
 Both print a message at the end. If standard error has stalled too, such as with `2>&1`, afakt hangs there. More interrupts then have no effect.
 
-For `afakt-next workload run` at `34d3ee340`, a stalled write also holds up the command. Reading the code shows that the interrupt cancels requests to the server, while the client must wait for the local write to return before it can ask the server to stop.
+For `af-next workload run` at `34d3ee340`, a stalled write also holds up the command. Reading the code shows that the interrupt cancels requests to the server, while the client must wait for the local write to return before it can ask the server to stop.
 
 ### What to do
 
@@ -91,7 +91,7 @@ How to save the files before you leave `run` depends on what `afakt workload lis
 
 If `afakt` still doesn't end after the interrupts, use `kill -9`. Before you repeat the command, check whether it still runs and what it did.
 
-If `afakt-next` can't finish writing, use a second terminal to find the ID with `afakt-next workload list`. To end the workload, run `afakt-next workload stop ID` with the same socket.
+If `af-next` can't finish writing, use a second terminal to find the ID with `af-next workload list`. To end the workload, run `af-next workload stop ID` with the same socket.
 
 ### Not built yet
 

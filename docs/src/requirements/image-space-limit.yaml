@@ -11,6 +11,7 @@ x-afakt-reason: New images keep arriving, so a limit on their age alone doesn't 
 x-afakt-relations:
   derived-from:
     - "../needs/desktop-and-commodity-compute.yaml"
+    - "../content/docs/knowledge/engineering/security/threats/host-exhaustion.md"
 x-afakt-verification:
   over-the-limit:
     method: test

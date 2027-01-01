@@ -39,6 +39,16 @@ x-afakt-code:
     names: [Repositories]
   - file: internal/app/workload/content/sweep.go
     names: [Sweep]
+  - file: cmd/afakt-server-next/run.go
+    names: [serve]
+  - file: internal/platform/temporalserver/server.go
+    names: [Start]
+  - file: internal/platform/events/nats/bus.go
+    names: [Start]
+  - file: internal/modules/workloads/internal/app/content_sweep.go
+    names: [Sweep]
+  - file: internal/modules/workloads/internal/app/workload_repository_bundles.go
+    names: [Repositories]
 ---
 
 # The server process crashes

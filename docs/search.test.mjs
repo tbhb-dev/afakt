@@ -123,3 +123,31 @@ for (const key of ["title", "id"]) {
   console.log(`Requirements by ${key}: ${requirements.length - missing.length} of ${requirements.length} in the first five`)
   assert.ok(missing.length <= requirements.length / 10, `Not in the first five by ${key}: ${missing.join(", ")}`)
 }
+
+for (const [label, pattern, prefix, titleOf] of [
+  ["Needs", "docs/src/needs/*.yaml", "/knowledge/product/needs/", data => data.title],
+  ["Constraints", "docs/src/constraints/*.yaml", "/knowledge/engineering/constraints/", data => text("Constraint", data).replaceAll("`", "")],
+]) {
+  await destroy()
+  await options({ basePath, baseUrl: "/" })
+  const { results } = await search(label.toLowerCase())
+  const found = await Promise.all(results.map(result => result.data()))
+  const at = found.findIndex(({ url }) => url === prefix)
+  assert.ok(at >= 0, `A search for "${label.toLowerCase()}" returns ${prefix}`)
+  assert.ok(found[at].meta.section, `${prefix} has no section in the search for "${label.toLowerCase()}"`)
+  console.log(`${label} list: place ${at + 1} of ${found.length}`)
+  const items = load(pattern).map(({ file, data }) => {
+    const id = basename(file, ".yaml")
+    return { page: `${prefix}${id}/`, id, title: titleOf(data) }
+  })
+  assert.ok(items.length > 0, label)
+  for (const key of ["title", "id"]) {
+    const lost = []
+    for (const each of items) {
+      const at = await place(each[key], [each.page])
+      if (at !== 1) lost.push(`${each.id}: place ${at}`)
+    }
+    console.log(`${label} by ${key}: ${items.length - lost.length} of ${items.length} first`)
+    assert.deepEqual(lost, [], `A search for a ${label.toLowerCase()} ${key} lists its page first`)
+  }
+}

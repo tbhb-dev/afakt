@@ -289,17 +289,24 @@ func (p Provider) Answered(instance workloads.Folder, answer string) error {
 // instanceOf reads the instance that the folder of instance is for, and refuses another
 // one, such as after a later reservation has taken the folder.
 func instanceOf(instance workloads.Folder) (ManagedInstance, error) {
+	record, err := ownerOf(instance)
+
+	return record.ManagedInstance, err
+}
+
+// ownerOf is instanceOf with the whole record, which also names the worker.
+func ownerOf(instance workloads.Folder) (intent, error) {
 	var record intent
 
 	found, err := readRecord(instance.Dir, instanceRecord, &record)
 	if err != nil {
-		return record.ManagedInstance, err
+		return record, err
 	}
 
 	if !found || record.Instance != instance.InstanceID ||
 		record.Reservation != instance.Reservation {
-		return record.ManagedInstance, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
+		return record, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
 	}
 
-	return record.ManagedInstance, nil
+	return record, nil
 }

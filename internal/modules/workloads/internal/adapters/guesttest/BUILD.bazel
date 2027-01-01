@@ -11,6 +11,12 @@ go_library(
     testonly = True,
     srcs = ["guesttest.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest",
-    visibility = ["//internal/modules/workloads/internal/guest/agent:__pkg__"],
-    deps = ["//internal/guestclient"],
+    visibility = [
+        "//internal/modules/workloads/internal/guest/agent:__pkg__",
+        "//internal/modules/workloads/internal/osdrivers/windows/hcs/boottest:__pkg__",
+    ],
+    deps = [
+        "//api/guest/v1",
+        "//internal/guestclient",
+    ],
 )
