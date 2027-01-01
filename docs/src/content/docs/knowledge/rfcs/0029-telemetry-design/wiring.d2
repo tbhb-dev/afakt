@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+otel: "go.opentelemetry.io/otel/*\n(depguard allows only platform/telemetry)"
+
+platform: "internal/platform/" {
+  schema: "telemetry/schema\n(declarations only, no OTel SDK)"
+  tel: "telemetry\n(Runtime, Scope, HTTP/Temporal/CLI/Call wrappers,\notelslog, bounded labels)"
+  teltest: "telemetry/telemetrytest\n(in-memory Recorder)"
+  wrappers: "httpserver, retry,\ntemporalworker, cli, database"
+
+  tel -> schema
+  teltest -> tel
+  wrappers -> tel
+}
+
+cmd: "cmd/afakt-server\n(connections.go + modules.go)" {
+  conn: "connections.go\ntelemetry.New(...) -> *telemetry.Runtime\nStop(limit) in close()"
+  mods: "modules.go\nscope := c.Telemetry.For(modtelemetry.All())"
+}
+
+module: "internal/modules/<area>/" {
+  decl: "telemetry/\nAll(), typed Span/Metric/Event/Attr handles"
+  prog: "afaktserver/\nDeps{Log, Telemetry *telemetry.Scope}"
+  app: "internal/app, adapters, store, activities\nuses *telemetry.Scope + *slog.Logger"
+  wf: "internal/workflows\nworkflow.GetLogger(ctx) only\n(cannot import telemetry)"
+  drv: "internal/osdrivers\nhost/VMM telemetry via *telemetry.Scope"
+
+  prog -> app
+  prog -> decl
+  app -> decl
+  drv -> decl
+}
+
+docs: "docs/src/telemetry/<area>/*.yaml\n(CUE-checked; //docs:telemetry_test\ncompares with All())"
+
+platform.tel -> otel: "only importer"
+cmd.conn -> platform.tel
+cmd.conn -> platform.wrappers
+cmd.mods -> module.prog: "passes *telemetry.Scope + *slog.Logger"
+cmd.mods -> module.decl: "registers All()"
+module.decl -> platform.schema: "imports declaration types only"
+module.app -> platform.tel: "uses *telemetry.Scope"
+docs -> module.decl: "parity check in CI" {style.stroke-dash: 4}
