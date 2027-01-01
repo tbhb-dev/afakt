@@ -233,7 +233,7 @@ func (end patchEnd) run(t *testing.T) {
 	}
 
 	attached.start()
-	defer end.bringAbout(attached, stopping, func() {
+	defer end.bringAbout(attached, rec, stopping, func() {
 		ran = append(ran, "exit")
 
 		exit.report(end.exit)
@@ -260,17 +260,21 @@ func (end patchEnd) run(t *testing.T) {
 
 // bringAbout has the main process end as the row says: by a stop, by its limit,
 // or by itself, with ended. It returns what cleans up.
-func (end patchEnd) bringAbout(attached attachment, stopping *halt, ended func()) func() {
+func (end patchEnd) bringAbout(
+	attached attachment, rec *recorder, stopping *halt, ended func(),
+) func() {
 	switch {
 	case end.stop:
 		host, client := net.Pipe()
 
+		rec.worker, rec.run = "its-worker", 1
+
 		go func() {
-			_, _ = client.Write([]byte{10})
+			_, _ = io.WriteString(client, `{"worker":"its-worker","run":1,"grace":10}`)
 			_, _ = io.Copy(io.Discard, client)
 		}()
 
-		go takeGraceful(host, attached, stopping)
+		go takeGraceful(host, attached, rec, stopping)
 
 		return func() { _ = client.Close() }
 	case end.limit != 0:

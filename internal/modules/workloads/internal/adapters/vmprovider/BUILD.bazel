@@ -82,6 +82,7 @@ go_test(
         "lifecycle_internal_test.go",
         "limit_internal_test.go",
         "managed_internal_test.go",
+        "managedstop_internal_test.go",
         "patch_internal_test.go",
         "slot_internal_test.go",
         "supervise_test.go",

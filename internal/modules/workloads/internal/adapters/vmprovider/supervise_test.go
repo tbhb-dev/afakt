@@ -600,11 +600,15 @@ func TestTakeGraceful(t *testing.T) {
 	stopping := newHalt()
 	attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
 
-	go takeGraceful(theirs, attached, stopping)
+	var rec recorder
+
+	rec.worker, rec.run = "worker", 1
+
+	go takeGraceful(theirs, attached, &rec, stopping)
 
 	var ack [1]byte
 
-	_, err := ours.Write([]byte{0})
+	_, err := ours.Write([]byte(`{"worker":"worker","run":1}`))
 	if err == nil {
 		_, err = io.ReadFull(ours, ack[:])
 	}
