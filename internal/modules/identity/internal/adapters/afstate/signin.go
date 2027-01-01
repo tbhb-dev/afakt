@@ -62,8 +62,8 @@ func (s *State) SignIn(ctx context.Context, wantFile bool, exchange Exchange) er
 	return s.replace(before, signIn, key)
 }
 
-// SignOut deletes signin.json and then the key, under the lock. An error about the
-// key names the item or the file that stays.
+// SignOut deletes signin.json and the record of the store's choice, and then the
+// key, under the lock. An error about the key names the item or the file that stays.
 func (s *State) SignOut(ctx context.Context) error {
 	lock, err := s.lock(ctx)
 	if err != nil {
@@ -82,9 +82,11 @@ func (s *State) SignOut(ctx context.Context) error {
 		return err
 	}
 
-	err = os.Remove(s.path(recordName))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("delete the saved sign-in: %w", err)
+	for _, file := range []string{recordName, storeName} {
+		err = os.Remove(s.path(file))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("delete the saved sign-in: %w", err)
+		}
 	}
 
 	var (
@@ -177,10 +179,14 @@ func (s *State) choose(ctx context.Context, before record, wantFile bool) (bool,
 	}
 }
 
-// noKeyInStore refuses a file while the system's store has a key. A store that stays
-// closed doesn't: after a sign-out, that's the way to a key in a file.
+// noKeyInStore refuses a file while the store's choice is recorded, or the system's
+// store has a key. A store that stays closed and has no record doesn't: that's the
+// way to a key in a file, at first and after a sign-out.
 func (s *State) noKeyInStore(ctx context.Context) error {
-	_, err := s.lookKey(ctx, false, errNoKey)
+	_, err := os.Lstat(s.path(storeName))
+	if errors.Is(err, fs.ErrNotExist) {
+		_, err = s.lookKey(ctx, false, errNoKey)
+	}
 
 	switch {
 	case err == nil, errors.Is(err, keystore.ErrBroken):
@@ -194,15 +200,24 @@ func (s *State) noKeyInStore(ctx context.Context) error {
 }
 
 // findOrMake returns the key, and makes one only if the place says that it has none.
+// Once the system's store has answered, and before a key is made there, it records
+// that choice, which then holds also without signin.json.
 func (s *State) findOrMake(ctx context.Context, inFile bool) (spiffe.Key, bool, error) {
 	key, err := s.lookKey(ctx, inFile, errNoKey)
-	if !errors.Is(err, errNoKey) {
-		return key, false, err
+	made := errors.Is(err, errNoKey)
+
+	if !inFile && (made || err == nil) {
+		err = atomicfile.Replace(s.path(storeName), nil)
+		if err != nil {
+			return spiffe.Key{}, false, fmt.Errorf("record the choice of the store: %w", err)
+		}
 	}
 
-	key, err = s.lookKey(ctx, inFile, nil)
+	if made {
+		key, err = s.lookKey(ctx, inFile, nil)
+	}
 
-	return key, err == nil, err
+	return key, made && err == nil, err
 }
 
 // replace writes signin.json if the certificate fits the key. A trust bundle with a

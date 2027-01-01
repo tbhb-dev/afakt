@@ -31,6 +31,8 @@ const (
 	recordName = "signin.json"
 	lockName   = "signin.lock"
 	keyName    = "af.key"
+	// storeName is an empty file, which records the choice of the system's store.
+	storeName = "signin.store"
 	// itemName is outside afakt/, where a server of the same user deletes what it
 	// has no record of.
 	itemName = "afakt-af/key"

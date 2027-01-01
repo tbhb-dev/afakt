@@ -5,6 +5,7 @@ package afstate_test
 
 import (
 	"bytes"
+	"crypto/x509"
 	"errors"
 	"io/fs"
 	"os"
@@ -18,15 +19,17 @@ import (
 )
 
 // loads checks that the computer has this sign-in, with this key.
-func loads(t *testing.T, desk computer, want identity.LocalSignIn, stored []byte) {
+func loads(t *testing.T, desk computer, want identity.LocalSignIn, der []byte) {
 	t.Helper()
 
 	got, key, err := desk.state.Load(t.Context())
 	must(t, err)
 
-	same := bytes.Equal(der(t, key), stored)
-	if !reflect.DeepEqual(got, want) || !same {
-		t.Errorf("loaded %+v, and the key is the saved one: %t", got, same)
+	read, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
+	must(t, err)
+
+	if !reflect.DeepEqual(got, want) || !bytes.Equal(read, der) {
+		t.Errorf("loaded %+v, and the key is the saved one: %t", got, bytes.Equal(read, der))
 	}
 }
 
@@ -40,11 +43,11 @@ func TestLoad(t *testing.T) {
 			t.Parallel()
 
 			desk := newComputer(t)
-			want, stored := desk.save(t, inFile)
+			want, der := desk.save(t, inFile)
 			before, err := os.ReadDir(desk.folder)
 			must(t, err)
 
-			loads(t, desk, want, stored)
+			loads(t, desk, want, der)
 
 			after, err := os.ReadDir(desk.folder)
 			must(t, err)
