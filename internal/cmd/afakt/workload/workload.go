@@ -5,6 +5,8 @@
 package workload
 
 import (
+	"time"
+
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
@@ -31,7 +33,7 @@ func NewCmdWorkload(deps factory.Factory) *cobra.Command {
 		run.NewCmdRun(deps, run.Run),
 		exec.NewCmdExec(deps, exec.Run),
 		shell.NewCmdShell(deps, shell.Run),
-		list.NewCmdList(deps, list.Run),
+		list.NewCmdList(deps, time.Now, list.Run),
 		view.NewCmdView(deps, view.Run),
 		remove.NewCmdDelete(deps, remove.Run),
 	)

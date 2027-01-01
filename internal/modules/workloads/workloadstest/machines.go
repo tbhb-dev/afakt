@@ -143,6 +143,11 @@ func (m *Machines) Cause(
 	})
 }
 
+// Adopt takes over the virtual machine of an instance.
+func (m *Machines) Adopt(_ context.Context, instance workloads.Folder, _ int64) error {
+	return m.change(instance, func(*machine) {})
+}
+
 // Stop ends the virtual machine. Its disk stays.
 func (m *Machines) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	return m.change(instance, func(one *machine) {

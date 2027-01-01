@@ -41,7 +41,7 @@ Read the gaps for starting points with only rules or no coverage, unreadable pag
 Give at least one `--file` or `--id`. Use paths relative to the current folder or absolute paths under the repository's physical location.
 
 `--file PATH`
-: Start from a file or folder, which may be new. A folder also finds the pages about code below it. Repeat for each one.
+: Start from a file or folder, which may be new. A folder also finds the pages and records inside it, and the pages about code below it. Repeat for each one.
 
 `--id ID`
 : Start from a permanent ID. Repeat for each ID.

@@ -27,9 +27,9 @@ type BundleSource func() Bundle
 // The server's side checks its peer in VerifyConnection, which also runs for a
 // resumed session, unlike VerifyPeerCertificate. A client's side keeps no sessions.
 
-// ClientConfig is for a caller of the worker API or the workload API. It accepts only
-// a server that shows a certificate with the server's own ID, and checks that before
-// it sends anything. A nil certificate shows none, as at a join.
+// ClientConfig is for a caller of the worker API, the workload API or the af API. It
+// accepts only a server that shows a certificate with the server's own ID, and checks
+// that before it sends anything. A nil certificate shows none, as at a join.
 func ClientConfig(trust BundleSource, certificate CertificateSource) *tls.Config {
 	config := newConfig()
 	config.SessionTicketsDisabled = true
@@ -64,6 +64,19 @@ func ClientConfig(trust BundleSource, certificate CertificateSource) *tls.Config
 // and accepts only a worker's. It also takes a connection without one, because a join
 // has none, so a handler calls [WorkerAtRequest] on every other route.
 func WorkerAPIConfig(trust BundleSource, certificate CertificateSource) *tls.Config {
+	return clientAuthAPIConfig(trust, certificate, KindWorker)
+}
+
+// AFAPIConfig is the server's side of the af API. It requests a certificate and accepts
+// only an af sign-in's. It also takes a connection without one, because a sign-in has
+// none, so a handler calls [AFAtRequest] on every other route.
+func AFAPIConfig(trust BundleSource, certificate CertificateSource) *tls.Config {
+	return clientAuthAPIConfig(trust, certificate, KindAF)
+}
+
+func clientAuthAPIConfig(
+	trust BundleSource, certificate CertificateSource, kind Kind,
+) *tls.Config {
 	config := serverConfig(certificate)
 	config.ClientAuth = tls.RequestClientCert
 	config.VerifyConnection = func(state tls.ConnectionState) error {
@@ -72,12 +85,12 @@ func WorkerAPIConfig(trust BundleSource, certificate CertificateSource) *tls.Con
 			return err
 		}
 
-		worker, err := verify(state.PeerCertificates, trust)
+		caller, err := verify(state.PeerCertificates, trust)
 		if err != nil {
 			return err
 		}
 
-		return requireWorker(worker, trust().domain)
+		return requireKind(caller, trust().domain, kind)
 	}
 
 	return config
@@ -99,18 +112,33 @@ func WorkloadAPIConfig(certificate CertificateSource) *tls.Config {
 func WorkerAtRequest(
 	connection *tls.ConnectionState, domain TrustDomain, now time.Time,
 ) (ID, error) {
+	return atRequest(connection, domain, KindWorker, now)
+}
+
+// AFAtRequest returns the af sign-in of a request on the af API. A handler calls it
+// for every request, because the certificate of an open connection can end. The caller
+// still has to check the sign-in and the certificate against the server's records.
+func AFAtRequest(
+	connection *tls.ConnectionState, domain TrustDomain, now time.Time,
+) (ID, error) {
+	return atRequest(connection, domain, KindAF, now)
+}
+
+func atRequest(
+	connection *tls.ConnectionState, domain TrustDomain, kind Kind, now time.Time,
+) (ID, error) {
 	if connection == nil || len(connection.PeerCertificates) == 0 {
 		return ID{}, refuse(CheckNoCertificate)
 	}
 
 	leaf := connection.PeerCertificates[0]
 
-	worker, err := certificateID(leaf)
+	caller, err := certificateID(leaf)
 	if err != nil {
 		return ID{}, err
 	}
 
-	err = requireWorker(worker, domain)
+	err = requireKind(caller, domain, kind)
 	if err != nil {
 		return ID{}, err
 	}
@@ -119,7 +147,7 @@ func WorkerAtRequest(
 		return ID{}, refuse(CheckExpiry)
 	}
 
-	return worker, nil
+	return caller, nil
 }
 
 // verify checks a peer's certificate against the authority in the bundle, and returns
@@ -173,8 +201,8 @@ func certificateID(certificate *x509.Certificate) (ID, error) {
 	return id, nil
 }
 
-func requireWorker(id ID, domain TrustDomain) error {
-	if id.kind != KindWorker || id.domain != domain {
+func requireKind(id ID, domain TrustDomain, kind Kind) error {
+	if id.kind != kind || id.domain != domain {
 		return refuse(CheckSubject)
 	}
 

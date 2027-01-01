@@ -78,13 +78,30 @@ func listening(t *testing.T, stderr *shared) {
 	}
 }
 
-// A collector that doesn't work changes nothing while there's nothing to send.
+func TestWorkerSendsLogs(t *testing.T) {
+	t.Parallel()
+
+	collector := otlptest.Start(t)
+
+	status, stderr := runWorker(t, collector.URL, func(*shared) {
+		resource, _ := collector.LogRecord(t, "listening")
+		if resource["service.name"] != programName ||
+			resource["deployment.environment.name"] == "" {
+			t.Errorf("the log's resource is %q", resource)
+		}
+	})
+	if status != 0 || strings.Contains(stderr, `"level":"WARN"`) {
+		t.Errorf("status %d with %s", status, stderr)
+	}
+}
+
+// A collector that doesn't work changes nothing but one line.
 func TestWorkerWithBrokenCollector(t *testing.T) {
 	t.Parallel()
 
 	for name, address := range otlptest.Broken(t) {
 		status, stderr := runWorker(t, address, func(stderr *shared) { listening(t, stderr) })
-		if status != 0 || strings.Count(stderr, "OTEL_EXPORTER_OTLP_ENDPOINT") != 0 {
+		if status != 0 || strings.Count(stderr, "OTEL_EXPORTER_OTLP_ENDPOINT") != 1 {
 			t.Errorf("%s: status %d with %s", name, status, stderr)
 		}
 	}

@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/sdk/go/common"
@@ -407,10 +408,10 @@ func invitationTo(
 ) workloads.CredentialToken {
 	t.Helper()
 
-	text, err := workloads.JoinString{
+	text, err := joinstring.JoinString{
 		Address: address, TrustDomain: domainName, TrustBundle: bundle,
-		JoinToken: workloads.NewCredentialToken(token.Reveal()),
-	}.Encode()
+		JoinToken: token,
+	}.Encode(workloads.WorkerJoinPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
