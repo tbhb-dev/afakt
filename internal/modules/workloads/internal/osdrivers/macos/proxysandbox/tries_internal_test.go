@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/netip"
@@ -27,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
@@ -180,15 +182,17 @@ func start(path string) error {
 	return wrap("run", command.Run())
 }
 
-// lookup asks for a name. The target is the server's address, a space, and the name. The proxy asks its servers so.
+// lookup asks for a name through the workload proxy's resolver. The target is the server's address, a space, and the name.
 func lookup(target string) error {
 	server, name, _ := strings.Cut(target, " ")
-	resolver := egress.NewResolver([]netip.AddrPort{netip.MustParseAddrPort(server)})
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, nil })
+	resolver := lookups.New(lookups.Config{
+		Servers: []netip.AddrPort{netip.MustParseAddrPort(server)},
+		Check:   func(address netip.Addr) error { return policy.Check(netip.AddrPortFrom(address, 0)) },
+		Log:     slog.New(slog.DiscardHandler),
+	})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	_, err := resolver.LookupNetIP(ctx, "ip4", name)
+	_, err := resolver.LookupNetIP(context.Background(), "ip", name)
 
 	return wrap("look up", err)
 }
@@ -233,8 +237,8 @@ func datagram(address string) error {
 	return wrap("receive", err)
 }
 
-// answerTo is a name server's answer to a query for an IPv4 address: 192.0.2.7. Over UDP, the answer for a name that
-// starts with "tcp" is cut off, so that the resolver asks again over TCP.
+// answerTo returns an IPv4 address that passes the egress policy. Over UDP, the answer for a name that starts with
+// "tcp" is cut off, so that the resolver asks again over TCP.
 func answerTo(query []byte, udp bool) []byte {
 	const header, typeAndClass = 12, 4
 
@@ -257,7 +261,7 @@ func answerTo(query []byte, udp bool) []byte {
 		answer[2] |= 0x02 // Cut off.
 	case answer[end-typeAndClass+1] == 1: // The type A.
 		answer[7] = 1 // One answer: the question's name, A, IN, one second, four bytes.
-		answer = append(answer, 0xc0, header, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4, 192, 0, 2, 7)
+		answer = append(answer, 0xc0, header, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4, 93, 184, 216, 34)
 	}
 
 	return answer
