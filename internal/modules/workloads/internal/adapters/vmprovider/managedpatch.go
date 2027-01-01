@@ -35,19 +35,16 @@ type keptPatchResult struct {
 // a file that's wrong for good counts as a missing patch. An error is one that a
 // later read may not have.
 func (p Provider) Patch(instance workloads.Folder) (workloads.KeptPatch, error) {
-	var (
-		none   workloads.KeptPatch
-		record keptPatchResult
-	)
+	var record keptPatchResult
 
 	owner, err := instanceOf(instance)
 	if err != nil {
-		return none, err
+		return workloads.KeptPatch{}, err
 	}
 
 	found, err := readRecord(instance.Dir, keptPatchRecord, &record)
 	if !found {
-		return none, err
+		return workloads.KeptPatch{}, err
 	}
 
 	failure := record.failure(owner, err)
@@ -57,7 +54,7 @@ func (p Provider) Patch(instance workloads.Folder) (workloads.KeptPatch, error) 
 
 	data, whole, err := readPatch(instance.Dir)
 	if err != nil {
-		return none, err
+		return workloads.KeptPatch{}, err
 	}
 
 	if !whole || int64(len(data)) != *record.Size || domain.Digest(data) != record.Digest {
