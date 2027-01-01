@@ -8,10 +8,10 @@ import { fold } from "./records/filter.ts"
 const FACTORS = {
   // The manual of the contributors' tool stands before "/manual/", because the first start that fits wins.
   "/manual/reference/commands/af/": 1,
-  "/manual/": 3,
-  "/knowledge/engineering/rules/": 3,
+  "/manual/": 3.5,
+  "/knowledge/engineering/rules/": 3.5,
   "/knowledge/engineering/requirements/": 0.5,
-  // These two lists repeat the sentences of the requirements.
+  // Needs and constraints are catalog records, ranked below manual and prose pages.
   "/knowledge/engineering/constraints/": 0.5,
   "/knowledge/product/needs/": 0.5,
   // The source of a schema repeats a name such as "exec" many times over, which would put it before the pages about it.
