@@ -771,7 +771,7 @@ func (world *restart) expectExit(ctx context.Context, token bool) {
 // fixtureTokens stands in for the secrets module.
 type fixtureTokens struct{ read func() } // read, if set, runs as a token is read.
 
-func (f fixtureTokens) GitHubToken(
+func (f *fixtureTokens) GitHubToken(
 	context.Context, string, string,
 ) (workloads.CredentialToken, error) {
 	if f.read != nil {
