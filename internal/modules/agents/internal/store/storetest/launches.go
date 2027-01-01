@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 )
 
 const (
@@ -41,12 +42,20 @@ func Launches(t *testing.T, store, writer app.Store) {
 	older.Launch.HarnessSettings.AllowedCommands = []agents.AllowedCommand{}
 	older.Launch.Prompt = "“quoted” — ✓\n\t\x01"
 	older.Launch.Model, older.Launch.Effort = "opus[1m]", "max"
+	older.Launch.Requester = "uid:501"
+	older.RequesterClaims = []agentheader.Claim{
+		{Name: "agent.harness", Value: "codex", Source: agentheader.Client},
+		{Name: "agent.session", Value: "example-session", Source: agentheader.Client},
+	}
 	newer := record(second)
 
 	must(t, store.InsertLaunch(t.Context(), newer))
 	must(t, store.InsertLaunch(t.Context(), older))
 
-	if store.InsertLaunch(t.Context(), older) == nil {
+	duplicate := older
+	duplicate.RequesterClaims = nil
+
+	if store.InsertLaunch(t.Context(), duplicate) == nil {
 		t.Error("a second launch of one ID")
 	}
 

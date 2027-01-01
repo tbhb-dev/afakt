@@ -214,6 +214,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktserver",
         "//internal/modules/workloads/workloadstest",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
