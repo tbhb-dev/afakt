@@ -45,10 +45,15 @@ func AFSignedIn() audit.Action {
 	return audit.Action{Name: "auth.login", Kind: audit.Change}
 }
 
+// AFRequest records a certificate-authenticated request on the af API.
+func AFRequest() audit.Action {
+	return audit.Action{Name: "af-api.request", Kind: audit.HandOver}
+}
+
 // All returns every action of identities.
 func All() []audit.Action {
 	return []audit.Action{
 		CertificateIssued(), CertificateChecked(), TokenReissued(),
-		AFTokenCreated(), AFTokenDeleted(), AFSignInEnded(), AFSignedIn(),
+		AFTokenCreated(), AFTokenDeleted(), AFSignInEnded(), AFSignedIn(), AFRequest(),
 	}
 }

@@ -15,6 +15,9 @@ import (
 
 // What api/system/v1 allows at most.
 const (
+	// VersionRoute is the system route that an authenticated client of af can use.
+	VersionRoute = "GET /api/v1/system/version"
+
 	maxVersion = 128 // In bytes.
 	maxPID     = 1<<32 - 1
 )
@@ -69,10 +72,15 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	})
 }
 
+// RegisterVersion adds only the version route to a mux for authenticated clients.
+func (h *Handler) RegisterVersion(mux *http.ServeMux) {
+	mux.HandleFunc(VersionRoute, h.server.GetVersion)
+}
+
 // RegisterWeb adds the routes that a browser can use, which are the health and the version.
 func (h *Handler) RegisterWeb(routes webroutes.Registry) error {
 	return errors.Join(
 		routes.Handle("GET /api/v1/system/health", http.HandlerFunc(h.server.GetHealth)),
-		routes.Handle("GET /api/v1/system/version", http.HandlerFunc(h.server.GetVersion)),
+		routes.Handle(VersionRoute, http.HandlerFunc(h.server.GetVersion)),
 	)
 }

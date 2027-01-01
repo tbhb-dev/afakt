@@ -315,6 +315,7 @@ func checkIdentities(t *testing.T, env world) {
 	created.ExpiresAt = time.Date(2027, 1, 2, 12, 5, 0, 0, time.UTC)
 	ended.Action = audit.Action{Name: "auth.delete", Kind: audit.After}
 	ended.AFID, ended.Computer = "0b6f0a57-6a2d-5c4e-9d3b-1f2a3c4d5e6a", "2-studio.local"
+	ended.AFKind, ended.Proof, ended.Route = "superuser", "certificate", "DELETE /v1/auth/session"
 
 	must(t, inTx(t, env.caller, func(ctx context.Context) error {
 		return errors.Join(env.log.Write(ctx, created), env.log.Write(ctx, ended))

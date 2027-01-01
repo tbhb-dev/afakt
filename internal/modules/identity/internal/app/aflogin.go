@@ -128,6 +128,7 @@ func (a *AFSignIns) exchange(
 
 	record := loginRecord(login, key)
 	record.Actor, record.Serial = afKind, certificate.SerialNumber.Text(serialBase)
+	record.AFKind, record.Proof, record.Route = afKind, "sign-in-token", "POST /v1/auth/login"
 
 	return certificate, a.log.Log(ctx, record)
 }
@@ -261,7 +262,7 @@ func (a *AFSignIns) CheckRequest(
 		return caller, identity.ErrAFNotSignedIn
 	}
 
-	caller.ID, caller.Computer = signIn.ID, signIn.Computer
+	caller.ID, caller.Computer, caller.Kind = signIn.ID, signIn.Computer, afKind
 	caller.CertificateUntil = presented.NotAfter
 
 	return caller, nil

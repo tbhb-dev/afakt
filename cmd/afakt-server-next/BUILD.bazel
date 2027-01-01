@@ -147,6 +147,7 @@ go_test(
     timeout = "eternal",
     srcs = [
         "afapi_listener_test.go",
+        "afapi_signin_test.go",
         "agents_test.go",
         "auth_test.go",
         "events_test.go",
@@ -248,6 +249,7 @@ go_test(
         "//internal/platform/typeid",
         "//sdk/go",
         "//sdk/go/admin",
+        "//sdk/go/af",
         "//sdk/go/agents",
         "//sdk/go/auth",
         "//sdk/go/common",

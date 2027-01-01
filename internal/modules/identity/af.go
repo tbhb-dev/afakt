@@ -50,5 +50,6 @@ type AFLogin struct {
 // AFCaller is the sign-in that a request on the af API comes from.
 type AFCaller struct {
 	ID, Computer     string
+	Kind             string    // From the current sign-in, which can only be superuser.
 	CertificateUntil time.Time // The end of the certificate that the request has.
 }

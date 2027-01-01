@@ -72,9 +72,9 @@ type Authority interface {
 	TokenKeys(ctx context.Context) (map[string]crypto.PublicKey, error)
 }
 
-// Audit writes the audit record of a refused proof. The request is refused whatever
-// happens to the record.
+// Audit writes the record of a certificate-authenticated request or of a refused proof.
 type Audit interface {
+	Access(ctx context.Context, signIn identity.AFCaller, route, address string) error
 	Refused(ctx context.Context, refusal Refusal) error
 }
 
