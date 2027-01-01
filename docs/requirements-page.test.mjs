@@ -130,31 +130,43 @@ try {
   await breadcrumbs.getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
 
-  // A requirement leads to its need, and the need leads back.
+  // A requirement leads to its need's page, and that page leads back.
   await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   await page.getByRole("link", { name: /alongside whatever else runs there/ }).click()
-  await page.waitForURL(/\/knowledge\/product\/needs\/#desktop-and-commodity-compute$/)
+  await page.waitForURL(/\/knowledge\/product\/needs\/desktop-and-commodity-compute\/$/)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Needs"])
+  await checkBadge("need", "src/needs/desktop-and-commodity-compute.yaml")
+  await accessible()
+  await page.locator("main").getByRole("link", { name: /remove every file of the workload/ }).click()
+  await page.waitForURL(/\/delete-removes-files\/$/)
+
+  // A constraint works the same way, and one with no requirements says so.
+  await page.goto(`${list}supervisor/control-socket-path/`)
+  await page.getByRole("link", { name: /^Go allows 103 bytes/ }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/constraints\/macos-unix-socket-path\/$/)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
+  await checkBadge("constraint", "src/constraints/macos-unix-socket-path.yaml")
+  await accessible()
+  assert.ok(await page.locator("main").getByRole("link", { name: /^XNU, / }).isVisible())
+  await page.locator("main ul").getByRole("link").first().click()
+  await page.waitForURL(/\/control-socket-path\/$/)
+  await page.goto(new URL("/knowledge/engineering/constraints/aes-gcm-unique-nonce/", list).href)
+  assert.ok(await page.getByText("No requirements come from this yet.", { exact: true }).isVisible())
+
+  // Both lists keep their anchors and link each heading to its record's page.
+  await page.goto(new URL("/knowledge/product/needs/", list).href)
   await accessible()
   assert.match(await band.locator(".page-attributes").textContent(), /\d+ needs/)
   const needs = page.locator(".needs section")
   const origins = globSync("src/requirements/**/*.yaml").map(file => readFileSync(file, "utf8")).join("\n")
   const unused = globSync("src/needs/*.yaml").filter(file => !origins.includes(`/needs/${basename(file)}"`))
   assert.equal(await needs.filter({ hasText: "No requirements come from this yet." }).count(), unused.length)
-  await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
-  await page.waitForURL(/\/delete-removes-files\/$/)
-
-  // A constraint works the same way.
-  await page.goto(`${list}supervisor/control-socket-path/`)
-  await page.getByRole("link", { name: /^Go allows 103 bytes/ }).click()
-  await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
-  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
+  assert.equal(await page.locator("#desktop-and-commodity-compute a").getAttribute("href"), "/knowledge/product/needs/desktop-and-commodity-compute/")
+  await page.goto(new URL("/knowledge/engineering/constraints/", list).href)
   await accessible()
   const limits = await page.locator(".constraints section").count()
   assert.ok(await band.getByText(`${limits} constraint${limits === 1 ? "" : "s"}`, { exact: true }).isVisible())
-  const limit = page.locator(".constraints section").filter({ has: page.locator("#macos-unix-socket-path") })
-  assert.ok(await limit.getByRole("link", { name: /^XNU, / }).isVisible())
-  await limit.locator("ul").getByRole("link").first().click()
-  await page.waitForURL(/\/control-socket-path\/$/)
+  assert.equal(await page.locator("#macos-unix-socket-path a").getAttribute("href"), "/knowledge/engineering/constraints/macos-unix-socket-path/")
 
   // A requirement leads to the page of its system, which has the systems around it and a link to its requirements.
   await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
@@ -181,9 +193,11 @@ try {
   assert.match(copy(""), /\]\(\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/index\.md\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
-  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## Go allows 103 bytes for the path of a Unix socket on macOS\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## \[Go allows 103 bytes for the path of a Unix socket on macOS\]\(\/knowledge\/engineering\/constraints\/macos-unix-socket-path\/index\.md\)\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/macos-unix-socket-path/index.md", "utf8"), /\*\*ID:\*\* `macos-unix-socket-path`[\s\S]+\*\*Imposed by:\*\* Go[\s\S]+## Consequence\n\nA longer path fails [\s\S]+## Requirements\n\n- \[/)
   assert.match(readFileSync("dist/knowledge/engineering/systems/index.md", "utf8"), /\n- \[Command-line tool\]\(\S+\): [\s\S]+\n  - \[Workload commands\]\(\S+\): [\s\S]+\n    - \[Delete command\]\(/)
-  assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
+  assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## \[Easy to run\]\(\/knowledge\/product\/needs\/easy-to-run\/index\.md\)\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
+  assert.match(readFileSync("dist/knowledge/product/needs/easy-to-run/index.md", "utf8"), /\*\*ID:\*\* `easy-to-run`[\s\S]+\*\*Who:\*\* Operator[\s\S]+## Need\n\nThe operator needs to [\s\S]+## Requirements\n\n[\s\S]+\n- \[When `create` ends/)
 
   // Every need has its status and exactly the requirements that come from it, on the page and in the copy.
   const from = globSync("src/requirements/**/*.yaml").map(file => ({
@@ -202,8 +216,10 @@ try {
     const paths = await section.locator("li a").evaluateAll(links => links.map(link => link.pathname))
     assert.deepEqual(paths.sort(), want, id)
     assert.equal((await section.locator(".page-status-badge").textContent()).toLowerCase(), status, id)
-    const copied = sections.find(text => text.toLowerCase().startsWith(`${title.toLowerCase()}\n`))
-    assert.deepEqual([...copied.matchAll(/\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, id)
+    const copied = sections.find(text => text.toLowerCase().startsWith(`[${title.toLowerCase()}](`))
+    assert.deepEqual([...copied.matchAll(/^- \[.*\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, id)
+    const own = readFileSync(`dist/knowledge/product/needs/${id}/index.md`, "utf8")
+    assert.deepEqual([...own.matchAll(/^- \[.*\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, `${id} own copy`)
   }
 
   // What each system should show, from the fault files and the systems themselves.

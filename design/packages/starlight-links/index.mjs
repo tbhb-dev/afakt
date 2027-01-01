@@ -39,7 +39,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const file = fileURLToPath(url)
   const entry = relativePath(root, file)
   let href
-  // These records are YAML files outside the docs folder. A requirement, a system and an object have a page. A part of an object has an anchor on the object's page, and a need and a constraint have one on a list.
+  // These records are YAML files outside the docs folder. Each kind has a page of its own, except a part of an object, which has an anchor on the object's page.
   const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|objects|relationships|calls-to-action|attributes|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
   const [, area, topic] = /^\.\.\/\.\.\/rules\/(engineering|design)\/(.+)\.yaml$/.exec(entry) ?? []
   if (area) {
@@ -49,13 +49,13 @@ export function resolveLink(value, fileURL, root, base, parse) {
   } else if (record === "systems") {
     href = path.posix.join(base, "knowledge/engineering/systems", systemPath(file, parse), "/")
   } else if (record === "needs") {
-    href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name
+    href = path.posix.join(base, "knowledge/product/needs", name, "/")
   } else if (record === "objects") {
     href = path.posix.join(base, "knowledge/product/objects", name, "/")
   } else if (["relationships", "calls-to-action", "attributes"].includes(record)) {
     href = path.posix.join(base, "knowledge/product/objects", owner(file, parse), "/") + "#" + record + "-" + name
   } else if (record === "constraints") {
-    href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
+    href = path.posix.join(base, "knowledge/engineering/constraints", name, "/")
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {
     href = "https://github.com/tbhb-dev/afakt/blob/main/" +
       relativePath(path.resolve(".."), file)
