@@ -36,10 +36,19 @@ go_library(
 
 go_test(
     name = "auth_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "socket_test.go",
+    ],
     deps = [
         ":auth",
         "//internal/modules/identity",
         "//internal/modules/secrets",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/testutil/apitest",
+        "//sdk/go",
+        "//sdk/go/auth",
     ],
 )
