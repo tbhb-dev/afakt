@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"reflect"
@@ -28,6 +30,7 @@ const (
 	launchPrompt     = "say ready"
 	launchAnswer     = "ready\n"
 	launchRepository = "https://example.test/widgets.git"
+	launchPatch      = "diff --git a/f b/f\r\n\x00\xff"
 )
 
 // The whole program takes a launch, stores its prompt, and creates its workload with the
@@ -168,9 +171,27 @@ func runLaunchOnStandIn(t *testing.T, apiSocket string, work *worker.ClientWithR
 		return ""
 	}
 
+	storeLaunchPatch(t, work, record.FirstInstanceID, claim)
 	finishTestInstance(t, work, record.FirstInstanceID, claim, launchAnswer)
 
 	return record.Id
+}
+
+// storeLaunchPatch sends the patch of the launch's instance, as its worker does before
+// it reports the end.
+func storeLaunchPatch(
+	t *testing.T, work *worker.ClientWithResponses, instanceID string,
+	claim worker.InstanceClaimRequest,
+) {
+	t.Helper()
+
+	stored, err := work.StoreInstancePatchWithBodyWithResponse(t.Context(), instanceID,
+		&worker.StoreInstancePatchParams{
+			Run: claim.Run, Reservation: claim.Reservation, Digest: "sha256:" + launchPatchDigest(),
+		}, "application/octet-stream", strings.NewReader(launchPatch))
+	if err != nil || stored == nil || stored.StatusCode() != http.StatusOK {
+		t.Fatalf("store the patch: %v", err)
+	}
 }
 
 // workloadsClient reads workloads on the API's socket, as a person does.
@@ -324,6 +345,13 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 	return response.StatusCode, string(answer)
 }
 
+func launchPatchDigest() string {
+	sum := sha256.Sum256([]byte(launchPatch))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// checkLaunchResult also fetches the patch that the result names, over the same socket.
 func checkLaunchResult(
 	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID, workerID string,
 ) {
@@ -333,11 +361,17 @@ func checkLaunchResult(
 
 	want := agents.AgentLaunchResult{
 		LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
-		Outcome: agents.AgentLaunchResultOutcomeFailed, Reason: "PatchMissing",
-		ExitCode: new(0), Stdout: launchAnswer, Stderr: "", Message: nil, Patch: nil,
+		Outcome: agents.AgentLaunchResultOutcomeSucceeded, Reason: "",
+		ExitCode: new(0), Stdout: launchAnswer, Stderr: "", Message: nil,
+		Patch: &agents.AgentLaunchPatch{Size: len(launchPatch), Sha256: launchPatchDigest()},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result: %+v", got)
+	}
+
+	patch, err := client.GetAgentLaunchPatchWithResponse(t.Context(), launchID)
+	if err != nil || patch == nil || string(patch.Body) != launchPatch {
+		t.Fatalf("patch: %v", err)
 	}
 }
 
