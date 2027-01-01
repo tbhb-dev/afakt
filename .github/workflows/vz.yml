@@ -158,3 +158,9 @@ jobs:
             //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial)
           { read -r binary && read -r helper; } <<<"$outputs"
           bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper"
+      - name: Boot the new tree's Mac driver and supervisor
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: >-
+          bazelisk test --test_output=all
+          //internal/modules/workloads/internal/osdrivers/macos/vz/boottest:boottest_test

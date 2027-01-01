@@ -12,7 +12,6 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -64,25 +63,19 @@ func TestMain(m *testing.M) {
 // runSigned signs the copy with the entitlements of the signed supervisor.
 func runSigned() int {
 	ctx := context.Background()
-
-	dir, err := os.MkdirTemp("", "signed")
-	if err != nil {
-		panic(err)
+	codesign := func(args ...string) error {
+		return exec.CommandContext(ctx, "/usr/bin/codesign", args...).Run()
 	}
 
+	dir, errDir := os.MkdirTemp("", "signed")
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	self, plist := filepath.Join(dir, "boottest"), filepath.Join(dir, "plist")
-	program, err := os.ReadFile(os.Args[0])
+	program, errRead := os.ReadFile(os.Args[0])
 
-	err = errors.Join(err, os.WriteFile(self, program, 0o700),
-		exec.CommandContext(ctx, "/usr/bin/codesign", "-d", "--xml", "--entitlements", plist,
-			os.Getenv("AFAKT_SUPERVISOR")).Run())
-	if err == nil {
-		err = exec.CommandContext(ctx, "/usr/bin/codesign", "-f", "-s", "-",
-			"--entitlements", plist, self).Run()
-	}
-
+	err := errors.Join(errDir, errRead, os.WriteFile(self, program, 0o700),
+		codesign("-d", "--xml", "--entitlements", plist, os.Getenv("AFAKT_SUPERVISOR")),
+		codesign("-f", "-s", "-", "--entitlements", plist, self))
 	if err != nil {
 		panic(fmt.Sprint("sign a copy of the tests: ", err))
 	}
@@ -111,12 +104,9 @@ func fetch(t *testing.T) guestImages {
 	if dir == "" {
 		dir = t.TempDir()
 
-		var fetcher vmimage.Fetcher
-
-		fetcher.Cache = filepath.Join(dir, "cache")
+		fetcher := vmimage.Fetcher{Cache: filepath.Join(dir, "cache"), Published: true}
 		pin, err := vmimage.Pinned("arm64")
 		_, _, errVM := fetcher.Archive(ctx, pin, "arm64", dir)
-		fetcher.Published = true
 		_, errImage := fetcher.Image(ctx, image, "arm64", filepath.Join(dir, "oci"))
 
 		check(t, errors.Join(err, errVM, errImage))
@@ -267,8 +257,8 @@ func TestBoot(t *testing.T) {
 // supervised is an instance under a supervisor of this commit.
 type supervised struct {
 	provider    vmprovider.Provider
-	folder      workloads.Folder
-	root, proxy string
+	folder   workloads.Folder
+	proxy    string
 }
 
 func (s supervised) file(name string) string { return filepath.Join(s.folder.Dir, name) }
@@ -293,8 +283,7 @@ func credentialLink(t *testing.T, path string) {
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path)
 	check(t, err)
 
-	server := new(http.Server)
-	server.Protocols = new(http.Protocols)
+	server := &http.Server{Protocols: new(http.Protocols)}
 	server.Protocols.SetUnencryptedHTTP2(true)
 	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -351,12 +340,14 @@ func start(t *testing.T, script string) supervised {
 	check(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 
-	s := supervised{root: root}
+	var s supervised
+
+	s.provider = vmprovider.Provider{
+		Assets: filepath.Join(root, "assets"), State: filepath.Join(root, "state"),
+		Cache: filepath.Join(root, "cache"), Logs: filepath.Join(root, "logs"),
+		Sockets: filepath.Join(root, "run"), Link: filepath.Join(root, "link"), Managed: true,
+	}
 	s.provider.Binary, s.proxy = sandbox(t, root)
-	s.provider.Assets, s.provider.State = filepath.Join(root, "assets"), filepath.Join(root, "state")
-	s.provider.Cache, s.provider.Logs = filepath.Join(root, "cache"), filepath.Join(root, "logs")
-	s.provider.Sockets, s.provider.Link = filepath.Join(root, "run"), filepath.Join(root, "link")
-	s.provider.Managed = true
 
 	credentialLink(t, s.provider.Link)
 	check(t, errors.Join(os.Mkdir(s.provider.Assets, 0o700),
@@ -399,9 +390,10 @@ func start(t *testing.T, script string) supervised {
 const keyStart = "\x02\x01\x00\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01" +
 	"\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07"
 
-// keyForms returns what to search for: those bytes as they are, and in the base64
-// of PEM or JSON. It fails unless both are in a key that the host makes.
-func keyForms(t *testing.T) []string {
+// noKeys fails if a file of the host for the instance, or a disk that the guest
+// writes to, has a private key, as bytes or in the base64 of PEM or JSON. The same
+// search finds the marker that the main process wrote to both disks.
+func (s supervised) noKeys(t *testing.T) {
 	t.Helper()
 
 	identity, _, err := bootfiles.New("workload_01boottest")
@@ -409,53 +401,35 @@ func keyForms(t *testing.T) []string {
 	der, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
 	check(t, err)
 
-	forms := []string{keyStart, base64.StdEncoding.EncodeToString([]byte(keyStart))}
-	text := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: der}))
-
-	if !strings.Contains(string(der), forms[0]) || !strings.Contains(text, forms[1]) {
+	keys := []string{keyStart, base64.StdEncoding.EncodeToString([]byte(keyStart))}
+	if !strings.Contains(string(der), keys[0]) ||
+		!strings.Contains(base64.StdEncoding.EncodeToString(der), keys[1]) {
 		t.Fatal("the search doesn't find the host's own kind of key")
 	}
 
-	return forms
-}
+	var marked []string
 
-// holding lists the files below root that contain text, blocks of disks included.
-func holding(t *testing.T, root, text string) []string {
-	t.Helper()
-
-	var found []string
-
-	check(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	search := func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
 
 		data, err := os.ReadFile(path) //nolint:gosec // A file in the test's own folder.
-		if bytes.Contains(data, []byte(text)) {
-			found = append(found, path)
+		for _, key := range keys {
+			if bytes.Contains(data, []byte(key)) {
+				t.Errorf("a private key is in %s", path)
+			}
+		}
+
+		if bytes.Contains(data, []byte("marker-of-the-guest")) {
+			marked = append(marked, path)
 		}
 
 		return err
-	}))
-
-	return found
-}
-
-// noKeys fails if a file of the host for the instance, or a disk that the guest
-// writes to, has a private key. The same search finds the marker that the main
-// process wrote to both disks.
-func (s supervised) noKeys(t *testing.T) {
-	t.Helper()
-
-	for _, folder := range []string{s.provider.State, s.provider.Logs} {
-		for _, key := range keyForms(t) {
-			if found := holding(t, folder, key); found != nil {
-				t.Errorf("a private key is in %v", found)
-			}
-		}
 	}
+	check(t, errors.Join(filepath.WalkDir(s.provider.State, search),
+		filepath.WalkDir(s.provider.Logs, search)))
 
-	marked := holding(t, s.folder.Dir, "marker-of-the-guest")
 	for _, disk := range []string{s.file("work"), s.file("scratch")} {
 		if !slices.Contains(marked, disk) {
 			t.Errorf("the search didn't find the marker on %s: %v", disk, marked)
@@ -500,9 +474,8 @@ func TestSandboxedSupervisor(t *testing.T) {
 			panic(fmt.Sprint("dial the supervisor: ", err))
 		}
 
-		check(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
 		_, err = io.WriteString(conn, request)
-		check(t, err)
+		check(t, errors.Join(err, conn.SetDeadline(time.Now().Add(3*time.Second))))
 
 		// Closing with unread bytes can reset the connection instead of ending it.
 		reply, err := io.ReadAll(conn)
@@ -537,10 +510,8 @@ func TestSupervisorCrash(t *testing.T) {
 	pid, err := strconv.Atoi(string(data))
 	check(t, err)
 
-	proxies := func() bool {
-		//nolint:gosec // The test's own program.
-		return exec.CommandContext(t.Context(), "/usr/bin/pgrep", "-f", s.proxy).Run() == nil
-	}
+	//nolint:gosec // The test's own program.
+	proxies := func() bool { return exec.Command("/usr/bin/pgrep", "-f", s.proxy).Run() == nil }
 	if !proxies() {
 		t.Fatal("no proxy runs")
 	}
