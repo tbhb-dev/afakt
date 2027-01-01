@@ -2,6 +2,17 @@
 type: Rules
 title: Configuration
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
+x-afakt-paths:
+  - internal/cmd/afakt/config/
+  - internal/config/
+  - internal/driver/folders/
+  - internal/modules/github/config.go
+  - internal/modules/identity/config.go
+  - internal/modules/web/config.go
+  - internal/modules/workloads/config.go
+  - internal/platform/cli/config.go
+  - internal/platform/config/
+  - internal/platform/osdrivers/folders/
 x-afakt-id: 01mamhckajeeabf60hm9tzb6dk
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers macOS, Linux, and Windows. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. `configuration-026` and `configuration-027` apply to the command line and the services. A variable of the repository's own tooling, such as `AFAKT_AGENT_RUN` for the checks before a push, isn't in their scope. Rule IDs use the prefix `configuration`.

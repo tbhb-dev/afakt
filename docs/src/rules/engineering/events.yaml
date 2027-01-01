@@ -2,6 +2,19 @@
 type: Rules
 title: Events
 description: Rules for the names, the content, the delivery, and the catalog of the events that afakt sends and reads through NATS.
+x-afakt-paths:
+  - api/events/
+  - docs/src/events/
+  - internal/adapter/inbound/webhook/
+  - internal/adapter/outbound/nats/
+  - internal/domain/event/
+  - internal/modules/forge/internal/store/
+  - internal/modules/github/internal/adapters/nats/
+  - internal/modules/github/internal/adapters/webhook/
+  - internal/modules/github/internal/webhook/
+  - internal/modules/projects/internal/store/
+  - internal/modules/workloads/internal/adapters/nats/
+  - internal/platform/events/
 x-afakt-id: 01mayjn6r3fqzvhwqbwqyejj6k
 x-afakt-rules-status: draft
 x-afakt-scope: This standard covers each event that afakt sends or reads through NATS, in any language. The [events architecture](../../content/docs/knowledge/engineering/architecture/events/index.md) explains them, and says what isn't an event, such as an audit record, a line of a transcript, or telemetry. Those have rules of their own.

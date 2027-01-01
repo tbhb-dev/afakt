@@ -2,6 +2,29 @@
 type: Rules
 title: Errors and exit codes
 description: Set the shared exit classes, one meaning per code, the field name for an exit status, and the error line format.
+x-afakt-paths:
+  - api/
+  - ci/
+  - cmd/
+  - deploy/
+  - internal/cmd/
+  - internal/cmdutil/
+  - internal/modules/afaktdistrib/internal/cli/
+  - internal/modules/agents/afakt/
+  - internal/modules/agents/internal/cli/
+  - internal/modules/knowledge/af/
+  - internal/modules/knowledge/internal/cli/
+  - internal/modules/models/afakt/
+  - internal/modules/models/internal/cli/
+  - internal/modules/secrets/afakt/
+  - internal/modules/secrets/internal/cli/
+  - internal/modules/watchdog/internal/cli/
+  - internal/modules/workloads/afakt/
+  - internal/modules/workloads/internal/cli/
+  - internal/platform/cli/
+  - internal/platform/errs/
+  - internal/support/errs/
+  - rules/
 x-afakt-id: 01mamhr503fmts2jefeycpsdpk
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to command-line programs in any language in the repository. It also applies to structured records that report a process exit status.

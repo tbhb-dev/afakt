@@ -2,6 +2,16 @@
 type: Rules
 title: Go layout
 description: Module and package layout of every Go program, including the thin entry point of a command.
+x-afakt-paths:
+  - cmd/
+  - go.mod
+  - images/kernel/erofstest/
+  - images/vm-base/containerd_osv_test.go
+  - images/vm-base/limits/
+  - internal/
+  - rules/go/
+  - sdk/go/
+  - test/
 x-afakt-id: 01makvv557fwgsm6t95rtrfs80
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. To find the layer for new code, read [the building block view](../../../content/docs/knowledge/engineering/architecture/05-building-block-view.md#a-place-for-new-code). New module paths apply to new modules, and existing modules keep their published paths.

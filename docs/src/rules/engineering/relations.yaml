@@ -2,6 +2,21 @@
 type: Rules
 title: Page and record relations
 description: Typed links between pages and records, declared once.
+x-afakt-paths:
+  - docs/cue/
+  - docs/src/alarms/
+  - docs/src/attributes/
+  - docs/src/calls-to-action/
+  - docs/src/constraints/
+  - docs/src/content/docs/
+  - docs/src/events/
+  - docs/src/needs/
+  - docs/src/objects/
+  - docs/src/relationships/
+  - docs/src/requirements/
+  - docs/src/rules/
+  - docs/src/systems/
+  - docs/src/terms/
 x-afakt-id: 01mamewh9qf5fvhvgyjpp9bkw9
 x-afakt-rules-status: approved
 x-afakt-scope: Markdown pages and YAML records in the knowledge base.

@@ -2,6 +2,15 @@
 type: Rules
 title: Go security
 description: Go rules for secrets, input checks, outbound calls, permissions, and vulnerability scans.
+x-afakt-paths:
+  - cmd/
+  - images/kernel/erofstest/
+  - images/vm-base/containerd_osv_test.go
+  - images/vm-base/limits/
+  - internal/
+  - rules/go/
+  - sdk/go/
+  - test/
 x-afakt-id: 01makvv55tfqd8wb9r8c5338t7
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all Go modules and Go source in this repository. It states Go rules only. The language-neutral security standard owns credential sources, redaction policy, and security debt.

@@ -2,6 +2,30 @@
 type: Rules
 title: Python
 description: Pinned, typed, linted, and tested Python scripts with explicit subprocess calls.
+x-afakt-paths:
+  - ci/previews/
+  - ci/release/
+  - ci/renovate/
+  - ci/run/
+  - ci/workflows/
+  - deploy/compose/server/
+  - deploy/next/
+  - deploy/worker/
+  - pyproject.toml
+  - rules/agent_use/
+  - rules/check_lint_baselines.py
+  - rules/check_trailing_newline.py
+  - rules/conftest.py
+  - rules/docs/
+  - rules/e2e/
+  - rules/lint/
+  - rules/python/
+  - rules/quality/
+  - rules/repo/
+  - rules/runtime/
+  - rules/tools/
+  - test/lint/
+  - uv.lock
 x-afakt-id: 01mamf04xbfz992sj0km8ab6hh
 x-afakt-rules-status: approved
 x-afakt-scope: The standards for [layout](python/layout.yaml), [testing](python/testing.yaml), [boundaries](python/boundaries.yaml), [command-line tools](python/cli.yaml), [observability](python/observability.yaml), [security](python/security.yaml), and [performance](python/performance.yaml) build on this standard. The [language choice standard](language-choice.yaml) decides when to use Python at all.

@@ -2,6 +2,27 @@
 type: Rules
 title: Data formats
 description: Language-neutral rules for atomic state writes, append-only JSON Lines ledgers, locking, and schema versions.
+x-afakt-paths:
+  - internal/adapter/outbound/imagecache/
+  - internal/adapter/outbound/imagedisk/
+  - internal/adapter/outbound/installation/
+  - internal/adapter/outbound/releasefeed/
+  - internal/adapter/outbound/vmimage/
+  - internal/adapter/outbound/vmprovider/
+  - internal/adapter/outbound/watchdogrecord/
+  - internal/adapter/outbound/workeridentity/
+  - internal/modules/afaktdistrib/internal/adapters/installation/
+  - internal/modules/watchdog/internal/adapters/watchdogrecord/
+  - internal/modules/workloads/internal/adapters/imagecache/
+  - internal/modules/workloads/internal/adapters/imagedisk/
+  - internal/modules/workloads/internal/adapters/vmimage/
+  - internal/modules/workloads/internal/adapters/vmprovider/
+  - internal/modules/workloads/internal/adapters/workeridentity/
+  - internal/modules/workloads/internal/adapters/workerkey/
+  - internal/modules/workloads/internal/adapters/workerrecord/
+  - internal/platform/atomicfile/
+  - internal/platform/history/
+  - internal/support/atomicfile/
 x-afakt-id: 01mamhr4zfed5arhm3ctd0zbec
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration. The [repository instructions](../../../../AGENTS.md#changes) say what happens to old files when a layout changes.

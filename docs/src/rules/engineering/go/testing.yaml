@@ -2,6 +2,11 @@
 type: Rules
 title: Go testing
 description: Specify what Go tests must show about safety and progress.
+x-afakt-paths:
+  - cmd/
+  - internal/
+  - sdk/go/
+  - test/
 x-afakt-id: 01makvv56bej6shr6myc875pd6
 x-afakt-rules-status: approved
 x-afakt-scope: Apply these rules to new and changed tests for the afakt command-line tool and its supporting packages.

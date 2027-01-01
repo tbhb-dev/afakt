@@ -2,6 +2,30 @@
 type: Rules
 title: Python testing
 description: Test Python with pytest functions, typed fakes, an injected clock, and real boundaries where the boundary is the risk.
+x-afakt-paths:
+  - ci/previews/
+  - ci/release/
+  - ci/renovate/
+  - ci/run/
+  - ci/workflows/
+  - deploy/compose/server/
+  - deploy/next/
+  - deploy/worker/
+  - pyproject.toml
+  - rules/agent_use/
+  - rules/check_lint_baselines.py
+  - rules/check_trailing_newline.py
+  - rules/conftest.py
+  - rules/docs/
+  - rules/e2e/
+  - rules/lint/
+  - rules/python/
+  - rules/quality/
+  - rules/repo/
+  - rules/runtime/
+  - rules/tools/
+  - test/lint/
+  - uv.lock
 x-afakt-id: 01mamf04yeemsam8b1hnmshwpd
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers unit and integration tests of an afakt Python project. Where the project runs the repository's lint, the lint's baseline is the exception to the double rules. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.

@@ -2,6 +2,27 @@
 type: Rules
 title: TypeScript layout and build
 description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
+x-afakt-paths:
+  - ci/previews/
+  - design/
+  - docs/astro.config.mjs
+  - docs/package.json
+  - docs/src/components/
+  - docs/src/pages/
+  - docs/src/records/
+  - docs/src/terms/
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - rules/astro/
+  - rules/design/
+  - rules/diagrams/
+  - rules/playwright/
+  - rules/storybook/
+  - rules/tokens/
+  - rules/typescript/
+  - sdk/ts/
+  - web/
 x-afakt-id: 01mamfr74afjkt71z121j9t6c0
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [dependencies standard](../dependencies.yaml) covers the scan of each lock, and the [standard for known vulnerabilities](../vulnerabilities.yaml) says how fast to fix what it finds.

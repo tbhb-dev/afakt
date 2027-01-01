@@ -2,6 +2,24 @@
 type: Rules
 title: Known vulnerabilities
 description: Deadlines for fixing known vulnerabilities, and what to do without a fix.
+x-afakt-paths:
+  - .github/actions/
+  - .github/workflows/
+  - MODULE.bazel
+  - MODULE.bazel.lock
+  - cmd/vulnscan/
+  - go.mod
+  - go.sum
+  - images/
+  - internal/cmd/vulnscan/
+  - mise.lock
+  - mise.toml
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - pyproject.toml
+  - third_party/
+  - uv.lock
 x-afakt-id: 01mamffkd0e1yvjjm74k4y7t5m
 x-afakt-rules-status: draft
 x-afakt-scope: This standard applies to all software that afakt runs or builds with. That includes indirect dependencies, the system packages and kernel of the guest images, toolchains, CI actions, and afakt's own code. A finding is one vulnerability in one component. OSV lists its other names as `aliases`, and they all count as the same finding. The [table of deadlines](../../content/docs/knowledge/engineering/guides/vulnerabilities.md#deadlines), with the terms below it, sets the time limit for each case. It's for the operator's own use, and isn't a promise to anyone else.

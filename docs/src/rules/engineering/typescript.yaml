@@ -2,6 +2,23 @@
 type: Rules
 title: TypeScript
 description: Strictly typed, linted, formatted, and reproducible TypeScript projects.
+x-afakt-paths:
+  - ci/previews/
+  - design/
+  - docs/astro.config.mjs
+  - docs/src/components/
+  - docs/src/pages/
+  - docs/src/records/
+  - docs/src/terms/
+  - rules/astro/
+  - rules/design/
+  - rules/diagrams/
+  - rules/playwright/
+  - rules/storybook/
+  - rules/tokens/
+  - rules/typescript/
+  - sdk/ts/
+  - web/
 x-afakt-id: 01mamfr73nf7etp08ef007kh4h
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes. Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead. The files in `typescript/` cover the rest, such as the [layout and build standard](typescript/layout.yaml) for project files and toolchains, and the [boundaries standard](typescript/boundaries.yaml) for imports. This file has no rules for command-line tools. First-party repositories write command-line tools in Go under the [Go command-line tool standard](go/cli.yaml), and TypeScript's Node code is build and test tooling for a web or Worker project.

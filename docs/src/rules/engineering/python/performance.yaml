@@ -2,6 +2,30 @@
 type: Rules
 title: Python performance
 description: Load fewer Python imports at start-up, lower test cost, and make each speed change with a measurement.
+x-afakt-paths:
+  - ci/previews/
+  - ci/release/
+  - ci/renovate/
+  - ci/run/
+  - ci/workflows/
+  - deploy/compose/server/
+  - deploy/next/
+  - deploy/worker/
+  - pyproject.toml
+  - rules/agent_use/
+  - rules/check_lint_baselines.py
+  - rules/check_trailing_newline.py
+  - rules/conftest.py
+  - rules/docs/
+  - rules/e2e/
+  - rules/lint/
+  - rules/python/
+  - rules/quality/
+  - rules/repo/
+  - rules/runtime/
+  - rules/tools/
+  - test/lint/
+  - uv.lock
 x-afakt-id: 01mamf04y5e0r8gz99n2pebvjq
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers start-up time, speed changes, and test cost in an afakt Python project. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.

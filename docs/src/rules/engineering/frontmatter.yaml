@@ -2,6 +2,9 @@
 type: Rules
 title: Frontmatter
 description: Metadata that fits the schema for its type.
+x-afakt-paths:
+  - docs/cue/
+  - docs/src/content/docs/
 x-afakt-id: 01mamewh99eeha1dh48h78479n
 x-afakt-rules-status: approved
 x-afakt-scope: Markdown in repositories using the OKF checker.

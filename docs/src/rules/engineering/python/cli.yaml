@@ -2,6 +2,30 @@
 type: Rules
 title: Python command-line tool
 description: Build each Python command-line tool from one entry point, injected streams, lazy commands, and one error boundary.
+x-afakt-paths:
+  - ci/previews/
+  - ci/release/
+  - ci/renovate/
+  - ci/run/
+  - ci/workflows/
+  - deploy/compose/server/
+  - deploy/next/
+  - deploy/worker/
+  - pyproject.toml
+  - rules/agent_use/
+  - rules/check_lint_baselines.py
+  - rules/check_trailing_newline.py
+  - rules/conftest.py
+  - rules/docs/
+  - rules/e2e/
+  - rules/lint/
+  - rules/python/
+  - rules/quality/
+  - rules/repo/
+  - rules/runtime/
+  - rules/tools/
+  - test/lint/
+  - uv.lock
 x-afakt-id: 01mamf04xse7erw1zzvez4m0cq
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers the command-line entry points of first-party Python projects. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
