@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "httpserver",
     srcs = [
+        "agent_request.go",
         "answer.go",
         "body.go",
         "caller.go",
@@ -22,6 +23,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/httpserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/platform/agentheader",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/privatefolder",
         "//internal/platform/problemdetails",
@@ -34,6 +36,7 @@ go_test(
     name = "httpserver_test",
     size = "small",
     srcs = [
+        "agent_request_internal_test.go",
         "bound_internal_test.go",
         "drain_internal_test.go",
         "folder_internal_test.go",
@@ -46,6 +49,7 @@ go_test(
     ],
     embed = [":httpserver"],
     deps = [
+        "//internal/platform/agentheader",
         "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/problemdetails",

@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
@@ -65,6 +66,8 @@ type remoteAPI struct {
 	// idle is how long a connection stays without a request, or zero for the
 	// server's own limit.
 	idle time.Duration //exhaustruct:optional
+	// agentSource assigns the source of the request claims on this listener.
+	agentSource agentheader.Source //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
@@ -79,6 +82,7 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		Streams:     r.streams,
 		Uncounted:   r.uncounted,
 		IdleTimeout: r.idle,
+		AgentSource: r.agentSource,
 	})
 }
 
@@ -286,14 +290,15 @@ func newWorkloadAPI(
 	limits[workloadapi.ModelRoute] = httpserver.NoLimit
 
 	return &remoteAPI{
-		mux:       mux,
-		caller:    handler.Caller,
-		trust:     trust,
-		tls:       spiffe.WorkloadAPIConfig(trust.certificate),
-		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
-		portFlag:  workloadAPIPortFlag,
-		limits:    limits,
-		streams:   []string{workloadapi.ModelRoute},
-		idle:      workloadAPIIdle,
+		mux:         mux,
+		caller:      handler.Caller,
+		trust:       trust,
+		tls:         spiffe.WorkloadAPIConfig(trust.certificate),
+		addresses:   listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
+		portFlag:    workloadAPIPortFlag,
+		limits:      limits,
+		streams:     []string{workloadapi.ModelRoute},
+		idle:        workloadAPIIdle,
+		agentSource: agentheader.Guest,
 	}, nil
 }

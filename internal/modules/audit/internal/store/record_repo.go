@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
@@ -24,7 +25,9 @@ const (
 )
 
 var (
-	errKind = errors.New("unknown kind of audit action")
+	errKind         = errors.New("unknown kind of audit action")
+	errEncodeClaims = errors.New("encode audit claims")
+	errDecodeClaims = errors.New("decode audit claims")
 	// A transaction on SQLite has the database's only write lock from its start.
 	errWouldWait = errors.New("this record has to commit before the open transaction ends, " +
 		"which SQLite can't do: log it before the transaction")
@@ -147,11 +150,16 @@ func (s *Store) insert(
 		return fmt.Errorf("prepare: %w", err)
 	}
 
+	claims, err := json.Marshal(record.Claims, json.FormatNilSliceAsNull(true))
+	if err != nil {
+		return errEncodeClaims
+	}
+
 	const query = `INSERT INTO audit_events
 		(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id,
 		worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
-		workload_instance_id, token_jti)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`
+		workload_instance_id, token_jti, claims)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`
 
 	_, err = transaction.ExecContext(
 		ctx,
@@ -176,6 +184,7 @@ func (s *Store) insert(
 		sql.Null[uint64]{V: record.Count, Valid: record.Count != 0},
 		instance,
 		database.Optional(record.TokenJTI),
+		string(claims),
 	)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -279,7 +288,7 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 
 	statement := `SELECT action, kind, secret_id, version, actor, grant_id, part, purpose,
 		launch_id, worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
-		workload_instance_id, token_jti, created_at FROM audit_events`
+		workload_instance_id, token_jti, claims, created_at FROM audit_events`
 	if len(conditions) > 0 {
 		statement += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -296,14 +305,19 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 		worker, token, name, address, key           sql.NullString
 		serial, rule, instance, jti                 sql.NullString
 		version, count                              sql.Null[uint64]
+		claims                                      []byte
 		created                                     database.Time
 	)
 
 	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &version, &actor,
 		&grant, &part, &purpose, &launch, &worker, &token, &name, &address, &key, &serial,
-		&rule, &count, &instance, &jti, &created)
+		&rule, &count, &instance, &jti, &claims, &created)
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("scan: %w", err)
+	}
+
+	if json.Unmarshal(claims, &entry.Claims) != nil {
+		return audit.Entry{}, errDecodeClaims
 	}
 
 	public := func(prefix string, kept sql.NullString, problems *error) string {
