@@ -13,7 +13,7 @@ type WorkerServer struct {
 	WorkerID    string // The ID that the server gave the worker, or empty before that.
 }
 
-// Why a worker's join can fail, besides [ErrInvalidJoinString], [ErrNameInUse] and
+// Why a worker's join can fail, besides an invalid join string, [ErrNameInUse] and
 // [ErrWorkerTokenUsed].
 const (
 	ErrWorkerHasServer   Error = "the worker has a server already"
