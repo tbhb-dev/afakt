@@ -113,6 +113,23 @@ func TestEachKind(t *testing.T) {
 	}
 }
 
+// The database's migration writes a worker's entry as worker/ID, so this path stays.
+func TestWorkerPath(t *testing.T) {
+	t.Parallel()
+
+	const part = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+
+	worker, err := spiffe.WorkerID(prodTrustDomain(t), part)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := spiffe.WorkerPath(part)
+	if got != "worker/"+part || worker.URL().Path != "/"+got {
+		t.Errorf("got %q, and the ID has %q", got, worker.URL().Path)
+	}
+}
+
 func TestInvalidIDs(t *testing.T) {
 	t.Parallel()
 

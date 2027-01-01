@@ -27,7 +27,6 @@ go_library(
         "output_live.go",
         "output_missing.go",
         "output_place.go",
-        "worker_join.go",
         "worker_labels.go",
         "worker_removal.go",
         "workload.go",
@@ -42,7 +41,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
-        "//internal/modules/identity",
         "//internal/modules/workloads",
         "//internal/platform/egress",
     ],
@@ -61,7 +59,6 @@ go_test(
         "instance_vouch_test.go",
         "output_live_test.go",
         "output_missing_test.go",
-        "worker_join_test.go",
         "worker_labels_test.go",
         "workload_local_test.go",
         "workload_refusal_test.go",

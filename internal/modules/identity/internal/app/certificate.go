@@ -79,7 +79,7 @@ func (i *Issuer) WorkerCertificate(
 	}
 
 	err = i.deps.Records.ListCertificate(ctx, identity.ListedCertificate{
-		SubjectID:  workerSubject(workerID),
+		SubjectID:  spiffe.WorkerPath(workerID),
 		Serial:     certificate.SerialNumber.Text(serialBase),
 		KeySHA256:  keyHash(certificate),
 		ValidUntil: certificate.NotAfter,
@@ -125,7 +125,7 @@ func (i *Issuer) CheckWorkerCertificate(
 		return fmt.Errorf("check a worker's certificate: %w", err)
 	}
 
-	if entry.SubjectID != workerSubject(workerID) || entry.KeySHA256 != keyHash(presented) {
+	if entry.SubjectID != spiffe.WorkerPath(workerID) || entry.KeySHA256 != keyHash(presented) {
 		return identity.ErrCertificateUnknown
 	}
 
@@ -134,15 +134,13 @@ func (i *Issuer) CheckWorkerCertificate(
 
 // ForgetWorkerCertificates ends all entries of one worker.
 func (i *Issuer) ForgetWorkerCertificates(ctx context.Context, workerID string) error {
-	err := i.deps.Records.DeleteSubjectCertificates(ctx, workerSubject(workerID))
+	err := i.deps.Records.DeleteSubjectCertificates(ctx, spiffe.WorkerPath(workerID))
 	if err != nil {
 		return fmt.Errorf("forget a worker's certificates: %w", err)
 	}
 
 	return nil
 }
-
-func workerSubject(workerID string) string { return "worker/" + workerID }
 
 // fromRequest issues a certificate whose ID comes from the caller's ID, and whose public
 // key comes from the request.
