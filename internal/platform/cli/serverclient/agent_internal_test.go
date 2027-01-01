@@ -4,7 +4,10 @@
 package serverclient
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/agentdetect"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 func noVariables(string) string { return "" }
@@ -115,4 +119,78 @@ func TestDetectsOnce(t *testing.T) {
 	if detections != 1 {
 		t.Errorf("two clients detect %d times", detections)
 	}
+}
+
+func TestSandboxNetworkFailure(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(key string) (string, bool) {
+		return "", key == "CODEX_SANDBOX_NETWORK_DISABLED"
+	}
+
+	session := newSession(process, pflag.NewFlagSet("test", pflag.ContinueOnError), codex)
+	session.UseRemote(func() (sdk.Config, error) { panic("diagnostics must not load the sign-in") })
+
+	err := session.connectionFailure(sdk.ErrUnreachable)
+	if code, _ := cli.ErrorCode(err); code != "server-unreachable" ||
+		!strings.Contains(err.Error(), "Run af outside the sandbox.") {
+		t.Errorf("connection failure: %v", err)
+	}
+}
+
+func TestRemoteSendsAgentHeader(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
+			if got := r.Header.Get("Afakt-Agent"); got != "harness=codex" {
+				t.Errorf("agent header %q, want harness=codex", got)
+			}
+
+			writer.WriteHeader(http.StatusNoContent)
+		}),
+	)
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	AddFlags(flags)
+
+	session := newSession(process, flags, codex)
+	defer session.Close()
+
+	session.UseRemote(func() (sdk.Config, error) {
+		transport, ok := server.Client().Transport.(*http.Transport)
+		if !ok {
+			t.Fatal("the test server has no TLS transport")
+		}
+
+		return sdk.Config{
+			Address: server.URL, Socket: "", CheckPeer: nil,
+			TLS: transport.TLSClientConfig, Timeout: 0, MaxAnswer: 0,
+		}, nil
+	})
+
+	client, err := session.Client()
+	if err != nil {
+		panic(err)
+	}
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, http.NoBody)
+	if err != nil {
+		panic(err)
+	}
+
+	response, err := client.Do(request)
+	if err != nil {
+		panic(err)
+	}
+
+	_ = response.Body.Close()
 }

@@ -21,7 +21,7 @@ func TestImageTokenHintsNameTheSibling(t *testing.T) {
 	t.Parallel()
 	skipWhileCallersAreRefused(t)
 
-	own, sibling := testutil.InstallTestProgram(t, "af-next", "afakt-next")
+	own, sibling := testutil.InstallTestProgram(t, remoteProgram, "afakt-next")
 
 	for reason, said := range map[string]string{
 		"ImageTokenMissing": "the server has no usable token. Store one with ",
@@ -35,14 +35,14 @@ func TestImageTokenHintsNameTheSibling(t *testing.T) {
 		}))
 		hint := shellword.Program(sibling) + " --socket " + shellword.Quote(socket) +
 			" secret create github-packages-token NAME"
-		args := []string{socketOption, socket, "agent", "result", e2eLaunchID}
+		args := []string{socketOption, socket, agentWord, "result", e2eLaunchID}
 
 		_, text := testutil.FailTestProgram(t, "", own, args...)
 		if !strings.Contains(text, said+hint+".") {
 			t.Errorf("%s: text %q lacks %q", reason, text, hint)
 		}
 
-		stdout, stderr := testutil.FailTestProgram(t, "", own, append(args, "--json")...)
+		stdout, stderr := testutil.FailTestProgram(t, "", own, append(args, testJSONFlag)...)
 
 		var (
 			result struct {

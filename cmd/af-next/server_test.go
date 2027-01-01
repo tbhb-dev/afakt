@@ -24,19 +24,24 @@ import (
 )
 
 const (
-	e2eWorkloadID   = "workload_01j00000000000000000000001"
-	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
-	e2eLaunchID     = "agent_launch_01kc000000e008000000000001"
-	e2eStateKey     = "state"
-	e2eCreatedAtKey = "createdAt"
-	e2eTimestamp    = "2026-12-30T00:00:00Z"
-	e2eVersion      = "v1.2.3"
-	versionKey      = "version"
-	workloadWord    = "workload"
-	socketOption    = "--" + serverclient.SocketFlag
-	shortName       = "af"
-	e2eDigest       = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	e2eImage        = "example.test/agent@" + e2eDigest
+	agentWord        = "agent"
+	remoteProgram    = "af-next"
+	testJSONFlag     = "--json"
+	testImageFlag    = "--image"
+	testAgentCommand = "/bin/agent"
+	e2eWorkloadID    = "workload_01j00000000000000000000001"
+	e2eInstanceID    = "workload_instance_01j00000000000000000000001"
+	e2eLaunchID      = "agent_launch_01kc000000e008000000000001"
+	e2eStateKey      = "state"
+	e2eCreatedAtKey  = "createdAt"
+	e2eTimestamp     = "2026-12-30T00:00:00Z"
+	e2eVersion       = "v1.2.3"
+	versionKey       = "version"
+	workloadWord     = "workload"
+	socketOption     = "--" + serverclient.SocketFlag
+	shortName        = "af"
+	e2eDigest        = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eImage         = "example.test/agent@" + e2eDigest
 
 	oldVersion, newVersion = "v1.0.0", "v2.0.0"
 	olderAdvice            = "The running afakt server (v1.0.0) is older than this afakt " +
@@ -65,7 +70,7 @@ func invoke(t *testing.T, args ...string) (int, string, string) {
 	status := run(t.Context(), cli.Process{
 		Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
 		LookupEnv: func(string) (string, bool) { return "", false }, Version: e2eVersion,
-		Program: "af-next",
+		Program: remoteProgram,
 	})
 
 	return status, stdout.String(), stderr.String()
@@ -160,7 +165,7 @@ func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) 
 	}
 	s.instance = map[string]any{
 		"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
-		"command": []string{"/bin/agent", "--hello"}, "exclusive": false,
+		"command": []string{testAgentCommand, "--hello"}, "exclusive": false,
 		e2eStateKey: "Claimed", "stdout": "Open", "stderr": "Open", "outputMissing": false,
 	}
 
@@ -300,8 +305,8 @@ func TestWorkloadEndToEnd(t *testing.T) {
 	standIn, socket := startStandIn(t)
 
 	mustInvoke(t, socket, e2eWorkloadID+"\n", "",
-		workloadWord, "create", "--image", e2eImage,
-		"--llm-profile", "claude-code:primary", "--github-token", "work", "--", "/bin/agent")
+		workloadWord, "create", testImageFlag, e2eImage,
+		"--llm-profile", "claude-code:primary", "--github-token", "work", "--", testAgentCommand)
 
 	code, listOut, listErr := invoke(t, socketOption, socket, workloadWord, "list", "--plain")
 	if code != 0 || !strings.Contains(listOut, e2eWorkloadID) || listErr != "" {
@@ -309,7 +314,7 @@ func TestWorkloadEndToEnd(t *testing.T) {
 	}
 
 	code, viewOut, viewErr := invoke(t, socketOption, socket,
-		workloadWord, "view", "--json", e2eWorkloadID)
+		workloadWord, "view", testJSONFlag, e2eWorkloadID)
 	if code != 0 || !strings.Contains(viewOut, `"llmProfile":"claude-code:primary"`) ||
 		viewErr != "" {
 		t.Fatalf("view: exit %d, out %q, err %q", code, viewOut, viewErr)
@@ -337,7 +342,7 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/instances/"+e2eInstanceID {
 				writeJSONResp(writer, http.StatusOK, map[string]any{
 					"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
-					"command": []string{"/bin/agent"}, "exclusive": false, e2eStateKey: "Ended",
+					"command": []string{testAgentCommand}, "exclusive": false, e2eStateKey: "Ended",
 					"outcome": "Failed", "exitCode": 7, "stdout": "Complete", "stderr": "Complete",
 					"outputMissing": false,
 				})
@@ -350,7 +355,7 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 	)
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "/bin/agent")
+		socketOption, socket, workloadWord, "run", testImageFlag, e2eImage, "--", testAgentCommand)
 	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
@@ -364,7 +369,7 @@ func TestOtherServerVersion(t *testing.T) {
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
+	create := []string{workloadWord, "create", testImageFlag, e2eImage}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
 
 	for _, test := range []struct {
@@ -397,7 +402,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 	socket := serve(t, otherServer{oldVersion, unknownRoute})
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "agent")
+		socketOption, socket, workloadWord, "run", testImageFlag, e2eImage, "--", agentWord)
 	want := "error: not-found: no such route. " + olderAdvice + "\n"
 
 	if status != 125 || stdout != "" || stderr != want {
