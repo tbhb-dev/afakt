@@ -151,7 +151,7 @@ func TestOriginSettingsRefuseUnpasteable(t *testing.T) {
 		"https://good.example." + strings.Repeat("a", 260),
 	}
 
-	for _, flag := range []string{workerAPIOriginFlag, workloadAPIOriginFlag} {
+	for _, flag := range []string{workerAPIOriginFlag, workloadAPIOriginFlag, afAPIOriginFlag} {
 		key := "server." + strings.ReplaceAll(flag, "-", "_")
 
 		for _, origin := range badOrigins {
