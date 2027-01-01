@@ -150,8 +150,8 @@ func (s *Store) insert(
 	const query = `INSERT INTO audit_events
 		(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id,
 		worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
-		workload_instance_id, token_jti)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`
+		workload_instance_id, token_jti, af_sign_in_id, computer_name)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`
 
 	_, err = transaction.ExecContext(
 		ctx,
@@ -176,6 +176,8 @@ func (s *Store) insert(
 		sql.Null[uint64]{V: record.Count, Valid: record.Count != 0},
 		instance,
 		database.Optional(record.TokenJTI),
+		database.Optional(record.AFID),
+		database.Optional(record.Computer),
 	)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -279,7 +281,8 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 
 	statement := `SELECT action, kind, secret_id, version, actor, grant_id, part, purpose,
 		launch_id, worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
-		workload_instance_id, token_jti, created_at FROM audit_events`
+		workload_instance_id, token_jti, created_at, af_sign_in_id, computer_name
+		FROM audit_events`
 	if len(conditions) > 0 {
 		statement += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -295,13 +298,14 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 		secret, actor, grant, part, purpose, launch sql.NullString
 		worker, token, name, address, key           sql.NullString
 		serial, rule, instance, jti                 sql.NullString
+		signIn, computer                            sql.NullString
 		version, count                              sql.Null[uint64]
 		created                                     database.Time
 	)
 
 	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &version, &actor,
 		&grant, &part, &purpose, &launch, &worker, &token, &name, &address, &key, &serial,
-		&rule, &count, &instance, &jti, &created)
+		&rule, &count, &instance, &jti, &created, &signIn, &computer)
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("scan: %w", err)
 	}
@@ -325,6 +329,7 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 	entry.WorkerID = public(workerPrefix, worker, &problems)
 	entry.WorkerTokenID = public(workerTokenPrefix, token, &problems)
 	entry.WorkloadInstanceID = public(instancePrefix, instance, &problems)
+	entry.AFID, entry.Computer = signIn.String, computer.String
 	entry.TokenJTI = jti.String
 
 	entry.Version, entry.Count = version.V, count.V

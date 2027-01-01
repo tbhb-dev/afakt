@@ -174,6 +174,23 @@ func TestFolderOverdue(t *testing.T) {
 	}
 }
 
+// A limit is a deadline or a time to live, and never what somebody asked for.
+func TestCauseLimit(t *testing.T) {
+	t.Parallel()
+
+	var none *workloads.Cause
+
+	for reason, want := range map[string]bool{
+		workloads.DeadlineReason: true, workloads.ExpiredReason: true,
+		workloads.StoppedReason: false, workloads.InputReason: false,
+	} {
+		cause := workloads.Cause{Reason: reason, At: time.Unix(100, 0), Grace: 0}
+		if cause.Limit() != want || none.Limit() {
+			t.Errorf("%s is a limit: %t, want %t", reason, cause.Limit(), want)
+		}
+	}
+}
+
 // A virtual machine that's gone without an exit code or a marker never got to
 // the point where a command may run.
 func TestFolderResultNotStarted(t *testing.T) {

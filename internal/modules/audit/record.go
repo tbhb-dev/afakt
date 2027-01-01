@@ -26,6 +26,10 @@ type Record struct {
 	KeySHA256               string // Of a worker's lasting public key, in hexadecimal.
 	Serial                  string // Of a certificate, in hexadecimal.
 
+	// A sign-in of af, as RFC 0027 has it.
+	AFID     string
+	Computer string // The computer's name.
+
 	// A token for a workload's instance.
 	WorkloadInstanceID string
 	TokenJTI           string // Its jti, which says nothing about the token.

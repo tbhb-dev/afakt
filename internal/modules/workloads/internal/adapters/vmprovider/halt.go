@@ -27,6 +27,8 @@ type halt struct {
 	// lapsed closes, with lapse, once a stop leaves no time for the patch anymore.
 	lapsed chan struct{}
 	lapse  func()
+	// records are those of the instance whose patch is due at its end, or nil.
+	records *recorder
 	// main ends the main process of a workload from the server within a grace
 	// period. It's nil until that process can get a signal.
 	main atomic.Pointer[func(grace time.Duration)]
