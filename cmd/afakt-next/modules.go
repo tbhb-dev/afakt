@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	identityafakt "go.tbhb.dev/afakt/internal/modules/identity/afakt"
 	modelsafakt "go.tbhb.dev/afakt/internal/modules/models/afakt"
 	secretsafakt "go.tbhb.dev/afakt/internal/modules/secrets/afakt"
 	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
@@ -61,6 +62,11 @@ func build(root *cobra.Command, with shared) error {
 	}
 
 	workloads.RegisterCLI(root)
+
+	identityafakt.New(identityafakt.Deps{
+		Client: with.client, Process: with.process, Output: with.output,
+		Invocation: with.invocation,
+	}).RegisterCLI(root)
 
 	return nil
 }

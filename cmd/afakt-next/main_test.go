@@ -504,3 +504,38 @@ func TestEndToEnd(t *testing.T) {
 
 	assertNoLeak(t, standIn, runner, firstVal, secondVal)
 }
+
+func TestCreateNextSignIn(t *testing.T) {
+	t.Parallel()
+	skipWhileCallersAreRefused(t)
+
+	const pasted = "afakt_af_example_string_to_paste"
+
+	socket := serve(
+		t,
+		"auth",
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodPost || request.URL.Path != "/api/v1/auth/tokens" {
+				t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+			}
+
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(writer, `{"id":"af_token_01mb7mge0qe4eb9yd34x0xpyg3",`+
+				`"expiresAt":"2027-01-01T12:05:00Z","token":"`+pasted+`"}`)
+		}),
+	)
+
+	var stdout, stderr strings.Builder
+
+	status := run(t.Context(), cli.Process{
+		Args:  []string{socketOption, socket, "auth", "token", "create", "--format=human"},
+		Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: e2eVersion,
+		LookupEnv: func(string) (string, bool) { return "", false }, Program: "afakt-next",
+	})
+	if status != 0 || stderr.Len() != 0 ||
+		!strings.Contains(stdout.String(), "Run af-next auth login ") ||
+		!strings.HasSuffix(stdout.String(), "\n"+pasted+"\n") {
+		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout.String(), stderr.String())
+	}
+}

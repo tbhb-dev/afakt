@@ -51,6 +51,7 @@ type Request struct {
 	Program    string // Of the command for the worker's computer.
 	Invocation string // Of a command for this computer.
 	Format     string
+	TokenOnly  bool
 	Out        io.Writer
 }
 
@@ -63,9 +64,9 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "create", "Create a token that joins one worker"
 	cmd.Long = "Create a token that joins one worker, and print the command to paste on the " +
 		"worker's computer. The string in that command is a secret. It works once, and ends " +
-		"by itself.\n\n" +
+		"by itself. Use --plain to write only the string.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure, 2 on an interrupt."
-	cmd.Example = "  afakt worker token create\n  afakt worker token create --json"
+	cmd.Example = "  afakt worker token create\n  afakt worker token create --plain"
 	cmd.Args = cli.WrapArgs(noArguments)
 
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
@@ -74,9 +75,10 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 			return cli.FlagErrorFunc(command, err)
 		}
 
+		plain, _ := command.Flags().GetBool(cli.ModePlain)
 		request := Request{
 			Program: opts.Program, Invocation: opts.Invocation(), Format: mode.Format,
-			Out: command.OutOrStdout(),
+			TokenOnly: plain, Out: command.OutOrStdout(),
 		}
 
 		err = opts.send(command.Context(), run, request)
@@ -137,6 +139,12 @@ func Run(ctx context.Context, server Server, request Request) error {
 			"expiresAt":      created.ExpiresAt,
 			"token":          created.Token,
 		}))
+	}
+
+	if request.TokenOnly {
+		_, err = fmt.Fprintln(request.Out, created.Token)
+
+		return errors.Join(err)
 	}
 
 	_, err = fmt.Fprintf(request.Out,

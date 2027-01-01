@@ -45,7 +45,7 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // go-cli-007 allows one or two nouns followed by a verb. Keep the
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
-	noun = "(agent|config|kb|llm|pr|profile|secret|server|service|token|worker|workload)"
+	noun = "(agent|auth|config|kb|llm|pr|profile|secret|server|service|token|worker|workload)"
 	verb = "(assemble|check|check-command|show|start|healthcheck|create|run|exec|delete|shell|" +
 		"list|query|view|logs|stop|size|coverage|enable|disable|export|remove|label|cordon|uncordon|" +
 		"join|result)"
@@ -54,7 +54,10 @@ const (
 // helpOnly says whether full is a group that runs only to print its help, so that Cobra
 // checks its arguments.
 func helpOnly(full string) bool {
-	return slices.Contains([]string{"af agent", "af workload", "afakt worker token"}, full)
+	return slices.Contains([]string{
+		"af agent", "af workload", "afakt worker token",
+		"afakt auth", "afakt auth token",
+	}, full)
 }
 
 var (

@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb7mge0qe4eb9yd34x0xpyfa
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: an operator creates a sign-in token at a terminal
+  system: command-line tool
+  shall: print the sign-in string once on its own line, separate from the login command
+x-afakt-reason: A person can copy the command without putting the secret in shell history.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  separate-lines:
+    method: test
+    level: part
+    shows: The output has one line with the string alone and a different line with the command for the hidden prompt.
