@@ -6,6 +6,7 @@ package guestclient
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,8 @@ var (
 	errLong          = errors.New("an answer or an event is too long")
 	errAfterExit     = errors.New("data after the exit")
 	errPartialReport = errors.New("incomplete connection report")
+	errPartialQuery  = errors.New("incomplete name lookup")
+	errShort         = errors.New("a name lookup is too short")
 )
 
 // exchange is one request with its answer, while its stream is open.
@@ -340,4 +343,80 @@ func (s *silent) Read([]byte) (int, error) {
 	}
 
 	return 0, err
+}
+
+// frames is the body of the name lookups of the guest's programs: DNS messages, each after two bytes of its length. It
+// passes on only whole messages of an allowed size.
+type frames struct {
+	*exchange
+
+	ready []byte // of a whole message that the caller hasn't taken
+}
+
+func (f *frames) Read(data []byte) (int, error) {
+	if len(f.ready) == 0 {
+		whole, err := f.whole()
+		if err != nil {
+			return 0, err
+		}
+
+		f.ready = whole
+	}
+
+	count := copy(data, f.ready)
+	f.ready = f.ready[count:]
+
+	return count, nil
+}
+
+// whole reads the next message with its length. A guest may be silent between messages, but not inside one.
+func (f *frames) whole() ([]byte, error) {
+	var head [2]byte
+
+	err := f.fill(head[:1], nil, true)
+	if err != nil {
+		return nil, err
+	}
+
+	left := messageLimit
+
+	err = f.fill(head[1:], &left, false)
+	if err != nil {
+		return nil, err
+	}
+
+	size := int(binary.BigEndian.Uint16(head[:]))
+
+	switch {
+	case size < minQuery:
+		return nil, f.violate(errShort)
+	case size > maxQuery:
+		return nil, f.violate(errLong)
+	}
+
+	whole := make([]byte, len(head)+size)
+	copy(whole, head[:])
+
+	return whole, f.fill(whole[len(head):], &left, false)
+}
+
+// fill reads all of data. At the start of a message, the end of the body is its ordinary end.
+func (f *frames) fill(data []byte, left *time.Duration, start bool) error {
+	for len(data) > 0 {
+		count, err := f.read(data, left)
+		data = data[count:]
+
+		switch {
+		case len(data) == 0:
+			return nil
+		case isEnd(err) && start && count == 0:
+			return io.EOF
+		case isEnd(err):
+			return f.violate(errPartialQuery)
+		case err != nil:
+			return err
+		}
+	}
+
+	return nil
 }

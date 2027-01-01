@@ -328,6 +328,12 @@ type MessageStream string
 // MessageType What happened.
 type MessageType string
 
+// NameServers The host's name servers.
+type NameServers struct {
+	// Servers Each as an address and a port, in the order in which the host asks them.
+	Servers []string `json:"servers"`
+}
+
 // Refusal Why an order didn't get done. The reason and the message can be the guest's words.
 type Refusal struct {
 	// Kind What the supervisor can act on.
@@ -366,6 +372,9 @@ type CreateContainerJSONRequestBody = Container
 
 // SignalContainerJSONRequestBody defines body for SignalContainer for application/json ContentType.
 type SignalContainerJSONRequestBody = Signal
+
+// SetNameServersJSONRequestBody defines body for SetNameServers for application/json ContentType.
+type SetNameServersJSONRequestBody = NameServers
 
 // HydrateWorkspaceJSONRequestBody defines body for HydrateWorkspace for application/json ContentType.
 type HydrateWorkspaceJSONRequestBody = Hydrate
@@ -527,6 +536,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/messages (the `GetMessages` operationId).
 	GetMessages(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetNameServersWithBody Give the proxy the host's name servers.
+	//
+	// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+	SetNameServersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetNameServers Give the proxy the host's name servers.
+	//
+	// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+	SetNameServers(ctx context.Context, body SetNameServersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SaveWorkspace End the containers, save the disks, and power the guest off.
 	//
@@ -728,6 +755,44 @@ func (c *Client) GetHealth(ctx context.Context, reqEditors ...RequestEditorFn) (
 // Corresponds with GET /v1/messages (the `GetMessages` operationId).
 func (c *Client) GetMessages(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMessagesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetNameServersWithBody Give the proxy the host's name servers.
+//
+// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+func (c *Client) SetNameServersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetNameServersRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetNameServers Give the proxy the host's name servers.
+//
+// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+func (c *Client) SetNameServers(ctx context.Context, body SetNameServersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetNameServersRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1023,6 +1088,46 @@ func NewGetMessagesRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewSetNameServersRequest calls the generic SetNameServers builder with application/json body
+func NewSetNameServersRequest(server string, body SetNameServersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetNameServersRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetNameServersRequestWithBody constructs an http.Request for the SetNameServers method, with any body, and a specified content type
+func NewSetNameServersRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/name-servers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSaveWorkspaceRequest constructs an http.Request for the SaveWorkspace method
 func NewSaveWorkspaceRequest(server string) (*http.Request, error) {
 	var err error
@@ -1223,6 +1328,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/messages (the `GetMessages` operationId).
 	GetMessagesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMessagesResponse, error)
+
+	// SetNameServersWithBodyWithResponse Give the proxy the host's name servers.
+	//
+	// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+	SetNameServersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetNameServersResponse, error)
+
+	// SetNameServersWithResponse Give the proxy the host's name servers.
+	//
+	// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+	SetNameServersWithResponse(ctx context.Context, body SetNameServersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetNameServersResponse, error)
 
 	// SaveWorkspaceWithResponse End the containers, save the disks, and power the guest off.
 	//
@@ -1532,6 +1655,47 @@ func (r GetMessagesResponse) ContentType() string {
 	return ""
 }
 
+type SetNameServersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Refusal
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SetNameServersResponse) GetJSONDefault() *Refusal {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetNameServersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetNameServersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetNameServersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetNameServersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SaveWorkspaceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1778,6 +1942,36 @@ func (c *ClientWithResponses) GetMessagesWithResponse(ctx context.Context, reqEd
 	return ParseGetMessagesResponse(rsp)
 }
 
+// SetNameServersWithBodyWithResponse Give the proxy the host's name servers.
+//
+// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+func (c *ClientWithResponses) SetNameServersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetNameServersResponse, error) {
+	rsp, err := c.SetNameServersWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetNameServersResponse(rsp)
+}
+
+// SetNameServersWithResponse Give the proxy the host's name servers.
+//
+// Replaces the name servers that the proxy sends the guest's lookups to. The handover has them at the start, and the supervisor sends them again when they change.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/name-servers (the `SetNameServers` operationId).
+func (c *ClientWithResponses) SetNameServersWithResponse(ctx context.Context, body SetNameServersJSONRequestBody, reqEditors ...RequestEditorFn) (*SetNameServersResponse, error) {
+	rsp, err := c.SetNameServers(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetNameServersResponse(rsp)
+}
+
 // SaveWorkspaceWithResponse End the containers, save the disks, and power the guest off.
 //
 // Asks the guest to shut down, and says whether it saved the workspace.
@@ -1999,6 +2193,35 @@ func ParseGetMessagesResponse(rsp *http.Response) (*GetMessagesResponse, error) 
 	response := &GetMessagesResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseSetNameServersResponse parses an HTTP response from a SetNameServersWithResponse call
+func ParseSetNameServersResponse(rsp *http.Response) (*SetNameServersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetNameServersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Refusal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
 	}
 
 	return response, nil

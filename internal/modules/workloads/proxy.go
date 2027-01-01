@@ -3,7 +3,10 @@
 
 package workloads
 
-import "context"
+import (
+	"context"
+	"net/netip"
+)
 
 // The workload proxy sends the supervisor of its workload a fixed set of messages. The guest writes the text in them,
 // so each has a limit on its size.
@@ -77,4 +80,9 @@ type GuestContainers interface {
 	Health(ctx context.Context) (GuestHealth, error)
 	// Save shuts the guest down, and says whether it saved the workspace.
 	Save(ctx context.Context) (bool, error)
+}
+
+// HostNameServers takes the host's name servers, which the proxy asks for the guest's names.
+type HostNameServers interface {
+	SetServers(servers []netip.AddrPort)
 }
