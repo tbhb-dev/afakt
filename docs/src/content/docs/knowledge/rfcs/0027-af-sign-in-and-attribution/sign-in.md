@@ -28,6 +28,10 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-neon
       at: "2027-01-01T08:25:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:01:00Z"
 tags: [security, cli]
 sidebar: {label: Sign-in, order: 1}
 ---
@@ -182,6 +186,8 @@ A private key never leaves this computer. For it, `af` uses the same storage pla
 | Any system, with `--key-in-file` or `AFAKT_AF_KEY_IN_FILE=true` | The same private file (`0600` on Unix, or restricted to user, SYSTEM, and Administrators on Windows) | `signin.json`, which records `"keyInFile": true` so later `af` commands find the file automatically |
 
 **One choice of store lasts until the sign-out.** At the first sign-in, `af` takes the system's store, or a file if the person asks for one. On a computer whose key is in the system's store, `af` refuses a later `af auth login` with `--key-in-file` or the variable, and says to sign out first.
+
+**An interrupted first sign-in keeps that choice.** `signin.json`, which records where the key is, doesn't exist before the first answer. Instead, `af` looks in its state folder for the key's file, `af.key`, before it makes a key. If the file is there, `af` uses that key and keeps the choice of the file. That's how the next `af auth login` finds the key of the interrupted one, also without `--key-in-file` or the variable.
 
 **No prompts on macOS.** `internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/keychain_darwin.go` already checks `kSecUnlockStateStatus` before opening a locked keychain and defines `ForbidPrompts()` (`SecKeychainSetUserInteractionAllowed(false)`), though on `main` only tests call `ForbidPrompts()`. The shared platform adapter exposes that option, and **`af` always enables `ForbidPrompts()` on macOS** so a background agent or SSH session never hangs or pops up a Keychain dialog.
 

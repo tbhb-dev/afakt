@@ -34,6 +34,10 @@ generated:
       harness: antigravity
       model: gcp.gemini:gemini-neon
       at: "2027-01-01T08:25:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T09:01:00Z"
 tags: [security, cli, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -149,13 +153,13 @@ Approved pages don't change in this draft. Once the operator approves this RFC, 
 
 | Page | Change |
 | --- | --- |
-| [RFC-0022](../0022-passkeys-and-oauth/index.md), approved | `afakt auth` becomes `af auth` (commands, code folder, risks, and requirements). Its statement that agents never get in this way applies to agents in workloads |
+| [RFC-0022](../0022-passkeys-and-oauth/index.md), approved | `afakt auth` becomes `af auth` (commands, code folder, risks, and requirements). Its statement that agents never get in this way applies to agents in workloads. Its `--token-file PATH` names a [lasting file for the sign-in](../0022-passkeys-and-oauth/oauth.md#what-stays-on-the-persons-computer), and that name has to change there, because `--key-in-file` covers it now. In this RFC, `--token-file` is a file with a string that works once, which `af` only reads |
 | RFC-0022, [addresses](../0022-passkeys-and-oauth/addresses.md), and [OAuth server](../0022-passkeys-and-oauth/oauth.md) | Add the `af` API listener (`server.af_api_origin`), which `af` keeps instead of switching to bearer tokens on the REST API. Keep the one-time token sign-in beside passkey sign-in as the superuser sign-in of the operator's account. When person sign-in arrives, `af auth login ADDRESS` exchanges the passkey-approved OAuth grant for an `af` X.509-SVID bound to the person's user ID, and renewal refuses to run without write access |
 | RFC-0022, [order of work](../0022-passkeys-and-oauth/steps.md#later) | Drop the separate sign-in with fewer rights for an agent outside a workload |
 | [RFC-0023](../0023-spiffe-identities/index.md#parties-and-identities), approved | Add `af` sign-in tokens (`spiffe://DOMAIN/af-token/ID`, JSON Web Token (JWT) SVID, once) and `af` (`spiffe://DOMAIN/af/ID`, X.509-SVID, 24 hours) |
 | RFC-0023, [joining a worker](../0023-spiffe-identities/joining.md#the-worker-token), approved | Remove the statement that a signed-in `afakt` creates worker tokens from another computer: `afakt`'s commands for workers run on the server's computer over its Unix socket (for example over SSH), while a person's session in the web UI keeps its right to manage workers |
 | RFC-0023, [lifetimes](../0023-spiffe-identities/lifecycle.md#lifetimes) | Add the 24-hour `af` certificate lifetime (`AFCertificateLifetime`) to the constants table |
-| RFC-0023, [tokens and routes](../0023-spiffe-identities/tokens-and-routes.md), approved | Add the `af` API listener (`server.af_api_origin`), the audience `spiffe://DOMAIN/service/af-api`, and the `/af/ID` and `/af-token/ID` checks |
+| RFC-0023, [tokens and routes](../0023-spiffe-identities/tokens-and-routes.md), approved | Add the `af` API listener (`server.af_api_origin`), the audience `spiffe://DOMAIN/service/af-api`, and the `/af/ID` and `/af-token/ID` checks. In its table of services, remove the entry that names `afakt` on another computer as a caller of the REST API |
 | RFC-0023, [authority](../0023-spiffe-identities/authority.md#certificates-that-the-server-knows), and [threat model](../0023-spiffe-identities/threat-model.md#each-pair) | Generalize the issued-certificate table to cover `af` certificates alongside workers' certificates, and add the `af` token, `af` certificate, and `af` API to the cross-proof refusal matrix |
 | RFC-0023, [changes and plan](../0023-spiffe-identities/changes-and-plan.md#folders), approved | Note that join strings, key storage, OS secret stores, and terminal confirmation live under `internal/platform` |
 | [Audit record](../../engineering/architecture/audit/record.md#the-actor) and [claims](../../engineering/architecture/audit/claims.md#in-the-record) | Record `af` API requests with `proof: certificate`, sign-in ID in `actor.session`, computer hostname, sign-in kind (superuser one-time-token sign-in or person passkey sign-in), and agent attributes in `afakt.claims`. Before accounts exist, a superuser sign-in records the operator. Once accounts exist, it records the operator's account and a passkey sign-in records that person's user ID. `client` means `af` or `afakt`. Remove the line saying telling the two apart requires a sign-in agents don't have |
