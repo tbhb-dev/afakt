@@ -39,9 +39,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestSlowClock"
     shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestBoot"
+  - test: "internal/modules/workloads/internal/osdrivers/macos/vz/boottest/boot_test.go#TestBoot"
     shows: real-guest
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestScratchWithData"
+  - test: "internal/modules/workloads/internal/osdrivers/macos/vz/boottest/boot_test.go#TestScratchWithData"
     shows: real-guest
   - test: "internal/modules/workloads/internal/adapters/vmprovider/osdrivers/host_windows_test.go#TestStartError"
     shows: stand-in

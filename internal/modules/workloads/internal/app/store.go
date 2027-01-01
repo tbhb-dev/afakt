@@ -75,8 +75,8 @@ type ClaimStore interface {
 	// and what the instance needs. It fails with [workloads.ErrWorkloadNotFound]
 	// for an instance that doesn't exist. A worker without a row reads as removed.
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
-	// ReadCredentials takes one snapshot of the instance, its spec and the sender.
-	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// ReadHeld takes one snapshot of the instance, its spec and the sender.
+	ReadHeld(ctx context.Context, claim workloads.Claim) (HeldRow, error)
 	// SaveWorkspace writes what the workspace of a locked workload started with,
 	// and raises the workload's revision.
 	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
@@ -87,8 +87,8 @@ type ClaimStore interface {
 		workloads.CurrentInstance, error)
 }
 
-// CredentialRow is the snapshot against which an instance's credentials are read.
-type CredentialRow struct {
+// HeldRow is the snapshot against which an instance's input is read.
+type HeldRow struct {
 	Instance domain.InstanceRecord
 	Worker   domain.WorkerRow
 	Spec     workloads.StoredSpec
@@ -218,6 +218,7 @@ type ContentRecords interface {
 	SweptRecords
 	OutputRecords
 	InputRecords
+	PatchRecords
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
@@ -233,8 +234,8 @@ type ContentRecords interface {
 
 // InputRecords is what sending a claimed instance's input reads.
 type InputRecords interface {
-	// ReadCredentials is that of [ClaimStore].
-	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// ReadHeld is that of [ClaimStore].
+	ReadHeld(ctx context.Context, claim workloads.Claim) (HeldRow, error)
 	// StoredInput returns the record of an available input. It fails with
 	// [workloads.ErrContentDamaged] without one.
 	StoredInput(ctx context.Context, id string) (workloads.Content, error)
@@ -288,6 +289,17 @@ type OutputRecords interface {
 	// have bytes of the query's range, in order, all read at one moment.
 	OutputParts(ctx context.Context, query workloads.OutputQuery) (
 		workloads.Output, []workloads.StoredPart, error)
+}
+
+// PatchRecords stores and looks up the workspace patch of an instance.
+type PatchRecords interface {
+	PatchRef(ctx context.Context, instanceID string) (*workloads.PatchRef, error)
+	SavePatch(ctx context.Context, instanceID string, content workloads.Content) error
+	// StoredPatch fails with [workloads.ErrWorkloadNotFound] without such an instance of
+	// the project's workload, and with [workloads.ErrNoPatch] without a stored patch.
+	StoredPatch(
+		ctx context.Context, projectID, workloadID, instanceID string,
+	) (workloads.StoredPatch, error)
 }
 
 // RecordStore reads workloads and their instances for the people and modules that ask.

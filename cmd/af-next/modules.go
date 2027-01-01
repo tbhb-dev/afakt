@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	agentsaf "go.tbhb.dev/afakt/internal/modules/agents/af"
 	knowledgeaf "go.tbhb.dev/afakt/internal/modules/knowledge/af"
 	workloadsaf "go.tbhb.dev/afakt/internal/modules/workloads/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -36,6 +37,17 @@ func registerModules(
 	}
 
 	workloads.RegisterCLI(root)
+
+	agents, err := agentsaf.New(agentsaf.Deps{
+		Client: server.Client, Process: process, Output: output,
+		Invocation:       server.Invocation,
+		SecretInvocation: func() string { return server.SiblingInvocation("afakt-next") },
+	})
+	if err != nil {
+		return fmt.Errorf("build the module agents: %w", err)
+	}
+
+	agents.RegisterCLI(root)
 
 	return nil
 }

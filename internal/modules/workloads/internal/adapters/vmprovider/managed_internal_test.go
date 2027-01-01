@@ -203,8 +203,6 @@ func TestContradictingRecords(t *testing.T) {
 		"an impossible code": {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
 		"an exit of no time": {finishedRecord, instance + `"boot":"a","code":3}`, 1},
 		"an exit of nothing": {finishedRecord, instance + `"boot":"a",` + moment, 1},
-		"a lost exit":        {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
-		"a lost exit status": {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
 		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
 		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
 		"no boot record":     {bootRecord, "", 1},
@@ -396,32 +394,6 @@ func TestRecorderNeedsItsInstance(t *testing.T) {
 	}
 }
 
-func TestOrphanedExit(t *testing.T) {
-	t.Parallel()
-
-	provider := managedProvider(t)
-	dir := managedFolder(t, provider, profileOwner)
-	rec, gone := recorderOf(dir), make(chan struct{})
-	rec.orphanedBy(gone)
-	cfg := watched(rec)
-	err := cfg.Created()
-
-	close(gone)
-	rec.exitedNow()
-
-	var finished exitRecord
-
-	err = errors.Join(err, rec.recordExit(137))
-	_, readErr := readRecord(dir, finishedRecord, &finished)
-
-	if errors.Join(err, readErr) != nil || !finished.Lost || finished.Code != nil ||
-		finished.At.IsZero() || ranToEnd(dir) {
-		t.Errorf("%v, finished %+v", errors.Join(err, readErr), finished)
-	}
-
-	(*recorder)(nil).orphanedBy(gone)
-}
-
 func TestRecorderClaim(t *testing.T) {
 	t.Parallel()
 
@@ -439,19 +411,33 @@ func TestRecorderClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec.worker = "worker_01kc000000e008000000000001"
-
-	// A boot after a restart of the worker names the run that boots, and the
-	// receipt keeps the run that claimed.
-	rec.run = 2
-
 	got, receipt, err := rec.claim()
-	if err != nil || got.InstanceID != instance.InstanceID ||
-		got.Reservation != instance.Reservation ||
-		got.WorkerID != rec.worker || got.Run != 2 || receipt.Run != 1 ||
+	if err != nil || got != instance.InstanceID || receipt.Run != 1 ||
 		!receipt.Deadline.Equal(deadline) ||
 		receipt.LLMProfile != fixtureProfile {
 		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)
+	}
+}
+
+func TestRecorderClaimRefused(t *testing.T) {
+	t.Parallel()
+
+	unclaimed, damaged := new(recorder), new(recorder)
+	unclaimed.dir, damaged.dir = t.TempDir(), t.TempDir()
+	write(t, damaged.dir, claimRecord, "?")
+
+	for name, test := range map[string]struct {
+		rec  *recorder
+		want error
+	}{
+		"no recorder":     {nil, errNoInstance},
+		"no claim record": {unclaimed, errNotDue},
+		"a damaged one":   {damaged, nil},
+	} {
+		got, _, err := test.rec.claim()
+		if got != "" || err == nil || test.want != nil && !errors.Is(err, test.want) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
 	}
 }
 

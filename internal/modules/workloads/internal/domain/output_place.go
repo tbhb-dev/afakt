@@ -55,3 +55,23 @@ func FitsOutput(part workloads.OutputPart, usage OutputUsage, size int64) bool {
 		size+part.Size <= MaxOutputStreamSize &&
 		usage.Stored+usage.Writing+part.Size <= MaxOutputInstanceSize
 }
+
+// PatchSizeUnsent is the size of a patch whose bytes haven't arrived.
+const PatchSizeUnsent = -1
+
+// PlacePatch says whether a worker's patch upload is already stored or should
+// be written, for a sender with this [Hold] for an output message.
+func PlacePatch(
+	size int64, digest string, standing Standing, stored *workloads.PatchRef,
+) (bool, error) {
+	switch {
+	case standing == NotHeld || (standing != Holds && stored == nil):
+		return false, workloads.ErrPatchRefused
+	case stored == nil:
+		return false, nil
+	case stored.Digest == digest && (size == PatchSizeUnsent || stored.Size == size):
+		return true, nil
+	default:
+		return false, workloads.ErrPatchConflict
+	}
+}

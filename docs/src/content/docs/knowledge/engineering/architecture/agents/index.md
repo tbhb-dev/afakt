@@ -62,7 +62,7 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Claude Code, Codex, and `agy` in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
-| `afakt agent run` | Planned | [The command](execution.md#the-command-afakt-agent-run) |
+| `af agent run` | Planned | [The command](execution.md#the-command-af-agent-run) |
 | Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
 | Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
 | A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |
@@ -70,7 +70,7 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | The input and output folders | Planned | [The run's folders](execution.md#the-runs-folders) |
 | Every harness over the Agent Client Protocol (ACP) | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
-| Sessions and `afakt agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
+| Sessions and `af agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
 | IDs for agents and launches, and the attribution of requests | Planned | [Agent identity](identity.md) |
 | More than one provider for an agent, one for each instance | Planned | [Providers](identity.md#providers) |
 | Tokens for a workload, from which the server finds the launch | Planned | [The workload's token](identity.md#the-workloads-token) |

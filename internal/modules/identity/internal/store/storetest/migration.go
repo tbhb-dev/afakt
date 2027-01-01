@@ -60,7 +60,10 @@ func seedPreMigration(
 
 	beforeDB := open(t, migrationsBefore(t, subjectIDMigration))
 	handle := beforeDB.For("identity")
-	beforeWorld := world{first: store.New(handle), second: nil, pki: pki, keys: keys}
+	beforeWorld := world{
+		first: store.New(handle), second: nil, handles: [serverCount]*database.Handle{},
+		pki: pki, keys: keys,
+	}
 	issuer := beforeWorld.issuer(beforeWorld.first, &now)
 	mustOK(t, issuer.Start(t.Context()))
 
@@ -85,7 +88,10 @@ func verifyMigrated(
 
 	ctx := t.Context()
 	migratedStore := store.New(migratedDB.For("identity"))
-	migratedWorld := world{first: migratedStore, second: nil, pki: pki, keys: keys}
+	migratedWorld := world{
+		first: migratedStore, second: nil, handles: [serverCount]*database.Handle{},
+		pki: pki, keys: keys,
+	}
 	issuer := migratedWorld.issuer(migratedStore, &now)
 	mustOK(t, issuer.Start(ctx))
 

@@ -128,6 +128,10 @@ func (s *standInServer) End(ctx context.Context, report workloads.EndReport) err
 	})
 }
 
+func (*standInServer) StorePatch(context.Context, workloads.PatchUpload, io.Reader) error {
+	return errWorkerFixture
+}
+
 func (*standInServer) AppendOutput(
 	context.Context, workloads.OutputPart, io.Reader,
 ) (workloads.OutputAnswer, error) {

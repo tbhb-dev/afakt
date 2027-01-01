@@ -47,6 +47,7 @@ const (
 	numLock  = 0x20 // NUMLOCK_ON.
 
 	interruptName = "Ctrl+C"
+	altCase       = "Alt and the number pad"
 
 	// The marks that a terminal puts around a paste, and the keys for Ctrl+C and Ctrl+D.
 	pasteStart = "\x1b[200~"
@@ -232,7 +233,8 @@ func (c *winConsole) shows(t *testing.T, first int16, want string) {
 
 	for began := time.Now(); !strings.Contains(c.screen(t, first), want); {
 		if time.Since(began) > 5*time.Second {
-			t.Fatalf("no %q on the screen: %q", want, c.screen(t, first))
+			t.Fatalf("no %q from row %d on the screen: %q; buffer: %+v; modes: %#x",
+				want, first, c.screen(t, first), c.info(t), c.modes(t))
 		}
 
 		time.Sleep(10 * time.Millisecond)
@@ -312,7 +314,8 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 	}
 
 	if got := v.screen.screen(t, v.row); got != shown {
-		t.Errorf("%s: the screen shows %q, want %q", name, got, shown)
+		t.Errorf("%s: the screen shows %q from row %d, want %q; buffer: %+v",
+			name, got, v.row, shown, v.screen.info(t))
 	}
 
 	return err
@@ -444,7 +447,7 @@ func secretCases() map[string]secretCase {
 		},
 		"plain paste, line breaks": {typed("gh\r\nij\r\x04"), "ghij", nil},
 		"outside the basic plane":  {typed("k\U0001F600l\x04"), "k\U0001F600l", nil},
-		"Alt and the number pad":   {append(numbered("é€"), typed("\x04")...), "é€", nil},
+		altCase:                    {append(numbered("é€"), typed("\x04")...), "é€", nil},
 		"arrows and editing keys":  {editingKeys(), "mno", nil},
 		interruptName: {
 			append(typed("pq"), ctrlCKey()...),
@@ -474,12 +477,13 @@ func (c *winConsole) secrets(t *testing.T) {
 				return err
 			})
 			c.shows(t, open.row, hidden)
-			c.send(t, test.keys)
+			report := c.sendSecret(t, name, test.keys)
 
 			err := open.end(t, name, hidden)
 			if string(value) != test.value || !errors.Is(err, test.want) {
 				t.Errorf("%s: got %q, %v, want %q, %v",
 					name, []byte(value), err, test.value, test.want)
+				report()
 			}
 		}
 	}

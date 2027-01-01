@@ -33,16 +33,16 @@ type recorder struct {
 	run        int64
 	unrecorded error // Why the record of run isn't on the disk.
 
-	ran chan struct{} // Closes once startedAt is set.
-	// orphaned closes when the worker of the workload has gone. The exit status of
-	// an end after that is none of the command's own, and isn't recorded.
-	orphaned  <-chan struct{}
+	ran       chan struct{} // Closes once startedAt is set.
 	once      sync.Once
 	startedAt time.Time
-	endedAt   atomic.Pointer[ending]
+	endedAt   atomic.Pointer[time.Time]
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
+
+	commit  string // The one that the workspace started with, if it did.
+	patched bool   // The record of the patch has been made.
 }
 
 // openRecords gives plan the recorder of this boot in the folder dir, if the
@@ -103,34 +103,24 @@ func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
 	return attempt, err
 }
 
-// claim returns what names the sender to the server, with the worker's newest
-// run, and the receipt from the claim's record.
-func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
-	var (
-		claim   workloads.Claim
-		receipt workloads.Receipt
-	)
+// claim returns the ID of the instance, and the receipt from the claim's record.
+func (r *recorder) claim() (string, workloads.Receipt, error) {
+	var receipt workloads.Receipt
 	if r == nil {
-		return claim, receipt, errNoInstance
+		return "", receipt, errNoInstance
 	}
 
 	var received claimed
 
 	found, err := readRecord(r.dir, claimRecord, &received)
 	if err != nil {
-		return claim, receipt, err
+		return "", receipt, err
 	}
 
 	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
-		return claim, receipt, errNotDue
+		return "", receipt, errNotDue
 	}
 
-	claim = workloads.Claim{
-		InstanceID:  r.boot.Instance,
-		WorkerID:    r.worker,
-		Run:         r.newestRun(),
-		Reservation: r.boot.Reservation,
-	}
 	receipt = workloads.Receipt{
 		Control:    received.Control,
 		Run:        received.Run,
@@ -145,7 +135,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		StdinContent: received.StdinContent,
 	}
 
-	return claim, receipt, nil
+	return r.boot.Instance, receipt, nil
 }
 
 // accept says whether the workload listens to the worker with this run, and keeps a
@@ -184,13 +174,6 @@ func (r *recorder) runFailure() error {
 	defer r.owner.Unlock()
 
 	return errors.Join(r.unrecorded)
-}
-
-func (r *recorder) newestRun() int64 {
-	r.owner.Lock()
-	defer r.owner.Unlock()
-
-	return r.run
 }
 
 // fail stores why the host ends the instance. A reason that's there already
@@ -240,19 +223,6 @@ func (r *recorder) input(ref *workloads.ContentRef) ([]byte, error) {
 	return data, nil
 }
 
-// ending is when the main process ended, and whether its worker had gone by then.
-type ending struct {
-	at       time.Time
-	orphaned bool
-}
-
-// orphanedBy has the recorder keep no exit status that comes after gone has closed.
-func (r *recorder) orphanedBy(gone <-chan struct{}) {
-	if r != nil {
-		r.orphaned = gone
-	}
-}
-
 // watch has the session tell the recorder what happens to the main process.
 func (r *recorder) watch(config *Boot) {
 	if r == nil {
@@ -260,7 +230,7 @@ func (r *recorder) watch(config *Boot) {
 	}
 
 	exited := config.Exited
-	config.Created, config.Ran = r.mark, r.ranNow
+	config.Created, config.Ran, config.Hydrated = r.mark, r.ranNow, r.hydrated
 	config.Exited = func(code int) {
 		r.exitedNow()
 		exited(code)
@@ -285,15 +255,7 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
-	end := ending{at: r.now().UTC().Round(0), orphaned: false}
-
-	select {
-	case <-r.orphaned:
-		end.orphaned = true // The instance is lost with its worker.
-	default:
-	}
-
-	r.endedAt.CompareAndSwap(nil, &end)
+	r.endedAt.CompareAndSwap(nil, new(r.now().UTC().Round(0)))
 }
 
 // saveStart writes the start time, if there's one that isn't on the disk yet.
@@ -333,10 +295,7 @@ func (r *recorder) recordExit(status int) error {
 
 	var record exitRecord
 
-	record.marked, record.At, record.Lost = r.boot, ended.at, ended.orphaned
-	if !ended.orphaned {
-		record.Code = &status
-	}
+	record.marked, record.At, record.Code = r.boot, *ended, &status
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }

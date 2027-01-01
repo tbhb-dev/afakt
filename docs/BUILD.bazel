@@ -204,6 +204,9 @@ d2_images(
         "src/content/docs/knowledge/rfcs/0023-spiffe-identities/tokens.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
         ],
+        "src/content/docs/knowledge/rfcs/0026-agent-commands/overview.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
         "src/content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/architecture.d2": [
             "src/content/docs/knowledge/engineering/data-flow.d2",
         ],
@@ -606,7 +609,6 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vmprovider/boottest:repo_files",
-    "//internal/adapter/outbound/vz/boottest:repo_files",
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
     "//internal/driver/linux/vmsandbox/hostile:repo_files",
@@ -633,6 +635,7 @@ CONTROL_CODE = [
     "//internal/modules/workloads/afaktworkloadproxy:repo_files",
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
+    "//internal/modules/workloads/internal/osdrivers/macos/vz/boottest:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",
     "//internal/platform/telemetry:repo_files",
 ]
@@ -654,6 +657,16 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "d2-images.test.mjs",
+)
+
+js_test(
+    name = "rasterize_test",
+    size = "small",
+    data = [
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/tokens",
+    ],
+    entry_point = "rasterize.test.mjs",
 )
 
 js_test(

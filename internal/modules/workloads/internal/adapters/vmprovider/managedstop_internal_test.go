@@ -42,10 +42,18 @@ type supervised struct {
 func supervise3(t *testing.T) supervised {
 	t.Helper()
 
-	provider, instance := claimedInstance(t, time.Time{})
+	return superviseUntil(t, time.Time{}, socketsFolder)
+}
+
+// superviseUntil is supervise3 with a deadline in the receipt, and its socket in
+// this folder.
+func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised {
+	t.Helper()
+
+	provider, instance := claimedInstance(t, deadline)
 	// A whole path can be too long for a socket, so this one is relative to the
 	// folder that the test is in.
-	provider.Sockets = socketsFolder
+	provider.Sockets = sockets
 
 	var plan boot
 
@@ -75,14 +83,11 @@ func supervise3(t *testing.T) supervised {
 
 	stopping := newHalt()
 
-	var (
-		attached attachment
-		drops    atomic.Bool
-	)
+	var drops atomic.Bool
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		if !drops.Load() && !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, newReception(), attached, records, stopping)
+			take(conn, opcode, newReception(), new(mainGate), records, stopping)
 		}
 	})
 	if err != nil {
@@ -128,11 +133,10 @@ func TestEarlierRunCannotStop(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Join(instance.Dir, runRecord))
-	claim, _, claimErr := running.records.claim()
+	got := recorderRun(running.records)
 
-	if errors.Join(err, claimErr) != nil || string(data) != "5" || claim.Run != 5 {
-		t.Errorf("run on disk = %q, claim run = %d, %v",
-			data, claim.Run, errors.Join(err, claimErr))
+	if err != nil || string(data) != "5" || got != 5 {
+		t.Errorf("run on disk = %q, recorder run = %d, %v", data, got, err)
 	}
 
 	if running.records.accept(worker, 4) {
@@ -167,7 +171,8 @@ func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
 		later.Adopt(t.Context(), instance, 4),
 	)
 	data, readErr := os.ReadFile(filepath.Join(instance.Dir, runRecord))
-	claim, _, claimErr := running.records.claim()
+	_, _, claimErr := running.records.claim()
+	claim := struct{ Run int64 }{recorderRun(running.records)}
 
 	if errors.Join(err, readErr, claimErr) != nil || string(data) != "4" || claim.Run != 4 {
 		t.Errorf("run on disk = %q, claim run = %d, %v",
@@ -195,7 +200,8 @@ func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	}
 
 	other := caller{
-		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1), Run: 9, Grace: 0,
+		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1),
+		Run:    9, Grace: 0, Limit: false,
 	}
 
 	err = handle.call(t.Context(), adoptOp, other)
@@ -222,9 +228,7 @@ func TestStopEndsASupervisorThatDrops(t *testing.T) {
 	theirs, ours := net.Pipe()
 
 	go func() {
-		var attached attachment
-
-		takeGraceful(theirs, attached, running.records, running.stopping)
+		takeGraceful(theirs, new(mainGate), running.records, running.stopping)
 
 		_ = theirs.Close()
 	}()
@@ -321,8 +325,8 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 		t.Fatal("a full disk refused a newer run")
 	}
 
-	if !errors.Is(rec.runFailure(), os.ErrPermission) || rec.newestRun() != 2 {
-		t.Errorf("run = %d, failure = %v", rec.newestRun(), rec.runFailure())
+	if !errors.Is(rec.runFailure(), os.ErrPermission) || recorderRun(rec) != 2 {
+		t.Errorf("run = %d, failure = %v", recorderRun(rec), rec.runFailure())
 	}
 
 	other := strings.Replace(rec.worker, "01kc", "01kd", 1)
@@ -334,4 +338,11 @@ func TestAcceptRunRecordFailure(t *testing.T) {
 	if none.accept(rec.worker, 1) || none.runFailure() != nil {
 		t.Error("a nil recorder accepted a run or reported a failure")
 	}
+}
+
+func recorderRun(r *recorder) int64 {
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return r.run
 }

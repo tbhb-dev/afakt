@@ -29,6 +29,7 @@ const (
 	nameWorkload    = "a workload"
 	nameWorkloadAPI = "workload API"
 	nameAF          = "an af"
+	nameWorker      = "a worker"
 	nameNoURI       = "no URI"
 
 	otherDomain = "other.example.com"

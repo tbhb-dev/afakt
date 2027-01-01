@@ -98,8 +98,8 @@ func (s Server) Adopt(
 	return provider.Adopt(ctx, instance, run)
 }
 
-// Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason, in the name of the worker with this run.
+// Stop ends the virtual machine of an instance, with the grace period of its cause,
+// in the name of the worker with this run.
 func (s Server) Stop(ctx context.Context, instance workloads.Folder, run int64) error {
 	provider, err := s.open(ctx)
 	if err != nil {
@@ -124,6 +124,16 @@ func (s Server) OpenOutput(
 	}
 
 	return provider.OpenOutput(instance, stream)
+}
+
+// Patch reads what the supervisor has left of an instance's patch.
+func (s Server) Patch(ctx context.Context, instance workloads.Folder) (workloads.KeptPatch, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return workloads.KeptPatch{}, err
+	}
+
+	return provider.Patch(instance)
 }
 
 // Parts reads the sizes of the parts of a stream that the worker set out to send.
@@ -161,7 +171,7 @@ func (s Server) Prepare(
 		return err
 	}
 
-	err = s.space(provider.State)
+	err = errors.Join(s.space(provider.State), provider.CheckScope(ctx))
 	if err == nil {
 		err = provider.Prepare(ctx, needs, image, progress)
 	}

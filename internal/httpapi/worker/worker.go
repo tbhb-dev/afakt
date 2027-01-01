@@ -192,9 +192,7 @@ func (h *Handler) ConfirmInstanceEnd(
 		return nil, invalid()
 	}
 
-	err = h.workloads.ConfirmEnd(ctx, workloads.EndReport{
-		Claim: claim, Result: result, CreationMarker: body.CreationMarker,
-	})
+	err = h.workloads.ConfirmEnd(ctx, endReport(claim, result, body))
 	if err != nil {
 		return nil, failure(err, "EndNotAccepted")
 	}
@@ -230,18 +228,6 @@ func (h *Handler) AppendInstanceOutput(
 	return AppendInstanceOutput200JSONResponse{
 		NextOffset: int(answer.NextOffset), Stop: answer.Stop,
 	}, nil
-}
-
-// StoreInstancePatch stores the workspace patch of a claimed instance.
-func (*Handler) StoreInstancePatch(
-	ctx context.Context, request StoreInstancePatchRequestObject,
-) (StoreInstancePatchResponseObject, error) {
-	_, err := claimOf(ctx, request.Id, request.Params.Run, request.Params.Reservation)
-	if err != nil {
-		return nil, err
-	}
-
-	return nil, failure(workloads.ErrWorkloadNotFound, "")
 }
 
 // ReadWorkloadInstanceInput sends the whole input of a claimed instance to the
@@ -314,6 +300,9 @@ func failure(err error, refused string) error {
 		{workloads.ErrNameInUse, http.StatusConflict, "NameInUse", "another worker has this name"},
 		{workloads.ErrOutputRefused, http.StatusConflict, "OutputNotAccepted", "not this instance's output"},
 		{workloads.ErrOutputConflict, http.StatusConflict, "OutputConflict", "the offset doesn't fit"},
+		{workloads.ErrPatchRefused, http.StatusConflict, "PatchNotAccepted", "not this instance's patch"},
+		{workloads.ErrPatchConflict, http.StatusConflict, "PatchConflict", "another patch is stored"},
+		{workloads.ErrContentTooLarge, http.StatusRequestEntityTooLarge, "RequestTooLarge", "too large"},
 		{workloads.ErrContentSize, http.StatusBadRequest, "ContentSizeMismatch", "the part has no bytes"},
 		{workloads.ErrContentDigest, http.StatusBadRequest, "ContentDigestMismatch", "not the digest"},
 		{workloads.ErrContentStoreFull, http.StatusInsufficientStorage, "ContentStoreFull", "full"},

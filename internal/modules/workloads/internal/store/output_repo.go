@@ -150,3 +150,84 @@ func (s *Store) DiscardStreamContent(
 
 	return nil
 }
+
+// PatchRef returns the stored patch reference of a locked instance, or nil.
+func (s *Store) PatchRef(ctx context.Context, instanceID string) (*workloads.PatchRef, error) {
+	var none *workloads.PatchRef
+
+	var ref workloads.PatchRef
+
+	key, err := s.db.ID("workload_instance", instanceID)
+	if err == nil {
+		err = s.scan(ctx, []any{&ref.Size, &ref.Digest},
+			"SELECT size, digest FROM workload_patches WHERE instance_id=$1", key)
+	}
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none, nil
+	case err != nil:
+		return none, fmt.Errorf("read patch ref: %w", err)
+	}
+
+	return &ref, nil
+}
+
+// SavePatch records the stored patch of a locked instance.
+func (s *Store) SavePatch(ctx context.Context, instanceID string, content workloads.Content) error {
+	instance, instanceErr := s.db.ID("workload_instance", instanceID)
+	contentKey, contentErr := s.db.ID("workload_content", content.ID)
+
+	err := errors.Join(instanceErr, contentErr)
+	if err == nil {
+		err = s.exec(ctx, `INSERT INTO workload_patches (instance_id, content_id, size, digest)
+			VALUES ($1, $2, $3, $4)`, instance, contentKey, content.Size, content.Digest)
+	}
+
+	if err != nil {
+		return fmt.Errorf("record patch: %w", err)
+	}
+
+	return nil
+}
+
+// StoredPatch returns the patch of an instance of the project's workload.
+func (s *Store) StoredPatch(
+	ctx context.Context, projectID, workloadID, instanceID string,
+) (workloads.StoredPatch, error) {
+	var none workloads.StoredPatch
+
+	project, projectErr := s.db.ID("project", projectID)
+	parent, parentErr := s.db.ID("workload", workloadID)
+	instance, instanceErr := s.db.ID("workload_instance", instanceID)
+
+	err := errors.Join(projectErr, parentErr, instanceErr)
+	if err != nil {
+		return none, err
+	}
+
+	var (
+		size               sql.NullInt64
+		digest, name, nuid sql.NullString
+	)
+
+	err = s.scan(ctx, []any{&size, &digest, &name, &nuid},
+		`SELECT p.size, p.digest, c.object_name, c.object_nuid
+		FROM workload_instances s
+		LEFT JOIN workload_patches p ON p.instance_id=s.id
+		LEFT JOIN workload_content c ON c.id=p.content_id
+		WHERE s.project_id=$1 AND s.workload_id=$2 AND s.id=$3`, project, parent, instance)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none, workloads.ErrWorkloadNotFound
+	case err != nil:
+		return none, fmt.Errorf("read patch: %w", err)
+	case !size.Valid:
+		return none, workloads.ErrNoPatch
+	}
+
+	return workloads.StoredPatch{
+		Size: size.Int64, Digest: digest.String, ObjectName: name.String, ObjectNUID: nuid.String,
+	}, nil
+}

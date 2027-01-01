@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The collector doesn't take telemetry
-description: The records of a command's calls don't arrive at the collector that a person has chosen.
+description: The records of a command, the server or a worker don't arrive at the collector that a person has chosen.
 x-afakt-id: 01manw0wmfe0evq6fe7mpepfsk
 x-afakt-fault-status: approved
 generated:
@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afakt/afakt/record_internal_test.go#TestSilentCollector"
     shows: stand-in
+  - test: "cmd/afakt-worker-next/telemetry_test.go#TestWorkerWithBrokenCollector"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -28,6 +30,8 @@ x-afakt-code:
     names: [New, Stop]
   - file: internal/cmd/afakt/afakt/afakt.go
     names: [record]
+  - file: internal/platform/telemetry/telemetry.go
+    names: [Start, Stop, report]
 ---
 
 # The collector doesn't take telemetry
@@ -38,9 +42,19 @@ x-afakt-code:
 
 If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call and its duration](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
 
+`afakt-server-next` and `afakt-worker-next` read the same variable, and send their [log records](../architecture/observability/instrumentation.md#records-of-the-server-and-worker), and the [span and duration of each request](../architecture/observability/instrumentation.md#requests-of-the-server-and-worker), to it.
+
 ## Effect
 
 The records are gone, so somebody who looks for a slow or failed download at the collector doesn't find it. The command itself gives the same output and status as without a collector. It ends at most half a second later. Severity is 1.
+
+For the server and worker, a lost record leaves a gap at the collector. It doesn't mean that the request failed, or that it never arrived.
+
+- A search for the trace ID of an answer doesn't find a span or a log record there. The completion line stays on standard error, unless it's at debug and `--log-level` isn't.
+- afakt can't send a lost span again. Standard error still has the log records.
+- Each send of the durations has the totals since the program started. A later send covers a lost one. The last send before a stop has no later one.
+
+Requests get the same answers as without a collector. A stop waits at most five seconds for the last sends.
 
 ## Cause
 
@@ -57,15 +71,19 @@ afakt doesn't prevent it, and doesn't check the collector before a command start
 
 ## Detection
 
-None from `afakt`. The records are missing at the collector.
+None from `afakt`. The records are missing at the collector. The server and worker write one warning to standard error at their first failed send, and none for later ones.
 
 ## Handling
 
 ### What afakt does
 
-It sends each batch of spans once, and the durations once at the end of the command. After a failure, it drops them. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
+The server and worker send each batch once, and drop it after a failure. Their warning has the gRPC code, and leaves out the address and the text of the error. A span that ends while the exporter's queue is full never goes out, and afakt doesn't warn about it. By default, that queue holds 2048 spans.
+
+A command sends each batch of spans once, and the durations once at the end of the command. After a failure, it drops them. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
 
 ### What to do
+
+For the server or worker, look for the warning and the completion line on its standard error. Then check the collector as below. A restart sends none of the lost records.
 
 Check that the collector listens for gRPC at the address, and that the address includes the port, such as 4317. `afakt` doesn't keep the lost records. A later `create` or `run` sends new ones when it has to ask a registry. Don't repeat a `run` only for its records, because its command then does everything a second time. Parts of an image that are already in the cache don't leave a record. If a download failed, the reason is also on standard error.
 

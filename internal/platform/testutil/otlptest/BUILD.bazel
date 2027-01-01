@@ -13,7 +13,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/testutil/otlptest",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/logs/v1:logs",
         "//vendor/go.opentelemetry.io/proto/otlp/collector/metrics/v1:metrics",
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/trace/v1:trace",
         "//vendor/go.opentelemetry.io/proto/otlp/common/v1:common",
         "//vendor/google.golang.org/grpc",
     ],

@@ -111,7 +111,7 @@ afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
 : The absolute data folder of the worker, which the worker makes private.
 
 `--link-socket PATH` or `AFAKT_NEXT_LINK_SOCKET`
-: The server's `link.sock`, over which a workload's credentials and model requests go. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready, with the reason `TakesNoLaunchesYet`. The server doesn't give it a workload.
+: The server's `link.sock`, over which a workload's model requests go. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready, with the reason `TakesNoLaunchesYet`. The server doesn't give it a workload.
 
 `--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true`
 : Keep the lasting key that proves the worker in `lasting.key` in the data folder. That's what Linux always does. It's off by default. Without it, a worker on macOS and Windows keeps the key in the keychain, and never looks in another place. A logon over SSH on Windows has no Credential Manager, so start such a worker with it. If the store is missing, the error of a join and of a start mentions this setting. Keep the setting for as long as the worker lives, because it doesn't move a key from one place to the other.
