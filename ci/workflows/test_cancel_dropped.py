@@ -23,7 +23,7 @@ set -eu
 for arg; do
   case $arg in
   */cancel) echo "$arg" >>"$FAKE/cancelled"
-    [[ ! -e $FAKE/refusal ]] || { echo "gh: $(<"$FAKE/refusal")" >&2; exit 1; }
+    [[ ! -e $FAKE/refusal ]] || { cat "$FAKE/refusal" >&2; exit 1; }
     exit ;;
   */actions/runs\\?*) exec cat "$FAKE/runs" ;;
   sha=*) exec cat "$FAKE/${arg#sha=}" ;;
@@ -133,9 +133,18 @@ def test_an_answer_without_a_comparison_keeps_the_run(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("refusal", "status"),
     [
-        ("Cannot cancel a workflow run that is completed. (HTTP 409)", 0),
-        ("Another conflict (HTTP 409)", 1),
-        ("Resource not accessible by integration (HTTP 403)", 1),
+        ("gh: Cannot cancel a workflow run that is completed. (HTTP 409)", 0),
+        (
+            (
+                '{"message":"Cannot cancel a workflow run that is not in progress.",'
+                '"status":"409"}'
+                "gh: Cannot cancel a workflow run that is not in progress. (HTTP 409)"
+            ),
+            0,
+        ),
+        ("gh: Cannot cancel a workflow run that is not in progress. (HTTP 403)", 1),
+        ("gh: Another conflict (HTTP 409)", 1),
+        ("gh: Resource not accessible by integration (HTTP 403)", 1),
     ],
 )
 def test_a_refused_cancellation_goes_on(

@@ -954,7 +954,8 @@ jobs:
             echo "Cancelling run $id of $branch"
             # A run that ended since the list was read needs no cancelling.
             said=$(gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" 2>&1) ||
-              [[ $said == *"Cannot cancel a workflow run that is completed. (HTTP 409)"* ]] || failed=1
+              [[ $said == *"gh: Cannot cancel a workflow run that is completed. (HTTP 409)" ||
+                $said == *"gh: Cannot cancel a workflow run that is not in progress. (HTTP 409)" ]] || failed=1
             echo "$said"
           done <<<"$older"
           exit "$failed"
