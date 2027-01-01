@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
 // The name under which the test binary stands in for a proxy that reads its
@@ -220,4 +222,31 @@ func TestSuperviseWithoutARecord(t *testing.T) {
 	if got != nil || !errors.Is(err, errRecord) || ran {
 		t.Fatalf("Supervise() = %v, %v, and the process ran: %v", got, err, ran)
 	}
+}
+
+// A proxy that has already exited before the supervisor opens its HTTP/2 control connection still fails with the
+// sign-in error, and leaves nobody holding the guest's connection.
+func TestSuperviseWhenProxyExitsBeforeOrders(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, standIn(silentFixture))
+	fixture.supervisor.startWith = func(
+		ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+	) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+		proxy, guests, servers, err := startProxy(ctx, path, log, instance, document)
+		if err == nil {
+			<-proxy.done
+		}
+
+		return proxy, guests, servers, err
+	}
+
+	instance := fixture.instance(ctx, http.StatusOK)
+	listener, guest := dialBoot(ctx, t)
+	held := &holder{Listener: listener, accepted: nil}
+	instance.PowerOn = func() (net.Listener, error) { return held, nil }
+
+	refusedWith(ctx, t, fixture, instance, "did not report the guest's sign-in")
+	guestGone(t, guest)
+	runtime.KeepAlive(held)
 }

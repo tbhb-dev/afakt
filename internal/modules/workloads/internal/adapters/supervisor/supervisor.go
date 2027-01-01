@@ -218,7 +218,8 @@ func (s Supervisor) signIn(
 
 	made.orders, err = openOrders(ctx, made.proxy.control)
 	if err != nil {
-		return err
+		// A proxy that exits before the HTTP/2 preface fails here instead of in signedIn.
+		return noSignIn(port, fmt.Errorf("%w: %w", errSignedIn, err))
 	}
 
 	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
