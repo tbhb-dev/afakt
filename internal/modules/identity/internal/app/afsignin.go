@@ -20,8 +20,9 @@ type AFRecords interface {
 
 	// UseAFToken writes what used a token. It fails with identity.ErrAFTokenUsed.
 	UseAFToken(ctx context.Context, token identity.AFToken) error
-	// LockAFSignIn reads a sign-in inside InTx and locks its row. It fails with
-	// identity.ErrAFSignInNotFound.
+	// ReadAFSignIn fails with identity.ErrAFSignInNotFound.
+	ReadAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error)
+	// LockAFSignIn is ReadAFSignIn inside InTx, and locks the sign-in's row.
 	LockAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error)
 	// WriteAFSignIn writes a sign-in, over one with the same ID.
 	WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) error

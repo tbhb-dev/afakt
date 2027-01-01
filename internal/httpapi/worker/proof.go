@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -159,7 +160,9 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 
 	found, err := h.identify(request)
 	if err != nil {
-		return caller, h.record(request.Context(), request.Pattern, address(request), err)
+		from := apiwire.CallerAddress(request)
+
+		return caller, h.record(request.Context(), request.Pattern, from, err)
 	}
 
 	caller.ID = found
@@ -385,9 +388,6 @@ type proven struct {
 
 type provenKey struct{}
 
-// errCertificateEnded ends what a request waits for once its certificate has ended.
-var errCertificateEnded = errors.New("the caller's certificate has ended")
-
 // prove gives the method of a route to join what the request and its caller say. It
 // checks no proof again. The method of any other route runs only while the caller's
 // certificate and worker last.
@@ -435,11 +435,7 @@ func (h *Handler) whileProven(
 		return nil, errNotProven
 	}
 
-	release := context.CancelFunc(func() {})
-
-	if left, proven := h.certificateLeft(request); proven {
-		ctx, release = context.WithTimeoutCause(ctx, left, errCertificateEnded)
-	}
+	ctx, release := apiwire.WhileCertified(ctx, request.TLS, h.join.Now())
 
 	answer, err := next(ctx, writer, request, body)
 
@@ -460,21 +456,11 @@ func (h *Handler) whileProven(
 	switch {
 	case errors.Is(gone, workloads.ErrRemoved):
 		return nil, removedWorker()
-	case errors.Is(context.Cause(ctx), errCertificateEnded):
+	case errors.Is(context.Cause(ctx), apiwire.ErrCertificateEnded):
 		return nil, invalidCertificate()
 	default:
 		return answer, err
 	}
-}
-
-// certificateLeft is how long the caller's certificate still lasts, and false for a
-// request without one.
-func (h *Handler) certificateLeft(request *http.Request) (time.Duration, bool) {
-	if request.TLS == nil || len(request.TLS.PeerCertificates) == 0 {
-		return 0, false
-	}
-
-	return request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now()), true
 }
 
 func removedWorker() error {
@@ -490,7 +476,7 @@ func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (
 		return who, errNotProven
 	}
 
-	who.address = address(request)
+	who.address = apiwire.CallerAddress(request)
 
 	switch message := body.(type) {
 	case JoinWorkerRequestObject:

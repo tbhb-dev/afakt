@@ -3,6 +3,8 @@
 
 package spiffe
 
+import "strings"
+
 // Check is one of the checks of a proof.
 type Check string
 
@@ -57,6 +59,13 @@ func (e *RefusalError) Error() string {
 	}
 
 	return text
+}
+
+// Rule names the check in lowercase words with dashes, as an audit record takes it.
+func (e *RefusalError) Rule() string {
+	words := strings.NewReplacer(",", "", " ", "-", "_", "-")
+
+	return words.Replace(string(e.Check))
 }
 
 // Unwrap returns why the library refused a certificate, or nil.

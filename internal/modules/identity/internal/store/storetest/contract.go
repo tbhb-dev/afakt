@@ -41,7 +41,9 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"keeps af sign-ins":              checkAFSignIns,
 		"uses an af token once":          checkAFTokenOnce,
 		"keeps a used af token used":     checkAFTokenStaysUsed,
+		"signs af in as a model does":    checkAFLogins,
 		"signs af in once per token":     checkAFLoginOnce,
+		"makes an af deletion wait":      checkAFDeletionWaits,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
