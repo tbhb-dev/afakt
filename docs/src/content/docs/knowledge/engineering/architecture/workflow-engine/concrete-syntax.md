@@ -6,7 +6,7 @@ x-afakt-id: 01mb6k6zabf25agmq7kxez4791
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T23:00:18Z"
+  at: "2027-01-01T01:32:39Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Concrete syntax, order: 17}
 ---
@@ -37,6 +37,25 @@ For example, here is one possible way to write a wait. The field names and the r
   }
 }
 ```
+
+## Case sensitivity
+
+The workflow language must be case-sensitive. Compare strings after decoding JSON escapes. Preserve case from parsing through execution, including reference expansion and storage. The host's locale must never change a match.
+
+| Context | Required behavior |
+| --- | --- |
+| Language fields and keywords | If a step accepts `kind` and the value `call`, reject `Kind` and `Call`. |
+| Names and references | `build` and `Build` are distinct names. A route to `Build` fails if the graph defines only `build`. The same rule applies to `$ref` path segments. |
+| Bindings and contracts | Resolve variable names, type names, and registered operation names with the declared spelling. Match event names and outcomes the same way. |
+| Expressions | String equality distinguishes `"Passed"` from `"passed"`. A guard that compares the two returns false. |
+
+### Check before decoding into typed fields
+
+Suppose a schema declares only `budget`. A decoder that ignores case might accept `{"budget": 8, "Budget": 9}` and use the last value. Sorting the keys before saving would then change the effective budget from 9 to 8. Reject `Budget` even when it appears alone. Point to the unknown field and show the declared spelling.
+
+The keys `steps` and `step\u0073` both decode to `steps`. Reject the duplicate even if the values agree. Report both locations before a map discards either occurrence. In a map of user-defined names, `budget` and `Budget` can coexist.
+
+Check [INV-011](invariants.md#check-the-definition) by reversing the member order and comparing the typed values and resolved targets before and after a save.
 
 ## What does structured authoring cost?
 
