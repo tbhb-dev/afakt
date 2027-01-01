@@ -429,8 +429,10 @@ func TestPastedCommand(t *testing.T) {
 		t.Context(), t, at(t, server.address), tokenLine(create, plain),
 	)
 
-	want := "Run this on the worker's computer within 5 minutes. It works once.\n\n" +
-		"  echo " + pasted() + " | afakt worker join -\n"
+	want := "Run this on the worker's computer within 5 minutes. It works once.\n" +
+		"Replace FOLDER with the folder that the worker there runs with; " +
+		"the worker has to be running already.\n\n" +
+		"  echo " + pasted() + " | afakt worker join - --data-dir FOLDER\n"
 	if status != 0 || stdout != want || stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
@@ -831,7 +833,7 @@ func TestHintsKeepTheServer(t *testing.T) {
 	status, stdout, _ := execute(t.Context(), t, given(t, server.address, serverFlags),
 		tokenLine(create, plain))
 
-	if status != 0 || !strings.HasSuffix(stdout, " | afakt worker join -\n") {
+	if status != 0 || !strings.HasSuffix(stdout, " | afakt worker join - --data-dir FOLDER\n") {
 		t.Errorf("exit %d, %q", status, stdout)
 	}
 }

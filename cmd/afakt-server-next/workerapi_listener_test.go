@@ -36,7 +36,7 @@ func TestWorkerAPIListener(t *testing.T) {
 		},
 		"no HTTP/1.1 and no TLS 1.2": func(t *testing.T) {
 			t.Helper()
-			checkProtocols(t, member, address)
+			checkOnlyHTTP2(t, member, address)
 		},
 		"no resumed session": func(t *testing.T) {
 			t.Helper()
@@ -138,37 +138,6 @@ func dialAndAsk(t *testing.T, address string, config *tls.Config) error {
 	}
 
 	return nil
-}
-
-func checkProtocols(t *testing.T, member *joiner, address string) {
-	t.Helper()
-
-	config := func() *tls.Config {
-		return spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
-	}
-
-	old := config()
-	old.MinVersion, old.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
-
-	// The client's own check of the protocol would stop it first.
-	first := config()
-	first.NextProtos, first.VerifyConnection = []string{"http/1.1"}, nil
-
-	none := config()
-	none.NextProtos, none.VerifyConnection = nil, nil
-
-	// These two end in the handshake, with an alert that the client reads.
-	for name, config := range map[string]*tls.Config{"TLS 1.2": old, "HTTP/1.1": first} {
-		err := dialAndAsk(t, address, config)
-		if err == nil || !strings.Contains(err.Error(), "tls: ") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-
-	err := dialAndAsk(t, address, none)
-	if err == nil {
-		t.Error("an answer without an agreed protocol")
-	}
 }
 
 func checkNoResumption(t *testing.T, member *joiner, address string) {
