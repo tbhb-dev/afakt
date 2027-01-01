@@ -18,7 +18,13 @@ func TestFolder(t *testing.T) {
 
 	home := t.TempDir()
 
-	folder, err := afstate.Folder(func(name string) (string, bool) { return home, name == "HOME" })
+	folder, err := afstate.Folder(func(name string) (string, bool) {
+		if name == "HOME" {
+			return home, true
+		}
+
+		return "", false
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
