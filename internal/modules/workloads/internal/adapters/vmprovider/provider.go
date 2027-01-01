@@ -80,6 +80,8 @@ type Provider struct {
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
+	//exhaustruct:optional
+	release func(ctx context.Context, path string) error // Set only by tests.
 	// vouch gets what a supervisor needs for the workload API right before it starts,
 	// and refuses one whose instance has a reason to end by then.
 	//exhaustruct:optional
@@ -108,6 +110,8 @@ type guest struct {
 	managed   bool        // It's from the server, so its folder always stays.
 	// life is the pipe of such a supervisor, which ends with this program.
 	life *os.File
+	// ungiven is why that supervisor didn't get what the worker writes into the pipe.
+	ungiven error
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
@@ -199,9 +203,11 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
+	var given handover.Access
+
 	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err == nil && p.vouch != nil {
-		_, err = p.vouch(ctx)
+		given, err = p.vouch(ctx)
 	}
 
 	if err != nil {
@@ -242,6 +248,11 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	handle.child = cmd.Process
 	go handle.reap(cmd, dir, lock, output)
+
+	if p.vouch != nil {
+		// A supervisor that got nothing ends without a boot, and ready says so.
+		handle.ungiven = p.give(handle, given)
+	}
 
 	return nil
 }

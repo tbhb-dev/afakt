@@ -6,46 +6,28 @@
 package join
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/tokeninput"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 const (
-	// inputLimit is more than a join string can have, with the white space around it.
-	inputLimit = 64 << 10
-	// addressLimit is the most of an address that a person can check: https://, a host
-	// name of 253 characters, and a port.
-	addressLimit = 270
 	// joinLimit is a minute more than the worker gives a join, so that its answer arrives.
 	joinLimit = 7 * time.Minute
 	// nameLength is the most that a worker's name can have.
 	nameLength = 63
-
-	// The byte order marks, which say how the text after them is encoded.
-	markUTF8   = "\xef\xbb\xbf"
-	markLittle = "\xff\xfe" // UTF-16.
-	markBig    = "\xfe\xff" // UTF-16.
-
-	unitSize = 2 // The bytes of a unit of UTF-16.
 )
 
 var (
@@ -58,9 +40,6 @@ var (
 type flagTextError string
 
 func (m flagTextError) Error() string { return string(m) }
-
-// The errortype analyzer needs this to know how fs.PathError is used.
-var _ error = (*fs.PathError)(nil)
 
 // notInName is what a worker's name can't have.
 var notInName = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -127,7 +106,9 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		return nil
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
-		return cli.FlagErrorFunc(command, flagTextError(withoutString(err.Error())))
+		cleaned := flagTextError(tokeninput.Redact("afakt_wt_", err.Error()))
+
+		return cli.FlagErrorFunc(command, cleaned)
 	})
 
 	flags := cmd.Flags()
@@ -182,13 +163,6 @@ func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []str
 	}
 }
 
-var joinString = regexp.MustCompile(`afakt_wt_[A-Za-z0-9_-]+`)
-
-// withoutString takes any join string out of a message.
-func withoutString(message string) string {
-	return joinString.ReplaceAllString(message, "[secret]")
-}
-
 // Run reads the string, shows where it leads, and gives it to the worker after a yes.
 func Run(ctx context.Context, opts Options, request Request) error {
 	text, err := read(opts, request)
@@ -196,11 +170,7 @@ func Run(ctx context.Context, opts Options, request Request) error {
 		return err
 	}
 
-	join, err := workloads.ParseJoinString(text)
-	if err == nil && len(join.Address) > addressLimit {
-		err = fmt.Errorf("%w: its address is too long", workloads.ErrInvalidJoinString)
-	}
-
+	join, err := joinstring.Parse(workloads.WorkerJoinPrefix, text)
 	if err != nil {
 		// The reason names a part of the string, and has none of it.
 		return cli.NewCodeError("invalid-join-string", "This "+err.Error()+
@@ -242,79 +212,26 @@ func Run(ctx context.Context, opts Options, request Request) error {
 
 // read returns the string from where the request says that it is.
 func read(opts Options, request Request) (string, error) {
+	var (
+		text string
+		err  error
+	)
+
 	switch {
 	case request.FromStdin:
-		data, err := io.ReadAll(io.LimitReader(opts.Stdin, inputLimit))
-		if err != nil {
-			return "", cli.NewCodeError("stdin-unreadable", "Can't read standard input.")
-		}
-
-		return unmarked(data)
+		text, err = tokeninput.ReadStdin(opts.Stdin)
 	case request.TokenFile != "":
-		data, err := readFile(request.TokenFile)
-		if err != nil {
-			// Without the path, which is the string if somebody took one flag for the other.
-			reason := "it can't be read"
-			if failure, ok := errors.AsType[*fs.PathError](err); ok {
-				reason = failure.Err.Error()
-			}
-
-			return "", cli.NewCodeError("token-file-unreadable",
-				"Can't read the file of --token-file: "+reason+".")
-		}
-
-		return unmarked(data)
+		text, err = tokeninput.ReadFile(request.TokenFile)
 	default:
 		return strings.TrimSpace(request.Token), nil
 	}
-}
 
-// unmarked returns the text of data, without the white space around it. Windows
-// PowerShell 5.1 writes files with a byte order mark, and with > in UTF-16. The mark goes,
-// and UTF-16 becomes UTF-8. Text without a mark stays as it is.
-func unmarked(data []byte) (string, error) {
-	var order binary.ByteOrder
-
-	switch {
-	case bytes.HasPrefix(data, []byte(markLittle)):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(data, []byte(markBig)):
-		order = binary.BigEndian
-	default:
-		return strings.TrimSpace(strings.TrimPrefix(string(data), markUTF8)), nil
-	}
-
-	data = data[len(markLittle):]
-	units := make([]uint16, len(data)/unitSize)
-
-	for i := range units {
-		units[i] = order.Uint16(data[unitSize*i:])
-	}
-
-	// Decode puts [utf8.RuneError] for half of a pair, and no string has that.
-	chars := utf16.Decode(units)
-	if len(data)%unitSize != 0 || slices.Contains(chars, utf8.RuneError) {
+	if errors.Is(err, tokeninput.ErrInvalidUTF16) {
 		return "", cli.NewCodeError("invalid-join-string", "The string starts as UTF-16 "+
 			"and isn't. Copy the whole command that the server printed.")
 	}
 
-	return strings.TrimSpace(string(chars)), nil
-}
-
-func readFile(path string) ([]byte, error) {
-	file, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return nil, fmt.Errorf("open the file: %w", err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	data, err := io.ReadAll(io.LimitReader(file, inputLimit))
-	if err != nil {
-		return nil, fmt.Errorf("read the file: %w", err)
-	}
-
-	return data, nil
+	return text, err
 }
 
 // workerName returns given, or the computer's name in the form that a worker's may have.
@@ -345,7 +262,7 @@ func workerName(opts Options, given string) (string, error) {
 // agree shows the server, and returns nil once the person has said yes to it, or has
 // done so ahead with --yes.
 func agree(
-	ctx context.Context, opts Options, request Request, join workloads.JoinString,
+	ctx context.Context, opts Options, request Request, join joinstring.JoinString,
 ) error {
 	server := fmt.Sprintf("Server:        %s\nTrust domain:  %s\n",
 		cli.EscapeASCII(join.Address), cli.EscapeASCII(join.TrustDomain))
@@ -458,7 +375,7 @@ func refusals(name string) []refusal {
 				"ends.",
 		},
 		{
-			workloads.ErrInvalidJoinString, "invalid-join-string",
+			joinstring.ErrInvalid, "invalid-join-string",
 			"The worker can't use this string. Copy the whole command that the server printed.",
 		},
 	}

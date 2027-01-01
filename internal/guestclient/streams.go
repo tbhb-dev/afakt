@@ -320,7 +320,7 @@ func receive(out io.Writer, patch io.Reader, limit int) (int64, error) {
 
 	over, _ := io.ReadFull(patch, one[:]) // The count says all that's needed.
 	if over > 0 {
-		return count, fmt.Errorf("%w: over its limit of %d bytes", ErrPatch, limit)
+		return count, fmt.Errorf("%w: %w of %d bytes", ErrPatch, ErrPatchTooLarge, limit)
 	}
 
 	return count, nil

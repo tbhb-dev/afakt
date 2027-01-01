@@ -26,6 +26,12 @@ x-afakt-code:
     names: [DeploymentID]
   - file: internal/app/llmgateway/gateway.go
     names: [unresolved]
+  - file: internal/modules/secrets/internal/app/secret_start.go
+    names: [Start]
+  - file: internal/platform/database/deployment.go
+    names: [DeploymentID]
+  - file: internal/modules/models/internal/app/modelrequest.go
+    names: [unresolved]
 ---
 
 # The database doesn't give its deployment ID

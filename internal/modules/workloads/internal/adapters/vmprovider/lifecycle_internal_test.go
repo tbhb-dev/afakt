@@ -71,7 +71,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	defer cancel()
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = "sockets"
+	provider.Sockets = socketsFolder
 
 	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
 	t.Chdir(instance.Dir)
@@ -104,7 +104,18 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, instance.Dir, processRecord)
 
-	err = provider.Stop(ctx, instance, time.Second)
+	// A later run of the worker takes the supervisor over, and then only it stops it.
+	err = provider.Adopt(ctx, instance, 2)
+	if err != nil {
+		t.Fatalf("Adopt() = %v", err)
+	}
+
+	err = provider.Stop(ctx, instance, 1, time.Second)
+	if !errors.Is(err, errRefused) {
+		t.Fatalf("Stop() of the run before = %v, want %v", err, errRefused)
+	}
+
+	err = provider.Stop(ctx, instance, 2, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +128,9 @@ func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instance
 
 	select {
 	case got := <-started:
-		if got.Claim.InstanceID != instanceID ||
+		if got.InstanceID != instanceID ||
 			!slices.Equal(got.Receipt.Command, []string{"make"}) {
-			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+			t.Fatalf("the supervisor got a different instance: %s", got.InstanceID)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
@@ -275,6 +286,12 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 
 	requireUnixFixture(t)
 
+	// Another test's program that's starting could hold the slot after its
+	// supervisor has ended.
+	if !alone(t) {
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 
@@ -314,7 +331,14 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
 	}
 
-	held, err = provider.HeldSlots()
+	wantNoHeldSlot(t, provider)
+}
+
+// wantNoHeldSlot wants every slot free at once, without a wait.
+func wantNoHeldSlot(t *testing.T, provider Provider) {
+	t.Helper()
+
+	held, err := provider.HeldSlots()
 	if err != nil || len(held) != 0 {
 		t.Fatalf("held slots after exit = %v, %v", held, err)
 	}
@@ -524,9 +548,9 @@ func silentControlSocket(t *testing.T, path string, reply []byte, closeDone func
 			_, _ = io.ReadFull(conn, header)
 
 			if header[control.KeySize] == graceOp {
-				var grace [1]byte
+				var sender caller
 
-				_, _ = io.ReadFull(conn, grace[:])
+				_ = json.NewDecoder(conn).Decode(&sender)
 			}
 
 			if len(reply) > 0 {
@@ -573,7 +597,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	cmd, stdin, out := spawnCat(t)
 	write(t, instance.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
 
-	err = provider.Stop(t.Context(), instance, time.Second)
+	err = provider.Stop(t.Context(), instance, 1, time.Second)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -740,7 +764,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 
 	provider, instance := claimedInstance(t, time.Time{})
 
-	err := provider.Stop(t.Context(), instance, 0)
+	err := provider.Stop(t.Context(), instance, 1, 0)
 	if err != nil {
 		t.Fatalf("Stop without held lock = %v", err)
 	}
@@ -748,7 +772,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 	hold(t, instance.Dir)
 	remove(t, instance.Dir, "spec")
 
-	err = provider.Stop(t.Context(), instance, 0)
+	err = provider.Stop(t.Context(), instance, 1, 0)
 	if err != nil {
 		t.Fatalf("Stop without boot record = %v", err)
 	}

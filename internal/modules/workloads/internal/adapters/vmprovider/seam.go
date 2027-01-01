@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // ErrDisconnected is why a [Session] ended whose guest's connection ended without a fault that's known. The
@@ -41,8 +42,10 @@ type Session interface {
 
 // Boot is what a supervisor hands to [Supervise] once the machine has booted.
 type Boot struct {
-	ID           string
-	Claim        workloads.Claim
+	ID         string
+	InstanceID string
+	// Access is what the supervisor reaches the workload API with.
+	Access       handover.Access
 	Receipt      workloads.Receipt
 	ServerSocket string
 	Guest        net.Listener
@@ -58,6 +61,9 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
+	// Hydrated gets the commit that the workspace started with.
+	//exhaustruct:optional
+	Hydrated func(commit string)
 }
 
 // Supervise starts the workload of a booted machine.

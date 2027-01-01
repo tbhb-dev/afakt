@@ -20,6 +20,7 @@ go_binary(
         "//:__pkg__",
         "//deploy:__pkg__",
         "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -59,15 +60,18 @@ go_library(
 go_test(
     name = "afakt-worker-next_test",
     size = "small",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "telemetry_test.go",
+    ],
     embed = [":afakt-worker-next_lib"],
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/workloadstest",
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders/folderstest",
-        "//internal/platform/osdrivers/process",
         "//internal/platform/osdrivers/sockets",
+        "//internal/platform/testutil/otlptest",
         "//sdk/go",
         "//sdk/go/admin",
     ],

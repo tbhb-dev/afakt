@@ -14,8 +14,19 @@ generated:
       at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 4}
+x-afakt-paths:
+  - internal/modules/workloads/internal/adapters/workloadapi/
+  - internal/modules/workloads/internal/adapters/workeridentity/
+  - internal/modules/workloads/internal/adapters/workerkey/
+  - internal/httpapi/worker/
+  - internal/httpapi/workload/
 x-afakt-relations:
+  derived-from:
+    - ../../../rfcs/0023-spiffe-identities/index.md
   describes:
+    - ../../../../../../requirements/identity-not-in-records.yaml
+    - ../../../../../../requirements/server/worker-own-instances.yaml
+    - ../../../../../../requirements/server/worker-registers.yaml
     - ../../../../../../requirements/supervisor/control-key.yaml
     - ../../security/controls/control-key.md
 ---

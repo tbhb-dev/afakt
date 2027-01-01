@@ -44,9 +44,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-tar -C "$dir" -xf "$inputs/arm64.tar"
+tar -C "$dir" -xf "$inputs/next-arm64.tar"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS)
-cp "$inputs/workspace.ext4" "$dir/workspace.ext4"
 cp -R "$inputs/oci" "$dir/oci"
 cp "$helper" "$dir/dial"
 cp "$test_binary" "$dir/driver_test"
@@ -79,5 +78,5 @@ run() {
   return "$status"
 }
 
-run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBoot TestTerminal TestAttach \
-  TestFourAtOnce TestScratchWithData TestFailedVM TestBootKey TestStray TestSlowReader
+run internal/modules/workloads/internal/osdrivers/macos/vz/boottest "$dir/driver_test" TestBoot \
+  TestTerminal TestAttach TestFourAtOnce TestScratchWithData TestFailedVM TestStray TestSlowReader

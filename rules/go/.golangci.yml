@@ -495,6 +495,10 @@ linters:
       - path: '(^|/)internal/modules/workloads/internal/adapters/workerkey/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes and reads a key that lasts
+      - path: '(^|/)internal/platform/keystore/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]
@@ -565,8 +569,16 @@ linters:
       - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls macOS Security.framework keychain APIs via cgo
+      - path: '(^|/)internal/platform/osdrivers/secretstore/macos/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
       - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
+      - path: '(^|/)internal/platform/osdrivers/secretstore/windows/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers

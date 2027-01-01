@@ -31,6 +31,7 @@ func Vouching(t *testing.T, first, second *Server, database *sql.DB, postgres bo
 	checkRestartedWorker(t, fixture)
 	checkSameAnswerForUnknown(t, fixture)
 	checkOldNumbers(t, fixture)
+	checkWorkspaceRecord(t, fixture)
 	checkRemovedHolder(t, fixture)
 	checkVouchBesideEnd(t, fixture)
 }
@@ -254,6 +255,43 @@ func checkOldNumbers(t *testing.T, fixture reservations) {
 		fixture.key("workload_instance", first))
 	must(t, err)
 	fixture.wantNotCurrent(t, workload, 1, nextNumber)
+}
+
+// The first record of a workspace stays. An instance with a stop, one that has ended
+// and another number record nothing.
+func checkWorkspaceRecord(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine, instance := fixture.holding(t)
+	workload := fixture.parents[instance]
+	first := workloads.WorkspaceStatus{
+		Commit: "1111111111111111111111111111111111111111", Branch: "main",
+	}
+	later := workloads.WorkspaceStatus{
+		Commit: "2222222222222222222222222222222222222222", Branch: "",
+	}
+	record := func(number int64, status workloads.WorkspaceStatus) error {
+		return fixture.records.RecordWorkspace(ctx, workload, number, status)
+	}
+
+	wantError(t, record(nextNumber, later), workloads.ErrInstanceNotCurrent)
+	must(t, record(1, first))
+	must(t, record(1, later))
+
+	_, err := fixture.stop(ctx, instance, time.Second)
+	must(t, err)
+	wantError(t, record(1, later), workloads.ErrClaimRefused)
+
+	fixture.confirmEnd(ctx, t, mine, instance)
+	wantError(t, record(1, later), workloads.ErrInstanceNotCurrent)
+
+	got, err := fixture.records.Record(ctx, defaultProject, workload)
+	must(t, err)
+
+	if got.Workspace != first {
+		t.Errorf("the workload's workspace = %+v", got.Workspace)
+	}
 }
 
 // A removal ends the instances of a worker. A token fails for a removed worker even

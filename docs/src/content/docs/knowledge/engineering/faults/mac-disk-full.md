@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
-  can-cause: [schedule-change-cut-short.md]
+  can-cause: [schedule-change-cut-short.md, last-save-fails.md]
 x-afakt-code:
   - file: internal/app/workload/space.go
     names: [checkDisk, checkSpace]

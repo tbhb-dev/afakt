@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
@@ -308,6 +309,68 @@ func TestModelTokenTriesOnce(t *testing.T) {
 	if !errors.Is(err, workloadapi.ErrRefused) || status != http.StatusServiceUnavailable ||
 		string(body) != answered || handler.requests.Load() != 1 {
 		t.Fatalf("got %d %q, %v after %d requests", status, body, err, handler.requests.Load())
+	}
+
+	saysNothingSecret(t, access, err)
+}
+
+func workspaceServer(t *testing.T, bodies chan<- string, calls *atomic.Int32) handover.Access {
+	t.Helper()
+
+	codes := [...]int{http.StatusServiceUnavailable, http.StatusNoContent, http.StatusUnauthorized}
+	serve := func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		bodies <- string(body)
+
+		status := codes[min(int(calls.Add(1))-1, len(codes)-1)]
+
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(status)
+
+		if status != http.StatusNoContent {
+			_, _ = io.WriteString(writer, `{"code":"Refused","detail":"quoted-by-the-server"}`)
+		}
+	}
+
+	return workloadapitest.Serve(t, http.HandlerFunc(serve))
+}
+
+// RecordWorkspace asks again after 503 with the same body, and a refusal holds neither
+// the server's text nor the token.
+func TestRecordWorkspaceAsksAgain(t *testing.T) {
+	t.Parallel()
+
+	branch := "agent/fix"
+	want := workload.InstanceWorkspace{Commit: strings.Repeat("a", 40), Branch: &branch}
+	wantBody := `{"branch":"agent/fix","commit":"` + want.Commit + `"}`
+	bodies := make(chan string, 3)
+
+	var calls atomic.Int32
+
+	access := workspaceServer(t, bodies, &calls)
+
+	client, err := workloadapi.New(access, nil)
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer client.Close()
+
+	err = client.RecordWorkspace(t.Context(), instanceID, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := [2]string{<-bodies, <-bodies}
+	if calls.Load() != 2 || got != [2]string{wantBody, wantBody} {
+		t.Fatalf("got %d requests: %q", calls.Load(), got)
+	}
+
+	err = client.RecordWorkspace(t.Context(), instanceID, want)
+	if err == nil || !errors.Is(err, workloadapi.ErrRefused) || calls.Load() != 3 {
+		t.Fatalf("got %v after %d requests", err, calls.Load())
 	}
 
 	saysNothingSecret(t, access, err)

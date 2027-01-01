@@ -32,6 +32,12 @@ x-afakt-code:
     names: [endInput]
   - file: internal/adapter/control/client.go
     names: [CloseWrite]
+  - file: internal/modules/workloads/internal/app/workload_exec.go
+    names: [follow, passInput, interrupt]
+  - file: internal/modules/workloads/internal/guest/runtime/process_linux.go
+    names: [takeInput]
+  - file: internal/modules/workloads/internal/adapters/control/client.go
+    names: [CloseWrite]
 ---
 
 # A command's input stops halfway

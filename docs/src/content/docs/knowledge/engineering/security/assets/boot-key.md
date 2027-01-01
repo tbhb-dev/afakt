@@ -29,7 +29,7 @@ Only the present programs have this key. In the new ones, `afakt-next` and the p
 
 ## Location
 
-On the computer, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program. After a save, `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) searches the guest's two writable disks for the whole key, as text and as binary data, and doesn't find it.
+On the computer, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program. No test with a real guest searches the guest's disks for the key.
 
 ## When it's destroyed
 

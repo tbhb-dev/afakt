@@ -37,12 +37,13 @@ func run(ctx context.Context, process cli.Process) int {
 	server := serverclient.New(process, root.PersistentFlags())
 
 	err = build(root, shared{
-		client:      server.Client,
-		invocation:  server.Invocation,
-		serverFlags: serverFlags(root.PersistentFlags()),
-		process:     process,
-		output:      output,
-		prompter:    session,
+		client:             server.Client,
+		invocation:         server.Invocation,
+		workloadInvocation: func() string { return server.SiblingInvocation("af-next") },
+		serverFlags:        serverFlags(root.PersistentFlags()),
+		process:            process,
+		output:             output,
+		prompter:           session,
 	})
 	if err != nil {
 		return cli.Exit(err, process.Stderr, mode)
