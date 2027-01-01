@@ -337,7 +337,18 @@ func detailSentence(invocation func() string, detail *string) string {
 // reaching puts this command line where the server's text names the program, because the
 // server doesn't know the socket that reaches it.
 func reaching(invocation func() string, text string) string {
-	return strings.ReplaceAll(text, "afakt-next secret ", invocation()+" secret ")
+	const commandPrefix = "afakt-next secret "
+
+	if !strings.Contains(text, commandPrefix) {
+		return text
+	}
+
+	program := invocation()
+	if program == "afakt-next" {
+		return strings.TrimSuffix(text, ".") + " on the server's computer."
+	}
+
+	return strings.ReplaceAll(text, commandPrefix, program+" secret ")
 }
 
 // neverRan says whether no agent ran in the launch.

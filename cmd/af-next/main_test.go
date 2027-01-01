@@ -160,9 +160,8 @@ func TestCommandNames(t *testing.T) {
 	clitest.CheckTree(t, root)
 }
 
-// Inside a workload nothing names a socket, so every workload command refuses with
-// socket-required before connecting anywhere. The present afakt's variables name none.
-func TestWorkloadRequiresSocket(t *testing.T) {
+// Every server-calling workload command requires a sign-in without a named socket.
+func TestWorkloadWithMissingSignIn(t *testing.T) {
 	t.Parallel()
 
 	present := map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"}
@@ -181,7 +180,7 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 		} {
 			var out, stderr strings.Builder
 
-			status := run(t.Context(), cli.Process{
+			status := runWithRemote(t.Context(), cli.Process{
 				Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
 				Stdout: &out, Stderr: &stderr, Version: e2eVersion,
 				LookupEnv: func(key string) (string, bool) {
@@ -189,9 +188,9 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 
 					return value, set
 				},
-			})
+			}, missingRemote(t))
 			if status != test.status || out.Len() != 0 ||
-				!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+				!strings.Contains(stderr.String(), "not-signed-in:") {
 				t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
 					env, test.args, status, &out, &stderr)
 			}
@@ -199,10 +198,8 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 	}
 }
 
-// Inside a workload nothing names a socket, so agent run and agent result refuse with
-// socket-required before connecting anywhere. A socket listens where the present afakt has
-// its own, by its variable and by its default, and neither command may reach it.
-func TestAgentRequiresSocket(t *testing.T) {
+// Agent commands with no sign-in never reach the socket of the present afakt.
+func TestAgentWithMissingSignIn(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range []string{
@@ -214,7 +211,7 @@ func TestAgentRequiresSocket(t *testing.T) {
 
 		var out, stderr strings.Builder
 
-		status := run(t.Context(), cli.Process{
+		status := runWithRemote(t.Context(), cli.Process{
 			Args: strings.Fields(args), Stdin: strings.NewReader(""),
 			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
 			LookupEnv: func(key string) (string, bool) {
@@ -222,9 +219,9 @@ func TestAgentRequiresSocket(t *testing.T) {
 
 				return value, set
 			},
-		})
+		}, missingRemote(t))
 		if status != 1 || out.Len() != 0 ||
-			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+			!strings.Contains(stderr.String(), "not-signed-in:") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
 		}
 

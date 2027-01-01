@@ -4,6 +4,7 @@
 package serverclient_test
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell/shelltest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 const (
@@ -58,7 +60,14 @@ func TestSocket(t *testing.T) {
 			}
 		}
 
-		_, err := serverclient.New(process, flags).Client()
+		session := serverclient.New(process, flags)
+		if test.flag != "" || test.variable != "" {
+			session.UseRemote(func() (sdk.Config, error) {
+				panic("a socket must take precedence over the saved sign-in")
+			})
+		}
+
+		_, err := session.Client()
 		if code, _ := cli.ErrorCode(err); code != test.code || (err != nil) != (test.code != "") {
 			t.Errorf("--socket %q and %q: %v", test.flag, test.variable, err)
 		}
@@ -167,5 +176,45 @@ func TestSameUser(t *testing.T) {
 	err = serverclient.SameUser(conn)
 	if err != nil {
 		t.Errorf("refused a socket of the same user: %v", err)
+	}
+}
+
+// A bad sign-in is read once. Its error wins over any address it returned.
+func TestRemoteSelection(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+	process.Program = testProgram
+
+	flags := pflag.NewFlagSet(testProgram, pflag.ContinueOnError)
+	serverclient.AddFlags(flags)
+
+	session := serverclient.New(process, flags)
+	reads := 0
+
+	session.UseRemote(func() (sdk.Config, error) {
+		reads++
+
+		return sdk.Config{
+			Address: "https://af.example.test", Socket: "", CheckPeer: nil,
+			Timeout: 0, MaxAnswer: 0,
+		}, os.ErrPermission
+	})
+
+	if line := session.Invocation(); line != testProgram || reads != 0 {
+		t.Errorf("invocation %q, sign-in reads %d", line, reads)
+	}
+
+	for range 2 {
+		_, err := session.Client()
+		if !errors.Is(err, os.ErrPermission) {
+			t.Errorf("client: %v, want %v", err, os.ErrPermission)
+		}
+	}
+
+	if reads != 1 {
+		t.Errorf("read sign-in %d times, want 1", reads)
 	}
 }

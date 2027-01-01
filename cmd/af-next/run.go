@@ -14,9 +14,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	identityaf "go.tbhb.dev/afakt/internal/modules/identity/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/program"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -32,6 +34,10 @@ const signalDelay = time.Second
 var outputPrefix = serverclient.EnvPrefix
 
 func run(ctx context.Context, process cli.Process) int {
+	return runWithRemote(ctx, process, identityaf.Remote(ctx, process.LookupEnv))
+}
+
+func runWithRemote(ctx context.Context, process cli.Process, load func() (sdk.Config, error)) int {
 	if process.Version == "" {
 		process.Version = "dev"
 	}
@@ -49,6 +55,9 @@ func run(ctx context.Context, process cli.Process) int {
 
 	root, flags, mode := newRoot(process)
 	server := serverclient.New(process, root.PersistentFlags())
+	server.UseRemote(load)
+
+	defer server.Close()
 
 	err = registerModules(root, process, flags, mode, server)
 	if err != nil {
