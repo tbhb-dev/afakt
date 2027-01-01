@@ -37,7 +37,7 @@ sidebar: {label: Attribution, order: 1}
 - **Codex's session files from version 0.166.0** have the model in the turn record, and the effort under `collaboration_mode.settings.reasoning_effort`, which was empty. The trailer tool looks for `effort` elsewhere. A trial with a set effort has to show the place.
 - **`AI_AGENT` alone** means an agent of an unknown harness.
 
-The values have the form of the [commit trailers](../../engineering/guides/commit-identity.md): the harness is `claude-code`, `codex`, or `antigravity`, with `:VERSION` if known. Claude's model gets `anthropic:` in front, and Codex's `openai:`. agy's model name goes as agy gives it, which spares afakt a table of its names.
+The values have the form of the [commit trailers](../../engineering/guides/commit-identity.md): the harness is `claude-code`, `codex`, or `antigravity`, with `:VERSION` if known. Claude's model gets `anthropic:` in front, and Codex's `openai:`. agy's model gets what the trailers give it: the provider and model for a name in their table, and otherwise the whole name.
 
 **A failed detection doesn't fail the command.** An error leaves the value out. Detection takes at most 50 ms. `af` reads no more than the last 256 KiB of a harness's file, and drops what it hasn't found in time.
 
