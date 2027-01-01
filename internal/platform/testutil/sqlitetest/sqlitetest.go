@@ -34,14 +34,14 @@ func FastPath(tb testing.TB) string {
 	return Path(tb) + "?_pragma=busy_timeout(5000)&_synchronous=off&_journal_mode=memory"
 }
 
-// Open creates a database with the migrations of the outbox, of the history of
-// records, and of each set, and closes it at the test's end.
+// Open creates a database at a [FastPath] with the migrations of the outbox, of the
+// history of records, and of each set, and closes it at the test's end.
 func Open(tb testing.TB, migrations ...fs.FS) *database.DB {
 	tb.Helper()
 
 	sets := append([]fs.FS{events.Migrations()}, migrations...)
 
-	opened, err := sqlite.Open(tb.Context(), Path(tb), sets...)
+	opened, err := sqlite.Open(tb.Context(), FastPath(tb), sets...)
 	if err != nil {
 		tb.Fatal(err)
 	}
