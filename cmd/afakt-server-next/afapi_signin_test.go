@@ -103,6 +103,11 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 		t.Errorf("whoami: %s", who)
 	}
 
+	list := server.askAF(client, http.MethodGet, origin+workloadsPath, nil)
+	if list.status != http.StatusOK || !containsAll(string(list.body), []string{`"workloads":[]`}) {
+		t.Errorf("list workloads: %s %s", list, list.body)
+	}
+
 	checkAFVersion(t, server, client, origin)
 
 	logout := server.askAF(client, http.MethodDelete, origin+afSessionPath, nil)
@@ -190,7 +195,7 @@ func checkAFEnded(
 	trace.GotConn = func(info httptrace.GotConnInfo) { reused.Store(info.Reused) }
 	ctx := httptrace.WithClientTrace(t.Context(), trace)
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+afWhoamiPath, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+workloadsPath, nil)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
@@ -205,7 +210,7 @@ func checkAFEnded(
 	got = server.askAF(
 		server.client(bundle, certificate),
 		http.MethodGet,
-		origin+afWhoamiPath,
+		origin+workloadsPath,
 		nil,
 	)
 	if got.status != http.StatusUnauthorized {
