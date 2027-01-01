@@ -13,32 +13,16 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
-// connections returns what the modules share: the client of the server. A command calls it
-// when it runs, after the flags are parsed. Each request opens its own connection, so there's
-// nothing to close.
-func connections(process cli.Process, flags *pflag.FlagSet) func() (*sdk.Client, error) {
-	return func() (*sdk.Client, error) {
-		cfg, err := load(process, flags)
-		if err != nil {
-			return nil, err
-		}
-
-		client, err := sdk.New(sdk.Config{
-			Address: "", Socket: cfg.Socket, CheckPeer: sameUser, Timeout: 0, MaxAnswer: 0,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("make the client: %w", err)
-		}
-
-		return client, nil
-	}
-}
+// workerFolderVariable names the folder of the worker on this computer, as
+// afakt-worker-next reads it. Its local API is on a socket in that folder.
+const workerFolderVariable = serverclient.EnvPrefix + "STORAGE_ASSETS"
 
 // worker returns the client of the worker on this computer whose folder is folder.
 func worker(folder string) (*sdk.Client, error) {
@@ -70,28 +54,7 @@ func ownWorker(folder string) func(*net.UnixConn) error {
 			return fmt.Errorf("%w: %w", os.ErrPermission, err)
 		}
 
-		return sameUser(conn)
-	}
-}
-
-// sameUser refuses a socket whose process runs as another user, because a request can hold
-// a secret.
-func sameUser(conn *net.UnixConn) error {
-	return sockets.CheckPeer(conn)
-}
-
-// invocation returns the start of a command line that runs this program against the same
-// server, as a shell reads it, for a message that a person pastes.
-func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
-	return func() string {
-		line := shellword.Program(process.Program)
-
-		cfg, err := load(process, flags)
-		if err == nil {
-			line += " --" + socketFlag + " " + shellword.Quote(cfg.Socket)
-		}
-
-		return line
+		return serverclient.SameUser(conn)
 	}
 }
 
@@ -100,11 +63,11 @@ func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
 // computer. A socket from the variable needs none, because it reaches that command too.
 func serverFlags(flags *pflag.FlagSet) func() string {
 	return func() string {
-		socket, err := flags.GetString(socketFlag)
-		if err != nil || !flags.Changed(socketFlag) {
+		socket, err := flags.GetString(serverclient.SocketFlag)
+		if err != nil || !flags.Changed(serverclient.SocketFlag) {
 			return ""
 		}
 
-		return " --" + socketFlag + " " + shellword.Quote(socket)
+		return " --" + serverclient.SocketFlag + " " + shellword.Quote(socket)
 	}
 }

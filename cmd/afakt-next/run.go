@@ -10,10 +10,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 	"go.tbhb.dev/afakt/internal/platform/program"
-	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 // run builds the command tree, runs the command line of p, and returns the exit status.
@@ -35,18 +34,11 @@ func run(ctx context.Context, process cli.Process) int {
 	defer session.Close() // The last step, because it shows what someone pastes after it.
 
 	root, output := newRoot(process)
-	connect := connections(process, root.PersistentFlags())
-
-	var server *sdk.Client // The one that the command used, if it made one.
+	server := serverclient.New(process, root.PersistentFlags())
 
 	err = build(root, shared{
-		client: func() (*sdk.Client, error) {
-			client, err := connect()
-			server = client
-
-			return client, err
-		},
-		invocation:  invocation(process, root.PersistentFlags()),
+		client:      server.Client,
+		invocation:  server.Invocation,
 		serverFlags: serverFlags(root.PersistentFlags()),
 		process:     process,
 		output:      output,
@@ -59,9 +51,7 @@ func run(ctx context.Context, process cli.Process) int {
 	ran, err := root.ExecuteContextC(ctx)
 
 	// A failed request can be from another version of the server.
-	if err != nil && server != nil {
-		err = serverfailure.ExplainVersion(ctx, server, process.Version, err)
-	}
+	err = server.ExplainVersion(ctx, err)
 
 	// A command that ran has its own format in the error. This is for the errors before that.
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
@@ -88,8 +78,8 @@ func newRoot(process cli.Process) (*cobra.Command, *cli.OutputFlags) {
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	output := cli.RegisterOutputFlags(root, envPrefix)
-	addFlags(root.PersistentFlags())
+	output := cli.RegisterOutputFlags(root, serverclient.EnvPrefix)
+	serverclient.AddFlags(root.PersistentFlags())
 
 	version := cli.NewCmdVersion("afakt", process, func() (cli.OutputMode, error) {
 		// The version is for a report about a fault, so only a flag changes what it

@@ -9,11 +9,12 @@ import { needs, NEEDS_DESCRIPTION } from "../../../../records/model"
 const rows = await needs()
 const headings = rows.map(({ id, title }) => ({ depth: 2, slug: id, text: title }))
 ---
-<StarlightPage frontmatter={{ type: "Need List", title: "Needs", description: NEEDS_DESCRIPTION, header: { note: `${rows.length} needs`, lead: NEEDS_DESCRIPTION } }} {headings}>
-  <div class="needs">
-    {rows.map(({ id, title, text, badge, requirements }) => (
+<StarlightPage frontmatter={{ type: "Need List", title: "Needs", description: NEEDS_DESCRIPTION, header: { note: `${rows.length} needs` } }} {headings}>
+  <p>{NEEDS_DESCRIPTION}</p>
+  <div class="needs" data-pagefind-ignore>
+    {rows.map(({ id, href, title, text, badge, requirements }) => (
       <section>
-        <h2 id={id}>{title}</h2>
+        <h2 id={id}><a {href}>{title}</a></h2>
         <p><Prose {text} /></p>
         <p><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></p>
         {requirements.length === 0 ? <p>No requirements come from this yet.</p> : (
