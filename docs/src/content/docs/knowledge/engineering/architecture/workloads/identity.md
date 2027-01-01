@@ -103,6 +103,8 @@ The trust domain is one name for the whole deployment, `example.com` in this tab
 | Certificate authority of the workload | Supervisor | Its memory, and a copy of the key in the proxy's | One boot | Certificates for internal names, which the proxy signs. See [Network credentials](network-credentials.md) |
 | Data key, one for each lasting disk | Server | Server, encrypted. A worker gets it to save or restore the disk one time | The disk | [Stored copies](storage.md#stored-copies) of that disk |
 
+For now, `main` has 24 hours for the token of the workload API, and a replaced token key still counts for 25 hours, [until supervisors renew their tokens](../../../rfcs/0023-spiffe-identities/lifecycle.md#lifetimes), because a workload lives for 24 hours at most, and so its token doesn't end before it.
+
 - **None of them is in an argument, the environment, or a log,** apart from the worker token in the pasted command.
 - **The hypervisor process can't read any of them** except the key for `dns.afakt.internal`, which is in the boot files of its own guest.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
@@ -158,6 +160,8 @@ Each span, metric, and log line from the supervisor has the workload's ID as `af
 | The supervisor crashes | Its keys and tokens disappear with it, and the instance is `Lost`. The next instance has new ones |
 | A worker loses a workload to another one | The next instance has a higher number. The server refuses the old worker's tokens for that workload |
 | Somebody steals a workload's token | The supervisor's token lasts 15 minutes, and the proxy's 5. Renewals go on for a day at most, and nothing works after the end of the instance |
+
+On `main`, a stolen token of a supervisor works for up to 24 hours without a renewal and with one for up to 48 hours after the worker last vouched, or until the instance ends, apart from the case of [risk R30](../../../rfcs/0023-spiffe-identities/threat-model.md#each-attack) after a restore of the server's database.
 
 ## Tests that have to pass
 
