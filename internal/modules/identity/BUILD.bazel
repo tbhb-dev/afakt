@@ -19,6 +19,7 @@ go_library(
         "errors.go",
         "lifetimes.go",
         "local_signin.go",
+        "remote_errors.go",
         "token.go",
         "token_use.go",
     ],
