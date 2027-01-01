@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -34,11 +35,15 @@ const (
 	hangProgram = "AFAKT_TEST_WORKER_HANG"
 	// pipeDelay caps how long Cmd.Wait waits for a child's output pipes after cancellation.
 	pipeDelay = 2 * time.Second
+	// goneLimit caps how long a test waits for a killed child process to disappear.
+	goneLimit = 10 * time.Second
+	// gonePoll is how often a test checks whether a killed child process has exited.
+	gonePoll = 10 * time.Millisecond
 )
 
 func TestMain(m *testing.M) {
 	if os.Getenv(hangProgram) != "" {
-		_, _ = io.WriteString(os.Stdout, "started stdout\n")
+		_, _ = fmt.Fprintf(os.Stdout, "pid=%d\nstarted stdout\n", os.Getpid())
 		_, _ = io.WriteString(os.Stderr, "started stderr\n")
 
 		time.Sleep(time.Hour)
@@ -54,6 +59,21 @@ func TestMain(m *testing.M) {
 	os.Exit(cli.Exit(err, proc.Stderr, cli.OutputMode{Format: "", Agent: false}))
 }
 
+// isWindowsBashLauncher reports whether path is Windows's built-in bash.exe launcher
+// under SYSTEMROOT, which only starts a Linux that CI lacks.
+func isWindowsBashLauncher(path string) bool {
+	system := strings.ToLower(os.Getenv("SYSTEMROOT"))
+	if system == "" {
+		return false
+	}
+
+	sep := string(os.PathSeparator)
+	prefix := strings.TrimRight(filepath.Clean(system), sep) + sep
+
+	return strings.HasPrefix(strings.ToLower(filepath.Clean(path)), prefix) &&
+		strings.EqualFold(filepath.Base(path), "bash.exe")
+}
+
 // installed returns the unique paths of the shells that this computer has among names.
 // It leaves out the bash that Windows has in its own folder, which only starts a Linux
 // that CI lacks.
@@ -63,18 +83,13 @@ func installed(names ...string) []string {
 		seen  []os.FileInfo
 	)
 
-	system := strings.ToLower(os.Getenv("SYSTEMROOT"))
-
 	for _, name := range names {
 		if name == "" {
 			continue
 		}
 
 		path, err := exec.LookPath(name)
-		launcher := system != "" && strings.HasPrefix(strings.ToLower(path), system) &&
-			strings.EqualFold(filepath.Base(path), "bash.exe")
-
-		if err != nil || launcher {
+		if err != nil || isWindowsBashLauncher(path) {
 			continue
 		}
 
@@ -175,8 +190,8 @@ func powerQuote(text string) string {
 func posixChain(first, second string) string { return first + " && " + second }
 
 func powerChain(first, second string) string {
-	return first + "; if ($LASTEXITCODE -ne 0) { exit 1 }; " + second +
-		"; if ($LASTEXITCODE -ne 0) { exit 1 }"
+	return first + "; if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }; " + second +
+		"; if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }"
 }
 
 type shellFamily struct {
@@ -297,7 +312,7 @@ func runShell(
 	}
 
 	if ctx.Err() != nil {
-		return fmt.Errorf("%s timed out running %q: %w",
+		return fmt.Errorf("%s timed out running %s: %w",
 			filepath.Base(shell), line, errors.Join(context.Cause(ctx), err))
 	}
 
@@ -379,7 +394,7 @@ func (w *watchWriter) Write(data []byte) (int, error) {
 	defer w.mu.Unlock()
 
 	_, _ = w.buf.Write(data)
-	if !w.signaled && strings.Contains(w.buf.String(), w.want) {
+	if !w.signaled && strings.Contains(w.normalized(), w.want) {
 		w.signaled = true
 		close(w.ready)
 	}
@@ -391,11 +406,15 @@ func (w *watchWriter) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	return w.normalized()
+}
+
+func (w *watchWriter) normalized() string {
 	return strings.ReplaceAll(w.buf.String(), "\r\n", "\n")
 }
 
-// firstShell returns the first installed shell, its flags, and its invocation of program.
-func firstShell(t *testing.T) (string, []string, string) {
+// firstShell returns the first installed shell and its family.
+func firstShell(t *testing.T) (string, shellFamily) {
 	t.Helper()
 
 	program, err := os.Executable()
@@ -405,13 +424,78 @@ func firstShell(t *testing.T) (string, []string, string) {
 
 	for _, family := range shellFamilies(program) {
 		if len(family.shells) > 0 {
-			return family.shells[0], family.flags, family.program
+			return family.shells[0], family
 		}
 	}
 
+	var empty shellFamily
+
 	t.Fatal("found no shell")
 
-	return "", nil, ""
+	return "", empty
+}
+
+// parseChildPID extracts the child process ID written as "pid=<id>\n" in output.
+func parseChildPID(t *testing.T, output string) int {
+	t.Helper()
+
+	_, rest, ok := strings.Cut(output, "pid=")
+	if !ok {
+		t.Fatalf("missing child pid in output %q", output)
+	}
+
+	digits, _, _ := strings.Cut(rest, "\n")
+
+	pid, err := strconv.Atoi(strings.TrimSpace(digits))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid child pid %q in output %q: %v", digits, output, err)
+	}
+
+	return pid
+}
+
+// trackChild confirms the child process is running, returns its identity, and registers
+// cleanup to kill it if the same process is still alive when the test finishes.
+func trackChild(t *testing.T, pid int) string {
+	t.Helper()
+
+	identity, err := process.Identity(t.Context(), pid)
+	if err != nil {
+		t.Fatalf("child process %d is not running: %v", pid, err)
+	}
+
+	t.Cleanup(func() {
+		now, idErr := process.Identity(context.WithoutCancel(t.Context()), pid)
+		if idErr != nil || now != identity {
+			return
+		}
+
+		proc, findErr := os.FindProcess(pid)
+		if findErr == nil {
+			_ = proc.Kill()
+		}
+	})
+
+	return identity
+}
+
+// waitChildGone fails the test unless the process identified by pid and identity exits.
+func waitChildGone(t *testing.T, pid int, identity string) {
+	t.Helper()
+
+	for end := time.Now().Add(goneLimit); ; {
+		now, err := process.Identity(context.WithoutCancel(t.Context()), pid)
+		if errors.Is(err, process.ErrGone) || (err == nil && now != identity) {
+			return
+		}
+
+		if time.Now().After(end) {
+			t.Fatalf("child process %d (%s) still running after timeout: now %q, err %v",
+				pid, identity, now, err)
+		}
+
+		time.Sleep(gonePoll)
+	}
 }
 
 // awaitWriters waits until every writer has received its marker, failing if the shell
@@ -435,17 +519,16 @@ func awaitWriters(t *testing.T, done <-chan struct{}, runErr *error, writers ...
 	}
 }
 
-// A hung shell and its child process end when the shell's time limit expires, and the
-// error names the shell and command while keeping the output written so far.
-func TestShellTimeout(t *testing.T) {
-	t.Parallel()
+// assertShellTimeout cancels a hung shell run and checks that the child process ends,
+// the error names the shell and command, and partial output is kept.
+func assertShellTimeout(t *testing.T, shell string, flags []string, line string) {
+	t.Helper()
 
 	const (
 		startedOut = "started stdout\n"
 		startedErr = "started stderr\n"
 	)
 
-	shell, flags, line := firstShell(t)
 	home := t.TempDir()
 	out, stderr := newWatchWriter(startedOut), newWatchWriter(startedErr)
 
@@ -468,6 +551,10 @@ func TestShellTimeout(t *testing.T) {
 	})
 
 	awaitWriters(t, done, &runErr, out, stderr)
+
+	childPID := parseChildPID(t, out.String())
+	identity := trackChild(t, childPID)
+
 	cancel(context.DeadlineExceeded)
 
 	select {
@@ -475,6 +562,8 @@ func TestShellTimeout(t *testing.T) {
 	case <-time.After(limit):
 		t.Fatalf("shell %s did not exit after timeout", filepath.Base(shell))
 	}
+
+	waitChildGone(t, childPID, identity)
 
 	if runErr == nil || !errors.Is(runErr, context.DeadlineExceeded) ||
 		!strings.Contains(runErr.Error(), filepath.Base(shell)) ||
@@ -485,12 +574,59 @@ func TestShellTimeout(t *testing.T) {
 	}
 }
 
+// A hung shell and its child process end when the shell's time limit expires, and the
+// error names the shell and command while keeping the output written so far.
+func TestShellTimeout(t *testing.T) {
+	t.Parallel()
+
+	shell, family := firstShell(t)
+
+	for name, line := range map[string]string{
+		"program":                family.chain(family.program, "echo done"),
+		"command with backslash": family.chain(family.program+" "+family.quote(`a\b`), "echo done"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assertShellTimeout(t, shell, family.flags, line)
+		})
+	}
+}
+
+// watchWriter signals ready when output uses Windows CRLF line endings, even split across writes.
+func TestWatchWriterCRLF(t *testing.T) {
+	t.Parallel()
+
+	writer := newWatchWriter("started stdout\n")
+
+	for _, chunk := range []string{"pid=42\r\n", "started stdout\r", "\n"} {
+		_, err := io.WriteString(writer, chunk)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	select {
+	case <-writer.ready:
+	default:
+		t.Fatalf("watchWriter did not signal ready for %q", writer.String())
+	}
+
+	if got := writer.String(); got != "pid=42\nstarted stdout\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
 // installed returns each executable at most once, even if named by two paths.
 func TestInstalledDeduplicates(t *testing.T) {
 	t.Parallel()
 
-	shells := installed("sh", "sh")
-	if len(shells) > 1 {
-		t.Errorf("got duplicate shells: %q", shells)
+	shell, _ := firstShell(t)
+	sep := string(os.PathSeparator)
+	alt := strings.TrimRight(filepath.Dir(shell), sep) + sep + "." + sep + filepath.Base(shell)
+
+	shells := installed("", shell, alt, shell)
+	if len(shells) != 1 {
+		t.Errorf("installed(%q, %q) = %q; want 1 shell", shell, alt, shells)
 	}
 }
