@@ -98,7 +98,7 @@ A command declares the calls that it needs, in an options struct that its constr
 | `afakt llm profile create` | `cli/afakt/llm/profile/create/create.go` |
 | `afakt-dev gen-api` | `cli/afaktdev/gen-api/gen_api.go` |
 
-A command that groups others imports the folders below it. A program's package imports only its own folder of `cli`, so `af` doesn't link the commands of `afakt`. Each folder below `cli` is a command. What commands share goes in a package for one job.
+A command can import every command of the same program in its module, and no command of another program. A reviewer watches that commands don't grow into each other. A program's package imports only its own folder of `cli`, so `af` doesn't link the commands of `afakt`. Each folder below `cli` is a command. Code that commands share can still go in a package for one job.
 
 When a command belongs to no module, such as `afakt version` or `afakt server start`, its code is in `internal/platform/cli` and `cmd/` adds it.
 
@@ -162,7 +162,7 @@ The list by hand stays, for code outside `osdrivers` whose tests differ by syste
 | `workflows` | `activities`, `domain`, root, `events` |
 | `subscribers` | `app`, `domain`, root, `events`, packages for one job |
 | `internal/guest` | Root, packages for one job, `osdrivers`, and other packages of `guest` |
-| `cli` | `domain`, root, packages for one job, and the command folders below it |
+| `cli` | `domain`, root, packages for one job, and the commands of the same program |
 | A program's package, `internal/wiring` | Everything in the module |
 
 A package can also import others of its own layer. The table says so where that's between folders with separate jobs. Each folder in `internal/`, and each program's package, can import the declarations too. The one exception is `workflows`, which can't import `settings`. A replay then never reads a value that has changed since the first run. Every folder can use `shared` and the public parts of other modules, and all but `domain` can use `internal/platform/`. For `domain`, the check has a list of packages with only values in them, such as `internal/platform/typeid`. Only `adapters`, `guest`, the program packages, `internal/wiring`, and other packages of `osdrivers` import an `osdrivers`. Those in `internal/platform/osdrivers` are for `internal/platform/` and for the same folders of each module.

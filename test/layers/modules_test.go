@@ -115,13 +115,16 @@ func home(rel string) string {
 	return ""
 }
 
+// programOf names the program of a command, which is the first folder below internal/cli.
+func programOf(rel string) string { return strings.Split(rel+"/", "/")[2] }
+
 // mayImport says whether a folder of a module may import another folder of it.
 func mayImport(from, target place) bool {
 	switch {
 	case target.row == declRow && (from.row == programRow || home(from.rel) != ""):
 		return true
 	case from.row == cliRow && target.row == cliRow:
-		return strings.HasPrefix(target.rel, from.rel+"/")
+		return programOf(from.rel) == programOf(target.rel)
 	case from.row != osRow && home(from.rel) != "" && home(from.rel) == home(target.rel):
 		return true
 	default:
@@ -420,7 +423,14 @@ func TestModuleRules(t *testing.T) {
 		{tableRule, mine + "internal/subscribers/n.go", jobDir, actsDir},
 		{tableRule, guestDir + "/x.go", jobDir, appDir},
 		{tableRule, cliDir + "/pr.go", cliDir + "/check", appDir},
-		{tableRule, cliDir + "/check/check.go", jobDir, cliDir},
+		// A command imports any command of its program: a sibling, one in another
+		// branch, and the one above. None of another program.
+		{tableRule, cliDir + "/check/check.go", cliDir + "/view", mine + "internal/cli/afakt/pr/view"},
+		{
+			tableRule, cliDir + "/pr.go", mine + "internal/cli/af/workload/run",
+			mine + "internal/cli/afakt/worker",
+		},
+		{tableRule, cliDir + "/check/check.go", cliDir, mine + "internal/cli/afakt/pr"},
 		{tableRule, serverDir + "/x.go", system, mine + "afaktworker"},
 		{tableRule, mine + "internal/wiring/x.go", guestDir, serverDir},
 		{tableRule, appDir + "/x.go", other, other + "/afaktserver"},
