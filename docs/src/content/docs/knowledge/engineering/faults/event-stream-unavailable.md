@@ -32,14 +32,12 @@ x-afakt-code:
     names: [GitHub]
   - file: internal/platform/events/nats/streams.go
     names: [EnableStreams, EnsureStream, StreamError]
-  - file: internal/platform/events/relay/relay.go
-    names: [SetUpStream]
   - file: internal/modules/github/internal/adapters/nats/nats.go
     names: [SetUp, Publish]
   - file: internal/modules/github/afaktserver/module.go
     names: [Start, setUpStream]
   - file: internal/modules/github/internal/adapters/webhook/receiver.go
-    names: [Receiver, accept]
+    names: [accept]
 ---
 
 # NATS can't keep the stream for external events

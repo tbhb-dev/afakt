@@ -17,7 +17,6 @@ sidebar: {label: Record and effect, order: 4}
 x-afakt-paths:
   - internal/modules/audit/
   - internal/adapter/outbound/store/records/audit.go
-  - internal/domain/secret/audit.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml

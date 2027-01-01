@@ -57,7 +57,7 @@ x-afakt-code:
   - file: internal/modules/workloads/internal/app/workload_repository.go
     names: [runInRepository, result]
   - file: internal/modules/workloads/internal/app/workload_repository_bundles.go
-    names: [Bundle, Add]
+    names: [Bundle]
 ---
 
 # afakt can't copy a repository

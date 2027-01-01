@@ -19,16 +19,19 @@ x-afakt-paths:
   - internal/guest/agent/
   - internal/guest/hostconn/
   - internal/guest/patch/
-  - internal/adapter/control/
   - internal/adapter/inbound/guestconn/
-  - internal/adapter/supervisor/
+  - internal/adapter/supervisor/attach.go
+  - internal/adapter/supervisor/commands.go
+  - internal/adapter/supervisor/failures.go
+  - internal/adapter/supervisor/guest.go
+  - internal/adapter/supervisor/port.go
+  - internal/adapter/supervisor/save.go
   - internal/support/guestconn/
   - internal/support/wire/
   - internal/support/wirecheck/
   - internal/httpapi/guest/
-  - internal/modules/workloads/internal/adapters/control/
-  - internal/modules/workloads/internal/adapters/supervisor/
-  - internal/modules/workloads/internal/controlwire/
+  - internal/modules/workloads/internal/adapters/supervisor/port.go
+  - internal/modules/workloads/internal/adapters/supervisor/session.go
   - internal/modules/workloads/internal/guest/agent/
   - internal/modules/workloads/internal/guest/patch/
 x-afakt-relations:

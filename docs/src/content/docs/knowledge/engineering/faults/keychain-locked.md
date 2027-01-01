@@ -46,9 +46,9 @@ x-afakt-code:
   - file: internal/modules/secrets/internal/app/secret.go
     names: [reconcileVersions, grantHeld, GrantImagePull]
   - file: internal/modules/models/internal/app/llmprofile_cache.go
-    names: [newCache, get]
+    names: [get]
   - file: internal/modules/models/internal/app/modelrequest_agy.go
-    names: [renew, agyCredential]
+    names: [renew]
 ---
 
 # The Mac locks its keychain

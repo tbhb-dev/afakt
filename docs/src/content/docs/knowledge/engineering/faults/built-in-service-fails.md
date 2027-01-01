@@ -32,7 +32,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
   - file: cmd/afakt-server-next/run.go
-    names: [serve, start]
+    names: [start]
   - file: internal/platform/health/health.go
     names: [Handler, readyz]
   - file: internal/platform/health/registry.go

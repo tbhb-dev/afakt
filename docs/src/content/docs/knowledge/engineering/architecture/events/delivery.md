@@ -10,7 +10,9 @@ generated:
 tags: [afakt, events, architecture]
 sidebar: {label: Delivery, order: 2}
 x-afakt-paths:
-  - internal/adapter/outbound/nats/
+  - internal/adapter/outbound/nats/bus.go
+  - internal/adapter/outbound/nats/external.go
+  - internal/adapter/outbound/nats/streams.go
   - internal/platform/events/
   - internal/modules/github/internal/adapters/nats/
 x-afakt-relations:

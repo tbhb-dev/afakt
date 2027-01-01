@@ -11,9 +11,6 @@ tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: The maker, order: 1}
 x-afakt-relations:
   describes:
-    - ../../../../../../../../requirements/server/work-service/build-failed-hook.yaml
-    - ../../../../../../../../requirements/server/work-service/build-secret-in-any-commit.yaml
-    - ../../../../../../../../requirements/server/work-service/build-stale-workspace.yaml
     - ../../../../../../../../requirements/server/work-service/build-too-big.yaml
 ---
 

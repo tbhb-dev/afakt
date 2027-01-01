@@ -16,6 +16,7 @@ tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
 x-afakt-paths:
   - internal/modules/audit/action.go
+  - internal/modules/audit/record.go
   - internal/domain/secret/audit.go
 x-afakt-relations:
   describes:

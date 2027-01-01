@@ -27,11 +27,11 @@ x-afakt-code:
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
   - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/keychain_darwin.go
-    names: [ForbidPrompts, Get, status]
+    names: [Get, status]
   - file: internal/modules/secrets/internal/adapters/secretstore/store.go
     names: [Get, translate]
   - file: internal/modules/models/internal/app/llmprofile_cache.go
-    names: [newCache, get]
+    names: [get]
 ---
 
 # The keychain asks again when afakt's signature changes

@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-break: [../../../../../requirements/server/stale-socket.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [prepareFolder, serveAll]

@@ -25,7 +25,6 @@ x-afakt-relations:
     - ../../../rfcs/0023-spiffe-identities/index.md
   describes:
     - ../../../../../../requirements/identity-not-in-records.yaml
-    - ../../../../../../requirements/server/taken-worker-name.yaml
     - ../../../../../../requirements/server/worker-own-instances.yaml
     - ../../../../../../requirements/server/worker-registers.yaml
     - ../../../../../../requirements/supervisor/control-key.yaml

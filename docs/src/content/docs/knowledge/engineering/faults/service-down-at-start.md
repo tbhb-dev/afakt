@@ -42,10 +42,6 @@ x-afakt-code:
     names: [Connect]
   - file: internal/platform/temporalserver/running.go
     names: [Open]
-  - file: cmd/afakt-server-next/run.go
-    names: [run, serve]
-  - file: cmd/afakt-server-next/connections.go
-    names: [connect]
 ---
 
 # A service that the server needs is down when it starts

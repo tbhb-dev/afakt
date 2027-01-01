@@ -25,6 +25,7 @@ x-afakt-tests:
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-break: [../../../../../requirements/server/port-taken.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [listen, listenOn, serveAll]

@@ -19,7 +19,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/supervisor/guest.go
   - file: internal/modules/workloads/internal/adapters/workloadapi/client.go
-    names: [Credentials, ModelToken, Bundle]
+    names: [Credentials]
   - file: internal/modules/workloads/internal/adapters/supervisor/credentials.go
     names: [credentials, takeCredentials]
 x-afakt-relations:
