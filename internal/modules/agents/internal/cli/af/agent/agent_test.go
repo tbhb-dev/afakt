@@ -197,6 +197,7 @@ func (l line) root(args []string) *cobra.Command {
 		},
 		Process: process, Output: output,
 		Invocation: func() string { return invocation },
+		Refused:    nil, LogRefusal: nil,
 	}))
 
 	return root

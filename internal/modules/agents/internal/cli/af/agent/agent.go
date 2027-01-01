@@ -7,6 +7,7 @@ package agent
 import (
 	"github.com/spf13/cobra"
 
+	checkcommand "go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/check-command"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -20,6 +21,9 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
+	// Refused and LogRefusal are what check-command asks of the shell parser.
+	Refused    func(list, text string) (string, error)
+	LogRefusal func(line string)
 }
 
 // NewCmdAgent builds the agent command group.
@@ -33,6 +37,9 @@ func NewCmdAgent(opts Options) *cobra.Command {
 		return c.Help()
 	}
 	cmd.AddCommand(
+		checkcommand.NewCmdCheckCommand(checkcommand.Options{
+			Process: opts.Process, Refused: opts.Refused, LogRefusal: opts.LogRefusal,
+		}),
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 			Invocation: opts.Invocation,
