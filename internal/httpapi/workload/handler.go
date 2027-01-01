@@ -40,9 +40,9 @@ var (
 type Claims interface {
 	// ClaimCredentials returns the credentials of the claimed instance's workload.
 	ClaimCredentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
-	// RecordWorkspace keeps what the workspace of the claimed instance's workload
-	// started with. The first answer stays.
-	RecordWorkspace(
+	// ClaimRecordWorkspace keeps what the workspace of the claimed instance's
+	// workload started with. The first answer stays.
+	ClaimRecordWorkspace(
 		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
 	) error
 }
@@ -78,6 +78,10 @@ func New(deps Deps) (*Handler, error) {
 		renewRoute: {
 			Schema: "workload/v1/schemas/TokenRequest.yaml", Limit: bodyLimit, Refusal: nil,
 		},
+		workspaceRoute: {
+			Schema: "workload/v1/schemas/InstanceWorkspace.yaml", Limit: bodyLimit,
+			Refusal: nil,
+		},
 	}, problems)
 	if err != nil {
 		return nil, fmt.Errorf("set up the workload API: %w", err)
@@ -107,6 +111,11 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		options.RequestErrorHandlerFunc = h.problems.Request
 		options.ResponseErrorHandlerFunc = h.problems.Response
 		undecoded = h.problems.Request
+	}
+
+	// The server passes no Models yet, so it has no route for models.
+	if h.api != nil && h.api.Models != nil {
+		mux.HandleFunc(ModelRoute, h.serveModel)
 	}
 
 	routes := apiwire.Routes{ServeMux: mux, Keep: h.keeps}

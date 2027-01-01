@@ -155,7 +155,7 @@ func (l Launch) ValidateRequest() error {
 		return err
 	}
 
-	if len(l.Prompt) > promptLimit(l.Harness) {
+	if len(l.Prompt) > PromptLimit(l.Harness) {
 		return ErrPromptTooLarge
 	}
 

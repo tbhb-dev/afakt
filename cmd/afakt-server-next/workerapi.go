@@ -239,6 +239,8 @@ func newWorkloadAPI(
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),
+			Requests:   records,
+			Models:     nil,
 			Authority:  trust,
 			VouchClock: deps.vouchClock,
 		},
@@ -250,9 +252,14 @@ func newWorkloadAPI(
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
+	// The route for models has the gateway's own limits, and every other route the
+	// ones of the RFC.
 	limits := make(map[string]int64)
+
 	for pattern := range workloadapi.Routes() {
-		limits[pattern] = remoteAPIBody
+		if pattern != workloadapi.ModelRoute {
+			limits[pattern] = remoteAPIBody
+		}
 	}
 
 	return &remoteAPI{
