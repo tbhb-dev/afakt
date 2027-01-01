@@ -4,7 +4,7 @@ title: Telemetry design for afakt
 description: Proposes the spans, log events, metrics, semantic conventions, production settings, area standard, and module wiring for afakt's telemetry.
 x-afakt-id: 01mb7zaq6dfd58d1zaafevgeeh
 x-afakt-label: RFC-0029
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: antigravity/gemini
   at: "2027-01-01T08:00:00Z"
@@ -21,7 +21,7 @@ sidebar: {label: Overview, order: 0}
 
 afakt has [observability rules](../../../../../rules/engineering/observability.yaml), [Go observability rules](../../../../../rules/engineering/go/observability.yaml), and one table of span attributes for [calls that leave a process](../../engineering/architecture/observability/instrumentation.md#calls-that-leave-the-process), yet the repository still lacks a catalog of spans, log events, metrics, production settings, and attributes for the server, workers, workloads, and agent runs. [RFC-0018](../0018-module-layout/index.md) also leaves module telemetry wiring unspecified.
 
-OpenTelemetry sits on the critical path before non-build agent runs move to production. Logs and metrics for server and worker, a span for each request, a trace of each run, and the production telemetry settings come first. Token counts follow once the model route is in place. The telemetry that Claude Code and Codex send to afakt is on the critical path too, while agy's comes later.
+OpenTelemetry sits on the critical path before non-build agent runs move to production. Logs and metrics for server and worker, a span for each request, a trace of each run, and the production telemetry settings come first. Token counts follow once the model route is in place. The telemetry that Claude Code and Codex send to afakt is on the critical path too. agy's gets a new trial and a proposal of its own.
 
 This RFC specifies:
 
@@ -35,7 +35,7 @@ This RFC specifies:
 
 Which collector afakt links in, where embedded mode stores telemetry, and how long records remain are outside this RFC. [Signals and attributes](signals.md#requirements-on-collectors-and-stores) states what this design needs from them.
 
-How the telemetry of Claude Code and Codex gets from a workload to afakt has a proposal of its own. That proposal designs the path out of the workload, the proof of the sender, the exporter settings, Codex's log exporter, and which fields pass.
+How the telemetry of Claude Code and Codex gets from a workload to afakt has a proposal of its own. That proposal designs the path out of the workload, the proof of the sender, the exporter settings, Codex's log exporter, and the lists of what the intake removes. [A field that nothing lists passes](design-rules.md#what-passes-from-a-harness) in a harness's log records and spans, and so does the text of its errors.
 
 ## Pages
 
@@ -51,9 +51,9 @@ How the telemetry of Claude Code and Codex gets from a workload to afakt has a p
 
 ## What's settled
 
-These rules and decisions bind this proposal:
+These rules and decisions bind this design:
 
-- The rules in [observability.yaml](../../../../../rules/engineering/observability.yaml) and [go/observability.yaml](../../../../../rules/engineering/go/observability.yaml) stand, except where an open decision below proposes a narrow update.
+- The rules in [observability.yaml](../../../../../rules/engineering/observability.yaml) and [go/observability.yaml](../../../../../rules/engineering/go/observability.yaml) stand, except where a decision below changes one. [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017) and [`observability-010`](../../../../../rules/engineering/observability.yaml#observability-010) also [change for a harness's telemetry](design-rules.md#what-passes-from-a-harness).
 - Telemetry is product data in every mode. Hosted mode sends signals over the OpenTelemetry Protocol (OTLP) to an external stack and reads them back through query adapters. Embedded mode stores them locally.
 - The per-request identifier is the W3C trace ID (`trace_id` in logs and database columns, `Afakt-Trace-Id` on responses). No `traceparent` leaves afakt to a model provider.
 - Shared wrappers come first, and Go logs export to OpenTelemetry through `otelslog`.
@@ -62,7 +62,8 @@ These rules and decisions bind this proposal:
 - The harness remains the vendor's unaltered binary, running as process identifier (PID) 1 in its container (or child of the launcher with a terminal), with `exec` routed through `containerd`.
 - Telemetry code specific to one operating system or hypervisor sits in that system's driver under `osdrivers`.
 - Every harness's OpenTelemetry configuration points at afakt. The operator ruled this on 2026-12-18 and held to it on 2027-01-01, and the [observability architecture](../../engineering/architecture/observability/index.md#whats-settled) lists it. Harness telemetry isn't opt-in. Only its content is, through `telemetry_content`.
-- The telemetry of Claude Code and Codex to afakt is on the critical path (operator, 2027-01-01). The ruling didn't name agy. Its telemetry stays for later.
+- A harness's unknown fields and error texts pass, and secrets stay out (operator, 2027-01-01). [What passes from a harness](design-rules.md#what-passes-from-a-harness) says how far that holds. afakt's own telemetry doesn't change.
+- The telemetry of Claude Code and Codex to afakt is on the critical path (operator, 2027-01-01). The ruling didn't name agy. The operator has since asked for a new trial and a proposal that give `agy` and `agy acp` telemetry on parity with the other two harnesses.
 - The rule that afakt doesn't alter a harness covers what the harness sends to the model. Where a harness sends its own telemetry is outside it (operator, 2027-01-01).
 - Token counts build on the usage tap of the LLM gateway, and the gateway's [spend ledger](../../terms/spend-ledger.md) is the source of spend until credentials that read usage exist (operator, 2026-12-19). [Token counts](semantic-conventions.md#token-counts-from-the-gateways-usage-tap) builds on that.
 - A repository name never labels a metric, because [`observability-008`](../../../../../rules/engineering/observability.yaml#observability-008) and [`observability-009`](../../../../../rules/engineering/observability.yaml#observability-009) keep open sets and identifiers out of labels. Database records, spans, and logs answer [usage by repository](design-rules.md#usage-by-repository).
@@ -79,18 +80,18 @@ Earlier draft notes proposed two points that clash with the rules above or with 
 | `afakt-workload` puts `afakt.workload.id`, `afakt.agent.id`, and `afakt.agent_launch.id` on every span, metric, and log line, and the gateway tracks in-flight requests per launch | Keep all IDs off metric labels. Put them on span and log attributes only. Track in-flight model requests by bounded provider and credential source instead | `observability-009` forbids IDs on metric labels because each launch creates a new series |
 | Capacity gauges named `agent.capacity.window.*` | Rename to `afakt.model.capacity.utilization` (ratio `0..1`) and `afakt.model.capacity.reset_seconds` under the `afakt.` prefix | `observability-007` requires custom metrics and attributes to use the `afakt.` prefix, and `changes-001` forbids keeping old aliases |
 
-## Decisions to make
+## Decisions
 
-Each decision below includes a recommendation marked proposed across the RFC pages.
+The operator approved this RFC on 2027-01-01, with these ten choices as the pages recommend them.
 
-| # | Question | Recommendation (proposed) | Page |
+| # | Question | Decision | Page |
 | --- | --- | --- | --- |
 | 1 | A span [lasts minutes at most](../../engineering/architecture/observability/instrumentation.md#spans), so one span of hours is out. Should the phases of a run be separate traces, linked to a durable anchor `traceparent` on `agent_launches` and `workload_instances`? The other way is one trace for each launch, which the supervisor's spans join ([agent identity](../../engineering/architecture/agents/identity.md#telemetry), proposed there). Linked traces also leave `agentLaunch` without a workflow span | Linked traces: admission, workload creation, placement and startup, each model request and egress call, teardown, and collection. Each stays short, startup exports before the work ends, and a restart or a Temporal replay doesn't add a duplicate | [Span tree](span-tree.md#solving-long-running-work) |
 | 2 | Don't emit OpenTelemetry Span Events (`Span.AddEvent`, `Span.RecordException`), and use trace-correlated structured log events with fixed event names and messages instead? | Yes. Aligns with OpenTelemetry's deprecation of the Span Event API and streams events at once during long runs | [Design rules](design-rules.md#span-events-or-log-events) |
 | 3 | Use explicit-bucket histograms with three standard bucket profiles (`ShortBuckets`, `MediumBuckets`, `LongBuckets`) now, or turn on exponential histograms from the start? | Explicit buckets now so every store works without native-histogram configuration. Revisit switching through an SDK View once storage enables native histograms | [Design rules](design-rules.md#histogram-buckets-or-exponential-histograms) |
 | 4 | Allow `afakt.llm.profile` (capped at 16) on `gen_ai.client.inference.usage.*` counters and `afakt.model.requests`, and `gen_ai.response.model` (capped at 16) on the counters? Operators and providers choose these names, so this is an exception to `observability-008` | Yes, with overflow mapped to `other`. A single-operator deployment has a small set of accounts, and the operator asks for the token count of each one | [Design rules](design-rules.md#what-may-be-a-metric-label) |
 | 5 | Add `telemetry/` as a fifth declaration folder of RFC-0018, beside `actions/`, `alarms/`, `faults/`, and `settings/`? | Yes. It lets `cmd/` check at startup that names are unique, and a test compare them with the documented records | [Wiring in modules](module-wiring.md#module-declarations-telemetry) |
-| 6 | Adopt the proposed `[telemetry]` keys and defaults for the server and workers, with bounded queues and the SDK's own metrics (`OTEL_GO_X_OBSERVABILITY=true`) in hosted mode? | Yes. The critical path needs production settings, and a collector outage still doesn't block work | [Wiring in modules](module-wiring.md#production-telemetry-settings) |
+| 6 | Adopt the `[telemetry]` keys and defaults for the server and workers, with bounded queues and the SDK's own metrics (`OTEL_GO_X_OBSERVABILITY=true`) in hosted mode? | Yes. The critical path needs production settings, and a collector outage still doesn't block work | [Wiring in modules](module-wiring.md#production-telemetry-settings) |
 | 7 | Change [`go-observability-004`](../../../../../rules/engineering/go/observability.yaml#go-observability-004), to give a module's constructor `*telemetry.Scope` instead of `TracerProvider` and `MeterProvider`? | Yes, in the same change that adds the new `internal/platform/telemetry` package | [Wiring in modules](module-wiring.md#rule-updates) |
 | 8 | Include `workspaces` among the first six areas that get an `observability.md` page (`agents`, `workloads`, `workspaces`, `models`, `identity`, `secrets`)? | Yes. Workspace hydration, diff, archive, park, and image builds own distinct slow operations and failure modes | [Area standard](area-standard.md#first-areas) |
 | 9 | Add a `teardown_traceparent` column on `workload_instances` and send the teardown `traceparent` in `POST /v1/workload-instances/{id}/end`, so `agents.launch.collect` links to both teardown (Trace 4) and the admission anchor (Trace 1)? | Yes. Gives one-hop navigation from server collection back to worker teardown without scanning traces by `afakt.workload.instance.id` | [Span tree](span-tree.md#solving-long-running-work) |
@@ -98,11 +99,11 @@ Each decision below includes a recommendation marked proposed across the RFC pag
 
 ## What changes on approval
 
-Nothing in `architecture/`, `docs/cue/`, `docs/src/rules/`, `security/controls/`, or Go code changes in this RFC. Once approved, follow-up changes in order:
+Nothing in `architecture/`, `docs/cue/`, `docs/src/rules/`, `security/controls/`, or Go code changes in this RFC. Follow-up changes make these, in order:
 
 1. Add `docs/cue/observability.cue`, update `docs/cue/relations.cue` and `rules/docs/schemas/frontmatter.schema.json`, and add the `//docs:telemetry_test` check comparing YAML signal records with Go `telemetry/` declarations.
 2. Add `observability.md` pages and YAML signal records for `agents`, `workloads`, `workspaces`, `models`, `identity`, and `secrets`.
 3. Update `internal/platform/telemetry` (including production `[telemetry]` settings), migrate `internal/platform/retry` and `retrytest`, add boundary wrappers (`httpserver`, `temporalworker`, `cli`, `database`), migrate `internal/platform/problemdetails` to read the active W3C trace ID and return `Afakt-Trace-Id`, add `telemetry/` declaration packages to the first modules, extend `internal/platform/osdrivers/diskspace` and `internal/platform/osdrivers/memory` for used and available host bytes, add `traceparent` and `teardown_traceparent` columns (Decision 9), and extend `api/guest/v1/schemas/Health.yaml` for guest disk stats (Decision 10).
 4. Update [observability architecture](../../engineering/architecture/observability/index.md), [instrumentation](../../engineering/architecture/observability/instrumentation.md), [Telemetry off by default (C13)](../../engineering/security/controls/telemetry-off-by-default.md), [workload identity](../../engineering/architecture/workloads/identity.md#telemetry) (which puts the workload ID on metrics), [observability rules](../../../../../rules/engineering/observability.yaml), [Go observability rules](../../../../../rules/engineering/go/observability.yaml), and RFC-0018 layer tests (`test/layers/modules_test.go`) to match.
 
-Setting the telemetry of Claude Code and Codex and building its intake is on the critical path too. The proposal on harness telemetry designs that work, so this list doesn't order it.
+Setting the telemetry of Claude Code and Codex and building its intake is on the critical path too. The [proposal on harness telemetry](https://github.com/tbhb-dev/afakt/pull/3514) designs that work, so this list doesn't order it. It also states the new wording of [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017) and [`observability-010`](../../../../../rules/engineering/observability.yaml#observability-010), and its build puts that wording into the rules file.

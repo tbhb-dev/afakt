@@ -17,7 +17,7 @@ sidebar: {label: Span tree of a run, order: 3}
 
 # Span tree of an agent run
 
-This page traces one agent run against afakt's destination design, building on the [module layout](../0018-module-layout/index.md) (including HTTP `api/guest/v1`), the [trust boundary of a workload](../0019-workload-trust-boundary/index.md) (`afakt-workload` supervisor plus sandboxed `afakt-workload-proxy`), [SPIFFE identities](../0023-spiffe-identities/index.md), [agent execution](../../engineering/architecture/agents/execution.md), [the workspace volume](../../engineering/architecture/workspaces/volume.md), and [workload storage](../../engineering/architecture/workloads/storage.md). Only `vmimage.*` spans exist on `main` today, and this proposal specifies every other span and propagation step below.
+This page traces one agent run against afakt's destination design, building on the [module layout](../0018-module-layout/index.md) (including HTTP `api/guest/v1`), the [trust boundary of a workload](../0019-workload-trust-boundary/index.md) (`afakt-workload` supervisor plus sandboxed `afakt-workload-proxy`), [SPIFFE identities](../0023-spiffe-identities/index.md), [agent execution](../../engineering/architecture/agents/execution.md), [the workspace volume](../../engineering/architecture/workspaces/volume.md), and [workload storage](../../engineering/architecture/workloads/storage.md). Only `vmimage.*` spans exist on `main` today, and this RFC specifies every other span and propagation step below.
 
 ## Solving long-running work
 
@@ -25,17 +25,17 @@ On `main`, `internal/modules/agents/internal/workflows/launch.go` runs `agentLau
 
 OpenTelemetry exports a span only when `span.End()` runs, and [How afakt records telemetry](../../engineering/architecture/observability/instrumentation.md#spans) caps spans at minutes. Keeping one root span open across `agentLaunch` or `FollowAgentLaunch` hides running work until completion and loses every open span on a restart. On two-hour sessions, it also hits the size limits of the trace backend.
 
-### Proposed model: durable anchor plus linked phase traces
+### Durable anchor plus linked phase traces
 
-1. **Durable anchor `traceparent` (planned, Decision 1 in [Overview](index.md#decisions-to-make)).** At admission (`agents.launch.submit`), `afakt-server` stores the active span's W3C `traceparent` string in `agent_launches` and copies it into `workload_instances` on creation. It survives restarts.
+1. **Durable anchor `traceparent` (planned, Decision 1 in [Overview](index.md#decisions)).** At admission (`agents.launch.submit`), `afakt-server` stores the active span's W3C `traceparent` string in `agent_launches` and copies it into `workload_instances` on creation. It survives restarts.
 2. **Short, bounded phase traces with real parents (planned).** Each span has one enclosing parent span, or starts a new root with `trace.WithNewRoot()` and `trace.WithLinks` back to the anchor `SpanContext`. Sequential startup and teardown steps run as **sibling children** of `workloads.instance.start` and `workloads.instance.teardown`, never chained parent-to-child.
-3. **Teardown context carried back to collection (proposed, Decision 9 in [Overview](index.md#decisions-to-make)).** When `afakt-worker` finishes teardown, it includes `workloads.instance.teardown`'s `traceparent` in `POST /v1/workload-instances/{id}/end`, and `afakt-server` saves that context in a new `teardown_traceparent` column on `workload_instances` so `agents.launch.collect` links directly to both teardown (Trace 4) and the admission anchor (Trace 1).
+3. **Teardown context carried back to collection (planned, Decision 9 in [Overview](index.md#decisions)).** When `afakt-worker` finishes teardown, it includes `workloads.instance.teardown`'s `traceparent` in `POST /v1/workload-instances/{id}/end`, and `afakt-server` saves that context in a new `teardown_traceparent` column on `workload_instances` so `agents.launch.collect` links directly to both teardown (Trace 4) and the admission anchor (Trace 1).
 4. **No long-lived wait spans (planned).** `FollowAgentLaunch` opts out of Temporal activity spans. State transitions (`agents.launch.queued`, `agents.launch.running`, `agents.launch.stopping`, `agents.launch.ended`) emit structured log events carrying the anchor `trace_id` and `afakt.agent_launch.id`.
 5. **Temporal workflow replay safety (planned).** `agentLaunch` doesn't emit spans, logging only through `workflow.GetLogger(ctx)`. Short activities start fresh roots (`trace.WithNewRoot()`) linked to the anchor `SpanContext`.
 
 ## Phase trace diagrams
 
-Each phase below is its own short trace. Trace 1 (`agents.launch.submit`) writes the durable anchor `traceparent`. Traces 2a, 2b, 3a, 3b, 4, and 5 each start a new root (`trace.WithNewRoot()`) with a Span Link (`trace.WithLinks`) back to that anchor `SpanContext`. Trace 5 (`agents.launch.collect`) also adds a second Span Link to Trace 4 (`workloads.instance.teardown`) through the proposed `teardown_traceparent` column (**Decision 9**).
+Each phase below is its own short trace. Trace 1 (`agents.launch.submit`) writes the durable anchor `traceparent`. Traces 2a, 2b, 3a, 3b, 4, and 5 each start a new root (`trace.WithNewRoot()`) with a Span Link (`trace.WithLinks`) back to that anchor `SpanContext`. Trace 5 (`agents.launch.collect`) also adds a second Span Link to Trace 4 (`workloads.instance.teardown`) through the planned `teardown_traceparent` column (**Decision 9**).
 
 ### Trace 1: admission (ms to s)
 
@@ -122,7 +122,7 @@ Every span attaches `afakt.agent_launch.id` once created (plus `afakt.workload.i
 | `agents.launch.conclude` | `afakt-server` | In-process `context.Context` | Child of `agents.launch.collect` | ms | Planned |
 | `invoke_agent {gen_ai.agent.name}` / `execute_tool {gen_ai.tool.name}` | `afakt-server` (Agent Client Protocol (ACP) client) | Anchor `traceparent` from `agent_launches` row | Linked to anchor (ACP mode only) | s to min | Later (ACP) |
 | Harness turns, tool calls, and model calls, in the harness's own names | Claude Code or Codex in the guest | The intake stamps the launch's IDs | Found by `afakt.agent_launch.id` | ms to min | Planned, on the critical path ([harness telemetry](semantic-conventions.md#harness-telemetry)) |
-| **Turns and tool calls of agy in headless mode** | None | No source found yet | None | None | **No** (see below) |
+| Turns and tool calls of `agy` and `agy acp`, from agy itself | Not known yet | Not known yet | Not known yet | Not known yet | Open: a trial and a proposal of its own ([agy](semantic-conventions.md#harness-telemetry)) |
 | **Inner HTTP inside open-egress Transport Layer Security (TLS)** | None | Proxy tunnels opaque TLS without decrypting | None | None | **No** (see below) |
 | **Guest kernel and hypervisor internals** | None | Host driver sees only VMM lifecycle calls | None | None | **No** (see below) |
 | **Model provider internal execution** | None | No `traceparent` leaves afakt (`observability-015`) | None | None | **No** (see below) |
@@ -131,7 +131,7 @@ Every span attaches `afakt.agent_launch.id` once created (plus `afakt.workload.i
 
 Some operations fall outside afakt's reach by design. Listing them prevents later work from breaking security or harness rules.
 
-1. **Harness turns and tool calls, from outside:** the harness runs unaltered inside the container as PID 1 (or as a child of the launcher with a terminal), and `exec` runs through `containerd`. afakt's own instrumentation sees container start, container exit (`workloads.container.exited`), stdout and stderr bytes, and outbound model or egress requests, and never a turn or a tool call. [Harness telemetry](semantic-conventions.md#harness-telemetry) reports those for Claude Code and Codex, in headless mode too. In ACP mode, afakt's ACP client adds spans of its own, but this RFC doesn't have any source for agy in headless mode.
+1. **Harness turns and tool calls, from outside:** the harness runs unaltered inside the container as PID 1 (or as a child of the launcher with a terminal), and `exec` runs through `containerd`. afakt's own instrumentation sees container start, container exit (`workloads.container.exited`), stdout and stderr bytes, and outbound model or egress requests, and never a turn or a tool call. [Harness telemetry](semantic-conventions.md#harness-telemetry) reports those for Claude Code and Codex, in headless mode too. In ACP mode, afakt's ACP client adds spans of its own. A new trial and a proposal of their own are to give `agy` and `agy acp` telemetry on parity with the other two.
 2. **Direct TLS traffic:** outside `llm.afakt.internal` and brokered credential destinations, `afakt-workload-proxy` tunnels raw TCP `CONNECT` streams without decrypting TLS. It records `workloads.proxy.egress` with destination host, port, decision, and bytes transferred. Inner HTTP paths remain opaque.
 3. **Guest kernel and hypervisor internals:** drivers under `osdrivers` time `workloads.vm.boot`, pause, snapshot, and `workloads.vm.stop`. Boot phases inside the guest kernel before `hello` remain unseen.
 4. **Provider internals:** rule `observability-015` forbids sending afakt's `traceparent` to external providers. The gateway ends its trace at `models.upstream.call`.

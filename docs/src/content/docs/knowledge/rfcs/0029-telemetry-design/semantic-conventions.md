@@ -83,11 +83,11 @@ Notes from `vendor/go.opentelemetry.io/otel/semconv/v1.45.0/MIGRATION.md` and RF
 | `otel.sdk.exporter.{span,log,metric_data_point}.exported` | Int64Counter | `{span}` / `{log_record}` / `{data_point}` | Development | Go SDK export health from `semconv/v1.45.0/otelconv` |
 | `otel.sdk.processor.{span,log}.queue.size` | Int64ObservableUpDownCounter | `{span}` / `{log_record}` | Development | Go SDK queue saturation from `semconv/v1.45.0/otelconv` |
 
-**Go SDK self-observability opt-in:** in `go.opentelemetry.io/otel v1.48.0`, all `otel.sdk.*` metrics are experimental and off by default (`vendor/go.opentelemetry.io/otel/sdk/internal/x/README.md`). Emitting them requires setting `OTEL_GO_X_OBSERVABILITY=true` in the process environment. [Production telemetry settings](module-wiring.md#production-telemetry-settings) proposes turning that flag on in production, while the planned `internal/platform/telemetry` runtime also tracks `afakt.telemetry.dropped` directly so `telemetry-lost` doesn't depend on an experimental SDK flag.
+**Go SDK self-observability opt-in:** in `go.opentelemetry.io/otel v1.48.0`, all `otel.sdk.*` metrics are experimental and off by default (`vendor/go.opentelemetry.io/otel/sdk/internal/x/README.md`). Emitting them requires setting `OTEL_GO_X_OBSERVABILITY=true` in the process environment. [Production telemetry settings](module-wiring.md#production-telemetry-settings) turns that flag on in production, while the planned `internal/platform/telemetry` runtime also tracks `afakt.telemetry.dropped` directly so `telemetry-lost` doesn't depend on an experimental SDK flag.
 
 ## GenAI semantic conventions (`semantic-conventions-genai v0.1.0`)
 
-Because `gen_ai.*` names live in `open-telemetry/semantic-conventions-genai` rather than `semconv/v1.45.0`, this proposal declares typed constants matching `v0.1.0` in `internal/platform/telemetry` (planned) until a Go semantic-conventions package exports them. Every `gen_ai.*` item stays in `Development`. If upstream renames one before stability, afakt updates the name everywhere in one change (`changes-001`).
+Because `gen_ai.*` names live in `open-telemetry/semantic-conventions-genai` rather than `semconv/v1.45.0`, afakt declares typed constants matching `v0.1.0` in `internal/platform/telemetry` (planned) until a Go semantic-conventions package exports them. Every `gen_ai.*` item stays in `Development`. If upstream renames one before stability, afakt updates the name everywhere in one change (`changes-001`).
 
 Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` with dedicated per-token-kind counters (`gen_ai.client.inference.usage.*`) and per-operation histograms (`gen_ai.client.inference.operation.*`), and renamed `cache_creation` to `cache_write`. It also moved inference duration to `gen_ai.client.inference.duration` and named streaming first-chunk latency `gen_ai.client.inference.time_to_first_chunk`. All four `gen_ai.client.inference.usage.*` counters below require `gen_ai.operation.name`, `gen_ai.provider.name`, and `gen_ai.token.modality` in `v0.1.0`.
 
@@ -115,7 +115,7 @@ Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` wi
 
 ## Custom `afakt.*` attributes
 
-Only `afakt.call.*` exists on `main` today. This proposal adds the remaining `afakt.*` attributes below to fill concepts that no OpenTelemetry semantic convention defines. Identifiers use the uniform dotted form `afakt.<noun>.id`. On `main`, `internal/modules/agents/internal/app/launch_run.go` logs `"launch_id"`. Under this proposal, that moves to `afakt.agent_launch.id` with no alias (planned).
+Only `afakt.call.*` exists on `main` today. This RFC adds the remaining `afakt.*` attributes below to fill concepts that no OpenTelemetry semantic convention defines. Identifiers use the uniform dotted form `afakt.<noun>.id`. On `main`, `internal/modules/agents/internal/app/launch_run.go` logs `"launch_id"`. Under this design, that moves to `afakt.agent_launch.id` with no alias (planned).
 
 ### Correlation identifiers (spans and logs only)
 
@@ -166,7 +166,7 @@ Enum values below match the exact kebab-case constants already on `main` where c
 | `afakt.workspace.hydrate_outcome` | `ok`, `repository-refused`, `ref-not-found`, `branch-not-found`, `commit-not-found`, `workspace-full`, `timeout`, `internal` | Guest hydration terminal outcomes (`internal/modules/workloads/workspace.go`) |
 | `afakt.model.window` | `short`, `weekly` | Quota window for subscription capacity |
 | `afakt.telemetry.signal` | `traces`, `metrics`, `logs` | OTel signal kind on drop counters |
-| `afakt.telemetry.reject_reason` | `unknown_field`, `size_limit`, `rate_limit`, `series_limit`, `untrusted_claim` | Reason intake dropped untrusted workload telemetry |
+| `afakt.telemetry.reject_reason` | `unknown_field`, `size_limit`, `rate_limit`, `series_limit`, `untrusted_claim`, `invalid` | Reason intake dropped untrusted workload telemetry |
 
 ### Span-only and log-only `afakt.*` attributes (unbounded, never metric labels)
 
@@ -206,17 +206,18 @@ When a request ends, `internal/modules/models` records these from the tap (plann
 - `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, and `gen_ai.usage.cache_write.input_tokens` on the `models.gateway.request` span, beside `gen_ai.response.time_to_first_chunk`, which the gateway times itself.
 - The `gen_ai.client.inference.usage.{input_tokens,output_tokens,cache_read.input_tokens,cache_write.input_tokens}` counters, labeled by `(gen_ai.provider.name, gen_ai.operation.name, gen_ai.token.modality, gen_ai.response.model, afakt.llm.profile)`.
 
-The tap also keeps the model name in the answer for `gen_ai.response.model` (proposed, and not checked for each provider). If a stream ends before its final usage, the gateway's span records `afakt.model.usage_parsed = false`. The tap sees nothing of a harness that dials its provider without the gateway. In both cases, the token counts are missing rather than zero.
+The tap also keeps the model name in the answer for `gen_ai.response.model` (not checked for each provider). If a stream ends before its final usage, the gateway's span records `afakt.model.usage_parsed = false`. The tap sees nothing of a harness that dials its provider without the gateway. In both cases, the token counts are missing rather than zero.
 
 ### Harness telemetry
 
-Every harness's OpenTelemetry configuration points at afakt. afakt sets the harness's own exporter settings (planned). That doesn't alter the harness, because the rule about that covers what a harness sends to the model. Harness telemetry isn't opt-in. Only its content is: prompts, replies, tool arguments, and tool output stay out unless the agent profile sets `telemetry_content: include`. The default is `omit`.
+Every harness's OpenTelemetry configuration points at afakt. afakt sets the harness's own exporter settings (planned). That doesn't alter the harness, because the rule about that covers what a harness sends to the model. Harness telemetry isn't opt-in. Only its content is: prompts, replies, tool arguments, and tool output stay out unless the agent profile sets `telemetry_content: include`. The default is `omit`. [Error text and fields that nothing lists](design-rules.md#what-passes-from-a-harness) can still repeat a part of that content.
 
-**Harness telemetry is the source for what happens inside a harness,** including each turn and tool call with its timing, and the harness's own token counts. What Claude Code and Codex send is some of the most useful telemetry that afakt gets. It's on the critical path, as the operator ruled on 2027-01-01. agy's comes later, because the ruling didn't name it.
+**Harness telemetry is the source for what happens inside a harness,** including each turn and tool call with its timing, and the harness's own token counts. What Claude Code and Codex send is some of the most useful telemetry that afakt gets. It's on the critical path, as the operator ruled on 2027-01-01. That ruling didn't name agy, whose telemetry gets a new trial and a proposal of its own.
 
-**A proposal of its own designs the rest.** It covers the path out of the workload and the proof of the sender. It also covers the exporter settings, Codex's log exporter, and which fields pass. This RFC decides none of those, and sets the rules here and for [untrusted telemetry](design-rules.md#untrusted-telemetry-from-a-workload).
+**A [proposal of its own](https://github.com/tbhb-dev/afakt/pull/3514) designs the rest.** It covers the path out of the workload and the proof of the sender. It also covers the exporter settings, Codex's log exporter, and the lists of what the intake removes. This RFC decides none of those, and sets the rules here and for [untrusted telemetry](design-rules.md#untrusted-telemetry-from-a-workload).
 
 - **The harness's token counts stay under its own names.** They never add to the `gen_ai.client.inference.usage.*` counters, which would count each token twice. Spend comes from the gateway's ledger.
 - **It's untrusted.** The intake stamps the launch's identity on it and applies the [limits on workload telemetry](design-rules.md#untrusted-telemetry-from-a-workload).
+- **What nothing lists passes.** In a harness's log records and spans, a field that nothing lists passes, and so does the text of its errors, after a filter for secrets. [What passes from a harness](design-rules.md#what-passes-from-a-harness) has the limits of that.
 - **The ACP client adds to it.** When afakt drives a harness over the Agent Client Protocol (ACP), afakt's client in `afakt-server` also emits spans that follow `semantic-conventions-genai v0.1.0` (planned). It emits **`invoke_agent {gen_ai.agent.name}`** (registry type `gen_ai.client.invoke_agent`) for each prompt turn and **`execute_tool {gen_ai.tool.name}`** (registry type `gen_ai.execute_tool`) for each tool call. Each of them links to the launch's anchor trace, with token counts from the final replies of the protocol. By default, prompts, paths, arguments, and output stay out. afakt still needs the harness's own telemetry, because these spans don't replace it.
-- **agy has no source yet.** Whether agy has an export of its own is unchecked. A trial for afakt found that a wrapper that records agy's output breaks its ACP handshake, and recommended instrumenting afakt's ACP client. That client is the planned source for agy. Until afakt drives agy over ACP, nothing reports what happens inside an agy run.
+- **agy gets a trial and a proposal of its own.** The operator has asked for `agy` and `agy acp` to give telemetry on parity with Claude Code and Codex. Whether agy has an export of its own is unchecked. An earlier trial found that a wrapper that records agy's output breaks its ACP handshake, and recommended instrumenting afakt's ACP client. The new trial and proposal settle where agy's telemetry comes from.

@@ -17,9 +17,9 @@ sidebar: {label: Signals and attributes, order: 4}
 
 # Log events, metrics, and attributes
 
-This page is the proposed registry of resource and common record attributes, structured log events across afakt's critical path, the metrics catalog with exact Cartesian series bounds, alarm and service level objectives (SLOs) readers, and requirements on collectors and stores. Only `afakt.call.duration` exists on `main` today, and this proposal specifies the remaining signals. Label rules and series ceilings live in [Design rules](design-rules.md#what-may-be-a-metric-label).
+This page is the registry of resource and common record attributes, structured log events across afakt's critical path, the metrics catalog with exact Cartesian series bounds, alarm and service level objectives (SLOs) readers, and requirements on collectors and stores. Only `afakt.call.duration` exists on `main` today, and this RFC specifies the remaining signals. Label rules and series ceilings live in [Design rules](design-rules.md#what-may-be-a-metric-label).
 
-The [telemetry that a harness sends](semantic-conventions.md#harness-telemetry) isn't in these tables. A harness chooses its own names, such as `claude_code.token.usage`, and the intake bounds them. A harness's token counts never add to the `gen_ai.client.inference.usage.*` counters here.
+The [telemetry that a harness sends](semantic-conventions.md#harness-telemetry) isn't in these tables. A harness chooses its own names, such as `claude_code.token.usage`. [What passes from a harness](design-rules.md#what-passes-from-a-harness) says which get through. A harness's token counts never add to the `gen_ai.client.inference.usage.*` counters here.
 
 ## Attributes on every record
 
@@ -27,7 +27,7 @@ The [telemetry that a harness sends](semantic-conventions.md#harness-telemetry) 
 
 | Attribute | Set on | Rule |
 | --- | --- | --- |
-| `service.name` | All signals, every exporting binary | Fixed binary name (`afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-watchdog`, `afakt`, `af`, `afakt-web`). For sandboxed `afakt-workload-proxy`, the server records what the proxy sends under that name (proposed) |
+| `service.name` | All signals, every exporting binary | Fixed binary name (`afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-watchdog`, `afakt`, `af`, `afakt-web`). For sandboxed `afakt-workload-proxy`, the server records what the proxy sends under that name |
 | `service.version` | All signals, every exporting binary | Binary version or `dev` |
 | `deployment.environment.name` | All signals (required on logs) | Operator environment name (`prod`, `dev`, etc.) |
 | `os.type` | All signals, every exporting binary | `linux`, `darwin`, or `windows` |
@@ -118,20 +118,20 @@ Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set 
 | `afakt.identity.verifications` | Int64Counter (`{verification}`) | Q5, Q6 | `afakt.identity.kind` (3), `afakt.identity.audience` (5), `afakt.call.outcome` (2) | 30 | `outside-credentials-refused` |
 | `afakt.secrets.operations` | Int64Counter (`{operation}`) | Q1, Q5 | `afakt.secret.type` (10), `afakt.secret.operation` (6), `afakt.call.outcome` (4) | 240 | `keychain-closed` |
 | `afakt.telemetry.dropped` | Int64Counter (`{record}`) | Q5 | `afakt.telemetry.signal` (3), `error.type` (6) | 18 | `telemetry-lost` detector |
-| `afakt.telemetry.workload.rejected` | Int64Counter (`{record}`) | Q5 | `afakt.telemetry.reject_reason` (5) | 5 | Hostile workload telemetry detector |
+| `afakt.telemetry.workload.rejected` | Int64Counter (`{record}`) | Q5 | `afakt.telemetry.reject_reason` (6) | 6 | Hostile workload telemetry detector |
 
 ### Reading host and guest disk space
 
 `afakt.worker.disk.bytes` (planned) covers host storage (`afakt.disk.role = "host"`) and the configurable guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`). Host probes and guest health checks supply those numbers:
 
 1. **Host storage (`host`, planned extension):** on `main`, `internal/platform/osdrivers/diskspace` exports `Free(folder)`, which returns free bytes only. A planned extension to `internal/platform/osdrivers/diskspace` also returns used bytes so `afakt-worker` can report both `used` and `free` states directly from the host filesystem.
-2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`, proposed in Decision 10 of [Overview](index.md#decisions-to-make)):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, this RFC proposes extending `api/guest/v1`'s `GET /v1/health` response (`api/guest/v1/schemas/Health.yaml`) to return per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` checks each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery never trusts them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
+2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`, Decision 10 of [Overview](index.md#decisions)):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, this RFC extends `api/guest/v1`'s `GET /v1/health` response (`api/guest/v1/schemas/Health.yaml`) to return per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` checks each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery never trusts them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
 
 ## Alarms, detectors, and SLOs
 
 Under this planned design, telemetry supplements durable product records and direct checks rather than replacing them:
 
-- **Direct checks come first ([fault detectors](../../engineering/architecture/fdir/detectors.md)).** For a full disk or locked keychain on one computer, the local detector inspects the filesystem or keychain directly. Under this proposal, metrics (`afakt.worker.disk.bytes`, `afakt.worker.memory.bytes`, `afakt.workload.policy_lease.age`) drive **fill-rate forecasts** and **cross-worker trends** (such as sign-ins failing across every worker).
+- **Direct checks come first ([fault detectors](../../engineering/architecture/fdir/detectors.md)).** For a full disk or locked keychain on one computer, the local detector inspects the filesystem or keychain directly. Under this design, metrics (`afakt.worker.disk.bytes`, `afakt.worker.memory.bytes`, `afakt.workload.policy_lease.age`) drive **fill-rate forecasts** and **cross-worker trends** (such as sign-ins failing across every worker).
 - **SLOs read database records first ([objectives](../../engineering/architecture/service-levels/objectives.md#indicators)).** `agent-starts` reads `agent_launches` because the database never drops rows during a collector outage. Planned telemetry metrics (`afakt.agent.launch.start_duration`, `http.server.request.duration`) back real-time dashboards and HTTP latency objectives that have no database table.
 - **Alarms reading metrics or triggering telemetry queries (planned):**
   - `disk-full` and `memory-short`: trend forecasting on `afakt.worker.disk.bytes` and `afakt.worker.memory.bytes` alongside direct host probes.

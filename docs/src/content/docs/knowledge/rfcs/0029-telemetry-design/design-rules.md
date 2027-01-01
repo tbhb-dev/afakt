@@ -30,7 +30,7 @@ Every span, log event, and metric in afakt must specify at least one of these si
 | Q5 | Is a server or worker unhealthy or filling up? | Disk, memory, slot, queue, and drop gauges, plus detector log events |
 | Q6 | What happened to a request? | HTTP request spans, completion log lines, `Afakt-Trace-Id` |
 
-**Not a telemetry question: what did the agent say or do?** The session transcript (stored per session in JetStream, with prompt and answer records in the database) answers that. Telemetry never duplicates prompts, model replies, or tool output, except in harness telemetry under an agent profile with `telemetry_content: include`.
+**Not a telemetry question: what did the agent say or do?** The session transcript (stored per session in JetStream, with prompt and answer records in the database) answers that. afakt's own telemetry never duplicates prompts, model replies, or tool output. A harness's telemetry has them under an agent profile with `telemetry_content: include`. Without it, a part of them can still arrive in [the harness's error text or a field that nothing lists](#what-passes-from-a-harness).
 
 **Not telemetry: fault reports and audit records.** Both go to their own durable stores (`observability-016`). They record `trace_id` so an operator or an agent dispatched on an alarm can jump straight to the matching spans and logs.
 
@@ -44,8 +44,8 @@ Rule [`observability-008`](../../../../../rules/engineering/observability.yaml#o
 | --- | --- | --- |
 | Closed enums declared in Go | Yes | `afakt.harness`, `afakt.launch.outcome`, `afakt.hypervisor`, `afakt.disk.role`, `afakt.egress.deny_reason`, `error.type` (fault slugs and bounded error codes) |
 | Matched HTTP route templates | Yes | `http.route` (matched pattern only, never raw URL path), `http.request.method`, `http.response.status_code` |
-| Small operator-configured sets with a hard cap (proposed) | Only with explicit cap | `afakt.llm.profile` (capped at 16 profiles), `afakt.worker.name` (capped at 32 workers), both mapping overflow to `other` |
-| Bounded model provider and model identifiers (proposed) | Only with allowlist or cap | `gen_ai.provider.name` (3 values), `gen_ai.response.model` (capped at 16 distinct models per server, overflow mapped to `other`) |
+| Small operator-configured sets with a hard cap | Only with explicit cap | `afakt.llm.profile` (capped at 16 profiles), `afakt.worker.name` (capped at 32 workers), both mapping overflow to `other` |
+| Bounded model provider and model identifiers | Only with allowlist or cap | `gen_ai.provider.name` (3 values), `gen_ai.response.model` (capped at 16 distinct models per server, overflow mapped to `other`) |
 | Any per-resource or per-run identifier | **Never** | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.agent_session.id`, `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.secret.id`, `trace_id` |
 | Open-ended user or external names | **Never** | `vcs.repository.name`, branch names, container image digests, file paths, hostnames of arbitrary egress destinations, `afakt.call.subject` |
 
@@ -75,7 +75,7 @@ On `main`, `internal/modules/models/` has no `model_requests` table yet, and `ag
 
 Stores such as Loki turn OpenTelemetry Protocol (OTLP) **resource attributes** into indexed stream labels, and metrics stores promote them onto every series. Putting a workload ID, launch ID, or `trace_id` on a resource splits every run into separate log streams and explodes index size.
 
-**Rule (proposed, carrying forward earlier design):**
+**Rule (carrying forward earlier design):**
 
 - **Resource attributes contain only stable, low-cardinality process identity** (`service.name`, `service.version`, `deployment.environment.name`, `os.type`, `host.arch`, plus `service.instance.id` on long-lived services only). Ephemeral processes (`afakt-workload`, command-line tool runs) omit `service.instance.id` so each run doesn't create a new resource stream.
 - **Record and span attributes contain all afakt IDs** (`afakt.project.id`, `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.agent_session.id`, `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.worker.id`, `afakt.secret.id`, and `afakt.record.id`). Log stores index these as structured metadata rather than stream labels (`observability-002`).
@@ -90,7 +90,7 @@ Stores such as Loki turn OpenTelemetry Protocol (OTLP) **resource attributes** i
 
 ## Sampling
 
-**Proposal: 100% head sampling (`AlwaysOn`) for all afakt components.**
+**All afakt components use 100% head sampling (`AlwaysOn`).**
 
 afakt serves one operator running tens to hundreds of agent launches per day, not millions of public requests per second. Head-sampling traces down to a percentage risks dropping the one failed run that triggered an alarm or broke a build.
 
@@ -108,7 +108,7 @@ OpenTelemetry has moved to deprecate the Span Event API (`Span.AddEvent`, `Span.
 - `vendor/go.opentelemetry.io/otel/log/record.go` already provides `Record.EventName()` and `Record.SetEventName(string)`.
 - `internal/platform/retry/telemetry_test.go` on `main` already asserts `len(span.Events) == 0`.
 
-**Proposal: afakt doesn't emit Span Events.**
+**afakt doesn't emit Span Events.**
 
 - Code in afakt never calls `span.AddEvent` or `span.RecordError`.
 - Every point-in-time occurrence (state transitions, retries, session reconnects, denials, errors) emits as a **structured log event** through `slog` -> `otelslog` (or `telemetry.Scope.Event`, which writes a fixed event name attribute and fixed message and sets `EventName` on the OTLP log record).
@@ -129,7 +129,7 @@ OpenTelemetry offers two histogram encodings:
 
 On `main`, `internal/platform/retry/telemetry.go` uses 16 explicit boundaries spanning `0.01s` to `21600s` (6 hours), and `vendor/go.opentelemetry.io/otel/semconv/v1.43.0/httpconv/metric.go` advises 14 explicit boundaries spanning `0.005s` to `10s` for HTTP durations.
 
-**Proposal:** declare explicit bucket boundaries using **three standard bucket profiles** in `internal/platform/telemetry`:
+**afakt declares explicit bucket boundaries** in three standard bucket profiles in `internal/platform/telemetry`:
 
 | Profile | Used for | Boundaries (seconds) | Bucket count |
 | --- | --- | --- | --- |
@@ -147,11 +147,11 @@ Documentation drifts when code can pass arbitrary strings to `tracer.Start`, `me
 2. **Typed declarations in `internal/modules/<area>/telemetry/` (planned).** Each span, metric, log event, and custom attribute is a typed value defined in the module's `telemetry` package and returned by `All()`. Because `telemetry.Scope` accepts only registered handles and metric labels require closed-set enum types, a bare `string` doesn't compile.
 3. **Catalog parity test (`//docs:telemetry_test`, planned).** A test compares the Go `All()` declarations from every module against the CUE-validated YAML signal records under `docs/src/telemetry/`. Adding a span, metric, log event, or attribute in Go without its matching YAML record (or keeping a `built` record after removing its Go handle) fails CI.
 
-These controls cover afakt's own names. A harness chooses the names in its own telemetry, and the [limits of the intake](#untrusted-telemetry-from-a-workload) bound them.
+These controls cover afakt's own names. A harness chooses the names in its own telemetry. In its log records and spans, [a name that nothing lists passes](#what-passes-from-a-harness), within the [limits of the intake](#untrusted-telemetry-from-a-workload).
 
 ## What's never recorded
 
-Following `observability-010`, `observability-018`, and `go-observability-003`, these never appear in any log record, span attribute, or metric label:
+Following `observability-010`, `observability-018`, and `go-observability-003`, these never appear in any log record, span attribute, or metric label of afakt's own telemetry. For a harness's telemetry, see [what passes from a harness](#what-passes-from-a-harness).
 
 - **Secrets and credentials.** API keys, OAuth tokens, session cookies, SPIFFE private keys, raw JSON Web Token (JWT) SVID bearer strings, webhook signing secrets, SSH private keys, keychain passwords, and placeholders that look like secrets all stay out.
 - **Request and response bodies.** Exclude HTTP bodies and guest payloads with file bytes or `stdinContent`. Also exclude model prompts, completions, tool arguments, and tool outputs (except explicit opt-in harness content described in [Semantic conventions](semantic-conventions.md#tokens-and-harness-telemetry)).
@@ -159,12 +159,22 @@ Following `observability-010`, `observability-018`, and `go-observability-003`, 
 - **Raw arguments, raw configuration, and private paths:** `os.Args`, unvalidated flag values, full host paths containing user home directories (log only paths relative to afakt's data folder), and raw third-party error messages (which can leak tokens or prompt text).
 - **Unchecked input values:** afakt records flags, arguments, settings, and request fields only after validation and only in the form their type permits ([values of flags and arguments](../../engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments)).
 
+### What passes from a harness
+
+afakt's own telemetry keeps to the list above. Its names stay listed in code, and it records no raw third-party error text. For a harness's telemetry, [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017) and [`observability-010`](../../../../../rules/engineering/observability.yaml#observability-010) change:
+
+- **A field that nothing lists passes** in a log record or a span, and so does the text of the harness's errors, after a filter for secrets.
+- **The intake removes secrets, signature headers, and request and response bodies,** and also prompts and tool content unless `telemetry_content` is `include` (planned). It finds them by patterns and names. Error text and a field that nothing lists can therefore repeat a part of a request, or have a path, a header, or a secret that the intake misses.
+- **Metric labels stay closed sets.** The new wording of `observability-017` also takes only known names and values in metrics and resource attributes (proposed there).
+
+The [proposal on harness telemetry](https://github.com/tbhb-dev/afakt/pull/3514) states the new wording of both rules. Its build puts that wording into the rules file.
+
 ## Untrusted telemetry from a workload
 
-A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, and each harness's own [telemetry](semantic-conventions.md#harness-telemetry)) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017). The path of a harness's telemetry, the proof of its sender, and which of its fields pass have a proposal of their own.
+A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, and each harness's own [telemetry](semantic-conventions.md#harness-telemetry)) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017). That rule [changes for a harness's telemetry](#what-passes-from-a-harness). The path of that telemetry, the proof of its sender, and the lists of what the intake removes have a [proposal of their own](https://github.com/tbhb-dev/afakt/pull/3514).
 
 1. **Identity comes from the host (planned).** The host side stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Planned intake drops any `afakt.*` or `service.name` claim sent by the guest. For guest disk stats and guest logs, the supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)).
-2. **The intake drops what it doesn't accept (planned).** It counts that in `afakt.telemetry.workload.rejected`, and takes identifiers, such as a harness session ID, off metric data points (`observability-009`).
-3. **Hard quotas per workload instance (planned).** Planned intake caps the byte size of each batch and the rate of records per second, along with attribute counts, string length, and distinct metric series. Exceeding a cap drops excess records and increments `afakt.telemetry.workload.rejected`.
-4. **Content omitted by default (planned).** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`.
+2. **The intake drops what it doesn't accept (planned).** In a harness's log records and spans, [a field that nothing lists and the text of an error pass](#what-passes-from-a-harness). Metrics and resource attributes take only known names and values, and the guest's disk stats and logs, which are afakt's own, keep to the names listed in code. The intake counts what it drops in `afakt.telemetry.workload.rejected`, and takes identifiers, such as a harness session ID, off metric data points (`observability-009`).
+3. **Hard quotas per workload instance (planned).** The intake limits size, rate, attribute counts, string length, and distinct metric series. It counts what goes over a limit in `afakt.telemetry.workload.rejected`. For a harness's telemetry, the proposal on harness telemetry says how it enforces each limit.
+4. **Content omitted by default (planned).** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`. The intake knows them by name, so error text and a field that nothing lists can still have a part of them.
 5. **Recovery ignores workload telemetry.** Fault detectors, alarm escalations, quarantine latches, and automated recovery never read untrusted workload telemetry.
