@@ -240,8 +240,10 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	request.Header.Set("Afakt-Workload-Id", "workload-1")
 	request.Header.Set("Afakt-Profile", primary)
 
+	// The harness gets the provider's three headers, Content-Length, Content-Type and
+	// Date, and none of the server's own.
 	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
-	if got.status != http.StatusOK || string(got.body) != wholeAnswer {
+	if got.status != http.StatusOK || string(got.body) != wholeAnswer || len(got.header) != 3 {
 		t.Fatalf("on link.sock: %s %s", got, got.body)
 	}
 

@@ -344,9 +344,10 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	ctx, record := s.opts.Record.Start(request.Context(), request.Method, pattern, request.Header)
 	request = request.WithContext(ctx)
 
-	response := &answer{ResponseWriter: writer, trace: telemetry.TraceID(ctx)}
+	// A handler that passes on another server's answer takes these two off.
+	response := &answer{ResponseWriter: writer}
 	response.Header().Set("Cache-Control", "no-store")
-	response.Header().Set(telemetry.TraceHeader, response.trace)
+	response.Header().Set(telemetry.TraceHeader, telemetry.TraceID(ctx))
 
 	if slices.Contains(s.opts.Streams, pattern) {
 		response.streamed = record.Answered

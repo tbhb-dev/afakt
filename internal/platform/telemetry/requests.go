@@ -26,7 +26,8 @@ import (
 )
 
 const (
-	// TraceHeader is the header of every answer, with the ID of the request's trace.
+	// TraceHeader is the header of a server's own answers, with the ID of the request's
+	// trace.
 	TraceHeader = "Afakt-Trace-Id"
 	// Panicked is the code of an answer that a panic cut.
 	Panicked = "panic"

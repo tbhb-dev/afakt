@@ -34,7 +34,6 @@ func (s *Server) ended(
 type answer struct {
 	http.ResponseWriter
 
-	trace    string                        // The answer's Afakt-Trace-Id.
 	status   int                           //exhaustruct:optional // 0 until it starts.
 	code     string                        //exhaustruct:optional // Of its problem, if it is one.
 	cut      bool                          //exhaustruct:optional // Nothing more of it goes out.
@@ -76,7 +75,6 @@ func (a *answer) start(status int) {
 	}
 
 	a.status = status
-	a.Header().Set(telemetry.TraceHeader, a.trace) // A handler can have copied another's.
 
 	if a.streamed != nil {
 		a.streamed(status, a.code)
