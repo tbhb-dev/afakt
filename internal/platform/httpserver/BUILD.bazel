@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "httpserver",
     srcs = [
+        "answer.go",
         "body.go",
         "caller.go",
         "connections.go",
