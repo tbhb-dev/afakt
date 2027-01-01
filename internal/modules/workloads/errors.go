@@ -20,8 +20,6 @@ const (
 	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
-	// ErrNotStarted marks a failure after which the main process certainly didn't run.
-	ErrNotStarted Error = "the main process didn't start"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
@@ -173,7 +171,7 @@ const (
 // ErrCredentialsUnavailable means that the server couldn't resolve an instance's credentials.
 var ErrCredentialsUnavailable = errors.New("workload credentials unavailable")
 
-// ErrNameInUse means that the report can't register this ID under this name.
+// ErrNameInUse means that another worker has this name.
 var ErrNameInUse = errors.New("worker name in use")
 
 // RefusalError is the server's final answer that it takes no message about an instance

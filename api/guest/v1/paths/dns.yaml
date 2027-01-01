@@ -6,7 +6,8 @@ post:
   summary: >-
     Carries the name lookups of the guest's programs. The answer has the queries, and the request's body the host's
     answers, each as DNS over TCP frames a message: two bytes of its length, and then the message. An answer has the
-    ID of its query. The host keeps the call open for as long as the session lasts.
+    ID of its query. The host answers each query, also one that it gets late, and keeps the call open for as long as the
+    session lasts.
   requestBody:
     required: true
     content:

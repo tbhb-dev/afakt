@@ -22,20 +22,14 @@ import (
 var _ error = syscall.Errno(0)
 
 // Drive exercises the guest API up through shutdown. Captured returns the
-// program endpoint after the guest configures its network, and ask is what the
-// guest's resolver asks the host with.
+// program endpoint after the guest configures its network.
 func Drive(
-	t *testing.T, conn net.Conn, host tls.Certificate, guest []byte, model string,
+	t *testing.T, conn net.Conn, host tls.Certificate, model string,
 	captured func() string, dial func(*testing.T, string) *net.TCPConn,
-	ask func(query []byte) ([]byte, error),
 ) {
 	t.Helper()
 
-	session, err := guestclient.Connect(
-		t.Context(),
-		conn,
-		guestclient.Identity{Certificate: host, Guest: guest},
-	)
+	session, err := guestclient.Connect(t.Context(), conn, guestclient.Identity{Certificate: host})
 	if err != nil || session == nil {
 		t.Fatal(err)
 
@@ -49,7 +43,6 @@ func Drive(
 	echoes(t, session)
 	cancels(t, session)
 	connections(t, session, captured(), model, dial)
-	looksUp(t, session, ask)
 	shutsDown(t, session)
 }
 
@@ -362,55 +355,6 @@ func asks(t *testing.T, session *guestclient.Session) {
 	)
 	if err != nil || clock == nil {
 		t.Fatal(err)
-	}
-}
-
-// looksUp carries a query of the guest's resolver to the host, and the host's answer back.
-func looksUp(t *testing.T, session *guestclient.Session, ask func([]byte) ([]byte, error)) {
-	t.Helper()
-
-	lookups, err := session.Lookups(t.Context())
-	if err != nil || lookups == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	defer func() { _ = lookups.Close() }()
-
-	// The host doesn't read the message here, so any bytes of a header's length do.
-	query := []byte("\x12\x34 the program's query")
-	answered := make(chan []byte, 1)
-
-	go func() {
-		answer, err := ask(query)
-		if err != nil {
-			t.Error(err)
-		}
-
-		answered <- answer
-	}()
-
-	got, err := lookups.Next()
-	if err != nil || got == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	if len(got) != len(query) || string(got[2:]) != string(query[2:]) {
-		t.Fatalf("got the query %q", got)
-	}
-
-	answer := append(slices.Clone(got[:2]), " the host's answer"...)
-
-	err = lookups.Answer(answer)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if back := <-answered; string(back) != "\x12\x34 the host's answer" {
-		t.Errorf("the program got %q", back)
 	}
 }
 

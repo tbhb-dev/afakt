@@ -6,6 +6,15 @@ x-afakt-id: 01mb43qh9zfp7r22arrbjdk2s6
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Security, order: 5}
@@ -89,14 +98,14 @@ An agent that runs outside a workload, in the operator's own account, can use th
 ## After a stolen authority key
 
 1. Find out how the key got out, and close that way first. Otherwise, the next key gets out too.
-2. On the server's computer, run `afakt admin authority create`. The server makes a new key and deletes the old one. It also forgets every certificate and closes every connection. The trust domain keeps its name.
+2. On the server's computer, run `afakt admin authority create`. The server makes a new authority key and deletes the old one. It also deletes every [token key](authority.md#keys) with its public half, so all tokens end at once, and makes a new one. It forgets every certificate and closes every connection. The trust domain keeps its name.
 3. On each worker, run `afakt worker leave`, and join again with a new token. **The worker stays the same,** with its name and its disks, because it still has its lasting key.
 4. Look through the records for certificates that the server refused, and for workers that you don't know.
 5. Replace the credentials of each workload that ran in the meantime, at their sites. If somebody was in the server's account, replace every secret in its store.
 
 **What it costs:** one pasted command for each worker. Workloads go on running. Between steps 2 and 3, they have no models and no API. A guest that loses its connection in that time ends, and its workload gets a new instance from its disks.
 
-A stolen token key needs only a restart of the server, which makes a new one.
+**A stolen token key ends with the same command,** and there's no second one for it. Without the command, it works for 25 hours at most from when the server made it: one day of signing, and one hour in which its public half still checks tokens. That takes a server that changes the key on time. If the server is off at that time, or the change fails, the key's tokens can pass for longer, at most until an hour after the server has made the next key. For now, `main` has [longer lifetimes](lifecycle.md#lifetimes): 49 hours at most from when the server made the key, or until 25 hours after the server has made the next key if the change comes late.
 
 ## Effects of a removal
 
@@ -114,7 +123,7 @@ A backup of the database brings back what somebody has removed since then:
 
 | What | After the restore |
 | --- | --- |
-| Tokens of workloads and join tokens | None works, because the server makes a new token key at each start |
+| Tokens of workloads and join tokens | Each works until its own end, 15 minutes at most. If the backup is from before the current [token key](authority.md#keys), none works |
 | Certificates issued since the backup | The server doesn't know them, and raises its alarm once for each. Their workers prove their lasting keys and get new ones |
 | Workers that joined since the backup | Unknown. They join again |
 | **Workers that somebody removed since the backup** | **They work again.** Run `afakt worker list`, and remove them once more |
@@ -150,6 +159,8 @@ Allow only the addresses of your workers, or use a private network between them.
 ## The guest's connection
 
 Only the own host is at the other end of a machine's virtual socket. With the certificate, a guest notices if somebody connected the wrong ends. It isn't protected from its own host, which starts the machine and writes its files.
+
+**The guest has no secret that proves its identity.** The key for `dns.afakt.internal`, which [RFC-0019 keeps](../0019-workload-trust-boundary/changes.md#parts-of-the-older-designs), is no identity.
 
 Which program in the guest has connected is unknown to the host. That's no loss. Root in the guest could read the old key too, and the host doesn't trust anything that a guest says.
 

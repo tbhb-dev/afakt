@@ -61,7 +61,7 @@ func (s *stand) DeleteWorkerToken(_ context.Context, id string) error {
 	}
 }
 
-func (s *stand) JoinToken(string) (identity.Token, error) {
+func (s *stand) JoinToken(context.Context, string) (identity.Token, error) {
 	return identity.Token{
 		Value: secrets.NewBytes([]byte(signedJWT)), ID: "a-jti", ExpiresAt: time.Time{},
 	}, s.signing

@@ -76,10 +76,10 @@ _dispatch: [
 		#"error page.bad-value 0-1 updated: updated has to fit time.Format("2006-01-02"), not "2026-12-22T00:00:00Z". []"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Term", "title": "one", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "description": "One thing.", "x-afakt-term-status": "approved", "tags": ["agents"], "updated": "2026-12-22T00:00:00Z"}}},
 	{name: "unknown key", want: [
-		#"error page.unknown-key 0-1 bogus: The schema has no key bogus. ["sidebar" "generated" "sources" "x-afakt-synonyms" "x-afakt-relations"]"#,
+		#"error page.unknown-key 0-1 bogus: The schema has no key bogus. ["sidebar" "generated" "sources" "x-afakt-everyday-word" "x-afakt-synonyms" "x-afakt-relations"]"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Term", "title": "one", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "description": "One thing.", "x-afakt-term-status": "approved", "tags": ["agents"], "updated": "2026-12-22", "bogus": 1}}},
 	{name: "independent mistakes", want: [
-		#"error page.bad-value 0-1 tags: tags has to be [ "agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workloads", ..."agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workloads", ], not []. []"#,
+		#"error page.bad-value 0-1 tags: tags has to be [ "agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workflows" | "workloads", ..."agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workflows" | "workloads", ], not []. []"#,
 		#"error page.missing-key 0-1 title: The key title is missing. It has to be =~"\\S" & =~"^\\S(.*\\S)?$" & !~"[`*<>\\[\\]\\r\\n]" & !~"(^|[^0-9A-Za-z_])_|_([^0-9A-Za-z_]|$)" & strings.MaxRunes(80). []"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Term", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "description": "One thing.", "x-afakt-term-status": "approved", "tags": [], "updated": "2026-12-22"}}},
 	{name: "generic page", want: [], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Overview", "title": "One", "description": "Two.", "status": "draft"}}},

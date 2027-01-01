@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"time"
 
@@ -47,6 +48,9 @@ type Supervisor struct {
 	// LookEvery is how often the supervisor looks at them again. Zero uses 5 s.
 	//exhaustruct:optional
 	LookEvery time.Duration
+	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	//exhaustruct:optional
+	Server *Server
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -64,6 +68,7 @@ func (s Supervisor) Supervise(
 
 	booted, err := s.connect(ctx, instance)
 	if err == nil {
+		s.serve(ctx, booted)
 		err = createAndStart(ctx, booted, instance)
 	}
 
@@ -75,7 +80,8 @@ func (s Supervisor) Supervise(
 		}
 
 		if booted.proxy != nil {
-			<-booted.proxy.done
+			err = booted.proxy.why(err)
+			_ = booted.servers.Close()
 		}
 
 		return nil, err
@@ -128,6 +134,26 @@ type booted struct {
 	environment containerEnvironment
 	// nameServers are the ones that the handover has.
 	nameServers []netip.AddrPort
+	// servers is the socket that the sockets connected to the server go over.
+	servers net.Conn
+}
+
+// serve gives the proxy of a boot the server, until the boot or the proxy ends.
+func (s Supervisor) serve(ctx context.Context, proxy booted) {
+	if s.Server == nil {
+		_ = proxy.servers.Close() // The proxy gets no socket.
+
+		return
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	go func() {
+		<-proxy.proxy.done
+		cancel()
+	}()
+
+	s.Server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
@@ -158,20 +184,22 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, noSignIn(port, err)
 	}
 
-	defer func() { _ = first.Close() }()
+	// port.pass takes first over, and closes it once the proxy has it.
+	passing := false
+	defer func() {
+		if !passing {
+			_ = first.Close()
+		}
+	}()
 
-	guests, child, err := proxyproc.SocketPair()
+	var guests *proxyproc.Guests
+
+	made.proxy, guests, made.servers, err = startProxy(ctx, s.Proxy, s.Stderr, document)
 	if err != nil {
 		return made, err
 	}
 
-	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
-	if err != nil {
-		_ = guests.Close()
-		_ = child.Close()
-
-		return made, err
-	}
+	passing = true
 
 	port.pass(first, guests)
 
@@ -278,7 +306,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	cert := instance.Identity.Certificate
-	if len(cert.Certificate) == 0 || len(instance.Identity.Guest) == 0 {
+	if len(cert.Certificate) == 0 {
 		return none, errGuestIdentity
 	}
 
@@ -290,20 +318,28 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID:       instance.ID,
-		LLMProfile:       instance.Receipt.LLMProfile,
-		ServerSocket:     instance.ServerSocket,
-		HostCertificate:  cert.Certificate[0],
-		HostKey:          handover.NewKey(key),
-		GuestCertificate: instance.Identity.Guest,
-		AllowPrivate:     nil,
-		Credentials:      nil,
-		NameServers:      nil,
+		WorkloadID:      instance.ID,
+		LLMProfile:      instance.Receipt.LLMProfile,
+		ServerSocket:    instance.ServerSocket,
+		HostCertificate: cert.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		AllowPrivate:    nil,
+		Credentials:     nil,
+		NameServers:     nil,
+		Inherited:       nil,
 	}, nil
 }
 
 func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot) error {
-	err := proxy.orders.create(ctx, container(instance, proxy.environment))
+	create := container(instance, proxy.environment)
+
+	// The container mounts the workspace, so the workspace gets its files first.
+	err := hydrate(ctx, proxy.orders, instance, create)
+	if err != nil {
+		return err
+	}
+
+	err = proxy.orders.create(ctx, create)
 	if err != nil {
 		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}

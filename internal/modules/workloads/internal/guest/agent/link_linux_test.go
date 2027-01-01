@@ -4,18 +4,14 @@
 package agent_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json/v2"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -31,12 +27,13 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // model is the internal name that the host gives a model.
@@ -91,8 +88,7 @@ func (m *machine) NewTask(
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", "exec >$0 2>$1 <${2:-/dev/null}; "+m.script)
 	child.Dir = m.folder
 	// As runc does. A signal to its process group then never reaches the test.
-	child.SysProcAttr = new(syscall.SysProcAttr)
-	child.SysProcAttr.Setsid = true
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
 
 	return &shell{nil, child, m, pipes, make(chan client.ExitStatus, 2)}, err
 }
@@ -188,47 +184,17 @@ type oneName string
 
 func (n oneName) Name(netip.Addr) (string, bool) { return string(n), true }
 
-// issued makes one end's certificate and key.
-func issued(t *testing.T, usage x509.ExtKeyUsage, names ...string) ([]byte, *ecdsa.PrivateKey) {
-	t.Helper()
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil || key == nil {
-		t.Fatal(err)
-
-		return nil, nil
-	}
-
-	var template x509.Certificate
-
-	template.SerialNumber, template.DNSNames = big.NewInt(1), names
-	template.ExtKeyUsage = []x509.ExtKeyUsage{usage}
-	template.NotAfter = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
-
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return der, key
-}
-
 // bootFiles writes the guest's boot files into folder, and returns the host's end of them.
-func bootFiles(t *testing.T, folder string) (tls.Certificate, []byte) {
+func bootFiles(t *testing.T, folder string) tls.Certificate {
 	t.Helper()
 
-	host, hostKey := issued(t, x509.ExtKeyUsageServerAuth, "host.test")
-	guest, guestKey := issued(t, x509.ExtKeyUsageClientAuth)
-
-	encoded, err := x509.MarshalPKCS8PrivateKey(guestKey)
+	identity, files, err := bootfiles.New("workload_01made0up")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for name, data := range map[string][]byte{
-		"host.der":   host,
-		"client.pem": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: guest}),
-		"client.key": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: encoded}),
+		guestcheck.AuthoritiesFile: files.Authorities, guestcheck.WorkloadIDFile: files.WorkloadID,
 	} {
 		err := os.WriteFile(filepath.Join(folder, name), data, 0o600)
 		if err != nil {
@@ -236,11 +202,7 @@ func bootFiles(t *testing.T, folder string) (tls.Certificate, []byte) {
 		}
 	}
 
-	var identity tls.Certificate
-
-	identity.Certificate, identity.PrivateKey = [][]byte{host}, hostKey
-
-	return identity, guest
+	return identity.Certificate
 }
 
 // rootfs is an image with the files that a container's spec needs.
@@ -261,14 +223,12 @@ func rootfs(t *testing.T) string {
 // guestEnd is a running guest, and what the test has of its ends.
 type guestEnd struct {
 	host     tls.Certificate
-	guestDER []byte
 	conn     net.Conn
 	ran      chan error
 	folder   string
 	saved    chan time.Duration
 	programs chan string // where the guest captures connections
 	names    chan []string
-	asks     chan dns.Ask // what answers the names that the guest doesn't know
 }
 
 // shortPath is a socket's path in a new folder. The system limits its length, which a test's own folder can pass.
@@ -341,12 +301,11 @@ func startGuest(t *testing.T) *guestEnd {
 	t.Helper()
 
 	folder := t.TempDir()
-	host, guestDER := bootFiles(t, folder)
+	host := bootFiles(t, folder)
 	listener := listen(t)
 	end := &guestEnd{
-		host: host, guestDER: guestDER, conn: nil, ran: make(chan error, 1),
+		host: host, conn: nil, ran: make(chan error, 1),
 		folder: folder, saved: make(chan time.Duration, 1),
-		asks:     make(chan dns.Ask, 1),
 		programs: make(chan string, 1), names: make(chan []string, 1),
 	}
 
@@ -371,9 +330,7 @@ func startGuest(t *testing.T) *guestEnd {
 }
 
 // network captures the connections to a local port, which stands for the guest's interception.
-func (g *guestEnd) network(
-	ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc,
-) error {
+func (g *guestEnd) network(ctx context.Context, names []string, dial capture.DialFunc) error {
 	var config net.ListenConfig
 
 	listener, err := config.Listen(ctx, "tcp", "127.0.0.1:0")
@@ -384,8 +341,6 @@ func (g *guestEnd) network(
 	go capture.Serve(ctx, listener, oneName(model), dial)
 
 	g.names <- names
-
-	g.asks <- ask
 
 	g.programs <- listener.Addr().String()
 
@@ -429,18 +384,40 @@ func dialProgram(t *testing.T, address string) *net.TCPConn {
 	return program
 }
 
-// gone checks that the boot files aren't on a disk anymore.
-func gone(t *testing.T, folder string) {
+// noKey checks that the boot files stay as they are, and that the guest's folder has no private key.
+func noKey(t *testing.T, folder string) {
 	t.Helper()
 
-	for _, name := range []string{"host.der", "client.pem", "client.key"} {
-		_, err := os.Stat(filepath.Join(folder, name))
-		if !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s still exists: %v", name, err)
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
 		}
+
+		data, err := root.ReadFile(path)
+		if bytes.Contains(data, []byte("PRIVATE KEY")) {
+			t.Errorf("%s has a private key", path)
+		}
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = guestcheck.Read(folder)
+	if err != nil {
+		t.Error("the boot files are gone:", err)
 	}
 }
 
+// Requirement 01mb5g7rrjfxnay8mda9m4xajn, not-in-guest-folder.
 // The whole of an ordinary use of the guest, over a local socket: the host drives it through guestclient.
 func TestTheHostDrivesTheGuest(t *testing.T) {
 	t.Parallel()
@@ -450,19 +427,14 @@ func TestTheHostDrivesTheGuest(t *testing.T) {
 		t.Fatal("no guest connection")
 	}
 
-	guesttest.Drive(t, guest.conn, guest.host, guest.guestDER, model, func() string {
+	guesttest.Drive(t, guest.conn, guest.host, model, func() string {
 		names := <-guest.names
 		if !slices.Equal(names, []string{model}) {
 			t.Errorf("the network got %q", names)
 		}
 
 		return <-guest.programs
-	}, dialProgram, func(query []byte) ([]byte, error) {
-		ask := <-guest.asks
-		guest.asks <- ask
-
-		return ask(t.Context(), query)
-	})
-	gone(t, guest.folder)
+	}, dialProgram)
+	noKey(t, guest.folder)
 	guest.waitForShutdown(t)
 }

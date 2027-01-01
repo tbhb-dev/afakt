@@ -53,6 +53,12 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"lasting_public_key": binary,
 	}
 
+	// The migration that added it needs a default for the rows that were there.
+	want["isolation_level"] = text + "=''"
+	if query == PostgresWorkerColumns {
+		want["isolation_level"] += "::text"
+	}
+
 	for column := range strings.FieldsSeq(workerCounts) {
 		want[column] = count + "=0"
 	}
@@ -247,7 +253,8 @@ func WorkerReports(t *testing.T, first, second *Server, driver, path string) {
 	report.Version, report.Run, report.Sequence = "old", 1, 9
 	database := OpenSQL(t, driver, path)
 
-	t.Run("first reports", func(t *testing.T) { firstReports(t, first, second, database, report) })
+	t.Run("never joined", func(t *testing.T) { neverJoined(t, first, database, report) })
+	t.Run("two runs", func(t *testing.T) { twoRuns(t, first, second, database, report) })
 	t.Run("sequences", func(t *testing.T) { reportSequences(t, first, database, driver, report) })
 
 	ctx := t.Context()
@@ -260,78 +267,78 @@ func WorkerReports(t *testing.T, first, second *Server, driver, path string) {
 	report.Name, report.Version, report.Run, report.Sequence = "renamed", "new", 2, 2
 	must(t, second.SaveWorkerReport(ctx, report))
 
-	other := old
-	other.ID = workerPrefix + "2"
-	must(t, first.SaveWorkerReport(ctx, other))
-
-	// Neither a stale report nor a refused rename can refresh either timestamp.
+	// Neither a stale report nor one of an older run can refresh either timestamp.
 	const stamp = "2001-01-01T00:00:00.000000Z"
 
 	_, err := database.ExecContext(ctx, "UPDATE workers SET updated_at=$1,reported_at=$1", stamp)
 	must(t, err)
 
-	must(t, first.SaveWorkerReport(ctx, old))
+	wantError(t, first.SaveWorkerReport(ctx, old), workloads.ErrRunSuperseded)
 	old.Run, old.Sequence = 2, 1
 	must(t, second.SaveWorkerReport(ctx, old))
 	old.Sequence++
 	must(t, first.SaveWorkerReport(ctx, old))
-	old.Sequence++
-	wantError(t, second.SaveWorkerReport(ctx, old), workloads.ErrNameInUse)
 
-	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='renamed'")
+	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='studio'")
 	wantError(t, first.SaveWorkerReport(ctx, report), workloads.ErrRemoved)
 	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
-	const saved = `SELECT count(*) FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
-		((name='renamed' AND version='new' AND revision=3 AND is_unschedulable AND user_labels='{"a":1}'
-		AND report_run=2 AND report_sequence=2 AND removed_at IS NOT NULL) OR
-		(name='studio' AND version='old' AND report_run=1 AND report_sequence=9 AND removed_at IS NULL))
-		HAVING count(*)=2`
+	// A report never renames its worker, so the name is the one of the join.
+	const saved = `SELECT 1 FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
+		name='studio' AND version='new' AND revision=3 AND is_unschedulable AND user_labels='{"a":1}'
+		AND report_run=2 AND report_sequence=2 AND removed_at IS NOT NULL`
 
 	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved, stamp).Scan(new(int)))
 }
 
-func firstReports(t *testing.T, first, second *Server, database *sql.DB, old workloads.Report) {
+// neverJoined checks that a report makes no worker.
+func neverJoined(t *testing.T, store *Server, database *sql.DB, report workloads.Report) {
 	t.Helper()
 
 	ctx := t.Context()
-	race := func(a, b workloads.Report) (error, error) {
-		done := make(chan error, 1)
+	execute(t, database, "DELETE FROM workers")
+	wantError(t, store.Report(ctx, report), workloads.ErrWorkerNotFound)
 
-		go func() { done <- first.SaveWorkerReport(ctx, a) }()
+	const none = "SELECT 1 WHERE (SELECT count(*) FROM workers)=0"
 
-		err := second.SaveWorkerReport(ctx, b)
+	must(t, database.QueryRowContext(ctx, none).Scan(new(int)))
+}
 
-		return <-done, err
-	}
+// twoRuns checks two programs of one worker that report at once: the newer run
+// stays, and the older one is told of it unless it came first.
+func twoRuns(
+	t *testing.T, first, second *Server, database *sql.DB, old workloads.Report,
+) {
+	t.Helper()
 
+	ctx := t.Context()
 	next := old
-	next.Run, next.Sequence, next.Name = 2, 1, "next"
+	next.Run, next.Sequence = 2, 1
 
 	for _, pair := range [][2]workloads.Report{{old, next}, {next, old}} {
 		execute(t, database, "DELETE FROM workers")
+		must(t, first.Enroll(ctx, old.ID, old.Name))
 
-		a, b := race(pair[0], pair[1])
-		must(t, errors.Join(a, b))
+		done := make(chan error, 1)
 
-		const newest = "SELECT 1 FROM workers WHERE name='next' AND report_run=2 AND report_sequence=1"
+		go func() { done <- first.Report(ctx, pair[0]) }()
+
+		errs := [2]error{1: second.Report(ctx, pair[1])}
+		errs[0] = <-done
+
+		for i, report := range pair {
+			if report.Run == old.Run && errors.Is(errs[i], workloads.ErrRunSuperseded) {
+				continue
+			}
+
+			must(t, errs[i])
+		}
+
+		const newest = "SELECT 1 FROM workers WHERE report_run=2 AND report_sequence=1"
+
 		must(t, database.QueryRowContext(ctx, newest).Scan(new(int)))
+		wantError(t, first.Report(ctx, old), workloads.ErrRunSuperseded)
 	}
-
-	execute(t, database, "DELETE FROM workers")
-
-	next.ID, next.Name = workerPrefix+"2", old.Name
-
-	left, right := race(old, next)
-	if left == nil {
-		wantError(t, right, workloads.ErrNameInUse)
-	} else {
-		must(t, right)
-		wantError(t, left, workloads.ErrNameInUse)
-	}
-
-	const one = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE name='studio')=1"
-	must(t, database.QueryRowContext(ctx, one).Scan(new(int)))
 }
 
 type savedReport struct {
@@ -351,7 +358,14 @@ func reportSequences(
 		const runs, sequences = 3, 4
 
 		want, removed := map[string]savedReport{}, map[string]bool{}
-		ids := rapid.SampledFrom([]string{"1", "2", "3", "4", "5"})
+		numbers := []string{"1", "2", "3", "4", "5"}
+		ids := rapid.SampledFrom(numbers)
+
+		for _, number := range numbers {
+			identifier := workerPrefix + number
+			expect(run, "join", store.Enroll(run.Context(), identifier, "w"+number), nil)
+			want[identifier] = savedReport{name: "w" + number, pair: [2]int{}}
+		}
 
 		run.Repeat(actions{"remove": func(run *rapid.T) {
 			identifier := workerPrefix + ids.Draw(run, "id")
@@ -375,12 +389,12 @@ func reportSequences(
 			report.Run = rapid.Int64Range(1, runs).Draw(run, "run")
 			report.Sequence = rapid.IntRange(1, sequences).Draw(run, "sequence")
 
-			conflict := workloads.ErrRemoved
+			refused := workloads.ErrRemoved
 			if !removed[report.ID] {
-				conflict = modelReport(want, report)
+				refused = modelReport(want, report)
 			}
 
-			expect(run, "save", store.SaveWorkerReport(run.Context(), report), conflict)
+			expect(run, "save", store.Report(run.Context(), report), refused)
 			got := readReports(run, database, driver)
 			expectSame(run, "workers", maps.Equal(got, want), got, want)
 		}})
@@ -421,19 +435,14 @@ func readReports(run *rapid.T, database *sql.DB, driver string) map[string]saved
 
 func modelReport(want map[string]savedReport, report workloads.Report) error {
 	before := want[report.ID]
-	next := savedReport{name: report.Name, pair: [2]int{int(report.Run), report.Sequence}}
+	pair := [2]int{int(report.Run), report.Sequence}
 
-	if slices.Compare(next.pair[:], before.pair[:]) <= 0 {
-		return nil
+	switch {
+	case pair[0] < before.pair[0]:
+		return workloads.ErrRunSuperseded
+	case slices.Compare(pair[:], before.pair[:]) > 0:
+		want[report.ID] = savedReport{name: before.name, pair: pair}
 	}
-
-	for id, saved := range want {
-		if id != report.ID && saved.name == next.name {
-			return workloads.ErrNameInUse
-		}
-	}
-
-	want[report.ID] = next
 
 	return nil
 }

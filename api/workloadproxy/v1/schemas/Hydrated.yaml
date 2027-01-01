@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the workspace started with. Both are the guest's words.
+type: object
+additionalProperties: false
+required: [commit]
+properties:
+  commit: {description: The ID of the commit in the workspace., type: string, maxLength: 64}
+  branch:
+    description: The branch that the workspace is on. It's missing with a detached HEAD.
+    type: string
+    maxLength: 255

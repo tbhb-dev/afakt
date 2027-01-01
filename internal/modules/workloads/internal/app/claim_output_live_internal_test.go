@@ -30,15 +30,12 @@ func TestWorkerSendsOutputWhileTheCommandRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		command := runCommand(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		reported := make(chan struct{})
-		close(reported)
-
 		done := make(chan struct{})
 
 		go func() {
 			defer close(done)
 
-			command.loop.deliver(ctx, command.loop.log, reported, func() *workloads.Claim {
+			command.loop.deliver(ctx, command.loop.log, func() *workloads.Claim {
 				return new(loopClaim())
 			})
 		}()

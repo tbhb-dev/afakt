@@ -30,6 +30,10 @@ const (
 	// ProxyDisconnected says that the guest's connection has ended, and comes last. It has a Problem if the guest
 	// broke the protocol, or never signed in.
 	ProxyDisconnected ProxyMessageKind = "disconnected"
+	// ProxyConnect asks for a connection to the server.
+	ProxyConnect ProxyMessageKind = "connect"
+	// ProxyRefused says that the server has refused one of the proxy's tokens.
+	ProxyRefused ProxyMessageKind = "refused"
 )
 
 // The limits on a message.
@@ -44,6 +48,10 @@ const (
 	MaxProxyProblem = 1 << 10
 	// MaxProxyReason is the most bytes of the reason of a refused order.
 	MaxProxyReason = 256
+	// MaxProxyCommit is the most bytes of the ID of the commit that a workspace started with.
+	MaxProxyCommit = 64
+	// MaxProxyBranch is the most bytes of the branch that a workspace is on.
+	MaxProxyBranch = 255
 	// MaxProxyInput is the most bytes of the standard input of the main process, as the order for it has them.
 	MaxProxyInput = 8 << 20
 )
@@ -62,6 +70,8 @@ type ProxyMessage struct {
 type GuestContainers interface {
 	// Messages gives each message once, and closes once no more come.
 	Messages() <-chan ProxyMessage
+	// Hydrate puts the files of a repository into the workspace, before the first container.
+	Hydrate(ctx context.Context, wanted GuestHydration) (WorkspaceStatus, error)
 	Create(ctx context.Context, container GuestContainer) error
 	Start(ctx context.Context) error
 	// SendInput gives the main process data as its whole standard input, and then the end of it.

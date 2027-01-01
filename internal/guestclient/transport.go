@@ -72,6 +72,7 @@ func routes() map[string]route {
 	add("PUT /v1/connections/{id}", startLimit, open, nil)
 	add("DELETE /v1/connections/{id}", briefLimit, nothing, nil)
 	add("POST /v1/dns", startLimit, queries, nil)
+	add("POST /v1/workspace/hydrate", hydrateLimit, answered, checked(validHydrated))
 	add("POST /v1/workspace/diff", patchLimit, patched, nil)
 	add("GET /v1/transfers/{id}", briefLimit, answered,
 		checked(validTransfer, "bytes", "sha256", "nested_repositories", "ignored_new_files"))

@@ -29,6 +29,9 @@ var (
 type inbox struct {
 	messages chan workloads.ProxyMessage
 	err      error // Why no more come. Read it after messages has closed.
+	// connect and refused are the messages about the link to the server. They don't wait behind the others, and each
+	// holds one at most, however often the proxy says it.
+	connect, refused chan struct{}
 }
 
 // read passes on each message of body until it ends, breaks a limit, or ctx does.
@@ -46,6 +49,18 @@ func (i *inbox) read(ctx context.Context, body io.ReadCloser) {
 			return
 		}
 
+		if said.Kind == workloads.ProxyConnect {
+			leave(i.connect)
+
+			continue
+		}
+
+		if said.Kind == workloads.ProxyRefused {
+			leave(i.refused)
+
+			continue
+		}
+
 		select {
 		case i.messages <- said:
 		case <-ctx.Done():
@@ -53,6 +68,14 @@ func (i *inbox) read(ctx context.Context, body io.ReadCloser) {
 
 			return
 		}
+	}
+}
+
+// leave leaves a signal, unless one is still there.
+func leave(signal chan struct{}) {
+	select {
+	case signal <- struct{}{}:
+	default:
 	}
 }
 
@@ -105,7 +128,7 @@ func fit(kind api.MessageType, present int) bool {
 		return present == hasCertificate
 	case api.MessageTypeOutput:
 		return present == hasStream|hasData
-	case api.MessageTypeOutputGap:
+	case api.MessageTypeOutputGap, api.MessageTypeConnect, api.MessageTypeRefused:
 		return present == 0
 	case api.MessageTypeOutputEnd, api.MessageTypeDisconnected:
 		return present&^hasProblem == 0

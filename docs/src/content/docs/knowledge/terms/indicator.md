@@ -4,6 +4,7 @@ title: indicator
 x-afakt-id: 01mayvmqb0f0ya0ehkca1h7pzn
 description: What says which results of a function count, and which of them are good.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [health]
 generated:
   by: claude-code/claude-opus-5-6

@@ -345,7 +345,49 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 	}
 }
 
+// Safety: a proxy that was ended for its memory is the reason, also when its connection to the guest broke first.
+// Liveness: that end waits for no exit of the VM.
+func TestSuperviseKeepsTheProxysMemoryAsTheReason(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine, guest := newEndingVM(), guestThat(fails)
+		guest.why = errors.Join(ErrProxyMemory, ErrDisconnected)
+
+		close(guest.ended)
+
+		began := time.Now()
+		err := supervise(machine, guest, newHalt(), io.Discard)
+
+		if !errors.Is(err, ErrProxyMemory) || time.Since(began) != 0 {
+			t.Fatalf("after %v: %v", time.Since(began), err)
+		}
+	})
+}
+
+// needsUnix skips a test of what the provider doesn't do yet on a system whose
+// files have no permission bits, as on Windows.
+func needsUnix(t *testing.T, what string) {
+	t.Helper()
+
+	probe := filepath.Join(t.TempDir(), "probe")
+	err := os.WriteFile(probe, nil, privateFile)
+	info, statErr := os.Stat(probe)
+
+	if errors.Join(err, statErr) != nil || info == nil {
+		t.Fatal(err, statErr)
+
+		return
+	}
+
+	if info.Mode().Perm() != privateFile {
+		t.Skip("not without Unix file modes yet (tbhb-dev/afakt#3013): " + what)
+	}
+}
+
 func TestMachineChecksScratch(t *testing.T) {
+	needsUnix(t, "the disks' files aren't made as Windows needs them")
+
 	var plan boot
 
 	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
@@ -393,7 +435,7 @@ func checkSigned(t *testing.T, plan boot, spec workloads.Machine) {
 	t.Helper()
 
 	err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
-	_, signErr := sign(&spec)
+	_, signErr := sign(&spec, "workload_01made0up")
 	folder, folderErr := os.Stat(bootDir)
 	file, fileErr := os.Stat(spec.Initrd)
 
@@ -564,6 +606,8 @@ func TestTakeGraceful(t *testing.T) {
 }
 
 func TestStorageSizes(t *testing.T) {
+	needsUnix(t, "the disks' files aren't sparse, and fill the drive")
+
 	sizes := rapid.Int64Range(diskSize, 64<<30)
 	targets := rapid.SampledFrom([]int64{0, diskSize, 32 << 30, 64 << 30, 128 << 30})
 
@@ -594,7 +638,7 @@ func TestStorageSizes(t *testing.T) {
 
 		t.Chdir(t.TempDir())
 
-		_, args, err := plan.storage(t.Context(), wantScratch, wantWork)
+		_, args, _, err := plan.storage(t.Context(), wantScratch, wantWork)
 		if err != nil {
 			draw.Fatal(err)
 		}
@@ -655,14 +699,20 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, replaced := plan.clone(t.Context(), dest)
+		again, secondErr := plan.clone(t.Context(), dest)
 		blank, blankErr := blankDisk(source)
 		data, readErr := os.ReadFile(filepath.Clean(disk))
 
-		if !errors.Is(replaced, os.ErrExist) || !blank || string(data) != "changed" ||
-			errors.Join(blankErr, readErr) != nil {
-			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %q, %v",
-				template, replaced, blank, blankErr, data, readErr)
+		// The next instance keeps the workspace, and gets a new scratch disk.
+		want := "changed"
+		if dest == scratchDisk {
+			want = string(make([]byte, size))
+		}
+
+		if again != disk || !blank || string(data) != want ||
+			errors.Join(secondErr, blankErr, readErr) != nil {
+			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %d bytes, %v",
+				template, secondErr, blank, blankErr, len(data), readErr)
 		}
 	}
 }

@@ -108,8 +108,8 @@ A token has the workload's ID and the number of its instance. [It doesn't say wh
 
 - **The supervisor gets the tokens from the server.** Each is for one service. It keeps the one for the workload API, and gives its proxy those that it needs, such as the one for models or for afakt's API. Only an instance with a `gitSigning` entry gets one for signatures.
 - **The server checks each request's token,** its audience and whether the instance is current. Then it finds the launch that's [bound](execution.md#the-binding) to that instance in its own records.
-- **The guest never gets a token.** [Launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml) is the requirement for that, which RFC-0023 [widens to each token of a workload](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls).
-- **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. RFC-0023 [changes the requirement](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls) [token after its launch](../../../../../../requirements/server/token-after-launch.yaml) to match.
+- **The guest never gets a token.** [Launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml) is the requirement for that, for each token of a workload and the key of its certificate.
+- **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. [Token after its launch](../../../../../../requirements/server/token-after-launch.yaml) is the requirement for that.
 - **Until tokens come, the server's records alone identify a launch.**
 
 ### The launch token
@@ -127,7 +127,7 @@ These come from the code on `main`:
 - **The server takes a workload's ID from a header, without proof.** `internal/adapter/inbound/supervisorlink/serve.go` reads `Afakt-Workload-Id` and `Afakt-Profile` from each model request. Its only check is that the peer of `link.sock` runs as the server's own user (`sockets.SameUser`, wired in `internal/bootstrap/server/server.go`). `Gateway.Serve` in `internal/app/llmgateway/gateway.go` says that the caller vouches for the ID. Any program of that user can send any workload's ID with any LLM profile.
 - **No model request belongs to a launch.** `llm.ModelScope` in `internal/domain/llm` has the workload's ID, the secret, and the provider's host. The gateway gets its secret through `GrantForProfile`, which doesn't record a launch. `GrantModelRequests`, which would record one in the audit log, has callers only in tests.
 - **Launches live only in Temporal.** `AgentStarter` in `internal/adapter/outbound/temporalserver/agent.go` reads each launch from the workflow's history. No table in the server's database has launches. Migration `0019` dropped `workload_execs`, with its unused column `agent_launch_id`.
-- **Agents have no ID,** and nobody has a SPIFFE ID or a token yet. Each boot already gets two self-signed certificates for the guest-supervisor connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what `main` has today.
+- **Agents have no ID,** and nobody has a SPIFFE ID or a token yet. Each boot already gets two self-signed certificates for the guest-supervisor connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. In `afakt-next`, only the host has a certificate, with the workload's SPIFFE ID. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what `main` has today.
 
 ## When something fails
 

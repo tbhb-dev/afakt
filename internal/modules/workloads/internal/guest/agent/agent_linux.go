@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -33,7 +34,7 @@ var errSignInTime = errors.New("the host didn't say hello in time")
 
 // Config is what Run needs of the guest.
 type Config struct {
-	// Folder has the boot files, which Run reads and deletes.
+	// Folder has the boot files, which Run reads. None is a secret, so they stay.
 	Folder string
 	// Dial opens a new connection to the host.
 	Dial func(context.Context) (net.Conn, error)
@@ -46,18 +47,18 @@ type Config struct {
 	// Nothing starts anymore when Run calls it, but what has started can still
 	// run, also what a canceled start left behind.
 	Save func(grace time.Duration) error
-	// Network gives programs the names, has ask answer their other lookups, and
-	// sends their connections to dial. It runs once, before the container is
-	// made, and lasts until ctx ends. Nil is the guest's own network, which
-	// needs lo to be up already. Tests set it, because that one needs root.
-	Network func(ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc) error
+	// Network gives programs the names, and sends their connections to dial. It
+	// runs once, before the container is made, and lasts until ctx ends. Nil is
+	// the guest's own network, which needs lo to be up already. Tests set it,
+	// because that one needs root.
+	Network func(ctx context.Context, names []string, dial capture.DialFunc) error
 }
 
 // Run signs in once, and serves the host's calls until the connection is over. It returns nil only after a
 // successful save whose answer was sent. Either way, the caller powers the guest off: Run doesn't wait for
 // processes or their streams.
 func Run(ctx context.Context, config Config) error {
-	identity, err := readIdentity(config.Folder)
+	trusted, err := guestcheck.Read(config.Folder)
 	if err != nil {
 		return err
 	}
@@ -87,7 +88,7 @@ func Run(ctx context.Context, config Config) error {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	return serve(serving, config.Dial, handler, identity, mux, &heard)
+	return serve(serving, config.Dial, handler, trusted, mux, &heard)
 }
 
 // serve dials the host and serves on the connection. It dials again until the host has said hello, and then never,
@@ -96,14 +97,14 @@ func serve(
 	ctx context.Context,
 	dial func(context.Context) (net.Conn, error),
 	handler *httpguest.Handler,
-	identity httpguest.Identity,
+	trusted guestcheck.Host,
 	mux http.Handler,
 	heard *atomic.Bool,
 ) error {
 	for {
 		conn, err := dial(ctx)
 		if err == nil {
-			err = handler.Serve(ctx, conn, identity, mux)
+			err = handler.Serve(ctx, conn, trusted, mux)
 			if err == nil || heard.Load() {
 				return err
 			}
@@ -143,7 +144,7 @@ func newGuest(ctx context.Context, config Config, signedIn func()) *guest {
 			set = network
 		}
 
-		return set(ctx, names, made.Ask, made.dialer())
+		return set(ctx, names, made.dialer())
 	}
 
 	return made

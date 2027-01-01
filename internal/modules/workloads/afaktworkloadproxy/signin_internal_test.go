@@ -6,6 +6,7 @@ package afaktworkloadproxy
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	guest "go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // fakePort gives the connections that a test puts into it.
@@ -77,7 +79,7 @@ type signing struct {
 	t        *testing.T
 	port     *fakePort
 	identity guestclient.Identity
-	peer     guest.Identity
+	peer     guestcheck.Host
 }
 
 func newSigning(t *testing.T) signing {
@@ -203,7 +205,7 @@ func TestAStrayConnectionDoesNotCostTheBoot(t *testing.T) {
 	}
 }
 
-// Safety: a guest with the boot's certificate that breaks the protocol gets no other try.
+// Safety: a guest that finishes the handshake and breaks the protocol gets no other try.
 func TestAViolationEndsTheSignIn(t *testing.T) {
 	t.Parallel()
 
@@ -217,6 +219,147 @@ func TestAViolationEndsTheSignIn(t *testing.T) {
 	session, err := around.signIn(t.Context())
 	if session != nil || !errors.Is(err, guestclient.ErrViolation) || !around.port.isClosed() {
 		t.Fatalf("got %v, and a closed port: %t", err, around.port.isClosed())
+	}
+}
+
+// countedConn counts the bytes that arrive.
+type countedConn struct {
+	net.Conn
+
+	read atomic.Int64
+}
+
+func (c *countedConn) Read(data []byte) (int, error) {
+	n, err := c.Conn.Read(data)
+	c.read.Add(int64(n))
+
+	return n, errors.Join(err)
+}
+
+// held is a connection of the guest whose handshake runs: it has the host's answer, and holds back its own end.
+type held struct {
+	finish chan struct{} // Close it to complete the handshake.
+	done   chan error    // how it ended
+}
+
+// hold starts such a handshake on conn, and closes conn once it has completed, so that no session comes of it.
+func (s signing) hold(ctx context.Context, conn net.Conn) held {
+	s.t.Helper()
+
+	made := held{finish: make(chan struct{}), done: make(chan error, 1)}
+	config := s.peer.ClientConfig()
+	check := config.VerifyConnection
+	running := make(chan struct{})
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		close(running)
+		<-made.finish
+
+		return check(state)
+	}
+
+	go func() {
+		err := tls.Client(conn, config).HandshakeContext(ctx)
+		_ = conn.Close()
+
+		made.done <- err
+	}()
+
+	select {
+	case <-running:
+	case <-ctx.Done():
+		s.t.Error("the handshake didn't start")
+	}
+
+	return made
+}
+
+// Safety: the guest shows no certificate, so the first connection whose handshake completes is the only one of the
+// boot. Another gets nothing, also while that handshake still runs, and also if the session then fails.
+func TestASecondConnectionGetsNothing(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	first := around.connect()
+	second := &countedConn{Conn: around.connect(), read: atomic.Int64{}}
+
+	signedIn := make(chan error, 1)
+
+	go func() {
+		session, err := around.signIn(ctx)
+		if session != nil {
+			_ = session.Close()
+		}
+
+		signedIn <- err
+	}()
+
+	running := around.hold(ctx, first)
+	secondDone := make(chan error, 1)
+
+	go func() {
+		secondDone <- tls.Client(second, around.peer.ClientConfig()).HandshakeContext(ctx)
+	}()
+
+	// A host that took both would have answered the second one by now.
+	time.Sleep(200 * time.Millisecond)
+
+	during := second.read.Load()
+
+	close(running.finish)
+
+	completed, ended := <-running.done, <-signedIn
+	if completed != nil || ended == nil || errors.Is(ended, guestclient.ErrHandshake) {
+		t.Errorf("the first handshake: %v, and the sign-in: %v", completed, ended)
+	}
+
+	cancel()
+
+	refused := <-secondDone
+	if got := second.read.Load(); refused == nil || during != 0 || got != 0 ||
+		!around.port.isClosed() {
+		t.Errorf("the second connection got %d bytes, then %d in all: %v", during, got, refused)
+	}
+}
+
+// Liveness: a handshake that fails after the host has answered it gives up its turn.
+func TestAFailedHandshakeGivesUpItsTurn(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	stray := around.connect()
+	signedIn := make(chan error, 1)
+
+	go func() {
+		session, err := around.signIn(ctx)
+		if session != nil {
+			_ = session.Close()
+		}
+
+		signedIn <- err
+	}()
+
+	// It takes the host's answer, and refuses the certificate.
+	config := around.peer.ClientConfig()
+	config.VerifyConnection = func(tls.ConnectionState) error { return errNoGuest }
+
+	refused := tls.Client(stray, config).HandshakeContext(ctx)
+	if !errors.Is(refused, errNoGuest) {
+		t.Fatalf("the stray handshake: %v", refused)
+	}
+
+	around.guest(nil)
+
+	err := <-signedIn
+	if err != nil {
+		t.Error(err)
 	}
 }
 

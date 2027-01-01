@@ -7,12 +7,16 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -22,6 +26,7 @@ const maxOrder = 8 << 20
 var (
 	errContainers  = errors.New("workload proxy: Deps.Containers is nil")
 	errNameServers = errors.New("workload proxy: Deps.NameServers is nil")
+	errServer      = errors.New("workload proxy: Deps.Server is nil")
 )
 
 // Containers is what the orders of the supervisor work on: the containers in the guest of one boot.
@@ -30,16 +35,28 @@ type Containers interface{ workloads.GuestContainers }
 // NameServers takes the host's name servers, which the proxy asks.
 type NameServers interface{ workloads.HostNameServers }
 
+// Server is the proxy's link to the server.
+type Server interface {
+	// Replace takes what the proxy needs to reach the server, in place of all that it had.
+	Replace(access serverlink.Access) error
+	// Wanted receives when the link needs the supervisor to connect a socket.
+	Wanted() <-chan struct{}
+	// Refused receives when the server has refused a token.
+	Refused() <-chan struct{}
+}
+
 // Deps is what a Handler needs.
 type Deps struct {
 	Containers  Containers
 	NameServers NameServers
+	Server      Server
 }
 
 // Handler serves the supervisor's orders.
 type Handler struct {
 	containers Containers
 	servers    NameServers
+	server     Server
 }
 
 var _ ServerInterface = (*Handler)(nil)
@@ -54,7 +71,13 @@ func New(deps Deps) (*Handler, error) {
 		return nil, errNameServers
 	}
 
-	return &Handler{containers: deps.Containers, servers: deps.NameServers}, nil
+	if deps.Server == nil {
+		return nil, errServer
+	}
+
+	return &Handler{
+		containers: deps.Containers, servers: deps.NameServers, server: deps.Server,
+	}, nil
 }
 
 // RegisterHTTP adds the routes to mux.
@@ -71,21 +94,41 @@ func (h *Handler) GetMessages(writer http.ResponseWriter, request *http.Request)
 
 	controller := http.NewResponseController(writer)
 	messages := h.containers.Messages()
+	wanted, refused := h.server.Wanted(), h.server.Refused()
 
 	for controller.Flush() == nil {
+		var said api.Message
+
 		select {
 		case message, open := <-messages:
-			if !open || json.MarshalWrite(writer, wire(message)) != nil {
+			if !open {
 				return
 			}
 
-			_, err := writer.Write([]byte{'\n'})
-			if err != nil {
-				return
-			}
+			said = wire(message)
+		case <-wanted:
+			said = wire(linkMessage(workloads.ProxyConnect))
+		case <-refused:
+			said = wire(linkMessage(workloads.ProxyRefused))
 		case <-request.Context().Done():
 			return
 		}
+
+		if json.MarshalWrite(writer, said) != nil {
+			return
+		}
+
+		_, err := writer.Write([]byte{'\n'})
+		if err != nil {
+			return
+		}
+	}
+}
+
+// linkMessage is a message about the link to the server, which has nothing but its kind.
+func linkMessage(kind workloads.ProxyMessageKind) workloads.ProxyMessage {
+	return workloads.ProxyMessage{
+		Kind: kind, Certificate: "", Stream: 0, Data: nil, Code: nil, Problem: "",
 	}
 }
 
@@ -114,6 +157,97 @@ func wire(message workloads.ProxyMessage) api.Message {
 	}
 
 	return sent
+}
+
+// HydrateWorkspace puts the files of a repository into the workspace.
+func (h *Handler) HydrateWorkspace(writer http.ResponseWriter, request *http.Request) {
+	var order api.Hydrate
+
+	if !accept(writer, request, &order) {
+		return
+	}
+
+	status, err := h.containers.Hydrate(request.Context(), hydration(order))
+	if err != nil {
+		refuse(writer, err)
+
+		return
+	}
+
+	said := api.Hydrated{Commit: cut(status.Commit, workloads.MaxProxyCommit), Branch: nil}
+	if status.Branch != "" {
+		said.Branch = new(cut(status.Branch, workloads.MaxProxyBranch))
+	}
+
+	answer(writer, http.StatusOK, said)
+}
+
+func hydration(order api.Hydrate) workloads.GuestHydration {
+	return workloads.GuestHydration{
+		UID: order.Uid, GID: order.Gid, Names: list(order.Names),
+		Git: &workloads.JobGit{
+			Repository:   order.Git.Repository,
+			Ref:          text(order.Git.Ref),
+			Branch:       text(order.Git.Branch),
+			CreateBranch: order.Git.CreateBranch,
+		},
+	}
+}
+
+// ReplaceAccess takes a new set for the link to the server. Its answers quote nothing of the set, which has tokens.
+func (h *Handler) ReplaceAccess(writer http.ResponseWriter, request *http.Request) {
+	var order api.Access
+
+	if !accept(writer, request, &order) {
+		return
+	}
+
+	access, err := serverAccess(order)
+	if err == nil {
+		err = h.server.Replace(access)
+	}
+
+	if err != nil {
+		writer.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func serverAccess(order api.Access) (serverlink.Access, error) {
+	var none serverlink.Access
+
+	domain, err := spiffe.ParseTrustDomain(order.TrustDomain)
+	if err != nil {
+		return none, fmt.Errorf("read the trust domain: %w", err)
+	}
+
+	bundle, err := spiffe.ParseBundle(domain, []byte(order.TrustBundle))
+	if err != nil {
+		return none, fmt.Errorf("read the trust bundle: %w", err)
+	}
+
+	return serverlink.Access{
+		Origin: order.Origin,
+		Bundle: bundle,
+		LLM:    serverToken(order.Llm),
+		API:    serverToken(order.Api),
+	}, nil
+}
+
+func serverToken(given *api.AccessToken) *serverlink.Token {
+	if given == nil {
+		return nil
+	}
+
+	return &serverlink.Token{
+		Value: spiffe.NewSecret(
+			given.Token,
+		),
+		Left: time.Duration(given.ExpiresInMs) * time.Millisecond,
+	}
 }
 
 // CreateContainer creates the main container.

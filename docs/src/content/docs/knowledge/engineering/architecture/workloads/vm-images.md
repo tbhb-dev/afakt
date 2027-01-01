@@ -213,7 +213,7 @@ Some files are different for each boot, or belong to the installed version of af
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | The [launcher](container-init.md#the-launcher), `afakt-launch` (proposed) | It has to fit the guest agent, which writes its arguments |
 | [`catatonit`](container-init.md#process-1) (proposed) | It changes together with the launcher, because both are in the same folder of each container |
-| The certificates and the key for the guest-proxy connection. See [VM control API](vm-control-api.md) | They belong to one boot |
+| The files for the guest-proxy connection. See [VM control API](vm-control-api.md) | They belong to one boot |
 | The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
 | The certificate of the workload's own [certificate authority](identity.md) | Each boot has another one |
 
@@ -469,11 +469,11 @@ The signature must come from this identity alone. afakt has both values built in
 | `partial/HASH.lock` | A lock for each download. Cleanup removes it |
 | `guest/HASH.json` | One for each complete set. Records its version and arrival time as well as the file digests |
 | `templates/` | Unpacked templates, one for each size |
-| `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
+| `vhd/HASH.vhd` | Proposed, only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
 
 - **The cache has a size limit.** Its [cleanup](container-images.md#cache) keeps the VM image of each workload, and deletes unfinished downloads that nobody is writing, after a day or when the cache is over its limit.
 - **The folder has mode `0700`, and the files have `0400`.** Replace a file, and never change it.
-- **On Windows, each workload gets a copy** of the kernel and initrd, and of the disks (proposed). The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
+- **On Windows, each virtual machine gets a copy** of the kernel and initrd, and of the disks. The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
 - **Elsewhere, all workloads share the files.** The hypervisor process can only read them.
 
 ### Before each boot

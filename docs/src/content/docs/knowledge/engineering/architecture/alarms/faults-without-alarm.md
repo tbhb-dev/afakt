@@ -28,6 +28,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [An agent launch ends without a valid result](../../faults/agent-result-invalid.md)
 - [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
 - [A worker is older than the server](../../faults/worker-older-than-server.md)
+- [Someone starts a worker with an administrator's rights](../../faults/worker-run-as-administrator.md)
 - [A running command loses its connection](../../faults/client-disconnects.md)
 - [The shell hook can't read a call or write its answer](../../faults/command-hook-stream-broken.md)
 - [A command's input stops halfway](../../faults/command-input-cut.md)
@@ -103,6 +104,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 The new guest API detects [an incomplete connection report](../../faults/guest-connection-report-incomplete.md) and [an unavailable trust bundle](../../faults/guest-trust-bundle-unavailable.md). The supervisor still uses the current guest API.
 
+The guest's DNS server doesn't pass queries to its relay yet, so [a lookup that the host doesn't answer](../../faults/name-lookup-unanswered.md) affects nobody.
+
 [The API answer doesn't arrive in full](../../faults/api-answer-incomplete.md). Whoever called the TypeScript client sees the error once afakt uses the client.
 
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.
@@ -126,6 +129,8 @@ When the scheduler begins to place instances, decide again which of these needs 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 [Adding a repository fails](../../faults/repository-add-fails.md): no route or command calls the add yet. Once one does, whoever asks for the repository gets the error.
+
+No program starts a virtual machine on Windows yet. Once one does, whoever starts a workload gets the error of [a full disk](../../faults/windows-disk-full.md) or of [a compressed or encrypted folder](../../faults/windows-disk-folder-compressed.md).
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 

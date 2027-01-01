@@ -12,6 +12,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T03:39:33Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
@@ -48,7 +52,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor already reads nothing from the guest, because the proxy starts and watches the containers on its orders. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**Both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open. On Windows, the new module tree starts both processes. The sandbox keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor already reads nothing from the guest, because the proxy starts and watches the containers on its orders. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
@@ -88,7 +92,7 @@ In the first version, the proxy adds one kind of credential, for GitHub's API, a
 - **Of the [proxy-server connection](../../../terms/proxy-server-connection.md).** The supervisor connects, and the proxy does the encryption, because in its sandbox it [can't look up the server's name](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). In the first version, the server also listens on a Unix socket, which is a file.
 - **Of a call on the [control socket](#control-socket),** such as `exec`. The supervisor checks the control key first.
 
-The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). A trial on Windows passed a Hyper-V socket that way, and it works.
+The supervisor reads nothing from the first two. RFC-0019 has [how a socket gets there on each system](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on). On Windows, the supervisor passes it with `WSADuplicateSocket`. A Hyper-V socket got there that way, without a sandbox.
 
 **Each process has its own connection to the server.** At first, both use the server's Unix socket as the same user, and the supervisor shows the worker's claim. Later, each has a token for one service, as [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md) describes. Credentials, network rules, and audit records use the supervisor's [connection](network-egress.md#supervisor-server-connection). On the proxy's are model requests, signatures, name lookups, and the commands and ports that the server opens. Unlike the guest-proxy connection, these two get [HTTP/2 pings](../../../rfcs/0019-workload-trust-boundary/processes.md#connections-to-the-server).
 
@@ -114,7 +118,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
-| 5 | Make the certificates and keys for the guest-proxy connection, and write the guest's part into the files that it boots from | Supervisor |
+| 5 | Make the certificate and key for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Lock itself in its sandbox, and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
 | 8 | Open its connection to the server and the one for the proxy, and pass that socket on | Supervisor |
@@ -125,7 +129,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 
 - **This is the order with the proxy's sandbox.** The first version has none, and [starts the machine first](../../../rfcs/0019-workload-trust-boundary/steps.md#order-of-the-start). The supervisor requests the values, accepts the guest's connection, and only then starts the proxy.
 - **With the sandbox, code from the guest can't run before step 11.** If the proxy can't lock itself in, the virtual machine doesn't start. A weaker mode doesn't exist.
-- **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate, and the files that the guest boots from have no secret.
+- **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate. The files that the guest boots from have no secret for this connection.
 - **Keys and values go through the pipe,** never through arguments or the environment, because other processes can read those.
 - **The control socket opens before the boot,** so that a destroy works during the boot too.
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
@@ -214,7 +218,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 
 **A [suspension](instances.md#idle-conversations) saves the memory.** The guest writes everything to its disks and freezes their file systems, and the worker pauses the virtual machine and saves its memory. Its process then ends. The worker stores the disks once the memory goes.
 
-**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. Until [step 5 of RFC-0023](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps), the key of the boot goes there too. A value of a credential never does. A reader gets nothing from these keys that the memory itself doesn't give.
+**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. A value of a credential never goes into the file. A reader gets nothing from the key that the memory itself doesn't give.
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
@@ -285,7 +289,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | The guest agent started three times in 10 minutes | The instance is `Lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can keep its [key](identity.md#open-questions). Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and a guest signs in once for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.
@@ -304,6 +308,8 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | **The first process of a container** | The kernel ends all other processes in that container. For a main process, that's the normal end, and the restart policy decides. For `catatonit`, the proxy starts the container again (proposed) |
 | **Worker** | Nothing, for the workload. The next worker adopts it |
 | **Server** | The containers run on. Model requests and signatures fail. Once the server can renew and withdraw values, requests with a credential [go on for a limited time](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away). The supervisor dials both connections again. Launches and new commands wait |
+
+**A lost connection to the guest may come from the machine's end.** The new module tree's supervisor waits up to 1 second for the hypervisor's exit before it blames the connection.
 
 **A supervisor that doesn't answer within 1 second** counts as dead when the worker requests a destroy. The worker kills the supervisor, and the virtual machine ends with it. That's the last resort everywhere. It has to work on each system:
 

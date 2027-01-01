@@ -16,6 +16,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
 )
 
@@ -118,7 +120,7 @@ func TestTemporalHistorySurvivesRestart(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 
 	var runID string
 
@@ -127,7 +129,7 @@ func TestTemporalHistorySurvivesRestart(t *testing.T) {
 	})
 
 	info, err := os.Stat(filepath.Join(dir, temporalDirName))
-	if err != nil || info.Mode().Perm() != 0o700 {
+	if err != nil || !filestest.HasMode(info, 0o700) {
 		t.Fatalf("Temporal's folder = %v, %v; want mode 700", info, err)
 	}
 
@@ -141,7 +143,7 @@ func TestOutsideTemporal(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
 	outside, err := temporalserver.Start(
-		t.Context(), "test", t.TempDir(), slog.New(slog.DiscardHandler),
+		t.Context(), "test", shortfoldertest.Data(t), slog.New(slog.DiscardHandler),
 	)
 	if err != nil || outside == nil {
 		t.Fatal(err)
@@ -156,7 +158,7 @@ func TestOutsideTemporal(t *testing.T) {
 		}
 	})
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 
 	var deps moduleDeps
 
@@ -190,7 +192,9 @@ func TestNoStartWithoutTheOutsideTemporal(t *testing.T) {
 	var stderr bytes.Buffer
 
 	// Nothing listens on the port 1 of the loopback address.
-	args := []string{"--data-dir=" + t.TempDir(), testHealthFlag, "--temporal-address=127.0.0.1:1"}
+	args := []string{
+		"--data-dir=" + shortfoldertest.Data(t), testHealthFlag, "--temporal-address=127.0.0.1:1",
+	}
 
 	status := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"), defaultModules())
 	if status == 0 || !strings.Contains(stderr.String(), "dial Temporal") {
@@ -220,7 +224,7 @@ func TestTemporalSettings(t *testing.T) {
 		},
 	} {
 		proc := newTestProcess(
-			append([]string{testDataDirFlag}, test.args...), io.Discard, io.Discard, "test",
+			append([]string{testDataDirFlag()}, test.args...), io.Discard, io.Discard, "test",
 		)
 
 		proc.LookupEnv = envLookup(test.env)

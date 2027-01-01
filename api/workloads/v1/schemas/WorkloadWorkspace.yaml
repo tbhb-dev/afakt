@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type: object
+additionalProperties: false
+required: [git]
+properties:
+  git: {description: A clone of a repository over HTTPS., $ref: ./WorkloadWorkspaceGit.yaml}

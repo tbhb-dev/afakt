@@ -30,13 +30,13 @@ func document() handover.Document {
 		HostCertificate: []byte(
 			"host",
 		),
-		HostKey:          handover.NewKey([]byte(unsaid)),
-		GuestCertificate: []byte("guest"),
+		HostKey: handover.NewKey([]byte(unsaid)),
 		Credentials: []handover.Credential{
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
 		AllowPrivate: []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80")},
 		NameServers:  []netip.AddrPort{netip.MustParseAddrPort("[2001:db8::1]:53")},
+		Inherited:    []byte("handles"),
 	}
 }
 

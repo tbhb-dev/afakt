@@ -52,7 +52,6 @@ func comparableSentinels() []sentinel {
 			workloads.ErrFilesLeft,
 			"workload stopped, but not all its files were deleted",
 		},
-		{workloads.ErrNotStarted, "the main process didn't start"},
 		{
 			workloads.ErrManaged,
 			"it's a workload from the server, so " +
@@ -103,6 +102,7 @@ func valueSentinels() []sentinel {
 		{workloads.ErrWorkerNotFound, "worker not found"},
 		{workloads.ErrStale, "worker changed"},
 		{workloads.ErrRemoved, "worker removed"},
+		{workloads.ErrRunSuperseded, "a newer run of the worker has reported"},
 		{workloads.ErrInvalidLabel, "invalid label change"},
 		{workloads.ErrNoLabel, "no such label"},
 		{workloads.ErrTooManyLabels, "too many labels"},

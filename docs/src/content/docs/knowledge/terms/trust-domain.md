@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Each [SPIFFE Verifiable Identity Document](spiffe-verifiable-identity-document.md) names a party inside one. afakt plans for an operator to set the name once and never change it. Without a choice, it's to be the server's DNS name, or a generated name on one computer. afakt doesn't issue these identities yet. See [workload identity](../engineering/architecture/workloads/identity.md).
+Each [SPIFFE Verifiable Identity Document](spiffe-verifiable-identity-document.md) names a party inside one. afakt plans for an operator to set the name once and never change it. Without a choice, the server is to make one from the deployment's ID. afakt doesn't issue these identities yet. See [workload identity](../engineering/architecture/workloads/identity.md).

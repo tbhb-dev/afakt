@@ -20,6 +20,10 @@ import (
 
 const chunk = 32 << 10
 
+// bulkLimit bounds a boot that moves more than 64 MiB of output. Under the race
+// detector, that took up to 15 s with 8 copies of these tests at once.
+const bulkLimit = time.Minute
+
 // testOutput is the main task's output: left pieces on stdout and then on
 // stderr, each after pause. If hangs, it doesn't end.
 type testOutput struct {
@@ -94,7 +98,10 @@ type outputRun struct {
 func runOutput(t *testing.T, output *testOutput, limit time.Duration) (context.Context, outputRun) {
 	t.Helper()
 
-	ctx, fixture := newWorld(t, realProxy)
+	_, fixture := newWorld(t, realProxy)
+	ctx, cancel := context.WithTimeout(t.Context(), max(limit, testLimit))
+	t.Cleanup(cancel)
+
 	dir := t.TempDir()
 	fixture.guest.output = output
 	fixture.supervisor.OutputDir, fixture.supervisor.DrainLimit = dir, limit
@@ -200,7 +207,7 @@ func TestLostOutputIsLogged(t *testing.T) {
 
 	ctx, run := runOutput(t, &testOutput{
 		stdout: over, stderr: 1, missed: 7, pause: 0, hangs: false,
-	}, testLimit)
+	}, bulkLimit)
 	close(run.fixture.guest.exited) // The output ends with the exit.
 	receive(ctx, t, run.session.MainOutputDone())
 

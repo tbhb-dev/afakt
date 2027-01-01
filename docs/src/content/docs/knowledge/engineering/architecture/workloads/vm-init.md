@@ -190,7 +190,7 @@ The new guest agent takes these steps (proposed):
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
 4. Listen again on the ports from the table before.
 5. Load the containers and tasks from containerd, open the pipes with their output again, and go on writing the logs.
-6. Read the certificates and the key for the guest-proxy connection again, dial the host, and authenticate.
+6. Read the two files for the guest-proxy connection again, dial the host, and check it.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
 8. Open the control stream. That stops the timer from step 1.
 
@@ -289,7 +289,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 ## In the first iteration
 
 - **PID 1 is one Go program, `afakt-guest-init`,** with the work of the guest agent in it. If it crashes, the virtual machine ends. Networking comes first, inside this program. After that, s6 replaces it as PID 1, and the rest becomes `afakt-guest-agent`. Process identity and add-ons need that change.
-- **The guest signs in to its host once.** The host adds the certificates of the boot to the initrd, in the folder `guestconn`. `/init` copies that folder to `/run/afakt`, which is in memory, because the rest of `/run` is on the scratch disk. `afakt-guest-init` deletes the files as soon as it has read them. It then tries to sign in for up to a minute.
+- **The guest signs in to its host once.** The host adds the certificates of the boot to the initrd, in the folder `guestconn`. `/init` copies that folder to `/run/afakt`, which is in memory, because the rest of `/run` is on the scratch disk. `afakt-guest-init` deletes the files as soon as it has read them. It then tries to sign in for up to a minute. In the new programs, the folder is `/run/afakt-next`, and its two files aren't secrets, so they stay.
 - **It powers off when that session ends,** and first prints the reason on the console if something went wrong. It doesn't wait for a save that hangs. Without the folder `guestconn`, it prints one line and powers off at once.
 - **The guest starts the network itself,** and not a service like `early`. `afakt-guest-init` first brings up `lo`. The guest then signs in. Its name server, `resolv.conf`, `afakt0`, and the capture rules follow with the first `container.create`, before the container exists. They start once in each boot, and the host connects the tunnels of captured connections to public addresses and to the model. [Network egress](network-egress.md#in-the-first-iteration) has a table with what a program sees.
 - **s6 already runs, but only for a moment.** The initrd uses s6 and s6-rc to load the kernel modules and lock the kernel, and stops them before it hands over.
@@ -302,7 +302,6 @@ On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) 
 
 ## Open questions
 
-- **Where does the key for the guest-proxy connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
 - **What happens to captured connections while the guest agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
 - **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without authentication, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
 - **Does this design work on each hypervisor?** The current versions of s6 have only run on macOS, with an arm64 guest. Recommendation: the boot test covers Cloud Hypervisor and Hyper-V before an image for them comes out.

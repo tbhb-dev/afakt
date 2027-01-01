@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 type workerRecords struct {
@@ -223,6 +224,7 @@ func (d *workerDisk) Boot(
 	instance workloads.Folder,
 	run int64,
 	room func(context.Context) bool,
+	reissue func(context.Context) (handover.Access, error),
 ) error {
 	if !room(ctx) {
 		return nil
@@ -230,6 +232,12 @@ func (d *workerDisk) Boot(
 
 	d.boots++
 	d.bootRun = run
+
+	// As the folders do, right before the supervisor starts.
+	_, err := reissue(ctx)
+	if err != nil {
+		return err
+	}
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
@@ -312,6 +320,18 @@ type workerServer struct {
 	input       []byte
 	inputErr    error
 	inputClaims []workloads.Claim
+
+	// Who a boot asked a token for, and what the server answers.
+	reissued   []workloads.Claim
+	reissueErr error
+}
+
+func (s *workerServer) Reissue(
+	_ context.Context, claim workloads.Claim,
+) (handover.Access, error) {
+	s.reissued = append(s.reissued, claim)
+
+	return handover.Access{}, s.reissueErr
 }
 
 func (s *workerServer) Input(_ context.Context, claim workloads.Claim) ([]byte, error) {
@@ -413,7 +433,7 @@ func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workload
 
 	report.ID, report.Run = sender.WorkerID, sender.Run
 
-	_, err := loop.attempt(t.Context(), loop.log, &report)
+	_, err := loop.attempt(t.Context(), loop.log, &report, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

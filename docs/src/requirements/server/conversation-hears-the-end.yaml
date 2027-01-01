@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb2danqnepbrpwpge7bmmhfg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a task or conversation that a conversation started ends
+  system: server
+  shall: send the conversation that started it a message with the result, and record the ended task or conversation as the sender
+x-afakt-reason: Without the message, long work stops until a person notices and asks.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  idle-parent:
+    method: test
+    level: whole
+    shows: A conversation starts a task and becomes idle. When the task fails, the conversation wakes and gets the failure. In the record, the task is the sender, even if the result claims to come from the operator.

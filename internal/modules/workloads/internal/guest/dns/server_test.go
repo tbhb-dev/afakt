@@ -11,14 +11,12 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
-	"codeberg.org/miekg/dns/dnsutil"
 	"pgregory.net/rapid"
 
 	wire "codeberg.org/miekg/dns"
@@ -36,77 +34,7 @@ const (
 // The errortype analyzer needs this to check errors.Is with an Errno.
 var _ error = syscall.Errno(0)
 
-var (
-	errQuestions = errors.New("not one question")
-	errSilent    = errors.New("no answer")
-)
-
-// transports are the two that a program can ask over.
-func transports() []string { return []string{"udp", "tcp"} }
-
-// host answers every query that the guest passes on with one address, and records what it got.
-type host struct {
-	mu    sync.Mutex
-	asked []string
-	fails bool
-}
-
-const hostAddress = "100.127.1.0"
-
-func (h *host) ask(_ context.Context, query []byte) ([]byte, error) {
-	message := new(wire.Msg)
-
-	message.Data = append(make([]byte, wire.MsgPrefixSize), query...)
-
-	err := message.Unpack()
-	if err != nil {
-		return nil, fmt.Errorf("unpack: %w", err)
-	}
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if len(message.Question) != 1 {
-		return nil, fmt.Errorf("%w: %d", errQuestions, len(message.Question))
-	}
-
-	question := message.Question[0]
-	h.asked = append(h.asked, question.Header().Name)
-
-	if h.fails {
-		return nil, errSilent
-	}
-
-	reply := dnsutil.SetReply(message)
-	if wire.RRToType(question) == wire.TypeA {
-		reply.Answer = []wire.RR{&wire.A{
-			Hdr:  wire.Header{Name: question.Header().Name, Class: wire.ClassINET, TTL: 7},
-			Addr: netip.MustParseAddr(hostAddress),
-		}}
-	}
-
-	err = reply.Pack()
-	if err != nil {
-		return nil, fmt.Errorf("pack: %w", err)
-	}
-
-	return reply.Data[wire.MsgPrefixSize:], nil
-}
-
-func (h *host) got() []string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	return slices.Clone(h.asked)
-}
-
 func start(tb testing.TB, names ...string) (*dns.Table, string) {
-	tb.Helper()
-
-	return startWith(tb, new(host), names...)
-}
-
-func startWith(tb testing.TB, upstream *host, names ...string) (*dns.Table, string) {
 	tb.Helper()
 
 	table, err := dns.NewTable(names)
@@ -128,7 +56,7 @@ func startWith(tb testing.TB, upstream *host, names ...string) (*dns.Table, stri
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	server := dns.Serve(packets, listener, table, upstream.ask)
+	server := dns.Serve(packets, listener, table)
 
 	tb.Cleanup(server.Close)
 
@@ -189,14 +117,14 @@ func TestAnswers(t *testing.T) {
 		},
 		{allowed + ".", wire.TypeHTTPS, wire.RcodeSuccess, ""},
 		{allowed + ".", wire.TypeTXT, wire.RcodeSuccess, ""},
-		// The host's whole answer, with its own time to live.
-		{"example.com.", wire.TypeA, wire.RcodeSuccess, "example.com. 7 IN A " + hostAddress},
+		{"example.com.", wire.TypeA, wire.RcodeSuccess, "example.com. 60 IN A 100.127.0.3"},
 		{"example.com.", wire.TypeTXT, wire.RcodeSuccess, ""},
 		{"sub." + allowed + ".", wire.TypeA, wire.RcodeNameError, ""},
 		{"afakt.internal.", wire.TypeAAAA, wire.RcodeNameError, ""},
+		{".", wire.TypeNS, wire.RcodeNameError, ""},
 	}
 
-	for _, network := range transports() {
+	for _, network := range []string{"udp", "tcp"} {
 		for _, test := range tests {
 			t.Run(network+" "+test.name+" "+wire.TypeToString[test.kind], func(t *testing.T) {
 				t.Parallel()
@@ -254,83 +182,110 @@ func TestBadNames(t *testing.T) {
 	}
 }
 
-// No name of the guest's own reaches the host, and every other name does, whole, whatever its type.
-func TestOnlyTheOwnNamesStayInTheGuest(t *testing.T) {
+func TestDynamicNames(t *testing.T) {
 	t.Parallel()
 
-	upstream := new(host)
-	_, address := startWith(t, upstream, allowed)
-
+	table, address := start(t)
 	rapid.Check(t, func(run *rapid.T) {
-		zone := rapid.SampledFrom([]string{"afakt.internal", "LocalHost", "example", "internal"}).
-			Draw(run, "zone")
-		prefix := rapid.StringMatching(`([a-z]{1,8}\.)?[a-z]{1,8}\.`).Draw(run, "prefix")
-		kind := rapid.SampledFrom([]uint16{wire.TypeA, wire.TypeAAAA, wire.TypeMX, wire.TypeTXT}).
-			Draw(run, "type")
-		network := rapid.SampledFrom(transports()).Draw(run, "transport")
-		name := prefix + zone + "."
-		before := len(upstream.got())
+		var queries sync.WaitGroup
 
-		code, _ := query(t, network, address, wire.NewMsg(name, kind))
+		name := rapid.StringMatching(`[a-z]{1,12}\.example`).Draw(run, "name")
+		networks := rapid.Permutation([]string{"tcp", "udp"}).Draw(run, "transports")
+		spellings := []string{name + ".", strings.ToUpper(name) + "."}
 
-		own := zone == "afakt.internal" || zone == "LocalHost"
-		asked := upstream.got()[before:]
+		for index, kind := range []uint16{wire.TypeA, wire.TypeAAAA} {
+			queries.Go(func() {
+				message := wire.NewMsg(spellings[index], kind)
+				rcode, got := query(t, networks[index], address, message)
+				pair, _ := table.Addresses(name)
+				ip := []netip.Addr{pair.IPv4, pair.IPv6}[index]
 
-		switch {
-		case own && (code != wire.RcodeNameError || len(asked) != 0):
-			run.Fatalf("%s: got %d, and the host heard %q", name, code, asked)
-		case !own && (code != wire.RcodeSuccess || !slices.Equal(asked, []string{name})):
-			run.Fatalf("%s: got %d, and the host heard %q", name, code, asked)
+				want := spellings[index] + " 60 IN " + wire.TypeToString[kind] + " " + ip.String()
+				if rcode != wire.RcodeSuccess || got != want {
+					t.Errorf("%s: %d %q for %s", ip, rcode, got, name)
+				}
+			})
+		}
+
+		queries.Wait()
+
+		pair, err := table.Lookup(spellings[1])
+		if err != nil {
+			run.Fatalf("%s: %v, %v", name, pair, err)
+		}
+
+		for _, ip := range []netip.Addr{pair.IPv4, pair.IPv6, netip.AddrFrom16(pair.IPv4.As16())} {
+			if got, ok := table.Name(ip); !ok || got != name {
+				run.Fatalf("%s: got %q, want %q", ip, got, name)
+			}
 		}
 	})
 }
 
-// A host that gives no answer is SERVFAIL, and never an address of the guest's own making.
-func TestTheHostDoesNotAnswer(t *testing.T) {
+func TestInternalNames(t *testing.T) {
 	t.Parallel()
 
-	upstream := new(host)
-	upstream.fails = true
+	table, address := start(t)
+	rapid.Check(t, func(run *rapid.T) {
+		zone := rapid.SampledFrom([]string{"afakt.internal", "LocalHost"}).Draw(run, "zone")
+		prefix := rapid.StringMatching(`([a-z]{1,8}\.)?`).Draw(run, "prefix")
+		kind := rapid.SampledFrom([]uint16{wire.TypeA, wire.TypeAAAA, wire.TypeMX}).
+			Draw(run, "type")
+		name := prefix + zone + "."
 
-	table, address := startWith(t, upstream, allowed)
+		code, got := query(t, "udp", address, wire.NewMsg(name, kind))
+		if code != wire.RcodeNameError || got != "" {
+			run.Fatalf("%s: got %d %q", name, code, got)
+		}
+	})
 
-	for _, network := range transports() {
-		code, got := query(t, network, address, wire.NewMsg("example.com.", wire.TypeA))
-		if code != wire.RcodeServerFailure || got != "" {
-			t.Errorf("%s: got %d %q", network, code, got)
+	for _, kind := range []uint16{wire.TypeTXT, wire.TypeMX, wire.TypeHTTPS, wire.TypeSVCB} {
+		code, got := query(t, "udp", address, wire.NewMsg("unassigned.example.", kind))
+		if code != wire.RcodeSuccess || got != "" {
+			t.Errorf("type %d: got %d %q", kind, code, got)
 		}
 	}
 
-	if _, assigned := table.Addresses("example.com"); assigned {
-		t.Error("a name of the host got an address in the guest")
+	if _, assigned := table.Addresses("unassigned.example"); assigned {
+		t.Error("a non-address question assigned an address")
 	}
 }
 
 func TestNameCapacity(t *testing.T) {
 	t.Parallel()
 
-	names := make([]string, 0, 256)
-	for i := range 255 {
+	names := make([]string, 0, 0xffff)
+	for i := range 0xfffd {
 		names = append(names, fmt.Sprintf("n%d.test", i))
 	}
 
-	table, err := dns.NewTable(names)
-	if err != nil {
-		t.Fatal(err)
+	table, address := start(t, names...)
+	code, got := query(t, "udp", address, wire.NewMsg("final.example.", wire.TypeA))
 
-		return
+	if code != wire.RcodeSuccess || got != "final.example. 60 IN A 100.127.255.254" {
+		t.Fatalf("final A: got %d %q", code, got)
 	}
 
-	// The host's names start at 256.
-	last, _ := table.Addresses(names[254])
-	if last.IPv4 != netip.MustParseAddr("100.127.0.255") {
-		t.Errorf("the last name got %s", last.IPv4)
+	code, got = query(t, "tcp", address, wire.NewMsg("over.test.", wire.TypeAAAA))
+	if code != wire.RcodeServerFailure || got != "" {
+		t.Errorf("overflow: got %d %q", code, got)
 	}
 
-	_, err = dns.NewTable(append(names, "over.test"))
-	if !errors.Is(err, dns.ErrTooMany) {
-		t.Errorf("256 names: %v", err)
-	}
+	rapid.Check(t, func(run *rapid.T) {
+		unknown := rapid.StringMatching(`[a-z]{1,12}\.overflow`).Draw(run, "new name")
+		_, err := table.Lookup(unknown)
+
+		if !errors.Is(err, dns.ErrTooMany) {
+			run.Fatalf("lookup %s: %v", unknown, err)
+		}
+
+		host := rapid.IntRange(1, len(names)).Draw(run, "existing name")
+		pair, err := table.Lookup(strings.ToUpper(names[host-1]))
+
+		if err != nil || pair.IPv4.String() != fmt.Sprintf("100.127.%d.%d", host>>8, host&0xff) {
+			run.Fatalf("lookup %s: %v, %v", names[host-1], pair, err)
+		}
+	})
 }
 
 func packed(tb testing.TB, name string, kind uint16) []byte {
@@ -346,18 +301,11 @@ func packed(tb testing.TB, name string, kind uint16) []byte {
 	return message.Data[wire.MsgPrefixSize:]
 }
 
-// onlyAllowed fails for an address that the guest made up for a name that its table lacks. The addresses of the
-// host's stand-in are the host's.
 func onlyAllowed(t *testing.T, table *dns.Table, reply *wire.Msg) {
 	t.Helper()
 
 	for _, record := range reply.Answer {
-		address, ok := record.(*wire.A)
-		if ok && address.Addr == netip.MustParseAddr(hostAddress) {
-			continue
-		}
-
-		if _, own := table.Addresses(record.Header().Name); !own {
+		if _, ok := table.Addresses(record.Header().Name); !ok {
 			t.Fatalf("answer for %q", record.Header().Name)
 		}
 	}

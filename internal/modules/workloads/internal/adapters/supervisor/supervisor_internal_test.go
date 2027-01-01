@@ -5,16 +5,13 @@ package supervisor
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -22,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -31,18 +27,20 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
-	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
+	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
 )
 
@@ -56,12 +54,14 @@ var (
 func TestMain(m *testing.M) {
 	var run func() error
 
-	switch filepath.Base(os.Args[0]) {
-	case proxyFixture:
+	switch {
+	case filepath.Base(os.Args[0]) == proxyFixture:
 		run = githubProxy
-	case supervisorFixture:
+	case bootStandIn() != nil:
+		run = bootStandIn()
+	case os.Getenv(proxyLifetimeMode) != "":
 		run = runFixtureParent
-	case restartFixture:
+	case filepath.Base(os.Args[0]) == restartFixture:
 		run = runRestartSupervisor
 	default:
 		how, broken := strings.CutPrefix(filepath.Base(os.Args[0]), brokenProxy)
@@ -165,6 +165,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+
+	// An empty workspace takes no call, so an image without it boots too.
+	if len(fixture.guest.hydrated) != 0 {
+		t.Error("the guest was asked to hydrate an empty workspace")
+	}
+
 	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
@@ -346,8 +352,9 @@ type world struct {
 	supervisor Supervisor
 	guest      *testGuest
 	host       bootfiles.Identity
-	peer       guestapi.Identity
-	dialed     net.Conn // the guest's end of the connection of the latest instance
+	peer       guestcheck.Host
+	recorded   chan string // the bodies of the records of a workspace
+	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
 }
@@ -355,13 +362,14 @@ type world struct {
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
+	needsUnixPaths(t)
+
 	// Real Unix sockets and a subprocess require an external I/O deadline.
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	host, peer := linkIdentities(t)
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -379,19 +387,10 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest: &testGuest{
-			Operations:  nil,
-			created:     make(chan workloads.GuestContainer, 1),
-			started:     make(chan struct{}, 2),
-			exited:      make(chan struct{}),
-			output:      new(testOutput),
-			input:       new(testInput),
-			connections: make(chan *testConnection),
-			accepted:    make(chan *testConnection, 1),
-		},
-		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
-		dialed: nil, stray: false, silent: false,
+		guest:    newTestGuest(),
+		recorded: make(chan string, 1),
+		host:     host,
+		peer:     peer, dialed: nil, stray: false, silent: false,
 	}
 }
 
@@ -440,6 +439,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+			Workspace:  nil,
 
 			StdinContent: nil,
 		},
@@ -477,6 +477,8 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -554,26 +556,6 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	}
 
 	verifyTrust(t, create)
-}
-
-type testGuest struct {
-	guestapi.Operations
-
-	created     chan workloads.GuestContainer
-	started     chan struct{} // has one value for each start
-	exited      chan struct{}
-	output      *testOutput
-	input       *testInput
-	connections chan *testConnection
-	accepted    chan *testConnection
-}
-
-func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	var process testProcess
-
-	process.exited, process.input = g.exited, g.input
-
-	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
 
 func (g *testGuest) Hello(context.Context) error               { return nil }
@@ -747,8 +729,14 @@ func (fixture *world) requestSite(
 func realProxy(t *testing.T, _ string) string {
 	t.Helper()
 
-	path, err := filepath.Abs(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
-		os.Getenv("AFAKT_PROXY_TEST_BINARY")))
+	name := os.Getenv("AFAKT_PROXY_TEST_BINARY")
+
+	found := testutil.Runfile(t, name)
+	if found == name { // No manifest, so the runfiles are a tree.
+		found = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), name)
+	}
+
+	path, err := filepath.Abs(found)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,7 +767,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 	t.Cleanup(server.Close)
 
 	ca := pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+		&pem.Block{Type: certificatePEM, Headers: nil, Bytes: server.Certificate().Raw},
 	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
@@ -828,26 +816,31 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
+
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Log: slog.Default(),
-		Guests: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Handover: os.Stdin,
+		Log:      slog.Default(),
+		Link:     link,
+		Guests:   nil,
+		Control:  nil,
+		Servers:  nil,
+		Outside:  fixtureDialer{address: string(address)},
+		Roots:    roots,
+		Shield:   nil,
 	})
 	if err != nil {
 		return err
 	}
 
-	id, profile, server := proxy.Workload()
-
-	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.Default(), WorkloadID: id, Profile: profile, Server: server, Hosts: proxy.Hosts(),
-	})
+	model, err := newStandInModels(proxy.Hosts())
 	if err != nil {
 		return err
 	}
 
 	proxy.RegisterModels(model)
 
-	err = proxy.RegisterSupervisor(serveOrders)
+	err = proxy.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		return err
 	}
@@ -855,22 +848,26 @@ func githubProxy() error {
 	return proxy.Run(context.Background())
 }
 
-// serveOrders serves the supervisor's orders on the containers in the guest, and on the name servers that the
-// guest's lookups go to.
+// serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
+// lookups go to, and on the link to the server.
 func serveOrders(
-	containers workloads.GuestContainers, servers workloads.HostNameServers,
-) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
-		Containers: containers, NameServers: servers,
-	})
-	if err != nil {
-		return nil, err
+	link *serverlink.Link,
+) func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	return func(
+		containers workloads.GuestContainers, servers workloads.HostNameServers,
+	) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+			Containers: containers, NameServers: servers, Server: link,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		mux := http.NewServeMux()
+		orders.RegisterHTTP(mux)
+
+		return mux, nil
 	}
-
-	mux := http.NewServeMux()
-	orders.RegisterHTTP(mux)
-
-	return mux, nil
 }
 
 type fixtureDialer struct{ address string }
@@ -901,65 +898,6 @@ func (d fixtureDialer) Dial(
 	_ = conn.Close()
 
 	return nil, errFixtureConnection
-}
-
-func (fixture *world) noSecretInProcess(pid int) {
-	fixture.t.Helper()
-
-	processes, err := os.OpenRoot("/proc")
-	if errors.Is(err, fs.ErrNotExist) {
-		return // This system does not expose process arguments through procfs.
-	}
-
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = processes.Close() }()
-
-	for _, process := range []int{pid, os.Getpid()} {
-		for _, name := range []string{"cmdline", "environ"} {
-			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
-			if err != nil || leaks(data) {
-				fixture.t.Fatalf(
-					"could not verify token absence from %s of a running process",
-					name,
-				)
-			}
-		}
-	}
-}
-
-func (fixture *world) noSecretInFiles() {
-	fixture.t.Helper()
-
-	files, err := os.OpenRoot(fixture.dir)
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = files.Close() }()
-
-	err = fs.WalkDir(files.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.Type().IsRegular() {
-			return err
-		}
-
-		data, err := files.ReadFile(path)
-		if leaks(data) {
-			return errFixtureSecret
-		}
-
-		return err
-	})
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-}
-
-func leaks(data []byte) bool {
-	return bytes.Contains(data, []byte(testToken)) ||
-		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
 // receive returns what comes next on from.

@@ -37,8 +37,11 @@ import (
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -166,39 +169,36 @@ func (a *authority) pool() *x509.CertPool {
 }
 
 // linkKeys are the keys of one boot's link to the guest, as each end gets them.
-func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
+func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	t.Helper()
 
-	var host, client x509.Certificate
+	identity, boot, errBoot := bootfiles.New(workloadID)
 
-	host.DNSNames, host.KeyUsage = []string{"host.test"}, x509.KeyUsageDigitalSignature
-	host.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	client.KeyUsage, client.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{
-		x509.ExtKeyUsageClientAuth,
+	host, errHost := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+
+	err := errors.Join(errBoot, errHost)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	hostCertificate, _ := signed(t, &host, nil)
-	guestCertificate, _ := signed(t, &client, nil)
-
-	key, err := x509.MarshalPKCS8PrivateKey(hostCertificate.PrivateKey)
+	key, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return handover.Document{
-			WorkloadID:       workloadID,
-			LLMProfile:       "claude-code:main",
-			ServerSocket:     "set by the world",
-			HostCertificate:  hostCertificate.Certificate[0],
-			HostKey:          handover.NewKey(key),
-			GuestCertificate: guestCertificate.Certificate[0],
-			Credentials: []handover.Credential{
-				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
-			},
-			AllowPrivate: nil,
-			NameServers:  nil,
+		WorkloadID:      workloadID,
+		LLMProfile:      "claude-code:main",
+		ServerSocket:    "set by the world",
+		HostCertificate: identity.Certificate.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		Credentials: []handover.Credential{
+			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
-		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
+		AllowPrivate: nil,
+		NameServers:  nil,
+		Inherited:    nil,
+	}, host
 }
 
 // fakeGuest is a guest with one task that has printed "hello", after it dropped some output, and ended with 7.
@@ -345,7 +345,14 @@ func socketPair(ctx context.Context, t *testing.T) (net.Conn, net.Conn) {
 
 // shortFolder is a new folder. The system limits the length of a socket's path, which a test's own folder can pass.
 func shortFolder() (string, error) {
-	folder, err := os.MkdirTemp("/tmp", "proxy")
+	short := "/tmp"
+
+	_, err := os.Stat(short)
+	if err != nil {
+		short = "" // Windows has no /tmp, and its own temporary folder is short enough.
+	}
+
+	folder, err := os.MkdirTemp(short, "proxy")
 	if err != nil {
 		return "", fmt.Errorf("a short folder: %w", err)
 	}
@@ -675,20 +682,20 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 			t,
 		)
 
-	document, guestIdentity := linkKeys(t)
+	document, host := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
 
 	if change != nil {
 		change(&document)
 	}
 
-	around.run(document, guestIdentity, roots)
+	around.run(document, host, roots)
 
 	return around
 }
 
 // run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
-func (w *world) run(document handover.Document, guestIdentity guest.Identity, roots *authority) {
+func (w *world) run(document handover.Document, host guestcheck.Host, roots *authority) {
 	t := w.t
 	t.Helper()
 
@@ -703,9 +710,12 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
+	log := slog.New(slog.NewJSONHandler(w.logs, nil))
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
+
 	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Handover: &sent, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,
+		Servers: noSockets(), Outside: w.outside, Roots: roots.pool(), Shield: nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -734,33 +744,37 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	err = module.RegisterSupervisor(serveOrders)
+	err = module.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	w.serve(module, guestEnd, guestIdentity)
+	w.serve(module, guestEnd, host)
 	w.supervise()
 }
 
-// serveOrders serves the supervisor's orders on the containers in the guest, and on the name servers that the
-// guest's lookups go to.
+// serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
+// lookups go to, and on the link to the server.
 func serveOrders(
-	containers workloads.GuestContainers, servers workloads.HostNameServers,
-) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
-		Containers: containers, NameServers: servers,
-	})
-	if err != nil {
-		return nil, err
+	link *serverlink.Link,
+) func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	return func(
+		containers workloads.GuestContainers, servers workloads.HostNameServers,
+	) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+			Containers: containers, NameServers: servers, Server: link,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		routes := http.NewServeMux()
+		orders.RegisterHTTP(routes)
+
+		return routes, nil
 	}
-
-	routes := http.NewServeMux()
-	orders.RegisterHTTP(routes)
-
-	return routes, nil
 }
 
 // supervise connects as the supervisor, and reads the first message.
@@ -851,7 +865,7 @@ func (w *world) message() api.Message {
 func (w *world) serve(
 	module *Module,
 	guestEnd net.Conn,
-	identity guest.Identity,
+	host guestcheck.Host,
 ) {
 	t := w.t
 	t.Helper()
@@ -875,7 +889,7 @@ func (w *world) serve(
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, identity, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, host, mux) }()
 
 	go func() { w.done <- module.Run(ctx) }()
 
@@ -971,6 +985,15 @@ func only(conn net.Conn) net.Listener {
 	port := single{conn: make(chan net.Conn, 1)}
 
 	port.conn <- conn
+
+	close(port.conn)
+
+	return port
+}
+
+// noSockets is a listener for a supervisor that connects nothing.
+func noSockets() net.Listener {
+	port := single{conn: make(chan net.Conn)}
 
 	close(port.conn)
 

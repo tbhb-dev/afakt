@@ -9,6 +9,10 @@ generated:
   at: "2026-12-29T03:49:00Z"
 tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: Overview, order: 0}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/build-without-an-item.yaml
+    - ../../../../../../../../requirements/server/work-service/no-unasked-build.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -5,6 +5,9 @@ package workers_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -18,12 +21,12 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -186,16 +189,9 @@ func routes(t *testing.T, directory server.Directory) *http.ServeMux {
 	return mux
 }
 
-// owner serves the routes on a socket to the server's own user. A test that needs it
-// skips on Windows. The SDK's client takes only an absolute socket path, and a test there
-// has no folder whose whole path is sure to be short enough for a socket.
+// owner serves the routes on a socket to the server's own user.
 func owner(t *testing.T, directory server.Directory) *sdk.Client {
 	t.Helper()
-
-	// Only Windows has such a list, and [folderstest.Short] returns a relative path there.
-	if folderstest.ListDecides {
-		t.Skip("the SDK's client needs an absolute socket path, and a test has no short one")
-	}
 
 	var options httpserver.Options
 
@@ -408,7 +404,7 @@ func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
 type noContent struct{ afaktserver.ContentStore }
 
 // stored returns a client of the routes on the real module, with a worker that has
-// reported and the labels network and floor, at revision 2.
+// joined and the labels network and floor, at revision 2.
 func stored(t *testing.T) (*sdk.Client, string) {
 	t.Helper()
 
@@ -422,23 +418,33 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
 		Content: noContent{nil}, Project: project, Version: version,
-		Log: slog.New(slog.DiscardHandler),
+		Audit: new(audittest.Logger), Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	var report workloads.Report
+	joins := module.Joins()
 
-	report.ID, report.Name, report.Version = fixtureWorker, fixtureName, version
-	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
-
-	_, err = module.Reports().Report(t.Context(), report)
+	token, err := joins.CreateToken(t.Context(), "uid:test")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = module.Directory().Label(t.Context(), fixtureName, fixtureWorker, 1,
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined, err := joins.Join(t.Context(), workloads.Join{
+		TokenID: token.ID, LastingKey: key.Public(), Name: fixtureName, Version: version,
+		OS: "linux", Architecture: "amd64", Hypervisor: "",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = module.Directory().Label(t.Context(), fixtureName, joined.ID, 1,
 		[]workloads.LabelChange{
 			{Op: workloads.LabelAdd, Key: "network", Value: "home"},
 			{Op: workloads.LabelAdd, Key: "floor", Value: "1"},
@@ -447,7 +453,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 		t.Fatal(err)
 	}
 
-	return owner(t, module.Directory()), `"` + fixtureWorker + `:2"`
+	return owner(t, module.Directory()), `"` + joined.ID + `:2"`
 }
 
 // operations returns a patch that adds this many labels.
@@ -525,7 +531,7 @@ func TestWorkerLabelChanges(t *testing.T) {
 		through, tag := stored(t)
 
 		got := send(t, through, http.MethodPatch, fixtureRoute, body, tag)
-		if got.status != http.StatusOK || got.tag != `"`+fixtureWorker+`:3"` ||
+		if got.status != http.StatusOK || got.tag != strings.Replace(tag, `:2"`, `:3"`, 1) ||
 			!strings.Contains(got.body, says) {
 			t.Errorf("%.80s: %d %q %s", body, got.status, got.tag, got.body)
 		}

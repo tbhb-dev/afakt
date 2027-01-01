@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package dns is the resolver of the guest's programs. It answers the names
-// that the host gave the guest, such as llm.afakt.internal, with addresses of
-// its own. It passes every other query whole to the host, which looks the name
-// up, and gives the program the host's whole answer.
+// Package dns assigns synthetic addresses inside the guest. Public names get
+// addresses on demand. Internal names must be supplied when the table is made.
+// The host resolves public names when it connects to them.
 package dns

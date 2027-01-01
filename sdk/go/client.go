@@ -7,12 +7,16 @@
 //	server, err := sdk.New(sdk.Config{Socket: path, CheckPeer: sameUser})
 //	client, err := workers.NewClientWithResponses(server.URL(), workers.WithHTTPClient(server))
 //
+// A client of an https address can bring its own [Config.TLS], and then keeps its
+// connection.
+//
 // An answer that isn't a success comes back as an [*Error].
 package sdk
 
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,11 +36,21 @@ import (
 const (
 	timeLimit = 10 * time.Second // For a request without a deadline of its own.
 	maxAnswer = 16 << 20
+
+	// A kept connection gets a ping after this much silence, and is closed without
+	// an answer to it in time. So one that died without a word, as after a sleep,
+	// is found within 15 seconds.
+	pingAfter = 10 * time.Second
+	pingLimit = 5 * time.Second
+	idleLimit = 90 * time.Second // A kept connection without a request.
+	http2     = "h2"             // The protocol's name in a TLS handshake.
 )
 
 var (
 	// ErrConfig means that a [Config] can't make a client.
-	ErrConfig = errors.New("set Address, or an absolute Socket with CheckPeer")
+	ErrConfig = errors.New(
+		"set Address, or an absolute Socket with CheckPeer, and TLS only for https",
+	)
 	// ErrUnreachable means that the request never left, because no connection opened.
 	ErrUnreachable = errors.New("no afakt server takes the connection")
 	// ErrUnknownResult means that a request that isn't a read left, and its answer
@@ -48,6 +62,8 @@ var (
 	ErrAnswerTooLarge = errors.New("the afakt server's answer is over the size limit")
 )
 
+var errNoHTTP2 = errors.New("the server doesn't speak HTTP/2")
+
 // Config says where the server is, and limits its answers.
 type Config struct {
 	// Address is the server's base URL, such as http://127.0.0.1:8421.
@@ -58,6 +74,9 @@ type Config struct {
 	// hold a secret. afakt's own programs ask for the server to run as their user. A
 	// Socket needs it.
 	CheckPeer func(*net.UnixConn) error
+	// TLS is for an https Address. With it, the client speaks only HTTP/2, and
+	// keeps its connection for the next request.
+	TLS *tls.Config //exhaustruct:optional
 	// Timeout limits the wait for a response when the request has no context
 	// deadline. Each read of upload bytes restarts the wait. Timeout also limits
 	// each read from a streamed response. Zero is 10 seconds.
@@ -70,13 +89,15 @@ type Config struct {
 	MaxAnswer int64
 }
 
-// Client sends each request once, over a connection of its own, and follows no
-// redirect. It repeats only a bodyless read whose answer was lost.
+// Client sends each request once, and follows no redirect. It repeats only a
+// bodyless read whose answer was lost. Without [Config.TLS], each request has a
+// connection of its own.
 type Client struct {
 	url     string
 	timeout time.Duration
 	size    int64
 	through http.RoundTripper
+	kept    bool //exhaustruct:optional // The connection stays for the next request.
 }
 
 // New returns a client for one server.
@@ -86,6 +107,7 @@ func New(config Config) (*Client, error) {
 		timeout: config.Timeout,
 		size:    config.MaxAnswer,
 		through: nil,
+		kept:    config.TLS != nil,
 	}
 
 	if client.timeout <= 0 {
@@ -97,23 +119,47 @@ func New(config Config) (*Client, error) {
 	}
 
 	switch {
-	case config.Socket == "" && config.Address != "":
-	case config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil:
-		client.url = "http://afakt"
-	default:
+	case !usable(config):
 		return nil, fmt.Errorf("new client: %w", ErrConfig)
+	case config.Socket != "":
+		client.url = "http://afakt"
 	}
 
-	client.through = transport(config.Socket, config.CheckPeer)
+	client.through = transport(config.Socket, config.CheckPeer, config.TLS)
 
 	return client, nil
 }
 
-// transport opens a connection for each request, so it never sends one again by itself. It has no proxy and
-// follows no redirect. With a socket, check sees who answers before a byte is sent.
+// usable says whether a config names one server, in a way that a client can
+// reach it.
+func usable(config Config) bool {
+	switch {
+	case config.TLS != nil && !strings.HasPrefix(config.Address, "https://"):
+		return false
+	case config.Socket == "":
+		return config.Address != ""
+	default:
+		return config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil
+	}
+}
+
+// CloseIdleConnections closes the kept connections that have no request on them.
+// A request that's open on one finishes.
+func (c *Client) CloseIdleConnections() {
+	if through, ok := c.through.(interface{ CloseIdleConnections() }); ok {
+		through.CloseIdleConnections()
+	}
+}
+
+// transport opens a connection for each request without a config, so it never
+// sends one again by itself. It has no proxy and follows no redirect. With a
+// socket, check sees who answers before a byte is sent. With a config, it keeps
+// an HTTP/2 connection, and [once] holds back what HTTP/2 would send again.
 //
 //nolint:forbidigo // sdk can't import the faults package, which has the client.
-func transport(socket string, check func(*net.UnixConn) error) http.RoundTripper {
+func transport(
+	socket string, check func(*net.UnixConn) error, config *tls.Config,
+) http.RoundTripper {
 	through := new(http.Transport)
 	through.DisableKeepAlives = true
 	through.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -143,7 +189,73 @@ func transport(socket string, check func(*net.UnixConn) error) http.RoundTripper
 		return conn, nil
 	}
 
+	if config != nil {
+		protocols := new(http.Protocols)
+		protocols.SetHTTP2(true)
+
+		ping := new(http.HTTP2Config)
+		ping.SendPingTimeout, ping.PingTimeout = pingAfter, pingLimit
+		ping.WriteByteTimeout = pingAfter
+
+		through.DisableKeepAlives = false
+		through.Protocols, through.HTTP2, through.IdleConnTimeout = protocols, ping, idleLimit
+		through.DialTLSContext = handshake(config.Clone(), through.DialContext)
+	}
+
 	return through
+}
+
+type dial = func(ctx context.Context, network, address string) (net.Conn, error)
+
+// handshake opens a connection and checks the server on it, before there's any
+// request. So a server that fails the check is unreachable, and got nothing.
+func handshake(config *tls.Config, open dial) dial {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		// The transport goes on to connect after a request has given up.
+		ctx, cancel := context.WithTimeout(ctx, timeLimit)
+		defer cancel()
+
+		conn, err := open(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+
+		// The transport adds no protocol to a connection that it didn't open
+		// itself, and would speak HTTP/1.1 on one without.
+		mine := config.Clone()
+		mine.NextProtos = []string{http2}
+
+		if mine.ServerName == "" {
+			// An address that opened a connection splits.
+			mine.ServerName, _, _ = net.SplitHostPort(address)
+		}
+
+		secured := tls.Client(conn, mine)
+
+		err = secured.HandshakeContext(ctx)
+		if err == nil && secured.ConnectionState().NegotiatedProtocol != http2 {
+			err = errNoHTTP2
+		}
+
+		if err != nil {
+			_ = conn.Close()
+
+			return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
+		}
+
+		return secured, nil
+	}
+}
+
+// once keeps HTTP/2 from sending a request again on a new connection, which it
+// does for one that the server refused or left behind when it went away. It can't
+// send a body twice without GetBody, and counts no body as one that it can.
+func once(request *http.Request) {
+	if request.Body == nil || request.Body == http.NoBody {
+		request.Body = io.NopCloser(strings.NewReader(""))
+	}
+
+	request.GetBody = nil
 }
 
 // URL is the base URL for a generated client.
@@ -160,6 +272,10 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	hasBody := request.Body != nil && request.Body != http.NoBody
 	stop := c.limitOpening(request, cancel, hasBody)
 	read := request.Method == http.MethodGet || request.Method == http.MethodHead
+
+	if c.kept && !read {
+		once(request)
+	}
 
 	response, err := c.exchange(request, cancel)
 	if read && !hasBody && again(ctx, err) {
@@ -282,11 +398,11 @@ func (c *Client) exchange(
 
 	body, err := io.ReadAll(io.LimitReader(source, c.size+1))
 	if err != nil {
-		return nil, fmt.Errorf("read the answer: %w", err)
+		return nil, cut(response, fmt.Errorf("read the answer: %w", err))
 	}
 
 	if int64(len(body)) > c.size {
-		return nil, ErrAnswerTooLarge
+		return nil, cut(response, ErrAnswerTooLarge)
 	}
 
 	if !success {
@@ -321,6 +437,23 @@ func (s *streamBody) Close() error {
 	s.cancel(nil)
 
 	return s.body.Close()
+}
+
+// CutAnswerError is an answer whose status and headers arrived, and whose body didn't
+// come whole. Its headers can name what the server made, such as a launch.
+type CutAnswerError struct {
+	Status int
+	Header http.Header
+	cause  error
+}
+
+func (e *CutAnswerError) Error() string { return e.cause.Error() }
+
+// Unwrap returns why the body didn't come whole.
+func (e *CutAnswerError) Unwrap() error { return e.cause }
+
+func cut(response *http.Response, cause error) error {
+	return &CutAnswerError{Status: response.StatusCode, Header: response.Header, cause: cause}
 }
 
 // Error is an answer of the server that isn't a success.

@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -70,6 +72,7 @@ func mustDial(ctx context.Context, t *testing.T, port net.Listener, text string)
 // has closed. Liveness: the port passes more than the first one.
 func TestThePortPassesEachConnectionUnread(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	defer cancel()
@@ -147,6 +150,7 @@ func received(t *testing.T, passed net.Listener, want string) {
 // Liveness: a workload proxy that takes no connection doesn't keep the port from closing.
 func TestThePortClosesWithoutAReceipt(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	defer cancel()
@@ -180,6 +184,61 @@ func TestThePortClosesWithoutAReceipt(t *testing.T) {
 	case <-done:
 	case <-ctx.Done():
 		t.Error("the port still waits for the workload proxy")
+	}
+}
+
+// Safety: the guest's connection gets closed when the boot ends before the handover, and when it ends during it. The
+// proxy of the second never takes the connection, so the race detector sees a close that doesn't wait for the handover.
+func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
+	t.Parallel()
+
+	for name, broken := range map[string]struct {
+		proxy func(*world)
+		want  error
+	}{
+		"before the handover": {
+			func(fixture *world) { fixture.supervisor.Proxy = fixture.dir + "/absent" }, os.ErrNotExist,
+		},
+		"during the handover": {func(*world) {}, vmprovider.ErrDisconnected},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, fixture := newBrokenWorld(t, "never-signed-in")
+			fixture.silent = true
+			broken.proxy(fixture)
+
+			instance := fixture.instance(ctx, http.StatusOK)
+
+			guest, err := dialPort(ctx, instance.Guest)
+			if err != nil || guest == nil {
+				panic(err) // nilaway doesn't know that t.Fatal ends the test.
+			}
+
+			t.Cleanup(func() { _ = guest.Close() })
+
+			session, err := fixture.supervisor.Supervise(ctx, instance)
+			if session != nil || !errors.Is(err, broken.want) {
+				t.Fatalf("got %v", err)
+			}
+
+			guestConnectionCloses(t, guest)
+		})
+	}
+}
+
+// guestConnectionCloses fails the test unless the supervisor and its proxy close the other end of conn.
+func guestConnectionCloses(t *testing.T, conn net.Conn) {
+	t.Helper()
+
+	err := conn.SetReadDeadline(time.Now().Add(testLimit))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = conn.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Errorf("the guest's connection is still open: %v", err)
 	}
 }
 
@@ -237,17 +296,20 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 }
 
 // passedPair is the supervisor's end of the proxy's socket for the guest's connections, and what arrives at the other.
-func passedPair(t *testing.T) (net.Conn, net.Listener) {
+func passedPair(t *testing.T) (*proxyproc.Guests, net.Listener) {
 	t.Helper()
 
-	sender, child, err := proxyproc.SocketPair()
-	if err != nil || sender == nil || child == nil {
+	listener := localSocket(t.Context(), t, "pass")
+	if listener == nil {
+		panic("no socket") // nilaway doesn't know that localSocket never returns nil.
+	}
+
+	sender, err := dialPort(t.Context(), listener)
+	if err != nil || sender == nil {
 		panic(err) // nilaway doesn't know that t.Fatal ends the test.
 	}
 
-	from, err := net.FileConn(child)
-	_ = child.Close()
-
+	from, err := listener.Accept()
 	if err != nil || from == nil {
 		panic(err)
 	}
@@ -259,5 +321,5 @@ func passedPair(t *testing.T) (net.Conn, net.Listener) {
 
 	t.Cleanup(func() { _ = passed.Close() })
 
-	return sender, passed
+	return &proxyproc.Guests{Conn: sender}, passed
 }

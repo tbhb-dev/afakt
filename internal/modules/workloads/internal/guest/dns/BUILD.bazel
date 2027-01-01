@@ -33,7 +33,6 @@ go_test(
         ":dns",
         "//internal/modules/workloads/internal/guest/osdrivers/sockets",
         "//vendor/codeberg.org/miekg/dns",
-        "//vendor/codeberg.org/miekg/dns/dnsutil",
         "//vendor/pgregory.net/rapid",
     ],
 )

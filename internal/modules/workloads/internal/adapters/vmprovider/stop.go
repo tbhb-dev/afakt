@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -78,23 +79,26 @@ var (
 	errUnheard = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
 )
 
-// removeBoot deletes the boot files in dir, which only a running supervisor needs.
-// If some stay, the workload is still as usable as before, and the next call tries
-// again.
+// removeBoot deletes the boot files in dir, which only a running supervisor needs,
+// and what else only its VM had. If some stay, the workload is still as usable as
+// before, and the next call tries again.
 func removeBoot(dir string) {
-	err := discardBoot(dir)
+	err := discardBoot(dir, vmfiles.Host())
 	// ast-grep-ignore: fault-handling-002 -- The workload stays usable, and the next call tries again.
 	if err != nil {
 		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
 	}
 }
 
-// discardBoot empties the file with the guest's key, and deletes the boot files.
-func discardBoot(dir string) error {
+// discardBoot empties the initramfs of the boot, and deletes the boot files,
+// with the copies of the VM among them. Call it once the VM is gone.
+func discardBoot(dir string, shape vmfiles.Shape) error {
 	bootPath := filepath.Join(dir, bootDir)
 
 	return errors.Join(
 		bootfiles.DiscardInitrd(filepath.Join(bootPath, signedInitrd)), os.RemoveAll(bootPath),
+		shape.Cut(filepath.Join(dir, shape.DiskName(workDisk))),
+		shape.Discard(filepath.Join(dir, shape.DiskName(scratchDisk))),
 	)
 }
 

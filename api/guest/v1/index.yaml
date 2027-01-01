@@ -41,6 +41,8 @@ paths:
     $ref: "./paths/connections.yaml"
   "/v1/connections/{id}":
     $ref: "./paths/connection.yaml"
+  "/v1/workspace/hydrate":
+    $ref: "./paths/workspace-hydrate.yaml"
   "/v1/dns":
     $ref: "./paths/dns.yaml"
   "/v1/workspace/diff":

@@ -12,13 +12,6 @@ import (
 	"net/netip"
 )
 
-// The descriptors that the proxy inherits.
-const (
-	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
-	GuestsDescriptor  = 3
-	ControlDescriptor = 4
-)
-
 // The errors have no part of the document, which holds secrets.
 var (
 	errDocument   = errors.New("the handover isn't a valid document")
@@ -40,29 +33,31 @@ type Document struct {
 	// ServerSocket is the path of the server's socket, which takes model requests.
 	ServerSocket string
 
-	// The keys of this boot's link to the guest.
-	HostCertificate  []byte // DER
-	HostKey          Key
-	GuestCertificate []byte // DER. The one certificate that the host accepts.
+	// What the host shows on this boot's link to the guest.
+	HostCertificate []byte // DER
+	HostKey         Key
 
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
 	// NameServers are the host's, which the proxy asks. It can't look for them itself.
 	NameServers []netip.AddrPort
+	// Inherited says where the proxy's connections are, where their descriptors don't: on Windows. Only the
+	// package proxyinherit reads it, and it's no secret.
+	Inherited []byte
 }
 
 // wire is a Document as JSON, with its secrets as they are.
 type wire struct {
-	WorkloadID       string           `json:"workloadId"`
-	LLMProfile       string           `json:"llmProfile,omitzero"`
-	ServerSocket     string           `json:"serverSocket"`
-	HostCertificate  []byte           `json:"hostCertificate"`
-	HostKey          []byte           `json:"hostKey"`
-	GuestCertificate []byte           `json:"guestCertificate"`
-	Credentials      []wireCredential `json:"credentials,omitempty"`
-	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
-	NameServers      []netip.AddrPort `json:"nameServers,omitempty"`
+	WorkloadID      string           `json:"workloadId"`
+	LLMProfile      string           `json:"llmProfile,omitzero"`
+	ServerSocket    string           `json:"serverSocket"`
+	HostCertificate []byte           `json:"hostCertificate"`
+	HostKey         []byte           `json:"hostKey"`
+	Credentials     []wireCredential `json:"credentials,omitempty"`
+	AllowPrivate    []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers     []netip.AddrPort `json:"nameServers,omitempty"`
+	Inherited       []byte           `json:"inherited,omitempty"`
 }
 
 type wireCredential struct {
@@ -74,15 +69,15 @@ type wireCredential struct {
 // Encode writes the document, secrets included, to the proxy's standard input.
 func (d Document) Encode(writer io.Writer) error {
 	out := wire{
-		WorkloadID:       d.WorkloadID,
-		LLMProfile:       d.LLMProfile,
-		ServerSocket:     d.ServerSocket,
-		HostCertificate:  d.HostCertificate,
-		HostKey:          d.HostKey.Reveal(),
-		GuestCertificate: d.GuestCertificate,
-		Credentials:      nil,
-		AllowPrivate:     d.AllowPrivate,
-		NameServers:      d.NameServers,
+		WorkloadID:      d.WorkloadID,
+		LLMProfile:      d.LLMProfile,
+		ServerSocket:    d.ServerSocket,
+		HostCertificate: d.HostCertificate,
+		HostKey:         d.HostKey.Reveal(),
+		Credentials:     nil,
+		AllowPrivate:    d.AllowPrivate,
+		NameServers:     d.NameServers,
+		Inherited:       d.Inherited,
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
@@ -112,15 +107,15 @@ func Decode(from io.Reader) (Document, error) {
 	}
 
 	made := Document{
-		WorkloadID:       got.WorkloadID,
-		LLMProfile:       got.LLMProfile,
-		ServerSocket:     got.ServerSocket,
-		HostCertificate:  got.HostCertificate,
-		HostKey:          NewKey(got.HostKey),
-		GuestCertificate: got.GuestCertificate,
-		Credentials:      nil,
-		AllowPrivate:     got.AllowPrivate,
-		NameServers:      got.NameServers,
+		WorkloadID:      got.WorkloadID,
+		LLMProfile:      got.LLMProfile,
+		ServerSocket:    got.ServerSocket,
+		HostCertificate: got.HostCertificate,
+		HostKey:         NewKey(got.HostKey),
+		Credentials:     nil,
+		AllowPrivate:    got.AllowPrivate,
+		NameServers:     got.NameServers,
+		Inherited:       got.Inherited,
 	}
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
@@ -147,5 +142,5 @@ func Decode(from io.Reader) (Document, error) {
 
 func (w wire) complete() bool {
 	return w.WorkloadID != "" && w.ServerSocket != "" &&
-		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
+		len(w.HostCertificate) != 0 && len(w.HostKey) != 0
 }

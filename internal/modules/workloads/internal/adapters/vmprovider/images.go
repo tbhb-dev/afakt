@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/distribution/reference"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -23,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/errs"
 )
@@ -31,10 +31,12 @@ const (
 	privateFile = 0o600
 	privateDir  = 0o700
 	bootDir     = "boot"
+	// vmDir, in the boot folder, has the copies that only one VM gets.
+	vmDir       = "vm"
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
-	// signedInitrd, in the boot folder, has the guest's key until its sign-in.
+	// signedInitrd, in the boot folder, has this boot's files until its sign-in.
 	signedInitrd = "initrd.signed"
 	// imageSettings, in the workload directory, names the image's disk and what
 	// the image says to run.
@@ -60,6 +62,8 @@ type boot struct {
 	records *recorder // The supervisor's, for a managed one.
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
+	//exhaustruct:optional
+	files vmfiles.Shape // What the hypervisor takes, as the supervisor's system has it.
 }
 
 // Client says what a supervisor owes the worker that started it.
@@ -261,7 +265,11 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 		return name + "@" + digest, nil
 	}
 
-	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)
+	fetcher := from.fetcher
+	// The newest base image's tag is there once afakt has published it.
+	fetcher.Published = builtIn && from.prefix == publicImages
+
+	digest, err := fetcher.Image(ctx, target, runtime.GOARCH, layout)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
@@ -343,7 +351,7 @@ func fetchVM(
 			return errors.Join(err)
 		}
 
-		reference = pinned
+		reference, fetcher.Published = pinned, true
 	}
 
 	manifest, layer, err := fetcher.Archive(ctx, reference, runtime.GOARCH, dir)
@@ -383,19 +391,6 @@ func unpackLocalVM(dir, path string) error {
 }
 
 const publicImages = "ghcr.io/tbhb-dev/afakt"
-
-var errImageRef = errors.New("invalid image reference")
-
-// NormalizeImage turns a Docker-style image reference into a canonical registry
-// reference with a tag or digest. The error never repeats raw.
-func NormalizeImage(raw string) (string, error) {
-	ref, err := reference.ParseDockerRef(raw)
-	if err != nil {
-		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
-	}
-
-	return ref.String(), nil
-}
 
 // baseReference names the newest published base image of a distribution. Unlike
 // the VM image, it's an ordinary container image that fits every afakt.

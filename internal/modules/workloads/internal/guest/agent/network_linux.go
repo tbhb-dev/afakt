@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -23,34 +22,42 @@ const resolvConf = "/etc/resolv.conf"
 
 var errCutOff = errors.New("the setup of the network didn't finish")
 
-// CreateContainer makes the workload's container, behind the network. The first call sets that up, and the others
-// wait for it. If it fails, each call gets the same error, and there's no container.
+// CreateContainer makes the workload's container, behind the network.
 func (g *guest) CreateContainer(
 	ctx context.Context, params workloads.GuestContainer,
 ) (workloads.GuestSecurity, error) {
+	err := g.online(params.Names)
+	if err != nil {
+		return workloads.GuestSecurity{}, err
+	}
+
+	return g.Workload.CreateContainer(ctx, params)
+}
+
+// online sets the network up with names. The first call does it, and the others wait for it. If it fails, each call
+// gets the same error.
+func (g *guest) online(names []string) error {
 	g.once.Do(func() {
 		g.failed = errCutOff // It stays if start panics.
-		g.failed = g.start(params.Names)
+		g.failed = g.start(names)
 	})
 
 	if g.failed == nil {
-		return g.Workload.CreateContainer(ctx, params)
+		return nil
 	}
 
 	if _, known := errors.AsType[*workloads.GuestError](g.failed); known {
-		return workloads.GuestSecurity{}, g.failed
+		return g.failed
 	}
 
-	return workloads.GuestSecurity{}, failure(workloads.GuestInternal, "network_setup", g.failed)
+	return failure(workloads.GuestInternal, "network_setup", g.failed)
 }
 
 // network is the guest's own network. Without lo, lookups over UDP time out, so
 // process 1 brings it up before this. Nothing here can run a second time.
 //
 //coverage:ignore Needs root in a VM: it takes port 53, and changes the routes.
-func network(
-	ctx context.Context, names []string, ask dns.Ask, dial capture.DialFunc,
-) error {
+func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 	table, err := dns.NewTable(names)
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_names", err)
@@ -61,11 +68,16 @@ func network(
 		return failure(workloads.GuestInternal, "network_dns", err)
 	}
 
-	server := dns.Serve(packets, listener, table, ask)
+	server := dns.Serve(packets, listener, table)
 
 	context.AfterFunc(ctx, server.Close)
 
-	err = setResolver(resolvConf, "nameserver "+strings.TrimSuffix(dns.Address, ":53")+"\n")
+	// In place, because a container mounts the file itself.
+	const mode = 0o644
+
+	line := "nameserver " + strings.TrimSuffix(dns.Address, ":53") + "\n"
+
+	err = os.WriteFile(resolvConf, []byte(line), mode) //nolint:gosec // Programs read it.
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_resolver", err)
 	}
@@ -93,18 +105,4 @@ func network(
 	}
 
 	return nil
-}
-
-// setResolver writes the line that names the resolver of the guest's programs into the file at path, which has to
-// be there: /init makes it. It writes in place, because a container mounts the file itself.
-func setResolver(path, line string) error {
-	// Without a mode, because the file keeps the one that it has.
-	file, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_TRUNC, 0)
-	if err != nil {
-		return fmt.Errorf("open the resolver's file: %w", err)
-	}
-
-	_, err = file.WriteString(line)
-
-	return errors.Join(err, file.Close())
 }

@@ -7,30 +7,37 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/agents"
 	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/secrets"
+	"go.tbhb.dev/afakt/sdk/go/worker"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// The whole program takes a launch, runs its workflow, and answers with its result.
-// Workloads can give a workload no input yet, so the launch ends as failed.
-func TestAgentLaunchWholeProgram(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+const (
+	launchPrompt     = "say ready"
+	launchAnswer     = "ready\n"
+	launchRepository = "https://example.test/widgets.git"
+)
 
-	dir := t.TempDir()
-	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
-	transport := unixClient(filepath.Join(dir, apiSocketFile))
+// The whole program takes a launch, stores its prompt, and creates its workload with the
+// launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
+// sends the answer, which the launch's result has.
+func TestAgentLaunchWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	apiSocket := server.apiSocket()
+	transport := unixClient(apiSocket)
 	t.Cleanup(transport.CloseIdleConnections)
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	_, done := startServerWithLogs(ctx, t, args, defaultModules())
+	member := server.joined(standInName)
 
 	createLaunchProfile(t, transport)
 
@@ -42,25 +49,135 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 	}
 
 	launchID := submitPaddedLaunch(t, transport)
-	checkInputUnsupported(t, client, launchID)
+	workloadID := runLaunchOnStandIn(t, apiSocket, member.wire())
+	checkLaunchResult(t, client, launchID, workloadID, member.id)
 
-	cancel()
+	server.stop()
 
-	if code := <-done; code != 0 {
+	if code := server.exit(); code != 0 {
 		t.Fatalf("the server ended with %d", code)
 	}
 
 	// The server keeps the result over a restart.
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
+	server.start(server.args...)
+	checkLaunchResult(t, client, launchID, workloadID, member.id)
+	server.stop()
 
-	_, done = startServerWithLogs(ctx, t, args, defaultModules())
-	checkInputUnsupported(t, client, launchID)
-	stop()
-
-	if code := <-done; code != 0 {
+	if code := server.exit(); code != 0 {
 		t.Fatalf("the server ended with %d", code)
 	}
+}
+
+// runLaunchOnStandIn waits for the workload of the one launch, and is its worker. It
+// returns the workload's ID.
+func runLaunchOnStandIn(t *testing.T, apiSocket string, work *worker.ClientWithResponses) string {
+	t.Helper()
+
+	people := workloadsClient(t, apiSocket)
+
+	record := awaitWorkload(t, people)
+	claim := offerTestInstance(t, work, record.FirstInstanceID)
+
+	claimed, err := work.ClaimInstanceWithResponse(t.Context(), record.FirstInstanceID, claim)
+	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil {
+		t.Fatalf("claim the launch's instance: %v", err)
+
+		return ""
+	}
+
+	checkLaunchReceipt(t, claimed.JSON200.Receipt)
+
+	input, err := work.ReadWorkloadInstanceInputWithResponse(t.Context(), record.FirstInstanceID,
+		&worker.ReadWorkloadInstanceInputParams{
+			Run: claim.Run, Reservation: claim.Reservation,
+		})
+	if err != nil || input == nil || string(input.Body) != launchPrompt {
+		t.Fatalf("read the input: %v", err)
+
+		return ""
+	}
+
+	finishTestInstance(t, work, record.FirstInstanceID, claim, launchAnswer)
+
+	return record.Id
+}
+
+// workloadsClient reads workloads on the API's socket, as a person does.
+func workloadsClient(t *testing.T, apiSocket string) *workloads.ClientWithResponses {
+	t.Helper()
+
+	api, err := sdk.New(workloadSocket(apiSocket))
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
+	if err != nil {
+		panic(err)
+	}
+
+	return people
+}
+
+// checkLaunchReceipt checks that the worker gets the prompt as stored input, and
+// the launch's repository.
+func checkLaunchReceipt(t *testing.T, receipt *worker.InstanceClaimReceipt) {
+	t.Helper()
+
+	if receipt.StdinContent == nil || receipt.StdinContent.Size != len(launchPrompt) ||
+		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) ||
+		receipt.Workspace == nil || receipt.Workspace.Git.Repository != launchRepository {
+		t.Fatalf("the receipt is %+v", receipt)
+	}
+}
+
+// awaitWorkload waits for the launch's workflow to create the one workload.
+func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
+	t.Helper()
+
+	var missing workloads.Workload
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	for {
+		page, err := client.ListWorkloadsWithResponse(ctx,
+			&workloads.ListWorkloadsParams{Limit: nil, After: nil})
+		if err != nil || page == nil || page.JSON200 == nil {
+			t.Fatalf("list the workloads: %v", err)
+
+			return missing
+		}
+
+		if len(page.JSON200.Workloads) == 1 {
+			return readWorkload(t, client, page.JSON200.Workloads[0].Id)
+		}
+
+		select {
+		case <-ctx.Done():
+			t.Fatal("the launch got no workload")
+
+			return missing
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func readWorkload(
+	t *testing.T, client *workloads.ClientWithResponses, workloadID string,
+) workloads.Workload {
+	t.Helper()
+
+	var missing workloads.Workload
+
+	record, err := client.GetWorkloadWithResponse(t.Context(), workloadID)
+	if err != nil || record == nil || record.JSON200 == nil {
+		t.Fatalf("read the workload: %v", err)
+
+		return missing
+	}
+
+	return *record.JSON200
 }
 
 // createLaunchProfile saves a sign-in of Claude Code and a profile of it.
@@ -94,7 +211,8 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client) string {
 
 	request := strings.Repeat(" ", 1200<<10) +
 		`{"harness":"claude","llmProfile":"claude-code:route-test","imageDigest":"sha256:` +
-		strings.Repeat("a", 64) + `","prompt":"say ready"}`
+		strings.Repeat("a", 64) + `","prompt":"` + launchPrompt + `",` +
+		`"workspace":{"git":{"repository":"` + launchRepository + `"}}}`
 
 	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request)
 
@@ -135,7 +253,9 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 	return response.StatusCode, string(answer)
 }
 
-func checkInputUnsupported(t *testing.T, client *agents.ClientWithResponses, launchID string) {
+func checkLaunchResult(
+	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID, workerID string,
+) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -154,8 +274,8 @@ func checkInputUnsupported(t *testing.T, client *agents.ClientWithResponses, lau
 		}
 
 		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
-			got.Reason != "WorkloadInputUnsupported" || got.WorkloadID != "" || got.Worker != "" {
+		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
+			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
 		}
 

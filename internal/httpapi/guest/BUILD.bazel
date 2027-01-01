@@ -63,6 +63,7 @@ go_library(
         "//internal/guestclient",
         "//internal/modules/workloads",
         "//internal/platform/safego",
+        "//internal/platform/spiffe/guestcheck",
         "//vendor/github.com/oapi-codegen/runtime",
     ],
 )
@@ -75,6 +76,8 @@ go_test(
         "fake_test.go",
         "hostile_test.go",
         "link_test.go",
+        "lookups_test.go",
+        "workspace_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
@@ -82,6 +85,7 @@ go_test(
     deps = [
         "//internal/guestclient",
         "//internal/modules/workloads",
+        "//internal/platform/spiffe/guestcheck",
         "//vendor/pgregory.net/rapid",
     ],
 )

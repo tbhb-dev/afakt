@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: New tokens, a new certificate, or both, with the trust bundle.
+type: object
+additionalProperties: false
+required: [tokens, trustBundle]
+properties:
+  tokens:
+    description: One token for each audience of the request, in its order.
+    type: array
+    maxItems: 3
+    items: {$ref: ./IssuedToken.yaml}
+  certificate:
+    description: The workload's certificate in PEM, if the request had a certificate request.
+    type: string
+    maxLength: 16384
+  trustBundle: {$ref: ./TrustBundle.yaml}

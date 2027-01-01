@@ -15,6 +15,7 @@ import (
 
 	"github.com/oapi-codegen/runtime"
 	common "go.tbhb.dev/afakt/sdk/go/common"
+	workloads "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 // Defines values for AgentLaunchPendingOutcome.
@@ -89,15 +90,6 @@ type AgentLaunchPending struct {
 // AgentLaunchPendingOutcome That the launch is still running.
 type AgentLaunchPendingOutcome string
 
-// AgentLaunchRepository A commit on the server's computer that the agent starts in.
-type AgentLaunchRepository struct {
-	// Commit The whole ID of the commit.
-	Commit string `json:"commit"`
-
-	// Folder The absolute path of the repository.
-	Folder string `json:"folder"`
-}
-
 // AgentLaunchRequest A request to run an agent. The server picks the worker.
 type AgentLaunchRequest struct {
 	// Effort How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness's default.
@@ -121,11 +113,11 @@ type AgentLaunchRequest struct {
 	// Prompt The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.
 	Prompt string `json:"prompt"`
 
-	// Repository The repository and commit to start in. A workload can't have a repository yet, so the server refuses a request with one.
-	Repository *AgentLaunchRepository `json:"repository,omitempty"`
-
 	// TimeLimitSeconds The longest that the run may take, in seconds. The default is 1800.
 	TimeLimitSeconds *int `json:"timeLimitSeconds,omitempty"`
+
+	// Workspace Where the files that the agent starts in come from, as in a workload's spec. Without it, the workspace starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // AgentLaunchResult How a launch ended.
@@ -166,6 +158,12 @@ type FieldError = common.FieldError
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace = workloads.WorkloadWorkspace
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+type WorkloadWorkspaceGit = workloads.WorkloadWorkspaceGit
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error

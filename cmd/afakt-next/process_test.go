@@ -14,6 +14,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 var _ error = (*exec.ExitError)(nil) // Tells errortype how os/exec uses it.
@@ -26,10 +29,7 @@ const processLimit = 60 * time.Second
 func startBuilt(t *testing.T, socket string, stdout, stderr *os.File) (*os.Process, func() int) {
 	t.Helper()
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
 
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	cmd := new(exec.Cmd)
@@ -39,8 +39,9 @@ func startBuilt(t *testing.T, socket string, stdout, stderr *os.File) (*os.Proce
 	}
 	cmd.Env = []string{"HOME=" + filepath.Dir(socket)}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	process.Interruptible(cmd)
 
-	err = cmd.Start()
+	err := cmd.Start()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +103,7 @@ func collect(t *testing.T) (*os.File, func() string) {
 // server to stop the workload.
 func TestClosedOutputStopsWorkload(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	for name, both := range map[string]bool{"standard output": false, "both streams": true} {
 		t.Run(name, func(t *testing.T) {
@@ -114,6 +116,9 @@ func TestClosedOutputStopsWorkload(t *testing.T) {
 			if both {
 				stderr = stdout
 			}
+
+			// What the system says of a write to a pipe whose reader has gone.
+			_, gone := closedPipe(t).WriteString("probe")
 
 			_, wait := startBuilt(t, socket, stdout, stderr)
 			status := wait()
@@ -128,7 +133,7 @@ func TestClosedOutputStopsWorkload(t *testing.T) {
 				t.Errorf("exit %d, stop request %t", status, stopped)
 			}
 
-			if !both && !strings.Contains(read(), "broken pipe") {
+			if !both && !strings.Contains(read(), errors.Unwrap(gone).Error()) {
 				t.Errorf("stderr %q", read())
 			}
 		})
@@ -138,6 +143,7 @@ func TestClosedOutputStopsWorkload(t *testing.T) {
 // Ctrl-C while the create request waits for its answer says that the workload may exist.
 func TestInterruptedCreate(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	arrived := make(chan struct{})
 	hang := func(_ http.ResponseWriter, request *http.Request) {
@@ -150,7 +156,7 @@ func TestInterruptedCreate(t *testing.T) {
 	socket := serve(t, shortName, http.HandlerFunc(hang))
 	stderr, read := collect(t)
 
-	process, wait := startBuilt(t, socket, stderr, stderr)
+	child, wait := startBuilt(t, socket, stderr, stderr)
 
 	select {
 	case <-arrived:
@@ -158,7 +164,7 @@ func TestInterruptedCreate(t *testing.T) {
 		t.Fatal("no create request arrived")
 	}
 
-	err := process.Signal(os.Interrupt)
+	err := process.Interrupt(t.Context(), child)
 	if err != nil {
 		t.Fatal(err)
 	}

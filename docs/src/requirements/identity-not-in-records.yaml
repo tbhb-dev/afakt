@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5d60zqeemabqr7zsee5xn0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
+x-afakt-reason: Whoever reads one of them in a record can become the worker or the workload, or add a worker.
+x-afakt-relations:
+  derived-from:
+    - ../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  worker:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "For the worker's side, `TestNoSecretInText` searches each log line and error of a join, a renewal, and their failures. It looks for the pasted string, the token, the statements, the keys, and the certificate requests. Its server repeats what it gets."
+  running-worker:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` of `cmd/afakt-server-next` searches what a running worker and server write during a join, a renewal, a removal, and another join."
+  proxy-tokens:
+    method: test
+    level: part
+    shows: "`TestNoTokenCanBeFoundInALogAnErrorOrAMessage` and `TestTheProgramsKeepNoToken` in `internal/modules/workloads/internal/adapters/supervisor` search both processes of a workload for its proxy's tokens: their logs, errors, printed values, and the proxy's messages, and for the built proxy its arguments, variables, and the workload's files. The other three secrets, and each trace, crash report, and Temporal, still need their tests."

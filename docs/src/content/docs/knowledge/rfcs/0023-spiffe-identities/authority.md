@@ -6,6 +6,15 @@ x-afakt-id: 01mb43qh9weyva2sxym25nz8va
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Authority, order: 1}
@@ -27,11 +36,17 @@ Both are for ECDSA with P-256.
 | Key | Signs | Lasts | Place |
 | --- | --- | --- | --- |
 | **Authority's key** | Certificates of the server, workers, and workloads | 10 years | The server's [secret store](../../engineering/architecture/secrets/stores.md) |
-| **Token key** | Tokens (`ES256`) | 1 day | The server's memory, and nowhere else |
+| **Token key** | Tokens (`ES256`) | 1 day | The private half in the server's [secret store](../../engineering/architecture/secrets/stores.md), beside the authority's key. Its ID, public half, and time in the server's database |
 
-**The server makes a new token key at each start,** and then each day. It accepts tokens of the old one for another hour. Only the server checks these tokens, and nobody else needs to know the key. A thief doesn't find it on a disk or in a backup. It also doesn't need a plan for its change.
+**The server keeps its token key over a restart,** and a key signs for one day. At a change, the server deletes the old private half, and the public half still checks tokens for one hour. If the server can't make the next key, the old one signs for up to a second day while the server tries again. Only the server checks these tokens, and nobody else needs to know the key.
 
-**After a restart of the server, every token is void.** Supervisors get new ones through their workers, in the same way as [after a long sleep](lifecycle.md#restarts). An error in that way then shows up soon, and not first after a sleep.
+**This way, a token works until its own end, also over a restart,** and supervisors and proxies only connect again. If the store doesn't have the private key that the database names, the server makes a new one. After somebody restored a database from before the current key, every token is then void once, because the database doesn't have the public half of its key.
+
+**The key doesn't have to stay in memory only:**
+
+- **A thief of the secret store gains nothing by the token key.** The authority's key is in the same store, and it can do more.
+- **A restored database brings no token back for long,** because tokens end after 15 minutes at the latest.
+- **The way [through the worker](lifecycle.md#restarts) stays,** for a token that has run out. Trials took it, and [step 2](changes-and-plan.md#steps) tests it, so an error in it doesn't wait for a long sleep to show.
 
 ### One key and no intermediate
 
@@ -65,7 +80,7 @@ The list is one small table, and the server writes a row whenever it issues. Wor
 
 ### Changing the authority
 
-In the first version, a new authority only helps [after a theft](security.md#after-a-stolen-authority-key). Each worker then joins again.
+In the first version, a new authority only helps [after a theft](security.md#after-a-stolen-authority-key). It replaces the token key too. Each worker then joins again.
 
 **A planned change without that comes [later](changes-and-plan.md#later),** and has 10 years' time. The trust bundle then has the new certificate for 90 days before the server signs with it. A worker that was off for a month still comes back by itself. If it misses the whole 90 days, it joins again.
 
@@ -112,7 +127,7 @@ On `main`, each boot gets two certificates that sign themselves, and the guest g
 
 ### The guest's check
 
-As today, the guest agent dials the host. It accepts only a certificate that one of these authorities signed and that has the ID in `workload-id`, and doesn't show one of its own.
+As today, the guest agent dials the host. It accepts only a certificate that one of these authorities signed and that has the ID in `workload-id`, and doesn't show one of its own, because it has no secret that proves its identity.
 
 **It doesn't check whether the certificate has ended.** Until the supervisor sets it, the guest's clock is wrong, and that happens after the connection stands. With a clock three hours behind, the usual check of `go-spiffe` refuses a certificate that lasts an hour. Instead, the guest agent gives the library the certificate's own start as the time, with the option `x509svid.WithTime`.
 

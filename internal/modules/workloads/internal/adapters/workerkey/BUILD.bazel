@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "key.go",
         "place.go",
+        "proofs.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -18,6 +19,7 @@ go_library(
         "//internal/modules/secrets",
         "//internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace",
         "//internal/modules/workloads/internal/adapters/workerrecord",
+        "//internal/platform/osdrivers/files",
         "//internal/platform/spiffe",
     ],
 )
@@ -27,6 +29,7 @@ go_test(
     srcs = [
         "export_test.go",
         "key_test.go",
+        "setting_test.go",
     ],
     embed = [":workerkey"],
     deps = [
@@ -35,6 +38,8 @@ go_test(
         "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files/filestest",
+        "//internal/platform/osdrivers/folders",
         "//internal/platform/spiffe",
     ],
 )

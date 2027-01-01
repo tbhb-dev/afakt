@@ -4,6 +4,7 @@ title: project
 x-afakt-id: 01maxde86kf3crp9msm0981n1p
 description: The container for repositories, work items, workloads, agents, and secrets that belong together.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [work]
 generated:
   by: claude-code/claude-opus-5-6

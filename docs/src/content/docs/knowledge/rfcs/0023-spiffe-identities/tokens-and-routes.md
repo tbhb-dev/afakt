@@ -6,6 +6,15 @@ x-afakt-id: 01mb43qh9yf47bzdq2n9bf46be
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, agents]
 sidebar: {label: Tokens and routes, order: 4}
@@ -33,7 +42,7 @@ sidebar: {label: Tokens and routes, order: 4}
 - **On these two, the server shows its X.509-SVID.** The caller checks for the ID `spiffe://prod.example.com/server`, and not for the name in the address.
 - **On the REST API, the certificate depends on who ends the encryption.** If the server does it without a certificate of its own for the name, it's the X.509-SVID. Otherwise, it's an ordinary certificate for the name in the address. The server knows which from its configuration, and says so with each token for the API. The proxy accepts only that one.
 
-**The worker gives a supervisor the addresses of the workload API and the REST API.** They're in the server's answers to the claim and to `reissue`, and the supervisor passes them on to its proxy.
+**For now, the worker gives a supervisor only the address of the workload API.** It's in the server's answers to the claim and to `reissue`, and the supervisor passes it on to its proxy. The one of the REST API comes with the step in which a workload first gets a token for it, because nothing reads it before.
 
 A worker beside its server uses these addresses too, on the computer's own address `127.0.0.1`.
 
@@ -53,6 +62,7 @@ A token is for one service, which is its audience. The name is below the deploym
 - **The trust domain is in it,** so a token of one deployment has the wrong audience in another.
 - **Model requests and signatures each have one of their own.** The proxy may not have the token for the workload API, which also gets the values of all credentials. With one for the REST API, a workload without an `afaktAPI` entry could call that. The token for signatures comes with `gitSigning`, and not in the first version.
 - **No certificate and no token has a subject below `/service/`.** These names are only audiences.
+- **Once the server has a resolver, [name lookups](../0019-workload-trust-boundary/processes.md#name-lookups) get an audience and a route of their own,** for the same reason as model requests.
 
 ## Claims
 
@@ -139,7 +149,7 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 
 ## Worker API
 
-`main` has the routes below `/v1/starts/{id}/` and `/v1/worker-reports`, and each takes the worker's ID from the request. **From now on, the ID comes from the certificate,** the field goes, and the routes for one boot are below `/v1/workload-instances/{id}/`.
+Today's `afakt-server` has the routes below `/v1/starts/{id}/` and `/v1/worker-reports`, and each takes the worker's ID from the request. **On the worker API, the ID comes from the certificate,** the field goes, and the routes for one boot are below `/v1/workload-instances/{id}/`.
 
 | Route | Does |
 | --- | --- |
@@ -147,9 +157,11 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 | `POST /v1/token` | [Gives a new certificate](joining.md#renewal), with the trust bundle |
 | `GET /v1/whoami` | Answers with the `Worker` of the certificate |
 | `POST /v1/worker-reports` | As today |
-| `POST /v1/workload-instances/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [two addresses](#services-and-addresses) |
+| `POST /v1/workload-instances/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [the address of the workload API](#services-and-addresses) |
 | `POST /v1/workload-instances/{id}/reissue` | The same three with a new token, for an instance that this worker has claimed |
 | The other routes below `/v1/workload-instances/{id}/` | As today, below the new path |
+
+**The body of `POST /v1/join` has more than the [keys and the statement](joining.md#the-requests).** It has the worker's name and its version of afakt, and in `labels` its operating system, architecture, and hypervisor, because the server's record of a worker needs them.
 
 **There's no route `POST /v1/claims`** beside `POST /v1/workload-instances/{id}/claim`, because `main` already claims one at a time, at `POST /v1/starts/{id}/claim`.
 
@@ -174,7 +186,7 @@ A worker whose computer somebody has taken over still has its certificate. For e
 
 Each start of the worker's program has a higher number, the run. It tells a new process from an old one of the same worker that hasn't ended yet. It isn't a proof.
 
-- **Reports, claims, and `reissue` have the run,** as the first two do on `main`.
+- **Reports, claims, and `reissue` have the run.**
 - **The server compares it with the run in the worker's row,** which the newest report has set. A lower one gets 409 with `RunSuperseded`. For a claim and `reissue`, that happens in the transaction that answers.
 - **The supervisor compares it too.** It takes orders only from the highest run that it has seen.
 
@@ -189,6 +201,11 @@ A workload's token doesn't have the worker's run. Otherwise, each restart of a w
 | `POST /v1/llm/requests` | `llm` | Passes a model request to the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) |
 
 The route for signatures comes with [`gitSigning`](../0009-credential-brokering/signing.md#gitsigning), and takes only the token for `signing`.
+
+**The request for the credentials is the supervisor's long request.** It lasts as long as the instance runs, and brings the values and the server's orders.
+
+- **The supervisor opens it again with each new token.** Each opening brings the whole set of values.
+- **Each order has an ID.** The server keeps an order until the supervisor has acknowledged it, and the supervisor acts on a repeated one only once.
 
 `POST /v1/token` takes a list of audiences and perhaps a certificate request:
 
@@ -235,6 +252,8 @@ The server finds out by itself who's behind a request:
 | One without an agent | Doesn't apply | Its own rights, from its spec |
 
 An instance runs one launch at most. A late request with an old number can't take the next launch.
+
+**A model request of a workload without an agent gets its secret without a launch.** From the token, the server knows the instance. It takes the LLM profile from the workload's spec, and the grant ends with the instance.
 
 ## Policies
 

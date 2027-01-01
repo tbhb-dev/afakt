@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a worker token, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+In the new programs, `afakt-worker-next` [joins](../../rfcs/0023-spiffe-identities/joining.md) `afakt-server-next` over the worker API, also when both run on one computer. Its settings have no address of a server. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 
@@ -26,7 +26,7 @@ In embedded mode, one `afakt-server` runs SQLite, Temporal, and NATS. Its API li
 
 Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then joins like any other. The server schedules workloads on that worker the same way it schedules workloads on another machine.
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
 ## Hosted mode
 
@@ -36,6 +36,7 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
 - **Connection balancer.** TCP passthrough for worker-server, supervisor-server, and proxy-server connections, so Transport Layer Security (TLS) ends at a server. A worker shows a certificate. Later, a supervisor and its proxy each show a [token for one service](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses). Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Addresses.** In the design, each service of the server, such as the worker API and the workload API, has [a listener and an address of its own](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 

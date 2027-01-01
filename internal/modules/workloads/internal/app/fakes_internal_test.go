@@ -10,9 +10,6 @@ import (
 	"log/slog"
 )
 
-// removeStep is a word that the tests repeat.
-const removeStep = "remove"
-
 // The faults that faultNames gives.
 var (
 	errMainEnded = errors.New("main-process-ends-first")
@@ -45,8 +42,9 @@ type hypervisor struct {
 	runs bool
 }
 
-func (h hypervisor) Name() string        { return h.name }
-func (h hypervisor) RunsWorkloads() bool { return h.runs }
+func (h hypervisor) Name() string         { return h.name }
+func (h hypervisor) RunsWorkloads() bool  { return h.runs }
+func (hypervisor) IsolationLevel() string { return "" }
 
 // hypervisorOf is what the drivers of a platform say.
 func hypervisorOf(platform string) hypervisor {

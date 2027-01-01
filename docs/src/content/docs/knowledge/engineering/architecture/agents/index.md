@@ -62,7 +62,7 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Claude Code, Codex, and `agy` in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
-| `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
+| `afakt agent run` | Planned | [The command](execution.md#the-command-afakt-agent-run) |
 | Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
 | Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
 | A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |
@@ -89,7 +89,6 @@ These places mix agents with workloads. Each row says which side the thing belon
 | `llmlink` sends `Afakt-Workload-Id` and `Afakt-Profile`, and `supervisorlink` believes them | The workload's ID without proof | Workloads | The proxy's [token](identity.md#the-workloads-token) proves the workload and its instance |
 | `/result` in `internal/guest/runtime`, and `/input`, `/context`, `/output` in the Landlock rules | Folders for a run | Workloads mount them, agents fill them | [The run's folders](execution.md#the-runs-folders) |
 | [Network credentials](../workloads/network-credentials.md), in the path, the limits, and the errors of a model request | The gateway's view of a launch | Workloads, except the step that finds the launch | Each of them counts for the workload's boot. The server's join adds the launch. `403 launch-not-running` comes from the agents layer's lookup |
-| [Workload identity](../workloads/identity.md), in the table of keys and the tests from inside a guest | A token for each launch | Workloads | A launch doesn't have a token. A workload's token has its instance number, and the server finds the launch |
 | [Container hardening](../workloads/container-hardening.md), [Security presets](../workloads/security-presets.md), [Network policies](../workloads/network-policies.md), and [Container init](../workloads/container-init.md). They have rules and variables for agents | Settings that an agent needs | Workloads | The agents layer puts them into the spec. The workload applies them without knowing why |
 | [Network ingress](../workloads/network-ingress.md), where tool calls from a port count as the launch's, and a preview keeps a launch running | Attribution and an idle timer | Agents for the attribution, workloads for the ports | The server's join attributes the calls. The agents layer reads the workload's open previews |
 | [Runtime view](../06-runtime-view.md), in the model request, the tool call, and the restarts | The join, and the restart of a launch | Agents | They stay there, as views across the layers |

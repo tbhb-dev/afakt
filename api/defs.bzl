@@ -118,6 +118,13 @@ def api_group(uses = [], server = True):
     )
     files = [":files"] + ["//api/%s/v1:files" % other for other in others]
 
+    # //api:readmes asks the worker's two groups for this. It's empty without a README.
+    copy_to_bin(
+        name = "readme",
+        srcs = native.glob(["README.md"], allow_empty = True),
+        visibility = ["//api:__pkg__"],
+    )
+
     # //api:schemas asks each folder for this. The docs site shows none of these files yet.
     native.filegroup(
         name = "schemas",
@@ -148,6 +155,8 @@ def api_group(uses = [], server = True):
         env = _REDOCLY_ENV,
         silent_on_success = False,
         tool = "//api:redocly",
+        # Otherwise the tool also gets built for the target, and Windows has no C++ toolchain here for its launcher.
+        use_execroot_entry_point = False,
     )
 
     native.genrule(

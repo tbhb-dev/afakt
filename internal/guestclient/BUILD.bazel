@@ -60,6 +60,7 @@ go_test(
     srcs = [
         "events_internal_test.go",
         "lookups_internal_test.go",
+        "session_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
