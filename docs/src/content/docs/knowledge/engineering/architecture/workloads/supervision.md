@@ -84,7 +84,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | The lease and the quarantine flag | Supervisor. A proxy under the guest's control can't extend its own life |
 | Files: the highest run of its worker, the quarantine flag, logs, the state of the reconcile loop, and a journal of calls (proposed) | Supervisor. It picks the names and limits the sizes |
 
-In the first version, the proxy adds one kind of credential, for GitHub's API, and passes model requests on. Name lookups through the proxy, network rules, and more kinds come in [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
+In the first version, the proxy adds one kind of credential, for GitHub's API, and passes model requests on. It also [looks up the names](network-egress.md#name-lookups) of the programs, at the name servers that the supervisor gives it. Network rules and more kinds come in [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
 
 **The supervisor passes sockets on, and stays out of the traffic.** The proxy opens each connection to a site itself. From the supervisor, it gets three kinds of socket:
 
