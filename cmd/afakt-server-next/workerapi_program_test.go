@@ -38,18 +38,24 @@ func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
 	server := newTestServer(t)
-	server.cycle, server.front = quickCycle, newPortRelay(t)
-	server.start(
-		"--secrets-key-file="+server.key,
-		"--worker-api-origin=https://"+server.front.address,
+	server.startReachable()
+
+	return server
+}
+
+func (s *testServer) startReachable() {
+	s.t.Helper()
+
+	s.front = newPortRelay(s.t)
+	s.start(
+		"--secrets-key-file="+s.key,
+		"--worker-api-origin=https://"+s.front.address,
 		"--worker-api-address=127.0.0.1",
 		"--worker-api-port=0",
 		"--workload-api-origin="+supervisorOrigin,
 		"--workload-api-address=127.0.0.1",
 		"--workload-api-port=0",
 	)
-
-	return server
 }
 
 // portRelay is a port that stays the test's own, in front of a server that listens on

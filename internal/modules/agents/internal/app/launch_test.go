@@ -136,7 +136,9 @@ func asked() agents.Launch {
 }
 
 func service(store *memory, found *profiles, temporal *workflows) app.Service {
-	return app.Service{ProjectID: project, Store: store, Profiles: found, Workflows: temporal}
+	return app.Service{
+		ProjectID: project, Store: store, Profiles: found, Workflows: temporal, Patches: nil,
+	}
 }
 
 // refused submits a launch that the service has to refuse, and checks that nothing was

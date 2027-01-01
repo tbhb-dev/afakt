@@ -3,6 +3,8 @@
 
 package domain
 
+import "go.tbhb.dev/afakt/internal/modules/workloads"
+
 // MayStillRun ends the reason of a run whose workload nobody has confirmed to be gone.
 const MayStillRun = "-workload-may-still-run"
 
@@ -21,6 +23,10 @@ const (
 	HarnessFailed    = "harness-failed"
 	TimeLimitReached = "time-limit"
 	ExitUnknown      = "exit-unknown"
+	// PatchTooLarge and PatchMissing are the reasons of a run whose harness succeeded
+	// and whose repository has no whole patch.
+	PatchTooLarge = string(workloads.PatchTooLarge)
+	PatchMissing  = string(workloads.PatchMissing)
 )
 
 // The refusals of afakt's private image that another try can't get past.

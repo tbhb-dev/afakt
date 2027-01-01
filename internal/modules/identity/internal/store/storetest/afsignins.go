@@ -50,8 +50,8 @@ func wantIs(t *testing.T, err, want error) {
 	}
 }
 
-// undoneWrite writes a sign-in and reads it back in a transaction of the caller, which
-// then fails.
+// undoneWrite writes a sign-in, and reads and lists it in a transaction of the caller,
+// which then fails.
 func (checked world) undoneWrite(t *testing.T, signIn identity.AFSignIn) {
 	t.Helper()
 
@@ -63,7 +63,12 @@ func (checked world) undoneWrite(t *testing.T, signIn identity.AFSignIn) {
 			t.Errorf("ReadAFSignIn() in the transaction = %+v", got)
 		}
 
-		return err
+		listed, listErr := checked.first.ListAFSignIns(ctx)
+		if !slices.Contains(listed, signIn) {
+			t.Errorf("ListAFSignIns() in the transaction = %+v", listed)
+		}
+
+		return errors.Join(err, listErr)
 	})
 }
 
@@ -77,9 +82,13 @@ func (checked world) refusesSignIns(t *testing.T) {
 		wantIs(t, checked.first.WriteAFSignIn(ctx, signedIn(id, 0)), identity.ErrInvalid)
 	}
 
-	for _, digit := range []string{"g", "A"} {
+	// Not hex, not lowercase, too short, and text that SQLite counts up to its NUL.
+	for _, hash := range []string{
+		strings.Repeat("g", len(keyHash)), strings.Repeat("A", len(keyHash)),
+		keyHash[2:], keyHash + "\x00",
+	} {
 		signIn := signedIn(signInA, 0)
-		signIn.KeySHA256 = strings.Repeat(digit, len(keyHash))
+		signIn.KeySHA256 = hash
 		wantIs(t, checked.first.WriteAFSignIn(ctx, signIn), identity.ErrInvalid)
 	}
 

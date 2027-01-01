@@ -102,7 +102,7 @@ func (w *wrongTokens) audiences() {
 
 func (w *wrongTokens) subjects() {
 	for name, subject := range map[string]string{
-		"a worker":                   "spiffe://" + prodDomain + "/worker/" + workerA,
+		nameWorker:                   "spiffe://" + prodDomain + "/worker/" + workerA,
 		"a join token":               "spiffe://" + prodDomain + "/worker-token/" + joinA,
 		nameAF:                       "spiffe://" + prodDomain + "/af/" + afA,
 		"an af sign-in token":        "spiffe://" + prodDomain + "/af-token/" + afSignInA,

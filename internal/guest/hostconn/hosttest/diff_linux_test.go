@@ -235,8 +235,21 @@ func pipe(t *testing.T, folder, name string) {
 	}
 }
 
+// deletes makes a patch, which has to delete a file and to have nothing of the
+// secret.
+func (g diffGuest) deletes(t *testing.T) {
+	t.Helper()
+
+	patch, _, failed := g.diff(t.Context(), g.from, 1<<20)
+	deleted := strings.Contains(patch, "deleted file")
+
+	if failed != "" || !deleted || strings.Contains(patch, "root:") {
+		t.Errorf("got %q, %q", patch, failed)
+	}
+}
+
 // Property: the call ends by its time, and when its caller leaves. What Git can't
-// add in place of a tracked file fails the call, and the session goes on.
+// add in place of a tracked file is left out, and the session goes on.
 func TestDiffEnds(t *testing.T) {
 	t.Parallel()
 
@@ -253,7 +266,7 @@ func TestDiffEnds(t *testing.T) {
 		}
 
 		replace()
-		guest.refused(t.Context(), t, guest.from, 1<<20, "internal: transfer: git add")
+		guest.deletes(t)
 	}
 
 	// Git refuses a link with this name, and the host gets nothing of its target.
@@ -268,10 +281,7 @@ func TestDiffEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	patch, _, failed := guest.diff(t.Context(), guest.from, 1<<20)
-	if patch != "" || !strings.Contains(failed, "git add") || strings.Contains(failed, "root:") {
-		t.Errorf("got %q, %q", patch, failed)
-	}
+	guest.deletes(t)
 
 	err = os.Remove(link)
 	if err != nil {

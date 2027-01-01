@@ -16,33 +16,18 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// The files of a patch, in the folder of its instance.
-const (
-	keptPatchFile   = "patch"
-	keptPatchRecord = "patch-result"
-)
-
-// keptPatchResult has the size and digest of a whole patch, or why there's none.
-type keptPatchResult struct {
-	ManagedInstance
-
-	Size    *int64 `json:"size,omitempty"` // An empty patch has a size of 0.
-	Digest  string `json:"digest,omitempty"`
-	Failure string `json:"failure,omitempty"`
-}
-
 // Patch reads what the supervisor of an instance has left of its patch. A record or
 // a file that's wrong for good counts as a missing patch. An error is one that a
 // later read may not have.
 func (p Provider) Patch(instance workloads.Folder) (workloads.KeptPatch, error) {
-	var record keptPatchResult
+	var record patchResult
 
 	owner, err := instanceOf(instance)
 	if err != nil {
 		return workloads.KeptPatch{}, err
 	}
 
-	found, err := readRecord(instance.Dir, keptPatchRecord, &record)
+	found, err := readRecord(instance.Dir, patchRecord, &record)
 	if !found {
 		return workloads.KeptPatch{}, err
 	}
@@ -66,11 +51,11 @@ func (p Provider) Patch(instance workloads.Folder) (workloads.KeptPatch, error) 
 
 // failure says by the record alone why there's no patch to send. It's empty for the
 // record of a whole patch. unread is why the record can't be decoded, if it can't.
-func (r keptPatchResult) failure(owner ManagedInstance, unread error) workloads.PatchFailure {
+func (r patchResult) failure(owner ManagedInstance, unread error) workloads.PatchFailure {
 	switch {
 	case unread != nil || r.ManagedInstance != owner:
 		return workloads.PatchMissing
-	case r.Failure == "PatchTooLarge":
+	case r.Failure == workloads.PatchTooLargeReason:
 		return workloads.PatchTooLarge
 	case r.Failure != "" || r.Size == nil:
 		return workloads.PatchMissing
@@ -89,7 +74,7 @@ func readPatch(dir string) ([]byte, bool, error) {
 
 	defer func() { _ = folder.Close() }()
 
-	info, err := folder.Lstat(keptPatchFile)
+	info, err := folder.Lstat(patchFile)
 
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -100,7 +85,7 @@ func readPatch(dir string) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 
-	file, err := folder.Open(keptPatchFile)
+	file, err := folder.Open(patchFile)
 	if err != nil {
 		return nil, false, errors.Join(err)
 	}

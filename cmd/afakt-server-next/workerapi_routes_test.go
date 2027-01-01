@@ -346,7 +346,7 @@ func (s *testServer) textRows(query string) string {
 func TestWorkerAPINoWorkerActsForAnother(t *testing.T) {
 	t.Parallel()
 
-	server := startQuickWorkerAPI(t)
+	server := startWorkerAPI(t)
 	one, two := server.joined("one"), server.joined("two")
 	mine, theirs := one.held(), two.held()
 
@@ -505,7 +505,9 @@ func (s *testServer) raw(client *http.Client, method, address, data string) answ
 func TestWorkerAPIOlderRunGetsNothing(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := newTestServer(t)
+	waiting := server.watchReports()
+	server.start(server.workerAPIArgs()...)
 	member := server.joined("studio")
 	// Two programs with one identity: the same certificate on connections of their
 	// own.
@@ -528,49 +530,25 @@ func TestWorkerAPIOlderRunGetsNothing(t *testing.T) {
 		}
 	}
 
-	checkWaitingReport(t, server, older, newer)
+	checkWaitingReport(t, server, older, newer, waiting)
 	checkClaimsAtOnce(t, server, older, newer, instance, reservation)
 }
 
 // checkWaitingReport has a report that waits for news end once a newer run reports.
-func checkWaitingReport(t *testing.T, server *testServer, older, newer *http.Client) {
+func checkWaitingReport(
+	t *testing.T, server *testServer, older, newer *http.Client, waiting <-chan time.Time,
+) {
 	t.Helper()
 
-	// Nothing is new to this one, so it waits.
-	first := server.must(older, http.MethodPost, reportRoute, reportOf(2, 2))
-
-	var known worker.WorkerReportAnswer
-
-	decode(t, first, &known)
-
-	waiting := reportOf(2, 3)
-	waiting.Control = known.Control
-	ended := make(chan answer, 1)
-
-	go func() {
-		got, err := server.send(older, http.MethodPost, reportRoute, waiting)
-		if err != nil {
-			t.Error(err)
-		}
-
-		ended <- got
-	}()
-
-	time.Sleep(time.Second)
+	report := nextReport(t, server, older, 2, 2)
+	ended := server.sendReport(older, report)
+	opened := awaitReportWait(t, waiting, ended)
 
 	next := reportOf(3, 1)
-	next.Control = known.Control
+	next.Control = report.Control
 
-	go func() { _, _ = server.send(newer, http.MethodPost, reportRoute, next) }()
-
-	select {
-	case got := <-ended:
-		if !got.is(http.StatusConflict, runSuperseded) {
-			t.Errorf("the waiting report of the older run: %s %s", got, got.body)
-		}
-	case <-time.After(8 * time.Second):
-		t.Error("the waiting report of the older run didn't end")
-	}
+	server.sendReport(newer, next)
+	expectReportAnswer(t, ended, opened, http.StatusConflict, runSuperseded)
 }
 
 // checkClaimsAtOnce sends the claims of both runs at once, over and over.
@@ -640,58 +618,108 @@ func withField(t *testing.T, message any, name string, value any) map[string]any
 func TestWorkerAPIWaitingAnswerEnds(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
-
-	// opened takes a first report, and returns what sends the next one, to which
-	// nothing is new, so that it waits.
-	opened := func(client *http.Client) func() <-chan answer {
-		first := server.must(client, http.MethodPost, reportRoute, reportOf(1, 1))
-
-		var known worker.WorkerReportAnswer
-
-		decode(t, first, &known)
-
-		report := reportOf(1, 2)
-		report.Control = known.Control
-
-		return func() <-chan answer {
-			ended := make(chan answer, 1)
-
-			go func() {
-				got, err := server.send(client, http.MethodPost, reportRoute, report)
-				if err != nil {
-					t.Error(err)
-				}
-
-				ended <- got
-			}()
-
-			return ended
-		}
-	}
-	wait := func(ended <-chan answer, within time.Duration, status int, code string) {
-		t.Helper()
-
-		select {
-		case got := <-ended:
-			if !got.is(status, code) {
-				t.Errorf("the waiting report: %s %s, want %s", got, got.body, code)
-			}
-		case <-time.After(within):
-			t.Errorf("the waiting report didn't end with %s", code)
-		}
-	}
+	server := newTestServer(t)
+	waiting := server.watchReports()
+	server.start(server.workerAPIArgs()...)
 
 	gone := server.joined("gone")
-	ended := opened(gone.held())()
+	client := gone.held()
+	ended := server.sendReport(client, nextReport(t, server, client, 1, 1))
+	opened := awaitReportWait(t, waiting, ended)
 
-	time.Sleep(time.Second)
 	server.remove(gone.id)
-	wait(ended, 5*time.Second, http.StatusForbidden, workerRemoved)
+	expectReportAnswer(t, ended, opened, http.StatusForbidden, workerRemoved)
 
-	// The certificate ends three seconds from now, long before the report's hold.
+	// The certificate ends before the report's hold. Wait for the report to be
+	// registered so a refusal at admission cannot satisfy the expiry check.
 	member := server.joined("studio")
-	send := opened(member.held())
-	server.clock.set(time.Until(member.certificate.Leaf.NotAfter) - 3*time.Second)
-	wait(send(), 7*time.Second, http.StatusUnauthorized, invalidCertificate)
+	client = member.held()
+	report := nextReport(t, server, client, 1, 1)
+	server.clock.set(time.Until(member.certificate.Leaf.NotAfter) - 2*time.Second)
+	ended = server.sendReport(client, report)
+	opened = awaitReportWait(t, waiting, ended)
+	expectReportAnswer(t, ended, opened, http.StatusUnauthorized, invalidCertificate)
+
+	if server.clock.Now().Before(member.certificate.Leaf.NotAfter) {
+		t.Error("the report was refused before its certificate expired")
+	}
+}
+
+// nextReport acknowledges the last answer so the next report has no news.
+func nextReport(
+	t *testing.T,
+	server *testServer,
+	client *http.Client,
+	run, sequence int,
+) worker.WorkerReport {
+	t.Helper()
+
+	first := server.must(client, http.MethodPost, reportRoute, reportOf(run, sequence))
+
+	var known worker.WorkerReportAnswer
+
+	decode(t, first, &known)
+
+	report := reportOf(run, sequence+1)
+	report.Control = known.Control
+
+	return report
+}
+
+type reportResult struct {
+	answer answer
+	err    error
+	at     time.Time
+}
+
+func (s *testServer) sendReport(
+	client *http.Client,
+	report worker.WorkerReport,
+) <-chan reportResult {
+	ended := make(chan reportResult, 1)
+
+	go func() {
+		answer, err := s.send(client, http.MethodPost, reportRoute, report)
+		ended <- reportResult{answer, err, time.Now()}
+	}()
+
+	return ended
+}
+
+func awaitReportWait(t *testing.T, waiting <-chan time.Time, ended <-chan reportResult) time.Time {
+	t.Helper()
+
+	select {
+	case opened := <-waiting:
+		return opened
+	case got := <-ended:
+		t.Fatalf("the report ended before waiting: %s %s %v", got.answer, got.answer.body, got.err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the report did not start waiting")
+	}
+
+	return time.Time{}
+}
+
+func expectReportAnswer(
+	t *testing.T,
+	ended <-chan reportResult,
+	opened time.Time,
+	status int,
+	code string,
+) {
+	t.Helper()
+
+	// A report that only ends at its ordinary hold must fail this check.
+	const responseLimit = 3 * time.Second
+
+	select {
+	case got := <-ended:
+		if got.err != nil || !got.answer.is(status, code) || got.at.Sub(opened) > responseLimit {
+			t.Errorf("the waiting report: %s %s after %s (%v), want %s within %s",
+				got.answer, got.answer.body, got.at.Sub(opened), got.err, code, responseLimit)
+		}
+	case <-time.After(time.Until(opened.Add(responseLimit))):
+		t.Errorf("the waiting report didn't end with %s", code)
+	}
 }
