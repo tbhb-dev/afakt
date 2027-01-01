@@ -48,6 +48,9 @@ type signedIn struct {
 // caller: the server of the mux has it as its Options.Caller, so it runs at each
 // request, because a certificate and a sign-in can end while a connection stays
 // open. Every route takes a certificate of af, also one that's added later.
+//
+// The request goes on with a context that ends with its certificate, and with its
+// sign-in.
 func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 	var caller httpserver.Caller
 
@@ -56,20 +59,41 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 		return caller, err
 	}
 
-	afID, err := spiffe.AFAtRequest(request.TLS, domain, h.deps.Now())
+	now := h.deps.Now()
+
+	afID, err := spiffe.AFAtRequest(request.TLS, domain, now)
 	if err != nil {
 		return caller, h.refuse(request, notSignedIn(), failedCheck(err))
 	}
 
 	certificate := request.TLS.PeerCertificates[0]
+	certified, release := apiwire.WhileCertified(request.Context(), request.TLS, now)
+	// Enter first, and check the sign-in after that. In the other order, the sign-in
+	// can end between the two, and the request stays open.
+	entered, done := h.deps.SignIns.EnterRequest(certified, afID.Part(), certificate)
 
+	// Not with entered: an end right now has to read as one, and not as a failure.
 	signIn, err := h.deps.SignIns.CheckRequest(request.Context(), afID.Part(), certificate)
 	if err != nil {
+		done()
+		release()
+
 		return caller, h.unchecked(request, afID.Part(), certificate, err)
 	}
 
+	// The server reads a body before the route's method runs, and that read watches
+	// no context: closing the body ends it.
+	body := request.Body
+	stop := context.AfterFunc(entered, func() { _ = body.Close() })
+
 	caller.ID = signIn.ID
 	caller.Detail = signedIn{signIn: signIn, certificate: certificate}
+	caller.Bound = request.WithContext(entered)
+	caller.Release = func() {
+		stop()
+		done()
+		release()
+	}
 
 	return caller, nil
 }
