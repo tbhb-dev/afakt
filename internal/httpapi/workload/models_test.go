@@ -6,6 +6,7 @@ package workload_test
 import (
 	"context"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 type ending struct {
 	*standIn
 
+	mu        sync.Mutex
 	at, steps int
 	//exhaustruct:optional
 	entered, passed int
@@ -28,9 +30,10 @@ type ending struct {
 func (e *ending) Current(
 	ctx context.Context, workloadID string, number int64,
 ) (workloads.CurrentInstance, error) {
+	e.mu.Lock()
 	ended := e.ended
-
-	defer e.step() // The end comes after the read.
+	e.step() // The end comes after the read.
+	e.mu.Unlock()
 
 	if ended {
 		return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
@@ -41,13 +44,17 @@ func (e *ending) Current(
 
 func (e *ending) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(ctx)
+
+	e.mu.Lock()
 	e.cut = cancel
 	e.entered++
-
 	e.step()
+	e.mu.Unlock()
 
 	return ctx, func() {
+		e.mu.Lock()
 		e.passed++
+		e.mu.Unlock()
 
 		cancel()
 	}
@@ -56,7 +63,9 @@ func (e *ending) EnterRequest(ctx context.Context, _ string) (context.Context, f
 func (e *ending) ServeModelRequest(
 	_ http.ResponseWriter, request *http.Request, _, _ string,
 ) {
+	e.mu.Lock()
 	e.lived = request.Context().Err() == nil
+	e.mu.Unlock()
 }
 
 func (*ending) RefuseModelRequest(writer http.ResponseWriter, status int, _, _ string) {
@@ -94,6 +103,8 @@ func TestModelRequestEndsDuringItsCheck(t *testing.T) {
 		}, new(lines))
 		status := askModel(t, address+"/v1/llm/requests")
 
+		stand.mu.Lock()
+
 		if stand.ended && stand.lived {
 			t.Errorf("an end after step %d leaves the request open", point)
 		}
@@ -106,6 +117,8 @@ func TestModelRequestEndsDuringItsCheck(t *testing.T) {
 			t.Errorf("an end after step %d: %d entered, %d released", point, stand.entered,
 				stand.passed)
 		}
+
+		stand.mu.Unlock()
 	}
 }
 

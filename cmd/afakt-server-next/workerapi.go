@@ -255,6 +255,7 @@ func newWorkloadAPI(
 	// The route for models has the gateway's own limits, and every other route the
 	// ones of the RFC.
 	limits := make(map[string]int64)
+
 	for pattern := range workloadapi.Routes() {
 		if pattern != workloadapi.ModelRoute {
 			limits[pattern] = remoteAPIBody
