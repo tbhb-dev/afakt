@@ -33,16 +33,6 @@ const (
 // whether there was a part to play.
 func actAsHost() (int, bool) {
 	switch os.Getenv(helperVariable) {
-	case "life":
-		// The supervisor's side: the pipe reads until the worker's end closes.
-		_, _ = os.Stdout.WriteString("waiting\n")
-
-		_, err := io.Copy(io.Discard, osdrivers.Life())
-		if err != nil {
-			return 1, true
-		}
-
-		_, _ = os.Stdout.WriteString("gone\n")
 	case "spawn":
 		life := osdrivers.Life()
 		defer func() { _ = life.Close() }()
@@ -210,23 +200,6 @@ func TestCheckWorkloads(t *testing.T) {
 	got, want := osdrivers.CheckWorkloads(), host.New("", "").CheckHost(t.Context())
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("CheckWorkloads() = %v; want the driver's %v", got, want)
-	}
-}
-
-// A supervisor reads the worker's pipe by its handle, and sees it end only with the worker's end.
-func TestLife(t *testing.T) {
-	t.Parallel()
-
-	_, _, output, lifeEnd := helper(t, "life")
-
-	if got := line(t, output); got != "waiting" {
-		t.Fatal(got)
-	}
-
-	check(t, lifeEnd.Close())
-
-	if got := line(t, output); got != "gone" {
-		t.Fatal(got)
 	}
 }
 

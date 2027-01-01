@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package keyplace_test
+package workerkeytest_test
 
 import (
 	"context"
@@ -12,18 +12,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktworker"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
-
-func TestInFile(t *testing.T) {
-	t.Parallel()
-
-	if keyplace.InFile() {
-		t.Error("a worker on Windows keeps its key in the Credential Manager")
-	}
-}
 
 // The key stays in the real Credential Manager over a restart of the worker. Its
 // name has the random ID of a new folder, and the test deletes it.

@@ -10,6 +10,10 @@ import (
 	"log/slog"
 )
 
+// exporter is a value of a line that the collector mustn't get as it is, such as text that somebody chose. Standard
+// error gets the value, by its MarshalText, and the collector gets what Exported returns.
+type exporter interface{ Exported() string }
+
 // remote hands the collector the records of the level that standard error gets, with the values that a JSON line there
 // has. The bridge by itself would print a struct with all its fields, also the ones that no line shows.
 type remote struct {
@@ -54,7 +58,7 @@ func plainAll(attrs []slog.Attr) []slog.Attr {
 }
 
 // plain returns attr as [slog.JSONHandler] writes it: an error as its text, and any other value of a type of its own as
-// its JSON.
+// its JSON. Of an exporter, it returns what that gives the collector.
 func plain(attr slog.Attr) slog.Attr {
 	attr.Value = attr.Value.Resolve()
 	if attr.Value.Kind() == slog.KindGroup {
@@ -66,6 +70,10 @@ func plain(attr slog.Attr) slog.Attr {
 	}
 
 	value, got := attr.Value.Any(), "!ERROR: value panicked"
+	if own, ok := value.(exporter); ok {
+		return slog.String(attr.Key, own.Exported())
+	}
+
 	_, marshals := value.(json.Marshaler)
 
 	func() {

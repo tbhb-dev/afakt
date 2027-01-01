@@ -335,6 +335,10 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 		refusal.Message = domain.CleanText(failed.Reason)
 	}
 
+	if errors.Is(cause, workloads.ErrNoScope) {
+		refusal.Message = workloads.ErrNoScope.Error()
+	}
+
 	d.log.WarnContext(ctx, "the worker doesn't take an instance",
 		"instance", claim.InstanceID, "reason", refusal.Reason, "error", cause)
 
