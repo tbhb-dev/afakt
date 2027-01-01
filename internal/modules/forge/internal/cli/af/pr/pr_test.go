@@ -38,7 +38,7 @@ func git(t *testing.T, args string) {
 func group(out io.Writer, mode func() (cli.OutputMode, error)) pr.Options {
 	getenv := func(string) string { return "" }
 	answers := map[string]string{
-		"git merge-base": "HEAD~1", "git diff -z": "p/p.go\x00", "bazelisk query": "//p:p_test",
+		"git merge-base": "HEAD~1", "git diff -z": "p/p.go\x00", "bazelisk query let": "//p:p_test",
 	}
 
 	return pr.Options{
