@@ -26,6 +26,10 @@ func Life() *os.File { return life() }
 // system's own words don't. It returns nil for nil.
 func StartError(err error) error { return startError(err) }
 
+// EnterServiceJob puts this program where a manager puts a service, if this system
+// has a program do that itself: what's there ends with it, and a program may leave.
+func EnterServiceJob() error { return enterServiceJob() }
+
 // VMImageName returns the name of the VM image that this system boots on a
 // processor of the architecture arch.
 func VMImageName(arch string) string { return vmImageName(arch) }

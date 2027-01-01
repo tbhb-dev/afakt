@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -67,9 +68,36 @@ func life() *os.File {
 	return os.NewFile(uintptr(handle), "life")
 }
 
-// GroupAsService leaves command as it is: a job for it would forbid a program in it
-// to leave.
+// GroupAsService leaves command as it is: the program in it makes its own job, with
+// [EnterServiceJob].
 func GroupAsService(*exec.Cmd) {}
+
+// A job inside one that forbids a breakaway still allows it, so a supervisor leaves
+// this job whatever job runs this program.
+func enterServiceJob() error {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return fmt.Errorf("create a job: %w", err)
+	}
+
+	var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+		windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
+
+	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
+	if err == nil {
+		err = windows.AssignProcessToJobObject(job, windows.CurrentProcess())
+	}
+
+	if err != nil {
+		return errors.Join(fmt.Errorf("enter a job: %w", err), windows.CloseHandle(job))
+	}
+
+	// The handle stays open: its close, at the end of this program, ends the job.
+	return nil
+}
 
 func startError(err error) error {
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {

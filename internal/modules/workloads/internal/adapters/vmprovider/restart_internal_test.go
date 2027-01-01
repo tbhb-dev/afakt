@@ -92,10 +92,15 @@ func actAsWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
+	err := osdrivers.EnterServiceJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	provider, instance := prepareLaunch(t)
 	write(t, instance.Dir, bootsFile, "")
 
-	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
+	err = provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +111,7 @@ func actAsWorker(t *testing.T) {
 }
 
 // killedWorker runs a worker's program that boots a workload, and kills it with all
-// of its process group, as a stop of its service does. It returns its folders.
+// of its process group or job, as a stop of its service does. It returns its folders.
 func killedWorker(ctx context.Context, t *testing.T) Provider {
 	t.Helper()
 

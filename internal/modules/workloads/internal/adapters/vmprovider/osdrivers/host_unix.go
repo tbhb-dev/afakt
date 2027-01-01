@@ -35,5 +35,8 @@ func GroupAsService(command *exec.Cmd) {
 	command.SysProcAttr.Setpgid = true
 }
 
+// GroupAsService has done it from outside.
+func enterServiceJob() error { return nil }
+
 // A start in another session needs no one's leave.
 func startError(err error) error { return err }
