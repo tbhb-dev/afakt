@@ -5,6 +5,7 @@ package filestest
 
 import (
 	"io/fs"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -13,6 +14,13 @@ import (
 // HasMode reports true: Windows says who may use a file in its access list, which the
 // mode doesn't show.
 func HasMode(fs.FileInfo, fs.FileMode) bool { return true }
+
+// HasSparseness reports whether the file is sparse exactly when want says so.
+func HasSparseness(info fs.FileInfo, want bool) bool {
+	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
+
+	return ok && (data.FileAttributes&windows.FILE_ATTRIBUTE_SPARSE_FILE != 0) == want
+}
 
 // LetOthersRead gives every account of the computer the right to read path.
 func LetOthersRead(tb testing.TB, path string) {

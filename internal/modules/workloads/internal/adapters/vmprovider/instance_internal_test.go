@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
 )
 
 const (
@@ -332,6 +333,15 @@ func checkEndedWorkload(t *testing.T, mode endMode) {
 	if !mode.stop && !mode.failStart {
 		_ = runEndedWorkload(t, workPath, mode, "")
 		verifyKeptDisk(t, workPath, true)
+	}
+}
+
+func assertDiskReleased(t *testing.T, path string, wantSparse bool) {
+	t.Helper()
+
+	info, err := os.Stat(path)
+	if err != nil || !filestest.HasSparseness(info, wantSparse) {
+		t.Fatalf("%s: want sparse=%t: %v", path, wantSparse, err)
 	}
 }
 
