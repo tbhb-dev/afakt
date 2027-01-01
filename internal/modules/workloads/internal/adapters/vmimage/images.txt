@@ -11,6 +11,6 @@
 # A change on the host that needs something new from the guest waits until an
 # image with it is published. It takes the version line and both digests from
 # ci/release/vm-images.sh newest-next.
-# version: next-v0.1.0-dev.9971_f2168d4
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:3517f41ce9dd44db7d98b0f9474e7b5f8c5c9696dd31ce71094466c58812f1f1
-ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:d255ef45d33b8aeb00c80d7e2b85c939a7a6cf59e38124ba7c801049d8aeb178
+# version: next-v0.1.0-dev.11057_1cc643d
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:77e63e013b26dc0a8d9bbdca61f9487450a112aabdc499c5c619cc79d89a165a
+ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:088878171d4d8d3211e2a3978b04d8161e06bde3f0e78618cc4bf52b5700483d
