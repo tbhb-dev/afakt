@@ -71,7 +71,7 @@ func install(t *testing.T) installation {
 }
 
 func (i installation) command(ctx context.Context, name string, args ...string) *exec.Cmd {
-	//nolint:gosec // The programs under test.
+	//nolint:gosec // The program under test.
 	command := exec.CommandContext(ctx, filepath.Join(i.dir, name), args...)
 	command.Env = i.env
 
