@@ -178,11 +178,13 @@ func (s *stand) CheckRequest(
 		return caller, identity.ErrAFNotSignedIn
 	}
 
-	caller.ID, caller.Computer = afID, computer
+	caller.ID, caller.Computer, caller.Kind = afID, computer, "superuser"
 	caller.CertificateUntil = presented.NotAfter
 
 	return caller, nil
 }
+
+func (*stand) Access(context.Context, identity.AFCaller, string, string) error { return nil }
 
 // Refused implements af.Audit.
 func (s *stand) Refused(_ context.Context, refusal af.Refusal) error {

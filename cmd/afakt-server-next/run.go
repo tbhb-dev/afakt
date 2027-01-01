@@ -235,7 +235,7 @@ func startListeners(
 	}
 
 	requests, err := registerSystemRoutes(
-		readyCtx, log, version, prog.checks, prog.apiMux, webUI.Routes(),
+		readyCtx, log, version, prog.checks, prog.apiMux, prog.afAPI, webUI.Routes(),
 	)
 	if err != nil {
 		return listeners{}, err
@@ -250,7 +250,7 @@ func startListeners(
 			Socket:        cfg.apiSocket(),
 			AgentSource:   agentheader.Client, // This listener serves people's commands.
 			Runtime:       cfg.dataDir,
-			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
+			Open:          []string{"GET /api/v1/system/health", system.VersionRoute},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
@@ -297,6 +297,7 @@ func registerSystemRoutes(
 	version string,
 	checks *health.Checklist,
 	mux *http.ServeMux,
+	afAPI *remoteAPI,
 	webRoutes webroutes.Registry,
 ) (*httpserver.Requests, error) {
 	readiness, err := checks.Readiness(readyCtx)
@@ -315,6 +316,11 @@ func registerSystemRoutes(
 	}
 
 	systemHandler.RegisterHTTP(mux)
+
+	if afAPI != nil {
+		systemHandler.RegisterVersion(afAPI.mux)
+		afAPI.limits[system.VersionRoute] = remoteAPIBody
+	}
 
 	err = systemHandler.RegisterWeb(webRoutes)
 	if err != nil {

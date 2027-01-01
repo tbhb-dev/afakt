@@ -179,11 +179,12 @@ func checkRouteFiles(t *testing.T, root *os.Root) {
 
 func startRouteProcess(
 	t *testing.T, root *os.Root, binary, keyFile, logName string, transport *http.Client,
+	flags ...string,
 ) func() {
 	t.Helper()
 	transport.CloseIdleConnections()
 
-	cmd := launchRouteCommand(t, root, binary, keyFile, logName)
+	cmd := launchRouteCommand(t, root, binary, keyFile, logName, flags...)
 	finished := make(chan struct{})
 
 	var exitErr error
@@ -213,7 +214,7 @@ func startRouteProcess(
 }
 
 func launchRouteCommand(
-	t *testing.T, root *os.Root, binary, keyFile, logName string,
+	t *testing.T, root *os.Root, binary, keyFile, logName string, flags ...string,
 ) *exec.Cmd {
 	t.Helper()
 
@@ -225,9 +226,9 @@ func launchRouteCommand(
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	cmd := new(exec.Cmd)
 	cmd.Path = binary
-	cmd.Args = []string{
+	cmd.Args = append([]string{
 		binary, "--data-dir=" + root.Name(), "--secrets-key-file=" + keyFile, testHealthFlag,
-	}
+	}, flags...)
 	cmd.Env = []string{"HOME=" + root.Name(), configEnv + "=" + os.DevNull}
 	cmd.Stdout, cmd.Stderr = log, log
 	process.Interruptible(cmd)

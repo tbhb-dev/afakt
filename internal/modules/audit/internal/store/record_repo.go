@@ -140,9 +140,9 @@ const insertRecord = `INSERT INTO audit_events
 	(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id,
 	worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
 	workload_instance_id, token_jti, af_sign_in_id, computer_name, af_token_id, expires_at,
-	claims)
+	claims, af_kind, proof, route)
 	VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
-	$22,$23,$24)`
+	$22,$23,$24,$25,$26,$27)`
 
 func (s *Store) insert(
 	ctx context.Context, transaction database.Querier, record audit.Record,
@@ -195,6 +195,9 @@ func (s *Store) insert(
 		afToken,
 		s.db.TimeValue(record.ExpiresAt),
 		string(claims),
+		database.Optional(record.AFKind),
+		database.Optional(record.Proof),
+		database.Optional(record.Route),
 	)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -299,7 +302,7 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 	statement := `SELECT action, kind, secret_id, version, actor, grant_id, part, purpose,
 		launch_id, worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
 		workload_instance_id, token_jti, af_sign_in_id, computer_name, af_token_id, expires_at,
-		claims, created_at FROM audit_events`
+		claims, af_kind, proof, route, created_at FROM audit_events`
 	if len(conditions) > 0 {
 		statement += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -316,6 +319,7 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 		worker, token, name, address, key           sql.NullString
 		serial, rule, instance, jti                 sql.NullString
 		afToken, signIn, computer                   sql.NullString
+		afKind, proof, route                        sql.NullString
 		version, count                              sql.Null[uint64]
 		created, expires                            database.Time
 		claims                                      []byte
@@ -323,7 +327,8 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 
 	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &version, &actor,
 		&grant, &part, &purpose, &launch, &worker, &token, &name, &address, &key, &serial,
-		&rule, &count, &instance, &jti, &signIn, &computer, &afToken, &expires, &claims, &created)
+		&rule, &count, &instance, &jti, &signIn, &computer, &afToken, &expires, &claims,
+		&afKind, &proof, &route, &created)
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("scan: %w", err)
 	}
@@ -353,6 +358,7 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 	entry.WorkloadInstanceID = public(instancePrefix, instance, &problems)
 	entry.AFTokenID = public(afTokenPrefix, afToken, &problems)
 	entry.AFID, entry.Computer, entry.ExpiresAt = signIn.String, computer.String, expires.Time
+	entry.AFKind, entry.Proof, entry.Route = afKind.String, proof.String, route.String
 	entry.TokenJTI = jti.String
 
 	entry.Version, entry.Count = version.V, count.V
