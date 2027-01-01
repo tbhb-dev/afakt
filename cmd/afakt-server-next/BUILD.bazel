@@ -161,12 +161,14 @@ go_test(
     ],
     data = [
         ":afakt-server-next_pure",
+        "//cmd/af-next",
         "//cmd/afakt-next",
     ],
     embed = [":afakt-server-next_lib"],
     env = {
         "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
         "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
+        "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
     },
     rundir = ".",
     deps = [
