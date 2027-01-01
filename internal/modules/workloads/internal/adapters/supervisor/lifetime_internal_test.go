@@ -377,7 +377,7 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Receipt.Deadline = time.Now().Add(3 * time.Second)
+	instance.Receipt.Deadline = time.Now().Add(3*time.Second - limitBackstop)
 
 	running, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || running == nil {

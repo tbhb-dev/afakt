@@ -116,11 +116,13 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	finish := plan.finish(room, attached, stopping)
 
+	limited := watchLimit(stopping, attached, plan.records)
+
 	err = stopping.see(room, func(ctx context.Context) error {
 		return plan.run(ctx, room, attached, superviseFn, driver, finish)
 	})
 
-	return errors.Join(err, plan.records.runFailure())
+	return errors.Join(err, limited(), plan.records.runFailure())
 }
 
 // reception is where a supervisor's clients get to the guest.

@@ -193,8 +193,8 @@ func (r *recorder) newestRun() int64 {
 	return r.run
 }
 
-// fail stores why the instance can't run, before any command may have run. A
-// reason that's there already stays.
+// fail stores why the host ends the instance. A reason that's there already
+// stays.
 func (r *recorder) fail(reason string) error {
 	if r == nil {
 		return nil
