@@ -73,7 +73,15 @@ ACP returns token usage with each `session/prompt` result, and trials on `vz` sh
 | `exitCode`, `stderr` | Adapter exit code and up to 16 KiB of container standard error | Recorded on the launch |
 | `ranWith` | Harness, image digest, adapter version, LLM profile, confirmed model, confirmed effort, settings digests | Recorded on the launch |
 | `patch` or `workspaceFiles` | Collected once after the adapter exits at the end of the task | Collected on idle suspension or instance end |
-| `output` (`/mnt/workload/output`) | Collected once after the adapter exits | Collected after every turn (with `results.json` and `failure` cleared before each new turn) |
+| `output` (`/mnt/workload/output`) | Collected once after the adapter exits | Collected after each `Completed` turn (skipped on `Cancelled` turns, proposed), with `results.json` and `failure` cleared before each new turn |
+
+#### Conversation output after a cancel (proposed)
+
+Files in `/mnt/workload/output` can keep changing after `session/cancel` settles, because a finished cancel doesn't end processes that the cut turn started ([Interrupts](turns-and-messages.md#interrupts)).
+
+1. **Skip collection on a `Cancelled` turn.** An `Interrupted` message stays without a turn answer or per-turn output. Collect `/mnt/workload/output` only after a `Completed` turn, on idle suspension, or at instance end.
+2. **Expect races on later turns.** A process left running from an earlier cancelled turn can still write to `/mnt/workload/output` during the next `Completed` turn, including while the guest collects files or right after it clears `results.json` and `failure`. Pausing the container's processes during collection ([When afakt collects it](../../engineering/architecture/workloads/input-output.md#when-afakt-collects-it)) keeps the guest agent from racing live writes, yet a process paused mid-write can still leave a partial file or malformed `results.json` (`OutputInvalid`), and it continues writing once the container resumes.
+3. **Stop the workload for an at-rest snapshot.** Neither the server nor a workflow may treat per-turn conversation output after a cancel as proof that the container stopped changing. Only ending the container's cgroup gives clean, at-rest output or a workspace patch.
 
 ## Tests
 

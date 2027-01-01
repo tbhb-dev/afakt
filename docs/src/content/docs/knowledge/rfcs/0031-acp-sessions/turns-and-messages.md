@@ -88,7 +88,7 @@ af agent send ID (-p TEXT | -f FILE) [--interrupt]
 The `--help` entry for `--interrupt` states plainly what keeps running:
 
 ```text
---interrupt  Cancel the running turn before waiting messages run. Does not undo file edits or stop background or setsid processes; only stopping the task ends those.
+--interrupt  Cancel the running turn before waiting messages run. Does not undo file edits or stop background or setsid processes; only stopping the workload ends those.
 ```
 
 `send` returns as soon as the server stores the message. It doesn't wait for delivery or completion and takes no `--wait` flag: `wait` reports the end. Standard output prints only the message ID, and standard error prints the `next:` hint. With `--json`, standard output receives one JSON object:
@@ -146,7 +146,8 @@ At most **16 messages** may sit in `Queued` for one run. A seventeenth gets `409
 **Side effects and processes after a cancel:**
 
 - **File edits and side effects stay.** Cancelling a turn never reverts files or external actions the agent already changed.
-- **Background and `setsid` processes keep running.** In the `send` trial, a child process that called `setsid` kept running after `session/cancel` in Codex and `agy`, and also in Claude Code inside a workload, and any command left in the background earlier also kept running in all three harnesses. Those processes keep running in the container (and can keep editing `/workspace` or holding ports) until they exit on their own or the container ends (closing its cgroup).
+- **A cancel ends the agent's turn and nothing more.** It doesn't promise that every process the turn started has exited. In the `send` trial, `setsid` children (in Codex, `agy`, and Claude Code inside a workload) and earlier background commands kept running after `session/cancel`. Because everything in the virtual machine already counts as hostile, afakt doesn't add process control inside it. Such a process can go on holding ports or writing in `/workspace` (and `/mnt/workload/output`) during the next turn, so the next prompt can meet files that change under it. It ends on its own, when the container's cgroup closes, or with the virtual machine at the latest. Whoever wants everything ended stops the workload.
+- **Rule for the build: a finished cancel never means the workspace is at rest.** Nothing on `afakt-server` or `afakt-workload` may take a settled `session/cancel` as a sign that the workspace stopped changing. The supervisor takes the patch of a run only at the run's end, once the main container exits ([The patch in the first part](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part), RFC-0026).
 - **Cut-off answer text differs by harness.** After a cancel cuts off an answer, Claude Code keeps the cut-off text in its conversation context, while Codex and `agy` forget it. Follow-up prompts shouldn't assume Codex or `agy` remembers what it streamed before the cancel.
 
 ### Concurrent senders and authority
@@ -240,4 +241,4 @@ When an adapter sends `session/request_permission`, the session owner handles it
 | Mode `Headless` | Queues message for the next headless launch | Refuses with `409 run-headless` |
 | Between turns with an empty queue | Waits idle, then suspends after `idleTimeout` | Closes intake atomically and ends the task |
 | `root` on a message | Allowed (starts a new instance if it differs) | Refused (`400`) |
-| Output collection | Collects `/mnt/workload/output` after every turn and attaches it to the answered message | Collects `/mnt/workload/output` and workspace patch/archive once after the last turn |
+| Output collection | Collects `/mnt/workload/output` after each `Completed` turn (skipped on `Cancelled` turns, proposed) and attaches it to the `Answered` message ([Results](harnesses-and-results.md#results-of-a-task-and-a-conversation)) | Collects `/mnt/workload/output` and workspace patch/archive once after the last turn |
