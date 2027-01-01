@@ -30,9 +30,7 @@ import (
 // data folder's lock for the lifetime of the module.
 type HostConfig struct {
 	Version, DataDir string
-	// LinkPath is the server's link.sock, which proxies use for model requests until
-	// they have tokens. Without it, the worker takes no instance with a model
-	// account.
+	// LinkPath is the server's link.sock, or empty without one.
 	//exhaustruct:optional
 	LinkPath string
 	// VMImage is the path of a local VM image archive to boot in place of the
@@ -83,7 +81,6 @@ func HostDeps(ctx context.Context, cfg HostConfig, store Store, log *slog.Logger
 		},
 		Computer:   computer{},
 		Hypervisor: checkHypervisor(ctx),
-		ModelLink:  cfg.LinkPath != "",
 		Faults:     workerFaults{},
 		Folders: local.Server{
 			Folders: func(context.Context) (folders.Folders, error) { return paths, nil },

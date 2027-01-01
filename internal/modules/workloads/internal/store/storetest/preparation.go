@@ -45,22 +45,6 @@ func (l *lifecycle) describe(ctx context.Context, t *testing.T, instance, docume
 	must(t, err)
 }
 
-// Without a model account in the spec, the worker hears of none.
-func (l reservations) wantNoModelAccount(
-	ctx context.Context, t *testing.T, instance string, claim workloads.Claim,
-) {
-	t.Helper()
-
-	l.describe(ctx, t, instance, strings.Replace(privateSpec, "claude-code:primary", "", 1))
-
-	got, err := l.records.Preparation(ctx, claim)
-	must(t, err)
-
-	if got.ModelAccount {
-		t.Errorf("a model account without one in the spec: %+v", got)
-	}
-}
-
 // The worker that holds the reservation gets the image with its digest and the
 // size, before and after its claim, and nothing else of the spec. Everyone else
 // is refused before the image is looked at.
@@ -85,7 +69,6 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		Memory:         "8GiB",
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
-		ModelAccount:   true,
 	}
 
 	for range 2 {
@@ -99,7 +82,6 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		claimWith(t, fixture.records, claim)
 	}
 
-	fixture.wantNoModelAccount(ctx, t, instance, claim)
 	fixture.describe(ctx, t, instance, `{"containers":"`+envSecret+`"}`)
 
 	_, err = fixture.records.Preparation(ctx, claim)

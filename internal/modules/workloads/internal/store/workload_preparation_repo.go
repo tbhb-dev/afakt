@@ -24,7 +24,6 @@ type preparedSpec struct {
 	Containers []struct {
 		Image string `json:"image"`
 	} `json:"containers"`
-	LLMProfile string `json:"llmProfile"`
 }
 
 // ReadPreparation reads at one moment an instance, the row of the claim's worker and
@@ -85,7 +84,6 @@ func needs(spec string) (workloads.Preparation, error) {
 
 	found.Image = parsed.Containers[0].Image
 	found.VCPUs, found.Memory = parsed.Resources.VCPUs, parsed.Resources.Memory
-	found.ModelAccount = parsed.LLMProfile != ""
 
 	return found, nil
 }

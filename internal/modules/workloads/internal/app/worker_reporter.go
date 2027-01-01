@@ -93,11 +93,6 @@ type Reporter struct {
 	Instances Instances
 	//exhaustruct:optional
 	Gate *Gate
-	// ModelLink says that the worker has the server's link.sock, which a workload
-	// with a model account needs.
-	//exhaustruct:optional
-	ModelLink bool
-
 	//exhaustruct:optional
 	taken *taken
 }

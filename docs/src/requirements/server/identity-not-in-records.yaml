@@ -29,7 +29,7 @@ x-afakt-verification:
   model-requests:
     method: test
     level: part
-    shows: "`TestWorkloadAPIModelNoSecretInARecord` of `cmd/afakt-server-next`, and each other test of model requests there, searches the debug log, the audit records, and the answers for each token and each sign-in, after requests that succeed, and after others that fail. On the worker's computer, the requests of the workload proxy still need the same search."
+    shows: "`TestWorkloadAPIModelNoSecretInARecord` of `cmd/afakt-server-next`, and each other test of model requests there, searches the debug log, the audit records, and the answers for each token and each sign-in, after requests that succeed, and after others that fail. On the worker's computer, `TestSuperviseNormalUse` of the supervisor searches the proxy's handover, its log, the container, and the files of a boot for the supervisor's own token."
   launch:
     method: test
     level: part

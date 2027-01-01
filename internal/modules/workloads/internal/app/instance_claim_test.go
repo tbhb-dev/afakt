@@ -363,7 +363,6 @@ func TestPreparation(t *testing.T) {
 		ImageDigest:    "d",
 		VCPUs:          2,
 		Memory:         "8GiB",
-		ModelAccount:   false,
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
 	}

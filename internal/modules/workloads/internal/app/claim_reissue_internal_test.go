@@ -5,11 +5,9 @@ package app
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // offeredLoop is a loop with one reservation, after its first report.
@@ -27,41 +25,6 @@ func offeredLoop(t *testing.T) (*delivery, *workerDisk, *workerServer) {
 	loop := workerLoop(disk, server)
 
 	return loop, disk, server
-}
-
-// A worker without link.sock takes no instance with a model account: it refuses it
-// before it gets an image, with a reason that a person understands.
-func TestWorkerWithoutModelLinkRefusesAModelAccount(t *testing.T) {
-	t.Parallel()
-
-	for name, linked := range map[string]bool{"with link.sock": true, "without": false} {
-		loop, disk, server := offeredLoop(t)
-		loop.ModelLink, server.modelAccount = linked, true
-		// The preparation of the images would fail the test below.
-		if !linked {
-			disk.prepareError = errWorkerFixture
-		}
-
-		sender := loopClaim()
-
-		workerReport(t, loop, sender)
-		workerPass(t, loop, &sender)
-
-		found := disk.Scan(t.Context())
-		if linked {
-			if len(found.Instances) != 1 || server.refusal.Reason != "" {
-				t.Errorf("%s: %+v, refused with %+v", name, found.Instances, server.refusal)
-			}
-
-			continue
-		}
-
-		if len(found.Instances) != 0 || server.refusal.Reason != domain.NoModelLink ||
-			!strings.Contains(server.refusal.Message, "--link-socket") ||
-			len([]rune(server.refusal.Message)) > domain.MaxRefusalText {
-			t.Errorf("%s: %+v, refused with %+v", name, found.Instances, server.refusal)
-		}
-	}
 }
 
 // After the server has said that a newer run has the work, a boot that asks for a token
