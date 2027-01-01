@@ -226,3 +226,40 @@ func loginRecord(login identity.AFLogin, key string) audit.Record {
 
 	return record
 }
+
+// CheckRequest returns the sign-in of a request on the af API, by the verified
+// certificate of its connection. The caller has checked the certificate's signature,
+// times and ID, and passes that ID. It fails with identity.ErrAFNotSignedIn unless the
+// certificate is listed and has the key of a current sign-in. It reads the tables each
+// time.
+func (a *AFSignIns) CheckRequest(
+	ctx context.Context, afID string, presented *x509.Certificate,
+) (identity.AFCaller, error) {
+	var caller identity.AFCaller
+
+	err := a.issuer.CheckAFCertificate(ctx, afID, presented)
+	if errors.Is(err, identity.ErrCertificateUnknown) {
+		// The cause stays, because only such a certificate can be a forged one.
+		return caller, fmt.Errorf("%w: %w", identity.ErrAFNotSignedIn, err)
+	}
+
+	if err != nil {
+		return caller, fmt.Errorf("check a request of af: %w", err)
+	}
+
+	signIn, err := a.records.ReadAFSignIn(ctx, afID)
+
+	switch {
+	case errors.Is(err, identity.ErrAFSignInNotFound):
+		return caller, identity.ErrAFNotSignedIn
+	case err != nil:
+		return caller, fmt.Errorf("check a request of af: %w", err)
+	case signIn.KeySHA256 != keyHash(presented):
+		return caller, identity.ErrAFNotSignedIn
+	}
+
+	caller.ID, caller.Computer = signIn.ID, signIn.Computer
+	caller.CertificateUntil = presented.NotAfter
+
+	return caller, nil
+}
