@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 const (
