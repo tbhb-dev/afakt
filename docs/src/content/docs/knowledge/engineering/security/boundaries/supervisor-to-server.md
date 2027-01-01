@@ -27,7 +27,7 @@ Both sides are in [Z3](../zones/user-account.md).
 
 On its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) alone, `afakt-server-next` takes `POST /v1/llm/requests` over HTTP/2 with Transport Layer Security (TLS). For each request, the server checks the proxy's model token and the instance. A model token identifies its workload. The instance record supplies the LLM profile. Guest requests remain untrusted.
 
-With its own token, the supervisor uses the same API to get credentials and to record what the workspace started with. Each `afakt-worker-next` process shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`.
+With its own token, the supervisor uses the same API to get credentials and to record what the workspace started with. Each `afakt-worker-next` process connects over TLS and shows its certificate on the worker API, including for the instance routes below `/v1/workload-instances/{id}/`.
 
 ### Programs in use today
 
@@ -48,11 +48,13 @@ With its own token, the supervisor uses the same API to get credentials and to r
 | `outcome`, from the same worker | The exit status |
 | `end`, from the same worker | The end of the instance, after the virtual machine has stopped |
 
-The instance routes on this socket are below `/v1/starts/{id}/`. Both image routes are on the worker API of `afakt-server-next`.
+The instance routes on this socket are below `/v1/starts/{id}/`. In the new programs, both image routes are on the worker API.
 
 ## What protects it
 
-For the Unix socket, there is no protection that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
+TLS 1.3 protects both the worker API and the workload API. Callers check the server's SPIFFE identity. The server checks the worker's certificate or the workload's token and the corresponding record on each request. See [the proof for each route](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#the-proof-for-each-route) for the join and renewal rules.
+
+For the Unix socket of `afakt-server`, there is no protection that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
 
 The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does. For a route about an instance on `link.sock`, the caller names a worker, its run, and the reservation number. The server checks that these belong to the instance. It can't check that the caller is that worker. A program of the same user that knows these values can send false output or a false end. It can also read the input. The image routes are only on the worker API of `afakt-server-next`, where the worker shows its certificate, so another program of the same user can't pull or read the files of the private image with known values.
 

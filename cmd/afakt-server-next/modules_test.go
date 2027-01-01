@@ -213,7 +213,7 @@ func TestFailedListenerStartStopsStarted(t *testing.T) {
 	}
 }
 
-func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
+func TestSystemStatusRefusedOnHealth(t *testing.T) {
 	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
@@ -230,36 +230,20 @@ func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
 		t.Errorf("health listener GET /api/v1/system/status = %d %q, want 403", status, body)
 	}
 
-	// tbhb-dev/afakt#2500: on Windows, both sockets refuse every caller.
+	// tbhb-dev/afakt#2500: on Windows, the API socket refuses every caller.
 	if callerstest.Named {
-		assertStatusOnSockets(t, dir)
+		status, body = doRequest(
+			t, unixClient(filepath.Join(dir, apiSocketFile)), http.MethodGet,
+			"http://unix/api/v1/system/status",
+		)
+		if status != http.StatusOK {
+			t.Errorf("server.sock GET /api/v1/system/status = %d %q, want 200", status, body)
+		}
 	}
 
 	cancel()
 
 	if code := <-done; code != 0 {
 		t.Fatalf("server exit = %d", code)
-	}
-}
-
-// assertStatusOnSockets fails unless the server's own user gets its status on the API's
-// socket, and no such route on the link's.
-func assertStatusOnSockets(t *testing.T, dir string) {
-	t.Helper()
-
-	status, body := doRequest(
-		t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
-		"http://unix/api/v1/system/status",
-	)
-	if status != http.StatusNotFound {
-		t.Errorf("link.sock GET /api/v1/system/status = %d %q, want 404", status, body)
-	}
-
-	status, body = doRequest(
-		t, unixClient(filepath.Join(dir, apiSocketFile)), http.MethodGet,
-		"http://unix/api/v1/system/status",
-	)
-	if status != http.StatusOK {
-		t.Errorf("server.sock GET /api/v1/system/status = %d %q, want 200", status, body)
 	}
 }

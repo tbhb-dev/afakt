@@ -56,7 +56,7 @@ func TestResolve(t *testing.T) {
 		State:        filepath.Join(local, "state"),
 		Cache:        filepath.Join(local, "cache"),
 		Logs:         filepath.Join(local, "logs"),
-		Runtime:      "", Store: filepath.Join(local, "server"), Link: "", Socket: "",
+		Runtime:      "", Store: filepath.Join(local, "server"), Socket: "",
 	}
 	if err != nil || got != want {
 		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)

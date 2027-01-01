@@ -110,8 +110,6 @@ type Options struct {
 
 	// HTTP2 has the settings of HTTP/2. Nil means Go's defaults. It takes effect only with TLS.
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
-	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
-	UnencryptedHTTP2 bool //exhaustruct:optional
 
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
@@ -275,8 +273,7 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv.ConnContext, srv.HTTP2 = connContext, s.opts.HTTP2
 	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 
-	switch {
-	case s.tls != nil:
+	if s.tls != nil {
 		// Only HTTP/2, so a client that agrees on nothing in the handshake gets no answer.
 		var protocols http.Protocols
 
@@ -285,12 +282,6 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 		srv.ErrorLog = slog.NewLogLogger(
 			reports{Handler: s.log.Handler(), log: s.log}, slog.LevelWarn,
 		)
-	case s.opts.UnencryptedHTTP2:
-		var protocols http.Protocols
-
-		protocols.SetHTTP1(true)
-		protocols.SetUnencryptedHTTP2(true)
-		srv.Protocols = &protocols
 	}
 
 	srv.BaseContext = func(net.Listener) context.Context {

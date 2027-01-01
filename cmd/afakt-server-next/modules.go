@@ -59,7 +59,6 @@ type moduleDeps struct {
 	temporal      client.Client
 	registry      worker.Registry // Of the server's worker, for a module's RegisterTemporal.
 	apiMux        *http.ServeMux
-	linkMux       *http.ServeMux
 	health        health.Registry
 	secretKeyFile string
 	github        github.Config
@@ -392,7 +391,6 @@ func registerAgents(
 type program struct {
 	bus         nats.Bus
 	apiMux      *http.ServeMux
-	linkMux     *http.ServeMux
 	checks      *health.Checklist
 	starts      []moduleStarter
 	modules     []runnerFunc
@@ -411,7 +409,6 @@ func build(
 	}
 
 	apiMux := http.NewServeMux()
-	linkMux := http.NewServeMux()
 	checks := new(health.Checklist)
 
 	checks.Ready("database", conn.db.Connected)
@@ -429,7 +426,6 @@ func build(
 			temporal:      conn.workflows.temporal.Client,
 			registry:      conn.workflows.worker,
 			apiMux:        apiMux,
-			linkMux:       linkMux,
 			health:        checks,
 			secretKeyFile: cfg.secretKeyFile,
 			github:        cfg.github,
@@ -451,7 +447,6 @@ func build(
 	return &program{
 		bus:         bus,
 		apiMux:      apiMux,
-		linkMux:     linkMux,
 		checks:      checks,
 		starts:      hooks.starts,
 		modules:     hooks.runners,

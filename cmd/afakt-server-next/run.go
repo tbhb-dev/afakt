@@ -62,7 +62,6 @@ func (r *runner) wait() error {
 
 type listeners struct {
 	api    *httpserver.Server
-	link   *httpserver.Server
 	health *httpserver.Server
 	web    *webserver.Module // It opens no listener without an origin.
 	// Those of the worker API and the workload API. Both are nil without the origins.
@@ -247,10 +246,6 @@ func startListeners(
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
 		}),
-		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
-			Socket:  cfg.linkSocket(),
-			Runtime: cfg.dataDir,
-		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
@@ -320,7 +315,6 @@ func (srv listeners) start(ctx context.Context) error {
 		hint string // What a failure to listen is about.
 	}{
 		{"api", srv.api, ""},
-		{"link", srv.link, ""},
 		{"health", srv.health, ""},
 		{"web", srv.web, ""},
 	}
@@ -382,7 +376,7 @@ func closeStarted(ctx context.Context, started []listener) {
 }
 
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
-// runner returns, then stops in reverse dependency order: readiness off, API, web, link,
+// runner returns, then stops in reverse dependency order: readiness off, API, web,
 // worker API and workload API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
 // stopped, Temporal stopped, database closed, and folder lock released. The worker stops before the modules, because
 // its activities call them.
@@ -395,18 +389,17 @@ func runAndStop(
 ) error {
 	base := context.WithoutCancel(ctx)
 	apiCtx, cancelAPI := context.WithCancel(base)
-	linkCtx, cancelLink := context.WithCancel(base)
+	remoteCtx, cancelRemote := context.WithCancel(base)
 	workCtx, cancelWork := context.WithCancel(base)
 	modCtx, cancelMods := context.WithCancel(base)
 	healthCtx, cancelHealth := context.WithCancel(base)
 
 	early := make(chan struct{}, 1)
 	apiRunner := startRunner(apiCtx, "api", srv.api.Run, early)
-	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
 	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
-	workerRunner := startRunner(linkCtx, workerAPIListener, optional(srv.worker), early)
-	workloadRunner := startRunner(linkCtx, workloadAPIListener, optional(srv.workload), early)
+	workerRunner := startRunner(remoteCtx, workerAPIListener, optional(srv.worker), early)
+	workloadRunner := startRunner(remoteCtx, workloadAPIListener, optional(srv.workload), early)
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
@@ -423,11 +416,10 @@ func runAndStop(
 
 	stopReady()
 	cancelAPI()
-	cancelLink()
+	cancelRemote()
 
 	runErr := errors.Join(
-		apiRunner.wait(), webRunner.wait(), linkRunner.wait(), workerRunner.wait(),
-		workloadRunner.wait(),
+		apiRunner.wait(), webRunner.wait(), workerRunner.wait(), workloadRunner.wait(),
 	)
 
 	cancelWork()

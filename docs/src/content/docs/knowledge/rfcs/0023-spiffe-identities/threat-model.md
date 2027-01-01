@@ -244,7 +244,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 
 ## Code on main (phase 8)
 
-The model found nothing of this design on `main`, and counted each control as not implemented. Its ratings still do, although parts have come since then. With both addresses set, `afakt-server-next` serves the worker API and the workload API. `afakt-worker-next` joins it, and sends its reports and claims to the worker API with its certificate. Before it starts a supervisor, the worker requests `reissue` and passes the token to it over a pipe. With that token, the supervisor gets its workload's credentials on the workload API, and records there what the workspace started with. The supervisor also gets a token for models, which its proxy uses to send them on the workload API. This is there:
+The model found nothing of this design on `main`, and counted each control as not implemented. Its ratings still do, although parts have come since then. With both addresses set, `afakt-server-next` serves the worker API and the workload API on separate listeners with Transport Layer Security (TLS). Only today's `afakt-server` opens `link.sock`. `afakt-worker-next` joins the worker API, and sends its reports and claims to the worker API with its certificate. Before it starts a supervisor, the worker requests `reissue` and passes the token to it over a pipe. With that token, the supervisor gets its workload's credentials on the workload API, and records there what the workspace started with. The supervisor also gets a token for models, which its proxy uses to send them on the workload API. This is there:
 
 | Part | Today | For this design |
 | --- | --- | --- |
