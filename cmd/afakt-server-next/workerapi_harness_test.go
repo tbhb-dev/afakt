@@ -37,6 +37,7 @@ import (
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -141,6 +142,8 @@ type testServer struct {
 
 	// Extra routes that a test adds to the wiring, or nil.
 	fixtures func(*secretsserver.Module, moduleDeps)
+	// Stand-in dependencies for the workloads module, or nil.
+	standIn func(*workloadsserver.Deps)
 
 	// Also set by the wiring: the server's own certificate.
 	certificate spiffe.CertificateSource
@@ -206,6 +209,7 @@ func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
 		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
+		deps.standIn = s.standIn
 		deps.models = s.models
 
 		module, hooks, err := wireModules(deps)

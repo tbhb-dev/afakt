@@ -24,13 +24,13 @@ const renewRoute = "POST /v1/token"
 
 // Routes returns the audience of the token of each route of the workload API, by its
 // pattern. A handler with an [API] can't register a route that isn't here, and no
-// caller gets past [Handler.Caller] to one. The route for the workspace of a claimed
-// instance takes no proof of the caller yet, so it isn't here.
+// caller gets past [Handler.Caller] to one.
 func Routes() map[string]identity.Audience {
 	return map[string]identity.Audience{
 		renewRoute:       identity.AudienceWorkloadAPI,
 		ModelRoute:       identity.AudienceModels,
 		credentialsRoute: identity.AudienceWorkloadAPI,
+		workspaceRoute:   identity.AudienceWorkloadAPI,
 	}
 }
 
@@ -69,6 +69,12 @@ type Instances interface {
 	// with [workloads.ErrClaimRefused] for one with a stop.
 	Credentials(ctx context.Context, workloadID string, number int64) (
 		[]workloads.Credential, error)
+	// RecordWorkspace keeps what the workspace of the workload of that instance
+	// started with. The first answer stays. It fails as Credentials does.
+	RecordWorkspace(
+		ctx context.Context, workloadID string, number int64,
+		status workloads.WorkspaceStatus,
+	) error
 }
 
 // Requests are those that are open for instances, which end with their instance.

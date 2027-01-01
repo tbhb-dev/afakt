@@ -242,16 +242,14 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The route for credentials is on the workload API. The one on link.sock stays until a
-// supervisor has its token, and so does the one for the workspace, which the new one
-// doesn't have.
+// The routes for credentials and for the workspace are on the workload API. The ones on
+// link.sock stay until a supervisor has its token.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
 	client := server.supervisor(mine.holder.token.bundle)
 
 	for _, route := range []string{
-		"POST " + instancePath(mine.instance, "workspace"),
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
 		"POST " + joinPath,
