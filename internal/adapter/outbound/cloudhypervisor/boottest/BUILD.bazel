@@ -17,7 +17,7 @@ exports_files(
 # It needs bubblewrap, /dev/kvm, Landlock ABI 8 and the network,
 # for the images that this images.txt and vmimage's pin, and fails without them.
 # CI runs it when a diff reaches it. To run it by hand:
-# bazelisk test --test_output=all //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test
+# bazelisk test --test_output=all //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
 # To boot an amd64 VM archive that isn't published, add
 # --test_env=AFAKT_VM_BASE=ABSOLUTE_PATH. images/vm-base/test-amd64.sh builds one.
 go_test(
@@ -25,7 +25,7 @@ go_test(
     size = "medium",
     srcs = ["boot_linux_test.go"],
     data = [
-        "//cmd/afakt-workload-next",
+        "//cmd/afakt-workload",
         "@cloud_hypervisor//file",
     ],
     embedsrcs = select({
@@ -39,7 +39,7 @@ go_test(
     }),
     env = {
         "AFAKT_CLOUD_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
-        "AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload-next)",
+        "AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)",
     },
     rundir = ".",
     tags = [
@@ -51,25 +51,25 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/adapters/bootfiles",
-            "//internal/modules/workloads/internal/adapters/imagedisk",
-            "//internal/modules/workloads/internal/adapters/supervisor/boottest",
-            "//internal/modules/workloads/internal/adapters/vmimage",
-            "//internal/modules/workloads/internal/adapters/vmprovider",
-            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+            "//internal/adapter/outbound/imagedisk",
+            "//internal/adapter/outbound/vmimage",
+            "//internal/adapter/supervisor",
+            "//internal/adapter/supervisor/boottest",
+            "//internal/domain/workload",
+            "//internal/driver/linux/cloudhypervisor",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/adapters/bootfiles",
-            "//internal/modules/workloads/internal/adapters/imagedisk",
-            "//internal/modules/workloads/internal/adapters/supervisor/boottest",
-            "//internal/modules/workloads/internal/adapters/vmimage",
-            "//internal/modules/workloads/internal/adapters/vmprovider",
-            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+            "//internal/adapter/outbound/imagedisk",
+            "//internal/adapter/outbound/vmimage",
+            "//internal/adapter/supervisor",
+            "//internal/adapter/supervisor/boottest",
+            "//internal/domain/workload",
+            "//internal/driver/linux/cloudhypervisor",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",

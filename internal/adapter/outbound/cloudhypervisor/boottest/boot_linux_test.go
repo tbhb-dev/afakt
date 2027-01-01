@@ -24,17 +24,17 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/boottest"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
-	guestPort  = 29174 // The port that the guest dials.
+	guestPort  = 29173 // The port that the guest dials.
 	fetchLimit = 90 * time.Second
 
 	memory      = 1 << 30
@@ -45,8 +45,8 @@ const (
 	vmBase = "AFAKT_VM_BASE"
 
 	// The files that pin the images.
-	vmPins    = "internal/modules/workloads/internal/adapters/vmimage/images.txt"
-	alpinePin = "internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest/images.txt"
+	vmPins    = "internal/adapter/outbound/vmimage/images.txt"
+	alpinePin = "internal/adapter/outbound/cloudhypervisor/boottest/images.txt"
 
 	// fetchedImages tells the process that a case kills where the images are.
 	fetchedImages = "AFAKT_TEST_IMAGES"
@@ -233,7 +233,7 @@ func sparse(t *testing.T, path string, size int64) {
 // is on their file system.
 func machine(
 	t *testing.T, images guestImages, dir, work string, command ...string,
-) (workloads.Machine, boottest.Config) {
+) (workload.Machine, supervisor.Config) {
 	t.Helper()
 
 	base, signed := filepath.Join(images.dir, "base"), filepath.Join(dir, "initrd.signed")
@@ -241,7 +241,7 @@ func machine(
 	sparse(t, scratch, scratchSize)
 
 	if work == "" {
-		work, firstBoot = filepath.Join(dir, "workspace"), vmprovider.FirstBoot
+		work, firstBoot = filepath.Join(dir, "workspace"), supervisor.FirstBoot
 		sparse(t, work, workSize)
 	}
 
@@ -251,7 +251,7 @@ func machine(
 		panic(fmt.Sprint("measure the base disk: ", err))
 	}
 
-	host, credentials, err := bootfiles.New("workload_01boottest")
+	host, credentials, err := guestconn.New()
 	if err == nil {
 		err = credentials.WriteInitrd(filepath.Join(images.dir, "initrd"), signed)
 	}
@@ -260,10 +260,11 @@ func machine(
 		t.Fatal(err)
 	}
 
-	config := boottest.Config{
+	//nolint:exhaustruct_v5 // Launch sets how the main process starts and ends.
+	config := supervisor.Config{
 		Host: host, Create: images.disk.Container(command),
 		SignedIn: func() {
-			err := bootfiles.DiscardInitrd(signed)
+			err := guestconn.DiscardInitrd(signed)
 
 			link, linkErr := os.Stat(filepath.Join(dir, "ro", "initrd")) // The driver's.
 			if err != nil || linkErr != nil || link.Size() != 0 {
@@ -272,12 +273,12 @@ func machine(
 		},
 	}
 
-	return workloads.Machine{
+	return workload.Machine{
 		Kernel: filepath.Join(images.dir, "kernel"), Initrd: signed,
 		CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
 			info.Size(), scratchSize, workSize) + firstBoot,
 		VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
-		Disks: []workloads.Disk{
+		Disks: []workload.Disk{
 			{Name: "work", Path: work, ReadOnly: false},
 			{Name: "base", Path: base, ReadOnly: true},
 			{Name: "scratch", Path: scratch, ReadOnly: false},

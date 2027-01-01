@@ -26,7 +26,6 @@ go_test(
     srcs = ["boottest_internal_test.go"],
     embed = [":boottest"],
     deps = [
-        "//api/guest/v1",
         "//internal/guestclient",
         "//internal/modules/workloads",
     ],

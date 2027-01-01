@@ -10,11 +10,12 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -31,27 +32,16 @@ import (
 
 const (
 	// The limits keep a stuck run inside Bazel's five minutes, with the console.
-	vmLimit                     = 30 * time.Second // One VM, from its start to its end.
-	refusalLimit, powerOffLimit = 15 * time.Second, 5 * time.Second
-
-	// starter is set in the process that killedStarter kills.
-	starter = "AFAKT_BOOT_STARTER"
+	vmLimit, refusalLimit, powerOffLimit = 30 * time.Second, 15 * time.Second, 5 * time.Second
+	starter                              = "AFAKT_BOOT_STARTER"
 )
 
-var (
-	errContainer = errors.New("unexpected container answer from the guest")
-	errSave      = errors.New("the guest did not confirm the workspace save")
-)
+var errContainer = errors.New("unexpected container answer from the guest")
 
 // System is what differs between the hypervisors.
 type System struct {
-	// Boot makes the files of a new VM. It gets the workspace disk of an earlier VM, or
-	// a new one if work is empty. Without a command, its container is held open.
-	Boot func(t *testing.T, work string, command ...string) Boot
-	// Hold finds the processes that run a VM, by the process that started it and by its
-	// scratch disk. The result waits until they're gone.
-	Hold func(t *testing.T, starter int, scratch string) func(limit time.Duration)
-	// Kernel is the end of its guest's kernel release.
+	Boot   func(t *testing.T, work string, command ...string) Boot
+	Hold   func(t *testing.T, starter int, scratch string) func(limit time.Duration)
 	Kernel string
 }
 
@@ -67,8 +57,8 @@ type Boot struct {
 	Driver  hypervisor.Driver
 	Machine workloads.Machine
 	Config  Config
-	Console func() string // What the guest has written there.
-	Crashes bool          // Its kernel is meant to crash.
+	Console func() string
+	Crashes bool
 }
 
 // VM is a running VM. Launch signs its guest in.
@@ -87,9 +77,7 @@ func (b Boot) Disk(name string) string {
 	})].Path
 }
 
-// Start starts the VM, and destroys it after the test or after vmLimit, which fails
-// whatever still waits for the guest. A failed test shows the console. A kernel that
-// crashed fails the test, because a second start can work and hide that.
+// Start starts the VM, and destroys it after the test or after vmLimit.
 //
 //coverage:ignore Its driver needs a computer that runs virtual machines.
 func (b Boot) Start(t *testing.T) *VM {
@@ -109,7 +97,7 @@ func (b Boot) Start(t *testing.T) *VM {
 
 	t.Cleanup(func() {
 		watchdog.Stop()
-		guest.End() // The console is whole after this.
+		guest.End()
 
 		if died := strings.Contains(b.Console(), "Kernel panic"); t.Failed() || died != b.Crashes {
 			t.Errorf("the guest's kernel crashed: %v, its console:\n%.65536s", died, b.Console())
@@ -125,8 +113,7 @@ func (b Boot) Start(t *testing.T) *VM {
 func (b Boot) Launch(t *testing.T) *VM {
 	t.Helper()
 
-	began := time.Now()
-	guest := b.Start(t)
+	began, guest := time.Now(), b.Start(t)
 
 	err := guest.connect(b.Config)
 	if err != nil {
@@ -138,42 +125,49 @@ func (b Boot) Launch(t *testing.T) *VM {
 	return guest
 }
 
+// Command has an ID of its own.
+//
+//coverage:ignore Only the cases with a real guest run commands.
+func Command(args ...string) guestv1.ExecParams {
+	var params guestv1.ExecParams
+
+	params.Id = rand.Text()
+	params.Command.Args, params.Command.Dir = args, new("/workspace")
+
+	return params
+}
+
 // Expect runs a command in the held container, feeds its input, and compares
 // its output, error output, exit code, and error against want.
 //
-//coverage:ignore Only a live guest runs commands in the container.
-func (v *VM) Expect(want, input string, args ...string) {
+//coverage:ignore A process in a real guest writes the output.
+func (v *VM) Expect(want, input string, command guestv1.ExecParams) {
 	v.t.Helper()
 
-	taskID, ctx := rand.Text(), v.t.Context()
+	ctx, taskID, spec := v.t.Context(), command.Id, command.Command
+	cmd := guestclient.Command{Args: spec.Args, Dir: spec.Dir, Env: spec.Env}
+	req := guestclient.Exec{Id: taskID, Container: nil, Tty: nil, TtySize: nil, Command: cmd}
 
-	answer, err := v.session.ExecWithResponse(ctx, guestclient.Exec{
-		Id: taskID, Container: nil, Tty: nil, TtySize: nil,
-		Command: guestclient.Command{Args: args, Dir: new("/workspace"), Env: nil},
-	})
-	if err != nil || answer == nil || answer.JSON200 == nil || !answer.JSON200.Started {
-		v.t.Fatalf("exec %v: %v", args, err)
+	err := checkStatus(v.session.ExecWithResponse(ctx, req))
+	if err != nil {
+		v.t.Fatalf("exec %v: %v", command.Command.Args, err)
 	}
 
 	stdin, err := v.session.Input(ctx, taskID)
 	if err != nil || stdin == nil {
-		// A panic, because nilaway doesn't know that t.Fatal ends the test.
 		panic(fmt.Sprint("open input: ", err))
 	}
 
-	if input != "" {
-		_, err = stdin.Write([]byte(input))
-	}
+	_, err = io.WriteString(stdin, input)
 
-	if err == nil {
-		err = stdin.CloseWrite(ctx)
-	}
-
+	err = errors.Join(err, stdin.CloseWrite(ctx))
 	if err != nil {
 		v.t.Fatalf("input: %v", err)
 	}
 
-	v.expectOutput(want, taskID)
+	if got := readOutput(v.session.Output(ctx, taskID, 0)); got != want {
+		v.t.Errorf("got %.200s, want %.200s", got, want)
+	}
 }
 
 // ExpectMain starts the container's main process and compares how it ends.
@@ -182,16 +176,17 @@ func (v *VM) Expect(want, input string, args ...string) {
 func (v *VM) ExpectMain(want string) {
 	v.t.Helper()
 
-	task := "main"
+	task, ctx := "main", v.t.Context()
+	start := guestclient.ContainerStart{TaskId: &task, TtySize: nil}
 
-	started, err := v.session.StartContainerWithResponse(
-		v.t.Context(), v.container, guestclient.ContainerStart{TaskId: &task, TtySize: nil},
-	)
-	if err != nil || started == nil || started.JSON200 == nil || !started.JSON200.Started {
+	err := checkStatus(v.session.StartContainerWithResponse(ctx, v.container, start))
+	if err != nil {
 		v.t.Fatalf("start main: %v", err)
 	}
 
-	v.expectOutput(want, task)
+	if got := readOutput(v.session.Output(ctx, task, 0)); got != want {
+		v.t.Errorf("got %.200s, want %.200s", got, want)
+	}
 }
 
 // End destroys the VM. After its end, this reports what giving back its files failed at.
@@ -209,8 +204,7 @@ func (v *VM) End() {
 	}
 }
 
-// Ends checks how the VM ended, and that its guest port closed. The status of a
-// destroyed one depends on the hypervisor.
+// Ends checks how the VM ended, and that its guest port closed.
 //
 //coverage:ignore Only a driver with a real machine reports its end.
 func (v *VM) Ends(want workloads.VMExit) {
@@ -239,16 +233,10 @@ func (v *VM) Stop() {
 
 	began := time.Now()
 
-	answer, err := v.session.ShutdownWithResponse(
-		v.t.Context(), guestclient.Shutdown{GraceMs: nil},
-	)
-	if err != nil {
-		v.t.Fatal(err)
-	}
-
-	if answer == nil || answer.JSON200 == nil ||
+	answer, err := v.session.ShutdownWithResponse(v.t.Context(), guestclient.Shutdown{GraceMs: nil})
+	if err != nil || answer == nil || answer.JSON200 == nil ||
 		!slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
-		v.t.Fatal(errSave)
+		v.t.Fatalf("shutdown: %v", err)
 	}
 
 	v.Ends(workloads.VMExit{Status: 0, Reason: workloads.VMStopped})
@@ -256,41 +244,30 @@ func (v *VM) Stop() {
 	v.End()
 }
 
-// expectOutput reads a task's output to its end and compares it with want.
-func (v *VM) expectOutput(want, id string) {
-	v.t.Helper()
+type eventStream interface {
+	io.Closer
+	Next() (guestclient.Event, error)
+}
 
-	stream, err := v.session.Output(v.t.Context(), id, 0)
-	if err != nil || stream == nil {
-		// A panic, because nilaway doesn't know that t.Fatal ends the test.
-		panic(fmt.Sprint("open output: ", err))
+func readOutput(stream eventStream, openErr error) string {
+	if stream == nil {
+		return fmt.Sprintf(`"" "" -1 %v`, openErr)
 	}
 
 	defer func() { _ = stream.Close() }()
 
-	out, errs, code, err := readOutput(stream)
-	if got := fmt.Sprintf("%q %q %d %v", out, errs, code, err); got != want {
-		v.t.Errorf("got %.200s, want %.200s", got, want)
-	}
-}
-
-type eventReader interface {
-	Next() (guestclient.Event, error)
-}
-
-func readOutput(stream eventReader) (string, string, int, error) {
 	var out, errs strings.Builder
 
 	code := -1
 
 	for {
 		event, err := stream.Next()
-		if errors.Is(err, io.EOF) {
-			return out.String(), errs.String(), code, nil
-		}
-
 		if err != nil {
-			return out.String(), errs.String(), code, err
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+
+			return fmt.Sprintf("%q %q %d %v", out.String(), errs.String(), code, err)
 		}
 
 		switch event.Type {
@@ -307,8 +284,19 @@ func readOutput(stream eventReader) (string, string, int, error) {
 	}
 }
 
-// connect waits for the guest to sign in, and makes its container. A held
-// container starts here; one with a main process waits for ExpectMain.
+func checkStatus(resp interface{ StatusCode() int }, err error) error {
+	if err != nil {
+		return err
+	}
+
+	if resp == nil || resp.StatusCode() != http.StatusOK {
+		return errContainer
+	}
+
+	return nil
+}
+
+// connect waits for the guest to sign in, and makes its container.
 //
 //coverage:ignore It waits for the guest of a real machine.
 func (v *VM) connect(config Config) error {
@@ -319,9 +307,9 @@ func (v *VM) connect(config Config) error {
 		return fmt.Errorf("accept guest: %w", err)
 	}
 
-	session, err := guestclient.Connect(
-		ctx, conn, guestclient.Identity{Certificate: config.Host.Certificate},
-	)
+	id := guestclient.Identity{Certificate: config.Host.Certificate}
+
+	session, err := guestclient.Connect(ctx, conn, id)
 	if err != nil {
 		return fmt.Errorf("connect guest: %w", err)
 	}
@@ -333,67 +321,32 @@ func (v *VM) connect(config Config) error {
 		config.SignedIn()
 	}
 
-	_, err = session.SyncClockWithResponse(
-		ctx, guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)},
-	)
+	now := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
+
+	_, err = session.SyncClockWithResponse(ctx, now)
 	if err != nil {
 		return fmt.Errorf("sync clock: %w", err)
 	}
 
-	err = checkCreated(session.CreateContainerWithResponse(ctx, createParams(config.Create)))
+	var create guestclient.ContainerCreate
+
+	raw, err := json.Marshal(config.Create)
+	if err == nil {
+		err = json.Unmarshal(raw, &create)
+	}
+
+	if err != nil {
+		return fmt.Errorf("encode container: %w", err)
+	}
+
+	err = checkStatus(session.CreateContainerWithResponse(ctx, create))
 	if err != nil || !config.Create.Hold {
 		return err
 	}
 
-	return checkStarted(session.StartContainerWithResponse(
-		ctx, config.Create.Name, guestclient.ContainerStart{TaskId: nil, TtySize: nil},
-	))
-}
+	start := guestclient.ContainerStart{TaskId: nil, TtySize: nil}
 
-func checkCreated(resp *guestclient.CreateContainerResponse, err error) error {
-	if err != nil {
-		return fmt.Errorf("create container: %w", err)
-	}
-
-	if resp == nil || resp.JSON200 == nil {
-		return errContainer
-	}
-
-	return nil
-}
-
-func checkStarted(resp *guestclient.StartContainerResponse, err error) error {
-	if err != nil {
-		return fmt.Errorf("start container: %w", err)
-	}
-
-	if resp == nil || resp.JSON200 == nil || !resp.JSON200.Started {
-		return errContainer
-	}
-
-	return nil
-}
-
-func createParams(params guestv1.ContainerCreateParams) guestclient.ContainerCreate {
-	security := guestclient.Security{
-		Exec: guestclient.TaskSecurity{
-			Landlock: guestclient.LandlockRules(params.Security.Exec.Landlock),
-		},
-		Main: nil,
-	}
-	if params.Security.Main != nil {
-		security.Main = &guestclient.TaskSecurity{
-			Landlock: guestclient.LandlockRules(params.Security.Main.Landlock),
-		}
-	}
-
-	return guestclient.ContainerCreate{
-		Name: params.Name, Disk: params.Disk, Digest: params.Digest,
-		Names: params.Names, Args: params.Args, Env: params.Env, ImageEnv: params.ImageEnv,
-		User: params.User, Security: security, WorkingDir: params.WorkingDir,
-		CaCertificate: params.CaCertificate, Hold: params.Hold,
-		Tty: params.Tty, Stdin: params.Stdin,
-	}
+	return checkStatus(session.StartContainerWithResponse(ctx, config.Create.Name, start))
 }
 
 // Run runs each case that the hypervisors share.
@@ -408,22 +361,19 @@ func Run(t *testing.T, system System) {
 	t.Run("KilledStarter", system.killedStarter)
 }
 
-// The second boot has the first one's workspace. Its main process prints a file
-// of that.
-//
 //coverage:ignore It saves the workspace of a real guest.
 func (s System) bootAndShutdown(t *testing.T) {
 	boot := s.Boot(t, "")
 	guest := boot.Launch(t)
 
 	_, err := os.Stat(boot.Machine.Initrd)
-	if !errors.Is(err, fs.ErrNotExist) {
+	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the initrd with the guest's key after the sign-in: %v", err)
 	}
 
 	guest.Expect(fmt.Sprintf(`"abc\n/workspace\n1000\n%s\n" "err\n" 7 <nil>`, s.Kernel), "abc\n",
-		"sh", "-c", "cat; pwd; id -u; uname -r | sed 's/.*-afakt-//'; "+
-			"echo err >&2; echo kept >kept; exit 7")
+		Command("sh", "-c", "cat; pwd; id -u; uname -r | sed 's/.*-afakt-//'; "+
+			"echo err >&2; echo kept >kept; exit 7"))
 	guest.Stop()
 
 	guest = s.Boot(t, boot.Disk("work"), "cat", "/workspace/kept").Launch(t)
@@ -431,8 +381,6 @@ func (s System) bootAndShutdown(t *testing.T) {
 	guest.Stop()
 }
 
-// The guest has the certificates of another boot.
-//
 //coverage:ignore A real guest has to refuse the certificate.
 func (s System) wrongCertificate(t *testing.T) {
 	boot := s.Boot(t, "")
@@ -452,12 +400,9 @@ func (s System) wrongCertificate(t *testing.T) {
 	}
 }
 
-// The guest powers itself off once its session is over.
-//
 //coverage:ignore Only a guest in a machine can power off.
 func (s System) closedSession(t *testing.T) {
-	guest := s.Boot(t, "").Launch(t)
-	began := time.Now()
+	guest, began := s.Boot(t, "").Launch(t), time.Now()
 
 	_ = guest.session.Close()
 	guest.Ends(workloads.VMExit{Status: 0, Reason: workloads.VMStopped})
@@ -467,9 +412,6 @@ func (s System) closedSession(t *testing.T) {
 	}
 }
 
-// Nothing of the VM is left when Destroy returns. The second covers the last
-// process's exit.
-//
 //coverage:ignore It forces a real virtual machine to stop.
 func (s System) destroy(t *testing.T) {
 	boot := s.Boot(t, "")
@@ -482,15 +424,13 @@ func (s System) destroy(t *testing.T) {
 	guest.Ends(workloads.VMExit{Status: 0, Reason: workloads.VMDestroyed})
 }
 
-// A VM ends with the process that started it, which is this test again, in a child.
-//
 //coverage:ignore A child process boots the machine and gets killed.
 func (s System) killedStarter(t *testing.T) {
 	if os.Getenv(starter) != "" {
 		boot := s.Boot(t, "")
 		boot.Launch(t)
 
-		_, _ = fmt.Println("\nscratch", boot.Disk("scratch")) // The parent reads it.
+		_, _ = fmt.Println("\nscratch", boot.Disk("scratch"))
 
 		time.Sleep(vmLimit) // go-testing-024: a real VM runs until the parent kills this.
 
@@ -512,8 +452,7 @@ func (s System) killedStarter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = child.Wait() }()
-	defer func() { _ = child.Process.Kill() }()
+	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
 
 	scratch, found := "", false
 	for lines := bufio.NewScanner(out); !found && lines.Scan(); {
@@ -528,7 +467,7 @@ func (s System) killedStarter(t *testing.T) {
 
 	gone, began := s.Hold(t, child.Process.Pid, scratch), time.Now()
 
-	_ = child.Process.Kill() // If it fails, the VM stays.
+	_ = child.Process.Kill()
 
 	gone(powerOffLimit)
 	t.Logf("kill of the starter to every process gone: %v", time.Since(began))

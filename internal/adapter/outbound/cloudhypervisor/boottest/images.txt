@@ -3,5 +3,5 @@
 #
 # The container image that the boot test runs, by digest: the amd64 manifest of
 # base-alpine. Pruning keeps this version. The VM image is the one that afakt
-# itself pins, in internal/modules/workloads/internal/adapters/vmimage/images.txt.
+# itself pins, in internal/adapter/outbound/vmimage/images.txt.
 ghcr.io/tbhb-dev/afakt-base-alpine@sha256:902900f1c47a85df625439a6929ec9fd1902335dd0ddd7fe05cad7d946f3fb7d
