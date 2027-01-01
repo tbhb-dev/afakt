@@ -37,13 +37,18 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"lists certificates":             checkCertificates,
 		"keeps token keys":               checkTokenKeys,
 		"agrees with a model":            checkModel,
+		"keeps af tokens":                checkAFTokens,
+		"keeps af sign-ins":              checkAFSignIns,
+		"uses an af token once":          checkAFTokenOnce,
+		"keeps a used af token used":     checkAFTokenStaysUsed,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			first, second := open(t)
+			handles := [serverCount]*database.Handle{first.For("identity"), second.For("identity")}
 			check(t, world{
-				first: store.New(first.For("identity")), second: store.New(second.For("identity")),
+				first: store.New(handles[0]), second: store.New(handles[1]), handles: handles,
 				pki: pki, keys: &serverKeys{mutex: sync.Mutex{}, items: map[string][]byte{}},
 			})
 		})
@@ -54,6 +59,7 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 // store of their keys.
 type world struct {
 	first, second *store.Store
+	handles       [serverCount]*database.Handle // Of first and second.
 	pki           app.PKI
 	keys          *serverKeys
 }

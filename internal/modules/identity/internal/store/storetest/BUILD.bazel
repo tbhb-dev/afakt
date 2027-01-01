@@ -10,6 +10,8 @@ go_library(
     name = "storetest",
     testonly = True,
     srcs = [
+        "afsignins.go",
+        "aftokens.go",
         "contract.go",
         "fakes.go",
         "migration.go",

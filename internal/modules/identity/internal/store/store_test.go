@@ -17,6 +17,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
 
+// connections is the most that one pool on PostgreSQL has.
+const connections = 8
+
 // twice opens one database twice, as two servers would.
 func twice(tb testing.TB, open func() (*database.DB, error)) (*database.DB, *database.DB) {
 	tb.Helper()
@@ -93,9 +96,14 @@ func TestPostgreSQL(t *testing.T) {
 
 		address := pgtest.Address(tb)
 
-		return twice(tb, func() (*database.DB, error) {
+		first, second := twice(tb, func() (*database.DB, error) {
 			return postgres.Open(tb.Context(), address, store.Migrations())
 		})
+		// The tests share one server, which refuses a connection for each of 100 callers.
+		first.LimitConnections(connections)
+		second.LimitConnections(connections)
+
+		return first, second
 	}, pki.PKI{})
 }
 
