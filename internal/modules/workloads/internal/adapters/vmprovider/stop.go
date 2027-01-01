@@ -347,8 +347,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	if err != nil {
 		_ = conn.Close()
 
-		// The supervisor closed or reset the connection, which refuses the request.
-		return nil, errors.Join(errRefused, err)
+		return nil, fmt.Errorf("send to the supervisor: %w", err)
 	}
 
 	return conn, nil

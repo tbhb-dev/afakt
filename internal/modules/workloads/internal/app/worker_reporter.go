@@ -96,9 +96,9 @@ type Reporter struct {
 
 	//exhaustruct:optional
 	taken *taken
-	// self names this worker and its run, also while the server hasn't taken a report.
+	// run is that of the worker's program, which its stops name.
 	//exhaustruct:optional
-	self *atomic.Pointer[workloads.Claim]
+	run int64
 }
 
 // Run gets the worker's run, does the work on the folders until ctx ends, reports
@@ -114,7 +114,7 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	defer func() { _ = identity.Close() }()
 
 	r.taken = new(taken)
-	r.self = new(atomic.Pointer[workloads.Claim])
+	r.run = identity.Run
 
 	var (
 		claim    atomic.Pointer[workloads.Claim]
@@ -126,7 +126,6 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	group.Go(func() { r.deliver(ctx, log, claim.Load) })
 
 	r.Serve(ctx, func(session context.Context, attached Attachment) {
-		r.identify(attached.WorkerID, identity.Run)
 		report := r.describe(attached.WorkerID, identity.Run)
 		report.Sequence = sequence
 		sequence = r.send(session, log.With("id", attached.WorkerID), attached, report, &claim)

@@ -104,7 +104,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, instance.Dir, processRecord)
 
-	err = provider.Stop(ctx, instance, aWorker(1), time.Second)
+	err = provider.Stop(ctx, instance, 1, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,20 +568,12 @@ func TestStopStaleProcessRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Nothing accepts, so the stop gets no answer, not a refusal.
-	var lc net.ListenConfig
-
-	listener, err := lc.Listen(t.Context(), unixNet, plan.Socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
+	silentControlSocket(t, plan.Socket, nil, nil)
 
 	cmd, stdin, out := spawnCat(t)
 	write(t, instance.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
 
-	err = provider.Stop(t.Context(), instance, aWorker(1), time.Second)
+	err = provider.Stop(t.Context(), instance, 1, time.Second)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -748,7 +740,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 
 	provider, instance := claimedInstance(t, time.Time{})
 
-	err := provider.Stop(t.Context(), instance, aWorker(1), 0)
+	err := provider.Stop(t.Context(), instance, 1, 0)
 	if err != nil {
 		t.Fatalf("Stop without held lock = %v", err)
 	}
@@ -756,7 +748,7 @@ func TestStopWithoutBootOrHeldLock(t *testing.T) {
 	hold(t, instance.Dir)
 	remove(t, instance.Dir, "spec")
 
-	err = provider.Stop(t.Context(), instance, aWorker(1), 0)
+	err = provider.Stop(t.Context(), instance, 1, 0)
 	if err != nil {
 		t.Fatalf("Stop without boot record = %v", err)
 	}
