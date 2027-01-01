@@ -11,7 +11,6 @@ package supervisor
 import (
 	"bytes"
 	"context"
-	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -37,10 +36,10 @@ import (
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -119,7 +118,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 		}
 	}
 
-	err := world.worker.RunInstance(ctx, instance, test.run, always)
+	err := world.worker.RunInstance(ctx, instance, test.run, always, noToken)
 	if !test.ran {
 		world.expectRefusal(ctx, err)
 
@@ -133,13 +132,21 @@ func verifyRestart(t *testing.T, test restartCase) {
 	world.expectExit(ctx, test.token)
 
 	// The attempt is stored, so a later pass boots nothing.
-	err = world.worker.RunInstance(ctx, instance, test.run, always)
+	err = world.worker.RunInstance(ctx, instance, test.run, always, noToken)
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
 	}
 }
 
 func always(context.Context) bool { return true }
+
+// noToken answers a boot's request for a token with none, which this supervisor
+// doesn't use yet.
+func noToken(context.Context) (handover.Access, error) {
+	var none handover.Access
+
+	return none, nil
+}
 
 // restart is a server with one claimed instance, and the worker that claimed it.
 type restart struct {
@@ -717,15 +724,12 @@ func runRestartSupervisor() error {
 func standInGuest(
 	ctx context.Context, folder *os.Root, machine *restartMachine, boot *vmprovider.Boot,
 ) error {
-	host, hostErr := newCertificate("host.test", x509.ExtKeyUsageServerAuth)
-	guest, guestErr := newCertificate("guest.test", x509.ExtKeyUsageClientAuth)
-
-	err := errors.Join(hostErr, guestErr)
+	identity, host, err := newLinkIdentities()
 	if err != nil {
 		return err
 	}
 
-	boot.Identity = bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = identity
 
 	fake := &testGuest{
 		Operations:  nil,
@@ -758,9 +762,7 @@ func standInGuest(
 	handler.RegisterHTTP(mux)
 
 	go func() {
-		_ = handler.Serve(
-			ctx, peer, guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}, mux,
-		)
+		_ = handler.Serve(ctx, peer, host, mux)
 	}()
 
 	go noteBoot(folder, fake)

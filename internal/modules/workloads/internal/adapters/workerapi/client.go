@@ -26,13 +26,19 @@ const (
 var errUnexpectedResponse = errors.New("unexpected worker API response")
 
 // Client sends a worker's messages through the generated API client.
-type Client struct{ wire *worker.ClientWithResponses }
+type Client struct {
+	wire *worker.ClientWithResponses
+	// domain is the server's trust domain, which a supervisor checks its server by.
+	domain string
+}
 
-var _ app.WorkerServer = Client{wire: nil}
+var _ app.WorkerServer = Client{wire: nil, domain: ""}
 
-// New uses the caller's transport, which verifies the server and shows the worker's
-// certificate, as [SessionClient] does.
-func New(wire *worker.ClientWithResponses) Client { return Client{wire: wire} }
+// New uses the caller's transport, which verifies the server of the trust domain and
+// shows the worker's certificate, as [SessionClient] does.
+func New(wire *worker.ClientWithResponses, domain string) Client {
+	return Client{wire: wire, domain: domain}
+}
 
 // Report sends the whole worker report. Its context gives the server time to
 // hold the report for ten seconds before answering.
@@ -108,6 +114,7 @@ func problemError(status int, problem *worker.Problem) error {
 		rejections := map[string]rejection{
 			"WorkerRemoved": {http.StatusForbidden, workloads.ErrRemoved},
 			"RunSuperseded": {http.StatusConflict, workloads.ErrRunSuperseded},
+			"InstanceEnded": {http.StatusForbidden, workloads.ErrInstanceEnded},
 			"NotFound":      {http.StatusNotFound, workloads.RefusalError{Answer: "NotFound"}},
 			"PreparationNotAccepted": {
 				http.StatusConflict,
