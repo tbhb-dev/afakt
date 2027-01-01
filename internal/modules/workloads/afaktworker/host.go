@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	vmm "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/diskspace"
@@ -30,10 +31,6 @@ import (
 // data folder's lock for the lifetime of the module.
 type HostConfig struct {
 	Version, DataDir string
-	// LinkPath is the server's link.sock, over which model requests go. Without it,
-	// the worker joins and reports, and runs no workload.
-	//exhaustruct:optional
-	LinkPath string
 	// VMImage is the path of a local VM image archive to boot in place of the
 	// pinned registry image. Empty fetches the pinned image.
 	//exhaustruct:optional
@@ -64,7 +61,7 @@ func HostDeps(ctx context.Context, cfg HostConfig, store Store, log *slog.Logger
 	paths.State = filepath.Join(cfg.DataDir, "workloads")
 	paths.Cache = filepath.Join(cfg.DataDir, "cache")
 	paths.Logs = filepath.Join(cfg.DataDir, "logs")
-	paths.Runtime, paths.Link = filepath.Join(cfg.DataDir, "run"), cfg.LinkPath
+	paths.Runtime = filepath.Join(cfg.DataDir, "run")
 
 	reserve := workloads.DefaultConfig()
 
@@ -81,7 +78,7 @@ func HostDeps(ctx context.Context, cfg HostConfig, store Store, log *slog.Logger
 			return workeridentity.Open(ctx, cfg.DataDir)
 		},
 		Computer:   computer{},
-		Hypervisor: checkHypervisor(ctx, cfg.LinkPath != ""),
+		Hypervisor: checkHypervisor(ctx),
 		Faults:     workerFaults{},
 		Folders: local.Server{
 			Folders: func(context.Context) (folders.Folders, error) { return paths, nil },
@@ -127,11 +124,18 @@ type hypervisor struct {
 	ready bool
 }
 
-// checkHypervisor says what runs virtual machines here. Without the server's
-// link.sock, which a supervisor needs, the worker runs none.
-func checkHypervisor(ctx context.Context, linked bool) hypervisor {
-	binary, err := local.SupervisorBinary()
-	driver := host.New(binary, "")
+// checkHypervisor says what runs virtual machines here.
+func checkHypervisor(ctx context.Context) hypervisor {
+	return checkHostHypervisor(ctx, local.SupervisorBinary, host.New)
+}
+
+func checkHostHypervisor(
+	ctx context.Context,
+	findBinary func() (string, error),
+	openDriver func(binary, root string) vmm.Driver,
+) hypervisor {
+	binary, err := findBinary()
+	driver := openDriver(binary, "")
 
 	if err == nil {
 		err = driver.CheckHost(ctx)
@@ -142,7 +146,7 @@ func checkHypervisor(ctx context.Context, linked bool) hypervisor {
 		name = ""
 	}
 
-	return hypervisor{name: name, level: host.IsolationLevel(), ready: err == nil && linked}
+	return hypervisor{name: name, level: host.IsolationLevel(), ready: err == nil}
 }
 
 func (h hypervisor) Name() string           { return h.name }

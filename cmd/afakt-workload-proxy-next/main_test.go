@@ -107,7 +107,7 @@ func handover(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	return `{"workloadId":"wl_1","llmProfile":"claude-code:main","serverSocket":"/unused",` +
+	return `{"workloadId":"wl_1","llmProfile":"claude-code:main",` +
 		`"hostCertificate":"aG9zdA==","hostKey":"` + base64.StdEncoding.EncodeToString(
 		der,
 	) + `",` +
