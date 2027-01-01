@@ -71,6 +71,19 @@ afakt connects only after a call.
 - **Spans** go out in the background while the command runs, and the rest when it ends.
 - **The histogram** goes out once, when the command ends, also after Ctrl-C. `afakt workload run` ends with its workload, so the durations of its downloads can arrive hours after them.
 
+### Records of the server and worker
+
+`afakt-server-next` and `afakt-worker-next` read the same variable, which takes the URL of the collector's gRPC port. `internal/platform/telemetry` makes their one logger, on OpenTelemetry's [`otelslog` bridge](https://pkg.go.dev/go.opentelemetry.io/contrib/bridges/otelslog). Without the variable, the logger writes to standard error only, and nothing connects. With it, each program sends this straight to that address:
+
+- **Each log record** that the logger writes, at the level of `--log-level`, as a log record of the OpenTelemetry Protocol (OTLP). It has the message, the level, the time, and the values of the line on standard error. It also has the trace ID and span ID, if a span was active. Values can be IDs, addresses, paths, and the text of an error.
+- **Metrics,** every 60 seconds and at the stop, once something has recorded one. `OTEL_METRIC_EXPORT_INTERVAL` changes the interval, in milliseconds.
+- **With each of these,** the name of the program as `service.name`, its version, and what the person puts into `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS`.
+- **With log records,** also `deployment.environment.name`. It's `production`, unless `OTEL_RESOURCE_ATTRIBUTES` sets another one.
+
+Lines that go past this logger stay on standard error. That includes calls to the global logger, and the error that ends a program.
+
+An `http` address leaves records unencrypted, and an `https` one encrypts them. [The boundary](../../security/boundaries/command-to-telemetry-collector.md) says what that means.
+
 ## Spans
 
 **A span is for work that crosses a boundary, or that takes long enough to ask why.** Everything inside belongs to the span that's already there.
@@ -170,6 +183,7 @@ These types also replace checks that each command does by itself today. `--port`
 ## When sending fails
 
 - **Sending happens in the background,** and has a limit on memory. When that's full, it drops the newest data, as OpenTelemetry's own queue in Go does.
-- **afakt sends each batch of spans once, and the histogram once,** and says nothing if [that fails](../../faults/telemetry-lost.md).
+- **`afakt` sends each batch of spans once, and the histogram once,** and says nothing if [that fails](../../faults/telemetry-lost.md).
+- **The server and worker send each batch once too.** At the first failure, they write one warning to standard error. The warning says that `OTEL_EXPORTER_OTLP_ENDPOINT` takes the gRPC port, and has the gRPC code, such as `Unavailable`. It leaves out the address and the text of the error. A stop waits for at most five seconds.
 - **Only the end of a process waits for it.** A server waits for at most two seconds (proposed), and a command for half a second.
 - **afakt counts what it drops as a metric,** and a [detector](../fdir/detectors.md) also reads that count directly. It reports `telemetry-lost` (proposed).
