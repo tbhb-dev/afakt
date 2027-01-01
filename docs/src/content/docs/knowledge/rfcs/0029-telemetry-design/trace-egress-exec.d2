@@ -9,8 +9,8 @@ vars: {
 
 direction: down
 
-egress: "workloads.proxy.egress\n(WithNewRoot + anchor link)\n[proxy -> supervisor]"
-exec: "workloads.guest.exec\nPOST /v1/execs\n(linked to anchor)\n[proxy -> supervisor]"
-attempt: "workloads.guest.request.attempt\n(per HTTP attempt,\ntraceparent header)\n[proxy -> supervisor]"
+egress: "workloads.proxy.egress\n(WithNewRoot + anchor link)\n[afakt-workload-proxy]"
+exec: "workloads.guest.exec\nPOST /v1/execs\n(linked to anchor)\n[afakt-workload-proxy]"
+attempt: "workloads.guest.request.attempt\n(per HTTP attempt,\ntraceparent header)\n[afakt-workload-proxy]"
 
 exec -> attempt: "HTTP"

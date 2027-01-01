@@ -47,7 +47,7 @@ m28: "RFC-0018 M28 (no OTel SDK)" {
   proxy -> guest: "HTTP traceparent\n(api/guest/v1)"
 }
 
-sup: "afakt-workload (supervisor)\n(exports proxy & supervisor\nOTLP via platform/telemetry)"
+sup: "afakt-workload (supervisor)\n(exports its own OTLP\nvia platform/telemetry)"
 
 docs: "docs/src/telemetry/<area>/*.yaml\n(CUE records.telemetry;\n//docs:telemetry_test)"
 
@@ -59,6 +59,6 @@ cmd.mods -> module.decl: "registers All()"
 module.decl -> platform.schema: "declaration types only"
 module.app -> platform.tel: "uses *telemetry.Scope"
 m28.proxy -> platform.schema: "zero-SDK types only"
-m28.proxy -> sup: "supervisor-proxy pipe\n(flow 10)"
+m28.proxy -> cmd: "workload/v1:\ncompact records"
 sup -> platform.tel: "OTLP export"
 docs -> module.decl: "parity check in CI" {style.stroke-dash: 4}

@@ -95,7 +95,8 @@ Beyond the shared exclusions in [What's never recorded](design-rules.md#whats-ne
 
 - On `main`, `internal/modules/agents/internal/app/launch_run.go` logs one warning (`"no workload for an agent launch"`) with `"launch_id"` and raw `err`. Migrating to `internal/modules/agents/telemetry` replaces `"launch_id"` with `afakt.agent_launch.id` and raw `err` with bounded `error.type` (`changes-001`).
 - None of the spans (`agents.launch.submit`, `agents.launch.create_workload`, `agents.launch.collect`, `agents.launch.conclude`), metrics, durable anchor `traceparent` storage in `agent_launches`, or `teardown_traceparent` storage in `workload_instances` exist on `main` yet.
-- Agent Client Protocol (ACP) turn and tool spans (`invoke_agent {gen_ai.agent.name}`, `execute_tool {gen_ai.tool.name}`) wait for ACP execution mode.
+- [Harness telemetry](semantic-conventions.md#harness-telemetry) from Claude Code and Codex comes after the first telemetry work. Turns and tool calls of a run come from it.
+- Agent Client Protocol (ACP) turn and tool spans (`invoke_agent {gen_ai.agent.name}`, `execute_tool {gen_ai.tool.name}`) wait for ACP execution mode. They add to what Claude Code and Codex send, and they're the planned source for agy.
 
 ---
 

@@ -30,7 +30,7 @@ Every span, log event, and metric in afakt must specify at least one of these si
 | Q5 | Is a server or worker unhealthy or filling up? | Disk, memory, slot, queue, and drop gauges, plus detector log events |
 | Q6 | What happened to a request? | HTTP request spans, completion log lines, `Afakt-Trace-Id` |
 
-**Not a telemetry question: what did the agent say or do?** The session transcript (stored per session in JetStream, with prompt and answer records in the database) answers that. Telemetry never duplicates prompts, model replies, or tool output, except when an operator opts into harness content telemetry later.
+**Not a telemetry question: what did the agent say or do?** The session transcript (stored per session in JetStream, with prompt and answer records in the database) answers that. Telemetry never duplicates prompts, model replies, or tool output, except in harness telemetry under an agent profile with `telemetry_content: include`.
 
 **Not telemetry: fault reports and audit records.** Both go to their own durable stores (`observability-016`). They record `trace_id` so an operator or an agent dispatched on an alarm can jump straight to the matching spans and logs.
 
@@ -66,9 +66,9 @@ Repositories form an open set: an operator adds, renames, or archives repositori
 
 On `main`, `internal/modules/models/` has no `model_requests` table yet, and `agent_launches` (`internal/modules/agents/internal/store/migrate/sqlite/20261231034000_create_agent_launches.sql`) doesn't store indexed repository or token-count columns (only the raw `request` JSON blob).
 
-**Proposal:** `vcs.repository.name` **never** appears on a metric label. Instead, afakt answers per-repository usage in two places:
+`observability-008` and `observability-009` settle the label: `vcs.repository.name` **never** appears on a metric. afakt answers usage by repository in two other places (planned):
 
-1. **Database records (primary for totals and spend, planned):** when the gateway writes usage rows for model calls, `models` stores one durable request row per call (linked by `afakt.agent_launch.id`) with exact token counts, model, and profile, and `agent_launches` stores the launch's repository identifier (when the workspace has one). Queries for “tokens used per repository this week” join those durable tables without inflating metric cardinality.
+1. **Database records (primary for totals and spend):** the LLM gateway design already keeps a record of each model request. `models` links it to `afakt.agent_launch.id` with exact token counts from the [usage tap](semantic-conventions.md#token-counts-from-the-gateways-usage-tap), model, and profile, and `agent_launches` stores the launch's repository identifier (when the workspace has one). Queries for “tokens used per repository this week” join those tables without adding metric series.
 2. **Spans and log events (for debugging and triage, planned):** `vcs.repository.name` appears on workspace hydration, diff, archive, and launch summary spans and log events, so trace and log searches can filter by repository.
 
 ## Where IDs go: resource versus record attributes
@@ -147,6 +147,8 @@ Documentation drifts when code can pass arbitrary strings to `tracer.Start`, `me
 2. **Typed declarations in `internal/modules/<area>/telemetry/` (planned).** Each span, metric, log event, and custom attribute is a typed value defined in the module's `telemetry` package and returned by `All()`. Because `telemetry.Scope` accepts only registered handles and metric labels require closed-set enum types, a bare `string` doesn't compile.
 3. **Catalog parity test (`//docs:telemetry_test`, planned).** A test compares the Go `All()` declarations from every module against the CUE-validated YAML signal records under `docs/src/telemetry/`. Adding a span, metric, log event, or attribute in Go without its matching YAML record (or keeping a `built` record after removing its Go handle) fails CI.
 
+These controls cover afakt's own names. A harness chooses the names in its own telemetry, and the intake's [list of accepted names](#untrusted-telemetry-from-a-workload) bounds them.
+
 ## What's never recorded
 
 Following `observability-010`, `observability-018`, and `go-observability-003`, these never appear in any log record, span attribute, or metric label:
@@ -159,10 +161,10 @@ Following `observability-010`, `observability-018`, and `go-observability-003`, 
 
 ## Untrusted telemetry from a workload
 
-A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, or a future harness OTLP exporter) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017):
+A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, and each harness's own [telemetry](semantic-conventions.md#harness-telemetry)) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017):
 
 1. **Identity comes from the host (planned).** The supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)) and stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Planned intake drops any `afakt.*` or `service.name` claim sent by the guest.
-2. **Allowlist of fields and instruments (planned).** Planned intake accepts only documented GenAI and harness attributes. It drops unknown attributes, custom metric names, and arbitrary resource labels, counting them in `afakt.telemetry.workload.rejected`.
+2. **Allowlist of fields and instruments (planned).** Planned intake accepts the documented GenAI attributes, and the metric names, event names, span names, and attributes that it lists for each harness. It drops everything else, including arbitrary resource labels, and counts it in `afakt.telemetry.workload.rejected`. It takes identifiers, such as a harness session ID, off metric data points (`observability-009`).
 3. **Hard quotas per workload instance (planned).** Planned intake caps the byte size of each batch and the rate of records per second, along with attribute counts, string length, and distinct metric series. Exceeding a cap drops excess records and increments `afakt.telemetry.workload.rejected`.
 4. **Content omitted by default (planned).** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`.
 5. **Recovery ignores workload telemetry.** Fault detectors, alarm escalations, quarantine latches, and automated recovery never read untrusted workload telemetry.

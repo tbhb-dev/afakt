@@ -17,12 +17,12 @@ inst_start: "workloads.instance.start\n[afakt-workload]"
 
 proxy_start: "workloads.proxy.start\n[afakt-workload]"
 vm_boot: "workloads.vm.boot\n(osdrivers hypervisor)\n[afakt-workload]"
-hello: "workloads.guest.hello\nPOST /v1/hello\n[proxy -> supervisor]"
-hydrate: "workspaces.hydrate\nPOST /v1/workspace/hydrate\n[proxy -> supervisor]"
-input: "workloads.input.write\napi/guest/v1\n[proxy -> supervisor]"
-c_create: "workloads.container.create\nPOST /v1/containers\n[proxy -> supervisor]"
-c_start: "workloads.container.start\nPOST /v1/containers/\n{name}/start\n[proxy -> supervisor]"
-attempt: "workloads.guest.request.attempt\n(per HTTP attempt,\ntraceparent header)\n[proxy -> supervisor]"
+hello: "workloads.guest.hello\nPOST /v1/hello\n[afakt-workload-proxy]"
+hydrate: "workspaces.hydrate\nPOST /v1/workspace/hydrate\n[afakt-workload-proxy]"
+input: "workloads.input.write\napi/guest/v1\n[afakt-workload-proxy]"
+c_create: "workloads.container.create\nPOST /v1/containers\n[afakt-workload-proxy]"
+c_start: "workloads.container.start\nPOST /v1/containers/\n{name}/start\n[afakt-workload-proxy]"
+attempt: "workloads.guest.request.attempt\n(per HTTP attempt,\ntraceparent header)\n[afakt-workload-proxy]"
 
 schedule -> claim: "claim traceparent"
 claim -> image

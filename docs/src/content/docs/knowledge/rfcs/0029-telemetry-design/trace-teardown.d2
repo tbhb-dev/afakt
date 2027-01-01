@@ -9,12 +9,12 @@ vars: {
 
 direction: down
 
-exit_log: "Log event:\nworkloads.container.exited\n(GET /v1/containers/{name}/exit)\n[proxy -> supervisor]"
+exit_log: "Log event:\nworkloads.container.exited\n(GET /v1/containers/{name}/exit)\n[afakt-workload-proxy]"
 td_root: "workloads.instance.teardown\n(WithNewRoot + anchor link)\n[afakt-worker]"
-diff: "workspaces.extract\nPOST /v1/workspace/diff\n(-> attempt) [proxy -> supervisor]"
+diff: "workspaces.extract\nPOST /v1/workspace/diff\n(-> attempt) [afakt-workload-proxy]"
 out_collect: "workloads.output.collect\n[afakt-workload]"
 vm_stop: "workloads.vm.stop\n(asks proxy for shutdown,\nthen stops VMM)\n[afakt-workload]"
-shutdown_attempt: "workloads.guest.request.attempt\nPOST /v1/shutdown\n[proxy -> supervisor]"
+shutdown_attempt: "workloads.guest.request.attempt\nPOST /v1/shutdown\n[afakt-workload-proxy]"
 disk_save: "workloads.disks.save\n(after unmount)\n[afakt-worker]"
 
 exit_log -> td_root: "triggers teardown" {style.stroke-dash: 4}

@@ -19,13 +19,15 @@ sidebar: {label: Signals and attributes, order: 4}
 
 This page is the proposed registry of resource and common record attributes, structured log events across afakt's critical path, the metrics catalog with exact Cartesian series bounds, alarm and service level objectives (SLOs) readers, and requirements on collectors and stores. Only `afakt.call.duration` exists on `main` today, and this proposal specifies the remaining signals. Label rules and series ceilings live in [Design rules](design-rules.md#what-may-be-a-metric-label).
 
+The [telemetry that a harness sends](semantic-conventions.md#harness-telemetry) isn't in these tables. A harness chooses its own names, such as `claude_code.token.usage`, and the worker's intake bounds them. A harness's token counts never add to the `gen_ai.client.inference.usage.*` counters here.
+
 ## Attributes on every record
 
 ### Resource attributes (per process)
 
 | Attribute | Set on | Rule |
 | --- | --- | --- |
-| `service.name` | All signals, every exporting binary | Fixed binary name (`afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-watchdog`, `afakt`, `af`, `afakt-web`). For sandboxed `afakt-workload-proxy`, `afakt-workload` exports the telemetry with scope `afakt-workload-proxy` |
+| `service.name` | All signals, every exporting binary | Fixed binary name (`afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-watchdog`, `afakt`, `af`, `afakt-web`). For sandboxed `afakt-workload-proxy`, the server records what the proxy sends under that name (proposed) |
 | `service.version` | All signals, every exporting binary | Binary version or `dev` |
 | `deployment.environment.name` | All signals (required on logs) | Operator environment name (`prod`, `dev`, etc.) |
 | `os.type` | All signals, every exporting binary | `linux`, `darwin`, or `windows` |
@@ -48,7 +50,7 @@ Every span and structured log event attaches these record attributes whenever th
 
 ## Log events
 
-Log levels follow [`observability-012`](../../../../../rules/engineering/observability.yaml#observability-012): `error` means afakt gave up, `warn` means something went wrong while afakt keeps going, `info` means a state change that matters later, and `debug` is off by default. Each event below has a fixed `otel.event.name` (also OTLP `EventName`) and the exact fixed message string listed. Events marked **`afakt-workload-proxy` -> `afakt-workload`** travel over the supervisor-proxy pipe and export from `afakt-workload`.
+Log levels follow [`observability-012`](../../../../../rules/engineering/observability.yaml#observability-012): `error` means afakt gave up, `warn` means something went wrong while afakt keeps going, `info` means a state change that matters later, and `debug` is off by default. Each event below has a fixed `otel.event.name` (also OTLP `EventName`) and the exact fixed message string listed. The server records the events of `afakt-workload-proxy`, which the proxy sends on `workload/v1`.
 
 | Event name | Level | Message | Emitter | Question | Required attributes |
 | --- | --- | --- | --- | --- | --- |
@@ -60,13 +62,13 @@ Log levels follow [`observability-012`](../../../../../rules/engineering/observa
 | `agents.launch.refused` | `warn` | `agent launch refused` | `afakt-server` | Q1 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.launch.reason`, `error.type` |
 | `workloads.instance.reserved` | `info` | `workload instance reserved` | `afakt-server` | Q2 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.worker.id` |
 | `workloads.worker.adopted` | `info` | `worker adopted running workload` | `afakt-worker` | Q2, Q5 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.worker.owner_epoch` |
-| `workloads.container.exited` | `info` | `workload container exited` | `afakt-workload-proxy` -> `afakt-workload` | Q1, Q2 | `afakt.workload.id`, `afakt.workload.instance.id`, `container.name`, `process.exit.code` |
-| `workloads.guest.session_lost` | `warn` | `guest control session lost` | `afakt-workload-proxy` -> `afakt-workload` | Q1, Q5 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.workload.boot_id`, `error.type` |
-| `workloads.guest.session_reconnected` | `info` | `guest control session reconnected` | `afakt-workload-proxy` -> `afakt-workload` | Q2 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.workload.boot_id`, `afakt.workload.guest_starts` |
-| `workloads.egress.denied` | `warn` | `workload egress denied` | `afakt-workload-proxy` -> `afakt-workload` | Q1 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.egress.deny_reason`, `server.address`, `server.port` |
+| `workloads.container.exited` | `info` | `workload container exited` | `afakt-workload-proxy` | Q1, Q2 | `afakt.workload.id`, `afakt.workload.instance.id`, `container.name`, `process.exit.code` |
+| `workloads.guest.session_lost` | `warn` | `guest control session lost` | `afakt-workload-proxy` | Q1, Q5 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.workload.boot_id`, `error.type` |
+| `workloads.guest.session_reconnected` | `info` | `guest control session reconnected` | `afakt-workload-proxy` | Q2 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.workload.boot_id`, `afakt.workload.guest_starts` |
+| `workloads.egress.denied` | `warn` | `workload egress denied` | `afakt-workload-proxy` | Q1 | `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.egress.deny_reason`, `server.address`, `server.port` |
 | `workloads.quarantined` | `error` | `workload quarantined` | `afakt-workload`, `afakt-server` | Q1, Q5 | `afakt.workload.id`, `afakt.workload.instance.id`, `error.type` |
 | `workloads.link.connected` | `info` | `control link connected` | `afakt-worker`, `afakt-workload` | Q5 | `tls.protocol.version`, `tls.curve`, `server.address` |
-| `workspaces.hydrated` | `info` (`error` on failure) | `workspace hydration finished` | `afakt-workload-proxy` -> `afakt-workload` | Q1, Q3 | `afakt.workload.id`, `afakt.workspace.source`, `afakt.workspace.hydrate_outcome`, `vcs.repository.name`, `vcs.ref.head.revision` |
+| `workspaces.hydrated` | `info` (`error` on failure) | `workspace hydration finished` | `afakt-workload-proxy` | Q1, Q3 | `afakt.workload.id`, `afakt.workspace.source`, `afakt.workspace.hydrate_outcome`, `vcs.repository.name`, `vcs.ref.head.revision` |
 | `models.request.completed` | `info` (`warn` on rate limit or refusal, `error` on upstream failure) | `model gateway request completed` | `afakt-server` | Q4, Q6 | `afakt.agent_launch.id`, `afakt.workload.id`, `gen_ai.provider.name`, `gen_ai.response.model`, `afakt.llm.profile`, `afakt.model.outcome`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` |
 | `models.account.rate_limited` | `warn` | `model account rate limited` | `afakt-server` | Q1, Q4 | `gen_ai.provider.name`, `afakt.llm.profile`, `error.type` |
 | `identity.credential.issued` | `info` | `identity credential issued` | `afakt-server` | Q6 | `afakt.identity.kind`, `afakt.identity.audience`, `afakt.spiffe.id` |
@@ -123,7 +125,7 @@ Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set 
 `afakt.worker.disk.bytes` (planned) covers host storage (`afakt.disk.role = "host"`) and the configurable guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`). Host probes and guest health checks supply those numbers:
 
 1. **Host storage (`host`, planned extension):** on `main`, `internal/platform/osdrivers/diskspace` exports `Free(folder)`, which returns free bytes only. A planned extension to `internal/platform/osdrivers/diskspace` also returns used bytes so `afakt-worker` can report both `used` and `free` states directly from the host filesystem.
-2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`, proposed in Decision 15 of [Overview](index.md#decisions-to-make)):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, this RFC proposes extending `api/guest/v1`'s `GET /v1/health` response (`api/guest/v1/schemas/Health.yaml`) to return per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` checks each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery never trusts them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
+2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`, proposed in Decision 11 of [Overview](index.md#decisions-to-make)):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, this RFC proposes extending `api/guest/v1`'s `GET /v1/health` response (`api/guest/v1/schemas/Health.yaml`) to return per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` checks each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery never trusts them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
 
 ## Alarms, detectors, and SLOs
 
