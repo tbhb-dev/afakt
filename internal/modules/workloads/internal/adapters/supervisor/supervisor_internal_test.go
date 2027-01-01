@@ -31,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
@@ -411,6 +412,8 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	fixture.serveLink(server, status)
 	fixture.serveGuest(ctx, guest)
 
+	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI())
+
 	return vmprovider.Boot{
 		ID: "wl_1",
 		Claim: workloads.Claim{
@@ -419,6 +422,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Run:         13,
 			Reservation: 31,
 		},
+		Access:       api,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -464,6 +468,15 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
+// workloadAPI is the server's route for the record of a workspace.
+func (fixture *world) workloadAPI() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/workload-instances/instance-1/workspace", fixture.takeRecord)
+
+	return mux
+}
+
+// serveLink serves link.sock, which has the routes for credentials and for models.
 func (fixture *world) serveLink(server net.Listener, status int) {
 	fixture.t.Helper()
 
@@ -477,8 +490,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
-		case "/v1/workload-instances/instance-1/workspace":
-			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:

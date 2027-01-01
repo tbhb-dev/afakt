@@ -70,6 +70,7 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
+        "access_internal_test.go",
         "access_retry_internal_test.go",
         "disks_test.go",
         "images_internal_test.go",

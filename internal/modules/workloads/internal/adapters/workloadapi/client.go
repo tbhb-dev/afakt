@@ -122,36 +122,28 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 // 503, or 504, it asks again for up to two minutes. An earlier deadline of ctx ends it
 // sooner, and a caller that cancels ctx gets [context.Canceled].
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
-	var answer *http.Response
+	return c.send(ctx, "workloadapi.credentials", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		})
+}
 
-	limits := retry.Options{
-		Operation: "workloadapi.credentials",
-		Subject:   instanceID,
-		Limit:     credentialsLimit,
-		Tries:     credentialsTries,
-		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
-		Reporter:  c.reporter,
+// RecordWorkspace tells the server what the workspace of the instance's workload
+// started with. The server keeps the first answer, so it sends again as
+// [Client.Credentials] does.
+func (c *Client) RecordWorkspace(
+	ctx context.Context, instanceID string, status workload.InstanceWorkspace,
+) error {
+	answer, err := c.send(ctx, "workloadapi.workspace", instanceID,
+		func(ctx context.Context) (*http.Response, error) {
+			return c.wire.RecordInstanceWorkspace(ctx, instanceID, status)
+		})
+	if err != nil {
+		return err
 	}
 
-	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
-		response, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
-		if err != nil {
-			return reasonOf(err)
-		}
-
-		answer = response
-
-		// The SDK has read a JSON answer whole by now, up to MaxAnswer, and closing that
-		// does nothing. So the body stays readable after this, and after Retry has ended
-		// the context of the try.
-		return errors.Join(response.Body.Close())
-	})
-	// The cause of a context that ended says more than the last try's error.
-	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
-		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
-	}
-
-	return answer, err
+	// Every status but 2xx is an error of the request already.
+	return errors.Join(answer.Body.Close())
 }
 
 // Certificate makes a new key, and has the server sign a certificate of the
@@ -216,6 +208,43 @@ func (c *Client) ModelToken(ctx context.Context) (int, []byte, error) {
 	}
 
 	return response.StatusCode, body, nil
+}
+
+// send is one request with its tries.
+func (c *Client) send(
+	ctx context.Context, operation, instanceID string,
+	call func(context.Context) (*http.Response, error),
+) (*http.Response, error) {
+	var answer *http.Response
+
+	limits := retry.Options{
+		Operation: operation,
+		Subject:   instanceID,
+		Limit:     credentialsLimit,
+		Tries:     credentialsTries,
+		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
+		Reporter:  c.reporter,
+	}
+
+	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+		response, err := call(ctx)
+		if err != nil {
+			return reasonOf(err)
+		}
+
+		answer = response
+
+		// The SDK has read a JSON answer whole by now, up to MaxAnswer, and closing that
+		// does nothing. So the body stays readable after this, and after Retry has ended
+		// the context of the try.
+		return errors.Join(response.Body.Close())
+	})
+	// The cause of a context that ended says more than the last try's error.
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
+		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+	}
+
+	return answer, err
 }
 
 // sign sends the certificate request, and returns the certificate of the answer in PEM.
