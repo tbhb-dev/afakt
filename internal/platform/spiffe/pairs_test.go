@@ -133,8 +133,8 @@ func pairs(tb testing.TB, dep deployment) []pair {
 	}
 }
 
-// The table "Each pair" of the threat model of RFC 0023, for the proofs that are a
-// token or a statement. Each cell names the check that refuses first. The
+// The table "Each pair" of the threat models of RFC 0023 and RFC 0027, for the proofs
+// that are a token or a statement. Each cell names the check that refuses first. The
 // certificates' rows are in the tests over TLS.
 func TestEachPairOfTokensAndStatements(t *testing.T) {
 	t.Parallel()

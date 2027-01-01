@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,12 +37,20 @@ const (
 	starter                              = "AFAKT_BOOT_STARTER"
 )
 
-var errContainer = errors.New("unexpected container answer from the guest")
+var (
+	errContainer  = errors.New("unexpected container answer from the guest")
+	errWorkloadID = errors.New("host certificate has no workload ID")
+)
 
 // System is what differs between the hypervisors.
 type System struct {
-	Boot   func(t *testing.T, work string, command ...string) Boot
-	Hold   func(t *testing.T, starter int, scratch string) func(limit time.Duration)
+	// Boot makes the files of a new VM. It gets the workspace disk of an earlier VM, or
+	// a new one if work is empty. Without a command, its container is held open.
+	Boot func(t *testing.T, work string, command ...string) Boot
+	// Hold finds the processes that run a VM, by the process that started it and by its
+	// scratch disk. The result waits until they're gone.
+	Hold func(t *testing.T, starter int, scratch string) func(limit time.Duration)
+	// Kernel is the end of its guest's kernel release.
 	Kernel string
 }
 
@@ -236,7 +245,7 @@ func (v *VM) Stop() {
 	answer, err := v.session.ShutdownWithResponse(v.t.Context(), guestclient.Shutdown{GraceMs: nil})
 	if err != nil || answer == nil || answer.JSON200 == nil ||
 		!slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
-		v.t.Fatalf("shutdown: %v", err)
+		v.t.Fatalf("shutdown: err=%v answer=%+v", err, answer)
 	}
 
 	v.Ends(workloads.VMExit{Status: 0, Reason: workloads.VMStopped})
@@ -250,7 +259,7 @@ type eventStream interface {
 }
 
 func readOutput(stream eventStream, openErr error) string {
-	if stream == nil {
+	if openErr != nil || stream == nil {
 		return fmt.Sprintf(`"" "" -1 %v`, openErr)
 	}
 
@@ -270,17 +279,21 @@ func readOutput(stream eventStream, openErr error) string {
 			return fmt.Sprintf("%q %q %d %v", out.String(), errs.String(), code, err)
 		}
 
-		switch event.Type {
-		case guestclient.TaskEventTypeStdout:
-			_, _ = out.Write(event.Data)
-		case guestclient.TaskEventTypeStderr:
-			_, _ = errs.Write(event.Data)
-		case guestclient.TaskEventTypeExit:
-			if event.Code != nil {
-				code = *event.Code
-			}
-		case guestclient.TaskEventTypeTruncated:
+		applyEvent(event, &out, &errs, &code)
+	}
+}
+
+func applyEvent(event guestclient.Event, out, errs *strings.Builder, code *int) {
+	switch event.Type {
+	case guestclient.TaskEventTypeStdout:
+		_, _ = out.Write(event.Data)
+	case guestclient.TaskEventTypeStderr:
+		_, _ = errs.Write(event.Data)
+	case guestclient.TaskEventTypeExit:
+		if event.Code != nil {
+			*code = *event.Code
 		}
+	case guestclient.TaskEventTypeTruncated:
 	}
 }
 
@@ -381,11 +394,35 @@ func (s System) bootAndShutdown(t *testing.T) {
 	guest.Stop()
 }
 
+func workloadID(id bootfiles.Identity) (string, error) {
+	if len(id.Certificate.Certificate) == 0 {
+		return "", errWorkloadID
+	}
+
+	leaf, err := x509.ParseCertificate(id.Certificate.Certificate[0])
+	if err != nil {
+		return "", fmt.Errorf("parse host certificate: %w", err)
+	}
+
+	for _, uri := range leaf.URIs {
+		if got, ok := strings.CutPrefix(uri.Path, "/workload/"); ok && got != "" {
+			return got, nil
+		}
+	}
+
+	return "", errWorkloadID
+}
+
 //coverage:ignore A real guest has to refuse the certificate.
 func (s System) wrongCertificate(t *testing.T) {
 	boot := s.Boot(t, "")
 
-	host, _, err := bootfiles.New("wrong-boot")
+	id, err := workloadID(boot.Config.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, _, err := bootfiles.New(id)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -80,6 +80,8 @@ type Provider struct {
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
+	//exhaustruct:optional
+	release func(ctx context.Context, path string) error // Set only by tests.
 	// vouch gets what a supervisor needs for the workload API right before it starts,
 	// and refuses one whose instance has a reason to end by then.
 	//exhaustruct:optional
