@@ -119,9 +119,10 @@ func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
 
 var errClaimSpec = errors.New("the stored workload command or spec is invalid")
 
-// RecordWorkspace keeps what the workspace of a claimed instance's workload
+// ClaimRecordWorkspace keeps what the workspace of a claimed instance's workload
 // started with. The first answer stays, so a later instance changes nothing.
-func (c Claims) RecordWorkspace(
+// link.sock records with it until a supervisor has its token.
+func (c Claims) ClaimRecordWorkspace(
 	ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
 ) error {
 	return c.held(ctx, domain.CredentialsMessage, claim, func(

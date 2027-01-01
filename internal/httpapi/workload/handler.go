@@ -40,9 +40,9 @@ var (
 type Claims interface {
 	// ClaimCredentials returns the credentials of the claimed instance's workload.
 	ClaimCredentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
-	// RecordWorkspace keeps what the workspace of the claimed instance's workload
-	// started with. The first answer stays.
-	RecordWorkspace(
+	// ClaimRecordWorkspace keeps what the workspace of the claimed instance's
+	// workload started with. The first answer stays.
+	ClaimRecordWorkspace(
 		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
 	) error
 }
@@ -77,6 +77,10 @@ func New(deps Deps) (*Handler, error) {
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
 		renewRoute: {
 			Schema: "workload/v1/schemas/TokenRequest.yaml", Limit: bodyLimit, Refusal: nil,
+		},
+		workspaceRoute: {
+			Schema: "workload/v1/schemas/InstanceWorkspace.yaml", Limit: bodyLimit,
+			Refusal: nil,
 		},
 	}, problems)
 	if err != nil {
