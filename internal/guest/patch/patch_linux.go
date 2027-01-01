@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,6 +30,9 @@ const (
 	errorBytes = 256             // of Git's error text
 	gitlink    = "160000 "       // the mode of a repository in an index
 	borrowed   = "/proc/self/fd/3/"
+	// What ls-tree may write for HEAD. A few small objects can name one tree
+	// over and over.
+	listBytes = 128 << 20
 	// The temporary Git folder is root's alone.
 	folderMode, fileMode = 0o700, 0o600
 )
@@ -58,6 +63,12 @@ type Left struct {
 // later. A Write of out has to return then too. After an error, what out has is
 // no whole patch.
 //
+// The patch has each file of the commit that HEAD names, as it is on the disk, and
+// each other file that no ignore rule matches. A branch without a commit counts as
+// from. A committed file is still missing if Git refuses its name, if it's no
+// longer a file or a link, if a link leads to it, or if it's in a folder with a
+// .git that from has no file in.
+//
 // No program of the agent may run meanwhile. It could swap a file for a link, and
 // root would then read a file from outside the workspace into the patch.
 func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, err error) {
@@ -67,7 +78,14 @@ func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, 
 		return left, fmt.Errorf("%w: %.80q", ErrBadFrom, from)
 	}
 
-	objects, err := openObjects(s.Workspace)
+	dot, err := openFolder(unix.AT_FDCWD, filepath.Join(s.Workspace, ".git"))
+	if err != nil {
+		return left, fmt.Errorf("%w: %w", ErrBadHead, err)
+	}
+
+	defer func() { _ = dot.Close() }()
+
+	objects, err := openFolder(int(dot.Fd()), "objects")
 	if err != nil {
 		return left, fmt.Errorf("%w: %w", ErrBadFrom, err)
 	}
@@ -88,34 +106,23 @@ func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, 
 		return left, err
 	}
 
-	kind, err := git.output(ctx, "cat-file", "-t", from)
-
-	switch {
-	case err != nil && ctx.Err() != nil: // It says nothing about the commit.
+	err = git.commit(ctx, from, ErrBadFrom)
+	if err != nil {
 		return left, err
-	case err != nil || kind != "commit\n":
-		return left, fmt.Errorf("%w: %s", ErrBadFrom, from)
 	}
 
-	left, err = git.stage(ctx, from)
+	head, err := git.head(ctx, dot, from)
+	if err != nil {
+		return left, err
+	}
+
+	left, err = git.stage(ctx, from, head)
 	if err != nil {
 		return left, err
 	}
 
 	return left, git.run(ctx, "", out, "diff", "--cached", "--ignore-submodules=none", "--binary",
 		"--no-ext-diff", "--no-textconv", from)
-}
-
-// openObjects opens the object folder of a workspace.
-func openObjects(workspace string) (*os.File, error) {
-	folder, err := openFolder(unix.AT_FDCWD, filepath.Join(workspace, ".git"))
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() { _ = folder.Close() }()
-
-	return openFolder(int(folder.Fd()), "objects")
 }
 
 // openFolder opens a folder below the one with the descriptor parent. The agent
@@ -201,61 +208,92 @@ func (r repository) regular(name string) error {
 	return err
 }
 
+// commit checks that object is a commit in the borrowed objects, and returns bad
+// if it isn't.
+func (r repository) commit(ctx context.Context, object string, bad error) error {
+	kind, err := r.output(ctx, "cat-file", "-t", object)
+
+	switch {
+	case err != nil && ctx.Err() != nil: // It says nothing about the commit.
+		return err
+	case err != nil || kind != "commit\n":
+		return fmt.Errorf("%w: %s", bad, object)
+	}
+
+	return nil
+}
+
+// head returns the commit whose files are the committed ones: the one that HEAD
+// names, or from on a branch without a commit.
+func (r repository) head(ctx context.Context, dot *os.File, from string) (string, error) {
+	named, err := headCommit(dot)
+
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("%w: %w", ErrBadHead, err)
+	case named == "" || named == from:
+		return from, nil
+	case len(named) != len(from): // Git would take a shorter one for an abbreviation.
+		return "", fmt.Errorf("%w: %s", ErrBadHead, named)
+	}
+
+	return named, r.commit(ctx, named, ErrBadHead)
+}
+
 // stage puts the files of the workspace into the temporary index, and returns
-// what stays out. In a folder where the index has a repository, git add would
-// start git status with that folder's settings, so those entries go first.
-// Repositories that from doesn't have stay out.
-func (r repository) stage(ctx context.Context, from string) (Left, error) {
+// what stays out: first the committed ones, by their names in head, and then each
+// other one that no ignore rule matches. Repositories that from doesn't have stay
+// out. Git never starts in a repository inside, because no entry of the index is
+// one until the files are in.
+func (r repository) stage(ctx context.Context, from, head string) (Left, error) {
 	var left Left
 
+	// Git fails here for a from with a name that it refuses.
 	err := r.run(ctx, "", nil, "read-tree", from)
 	if err != nil {
 		return left, err
 	}
 
-	submodules, err := r.gitlinks(ctx)
+	start, err := r.start(ctx)
 	if err != nil {
 		return left, err
 	}
 
-	err = r.remove(ctx, slices.Collect(maps.Keys(submodules)))
+	committed, err := r.committed(ctx, head)
 	if err != nil {
 		return left, err
 	}
 
-	left.Nested, err = r.nested(ctx, submodules)
+	committed = slices.DeleteFunc(committed, func(name string) bool {
+		return !r.own(name, start.folders)
+	})
+
+	// A file of from that's gone keeps its entry until the other files are in, so
+	// that Git still takes its folder for one of the workspace. One with a file or
+	// a folder at its name, but not committed anymore, goes first.
+	gone, inTheWay := r.split(start, committed)
+
+	err = r.remove(ctx, slices.Concat(inTheWay, slices.Collect(maps.Keys(start.submodules))))
 	if err != nil {
 		return left, err
 	}
 
-	var excluded strings.Builder
-	for _, name := range left.Nested {
-		excluded.WriteString(":(exclude,literal)" + name + "/\x00")
-	}
-
-	err = r.run(ctx, excluded.String(), nil,
-		"add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul")
+	err = r.add(ctx, committed)
 	if err != nil {
 		return left, err
 	}
 
-	// A repository that took the place of a tracked file is in the index now.
-	found, err := r.gitlinks(ctx)
+	left.Nested, err = r.addOthers(ctx, start.submodules)
 	if err != nil {
 		return left, err
 	}
 
-	maps.DeleteFunc(found, func(name, _ string) bool { return submodules[name] != "" })
-
-	replaced := slices.Collect(maps.Keys(found))
-	left.Nested = slices.Sorted(slices.Values(slices.Concat(left.Nested, replaced)))
-
-	err = r.remove(ctx, replaced)
+	err = r.remove(ctx, gone)
 	if err != nil {
 		return left, err
 	}
 
-	err = r.restore(ctx, submodules)
+	err = r.restore(ctx, start.submodules)
 	if err != nil {
 		return left, err
 	}
@@ -268,45 +306,27 @@ func (r repository) stage(ctx context.Context, from string) (Left, error) {
 	return left, err
 }
 
-// names counts the names in the output of a command with -z.
-type names int
+// split sorts the files of from that committed lacks: those with nothing at their
+// names anymore, and those with a file or a folder there.
+func (r repository) split(start index, committed []string) ([]string, []string) {
+	kept := make(map[string]bool, len(committed))
+	for _, name := range committed {
+		kept[name] = true
+	}
 
-func (n *names) Write(output []byte) (int, error) {
-	*n += names(bytes.Count(output, []byte{0}))
+	var gone, inTheWay []string
 
-	return len(output), nil
-}
-
-// nested returns the folder of each nested repository that isn't a submodule.
-// git add fails on one without a commit, so none may get there.
-func (r repository) nested(ctx context.Context, submodules map[string]string) ([]string, error) {
-	others, err := r.output(ctx, "ls-files", "-z", "--others", "--exclude-standard")
-
-	var folders []string
-
-	for name := range strings.SplitSeq(others, "\x00") {
-		folder, isFolder := strings.CutSuffix(name, "/")
-		if isFolder && submodules[folder] == "" {
-			folders = append(folders, folder)
+	for _, name := range start.files {
+		switch {
+		case kept[name]:
+		case r.own(name, start.folders) || realFolder(r.Workspace, name):
+			inTheWay = append(inTheWay, name)
+		default:
+			gone = append(gone, name)
 		}
 	}
 
-	return folders, err
-}
-
-// gitlinks returns the entries of the index that are repositories, by path.
-func (r repository) gitlinks(ctx context.Context) (map[string]string, error) {
-	listed, err := r.output(ctx, "ls-files", "-z", "--stage")
-	found := map[string]string{}
-
-	for entry := range strings.SplitSeq(listed, "\x00") {
-		_, name, _ := strings.Cut(entry, "\t")
-		if strings.HasPrefix(entry, gitlink) {
-			found[name] = entry
-		}
-	}
-
-	return found, err
+	return gone, inTheWay
 }
 
 // remove takes the entries with these names out of the index.
@@ -319,7 +339,164 @@ func (r repository) remove(ctx context.Context, entries []string) error {
 		"update-index", "-z", "--force-remove", "--stdin")
 }
 
-// restore puts back each submodule whose folder git add found nothing in, such
+// index is what the index of from has.
+type index struct {
+	files      []string
+	submodules map[string]string // The repositories by path, with their entries.
+	folders    map[string]bool   // The folders that it has files in.
+}
+
+func (r repository) start(ctx context.Context) (index, error) {
+	listed, err := r.output(ctx, "ls-files", "-z", "--stage")
+	found := index{files: nil, submodules: map[string]string{}, folders: map[string]bool{}}
+
+	for entry := range strings.SplitSeq(listed, "\x00") {
+		_, name, whole := strings.Cut(entry, "\t")
+
+		switch {
+		case !whole:
+		case strings.HasPrefix(entry, gitlink):
+			found.submodules[name] = entry
+		default:
+			found.files = append(found.files, name)
+		}
+
+		for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
+			found.folders[folder] = true
+		}
+	}
+
+	return found, err
+}
+
+// capped holds at most listBytes of output.
+type capped struct{ held bytes.Buffer }
+
+func (c *capped) Write(output []byte) (int, error) {
+	if c.held.Len()+len(output) > listBytes {
+		return 0, errTooLarge
+	}
+
+	written, _ := c.held.Write(output) // A Buffer returns no error.
+
+	return written, nil
+}
+
+// committed returns the names of the files and links of a commit. They're the
+// agent's word, and nothing of their contents gets into the patch.
+func (r repository) committed(ctx context.Context, head string) ([]string, error) {
+	var listed capped
+
+	err := r.run(ctx, "", &listed, "ls-tree", "-r", "-z", head)
+
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return nil, err
+	case err != nil:
+		return nil, fmt.Errorf("%w: %w", ErrBadHead, err)
+	}
+
+	var files []string
+
+	for entry := range strings.SplitSeq(listed.held.String(), "\x00") {
+		_, name, found := strings.Cut(entry, "\t")
+		if found && !strings.HasPrefix(entry, gitlink) {
+			files = append(files, name)
+		}
+	}
+
+	return files, nil
+}
+
+// own says whether name is a file or link of the workspace itself: no link leads
+// to it, and it's in no repository inside. A folder that from has files in isn't
+// one, also if it has a .git now.
+func (r repository) own(name string, folders map[string]bool) bool {
+	// A name that leaves the workspace, or that has another way to say it.
+	if !filepath.IsLocal(name) || path.Clean(name) != name {
+		return false
+	}
+
+	parts := strings.Split(name, "/")
+	folder := ""
+
+	for _, part := range parts[:len(parts)-1] {
+		folder = path.Join(folder, part)
+
+		_, dotGit := os.Lstat(filepath.Join(r.Workspace, folder, ".git"))
+
+		info, err := os.Lstat(filepath.Join(r.Workspace, folder))
+		if err != nil || !info.IsDir() || !folders[folder] && dotGit == nil {
+			return false
+		}
+	}
+
+	return r.fileOrLink(name)
+}
+
+func (r repository) fileOrLink(name string) bool {
+	info, err := os.Lstat(filepath.Join(r.Workspace, name))
+	if err != nil {
+		return false
+	}
+
+	return info.Mode().IsRegular() || info.Mode()&fs.ModeSymlink != 0
+}
+
+// add puts these files of the workspace into the index, also in place of an entry
+// of a file or folder that's in the way. Unlike git add, it takes no notice of
+// ignore rules, and it skips a name that Git refuses.
+func (r repository) add(ctx context.Context, files []string) error {
+	if len(files) == 0 {
+		return nil
+	}
+
+	return r.run(ctx, strings.Join(files, "\x00")+"\x00", nil,
+		"update-index", "--add", "--replace", "-z", "--stdin")
+}
+
+// addOthers adds each file that isn't in the index and that no ignore rule
+// matches, and the repository in place of each submodule. It returns the sorted
+// folders of the other repositories.
+func (r repository) addOthers(
+	ctx context.Context, submodules map[string]string,
+) ([]string, error) {
+	others, err := r.output(ctx, "ls-files", "-z", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+
+	var files, nested []string
+
+	for name := range strings.SplitSeq(others, "\x00") {
+		folder, isFolder := strings.CutSuffix(name, "/")
+
+		switch {
+		case name == "":
+		case !isFolder:
+			files = append(files, name)
+		case submodules[folder] != "":
+			files = append(files, folder)
+		default:
+			nested = append(nested, folder)
+		}
+	}
+
+	slices.Sort(nested)
+
+	return nested, r.add(ctx, files)
+}
+
+// names counts the names in the output of a command with -z.
+type names int
+
+func (n *names) Write(output []byte) (int, error) {
+	*n += names(bytes.Count(output, []byte{0}))
+
+	return len(output), nil
+}
+
+// restore puts back each submodule whose folder has nothing in the index, such
 // as the empty one of a copy.
 func (r repository) restore(ctx context.Context, submodules map[string]string) error {
 	var entries strings.Builder
