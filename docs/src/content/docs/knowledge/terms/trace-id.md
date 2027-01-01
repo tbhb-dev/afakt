@@ -14,6 +14,13 @@ generated:
 updated: "2027-01-01"
 ---
 
-afakt follows [W3C Trace Context](https://www.w3.org/TR/trace-context/). This ID joins a request's records, spans, logs, and errors. `afakt-server-next` and `afakt-worker-next` return it as `Afakt-Trace-Id` on each answer of their HTTP servers, and log it when a request ends. When a caller sends a valid `traceparent`, the ID comes from there. Without one, each request gets a new ID, even if no collector exists.
+afakt follows [W3C Trace Context](https://www.w3.org/TR/trace-context/). This ID joins a request's records, spans, logs, and errors. The HTTP servers of `afakt-server-next` and `afakt-worker-next` log it when a request ends, and return it as `Afakt-Trace-Id`. When a caller sends a valid `traceparent`, the ID comes from there. Without one, each request gets a new ID, even if no collector exists.
 
-Spans and duration metrics aren't wired into the server and worker programs yet, and problem documents still make their own `traceID`. Workflows, workers, and workloads don't get the trace yet, and the web UI's own listener doesn't send the header. For the rest, see observability in the [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md).
+Some answers don't have the header:
+
+- A model provider's answer. The gateway passes it on with the provider's headers and no others.
+- An answer of the web UI's listener or the GitHub webhook listener. These two listeners don't record requests this way.
+
+A problem document from a server that records the request has that request's ID as `traceID`, and so does the log line for a failure of the server. Some refusals still make their own `traceID`: a worker's refusal to join a server, a refusal of a supervisor's request about an instance, and a refusal to remove a worker that still has workloads. A problem document from the web UI's listener also has an ID of its own.
+
+Spans and duration metrics aren't wired into the server and worker programs yet. Workflows, workers, and workloads don't get the trace yet. For the rest, see observability in the [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md).
