@@ -38,7 +38,7 @@ type claims struct {
 	err         error
 }
 
-func (c *claims) Credentials(
+func (c *claims) ClaimCredentials(
 	_ context.Context, claim workloads.Claim,
 ) ([]workloads.Credential, error) {
 	c.asked = append(c.asked, claim)

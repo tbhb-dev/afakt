@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -809,4 +810,120 @@ func wrongAccess(token func(string) *serverlink.Token) map[string]func(*serverli
 			a.LLM = token(strings.Repeat("s", spiffe.MaxProofBytes+1))
 		},
 	}
+}
+
+// quiet is a world with one connected socket, which the test can silence, and a server that never ends an answer.
+// The server says when a request has arrived, unless it sends the request half an answer.
+func quiet(t *testing.T) (*world, *atomic.Bool, chan struct{}) {
+	t.Helper()
+
+	made := newWorld(t)
+	arrived := make(chan struct{}, 1)
+
+	made.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Half") == "" {
+			arrived <- struct{}{}
+		} else {
+			_, _ = io.WriteString(writer, "half")
+			_ = http.NewResponseController(writer).Flush()
+		}
+
+		<-request.Context().Done()
+	})
+
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", made.server.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cut := new(atomic.Bool)
+
+	made.replace(made.access("token"))
+	<-made.link.Wanted()
+
+	made.sockets.connected <- hushed{Conn: conn, cut: cut}
+
+	return made, cut, arrived
+}
+
+// A server that hangs is told apart from one that closed the connection, both for a request that waits for its
+// answer and for an answer on its way.
+func TestASilentServerIsToldApart(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name         string
+		half, silent bool
+	}{
+		{"silent before the answer", false, true},
+		{"silent in the answer", true, true},
+		{"gone before the answer", false, false},
+		{"gone in the answer", true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			world, cut, reached := quiet(t)
+			asked := request(t)
+
+			if test.half {
+				asked.Header.Set("Half", "yes")
+			}
+
+			failed := make(chan error, 1)
+
+			go func() { failed <- world.fails(asked, reached) }()
+
+			<-reached
+
+			if test.silent {
+				cut.Store(true)
+			} else {
+				world.server.Stop()
+			}
+
+			checkFailure(t, failed, test.half, test.silent)
+		})
+	}
+}
+
+// checkFailure waits for the request's error. An answer that breaks off after its head isn't a request without an
+// answer, and only silence is marked as silence.
+func checkFailure(t *testing.T, failed <-chan error, half, silent bool) {
+	t.Helper()
+
+	select {
+	case err := <-failed:
+		if err == nil || errors.Is(err, serverlink.ErrUnavailable) == half ||
+			errors.Is(err, serverlink.ErrSilent) != silent {
+			t.Errorf("got %v", err)
+		}
+	case <-time.After(2 * patience):
+		t.Error("the request didn't end")
+	}
+}
+
+// fails is the error that a request of the model service ends with, from the request or from its answer. It says
+// when the half of an answer has arrived.
+func (w *world) fails(request *http.Request, halfway chan<- struct{}) error {
+	response, err := w.link.Client(spiffe.ServiceLLM).RoundTrip(request)
+	if err != nil {
+		return fmt.Errorf("request: %w", err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	_, err = io.ReadFull(response.Body, make([]byte, len("half")))
+	if err != nil {
+		return fmt.Errorf("read the half: %w", err)
+	}
+
+	halfway <- struct{}{}
+
+	_, err = io.Copy(io.Discard, response.Body)
+	if err != nil {
+		return fmt.Errorf("read the rest: %w", err)
+	}
+
+	return nil
 }

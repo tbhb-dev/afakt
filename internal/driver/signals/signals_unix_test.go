@@ -184,7 +184,7 @@ func TestInterruptsStop(t *testing.T) {
 	ignore()
 
 	interrupts, ignore := driver.Interrupts()
-	_, keep := driver.Interrupts() // Another one keeps a third INT from ending the test.
+	kept, keep := driver.Interrupts() // Another one keeps a third INT from ending the test.
 
 	defer keep()
 
@@ -193,6 +193,10 @@ func TestInterruptsStop(t *testing.T) {
 	arriveLater(t, interrupts, 1)
 	raise(t, syscall.SIGTERM)
 	arriveLater(t, interrupts, 2)
+	arrive(t, kept, "INT") // Reading these two makes room for the third.
+	arrive(t, kept, "TERM")
 	raise(t, os.Interrupt)
 	ignore()
+	// The signal can be late. Once nobody listens, it ends the program.
+	arrive(t, kept, "INT")
 }

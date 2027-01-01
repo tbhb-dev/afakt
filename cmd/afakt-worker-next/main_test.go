@@ -223,10 +223,10 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS":     envDir,
-		"AFAKT_LINK_SOCKET":        envLink,
+		"AFAKT_STORAGE_ASSETS":     absolute(envDir),
+		"AFAKT_LINK_SOCKET":        absolute(envLink),
 		"AFAKT_WORKER_KEY_IN_FILE": envSet,
-		"AFAKT_VM_IMAGE":           envImage,
+		"AFAKT_VM_IMAGE":           absolute(envImage),
 		"AFAKT_HEALTH_ADDRESS":     envHealth,
 		"AFAKT_LOG_LEVEL":          "debug",
 		"AFAKT_LOG_FORMAT":         envFormat,
@@ -390,7 +390,8 @@ func waitReady(
 	}
 }
 
-func runSecondWorker(t *testing.T, dataDir, wantErr string) {
+// runSecondWorker starts another worker, which has to stop with one of the errors wanted.
+func runSecondWorker(t *testing.T, dataDir string, wanted ...string) {
 	t.Helper()
 
 	var stderr bytes.Buffer
@@ -401,9 +402,12 @@ func runSecondWorker(t *testing.T, dataDir, wantErr string) {
 		unelevated(),
 	)
 
-	if status == 0 || !strings.Contains(stderr.String(), wantErr) {
-		t.Fatalf("second worker (%s): status=%d stderr=%q, want substring %q",
-			dataDir, status, stderr.String(), wantErr)
+	found := slices.ContainsFunc(wanted, func(want string) bool {
+		return strings.Contains(stderr.String(), want)
+	})
+	if status == 0 || !found {
+		t.Fatalf("second worker (%s): status=%d stderr=%q, want one of %q",
+			dataDir, status, stderr.String(), wanted)
 	}
 }
 
@@ -496,7 +500,8 @@ func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, fir
 	}
 }
 
-// checkOwnFolder wants the data folder private, and no second worker in it.
+// checkOwnFolder wants the data folder private, and no second worker in it,
+// directly or through a symbolic link.
 func checkOwnFolder(t *testing.T, dataDir string) {
 	t.Helper()
 
@@ -504,7 +509,43 @@ func checkOwnFolder(t *testing.T, dataDir string) {
 		t.Errorf("the data folder lets in %s, and a private folder %s", got, want)
 	}
 
-	runSecondWorker(t, dataDir, "another afakt worker uses the folder")
+	const wantLocked = "another afakt worker uses the folder"
+
+	runSecondWorker(t, dataDir, wantLocked)
+
+	linkRoot := filepath.Dir(workloadstest.Folder(t))
+	symlinkDir := filepath.Join(linkRoot, "l")
+
+	err := os.Symlink(dataDir, symlinkDir)
+	if err != nil {
+		if !folderstest.ListDecides {
+			t.Fatalf("symlink data folder: %v", err)
+		}
+
+		// Windows lets only some accounts make links. CI's account is one.
+		t.Logf("no links here, so no worker on one is tried: %v", err)
+
+		return
+	}
+
+	// Linux and macOS refuse a linked data folder, and follow a linked parent to the lock.
+	// Windows follows a link only for some sessions, and refuses the folder otherwise.
+	linked, parent := []string{"not a directory"}, []string{wantLocked}
+	if folderstest.ListDecides {
+		linked = []string{wantLocked, "prepare worker data folder"}
+		parent = linked
+	}
+
+	runSecondWorker(t, symlinkDir, linked...)
+
+	symlinkParent := filepath.Join(linkRoot, "p")
+
+	err = os.Symlink(filepath.Dir(dataDir), symlinkParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runSecondWorker(t, filepath.Join(symlinkParent, filepath.Base(dataDir)), parent...)
 }
 
 func assertHealthy(t *testing.T, client *http.Client, healthAddr string) {
@@ -745,11 +786,11 @@ func TestElevatedRefused(t *testing.T) {
 func TestBuildPassesSettings(t *testing.T) {
 	t.Parallel()
 
-	const vmPath = "/tmp/local-vm.tar"
+	vmPath := absolute("/tmp/local-vm.tar")
 
 	var got moduleDeps
 
-	cfg := testConfig("/tmp/afw")
+	cfg := testConfig(absolute("/tmp/afw"))
 	cfg.vmImage = vmPath
 
 	mods := moduleSet{

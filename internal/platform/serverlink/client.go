@@ -7,16 +7,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/textproto"
+	"sync/atomic"
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // ErrUnavailable is the error for a request that didn't get an answer from the server: it can't be reached, there's no
-// usable token, or it refused the token. A caller answers it with 503 and Retry-After: 1. The request's body is gone,
+// usable token, or it refused the token. A caller answers it with 503 and Retry-After. The request's body is gone,
 // so only whoever made the request can send it again.
 var ErrUnavailable = errors.New("the afakt server can't answer now")
+
+// ErrSilent marks the error of a request, or of a read of its answer's body, whose connection ended because the server
+// didn't answer a ping. Such a server hangs, which isn't the same as one that's away or that closed the connection.
+var ErrSilent = errors.New("the server stopped answering")
 
 const (
 	authorization = "Authorization"
@@ -55,7 +61,7 @@ func (c client) RoundTrip(request *http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("send to the server: %w", context.Cause(request.Context()))
 		}
 
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, marked(err, with.silent))
 	}
 
 	if response.StatusCode == http.StatusUnauthorized && c.ours(response.Header) {
@@ -66,7 +72,34 @@ func (c client) RoundTrip(request *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("%w: it refused the token", ErrUnavailable)
 	}
 
+	response.Body = answerBody{ReadCloser: response.Body, silent: with.silent}
+
 	return response, nil
+}
+
+// marked adds [ErrSilent] to the error of a connection that ended for the server's silence.
+func marked(err error, silent *atomic.Bool) error {
+	if silent.Load() {
+		return fmt.Errorf("%w: %w", ErrSilent, err)
+	}
+
+	return err
+}
+
+type answerBody struct {
+	io.ReadCloser
+
+	silent *atomic.Bool
+}
+
+// Read passes the end of an answer on as it is, because readers compare it.
+func (b answerBody) Read(data []byte) (int, error) {
+	count, err := b.ReadCloser.Read(data)
+	if err == nil || errors.Is(err, io.EOF) {
+		return count, err
+	}
+
+	return count, fmt.Errorf("read the server's answer: %w", marked(err, b.silent))
 }
 
 // ours says whether a 401 is the server's own answer to the proxy's token. Only the model route also passes on what
