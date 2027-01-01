@@ -106,6 +106,12 @@ type Cause struct {
 	Grace time.Duration
 }
 
+// Limit says that the instance ends because its time is over, and not because
+// somebody asked. A nil cause is none.
+func (c *Cause) Limit() bool {
+	return c != nil && (c.Reason == DeadlineReason || c.Reason == ExpiredReason)
+}
+
 // Folders is one look at the folders of the workloads from the server.
 type Folders struct {
 	Instances []Folder

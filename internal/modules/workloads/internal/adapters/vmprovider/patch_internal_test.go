@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -286,6 +287,124 @@ func (end patchEnd) bringAbout(
 	}
 
 	return func() {}
+}
+
+// timedOut is a supervisor with a socket whose workload is at its deadline. Only
+// KILL ends its command, and its patch takes five seconds.
+type timedOut struct {
+	supervised
+
+	patching chan struct{} // Closes when the guest is asked for the patch.
+	ended    chan error    // Gets how the supervisor ended.
+	stopped  chan error    // Gets what the worker's stop returned.
+}
+
+// runToDeadline starts such a supervisor, whose worker waits slack past a stop.
+func runToDeadline(t *testing.T, sockets string, slack time.Duration) timedOut {
+	t.Helper()
+
+	run := timedOut{
+		supervised: superviseUntil(t, after(time.Second), sockets),
+		patching:   make(chan struct{}),
+		ended:      make(chan error, 1), stopped: make(chan error, 1),
+	}
+	run.provider.slack = slack
+	watched(run.records).Hydrated(startCommit)
+
+	exit, over := newMainExit(), make(chan struct{})
+	machine, process := newEndingVM(), newStubborn(0)
+	process.exit = sync.OnceFunc(func() { exit.report(137) })
+	process.patch = func(ctx context.Context, from string, out io.Writer) error {
+		close(run.patching)
+
+		return takes(5*time.Second)(ctx, from, out)
+	}
+	process.save = func(context.Context) error {
+		machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+		return nil
+	}
+
+	var (
+		plan     boot
+		attached attachment
+	)
+
+	plan.Managed, plan.records = true, run.records
+	finish := plan.finish(newReception(), attached, run.stopping)
+
+	go func() {
+		limited := watchLimit(run.stopping, attached, run.records)
+		err := finish(machine, process, exit, over, nil, func() error { return nil })
+
+		close(over)
+		run.ends()
+
+		run.ended <- errors.Join(err, limited())
+	}()
+
+	return run
+}
+
+// look is a worker that looks at its folders each second, and stops the instance
+// once a reason to end it is stored.
+func (run timedOut) look(ctx context.Context) {
+	for ctx.Err() == nil {
+		for _, instance := range run.provider.Instances(ctx).Instances {
+			if instance.Cause != nil && instance.Held {
+				run.stopped <- run.provider.Stop(ctx, instance, 3, instance.Cause.Grace)
+
+				return
+			}
+		}
+
+		time.Sleep(followDelay)
+	}
+
+	run.stopped <- errors.Join(ctx.Err())
+}
+
+// Liveness: after a time limit, a command that uses all its grace and a patch of
+// five seconds leave a whole patch, with a worker that runs. Safety: a stop that
+// somebody asks for meanwhile still ends the instance within that stop's time.
+func TestPatchAfterALimitWithAWorker(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	// A worker that gives the patch no time of its own gives up before it's there.
+	alone, asked := runToDeadline(t, "alone", time.Second), runToDeadline(t, "asked", 0)
+
+	go alone.look(ctx)
+	go asked.look(ctx)
+
+	select {
+	case <-asked.patching:
+	case <-ctx.Done():
+		t.Fatal("no patch was asked for")
+	}
+
+	instance := onlyInstance(t, asked.provider)
+	instance.Cause = &workloads.Cause{
+		Reason: workloads.StoppedReason, At: time.Now(), Grace: time.Second,
+	}
+	began := time.Now()
+	err := asked.provider.Stop(ctx, instance, 3, instance.Cause.Grace)
+
+	if took := time.Since(began); err != nil || took > instance.Cause.Grace+stopSlack {
+		t.Errorf("the stop that was asked for took %v, %v", took, err)
+	}
+
+	for name, run := range map[string]timedOut{"alone": alone, "asked": asked} {
+		err = errors.Join(<-run.stopped, <-run.ended)
+		if err != nil || storedCause(t, run.instance.Dir) != workloads.DeadlineReason {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	wantPatch(t, alone.records, "", "a part")
+	wantPatch(t, asked.records, workloads.PatchMissingReason, "")
 }
 
 // Safety: a patch that no guest can be asked for is recorded as missing, and so

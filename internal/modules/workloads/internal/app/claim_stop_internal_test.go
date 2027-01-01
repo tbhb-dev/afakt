@@ -7,6 +7,8 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -65,4 +67,113 @@ func TestStopNeedsOnlyTheRun(t *testing.T) {
 			t.Errorf("stops named the runs %v, want run 7", folders.runs)
 		}
 	})
+}
+
+// limitFolder has one held instance, whose stops don't return before release
+// closes, and keeps the reason of each.
+type limitFolder struct {
+	noFolders
+
+	instance workloads.Folder
+	release  chan struct{}
+
+	mu     sync.Mutex
+	causes []workloads.Cause
+}
+
+func (f *limitFolder) Scan(context.Context) workloads.Folders {
+	var found workloads.Folders
+
+	found.Instances = []workloads.Folder{f.instance}
+
+	return found
+}
+
+func (f *limitFolder) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
+	f.mu.Lock()
+	f.causes = append(f.causes, *instance.Cause)
+	f.mu.Unlock()
+
+	<-f.release
+
+	return nil
+}
+
+// askedCase is a stop that comes while a limit's stop goes on.
+type askedCase struct {
+	reason, answer string
+	stops          []workloads.Stop
+	// grace is that of the second stop. Zero means that there's none.
+	grace time.Duration
+}
+
+// Safety: a stop that somebody asks for after the limit of an instance, whose
+// stored reason stays, reaches the supervisor with its own grace, while the
+// limit's stop still goes on. No other answer of the server does.
+func TestAskedStopDuringALimit(t *testing.T) {
+	t.Parallel()
+
+	const deadline, expired = workloads.DeadlineReason, workloads.ExpiredReason
+
+	stop := func(reservation int64, unknown bool) []workloads.Stop {
+		return []workloads.Stop{{
+			InstanceID: "instance", Reservation: reservation, Number: 1,
+			Reason: domain.RequestedStop, Grace: time.Second, Unknown: unknown,
+		}}
+	}
+
+	for name, test := range map[string]askedCase{
+		"nobody asks":            {deadline, "", nil, 0},
+		"a deadline":             {deadline, "", stop(1, false), time.Second},
+		"a time to live":         {expired, "", stop(1, false), time.Second},
+		"another reservation":    {deadline, "", stop(2, false), 0},
+		"an unknown instance":    {deadline, "", stop(1, true), 0},
+		"not a limit":            {workloads.StoppedReason, "", stop(1, false), 0},
+		"a removal of the owner": {deadline, domain.RemovedAnswer, nil, 10 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, test.run)
+		})
+	}
+}
+
+func (test askedCase) run(t *testing.T) {
+	folders := new(limitFolder)
+	folders.release = make(chan struct{})
+	folders.instance.Dir, folders.instance.InstanceID = "folder", "instance"
+	folders.instance.Reservation, folders.instance.Held = 1, true
+	folders.instance.Answer = test.answer
+	folders.instance.Cause = &workloads.Cause{
+		Reason: test.reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
+	}
+
+	loop := new(delivery)
+	loop.Folders, loop.taken, loop.log = folders, new(taken), slog.New(slog.DiscardHandler)
+
+	loop.pass(t.Context(), nil)
+	synctest.Wait()
+
+	err := loop.heed(t.Context(), loop.log, test.stops)
+
+	loop.pass(t.Context(), nil)
+	synctest.Wait()
+	close(folders.release)
+	loop.work.wait()
+
+	want := []workloads.Cause{*folders.instance.Cause}
+	if test.grace != 0 {
+		want = append(want, workloads.Cause{
+			Reason: workloads.StoppedReason, At: folders.instance.Cause.At, Grace: test.grace,
+		})
+	}
+
+	// The two stops go beside each other, so their order says nothing.
+	byReason := func(a, b workloads.Cause) int { return strings.Compare(a.Reason, b.Reason) }
+	slices.SortFunc(want, byReason)
+	slices.SortFunc(folders.causes, byReason)
+
+	if err != nil || !slices.Equal(folders.causes, want) {
+		t.Errorf("stops %v, %v; want %v", folders.causes, err, want)
+	}
 }

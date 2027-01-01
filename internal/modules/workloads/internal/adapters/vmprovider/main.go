@@ -111,7 +111,10 @@ func takeGraceful(conn net.Conn, attached attachment, records *recorder, stoppin
 	grace := min(max(time.Duration(sender.Grace)*time.Second, 0), workloads.MaxTerminationGrace)
 
 	// The worker that asks ends this program once grace and stopSlack are over.
-	time.AfterFunc(grace+stopSlack-patchReserve, stopping.lapse)
+	// After a limit it waits for the patch too, which then keeps its own time.
+	if !sender.Limit {
+		time.AfterFunc(grace+stopSlack-patchReserve, stopping.lapse)
+	}
 
 	go attached.endMain(stopping, grace)
 }

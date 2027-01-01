@@ -123,7 +123,7 @@ A message that doesn't fit its schema ends the session, and with it the workload
 
 An answer that the host didn't ask for also ends the session. Late ones are different: when the host has given up on a call because the guest was slow, it ignores one answer to that call. It remembers the last 4,096 abandoned calls.
 
-A patch that's too large or too late fails only its call, and the session goes on. The digest finds a transfer that broke, and proves nothing about a hostile guest. No supervisor requests a patch yet.
+A patch that's too large or too late fails only its call, and the session goes on. The digest finds a transfer that broke, and proves nothing about a hostile guest. The supervisor requests one at the end of an instance that started from a commit.
 
 ## Requirements
 

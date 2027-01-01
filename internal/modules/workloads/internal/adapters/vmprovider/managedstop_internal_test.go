@@ -42,10 +42,18 @@ type supervised struct {
 func supervise3(t *testing.T) supervised {
 	t.Helper()
 
-	provider, instance := claimedInstance(t, time.Time{})
+	return superviseUntil(t, time.Time{}, socketsFolder)
+}
+
+// superviseUntil is supervise3 with a deadline in the receipt, and its socket in
+// this folder.
+func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised {
+	t.Helper()
+
+	provider, instance := claimedInstance(t, deadline)
 	// A whole path can be too long for a socket, so this one is relative to the
 	// folder that the test is in.
-	provider.Sockets = socketsFolder
+	provider.Sockets = sockets
 
 	var plan boot
 

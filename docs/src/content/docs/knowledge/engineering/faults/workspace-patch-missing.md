@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T17:56:22Z"
 x-afakt-fault-step: patch
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
@@ -45,7 +44,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload](../../../../../systems/workload.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-With `workspaceDiff`, the host gets one patch from a commit to the files of an ended workload. No supervisor makes the call yet.
+With `workspaceDiff`, the host gets one patch from a commit to the files of an ended workload. The supervisor makes the call at the end of an instance that started from a commit.
 
 ## Effect
 
@@ -69,18 +68,18 @@ None.
 
 ## Detection
 
-None, because no supervisor makes the call yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#workspacediff), and Git's own text.
+The supervisor's log says `no patch of the workspace:` with the error, and a record in the instance's folder says `PatchTooLarge` or `PatchMissing`. The worker and the server don't read the record yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#workspacediff), and Git's own text.
 
 ## Handling
 
 ### What afakt does
 
-The call fails, and the host takes no part of the patch for a whole one. Meanwhile, the guest deletes its temporary folder. It never changes the workspace, so another call can succeed once the cause is gone.
+The call fails, and the supervisor drops what arrived. Meanwhile, the guest deletes its temporary folder. It never changes the workspace, so another call can succeed once the cause is gone.
 
 ### What to do
 
-Nothing yet, because nobody can reach this path. To get files from a workload that still runs, [take the work out](../../../manual/guides/workloads/take-work-out.md) by hand.
+The caller doesn't learn of it yet. To get files from a workload that still runs, [take the work out](../../../manual/guides/workloads/take-work-out.md) by hand.
 
 ### Not built yet
 
-The plan has the supervisor drop the patch and record why. A launch whose harness succeeded then fails with `patch-too-large` or `patch-missing`, as in [the patch in the first part](../architecture/workspaces/contents.md#the-patch-in-the-first-part).
+The plan has a launch whose harness succeeded fail with `patch-too-large` or `patch-missing`, as in [the patch in the first part](../architecture/workspaces/contents.md#the-patch-in-the-first-part).
