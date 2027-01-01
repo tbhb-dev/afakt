@@ -24,7 +24,7 @@ Start with the [design principles](principles.md). The [invariant inventory](inv
 
 Read the [definition](abstract-syntax.mdx#example-repair-cycle), then count [three repairs and four checks](control-flow.mdx#example-visit-limit). Inspect the [second visit](configuration.md#identify-a-visit) before its result arrives. Compare [a retry after downtime](failure-and-cancellation.md) with a new visit. Run the graph [once per pull request](concurrency.md).
 
-The [step inventory](dynamic-semantics.md) collects the behaviors under discussion. The examples use provisional field names.
+The [step inventory](dynamic-semantics.mdx) collects the behaviors under discussion. The examples use provisional field names.
 
 ## The workflow language
 
@@ -36,7 +36,7 @@ The [step inventory](dynamic-semantics.md) collects the behaviors under discussi
 | [Abstract syntax](abstract-syntax.mdx) | The parts of a workflow definition and how they fit together. |
 | [Types and bindings](types-and-bindings.md) | How a step refers to a value and what it can do with that value. |
 | [Static semantics](static-semantics.md) | Which mistakes the engine can detect before a workflow starts. |
-| [Dynamic semantics](dynamic-semantics.md) | What one step of a workflow can change and when it can run. |
+| [Dynamic semantics](dynamic-semantics.mdx) | What one step of a workflow can change and when it can run. |
 
 ## Steps in a run
 

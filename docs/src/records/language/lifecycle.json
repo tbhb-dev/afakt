@@ -1,0 +1,297 @@
+{
+  "absent": [
+    {
+      "attempts": 0,
+      "phase": "entry",
+      "visits": 0
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeInput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "input",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "guard",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "onSkip",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "complete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "afterComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "route",
+      "visits": 1
+    }
+  ],
+  "limit": [
+    {
+      "attempts": 0,
+      "phase": "entry",
+      "visits": 0
+    },
+    {
+      "attempts": 0,
+      "phase": "onLimit",
+      "visits": 0
+    }
+  ],
+  "retry": [
+    {
+      "attempts": 0,
+      "phase": "entry",
+      "visits": 0
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeInput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "input",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "guard",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "beforeExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "execute",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "afterExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "beforeRetry",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "backoff",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "retryReady",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "beforeExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "execute",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "afterExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "beforeOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "output",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "afterOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "beforeComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "complete",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "afterComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 2,
+      "phase": "route",
+      "visits": 1
+    }
+  ],
+  "skip": [
+    {
+      "attempts": 0,
+      "phase": "entry",
+      "visits": 0
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeInput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "input",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "guard",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "onSkip",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "output",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "afterOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "complete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "afterComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "route",
+      "visits": 1
+    }
+  ],
+  "success": [
+    {
+      "attempts": 0,
+      "phase": "entry",
+      "visits": 0
+    },
+    {
+      "attempts": 0,
+      "phase": "beforeInput",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "input",
+      "visits": 1
+    },
+    {
+      "attempts": 0,
+      "phase": "guard",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "beforeExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "execute",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "afterExecution",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "beforeOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "output",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "afterOutput",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "beforeComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "complete",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "afterComplete",
+      "visits": 1
+    },
+    {
+      "attempts": 1,
+      "phase": "route",
+      "visits": 1
+    }
+  ]
+}

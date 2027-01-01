@@ -34,6 +34,49 @@ Should authors also be able to call a Temporal Activity directly? Try the same l
 
 If the interpreter embeds a language such as Starlark, which functions can it call? Try a deterministic calculation with a limit on the work it can do. A function that starts a process would need to declare that effect even if it returns only a number.
 
+## Workflow artifacts
+
+A **workflow artifact** holds intermediate data that steps pass by reference. The reference identifies an immutable version. It lets the interpreter track the producer without reading the contents. On each read, the service checks access.
+
+| Form | What the reference identifies | What a consuming step can request |
+| --- | --- | --- |
+| Serialized data | Encoded bytes, their encoding, and the schema of the value | A decoded value that satisfies the schema |
+| File | The contents of one file | A stream or a file in the attempt workspace |
+| Directory | A snapshot of the whole tree, including relative paths and the content of each file | A directory in the attempt workspace |
+
+A directory reference pins the tree as a unit. Even if the producer adds a file later, a retry must see the original entries. For serialized data, use the encoding to decode the bytes and the schema to check the value. Before execution, a checker can compare declared schemas.
+
+Steps can exchange data without publishing it. An afakt extension could [publish files for people to read](../artifacts/publishing.md) or import an [artifact version](../artifacts/model.md#versions) into a workflow. The extension would handle afakt's project ownership, permissions, and publication rules.
+
+### Who chooses how to store serialized data?
+
+Choose how to declare the value based on what the consumer needs.
+
+- **Explicit artifact.** Even for small values, the consumer gets a reference it can forward without decoding the contents.
+- **Automatic storage.** For an ordinary value, the runtime can store the bytes inline or externally. Consumers use the same expressions on the same declared type in either case.
+
+Suppose a guard reads the number of failures in a test report. Adding detailed logs can push the report over a storage threshold. That change must preserve the guard decision. For an explicit artifact, expose the count alongside the reference so the workflow can branch without fetching the report.
+
+Check [INV-012](invariants.md#check-execution-and-recovery) by changing the threshold between execution and replay. Replay must recover the original value and preserve the guard decision. If the stored bytes are unavailable, report that failure separately from an absent output or an explicit null.
+
+### Who handles the contents?
+
+| Contract | Input | Output |
+| --- | --- | --- |
+| Language | Bind a reference from workflow input or an earlier step | Expose a confirmed reference with its producer |
+| Storage adapter | Open the exact version through the service after an access check | Confirm the stored content and recover the reference after a lost reply |
+| Operation adapter | Decode a value, open a stream, or stage files in the attempt workspace | Store declared outputs before releasing the workspace and return their references |
+
+The workflow storage adapter needs to identify the same logical write across deliveries. Acknowledgment loss after upload should lead to a lookup of that write. Running the operation again could repeat an effect.
+
+### When should the worker stage input?
+
+Bind the reference once per visit. A guard can inspect declared metadata and skip the work without a download. Otherwise the worker stages the content for that attempt. Keep the path local to the attempt. On retry, fetch the same version. Report an expired or inaccessible version instead of fetching the newest one.
+
+For example, a verifier binds a reference to a patch from a build. On retry, another worker gets the same patch in a new workspace. A repair produces a new reference for the next verification visit. A checker can flag a route to verification that doesn't provide a patch.
+
+How long should the store keep diagnostic files from a failed attempt? Can a reader inspect those files without a successful output?
+
 ## Where does policy come from?
 
 Consider making [Cedar](../../../terms/cedar.md) part of the language. A checker could check the principal, action, resource, and context against a schema. An adapter could supply the policies and entity data. Which sources can the host trust, and how can a simulation select a fixed revision of each?

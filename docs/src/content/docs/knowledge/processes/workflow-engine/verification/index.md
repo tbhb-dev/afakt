@@ -21,7 +21,7 @@ Choose a method that can expose the mistake in question.
 
 - **Model checking.** After the interpreter selects A, can a later reply change the winner? State the bounds. A search through four events can miss a counterexample that needs five.
 - **Simulation.** What happens if the service commits a write and the worker loses the reply? One schedule shows one possibility. Keep the order of events so someone else can repeat it.
-- **Interpreter conformance.** After each event, does the interpreter take a transition that the [rules of the language](../../../engineering/architecture/workflow-engine/dynamic-semantics.md) allow? Derive the expected observations independently. A model that takes its transitions from the interpreter can repeat its mistakes.
+- **Interpreter conformance.** After each event, does the interpreter take a transition that the [rules of the language](../../../engineering/architecture/workflow-engine/dynamic-semantics.mdx) allow? Derive the expected observations independently. A model that takes its transitions from the interpreter can repeat its mistakes.
 - **Temporal replay.** Can the Workflow reproduce its commands from a recorded history? [Replay](../../../engineering/architecture/workflow-engine/replay.md) can succeed even when the original decision broke a rule.
 - **Integration test.** Did a retry produce a second write? Count effects at the service. One Workflow completion can hide two writes.
 

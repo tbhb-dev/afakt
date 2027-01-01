@@ -27,7 +27,7 @@ The [workflow definition](../../../terms/workflow-definition.md) is the program.
 
 A **computation** is a finite or infinite sequence of configurations connected by permitted [transitions](../../../terms/workflow-transition.md).
 
-To describe a **configuration**, identify the definition in use, where control stands in each branch, the values available to those branches, and any outstanding requests and waits. From that information the [rules of the language](dynamic-semantics.md) determine which transitions the interpreter can take on its own and which events it can accept.
+To describe a **configuration**, identify the definition in use, where control stands in each branch, the values available to those branches, and any outstanding requests and waits. From that information the [rules of the language](dynamic-semantics.mdx) determine which transitions the interpreter can take on its own and which events it can accept.
 
 One visit to a [workflow step](../../../terms/workflow-step.md) can span more than one transition. For example, the interpreter can request a check in one transition and accept its result in another.
 

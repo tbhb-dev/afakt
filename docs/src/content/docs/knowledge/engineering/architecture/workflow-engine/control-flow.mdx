@@ -29,7 +29,7 @@ The exclusive choice pattern allows one branch to proceed [@workflow-patterns, p
 The placement of a guard determines what the instance has already recorded when it checks the condition.
 
 - A **route guard** controls entry. Bypassing a step leaves its visit count unchanged.
-- A **step guard** controls work after entry. Under the proposed rule, the visit exists even when the interpreter skips the work. The skip consumes one visit and zero attempts.
+- A **step guard** controls work after entry. The visit exists even when the interpreter skips the work. The skip consumes one visit and zero attempts.
 
 <WorkedExample id="example-publish" title="Example 1. Publish a patch">
 
@@ -71,9 +71,9 @@ A visit limit bounds entries to one step. It can't guarantee that the graph fini
 
 A cycle that waits for a new event can serve a long-lived workflow. Can the checker distinguish that case from a cycle that runs without waiting or consuming a finite budget?
 
-## Open question
+## A visit limit and a skip
 
-Should a skip consume a visit? Suppose `publish` allows one visit in the [publication example](#example-publish). A review declines the patch and a later review approves it. Under the proposed step guard rule, the first review spends the only visit. Under the route guard rule, the later review can still lead to publication.
+Suppose `publish` allows one visit in the [publication example](#example-publish). A review declines the patch and a later review approves it. With a step guard, the first review spends the only visit. With a route guard, the later review can still lead to publication.
 
 ## Related pages
 

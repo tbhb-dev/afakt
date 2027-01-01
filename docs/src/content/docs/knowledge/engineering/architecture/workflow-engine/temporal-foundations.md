@@ -44,7 +44,7 @@ If the recipient might have to start, Signal-With-Start and Update-With-Start co
 
 Workflow code uses the Temporal clock and a durable timer. While the workflow waits, the worker can run other workflows. When work resumes, both the answer and the timer may be ready. An author might want the answer to count if the service received it before noon, even if the interpreter saw the timer first.
 
-That rule needs evidence of when the service received the answer. A rule based on which event the interpreter processed first needs different evidence. The [rules for each transition](dynamic-semantics.md) must say which outcomes the author can rely on. The [execution model](execution-model.md) must show how the Go code selects one.
+That rule needs evidence of when the service received the answer. A rule based on which event the interpreter processed first needs different evidence. The [rules for each transition](dynamic-semantics.mdx) must say which outcomes the author can rely on. The [execution model](execution-model.md) must show how the Go code selects one.
 
 ### Recover the choice
 

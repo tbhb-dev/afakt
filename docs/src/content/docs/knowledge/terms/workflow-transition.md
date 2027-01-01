@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-31"
 ---
 
-Consider a [step](workflow-step.md) that waits for a reply. Starting the wait and accepting a reply can be separate transitions. The [rules for execution](../engineering/architecture/workflow-engine/dynamic-semantics.md) determine which transitions the interpreter may take from each state.
+Consider a [step](workflow-step.md) that waits for a reply. Starting the wait and accepting a reply can be separate transitions. The [rules for execution](../engineering/architecture/workflow-engine/dynamic-semantics.mdx) determine which transitions the interpreter may take from each state.

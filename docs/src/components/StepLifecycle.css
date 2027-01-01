@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.lifecycle-track {
+  display: grid;
+  gap: var(--afakt-space-8);
+  padding-inline: var(--afakt-space-12);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.lifecycle-track button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--afakt-space-8);
+  text-align: start;
+  row-gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.lifecycle-track button[data-phase="future"] { border-style: dashed; }
+.lifecycle-track button[data-phase="current"] {
+  box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) currentColor;
+}
+
+.lifecycle-track span {
+  font-variant-numeric: tabular-nums;
+  border-inline-end: var(--line);
+  padding-inline-end: var(--afakt-space-8);
+}
+
+.lifecycle-track small { grid-column: 2; }
+.lifecycle .guard-rule { min-block-size: 8rem; }

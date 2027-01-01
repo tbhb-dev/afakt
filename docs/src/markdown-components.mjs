@@ -82,6 +82,25 @@ export default {
   // The numbered example on the page already describes every point in the diagram.
   FirstSuccess: () => [],
   GuardStepper: () => [],
+  LifecycleMap: () => {
+    const phases = JSON.parse(readFileSync(new URL("./records/language/phases.json", import.meta.url), "utf8"))
+    const traces = JSON.parse(readFileSync(new URL("./records/language/lifecycle.json", import.meta.url), "utf8"))
+    return [
+      ...Object.entries(traces).map(([name, rows]) => paragraph([
+        bold(name + " "), text(rows.map(row => phases[row.phase].label).join(" → ")),
+      ])),
+      ...Object.values(phases).flatMap(p => [
+        line(p.label + " (" + p.kind + ")"), paragraph([text(p.description)]),
+        table([["Consideration", "Details"], ["Input", p.execution.input], ["Output", p.execution.output],
+          ["State change", p.execution.state ?? "None"], ["Side effects", p.execution.effect ?? "None in this model"],
+          ["Failure modes", p.execution.failure], ["Constraint", p.constraint ?? "No external constraint identified."],
+          ["Requirement", p.requirement], ["Precondition", p.precondition], ["Postcondition", p.postcondition],
+          ["Invariants", p.invariants.join(", ")], ["Durability", p.durability], ["Simulation", p.simulation],
+          ["Static analysis", p.staticCheck], ["Model check", p.modelCheck], ["Runtime check", p.runtimeCheck]]),
+      ]),
+    ]
+  },
+  StepLifecycle: () => line("Success adds one visit and one attempt. Either skip adds one visit and zero attempts. Retry adds one visit and two attempts. At the limit, neither count changes."),
   WorkedExample: ({ id, title, children }) => [
     { type: "html", value: `<a id="${id}"></a>` },
     { type: "blockquote", children: [line(title), ...children] },
