@@ -771,7 +771,9 @@ deps:
     mayDependOn: [boot_watchdog, cmdutil, driver_service, s_program, watchdog_entry,  # Only a test uses the driver.
                   watchdog_factory, watchdog_root]
     canUse: [cobra]
-  watchdog_root: {mayDependOn: [cmdutil, watchdog_factory, watchdog_root], canUse: [cobra]}
+  watchdog_root:
+    mayDependOn: [cmdutil, cmdutiltest, watchdog_factory, watchdog_root]  # Only a test uses cmdutiltest.
+    canUse: [cobra]
   watchdog_factory: {mayDependOn: [watchdog_factory]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}

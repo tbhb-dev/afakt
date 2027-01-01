@@ -18,13 +18,7 @@ import (
 func CheckTree(t *testing.T, cmd *cobra.Command) {
 	t.Helper()
 
-	checkPath(cmd, t.Errorf)
-
-	first, _ := utf8.DecodeRuneInString(cmd.Short)
-	if strings.TrimSpace(cmd.Use) == "" || !unicode.IsUpper(first) ||
-		strings.HasSuffix(strings.TrimSpace(cmd.Short), ".") {
-		t.Errorf("%s: invalid Use %q or Short %q", cmd.CommandPath(), cmd.Use, cmd.Short)
-	}
+	checkCommand(cmd, t.Errorf)
 
 	seen := make(map[string]bool)
 
@@ -56,6 +50,17 @@ var (
 	action      = regexp.MustCompile("^" + noun + "( " + noun + ")? " + verb + "$")
 )
 
+// checkCommand checks the path and help of one command, without its children.
+func checkCommand(cmd *cobra.Command, report func(string, ...any)) {
+	checkPath(cmd, report)
+
+	first, _ := utf8.DecodeRuneInString(cmd.Short)
+	if strings.TrimSpace(cmd.Use) == "" || !unicode.IsUpper(first) ||
+		strings.HasSuffix(strings.TrimSpace(cmd.Short), ".") {
+		report("%s: invalid Use %q or Short %q", cmd.CommandPath(), cmd.Use, cmd.Short)
+	}
+}
+
 func checkPath(cmd *cobra.Command, report func(string, ...any)) {
 	prefix := strings.TrimSuffix(cmd.CommandPath(), cmd.Name())
 	for _, word := range append([]string{cmd.Name()}, cmd.Aliases...) {
@@ -75,9 +80,11 @@ func checkShape(full string, hasSubcommands, runnable bool, report func(string, 
 	case "af", "afakt", "afakt-server", "afakt-worker", "afaktup",
 		"af version", "afakt version", "afaktup version":
 		return
-	case "afaktup check", "afaktup install", "afaktup update", "af kb generate-id":
+	case "afaktup check", "afaktup install", "afaktup update", "af kb generate-id",
+		"afakt-watchdog":
 		// go-cli-007 exceptions: afaktup acts on one thing, the installation,
-		// and generate-id ends with what it prints.
+		// generate-id ends with what it prints, and afakt-watchdog does one
+		// check and has no other command.
 		return
 	case "afakt server", "afakt worker":
 		// go-cli-007 exception: installed units and images use these start aliases.
