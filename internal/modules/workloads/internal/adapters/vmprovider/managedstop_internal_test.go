@@ -117,6 +117,8 @@ func TestEarlierRunCannotStop(t *testing.T) {
 		t.Fatal("a refused worker stopped the workload")
 	}
 
+	wantTaken(t, running.records, false)
+
 	go func() { <-running.stopping.stopped.Done(); running.ends() }()
 
 	err = provider.Stop(t.Context(), instance, 5, time.Second)
@@ -134,6 +136,17 @@ func TestEarlierRunCannotStop(t *testing.T) {
 
 	if running.records.accept(worker, 4) {
 		t.Error("an earlier run was accepted after run 5")
+	}
+
+	wantTaken(t, running.records, true)
+}
+
+// wantTaken fails unless the records say whether a later run has taken the boot over.
+func wantTaken(t *testing.T, records *recorder, want bool) {
+	t.Helper()
+
+	if run, taken := records.takenOver(); taken != want {
+		t.Errorf("takenOver() = %d, %t, want %t", run, taken, want)
 	}
 }
 

@@ -17,9 +17,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
@@ -40,6 +44,50 @@ type credentialAnswer struct {
 }
 
 var placeholderValue = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
+
+// The time for a worker that has taken a boot over to report to the server, which
+// the guest's minute to sign in has room for. The tries outlast it.
+const (
+	reportLimit = 30 * time.Second
+	reportTries = 60
+)
+
+// claimCredentials asks for the credentials of the boot's claim. A later run of the
+// worker can take the boot over before the server has saved that run, and until
+// then the server refuses it, and after that the run before. So a refusal of a boot
+// that was taken over is asked again, with the newest run.
+func claimCredentials(
+	ctx context.Context, instance vmprovider.Boot,
+) (credentialAnswer, error) {
+	var answer credentialAnswer
+
+	claim, away := instance.Claim, workloadfaults.CredentialDeliveryBreaks()
+	limits := retry.Options{
+		Operation: "supervisor.credentials", Subject: claim.InstanceID,
+		Limit: reportLimit, Tries: reportTries, LongestWait: time.Second,
+		Again: []faults.FailureMode{away},
+	}
+
+	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+		got, err := credentials(ctx, instance.ServerSocket, claim)
+		answer = got
+
+		if !errors.Is(err, errCredentialRefused) || instance.TakenOver == nil {
+			return err
+		}
+
+		run, taken := instance.TakenOver()
+		if !taken {
+			return err
+		}
+
+		claim.Run = run
+
+		return faults.Wrap(away, claim.InstanceID, err)
+	})
+
+	return answer, err
+}
 
 func credentials(
 	ctx context.Context,

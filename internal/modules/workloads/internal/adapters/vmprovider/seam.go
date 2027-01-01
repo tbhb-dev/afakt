@@ -61,6 +61,9 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
+	// TakenOver returns the newest run of the worker, and says whether a run after
+	// the boot's has taken the workload over.
+	TakenOver func() (int64, bool) //exhaustruct:optional
 }
 
 // Supervise starts the workload of a booted machine.
