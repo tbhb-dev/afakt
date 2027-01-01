@@ -14,9 +14,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
-// What the worker writes into the pipe is what the supervisor boots with, and the
-// pipe's end then says that the worker is gone. Never: a supervisor that boots
-// without the whole document, or a pipe that stays open for one that has gone.
+// What the worker writes into the pipe is what the supervisor boots with, and both
+// ends close after it. Never: a supervisor that boots without the whole document, or
+// a pipe that stays open for one that has gone.
 func TestTheDocumentGoesOverThePipe(t *testing.T) {
 	t.Parallel()
 
@@ -39,17 +39,10 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	attached, err := fromPipe(supervisors, Client{Remove: false}, newHalt())
-	if err != nil || !reflect.DeepEqual(attached.access, given) {
-		t.Fatalf("got %v, %v", attached.access, err)
+	got, err := fromPipe(supervisors)
+	if err != nil || !reflect.DeepEqual(got, given) {
+		t.Fatalf("got %v, %v", got, err)
 	}
-
-	err = handle.life.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	<-attached.gone
 
 	// A supervisor that has gone leaves no reader, so the worker closes its end.
 	gone, handle := pipedGuest(t)
@@ -73,7 +66,7 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = fromPipe(supervisors, Client{Remove: false}, newHalt())
+	_, err = fromPipe(supervisors)
 	if err == nil {
 		t.Error("a supervisor without a document can boot")
 	}
