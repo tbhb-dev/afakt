@@ -29,6 +29,7 @@ const (
 	causeRecord    = "cause"    // The host's reason to end the instance.
 	claimRecord    = "claim"    // The server's answer to the claim.
 	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
+	runRecord      = "run"      // The highest run of the worker that the supervisor has seen.
 	answerRecord   = "answer"   // The server's last word about the instance.
 )
 

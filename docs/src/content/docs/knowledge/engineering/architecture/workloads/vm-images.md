@@ -17,9 +17,15 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
+x-afakt-paths:
+  - internal/adapter/outbound/vmimage/
+  - internal/adapter/outbound/imagecache/
+  - internal/modules/workloads/internal/adapters/vmimage/
+  - internal/modules/workloads/internal/adapters/imagecache/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/image-space-limit.yaml
     - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-delete-used.yaml
     - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-list.yaml
     - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-prune.yaml

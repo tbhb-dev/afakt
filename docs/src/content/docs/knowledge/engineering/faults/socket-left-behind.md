@@ -23,11 +23,20 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-break: [../../../../../requirements/server/stale-socket.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [prepareFolder, serveAll]
   - file: internal/driver/sockets/listen_unix.go
     names: [clearPath, remove]
+  - file: internal/platform/httpserver/listen.go
+    names: [prepareFolder, listenSocket]
+  - file: internal/platform/osdrivers/sockets/leftover.go
+    names: [clearPath, unchanged]
+  - file: internal/platform/osdrivers/sockets/listen_unix.go
+    names: [listen, remove]
+  - file: internal/platform/osdrivers/sockets/sockets_windows.go
+    names: [listen, remove]
 ---
 
 # A killed server leaves its socket file behind

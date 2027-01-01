@@ -4,6 +4,10 @@ title: The web UI's backend
 description: The part of afakt-server for the browser, with its open routes and the checks of each request.
 x-afakt-paths:
   - internal/adapter/inbound/web/
+  - internal/modules/web/
+  - internal/httpapi/system/
+  - api/system/v1/
+  - internal/platform/webroutes/
 x-afakt-relations:
   describes:
     - "../../../../../../requirements/server/web-open-routes.yaml"

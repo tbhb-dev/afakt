@@ -15,6 +15,9 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
+x-afakt-paths:
+  - internal/driver/macos/vz/
+  - internal/modules/workloads/internal/osdrivers/macos/vz/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
