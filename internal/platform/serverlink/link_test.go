@@ -691,11 +691,7 @@ func TestASilentConnectionIsDropped(t *testing.T) {
 
 	cut.Store(true)
 
-	select {
-	case <-closed:
-	case <-time.After(patience):
-		t.Fatal("the link kept a connection that says nothing")
-	}
+	await(t, closed, "the link kept a connection that says nothing")
 
 	world.send(request(t))
 	world.awaitAsk("after a silent connection")
@@ -834,20 +830,10 @@ func quiet(t *testing.T) (*world, *atomic.Bool, chan struct{}) {
 		<-request.Context().Done()
 	})
 
-	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", made.server.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	cut := new(atomic.Bool)
 
 	made.replace(made.access("token"))
-
-	go func() {
-		<-made.link.Wanted()
-
-		made.sockets.connected <- hushed{Conn: conn, cut: cut}
-	}()
+	made.pass(func(conn net.Conn) net.Conn { return hushed{Conn: conn, cut: cut} })
 
 	return made, cut, arrived
 }

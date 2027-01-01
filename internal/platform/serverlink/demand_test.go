@@ -34,15 +34,31 @@ func (w *world) asked() bool {
 	}
 }
 
+// noAsk fails the test if the link asks for a socket.
+func (w *world) noAsk(after string) {
+	w.t.Helper()
+
+	if w.asked() {
+		w.t.Fatalf("a socket was asked for after %s, without a request", after)
+	}
+}
+
+// await fails the test unless done says so while the test's patience lasts.
+func await[T any](test rapid.TB, done <-chan T, failure string) {
+	test.Helper()
+
+	select {
+	case <-done:
+	case <-time.After(patience):
+		test.Fatal(failure)
+	}
+}
+
 // awaitAsk fails the test unless the link asks for a socket. The clock stands, so no request gives up meanwhile.
 func (w *world) awaitAsk(why string) {
 	w.t.Helper()
 
-	select {
-	case <-w.link.Wanted():
-	case <-time.After(patience):
-		w.t.Fatalf("nobody asked for a socket %s", why)
-	}
+	await(w.t, w.link.Wanted(), "nobody asked for a socket "+why)
 }
 
 // sendWaiting makes a request, and returns once it waits or has its answer.
@@ -210,21 +226,13 @@ func TestNoSocketWithoutARequest(t *testing.T) {
 	t.Parallel()
 
 	world := newWorld(t)
-	noAsk := func(after string) {
-		t.Helper()
-
-		if world.asked() {
-			t.Fatalf("a socket was asked for after %s, without a request", after)
-		}
-	}
-
 	world.replace(world.access("token"))
-	noAsk("the first set")
+	world.noAsk("the first set")
 
 	world.giveUp()
 	world.giveDead()
 	world.giveDead()
-	noAsk("a socket that failed")
+	world.noAsk("a socket that failed")
 
 	answered := world.sendWaiting()
 	world.awaitAsk("for the next request")
@@ -237,7 +245,7 @@ func TestNoSocketWithoutARequest(t *testing.T) {
 	access := world.access("token")
 	access.Bundle = spiffetest.NewAuthority(t, domain).Bundle(t)
 	world.replace(access)
-	noAsk("a new authority")
+	world.noAsk("a new authority")
 }
 
 // The server ends an idle connection. The link doesn't connect again by itself, and the next request works.
@@ -260,18 +268,11 @@ func TestARequestAfterAnIdleEndWorks(t *testing.T) {
 			t.Fatalf("got %+v over connection %d", got, made)
 		}
 
-		select {
-		case <-closed:
-		case <-time.After(patience):
-			t.Fatal("the server kept an idle connection")
-		}
+		await(t, closed, "the server kept an idle connection")
 
 		// The link learns of the end by itself, so this gives it a moment to ask.
-		select {
-		case <-world.link.Wanted():
-			t.Fatal("a socket was asked for after an idle end, without a request")
-		case <-time.After(100 * time.Millisecond):
-		}
+		time.Sleep(100 * time.Millisecond)
+		world.noAsk("an idle end")
 	}
 }
 
@@ -341,11 +342,7 @@ func TestNoOrderOfEventsLeavesARequestWaiting(t *testing.T) {
 		}
 
 		for _, answered := range waiting {
-			select {
-			case <-answered:
-			case <-time.After(patience):
-				drawn.Fatal("a request waits, and nobody has asked for a socket")
-			}
+			await(drawn, answered, "a request waits, and nobody has asked for a socket")
 		}
 	})
 }
