@@ -48,7 +48,7 @@ func (c *claims) ClaimCredentials(
 	return c.credentials, c.err
 }
 
-func (c *claims) RecordWorkspace(
+func (c *claims) ClaimRecordWorkspace(
 	_ context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
 ) error {
 	c.asked = append(c.asked, claim)
@@ -242,7 +242,7 @@ func TestNewNeedsItsDependencies(t *testing.T) {
 
 // The handler keeps what a supervisor says about a workspace, and refuses what
 // the server couldn't store, without repeating it.
-func TestRecordInstanceWorkspace(t *testing.T) {
+func TestClaimRecordInstanceWorkspace(t *testing.T) {
 	t.Parallel()
 
 	commit := strings.Repeat("a", 40)
@@ -303,6 +303,80 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The handler keeps what the supervisor of the token's instance says about a
+// workspace, and refuses what the server couldn't store.
+func TestRecordInstanceWorkspace(t *testing.T) {
+	t.Parallel()
+
+	commit := strings.Repeat("a", 40)
+	body := func(commit, branch string) string {
+		return `{"commit":"` + commit + `"` + branch + `}`
+	}
+	kept := []workloads.WorkspaceStatus{{Commit: commit, Branch: ""}}
+
+	for name, row := range map[string]struct {
+		body     string
+		err      error
+		status   int
+		recorded []workloads.WorkspaceStatus
+	}{
+		"branch": {
+			body(commit, `,"branch":"main"`), nil, http.StatusNoContent,
+			[]workloads.WorkspaceStatus{{Commit: commit, Branch: "main"}},
+		},
+		"no commit":     {body("main", ""), nil, http.StatusBadRequest, nil},
+		"an empty name": {body(commit, `,"branch":""`), nil, http.StatusBadRequest, nil},
+		"not JSON":      {"{", nil, http.StatusBadRequest, nil},
+		"a stop":        {body(commit, ""), workloads.ErrClaimRefused, http.StatusConflict, kept},
+		"an old instance": {
+			body(commit, ""), workloads.ErrInstanceNotCurrent, http.StatusForbidden, kept,
+		},
+		"the database fails": {
+			body(commit, ""), errBroken, http.StatusServiceUnavailable, kept,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			stand := working()
+			stand.refusal = row.err
+
+			status := record(t, serve(t, stand, new(lines)), instanceID, row.body)
+
+			if status != row.status || !slices.Equal(stand.recorded, row.recorded) {
+				t.Errorf("status %d, recorded %v", status, stand.recorded)
+			}
+		})
+	}
+}
+
+// record sends what a workspace started with, with a token, and returns the status.
+func record(t *testing.T, base, instance, body string) int {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		base+"/v1/workload-instances/"+instance+"/workspace", strings.NewReader(body))
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+madeUp+".of.caller")
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	_ = response.Body.Close()
+
+	return response.StatusCode
 }
 
 // The Go syntax of a credentials answer names its own type and never has a token.
@@ -427,6 +501,11 @@ func TestCredentialsOfTheOwnInstanceAlone(t *testing.T) {
 		status, _, body := get(t, base, other, false)
 		if status != http.StatusNotFound || !strings.Contains(body, "no such instance") {
 			t.Errorf("%s: got %d %s", other, status, body)
+		}
+
+		recorded := record(t, base, other, `{"commit":"`+strings.Repeat("a", 40)+`"}`)
+		if recorded != http.StatusNotFound || len(stand.recorded) != 0 {
+			t.Errorf("%s: recorded %v with status %d", other, stand.recorded, recorded)
 		}
 	}
 
