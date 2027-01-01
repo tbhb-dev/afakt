@@ -20,6 +20,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T06:00:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli]
 sidebar: {label: Commands, order: 1}
@@ -38,7 +42,7 @@ This page is a proposal. The commands follow the [agent command-line rules](../.
 
 **Output for agents is automatic.** `af` picks it when it finds that it runs in a harness ([`ux-cli-agent-001`](../../../../../rules/design/ux-cli-agent.yaml)): compact JSON for a read, and short plain text for a write. [`output.go`](../../../../../../../internal/platform/cli/output.go) looks for `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. That finds Claude Code and Codex. A shell of `agy` 1.6.7 has variables that start with `ANTIGRAVITY_`, which the check doesn't read, and nobody has tried whether it also sets `AI_AGENT`. Proposed: add `ANTIGRAVITY_AGENT` to the rule and the check. Until then, an `agy` session passes `--json`.
 
-**IDs.** Commands take the ID of an agent (`agent_…`) or of a launch (`agent_launch_…`). For a read, an agent ID means the newest launch. [`wait`](wait-and-events.md#the-end-of-a-run), `stop`, and [`send`](messages.md#af-agent-send) act on the run, whichever ID they get.
+**IDs.** Commands take the ID of an agent (`agent_…`) or of a launch (`agent_launch_…`). For a read, an agent ID means the newest launch. A read of an old launch also shows [its successor](wait-and-events.md#the-end-of-a-run). [`wait`](wait-and-events.md#the-end-of-a-run), `stop`, and [`send`](messages.md#af-agent-send) act on the run, whichever ID they get.
 
 **JSON.** Each object has `schema_version`, and field names are those of the API, as in `agent result` on `main`. In JSON mode, a failure is one object on standard error with `code`, `message`, `hint`, and `exit_code`.
 
@@ -95,8 +99,9 @@ agent_launch_01mb7f0000e008000000000004  Queued   codex   18s    AccountAtLimit
 ```
 
 - **`list`** shows the [list of launches](../../engineering/architecture/agents/spec/states.md#the-list-of-launches), the newest first, 20 by default. The agent group adds the filters `--state`, `--session ID`, and `--label KEY=VALUE`. Its JSON also has a `cursor` for [`events`](wait-and-events.md#af-agent-events), which the server reads before the rows.
-- **`view ID`** shows one run: state, reason, harness, mode, model, LLM profile, worker, workload, times, starter, [messages](messages.md#the-state-of-a-message), and the commands that read its result, changes, and output. It leaves out the prompt and the output.
-- **`stop ID`** stops the agent. It ends the open launch and prevents any further one. A waiting launch leaves the queue, and each waiting message becomes `Refused`. The command returns once the server has recorded the stop, and `wait` shows the end. For a run that has ended, it exits `0` and says so. A [silent worker](wait-and-events.md#a-silent-worker) doesn't get the stop.
+- **`view ID`** shows one run: state, reason, `continuedBy`, harness, mode, model, LLM profile, worker, workload, times, starter, [messages](messages.md#the-state-of-a-message), and the commands that read its result, changes, and output. It leaves out the prompt and the output.
+- **`stop ID`** stops the agent. It ends the open launch and prevents any further one. A waiting launch leaves the queue, and each waiting message becomes `Refused`. The command returns once the server has recorded the stop, and `wait` shows the end. For a run that has ended, it exits `0` and says so.
+- **A stop while the [worker is down](worker-down.md)** leaves the run `Stopping` until the worker is back, because the worker learns of the stop from the answer to its next report. Only an [end that the supervisor reports](worker-down.md#the-supervisors-report-of-the-end) gets there sooner.
 - **`delete ID`** deletes an ended run with its launches, messages, and stored files. It refuses a run with an open launch, and has `--dry-run`. The architecture pages propose that [an agent can't delete](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database) a task, and this RFC keeps that. The server can refuse an outside session only once it can tell it from the operator.
 
 ## `af agent logs`

@@ -20,6 +20,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T06:00:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Results and changes, order: 3}
@@ -59,7 +63,8 @@ The fields come from a workload's [input and output](../../engineering/architect
 **One command for the result and the files.** Proposed: `result` also covers what an `agent output` command would do. `--output-dir DIR` writes the stored files of the output folder to a new folder, and `--workspace-dir DIR` those of a workspace without a repository. `af` unpacks them by the [fixed rules for a person](../../engineering/architecture/workspaces/trust.md#unpacking-for-a-person), and reports the number of entries that it left out. Also proposed: `run` turns on the output folder for every run, and a caller doesn't have to ask for it.
 
 - **After [messages](messages.md),** `answer` is that of the last turn. The patch and the stored files include the work of earlier turns, and afakt checks the results schema once, after the last one. A file from an earlier turn can still be there.
-- **A run that isn't over** doesn't print anything on standard output, and fails with `launch-running`, as on `main`.
+- **A run that isn't over** doesn't print anything on standard output, and fails with `launch-running`, as on `main`. That includes the time between two launches. The ID of a launch that another one continues gives that old launch, with `continuedBy`.
+- **A [`Collecting` launch](worker-down.md#the-supervisors-report-of-the-end)** fails with `result-pending`. A launch that has its outcome while the worker is down prints what there is, with `output.phase: "Pending"` and without a patch.
 - **Any outcome but `Succeeded`** prints what there is, and then one error line with the outcome, the reason, whether output is missing, and whether the workload may still run.
 - **Plain text** prints the answer on standard output, and the harness's errors on standard error.
 - **Exit statuses:** `0` only for `Succeeded`, `1` for anything else, `2` for an interrupt, and `4` for missing credentials.
@@ -86,6 +91,7 @@ It has one patch format, and the options of [`workload diff`](../../engineering/
 | The launch runs | Shows what `workload diff` shows |
 | The launch has ended | Reads the stored patch, which the server keeps after somebody deletes the workload, for as long as the launch's output |
 | `--from` or `-c` without the workload | Fails, because both need it |
+| The workload has ended, and the worker hasn't delivered the patch | Fails, and says that the patch is pending |
 | No repository, or no whole patch | Fails with the reason, and points to `result --workspace-dir` where that has the files |
 
 ### Origin of the patch
@@ -98,12 +104,6 @@ It goes from the start commit to the files on disk, and covers committed and unc
 
 ## Uncommitted edits at a time limit
 
-**Open.** An agent runs out of time while some of its edits aren't committed. What does the caller get?
+**The caller gets one patch with everything in the files, committed or not, and afakt doesn't add a commit of its own.** A time limit gives the same patch as any other end. Because a caller can't tell the committed part from the rest, it treats the whole patch as unfinished work.
 
-The planned design already has an answer. A time limit gives the same patch as any other end, which mixes both kinds of change, and the guest agent doesn't commit.
-
-**Recommendation:** keep that. Nobody but the agent adds commits to its history, and one patch has everything in the files. Because a caller can't tell the committed part from the rest, it treats the whole patch as unfinished work.
-
-The other choice has afakt commit the edits before it makes the patch, or hand them over apart from the commits. Then the guest writes to the agent's repository, or a second patch needs limits of its own. Either way, both the [patch design](../../engineering/architecture/workspaces/contents.md#the-patch) and [the way that a build pushes its commit](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) change.
-
-With both choices, a patch over the limit, or one that doesn't arrive in time, disappears with the workload if somebody deletes it.
+A patch over the limit, or one that doesn't arrive in time, disappears with the workload if somebody deletes it.

@@ -15,6 +15,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T06:00:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli]
 sidebar: {label: Messages to a run, order: 4}
@@ -51,6 +55,19 @@ af agent send ID (-p TEXT | -f FILE) [--interrupt]
 {"schema_version":"v1","message":{"messageID":"agent_message_01mb7f0000e008000000000002","agentID":"agent_01mb7f0000e008000000000000","state":"Queued","interrupt":false},"hint":"af agent wait agent_01mb7f0000e008000000000000"}
 ```
 
+### HTTP responses
+
+`send` uses `POST /api/v1/agent-tasks/{id}/messages`, where `{id}` names the task's agent or one of its launches (proposed).
+
+| Response | When |
+| --- | --- |
+| `202` with the message | The server has stored it, or already had it under the same `Idempotency-Key` |
+| `400` | No text, or text over the limit of a prompt |
+| `401` | Missing credentials |
+| `404` | `launch-not-found` |
+| `409` | `run-closed`, `run-headless`, `messages-unsupported`, or `too-many-messages`, as below |
+| `422` | The key belongs to a request with other content, as for [a repeated creation](../../../../../requirements/server/repeated-request.yaml) |
+
 ### The state of a run
 
 | Run | `send` |
@@ -66,15 +83,19 @@ At most 16 messages wait for one run. One more gets `too-many-messages`. After a
 
 ### The state of a message
 
-[`view`](commands.md#af-agent-list-view-stop-and-delete) lists each message of a run with its ID, state, sender, time, and whether it interrupts, but without its text. The states are those of a conversation's message:
+[`view`](commands.md#af-agent-list-view-stop-and-delete) lists each message of a run with its ID, state, sender, time, and whether it interrupts, but without its text. It reads `GET` on the same route, which returns no text either (proposed). The states are those of a conversation's message, plus `Delivering` and `DeliveryUnknown`:
 
 | State | Meaning |
 | --- | --- |
 | `Queued` | It waits for its turn |
-| `Delivered` | afakt gave it to the harness. The server records this first, so no restart sends it twice |
+| `Delivering` | afakt has begun to hand it to the harness. The server records this before it writes the prompt, so no restart sends it twice |
+| `Delivered` | The harness has taken it |
 | `Answered` | Its turn ended with an answer |
 | `Interrupted` | Its turn didn't finish, for example because of an interrupt or a crash. The agent may have acted on it. afakt doesn't send it again |
-| `Refused` | The run ended before the harness got it |
+| `DeliveryUnknown` | afakt lost the session, for example in a restart, before it saw the harness take the message, so nobody knows whether the agent got it. As with `Interrupted`, the text isn't sent again |
+| `Refused` | The run ended before afakt began to hand it over |
+
+**When has the harness taken a message?** ACP answers [`session/prompt`](https://agentclientprotocol.com/protocol/prompt-turn) only when the turn ends, and has no earlier receipt. Proposed: the first `session/update` of that turn counts, or else the answer. Which updates each adapter sends first is untried. A sender sees `DeliveryUnknown` in `view` and in the count of `wait`, and decides whether to send the text again.
 
 ### Interrupts
 
@@ -119,7 +140,7 @@ The architecture pages [give messages to conversations only](../../engineering/a
 
 ## Harness abilities
 
-What's known comes from trials outside any afakt server. In a comparison of the three harnesses, `session/cancel` cancelled a running turn, and the adapter closed it with a cancelled result. Claude Code also took a second prompt in one ACP session.
+Treat this section as unverified here. What's known comes from trials outside any afakt server, and this repository has no record of them. In a comparison of the three harnesses, `session/cancel` cancelled a running turn, and the adapter closed it with a cancelled result. Claude Code also took a second prompt in one ACP session.
 
 | Harness | Over ACP | Cancel of a running turn | Second turn |
 | --- | --- | --- | --- |
