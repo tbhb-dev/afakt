@@ -103,6 +103,7 @@ type Session struct {
 	// The places for the two streams of the programs' connections, apart from slots, so that neither holds the other
 	// up.
 	outputs, inputs chan struct{}
+	lookups         chan struct{} // the place for the one stream of name lookups
 
 	once sync.Once
 	done chan struct{}
@@ -123,6 +124,7 @@ func Connect(ctx context.Context, conn net.Conn, identity Identity) (*Session, e
 	session.slots = make(chan struct{}, maxStreams)
 	session.outputs = make(chan struct{}, maxConnections)
 	session.inputs = make(chan struct{}, maxConnections)
+	session.lookups = make(chan struct{}, 1)
 
 	err = session.start(ctx, secured)
 	if err != nil {

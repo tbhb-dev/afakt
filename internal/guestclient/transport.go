@@ -28,6 +28,7 @@ const (
 	reports               // the reports of the programs' connections
 	received              // what a program sends on a connection
 	patched               // a patch
+	queries               // the name lookups of the programs, with the host's answers as the request's body
 )
 
 // route is what the host allows the guest for one operation.
@@ -70,6 +71,7 @@ func routes() map[string]route {
 	add("GET /v1/connections/{id}", startLimit, received, nil)
 	add("PUT /v1/connections/{id}", startLimit, open, nil)
 	add("DELETE /v1/connections/{id}", briefLimit, nothing, nil)
+	add("POST /v1/dns", startLimit, queries, nil)
 	add("POST /v1/workspace/hydrate", hydrateLimit, answered, checked(validHydrated))
 	add("POST /v1/workspace/diff", patchLimit, patched, nil)
 	add("GET /v1/transfers/{id}", briefLimit, answered,
@@ -82,6 +84,7 @@ func routes() map[string]route {
 	for pattern, pool := range map[string]func(*Session) chan struct{}{
 		"GET /v1/connections/{id}": func(s *Session) chan struct{} { return s.outputs },
 		"PUT /v1/connections/{id}": func(s *Session) chan struct{} { return s.inputs },
+		"POST /v1/dns":             func(s *Session) chan struct{} { return s.lookups },
 	} {
 		known := all[pattern]
 		known.pool = pool
@@ -228,7 +231,7 @@ func (x *exchange) respond(known route, request *http.Request, got int) (*http.R
 		status = http.StatusNoContent
 	case lines, reports:
 		kind = "application/x-ndjson"
-	case open, patched, received:
+	case open, patched, received, queries:
 		kind = "application/octet-stream"
 	case answered, waits:
 	}
@@ -286,22 +289,16 @@ func (x *exchange) bounded(known route) (io.ReadCloser, error) {
 	switch known.shape {
 	case waits:
 		return &body{&waited{exchange: x, check: known.check, held: nil, err: nil}, x}, nil
-	case lines:
-		made := new(events)
-		made.exchange, made.left, made.take = x, messageLimit, isExit
-
-		return &body{made, x}, nil
-	case reports:
-		made := new(events)
-		made.exchange, made.left, made.take, made.endless = x, messageLimit, isReport, true
-
-		return &body{made, x}, nil
+	case lines, reports:
+		return &body{x.events(known.shape), x}, nil
 	case received:
 		return &body{&raw{x}, x}, nil
 	case patched:
 		return &body{&patchBody{exchange: x, total: 0}, x}, nil
 	case open:
 		return &body{&silent{x}, x}, nil
+	case queries:
+		return &body{&frames{exchange: x, ready: nil}, x}, nil
 	case answered, nothing:
 	}
 
@@ -316,6 +313,18 @@ func (x *exchange) bounded(known route) (io.ReadCloser, error) {
 	}
 
 	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+// events is the body of a stream of lines.
+func (x *exchange) events(form shape) *events {
+	made := new(events)
+	made.exchange, made.left, made.take = x, messageLimit, isExit
+
+	if form == reports {
+		made.take, made.endless = isReport, true
+	}
+
+	return made
 }
 
 // held reads an answer that's whole before the caller gets it: nothing, or an object that passes its check.

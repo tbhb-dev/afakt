@@ -109,6 +109,9 @@ type Result struct {
 	// Message explains why it didn't succeed, in afakt's own words, when Reason isn't enough.
 	//exhaustruct:optional
 	Message string
+	// Patch is the stored patch of the run's repository. It's nil without one.
+	//exhaustruct:optional
+	Patch *workloads.PatchRef
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,

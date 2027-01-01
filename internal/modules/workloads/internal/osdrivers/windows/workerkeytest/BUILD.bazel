@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# The test writes into the Credential Manager of its user.
+go_test(
+    name = "workerkeytest_test",
+    srcs = ["credentials_windows_test.go"],
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/secrets",
+            "//internal/modules/secrets/afaktworker",
+            "//internal/modules/workloads/internal/adapters/workerkey",
+            "//internal/modules/workloads/internal/adapters/workerrecord",
+            "//internal/platform/atomicfile",
+        ],
+        "//conditions:default": [],
+    }),
+)

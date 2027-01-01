@@ -34,6 +34,9 @@ const brokenProxy = "broken-proxy-"
 
 const afterStart = "after-start-"
 
+// asks is the proxy that asks for a socket after the start, and goes on.
+const asks = "asks"
+
 // brokenLines are lines that no proxy may send.
 func brokenLines() map[string]string {
 	return map[string]string{
@@ -85,6 +88,7 @@ func endings() map[string]struct {
 		"repeats":          {strings.Repeat(noisy, 20000) + lost, false},
 		"exits-twice":      {exited + exited, false},
 		"never-signed-in":  {`{"type":"disconnected","problem":"no guest"}` + "\n", false},
+		asks:               {`{"type":"connect"}` + "\n", false},
 	}
 }
 

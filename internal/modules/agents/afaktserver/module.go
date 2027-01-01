@@ -77,6 +77,7 @@ func New(deps Deps) (*Module, error) {
 			ProjectID: deps.ProjectID, Store: saved, Profiles: deps.Profiles,
 			Workflows: temporal.Launches{Client: deps.Temporal, Queue: deps.TaskQueue},
 			Records:   records,
+			Patches:   deps.Workloads,
 		},
 		runner: app.Runner{
 			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Records: records,
@@ -102,6 +103,11 @@ func (m *Module) Submit(ctx context.Context, launch agents.Launch) (string, erro
 // Result says how a launch ended, see [app.Service.Result].
 func (m *Module) Result(ctx context.Context, launchID string) (agents.Result, error) {
 	return m.service.Result(ctx, launchID)
+}
+
+// Patch returns the stored patch of a launch, see [app.Service.Patch].
+func (m *Module) Patch(ctx context.Context, launchID string) ([]byte, error) {
+	return m.service.Patch(ctx, launchID)
 }
 
 // Run starts the workflows of launches that have none, at once and then from time to

@@ -46,8 +46,8 @@ type Folders interface {
 	// Adopt has the instance's supervisor listen to the worker with this run, which
 	// refuses every lower run from then on. It fails without a supervisor that listens.
 	Adopt(ctx context.Context, instance workloads.Folder, run int64) error
-	// Stop ends a supervisor with the grace of the stored cause, in the name of the
-	// worker with this run.
+	// Stop ends a supervisor with the grace of the instance's cause, in the name of
+	// the worker with this run. A cause that is a limit leaves the patch its time.
 	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
@@ -96,7 +96,7 @@ type Taking interface {
 	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
-	// The supervisor's lifetime is bound to ctx. run is the current one of the
+	// The supervisor outlives ctx and this program. run is the current one of the
 	// worker's program, which the boot names to the server. reissue gets what the
 	// supervisor needs for the workload API, right before it starts.
 	Boot(

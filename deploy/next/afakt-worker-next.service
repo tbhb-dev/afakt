@@ -12,9 +12,6 @@ EnvironmentFile=-%h/afakt-next/worker.env
 ExecStart=%h/.local/share/afaktup-next/current/afakt-worker-next --data-dir %h/afakt-next/worker --health-address 127.0.0.1:9451
 Restart=always
 RestartSec=10s
-# The supervisors of workloads are children of the worker and have to outlive it.
-# This line goes away when each supervisor gets a unit of its own.
-KillMode=process
 # A guest that runs out of memory must not end the worker and the other workloads.
 OOMPolicy=continue
 UMask=0077

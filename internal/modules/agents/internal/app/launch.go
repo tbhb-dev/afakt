@@ -69,6 +69,7 @@ type Service struct {
 	Store     Store
 	Profiles  Profiles
 	Workflows Workflows
+	Patches   Patches
 	Records   Records
 }
 
@@ -126,18 +127,13 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 func (s Service) Result(ctx context.Context, launchID string) (agents.Result, error) {
 	var none agents.Result
 
-	parsed, err := typeid.Parse(idPrefix, launchID)
-	if err != nil || parsed != launchID {
-		return none, agents.ErrLaunchNotFound
-	}
-
 	wait, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
 
 	for {
-		record, err := s.Store.GetLaunch(ctx, s.ProjectID, launchID)
+		record, err := s.launch(ctx, launchID)
 		if err != nil {
-			return none, fmt.Errorf("read the launch: %w", err)
+			return none, err
 		}
 
 		if record.Ended() {
@@ -182,6 +178,23 @@ func (s Service) Sweep(ctx context.Context) error {
 	}
 
 	return errors.Join(failed...)
+}
+
+// launch reads a launch of the project by its full ID.
+func (s Service) launch(ctx context.Context, launchID string) (agents.LaunchRecord, error) {
+	var none agents.LaunchRecord
+
+	parsed, err := typeid.Parse(idPrefix, launchID)
+	if err != nil || parsed != launchID {
+		return none, agents.ErrLaunchNotFound
+	}
+
+	record, err := s.Store.GetLaunch(ctx, s.ProjectID, launchID)
+	if err != nil {
+		return none, fmt.Errorf("read the launch: %w", err)
+	}
+
+	return record, nil
 }
 
 func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {

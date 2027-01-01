@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"time"
 )
 
@@ -51,6 +52,9 @@ func recordMain(
 	go func() { kept <- exit.keep(over) }()
 
 	err := session(exit, over)
+
+	// A boot that failed after the workspace got its files has no patch, and says so.
+	records.missPatch(os.Stderr)
 
 	close(over) // After the guest's last report.
 

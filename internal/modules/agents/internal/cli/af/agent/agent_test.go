@@ -198,6 +198,7 @@ func (l line) root(args []string) *cobra.Command {
 		Process: process, Output: output,
 		Invocation:       func() string { return invocation },
 		SecretInvocation: func() string { return "afakt-next --socket /run/s" },
+		Refused:          nil, LogRefusal: nil,
 	}))
 
 	return root

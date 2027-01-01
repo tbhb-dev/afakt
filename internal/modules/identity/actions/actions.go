@@ -24,7 +24,15 @@ func TokenReissued() audit.Action {
 	return audit.Action{Name: "workload-tokens.reissue", Kind: audit.HandOver}
 }
 
+// AFSignInEnded is the action of ending a sign-in of af.
+func AFSignInEnded() audit.Action {
+	return audit.Action{Name: "auth.delete", Kind: audit.After}
+}
+
 // All returns every action of identities.
 func All() []audit.Action {
-	return []audit.Action{CertificateIssued(), CertificateChecked(), TokenReissued()}
+	return []audit.Action{
+		CertificateIssued(), CertificateChecked(), TokenReissued(),
+		AFSignInEnded(),
+	}
 }
