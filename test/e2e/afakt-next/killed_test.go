@@ -127,8 +127,12 @@ func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
 		_, ended, err := testutil.AwaitTCP(logs)
 		ready <- err
 
-		if ended != nil {
-			_ = <-ended
+		if ended == nil {
+			return
+		}
+
+		if err := <-ended; err != nil {
+			t.Errorf("read server log: %v", err)
 		}
 	}()
 
