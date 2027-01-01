@@ -60,7 +60,7 @@ This [JSON with comments](concrete-syntax.md) example shows control flow. The fi
 
 ## Compose a definition
 
-Resolve `$ref` before execution. Inlining the builder at each use should preserve the [routes and visit counts](control-flow.md). The limit belongs to `fix`. Editing the shared profile changes both calls. Keep the locations of the reference and its target so a diagnostic can show which uses an edit affects.
+Resolve `$ref` before execution. Inlining the builder at each use should preserve the [routes and visit counts](control-flow.mdx). The limit belongs to `fix`. Editing the shared profile changes both calls. Keep the locations of the reference and its target so a diagnostic can show which uses an edit affects.
 
 Start with local references that occupy a whole value. Reject a reference that expands back into itself. The route from `fix` to `verify` doesn't expand the definition and can repeat at run time. Parameterized components, references across files, and local overrides remain open.
 

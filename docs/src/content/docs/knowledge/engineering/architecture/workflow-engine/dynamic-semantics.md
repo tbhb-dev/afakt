@@ -22,7 +22,7 @@ When a worker loses a reply, did the workflow return to the step? Did the interp
 
 | Unit | What starts it | What it retains |
 | --- | --- | --- |
-| [Visit](control-flow.md) | Control enters a step within a scope instance | Step identity, visit number, and resolved input |
+| [Visit](control-flow.mdx) | Control enters a step within a scope instance | Step identity, visit number, and resolved input |
 | [Attempt](failure-and-cancellation.md) | The interpreter starts work or retries within a visit | Visit identity, attempt number, and the outcome when known |
 | Activity delivery | Temporal dispatches an Activity Task | The identity of the operation invocation that the Activity serves |
 
