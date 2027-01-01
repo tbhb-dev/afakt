@@ -119,6 +119,15 @@ type claimed struct {
 func (s *testServer) create(profile string) workloads.Workload {
 	s.t.Helper()
 
+	return s.createWith(profile, nil)
+}
+
+// createWith makes a workload with these credentials in its spec.
+func (s *testServer) createWith(
+	profile string, credentials []workloads.WorkloadCredential,
+) workloads.Workload {
+	s.t.Helper()
+
 	var spec workloads.WorkloadSpec
 
 	spec.Type = workloads.WorkloadSpecTypeJob
@@ -130,6 +139,10 @@ func (s *testServer) create(profile string) workloads.Workload {
 
 	if profile != "" {
 		spec.LlmProfile = &profile
+	}
+
+	if credentials != nil {
+		spec.Credentials = &credentials
 	}
 
 	content, err := json.Marshal(spec)
@@ -151,10 +164,16 @@ func (s *testServer) create(profile string) workloads.Workload {
 
 // claims creates a workload that the worker claims.
 func (h *holder) claims(profile string) claimed {
+	h.server.t.Helper()
+
+	return h.takes(h.server.create(profile))
+}
+
+// takes claims the first instance of a workload.
+func (h *holder) takes(created workloads.Workload) claimed {
 	t := h.server.t
 	t.Helper()
 
-	created := h.server.create(profile)
 	reservation := 0
 
 	for deadline := time.Now().Add(startLimit); reservation == 0; {
@@ -298,6 +317,21 @@ func (s *testServer) call(
 	}
 
 	return got, err
+}
+
+// credentials asks the workload API for the credentials of an instance.
+func (s *testServer) credentials(
+	client *http.Client, instanceID string, authorization ...string,
+) answer {
+	s.t.Helper()
+
+	got, err := s.call(client, http.MethodGet, instancePath(instanceID, "credentials"), nil,
+		authorization...)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+
+	return got
 }
 
 // renew asks for these audiences with a token.
