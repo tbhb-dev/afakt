@@ -9,6 +9,13 @@ generated:
   at: "2026-12-29T03:49:00Z"
 tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: Faults, order: 9}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/build-cancelled-while-working.yaml
+    - ../../../../../../../../requirements/server/work-service/build-retry-finds-pull.yaml
+    - ../../../../../../../../requirements/server/work-service/build-secret-in-any-commit.yaml
+    - ../../../../../../../../requirements/server/work-service/build-stale-workspace.yaml
+    - ../../../../../../../../requirements/server/work-service/build-strangers-pull.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
