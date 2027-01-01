@@ -22,6 +22,7 @@ go_library(
         "instance.go",
         "machine.go",
         "output.go",
+        "patch.go",
         "proxy.go",
         "worker.go",
         "worker_server.go",
