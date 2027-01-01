@@ -166,6 +166,10 @@ func ParseID(value string) (ID, error) {
 // a record that has no trust domain. It doesn't check the ID.
 func WorkerPath(id string) string { return workerPrefix + "/" + id }
 
+// AFPath returns the path of the ID of an af sign-in after the trust domain, af/ID, for
+// a record that has no trust domain. It doesn't check the ID.
+func AFPath(id string) string { return afPrefix + "/" + id }
+
 // newID refuses an ID that isn't one part of a path.
 func newID(domain TrustDomain, kind Kind, part string) (ID, error) {
 	if domain.zero() || spiffeid.ValidatePathSegment(part) != nil {
@@ -207,7 +211,7 @@ func (i ID) path() string {
 	case KindWorkerToken:
 		return "/" + workerTokenPrefix + "/" + i.part
 	case KindAF:
-		return "/" + afPrefix + "/" + i.part
+		return "/" + AFPath(i.part)
 	case KindAFToken:
 		return "/" + afTokenPrefix + "/" + i.part
 	case KindAudience:

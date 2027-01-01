@@ -45,7 +45,15 @@ func TestAFAPIRefusesCertificates(t *testing.T) {
 	t.Parallel()
 
 	dep := newDeployment(t)
+	signInToken, err := spiffe.AFTokenID(dep.Domain, afA)
+	must(t, err)
+
 	wrong := wrongCertificates(t, dep)
+	wrong["an af of another authority"] = spiffetest.NewAuthority(t, prodDomain).AF(t, afA)
+	wrong["af with two URIs"] = dep.Issue(t,
+		[]string{dep.af.String(), spiffe.ServerID(dep.Domain).String()})
+	wrong["af that may sign"] = dep.Issue(t, []string{dep.af.String()}, spiffetest.MaySign)
+	wrong["an af sign-in token's ID"] = dep.Issue(t, []string{signInToken.String()})
 	wrong[nameServer] = dep.Server(t)
 	wrong["a worker"] = dep.Worker(t, workerA)
 	wrong["worker with af's ID"] = dep.Worker(t, afA)

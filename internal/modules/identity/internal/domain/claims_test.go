@@ -41,6 +41,14 @@ func TestJoinClaims(t *testing.T) {
 		!slices.Equal(names, []string{"aud", "exp", "iat", "jti", "sub"}) {
 		t.Errorf("JoinClaims() = %+v", join)
 	}
+
+	afToken := domain.AFTokenClaims("sub", "aud", "jti", time.Unix(1000, 0))
+	afNames := slices.Sorted(maps.Keys(afToken.Set))
+
+	if afToken.Expires.Unix() != 1300 ||
+		!slices.Equal(afNames, []string{"aud", "exp", "iat", "jti", "sub"}) {
+		t.Errorf("AFTokenClaims() = %+v", afToken)
+	}
 }
 
 // wanted is a workload's token with these fields.
@@ -82,6 +90,7 @@ func TestWorkloadClaims(t *testing.T) {
 	for name, refused := range map[string]identity.WorkloadToken{
 		"no audience":    wanted(1, "", 0),
 		"the join's":     wanted(1, "worker-api", 0),
+		"the af API's":   wanted(1, "af-api", 0),
 		"no instance":    wanted(0, identity.AudienceAPI, 0),
 		"nobody vouched": wanted(1, identity.AudienceWorkloadAPI, 0),
 		"vouched":        wanted(1, identity.AudienceAPI, 900),
