@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -151,10 +150,7 @@ func TestTheDialerAsksTheNameServers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.DiscardHandler), Link: nil,
-		Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil, Shield: nil,
-	})
+	module, err := New(quiet(&sent))
 	if err != nil || module == nil {
 		t.Fatal(err)
 

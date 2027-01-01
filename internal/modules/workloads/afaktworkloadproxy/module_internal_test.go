@@ -808,7 +808,7 @@ func TestNeedsToBeShutIn(t *testing.T) {
 	module := buildWithPrivateTargets(t, nil)
 	module.RegisterModels(noModels{Models: nil})
 
-	err := module.RegisterSupervisor(func(workloads.GuestContainers) (http.Handler, error) {
+	err := module.RegisterSupervisor(func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
 		return http.NotFoundHandler(), nil
 	})
 	if err != nil {
@@ -845,7 +845,7 @@ func TestShutInFails(t *testing.T) {
 		var sent bytes.Buffer
 
 		document, _ := linkKeys(t)
-		document.NameServers = []netip.Addr{netip.MustParseAddr("198.51.100.1")}
+		document.SandboxNameServers = []netip.Addr{netip.MustParseAddr("198.51.100.1")}
 
 		err := document.Encode(&sent)
 		if err != nil {
@@ -960,11 +960,12 @@ func TestShieldsBeforeTheHandover(t *testing.T) {
 	}
 }
 
-func buildWithPrivateTargets(t *testing.T, allow []netip.AddrPort) *Module {
+func buildWithPrivateTargets(t *testing.T, allow []netip.AddrPort, networks ...netip.Prefix) *Module {
 	t.Helper()
 
 	document, _ := linkKeys(t)
 	document.AllowPrivate = allow
+	document.Networks = append(document.Networks, networks...)
 
 	var sent bytes.Buffer
 
@@ -1018,7 +1019,7 @@ func TestEveryNameServerIsAsked(t *testing.T) {
 	t.Parallel()
 
 	document, _ := linkKeys(t)
-	document.NameServers = []netip.Addr{
+	document.SandboxNameServers = []netip.Addr{
 		netip.MustParseAddr("127.0.0.1"),
 		netip.MustParseAddr("198.51.100.1"),
 	}
@@ -1037,16 +1038,13 @@ func TestEveryNameServerIsAsked(t *testing.T) {
 func TestDefaultDialerKeepsTheHostsNetworksOut(t *testing.T) {
 	t.Parallel()
 
-	module := buildWithPrivateTargets(t, nil)
-	module.document.Networks = []netip.Prefix{netip.MustParsePrefix("93.184.216.34/24")}
-
-	outside := sites(module.document)
+	module := buildWithPrivateTargets(t, nil, netip.MustParsePrefix("93.184.216.34/24"))
 
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	for _, host := range []string{"93.184.216.34", "93.184.216.99"} {
-		_, err := outside.Dial(canceled, host, 443)
+		_, err := module.outside.Dial(canceled, host, 443)
 		if !errors.Is(err, egress.ErrDenied) {
 			t.Errorf("dialing %s: got %v, want egress.ErrDenied", host, err)
 		}
