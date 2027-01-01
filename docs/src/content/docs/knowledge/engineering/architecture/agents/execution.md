@@ -38,6 +38,9 @@ x-afakt-relations:
     - ../../../../../../requirements/worker/files-of-this-launch.yaml
     - ../../../../../../requirements/worker/fresh-input.yaml
     - ../../../../../../requirements/workload/run-files-read-only.yaml
+    - ../../../../../../requirements/command-line-tool/agent-commands/agent-prompt.yaml
+    - ../../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml
+    - ../../../../../../requirements/server/interrupted-turn.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

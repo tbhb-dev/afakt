@@ -69,6 +69,13 @@ func All() []Rule {
 			Check:   CorpusCheck(checkRelations),
 		},
 		{
+			Name: "relation.undeclared", Level: Error,
+			Summary: "An Architecture page links a requirement that no relation names.",
+			Why:     "Context assembly follows only relations, so it leaves the requirement out.",
+			Fix:     "Add the requirement to describes under x-afakt-relations.",
+			Check:   CorpusCheck(checkDeclared),
+		},
+		{
 			Name: "rule.invalid-citation", Level: Error, Missing: false,
 			Summary: "A citation names a retired or unknown rule.",
 			Why:     "Readers need to find the rules that apply.",

@@ -34,6 +34,7 @@ x-afakt-relations:
     - ../../../../../../requirements/supervisor/cut-input.yaml
     - ../../../../../../requirements/supervisor/exec-disconnect.yaml
     - ../../../../../../requirements/workload/not-root.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

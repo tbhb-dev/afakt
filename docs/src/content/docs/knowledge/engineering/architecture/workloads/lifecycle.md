@@ -46,6 +46,7 @@ x-afakt-relations:
     - ../../../../../../requirements/worker/incomplete-changes.yaml
     - ../../../../../../requirements/worker/resume-with-files.yaml
     - ../../../../../../requirements/worker/second-start.yaml
+    - ../../../../../../requirements/server/other-agent-new-workload.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
