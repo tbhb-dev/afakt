@@ -128,9 +128,7 @@ func (p *Providers) connect(ctx context.Context, address string, program Program
 	metrics, metricsErr := otlpmetricgrpc.New(
 		ctx,
 		otlpmetricgrpc.WithEndpointURL(address),
-		otlpmetricgrpc.WithRetry(
-			otlpmetricgrpc.RetryConfig(never),
-		),
+		otlpmetricgrpc.WithRetry(otlpmetricgrpc.RetryConfig(never)),
 		otlpmetricgrpc.WithDialOption(watch),
 	)
 
