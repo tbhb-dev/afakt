@@ -21,7 +21,7 @@ x-afakt-verification:
   long-prompt:
     method: test
     level: part
-    shows: A prompt with 4097 bytes fails with a message that has the limit. The server doesn't get a request.
+    shows: A prompt of 262,145 bytes for `claude`, which is over its limit of 256 KiB, fails with a message that has the limit. The server doesn't get a request.
   image-tag:
     method: test
     level: part

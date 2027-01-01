@@ -638,6 +638,58 @@ func TestRunStopOnReadInstanceError(t *testing.T) {
 	}
 }
 
+// waitingInstance is an instance that a worker didn't take, count times so far.
+func waitingInstance(count int, message string) *workloads.WorkloadInstance {
+	instance := endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, -1, "")
+	instance.State, instance.Outcome = workloads.WorkloadInstanceStateWaiting, nil
+	instance.Refusal = &workloads.WorkloadInstanceRefusal{
+		WorkerName: "alpha", Reason: "ImageTokenMissing", Message: &message, Count: count,
+	}
+
+	return instance
+}
+
+// Liveness: standard error says why each worker didn't take the instance, once for each try,
+// and also why an instance ended without one. Safety: a worker's words can't control the
+// terminal.
+func TestRunSaysRefusals(t *testing.T) {
+	t.Parallel()
+
+	ended := endedInstance(workloads.WorkloadInstanceOutcomeFailed, -1, "ImageNotFound")
+	ended.Refusal = &workloads.WorkloadInstanceRefusal{
+		WorkerName: "alpha", Reason: "ImageNotFound", Message: nil, Count: 2,
+	}
+
+	fake := newFakeServer()
+	fake.instances = []*workloads.WorkloadInstance{
+		waitingInstance(1, "no token\x1b[2J"), waitingInstance(1, "no token"),
+		waitingInstance(2, "no token"), ended,
+	}
+
+	errorsOut := new(strings.Builder)
+	err := run.Run(t.Context(), fake, run.Request{
+		Spec: run.Spec{
+			Image: testImage, VCPUs: 1, Memory: "1GiB", LLMProfile: "", GitHubToken: "",
+			Command: nil, StdinContent: nil,
+		},
+		Input: nil, Ops: fakeOps(fake), PollInterval: time.Millisecond,
+		Out: io.Discard, ErrOut: io.Discard, Errors: errorsOut,
+	})
+
+	said := errorsOut.String()
+	if strings.Count(
+		said,
+		"worker alpha didn't take the workload: ImageTokenMissing: no token",
+	) != 2 ||
+		strings.Contains(said, "\x1b") {
+		t.Errorf("standard error: %q", said)
+	}
+
+	if err == nil || !strings.Contains(err.Error(), "(reason: ImageNotFound): ImageNotFound") {
+		t.Errorf("the end: %v", err)
+	}
+}
+
 // The warning about a new workload reaches the person before its output does.
 func TestRunWarnsBeforeOutput(t *testing.T) {
 	t.Parallel()

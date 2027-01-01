@@ -22,6 +22,7 @@ go_library(
         "doc.go",
         "gen.go",
         "handler.go",
+        "images.go",
         "workloads.go",
         "workspace.go",
     ],
