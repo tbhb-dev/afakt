@@ -86,8 +86,7 @@ func assertMigrated(t *testing.T, dbPath string) {
 }
 
 func TestDefaultModulesStartAndRestart(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	dbPath := filepath.Join(dir, "server.db")
@@ -145,8 +144,7 @@ func recordingStarts(order *[]string, failAt int) moduleSet {
 }
 
 func TestFailedModuleStartStopsStarted(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 
@@ -183,8 +181,7 @@ func TestFailedModuleStartStopsStarted(t *testing.T) {
 }
 
 func TestFailedListenerStartStopsStarted(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	busy, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil || busy == nil {
@@ -217,8 +214,7 @@ func TestFailedListenerStartStopsStarted(t *testing.T) {
 }
 
 func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 
