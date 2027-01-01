@@ -2,28 +2,11 @@
 # Copyright Tony Burns
 
 ---
-description: >-
-  What the workspace of a claimed instance's workload started with. On link.sock, until a supervisor has a token, also
-  who holds the claim.
+description: What the workspace of a claimed instance's workload started with.
 type: object
 additionalProperties: false
 required: [commit]
 properties:
-  id:
-    description: The worker's permanent ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
-  run:
-    description: The run of the worker's program that claimed.
-    type: integer
-    minimum: 1
-    maximum: 9007199254740991
-  reservation:
-    description: The number of the claimed reservation.
-    type: integer
-    minimum: 1
-    maximum: 9007199254740991
   commit:
     description: The whole ID of the commit in the workspace.
     type: string

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package serverclient is how a command-line program reaches the server: the socket
-// configuration, the peer check, the command line that a message recommends, and the
-// explanation of another server version.
+// Package serverclient shares the server socket configuration, peer check,
+// invocation formatting, and server version explanation between command-line programs.
 package serverclient
 
 import (
@@ -18,12 +17,13 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/program"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 const (
-	// EnvPrefix starts each environment variable of afakt-next, which shares none with
-	// the present afakt.
+	// EnvPrefix starts each environment variable of a -next command-line program.
+	// A -next program shares none with a present one.
 	EnvPrefix = "AFAKT_NEXT_"
 	// SocketFlag names the server's Unix socket on the command line.
 	SocketFlag = "socket"
@@ -82,10 +82,10 @@ func (s *Session) Invocation() string {
 	return s.InvocationFor(s.process.Program)
 }
 
-// InvocationFor returns the start of a command line that runs program against the same
+// InvocationFor returns the start of a command line that runs name against the same
 // server, as a shell reads it, for a message that a person pastes.
-func (s *Session) InvocationFor(program string) string {
-	line := shellword.Program(program)
+func (s *Session) InvocationFor(name string) string {
+	line := shellword.Program(name)
 
 	socket, err := socketPath(s.process, s.flags)
 	if err == nil {
@@ -93,6 +93,18 @@ func (s *Session) InvocationFor(program string) string {
 	}
 
 	return line
+}
+
+// SiblingInvocation is [Session.InvocationFor] the program called name beside the running
+// one, so that the line works without that program on the path. If it can't be found, the
+// line has the bare name.
+func (s *Session) SiblingInvocation(name string) string {
+	path, err := program.Find(name)
+	if err != nil {
+		path = name
+	}
+
+	return s.InvocationFor(path)
 }
 
 // ExplainVersion explains err if another version of the server caused it.

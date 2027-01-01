@@ -103,6 +103,9 @@ type Result struct {
 	Stdout     string
 	Stderr     string
 	Reason     string // Why it didn't succeed, in kebab case.
+	// Message explains why it didn't succeed, in afakt's own words, when Reason isn't enough.
+	//exhaustruct:optional
+	Message string
 	// Patch is the stored patch of the run's repository. It's nil without one.
 	//exhaustruct:optional
 	Patch *workloads.PatchRef

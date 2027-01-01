@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -242,8 +241,8 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The routes for credentials and for the workspace are on the workload API. The ones on
-// link.sock stay until a supervisor has its token.
+// Each caller has one way at any time: the routes for credentials and for the workspace
+// are on the workload API alone, and link.sock has neither.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
@@ -252,7 +251,6 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	for _, route := range []string{
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
-		"POST /v1/llm/requests",
 		"POST " + joinPath,
 		"GET " + whoamiPath,
 		"POST /v1/worker-reports",
@@ -270,33 +268,17 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	}
 
 	link := unixClient(server.dir + "/" + linkSocketFile)
+	old := instancePath(mine.instance, "credentials") + "?id=" + mine.holder.id +
+		"&run=1&reservation=1"
+	workspace := instancePath(mine.instance, "workspace")
 
-	status, body := doRequest(t, link, http.MethodPost, "http://unix"+tokenPath)
-	if status != http.StatusNotFound {
-		t.Errorf("%s on link.sock: %d %s", tokenPath, status, body)
-	}
+	for _, route := range []string{"POST " + tokenPath, "GET " + old, "POST " + workspace} {
+		method, path, _ := strings.Cut(route, " ")
 
-	checkClaimRoutes(t, link, mine)
-}
-
-// The local socket serves both routes about a claimed instance.
-func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
-	t.Helper()
-
-	run, reservation := strconv.Itoa(mine.holder.run), strconv.Itoa(mine.reservation)
-
-	status, body := doRequest(t, link, http.MethodGet, "http://unix"+
-		instancePath(mine.instance, "credentials")+"?id="+mine.holder.id+
-		"&run="+run+"&reservation="+reservation)
-	if status != http.StatusOK {
-		t.Errorf("the credentials on link.sock: %d %s", status, body)
-	}
-
-	status, body = doBody(t, link, "http://unix"+instancePath(mine.instance, "workspace"),
-		`{"id":"`+mine.holder.id+`","run":`+run+`,"reservation":`+reservation+
-			`,"commit":"`+strings.Repeat("a", 40)+`"}`)
-	if status != http.StatusNoContent {
-		t.Errorf("the workspace on link.sock: %d %s", status, body)
+		status, body := doRequest(t, link, method, "http://unix"+path)
+		if status != http.StatusNotFound {
+			t.Errorf("%s on link.sock: %d %s", route, status, body)
+		}
 	}
 }
 
@@ -304,7 +286,7 @@ func checkClaimRoutes(t *testing.T, link *http.Client, mine claimed) {
 func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 	t.Parallel()
 
-	server := startWorkerAPI(t)
+	server := startQuickWorkerAPI(t)
 	member := server.newHolder("studio")
 	mine := member.claims("")
 	other := server.newHolder("other")
@@ -351,6 +333,46 @@ func TestWorkloadAPIReissueOnlyOwn(t *testing.T) {
 
 	if records := server.reissueRecords(); len(records) != 1 {
 		t.Errorf("a refusal has a record of a token: %v", records)
+	}
+}
+
+// Never: a record of a workspace for another instance, or for one that has a stop or
+// has ended. The instance's own token records it.
+func TestWorkloadAPIWorkspaceOnlyOwn(t *testing.T) {
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	mine := server.newHolder("studio").claims("")
+	stopped := server.newHolder("other").claims("")
+	ended := server.newHolder("gone").claims("")
+	client := server.supervisor(mine.holder.token.bundle)
+	own, halted, gone := mine.token(), stopped.token(), ended.token()
+	commit := strings.Repeat("a", 40)
+
+	server.execute("workloads", `UPDATE workload_instances
+		SET stop_requested_at=claimed_at, stop_reason='user-request'
+		WHERE id='`+stopped.instance+`'`)
+	ended.end()
+
+	for _, row := range []struct{ instance, token, want string }{
+		{stopped.instance, own, "404 NotFound"},
+		{stopped.instance, halted, "409 WorkspaceNotAccepted"},
+		{ended.instance, gone, notCurrent},
+		{mine.instance, own, "204 "},
+	} {
+		got, err := server.call(client, http.MethodPost, instancePath(row.instance, "workspace"),
+			map[string]string{"commit": commit, "branch": "main"}, "Bearer "+row.token)
+		if err != nil || cell(got) != row.want {
+			t.Errorf("%s: got %q and %v, want %q", row.instance, cell(got), err, row.want)
+		}
+	}
+
+	all := "SELECT count(*) FROM workloads WHERE workspace_commit IS NOT NULL"
+	kept := all + " AND id='" + mine.workload + "' AND workspace_commit='" + commit +
+		"' AND workspace_branch='main'"
+
+	if server.count("workloads", all) != 1 || server.count("workloads", kept) != 1 {
+		t.Error("the server didn't keep the one record of the instance's own workspace")
 	}
 }
 

@@ -53,12 +53,14 @@ func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
 // claimed it claimedAgo ago.
 type fakeWorkloads struct {
 	refusal    error
+	failOnce   error
 	claimedAgo time.Duration
 
 	mu sync.Mutex
 	// running keeps the instance from ending until a stop, or until it's released.
 	running  bool
 	stopped  time.Time
+	attempts int
 	requests []workloads.CreateWorkloadRequest
 	input    []byte
 	claimed  time.Time
@@ -72,8 +74,17 @@ func (f *fakeWorkloads) CreateWorkload(
 
 	var record workloads.WorkloadRecord
 
+	f.attempts++
+
 	if f.refusal != nil {
 		return record, f.refusal
+	}
+
+	if f.failOnce != nil {
+		err := f.failOnce
+		f.failOnce = nil
+
+		return record, err
 	}
 
 	f.requests = append(f.requests, request)
@@ -295,27 +306,85 @@ func checkAsked(t *testing.T, work *fakeWorkloads, launchID string) {
 	}
 }
 
-// A workload that workloads refuses ends the launch as failed.
+func (f *fakeWorkloads) tries() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.attempts
+}
+
+// A workload that workloads refuses ends the launch at once as failed, without retrying.
 func TestRefusedLaunch(t *testing.T) {
 	t.Parallel()
 
-	for reason, refusal := range map[string]error{
-		"workload-not-started": workloads.ErrInvalidWorkload,
+	const store = "afakt-next secret create github-packages-token NAME"
+
+	image := workloads.PrivateImage + "@" + launch().ImageDigest
+	refuse := func(cause error) error {
+		return &workloads.RefusedImageError{Image: image, Cause: cause}
+	}
+
+	for reason, test := range map[string]struct {
+		err     error
+		needles []string
+	}{
+		"workload-not-started": {workloads.ErrInvalidWorkload, nil},
+		"image-token-missing": {
+			refuse(&workloads.ImageError{Kind: workloads.ErrNoImageToken, Reason: ""}),
+			[]string{image, store},
+		},
+		"image-token-refused": {
+			refuse(&workloads.ImageError{Kind: workloads.ErrImageRefused, Reason: ""}),
+			[]string{image, store},
+		},
+		"image-not-found": {
+			refuse(&workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}),
+			[]string{image},
+		},
+		"image-processor-mismatch": {
+			refuse(&workloads.ProcessorError{Image: []string{"arm64"}, Workers: []string{"amd64"}}),
+			[]string{image},
+		},
 	} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()
 
 			work := new(fakeWorkloads)
-			work.refusal = refusal
+			work.refusal = test.err
 			srv := open(t, work)
 			srv.startWorker(t)
 
 			result := srv.await(t, srv.submit(t))
 			if result.Outcome != agents.Failed || result.Reason != reason ||
-				result.WorkloadID != "" || result.ExitCode != nil {
-				t.Errorf("result %+v", result)
+				result.WorkloadID != "" || result.ExitCode != nil || work.tries() != 1 {
+				t.Errorf("result %+v after %d tries", result, work.tries())
+			}
+
+			for _, needle := range test.needles {
+				if !strings.Contains(result.Message, needle) {
+					t.Errorf("message %q lacks %q", result.Message, needle)
+				}
 			}
 		})
+	}
+}
+
+// Liveness: an unreachable registry doesn't end the launch; the activity retries and
+// succeeds once the registry answers.
+func TestUnreachableImageRetries(t *testing.T) {
+	t.Parallel()
+
+	work := new(fakeWorkloads)
+	work.failOnce = &workloads.RefusedImageError{
+		Image: workloads.PrivateImage + "@" + launch().ImageDigest,
+		Cause: &workloads.ImageError{Kind: workloads.ErrImageUnreachable, Reason: ""},
+	}
+	srv := open(t, work)
+	srv.startWorker(t)
+
+	result := srv.await(t, srv.submit(t))
+	if result.Outcome != agents.Succeeded || work.tries() != 2 {
+		t.Errorf("result %+v after %d tries", result, work.tries())
 	}
 }
 

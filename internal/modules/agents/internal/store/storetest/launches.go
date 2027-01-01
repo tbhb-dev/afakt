@@ -66,9 +66,9 @@ func Launches(t *testing.T, store, writer app.Store) {
 	unended(t, writer, project, second)
 	emptyPatch(t, store, writer)
 
-	// A launch can end without a workload, a worker, or an exit status.
+	// A launch can end without a workload, a worker, or an exit status, with a message.
 	lost := result(second)
-	lost.Outcome, lost.Reason = agents.Lost, "exit-unknown"
+	lost.Outcome, lost.Reason, lost.Message = agents.Lost, "exit-unknown", "no worker answer"
 
 	must(t, store.EndLaunch(t.Context(), lost))
 

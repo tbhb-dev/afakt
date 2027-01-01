@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const moduleStopLimit = 30 * time.Second
@@ -101,21 +101,20 @@ func runWith(ctx context.Context, proc cli.Process, mods moduleSet, opts runtime
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
 
-	log := newLogger(proc.Stderr, cfg.logLevel, cfg.logFormat)
-
-	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods, opts)
-
-	return cli.Exit(err, proc.Stderr, mode)
-}
-
-func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
-	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
-
-	if format == "text" {
-		return slog.New(slog.NewTextHandler(out, opts))
+	log, providers, err := telemetry.Start(ctx, telemetry.Program{
+		Service: programName, Version: proc.Version, Lookup: proc.LookupEnv,
+		Stderr: proc.Stderr, Level: cfg.logLevel, Format: cfg.logFormat,
+	})
+	if err != nil {
+		return cli.Exit(fmt.Errorf("start telemetry: %w", err), proc.Stderr, mode)
 	}
 
-	return slog.New(slog.NewJSONHandler(out, opts))
+	// Last, so that the collector gets the records of the whole stop.
+	defer providers.Stop(ctx, telemetryStopLimit)
+
+	err = serve(ctx, log, cfg, proc.Version, mods, opts)
+
+	return cli.Exit(err, proc.Stderr, mode)
 }
 
 func serve(
@@ -123,7 +122,6 @@ func serve(
 	log *slog.Logger,
 	cfg workerConfig,
 	version string,
-	lookup func(string) (string, bool),
 	mods moduleSet,
 	opts runtimeOptions,
 ) error {
@@ -136,7 +134,7 @@ func serve(
 			"elevated: %w", programName, err)
 	}
 
-	conn, err := connect(ctx, log, cfg, version, lookup)
+	conn, err := connect(ctx, log, cfg)
 	if err != nil {
 		return err
 	}
@@ -238,7 +236,7 @@ func startHealthListener(
 
 // runAndStop runs the listeners and modules until ctx ends or any runner returns,
 // then stops in reverse order: readiness off, the worker's own API stopped, modules
-// stopped with a deadline, health stopped, telemetry flushed, and lock released.
+// stopped with a deadline, health stopped, and lock released.
 func runAndStop(
 	ctx context.Context,
 	log *slog.Logger,

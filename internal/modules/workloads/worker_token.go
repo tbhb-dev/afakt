@@ -11,6 +11,9 @@ import (
 // WorkerTokenLifetime is how long a worker can join with a token after its creation.
 const WorkerTokenLifetime = 5 * time.Minute
 
+// WorkerJoinPrefix starts the pasted string that joins a worker to a server.
+const WorkerJoinPrefix = "afakt_wt_"
+
 // WorkerToken lets one worker join once. The server keeps no join token and no
 // hash of one: its signature proves it, and the ID in it finds the record.
 type WorkerToken struct {

@@ -50,7 +50,8 @@ func bearer(t *testing.T, token identity.Token, err error) spiffe.Secret {
 
 func services() []spiffe.Service {
 	return []spiffe.Service{
-		spiffe.ServiceWorkerAPI, spiffe.ServiceWorkloadAPI, spiffe.ServiceLLM, spiffe.ServiceAPI,
+		spiffe.ServiceWorkerAPI, spiffe.ServiceWorkloadAPI, spiffe.ServiceLLM,
+		spiffe.ServiceAPI, spiffe.ServiceAFAPI,
 	}
 }
 
@@ -83,6 +84,37 @@ func TestJoinTokenPassesTheChecks(t *testing.T) {
 		_, err = spiffe.CheckWorkloadToken(join, domain, service, find)
 		if err == nil {
 			t.Errorf("the join token is a workload's at %s", service)
+		}
+	}
+
+	_, err = spiffe.CheckAFToken(join, domain, find)
+	if err == nil {
+		t.Error("the join token signs in af")
+	}
+}
+
+func TestAFTokenPassesTheChecks(t *testing.T) {
+	t.Parallel()
+
+	issuer, domain := startNow(t)
+	made, err := issuer.AFToken(t.Context(), "af-token-1")
+	afToken := bearer(t, made, err)
+	find := tokenKeyFinder(t, issuer)
+
+	got, err := spiffe.CheckAFToken(afToken, domain, find)
+	if err != nil || got.Subject.Part() != "af-token-1" {
+		t.Errorf("the af token: %+v, %v", got, err)
+	}
+
+	_, err = spiffe.CheckJoinToken(afToken, domain, find)
+	if err == nil {
+		t.Error("the af token joins a worker")
+	}
+
+	for _, service := range services() {
+		_, err = spiffe.CheckWorkloadToken(afToken, domain, service, find)
+		if err == nil {
+			t.Errorf("the af token is a workload's at %s", service)
 		}
 	}
 }
@@ -131,6 +163,11 @@ func checkOnlyFor(
 	if err == nil {
 		t.Errorf("the token for %s joins a worker", own)
 	}
+
+	_, err = spiffe.CheckAFToken(token, domain, find)
+	if err == nil {
+		t.Errorf("the token for %s signs in af", own)
+	}
 }
 
 // presented is a certificate of the issuer with the key of its request.
@@ -164,6 +201,33 @@ func trustOf(t *testing.T, issuer *app.Issuer, domain spiffe.TrustDomain) spiffe
 	return func() spiffe.Bundle { return trusted }
 }
 
+type certPair struct {
+	server, client spiffe.CertificateSource
+	passes         bool
+}
+
+func checkCertPairs(
+	t *testing.T,
+	trust spiffe.BundleSource,
+	domain spiffe.TrustDomain,
+	want string,
+	apiConfig func(spiffe.BundleSource, spiffe.CertificateSource) *tls.Config,
+	atRequest func(*tls.ConnectionState, spiffe.TrustDomain, time.Time) (spiffe.ID, error),
+	cases map[string]certPair,
+) {
+	t.Helper()
+
+	for name, one := range cases {
+		got, err := call(
+			t, apiConfig(trust, one.server), spiffe.ClientConfig(trust, one.client),
+			domain, atRequest,
+		)
+		if (err == nil) != one.passes || one.passes && got != want {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
 func TestCertificatesPassTheChecks(t *testing.T) {
 	t.Parallel()
 
@@ -177,29 +241,42 @@ func TestCertificatesPassTheChecks(t *testing.T) {
 	wish := request(t, empty, key)
 	certificate, err := issuer.WorkerCertificate(t.Context(), worker, wish)
 	ofWorker := presented(t, key, certificate, err)
+	certificate, err = issuer.AFCertificate(t.Context(), worker, wish)
+	ofAF := presented(t, key, certificate, err)
 	certificate, err = issuer.WorkloadCertificate(t.Context(), workload, wish)
 	ofWorkload := presented(t, key, certificate, err)
 
-	named, err := spiffe.WorkerID(domain, worker)
+	namedWorker, err := spiffe.WorkerID(domain, worker)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for name, one := range map[string]struct {
-		server, client spiffe.CertificateSource
-		passes         bool
-	}{
-		"a worker at the server":   {ofServer, ofWorker, true},
-		"a workload as a worker":   {ofServer, ofWorkload, false},
-		"a worker as the server":   {ofWorker, ofWorker, false},
-		"a workload as the server": {ofWorkload, ofWorker, false},
-	} {
-		got, err := call(t, spiffe.WorkerAPIConfig(trust, one.server),
-			spiffe.ClientConfig(trust, one.client), domain)
-		if (err == nil) != one.passes || one.passes && got != named.String() {
-			t.Errorf("%s: %q, %v", name, got, err)
-		}
+	namedAF, err := spiffe.AFID(domain, worker)
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	checkCertPairs(t, trust, domain, namedWorker.String(),
+		spiffe.WorkerAPIConfig, spiffe.WorkerAtRequest,
+		map[string]certPair{
+			"a worker at the server":   {ofServer, ofWorker, true},
+			"an af as a worker":        {ofServer, ofAF, false},
+			"a workload as a worker":   {ofServer, ofWorkload, false},
+			"a worker as the server":   {ofWorker, ofWorker, false},
+			"an af as the server":      {ofAF, ofWorker, false},
+			"a workload as the server": {ofWorkload, ofWorker, false},
+		})
+
+	checkCertPairs(t, trust, domain, namedAF.String(),
+		spiffe.AFAPIConfig, spiffe.AFAtRequest,
+		map[string]certPair{
+			"an af at the server":     {ofServer, ofAF, true},
+			"a worker as an af":       {ofServer, ofWorker, false},
+			"a workload as an af":     {ofServer, ofWorkload, false},
+			"an af as the af server":  {ofAF, ofAF, false},
+			"a worker as the server":  {ofWorker, ofAF, false},
+			"a workload as af server": {ofWorkload, ofAF, false},
+		})
 }
 
 func listen(tb testing.TB) net.Listener {
@@ -215,14 +292,15 @@ func listen(tb testing.TB) net.Listener {
 	return listener
 }
 
-// call sends one request from a caller to a server of the worker API, and returns the
-// worker that the server's handler found.
+// call sends one request from a caller to a server, and returns the caller that the
+// server's handler found.
 func call(
 	t *testing.T, serving, calling *tls.Config, domain spiffe.TrustDomain,
+	atRequest func(*tls.ConnectionState, spiffe.TrustDomain, time.Time) (spiffe.ID, error),
 ) (string, error) {
 	t.Helper()
 
-	const workerHeader = "Worker"
+	const callerHeader = "Caller"
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
@@ -230,9 +308,9 @@ func call(
 	running := new(http.Server)
 	running.TLSConfig, running.Protocols, running.ReadHeaderTimeout = serving, protocols, time.Minute
 	running.Handler = http.HandlerFunc(func(answer http.ResponseWriter, got *http.Request) {
-		worker, err := spiffe.WorkerAtRequest(got.TLS, domain, time.Now())
+		caller, err := atRequest(got.TLS, domain, time.Now())
 		if err == nil {
-			answer.Header().Set(workerHeader, worker.String())
+			answer.Header().Set(callerHeader, caller.String())
 		}
 	})
 
@@ -275,5 +353,5 @@ func call(
 		t.Error(err)
 	}
 
-	return answered.Header.Get(workerHeader), nil
+	return answered.Header.Get(callerHeader), nil
 }

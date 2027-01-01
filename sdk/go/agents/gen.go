@@ -137,6 +137,9 @@ type AgentLaunchResult struct {
 	// LaunchID The ID of the launch.
 	LaunchID string `json:"launchID"`
 
+	// Message Why the launch didn't succeed, in afakt's own words, when reason isn't enough.
+	Message *string `json:"message,omitempty"`
+
 	// Outcome How the launch ended.
 	Outcome AgentLaunchResultOutcome `json:"outcome"`
 

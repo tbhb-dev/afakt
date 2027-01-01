@@ -4,6 +4,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,9 +94,19 @@ type Reporter struct {
 	Instances Instances
 	//exhaustruct:optional
 	Gate *Gate
+	// Interval is the shortest time from one report to the next. Zero means ten
+	// seconds, and only a test sets another.
+	//exhaustruct:optional
+	Interval time.Duration
 
 	//exhaustruct:optional
 	taken *taken
+	// run is that of the worker's program, which its stops name.
+	//exhaustruct:optional
+	run int64
+	// adopted has the supervisors that listen to this run.
+	//exhaustruct:optional
+	adopted *marks
 }
 
 // Run gets the worker's run, does the work on the folders until ctx ends, reports
@@ -110,13 +121,18 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	// The last report has returned by then. Close only gives up the lock.
 	defer func() { _ = identity.Close() }()
 
-	r.taken = new(taken)
+	r.taken, r.adopted = new(taken), new(marks)
+	r.run = identity.Run
 
 	var (
 		claim    atomic.Pointer[workloads.Claim]
 		group    sync.WaitGroup
 		sequence int // Of this run, over every session.
 	)
+
+	// Supervisors that still run hear of this run before anything else is asked of
+	// them, so this can't wait for a server's answer, or run beside the work below.
+	r.adoptAll(ctx, log)
 
 	// The virtual machines and their limits don't wait for a server.
 	group.Go(func() { r.deliver(ctx, log, claim.Load) })
@@ -222,7 +238,7 @@ func (r Reporter) send(
 			attached.Reached(err == nil)
 		}
 
-		next := last.next(ctx, log, began, err)
+		next := last.next(ctx, log, began, cmp.Or(r.Interval, interval), err)
 		claimAs(claim, report, err)
 
 		if errors.Is(err, workloads.ErrRunSuperseded) {
@@ -259,14 +275,14 @@ type answers struct {
 }
 
 // next returns when the report after one that began at began may start: after an
-// accepted one, ten seconds after it did at the soonest, and after a failed one ten
-// seconds after it ended. The log gets a line only when the outcome changes.
+// accepted one, pause after it did at the soonest, and after a failed one pause
+// after it ended. The log gets a line only when the outcome changes.
 func (a *answers) next(
-	ctx context.Context, log *slog.Logger, began time.Time, err error,
+	ctx context.Context, log *slog.Logger, began time.Time, pause time.Duration, err error,
 ) time.Time {
-	next, outcome := began.Add(interval), ""
+	next, outcome := began.Add(pause), ""
 	if err != nil {
-		next, outcome = time.Now().Add(interval), err.Error()
+		next, outcome = time.Now().Add(pause), err.Error()
 	}
 
 	if a.said == nil || *a.said != outcome {
