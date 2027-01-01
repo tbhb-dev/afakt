@@ -583,11 +583,12 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 
 	guest, guestEnd := pair(t)
 	supervisor, supervisorEnd := pair(t)
+	_, serversEnd := pair(t)
 
 	command := runnable(os.Args[0])
 	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
 	command.Stdin, command.Stderr, command.Stdout = sent, &said, &ready
-	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
+	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd, serversEnd}
 
 	err := command.Run()
 	_ = guestEnd.Close()
@@ -638,6 +639,7 @@ func handoverToRead(t *testing.T) *bytes.Buffer {
 		AllowPrivate:    nil,
 		NameServers:     nil,
 		Networks:        []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+		Inherited:       nil,
 	}
 
 	err = document.Encode(&sent)
