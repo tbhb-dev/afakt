@@ -7,7 +7,6 @@
 # job becomes one package.
 # Add none: put new code for one system into internal/driver.
 ---
-internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/secretstore/keychain_darwin.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in

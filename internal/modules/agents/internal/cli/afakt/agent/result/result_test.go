@@ -16,6 +16,7 @@ const (
 	launchID   = "agent_launch_01kc000000e008000000000001"
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
+	socket     = `afakt-next --socket 'C:\s'` // A backslash shows a second escape.
 	view       = "af-next workload view " + workloadID
 
 	failedCode, timedOutCode, maybe = "launch-failed", "launch-timed-out", "may be missing"
@@ -27,7 +28,7 @@ func shown(
 ) agents.AgentLaunchResult {
 	launch := agents.AgentLaunchResult{
 		LaunchID: launchID, Worker: "", WorkloadID: workloadID, Outcome: outcome, ExitCode: nil,
-		Stdout: "the start", Stderr: "", Reason: reason,
+		Stdout: "the start", Stderr: "", Reason: reason, Message: nil,
 	}
 	if claimed {
 		launch.Worker = workerID
@@ -116,7 +117,15 @@ func unstarted() map[string]failure {
 	const (
 		failed = agents.AgentLaunchResultOutcomeFailed
 		noRun  = "The agent didn't run"
+		store  = " secret create github-packages-token NAME"
 	)
+
+	withMessage := func(reason, detail string) agents.AgentLaunchResult {
+		launch := shown(failed, reason, false)
+		launch.WorkloadID, launch.Message = "", &detail
+
+		return launch
+	}
 
 	return map[string]failure{
 		"no worker took it": {
@@ -133,6 +142,30 @@ func unstarted() map[string]failure {
 		"no repository": {
 			shown(failed, "RepositoryRefused", true), failedCode, []string{noRun}, "",
 		},
+		"no image token": {
+			withMessage("ImageTokenMissing", "missing token. Store one with afakt-next"+store),
+			failedCode,
+			[]string{noRun, "missing token", socket + store},
+			socket + store,
+		},
+		"image token refused": {
+			withMessage("ImageTokenRefused", "refused token. Store one with afakt-next"+store),
+			failedCode,
+			[]string{noRun, "refused token", socket + store},
+			socket + store,
+		},
+		"image not found": {
+			withMessage("ImageNotFound", "registry doesn't have image"),
+			failedCode,
+			[]string{noRun, "registry doesn't have image"},
+			"",
+		},
+		"image processor mismatch": {
+			withMessage("ImageProcessorMismatch", "no build for workers"),
+			failedCode,
+			[]string{noRun, "no build for workers"},
+			"",
+		},
 		"a reason of a newer server": {
 			shown("Refused", "Twin", false), failedCode, []string{"ended as Refused"}, "",
 		},
@@ -147,11 +180,13 @@ func check(
 
 	var out, errOut strings.Builder
 
-	err := result.Show(result.View{
+	shownAs := result.View{
 		Format: cli.ModePlain, Out: &out, ErrOut: &errOut, Screen: nil,
-		Invocation:         func() string { return "afakt-next" },
+		Invocation:         func() string { return socket },
 		WorkloadInvocation: func() string { return "af-next" },
-	}, launch)
+	}
+
+	err := result.Show(shownAs, launch)
 	if err == nil {
 		t.Errorf("%s: no failure", name)
 
@@ -170,5 +205,11 @@ func check(
 		if !strings.Contains(message, want) {
 			t.Errorf("%s: %q doesn't say %q", name, message, want)
 		}
+	}
+
+	shownAs.Format = cli.ModeJSON
+
+	if err = result.Show(shownAs, launch); strings.Contains(out.String(), "afakt-next secret") {
+		t.Errorf("%s: %v, out %q", name, err, out.String())
 	}
 }

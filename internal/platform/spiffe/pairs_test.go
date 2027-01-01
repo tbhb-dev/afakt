@@ -30,6 +30,18 @@ func places(dep deployment, join spiffe.JoinToken) []place {
 
 	return []place{
 		{
+			"af login",
+			func(p spiffe.Secret) error { return dep.checkAFToken(spiffetest.Bearer(p)) },
+		},
+		{"rest of the af API", func(spiffe.Secret) error {
+			// A token or a statement doesn't count here, so the connection has nothing.
+			var connection tls.ConnectionState
+
+			_, err := spiffe.AFAtRequest(&connection, dep.Domain, time.Now())
+
+			return err
+		}},
+		{
 			"join header",
 			func(p spiffe.Secret) error { return dep.checkJoinHeader(spiffetest.Bearer(p)) },
 		},
@@ -57,7 +69,7 @@ func places(dep deployment, join spiffe.JoinToken) []place {
 type pair struct {
 	name  string
 	proof spiffe.Secret
-	want  [7]spiffe.Check
+	want  [9]spiffe.Check
 }
 
 const (
@@ -74,36 +86,49 @@ func pairs(tb testing.TB, dep deployment) []pair {
 	workload := func(service spiffe.Service) spiffe.Secret {
 		return dep.WorkloadToken(tb, workloadA, service)
 	}
+	afToken := dep.AFToken(tb, afSignInA)
 	join, joining := dep.JoinToken(tb, joinA), dep.statement(tb, dep.joinSubject(tb))
 	renewal := dep.statement(tb, dep.worker)
 	person := spiffe.NewSecret("afakt_at_q7v4x6n0t1ab01kd2y8m3zf5s9")
 	placeholder := spiffe.NewSecret("afakt_placeholder_q7v4x6n0t1ab01kd2y8m")
 
 	return []pair{
-		{"join token", join, [7]spiffe.Check{works, typ, typ, none, audience, audience, audience}},
-		{"statement of a join", joining, [7]spiffe.Check{typ, works, sub, none, typ, typ, typ}},
-		{"statement of a renewal", renewal, [7]spiffe.Check{typ, sub, works, none, typ, typ, typ}},
+		{
+			"af sign-in token", afToken,
+			[9]spiffe.Check{works, none, audience, typ, typ, none, audience, audience, audience},
+		},
+		{
+			"join token", join,
+			[9]spiffe.Check{audience, none, works, typ, typ, none, audience, audience, audience},
+		},
+		{
+			"statement of a join", joining,
+			[9]spiffe.Check{typ, none, typ, works, sub, none, typ, typ, typ},
+		},
+		{
+			"statement of a renewal", renewal,
+			[9]spiffe.Check{typ, none, typ, sub, works, none, typ, typ, typ},
+		},
 		{
 			"token for the workload API", workload(spiffe.ServiceWorkloadAPI),
-			[7]spiffe.Check{audience, typ, typ, none, works, audience, audience},
+			[9]spiffe.Check{audience, none, audience, typ, typ, none, works, audience, audience},
 		},
 		{
 			"token for the models", workload(spiffe.ServiceLLM),
-			[7]spiffe.Check{audience, typ, typ, none, audience, works, audience},
+			[9]spiffe.Check{audience, none, audience, typ, typ, none, audience, works, audience},
 		},
 		{
 			"token for the API", workload(spiffe.ServiceAPI),
-			[7]spiffe.Check{audience, typ, typ, none, audience, audience, works},
+			[9]spiffe.Check{audience, none, audience, typ, typ, none, audience, audience, works},
 		},
 		// The REST API looks a person's token up, and never tries it as one of these.
 		{
-			"person's access token",
-			person,
-			[7]spiffe.Check{form, form, form, none, form, form, form},
+			"person's access token", person,
+			[9]spiffe.Check{form, none, form, form, form, none, form, form, form},
 		},
 		{
 			"placeholder of a guest", placeholder,
-			[7]spiffe.Check{form, form, form, none, form, form, form},
+			[9]spiffe.Check{form, none, form, form, form, none, form, form, form},
 		},
 	}
 }

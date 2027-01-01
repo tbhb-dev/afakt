@@ -275,7 +275,6 @@ components:
   out_hostresources: {in: internal/adapter/outbound/hostresources}
   out_vmprovider_boot: {in: internal/adapter/outbound/vmprovider/boottest}
   out_vmprovider_dial: {in: internal/adapter/outbound/vmprovider/boottest/testdata/dial}
-  out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_registryhttp: {in: internal/adapter/outbound/registryhttp}
@@ -718,10 +717,6 @@ deps:
   driver_linux_cloudhypervisor:
     mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
-  out_cloudhypervisor_boot:
-    mayDependOn: [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, supervisor_boottest,
-                  domain_workload, s_guestconn]
-    canUse: [oci_registry, xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   out_vz_boot:
     mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, supervisor_boottest, domain_workload, s_guestconn,
