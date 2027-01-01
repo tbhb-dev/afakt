@@ -30,8 +30,7 @@ const (
 // The database fixtures stand in for worker reports and need no virtual machine.
 func TestProgramListsWorkloads(t *testing.T) {
 	skipWhileCallersAreRefused(t)
-
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	server := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 

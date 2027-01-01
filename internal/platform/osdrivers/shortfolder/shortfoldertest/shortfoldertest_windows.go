@@ -8,16 +8,13 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
 )
 
 // Data returns a new folder for a server's data, with a short path.
 func Data(t *testing.T) string {
 	t.Helper()
 
-	const prefix = "af"
-
-	folder, err := os.MkdirTemp(shortfolder.Parent(os.TempDir(), prefix), prefix)
+	folder, err := create()
 	if err != nil {
 		t.Fatal(err)
 	}

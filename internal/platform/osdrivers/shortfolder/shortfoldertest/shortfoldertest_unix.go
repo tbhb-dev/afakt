@@ -5,11 +5,21 @@
 
 package shortfoldertest
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
-// Data returns a new folder for a server's data. Its path is short where TMPDIR is /tmp.
+// Data returns a new folder for a server's data, with a short path.
 func Data(t *testing.T) string {
 	t.Helper()
 
-	return t.TempDir()
+	folder, err := create()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	return folder
 }

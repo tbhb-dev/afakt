@@ -584,8 +584,7 @@ func saveNote(t *testing.T, apiSocket, linkSocket string) {
 }
 
 func TestServerLifecycle(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
@@ -699,9 +698,7 @@ func awaitStopping503(ctx context.Context, t *testing.T, apiSocket string) {
 
 func TestShutdownOrder(t *testing.T) {
 	skipWhileCallersAreRefused(t)
-
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)

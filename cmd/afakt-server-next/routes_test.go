@@ -59,8 +59,7 @@ func writeTestKeyFile(t *testing.T, dir string) string {
 
 func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 	skipWhileCallersAreRefused(t)
-
-	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+	t.Parallel()
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
@@ -115,7 +114,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 }
 
 func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	keyFile := writeTestKeyFile(t, dir)

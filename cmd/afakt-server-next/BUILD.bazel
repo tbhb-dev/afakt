@@ -164,6 +164,10 @@ go_test(
         "workloadapi_test.go",
         "workloads_test.go",
     ],
+    args = [
+        "-test.parallel=4",
+        "-test.timeout=270s",
+    ],
     data = [
         ":afakt-server-next_pure",
         "//cmd/afakt-next",
