@@ -15,6 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/af",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/agents/internal/adapters/shellguard",
         "//internal/modules/agents/internal/cli/af/agent",
         "//internal/platform/cli",
         "//sdk/go",

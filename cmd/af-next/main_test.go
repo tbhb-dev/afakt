@@ -5,11 +5,19 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"io"
+	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/rogpeppe/go-internal/testscript"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
@@ -84,6 +92,51 @@ func TestRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Liveness: a full standard error keeps a failed hook for 10 milliseconds and no longer.
+func TestBlockedHookDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer func() {
+			_ = reader.Close()
+			_ = writer.Close()
+		}()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		start := time.Now()
+		status := run(ctx, cli.Process{
+			Args: []string{"agent", "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
+			Stderr: writer, Version: e2eVersion,
+			LookupEnv: func(string) (string, bool) { return "", false },
+		})
+
+		synctest.Wait()
+
+		if status != 2 || time.Since(start) != 10*time.Millisecond {
+			t.Fatalf("exit %d after %v with blocked standard error", status, time.Since(start))
+		}
+	})
+}
+
+// The built program answers the present af's script of hook calls in the same way.
+func TestCheckCommand(t *testing.T) {
+	t.Parallel()
+
+	binary := testutil.Binary(t, os.Getenv("AF_NEXT_TEST_BIN"))
+
+	var params testscript.Params
+
+	params.Files = []string{testutil.Runfile(t, "test/e2e/af/testdata/agent-check-command.txt")}
+	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
+		"af": testutil.Command("af", binary),
+	}
+
+	testscript.Run(t, params)
 }
 
 // Each command of the program has a name from the vocabulary of go-cli-007.
