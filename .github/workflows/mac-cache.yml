@@ -75,7 +75,7 @@ jobs:
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/llmlink:llmlink_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
-            //internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos:macos_test \
+            //internal/platform/osdrivers/secretstore/macos:macos_test \
             //internal/adapter/outbound/serverprocess:serverprocess_test \
             //internal/modules/watchdog/internal/adapters/serverprocess:serverprocess_test \
             //internal/adapter/outbound/vendortool:vendortool_test \
