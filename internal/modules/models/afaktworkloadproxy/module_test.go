@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"slices"
 	"testing"
@@ -21,15 +20,12 @@ import (
 
 const githubHost = "api.github.com"
 
-var errNoServer = errors.New("no server")
-
 func deps(profile string, hosts map[string]http.Handler) afaktworkloadproxy.Deps {
 	return afaktworkloadproxy.Deps{
-		Log:        slog.New(slog.DiscardHandler),
-		WorkloadID: "workload-1",
-		Profile:    profile,
-		Server:     func(context.Context) (net.Conn, error) { return nil, errNoServer },
-		Hosts:      hosts,
+		Log:     slog.New(slog.DiscardHandler),
+		Profile: profile,
+		Server:  http.DefaultTransport, // No test here sends a request.
+		Hosts:   hosts,
 	}
 }
 
@@ -78,9 +74,12 @@ func TestNewRefuses(t *testing.T) {
 	var none afaktworkloadproxy.Deps
 
 	badHost := map[string]http.Handler{egress.ModelName: http.NotFoundHandler()}
+	noServer := deps("claude-code:try", nil)
+	noServer.Server = nil
 
 	for name, incomplete := range map[string]afaktworkloadproxy.Deps{
 		"nothing":       none,
+		"no server":     noServer,
 		"bad profile":   deps("invalid", nil),
 		"the model too": deps("claude-code:try", badHost),
 	} {

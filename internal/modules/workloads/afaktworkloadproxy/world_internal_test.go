@@ -4,7 +4,7 @@
 package afaktworkloadproxy
 
 // The world around the proxy in a test: a guest behind real TLS, a supervisor on a socket, programs that speak HTTPS,
-// the model proxy of the module models, a stand-in for the server's socket, and one for GitHub.
+// the model proxy of the module models, a stand-in for the server's model route, and one for GitHub.
 
 import (
 	"bufio"
@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -418,45 +419,22 @@ func site(t *testing.T, roots *authority, seen *asked) *httptest.Server {
 	return server
 }
 
-// server is a stand-in for the server's socket. It has the route that would give the values of credentials.
-func server(t *testing.T, seen *asked) string {
-	t.Helper()
+// modelRoute is a stand-in for the server's route for model requests, as the proxy's link reaches it.
+type modelRoute struct{ seen *asked }
 
-	var (
-		config    net.ListenConfig
-		protocols http.Protocols
-	)
+func (m modelRoute) RoundTrip(request *http.Request) (*http.Response, error) {
+	m.seen.note(request)
 
-	path := socketPath(t)
-
-	listener, err := config.Listen(t.Context(), "unix", path)
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return ""
+	_, err := io.Copy(io.Discard, request.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read the model request: %w", err)
 	}
 
-	protocols.SetUnencryptedHTTP2(true)
+	response := new(http.Response)
+	response.StatusCode, response.Header = http.StatusOK, http.Header{}
+	response.Body = io.NopCloser(strings.NewReader("a model's answer"))
 
-	served := new(http.Server)
-	served.Protocols = &protocols
-	served.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		seen.note(request)
-
-		if request.URL.Path == "/v1/workloads/"+workloadID+"/credentials/values" {
-			_, _ = io.WriteString(writer, madeUp)
-
-			return
-		}
-
-		_, _ = io.WriteString(writer, "a model's answer")
-	})
-
-	go func() { _ = served.Serve(listener) }()
-
-	t.Cleanup(func() { _ = served.Close() })
-
-	return path
+	return response, nil
 }
 
 // outside is the dialer to the world: the stand-in for GitHub, one site that echoes, and whatever a test adds.
@@ -666,7 +644,7 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 		)
 
 	document, host := linkKeys(t)
-	document.ServerSocket = server(t, around.server)
+	document.ServerSocket = "/unused"
 
 	if change != nil {
 		change(&document)
@@ -707,16 +685,12 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 	}
 
 	w.module = module
-	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.New(
-			slog.DiscardHandler,
-		),
-		WorkloadID: workload,
-		Profile:    profile,
-		Server:     dial,
-		Hosts:      module.Hosts(),
+		Log:     slog.New(slog.DiscardHandler),
+		Profile: module.LLMProfile(),
+		Server:  modelRoute{seen: w.server},
+		Hosts:   module.Hosts(),
 	})
 	if err != nil || model == nil {
 		t.Fatal(err)

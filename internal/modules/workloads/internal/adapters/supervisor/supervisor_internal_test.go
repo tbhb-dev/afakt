@@ -45,6 +45,7 @@ const (
 	proxyFixture = "proxy-test-github"
 	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
+	modelRoute   = "/v1/llm/requests"
 )
 
 var (
@@ -105,7 +106,6 @@ func TestSuperviseNormalUse(t *testing.T) {
 }
 
 // Never: a workload whose proxy gets no token, without a word in the log about why.
-// While model requests still take link.sock, they must not wait for a token that they don't need yet.
 func TestARefusalOfTheFirstTokenIsInTheLog(t *testing.T) {
 	t.Parallel()
 
@@ -121,13 +121,6 @@ func TestARefusalOfTheFirstTokenIsInTheLog(t *testing.T) {
 
 	t.Cleanup(booted.Close)
 
-	create := receive(ctx, t, fixture.guest.created)
-	if create == nil {
-		t.Fatal("no container created")
-
-		return
-	}
-
 	eventually(t, 0, func() bool {
 		said, err := os.ReadFile(filepath.Join(fixture.dir, "proxy.log"))
 		if err != nil {
@@ -137,11 +130,6 @@ func TestARefusalOfTheFirstTokenIsInTheLog(t *testing.T) {
 		return strings.Contains(string(said),
 			"no tokens for the workload proxy: the server refused the supervisor's token")
 	})
-
-	status, answer := fixture.request(ctx, create.CACertificate, egress.ModelName)
-	if status != http.StatusOK || answer != "authorized\n" {
-		t.Errorf("got response status %d and %d bytes", status, len(answer))
-	}
 
 	fixture.noSecretInFiles()
 }
@@ -182,6 +170,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	t.Helper()
 
 	ctx, fixture := newWorld(t, proxy)
+
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
@@ -516,7 +505,8 @@ func containerCreate() workloads.GuestContainer {
 }
 
 // serveAPI serves the server's routes for the supervisor of an instance, which answer
-// only its own token.
+// only its own token. The route for models answers a token that the route for tokens
+// gave.
 func (fixture *world) serveAPI() handover.Access {
 	t := fixture.t
 	t.Helper()
@@ -534,6 +524,8 @@ func (fixture *world) serveAPI() handover.Access {
 			fixture.takeRecord(writer, request)
 		case "/v1/token":
 			fixture.answerToken(writer, request, bundle)
+		case modelRoute:
+			answerModel(writer, request)
 		default:
 			writer.WriteHeader(http.StatusNotFound)
 		}
@@ -562,7 +554,8 @@ func (fixture *world) answerToken(
 	_, _ = fmt.Fprintf(writer, answer, tokenOf(1), bundle)
 }
 
-// serveLink serves link.sock, which has the routes for credentials and for models.
+// serveLink serves link.sock, which has only the route for credentials: model requests
+// go over the proxy's own link.
 func (fixture *world) serveLink(server net.Listener, status int) {
 	fixture.t.Helper()
 
@@ -576,9 +569,8 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
-		case "/v1/llm/requests":
-			answerModel(writer, request)
 		default:
+			fixture.t.Errorf("an unexpected request over link.sock: %s", request.URL.Path)
 			writer.WriteHeader(http.StatusNotFound)
 		}
 	})
@@ -620,14 +612,16 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
+// answerModel answers only a request of the model route that shows a token of the supervisor's and names no workload.
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
 	harness, err := http.ReadRequest(bufio.NewReader(request.Body))
-	if err != nil || request.Method != http.MethodPost || head.Get("Afakt-Workload-Id") != "wl_1" ||
-		head.Get(
-			"Afakt-Profile",
-		) != "claude-code:main" || head.Get("X-Forwarded-Host") != egress.ModelName {
+	if err != nil || request.Method != http.MethodPost || request.URL.Path != modelRoute ||
+		numberOf(
+			head.Get("Authorization"),
+		) < 1 || head.Get("Afakt-Workload-Id")+head.Get("Afakt-Profile") != "" ||
+		head.Get("X-Forwarded-Host") != egress.ModelName {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
