@@ -22,6 +22,10 @@ x-afakt-code:
     names: [Migrate, Compare, ErrTooNew]
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [checkVersion, migrateDatabase]
+  - file: internal/platform/database/migrate.go
+    names: [Migrate, Compare, ErrTooNew]
+  - file: internal/platform/database/postgres/store.go
+    names: [migrateDatabase]
 ---
 
 # The server gets another program's database

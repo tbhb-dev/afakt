@@ -894,3 +894,6 @@ vulnscan
 Sparkline
 uncordon
 Uncordoned
+cloudhypervisor
+guestclient
+osdrivers

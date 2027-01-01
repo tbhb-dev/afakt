@@ -18,6 +18,12 @@ sidebar: {order: 9}
 x-afakt-paths:
   - internal/support/cow/
   - internal/driver/files/
+  - internal/modules/workloads/internal/adapters/cow/
+  - internal/platform/osdrivers/files/sparse_darwin.go
+  - internal/platform/osdrivers/files/sparse_linux.go
+  - internal/platform/osdrivers/files/sparse_unix.go
+  - internal/platform/osdrivers/files/sparse_windows.go
+  - internal/modules/workloads/internal/osdrivers/vmfiles/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
