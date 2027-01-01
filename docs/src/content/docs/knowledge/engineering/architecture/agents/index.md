@@ -62,7 +62,7 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Claude Code, Codex, and `agy` in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
-| `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
+| `afakt agent run` | Planned | [The command](execution.md#the-command-afakt-agent-run) |
 | Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
 | Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
 | A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |

@@ -74,6 +74,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/handover",
         "//internal/platform/idbytes",
         "//internal/platform/spiffe",
         "//internal/platform/typeid",
@@ -89,6 +90,7 @@ go_test(
         "claim_loop_internal_test.go",
         "claim_output_internal_test.go",
         "claim_output_live_internal_test.go",
+        "claim_reissue_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",
         "content_sweep_test.go",
@@ -136,6 +138,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/handover",
         "//vendor/pgregory.net/rapid",
     ],
 )

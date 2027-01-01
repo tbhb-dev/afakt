@@ -134,7 +134,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 		}
 	})
 
-	err := provider.RunInstance(ctx, instance, 1, free)
+	err := provider.RunInstance(ctx, instance, 1, free, nil)
 	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
 		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
 	}
@@ -158,7 +158,7 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 	provider, instance := prepareLaunch(t)
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
 
-	err := provider.RunInstance(ctx, instance, 1, free)
+	err := provider.RunInstance(ctx, instance, 1, free, nil)
 	if forbidsBreakaway {
 		if err == nil || !errors.Is(err, os.ErrPermission) ||
 			!strings.Contains(err.Error(), "start afakt from outside it") {
