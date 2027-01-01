@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
@@ -528,14 +529,14 @@ func TestJoinFailures(t *testing.T) {
 		worker string
 		want   error
 	}{
-		"no string": {workloads.NewCredentialToken("nonsense"), "a", workloads.ErrInvalidJoinString},
+		"no string": {workloads.NewCredentialToken("nonsense"), "a", joinstring.ErrInvalid},
 		"a token that isn't one": {
 			invitationTo(t, server.address, server.ca.bundle(t, 1), spiffe.NewSecret("nonsense")), "a",
-			workloads.ErrInvalidJoinString,
+			joinstring.ErrInvalid,
 		},
 		"a bundle that isn't one": {
 			invitationTo(t, server.address, []byte(`{"keys":[]}`), server.tokens.JoinToken(t, "a")), "a",
-			workloads.ErrInvalidJoinString,
+			joinstring.ErrInvalid,
 		},
 		"a wrong name": {server.invitation("name"), "Not A Name", app.ErrWorkerName},
 		"an ended token": {

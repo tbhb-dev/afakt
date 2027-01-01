@@ -269,7 +269,7 @@ change rules/agent_use/run.py
 change design/project.bzl
 # They don't hide what another file in the same change picks.
 echo changed >>rules/design/defs.bzl
-change cmd/afakt-guest-init/linked.bzl binary mac
+change cmd/linked.bzl binary mac
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
