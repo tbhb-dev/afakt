@@ -133,10 +133,10 @@ func TestServerEnds(t *testing.T) {
 	for _, test := range []struct{ kind, name, command string }{
 		{claude, named, useClaude},
 		{"codex-login", named, invoked + " llm profile create codex work --secret work"},
-		{github, named, invoked + " workload create --image IMAGE --github-token work"},
+		{github, named, afInvoked + " workload create --image IMAGE --github-token work"},
 		{sshKey, named, invoked + " secret create ssh-key work"},
 		// A name that the server can't take can be a token, so it isn't repeated.
-		{github, marker + "_1", invoked + " workload create --image IMAGE --github-token NAME"},
+		{github, marker + "_1", afInvoked + " workload create --image IMAGE --github-token NAME"},
 	} {
 		status, out := failed(
 			t.Context(),

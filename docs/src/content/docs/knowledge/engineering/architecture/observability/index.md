@@ -3,7 +3,7 @@ type: Index
 title: Observability architecture
 description: How afakt records what it does, where the records go in each mode, and who reads them, for people and agents who build it.
 status: draft
-updated: "2026-12-25"
+updated: "2027-01-01"
 tags: [afakt, observability, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -105,4 +105,4 @@ Everything else on these pages is a proposal.
 - The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
 - On main today, `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
-- afakt's own code doesn't send spans or metrics for anything else.
+- afakt's own code doesn't send spans or metrics for anything else. The server and worker can send them, and don't record any yet.

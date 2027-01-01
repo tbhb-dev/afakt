@@ -9,44 +9,56 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
+	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
-func TestRun(t *testing.T) {
-	t.Parallel()
+type runCase struct {
+	name   string
+	args   []string
+	env    map[string]string
+	out    string
+	stderr string
+	status int
+}
 
+func runCases() []runCase {
 	const (
+		versionWord = "version"
 		versionJSON = "{\"schema_version\":\"v1\",\"version\":\"test-build\"}\n"
 		usageJSON   = "{\"code\":\"usage\",\"exit_code\":1,"
 	)
 
-	for _, test := range []struct {
-		name   string
-		args   []string
-		env    map[string]string
-		out    string
-		stderr string
-		status int
-	}{
-		{name: "version flag", args: []string{"--version"}, out: "test-build\n", env: nil, stderr: "", status: 0},
-		{name: "version command", args: []string{"version", "--json"}, out: versionJSON, env: nil, stderr: "", status: 0},
+	return []runCase{
+		{"version flag", []string{"--version"}, nil, "test-build\n", "", 0},
+		{"version command", []string{versionWord, "--json"}, nil, versionJSON, "", 0},
 		{
-			name: "agent output", args: []string{"version"}, env: map[string]string{"AI_AGENT": "1"},
-			out: versionJSON, stderr: "", status: 0,
+			"agent output",
+			[]string{versionWord},
+			map[string]string{"AI_AGENT": "1"},
+			versionJSON, "", 0,
 		},
 		{
-			name: "wrong flag", args: []string{"kb", "check", "--bad", "--json"}, status: 1, env: nil, out: "",
-			stderr: usageJSON + "\"hint\":\"af kb check --help\",\"message\":\"unknown flag: --bad\"," +
-				"\"schema_version\":\"v1\"}\n",
+			"wrong flag",
+			[]string{"kb", "check", "--bad", "--json"},
+			nil, "",
+			usageJSON + "\"hint\":\"af kb check --help\",\"message\":\"unknown flag: --bad\"," +
+				"\"schema_version\":\"v1\"}\n", 1,
 		},
 		{
-			name: "invalid assembly", args: []string{"kb", "assemble", "--plain"}, status: 1, env: nil, out: "",
-			stderr: "error: usage: give --file or --id and use nonempty values\n",
+			"invalid assembly",
+			[]string{"kb", "assemble", "--plain"},
+			nil, "",
+			"error: usage: give --file or --id and use nonempty values\n", 1,
 		},
-		{
-			name: "empty hook result", args: []string{"kb", "check", "--format", "hook"}, out: "{}\n",
-			env: nil, stderr: "", status: 0,
-		},
-	} {
+		{"empty hook result", []string{"kb", "check", "--format", "hook"}, nil, "{}\n", "", 0},
+	}
+}
+
+func TestRun(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range runCases() {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -71,5 +83,63 @@ func TestRun(t *testing.T) {
 					status, &out, &stderr, test.status, test.out, test.stderr)
 			}
 		})
+	}
+}
+
+// Each command of the program has a name from the vocabulary of go-cli-007.
+func TestCommandNames(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	root, flags, mode := newRoot(process)
+	server := serverclient.New(process, root.PersistentFlags())
+
+	err := registerModules(root, process, flags, mode, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clitest.CheckTree(t, root)
+}
+
+// Inside a workload nothing names a socket, so every workload command refuses with
+// socket-required before connecting anywhere. The present afakt's variables name none.
+func TestWorkloadRequiresSocket(t *testing.T) {
+	t.Parallel()
+
+	present := map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"}
+
+	for _, env := range []map[string]string{nil, present} {
+		for _, test := range []struct {
+			args   string
+			status int
+		}{
+			{"workload list", 1},
+			{"workload view " + e2eWorkloadID, 1},
+			{"workload logs " + e2eWorkloadID, 1},
+			{"workload stop " + e2eWorkloadID, 1},
+			{"workload create --image " + e2eImage, 1},
+			{"workload run --image " + e2eImage + " -- echo hi", 125},
+		} {
+			var out, stderr strings.Builder
+
+			status := run(t.Context(), cli.Process{
+				Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
+				Stdout: &out, Stderr: &stderr, Version: e2eVersion,
+				LookupEnv: func(key string) (string, bool) {
+					value, set := env[key]
+
+					return value, set
+				},
+			})
+			if status != test.status || out.Len() != 0 ||
+				!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+				t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
+					env, test.args, status, &out, &stderr)
+			}
+		}
 	}
 }

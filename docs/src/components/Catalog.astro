@@ -10,6 +10,8 @@ import { capital } from "../records/model"
 import Prose from "./Prose.astro"
 
 interface Row {
+  /** The row's anchor, for a link to it on the list. */
+  id?: string
   href: string
   title: string | InlinePart[]
   /** Other names that find the row first, such as a rule's ID or a term's short forms. */
@@ -105,7 +107,7 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
             {rows.map(row => {
               const part = row.part ?? capital(title)
               return (
-                <li data-path={path} data-apart={apart} data-pointer={row.pointer} data-values={JSON.stringify(row.values)} data-names={row.names && JSON.stringify(row.names)} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
+                <li id={row.id} data-path={path} data-apart={apart} data-pointer={row.pointer} data-values={JSON.stringify(row.values)} data-names={row.names && JSON.stringify(row.names)} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
                   <div class="line">
                     <span><a href={row.href}><Prose {...typeof row.title === "string" ? { text: row.title } : { parts: row.title }} /></a>{row.note}</span>
                     {apart && <span class="page-status-badge" data-variant="danger" data-best hidden>{capital(apart)}</span>}

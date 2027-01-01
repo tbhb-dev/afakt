@@ -139,6 +139,12 @@ func (p *pull) configured(
 	}
 
 	data, err = content.FetchAll(ctx, p.repo.Blobs(), manifest.Config)
+	// Only the requested digest can be unknown for good. A manifest names the configuration,
+	// and ghcr.io can briefly say "not found" about what it has, so another try can pass.
+	if absent(err) {
+		err = os.ErrNotExist
+	}
+
 	if err != nil {
 		return nil, p.lookupFailure(ctx, err)
 	}
