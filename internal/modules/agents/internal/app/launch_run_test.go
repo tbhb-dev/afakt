@@ -234,7 +234,7 @@ func TestFollowReadError(t *testing.T) {
 }
 
 // create runs [app.Runner.Create] for a new launch against fake, and returns its record.
-func create(t *testing.T, fake *ended) (agents.LaunchRecord, error) {
+func create(t *testing.T, fake *ended, logs *strings.Builder) (agents.LaunchRecord, error) {
 	t.Helper()
 
 	var record agents.LaunchRecord
@@ -245,7 +245,8 @@ func create(t *testing.T, fake *ended) (agents.LaunchRecord, error) {
 
 	store := newMemory(record)
 	runner := app.Runner{
-		ProjectID: project, Store: store, Workloads: fake, Log: slog.New(slog.DiscardHandler),
+		ProjectID: project, Store: store, Workloads: fake,
+		Log: slog.New(slog.NewTextHandler(logs, nil)),
 	}
 
 	err := runner.Create(t.Context(), launchID)
@@ -254,7 +255,8 @@ func create(t *testing.T, fake *ended) (agents.LaunchRecord, error) {
 }
 
 // Safety: a permanent refusal of the private image ends the launch at once as failed, with
-// the reason, the image reference, and the fix command, and never leaks outside values.
+// the reason, the image reference, and the fix command, and never leaks outside values,
+// into the result or into the log.
 func TestCreateImageRefusal(t *testing.T) {
 	t.Parallel()
 
@@ -291,9 +293,12 @@ func TestCreateImageRefusal(t *testing.T) {
 			fake := work("", "")
 			fake.createErr = test.err
 
-			record, err := create(t, fake)
+			logs := new(strings.Builder)
+
+			record, err := create(t, fake, logs)
 			if err != nil || record.Result.Outcome != agents.Failed ||
-				record.Result.Reason != test.reason || record.WorkloadID != "" {
+				record.Result.Reason != test.reason || record.WorkloadID != "" ||
+				!strings.Contains(logs.String(), "reason="+test.reason) {
 				t.Fatalf("%+v, %v", record.Result, err)
 			}
 
@@ -303,8 +308,8 @@ func TestCreateImageRefusal(t *testing.T) {
 				}
 			}
 
-			if strings.Contains(record.Result.Reason+record.Result.Message, outside) {
-				t.Errorf("leaked outside value in %+v", record.Result)
+			if strings.Contains(record.Result.Reason+record.Result.Message+logs.String(), outside) {
+				t.Errorf("leaked outside value in %+v or %s", record.Result, logs)
 			}
 		})
 	}
@@ -329,7 +334,7 @@ func TestCreateUnreachableRetries(t *testing.T) {
 				Image: image, Cause: &workloads.ImageError{Kind: kind, Reason: ""},
 			}
 
-			record, err := create(t, fake)
+			record, err := create(t, fake, new(strings.Builder))
 			if !errors.Is(err, kind) || record.Ended() {
 				t.Errorf("%+v, %v", record.Result, err)
 			}

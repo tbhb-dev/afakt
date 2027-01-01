@@ -60,16 +60,13 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 		return fmt.Errorf("write the launch's input: %w", err)
 	}
 
-	request := workloadOf(record.Launch)
-	image := request.Spec.Containers[0].Image
-
-	created, err := r.Workloads.CreateWorkload(ctx, request, input)
-	reason, message := domain.Refusal(image, err)
+	created, err := r.Workloads.CreateWorkload(ctx, workloadOf(record.Launch), input)
+	reason, message := domain.Refusal(workloadOf(record.Launch).Spec.Containers[0].Image, err)
 
 	switch {
 	case reason != "":
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
-			"launch_id", launchID, "reason", err)
+			"launch_id", launchID, "reason", reason) // The error can have the registry's text.
 
 		return r.end(ctx, unstarted(launchID, agents.Failed, reason, message))
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):

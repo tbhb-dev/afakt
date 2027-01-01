@@ -222,6 +222,10 @@ func (e *hintedError) Hint() string { return e.hint }
 // object. It returns an error for every outcome but a success.
 func Show(view View, launch agents.AgentLaunchResult) error {
 	failure := failureOf(view.Invocation, launch)
+	// For JSON, which has the server's message as it is.
+	if launch.Message != nil {
+		launch.Message = new(reaching(view.Invocation, *launch.Message))
+	}
 
 	err := write(view, launch, failure != nil)
 	if err != nil {
@@ -304,34 +308,29 @@ func failureOf(invocation func() string, launch agents.AgentLaunchResult) error 
 
 	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s.%s %s",
 		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status,
-		detailSentence(launch.Message), aboutOutput(launch))
+		detailSentence(invocation, launch.Message), aboutOutput(launch))
 
 	workload, next := aboutWorkload(invocation, launch)
-
-	return &hintedError{
-		err:  cli.NewCodeError(code, message+workload),
-		hint: fixHint(invocation, launch.Reason, next),
+	if next == "" && (launch.Reason == imageTokenMissing || launch.Reason == imageTokenRefused) {
+		next = invocation() + " secret create github-packages-token NAME"
 	}
+
+	return &hintedError{err: cli.NewCodeError(code, message+workload), hint: next}
 }
 
-func detailSentence(detail *string) string {
+func detailSentence(invocation func() string, detail *string) string {
 	if detail == nil || *detail == "" {
 		return ""
 	}
 
-	return " " + strings.TrimSuffix(cli.Escape(*detail), ".") + "."
+	// Escape first, so that the command line stays as a shell reads it.
+	return " " + strings.TrimSuffix(reaching(invocation, cli.Escape(*detail)), ".") + "."
 }
 
-func fixHint(invocation func() string, reason, next string) string {
-	if next != "" {
-		return next
-	}
-
-	if reason == imageTokenMissing || reason == imageTokenRefused {
-		return invocation() + " secret create github-packages-token NAME"
-	}
-
-	return ""
+// reaching puts this command line where the server's text names the program, because the
+// server doesn't know the socket that reaches it.
+func reaching(invocation func() string, text string) string {
+	return strings.ReplaceAll(text, "afakt-next secret ", invocation()+" secret ")
 }
 
 // neverRan says whether no agent ran in the launch.
