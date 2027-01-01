@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-sonnet-5-6
   at: "2027-01-01T02:20:00Z"
 tags: [security, cli, agents]
-sidebar: {label: Attribution, order: 1}
+sidebar: {label: Attribution, order: 3}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

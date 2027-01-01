@@ -1,0 +1,91 @@
+---
+type: RFC Page
+title: Security and threat model
+description: The new sign-in credential in afakt's threat model, covering its storage, access, scope, lifecycle, cross-proof refusal matrix, and audit records.
+x-afakt-id: 01mb7mge0zf4e8764h4zywrk73
+x-afakt-relations: {part-of: [index.md]}
+generated:
+  by: antigravity/gemini-neon
+  at: "2027-01-01T03:30:00Z"
+tags: [security, cli, agents]
+sidebar: {label: Security and threats, order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Security and threat model
+
+The operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md). Agents running in Claude Code, Codex, or agy sessions on the operator's computer share that account and its sign-in. Everything inside a workload remains hostile.
+
+This page extends the threat models of [RFC-0022](../0022-passkeys-and-oauth/threat-model.md) and [RFC-0023](../0023-spiffe-identities/threat-model.md) with the new `af` sign-in credential.
+
+## The new credential
+
+| Asset | Class | Where it's stored | Who can read it | What it opens | How it ends |
+| --- | --- | --- | --- | --- | --- |
+| **`af` sign-in private key** (ECDSA P-256) | Restricted | Created at `af auth login` on the user's computer, and kept in macOS Keychain (`afakt-af/<keyId>`), Windows Credential Manager (`afakt-af/<keyId>`), or a `0600` file (`key-<keyId>.key`) on Linux or with `--key-in-file`. Never leaves the computer | On macOS, signed `af` releases with the same identifier (without prompting). On Windows, programs of the user's logon. In a file, any program of the user's account | **Only** the allowlisted `agent` and `workload` routes, `GET /v1/auth/whoami`, `DELETE /v1/auth/session`, and `GET /api/v1/system/version` on the `af` API. Never secrets, workers, administration, or new sign-in tokens | At once on `af auth logout` or `afakt auth delete ID`. Also after 24 hours when its certificate expires, on replacement by a new `af auth login` (after the 60-second active-replacement overlap), or on `afakt admin authority create` |
+| **`af` pasted sign-in string** (`afakt_af_…`) | Confidential | Created on the server's Unix socket, and never stored on the server. Travels through terminal, clipboard, or SSH pipe to `af auth login` | Whoever sees the terminal, clipboard, shell history, or `--token` argument | One `af` sign-in (`POST /v1/auth/login`) | On first use, after 5 minutes, or on `afakt auth token delete ID` |
+| **`af` X.509-SVID and `signin.json`** | Internal (not secret) | `signin.json` in `af`'s state folder | Programs of the user's account | Useless without the matching private key | Replaced at next sign-in or deleted on `af auth logout` |
+
+**New trust boundary.** The boundary sits between the user's computer (`af`) and the server's `af` API listener over Transport Layer Security (TLS) 1.3 and HTTP/2. Both sides prove their identity with X.509-SVIDs (or server X.509-SVID plus one-time token at login), with the server terminating TLS directly and `SessionTicketsDisabled: true`. As in [RFC-0023](../0023-spiffe-identities/threat-model.md#boundaries-phase-4), the `af` API assumes a private network by default. Opening it to the internet requires per-address rate limits first.
+
+## Risks and limits
+
+| Risk | What limits it | What stays |
+| --- | --- | --- |
+| Somebody steals the `af` private key | Route allowlist blocks secrets, workers, administration, and new sign-in tokens. The certificate ends after 24 hours, every request checks the server, and `afakt auth delete ID` stops it at once | Until expiry or deletion, the thief can start, read, and stop agent runs and workloads |
+| Somebody replays a certificate from before a sign-out after the user signs back in with the same UUIDv5 ID | Every request compares the certificate's public key against the server's active sign-in record, and sign-out or deletion forgets all rows in `identity_certificates` | None. Old certificates never work again |
+| Somebody intercepts the pasted `afakt_af_` string and uses it first | Single-use atomic update, 5-minute expiry. The operator's paste fails with `TokenUsed` naming the token ID. `afakt auth token list` shows which sign-in used it, and `afakt auth delete ID` ends it | Their sign-in can call allowlisted routes until the operator deletes it |
+| The operator pastes a stranger's string | `af auth login` shows the server address and trust domain and asks before sending anything (unless the caller passes `--yes`) | A stranger's string with `--yes`, or accepted by mistake, connects `af` to that server |
+| A route accepts one proof in place of another (worker, workload, server, `af`, or OAuth) | Separate listeners, exact SPIFFE subject kinds, single audience per token, distinct pasted prefixes, and an automated test for every cell in the [matrix below](#cross-proof-refusal-matrix) | A new route added without its check (caught by the route test) |
+| Somebody forges an `af` certificate with a stolen authority key | `identity_certificates` check at every request refuses unknown certificates and raises an alarm. `afakt admin authority create` replaces the authority | Passing for the server toward `af` until the operator replaces the authority, same as RFC-0023 |
+| Cloned virtual machines share a machine ID | New sign-in on the clone replaces the original's public key, breaking the original's sign-in and exposing the collision | Brief disruption until the clone resets its machine ID |
+| A hostile workload tries to use an `af` sign-in | `af` refuses when `/.afakt` exists. Workload egress blocks the server's private addresses, and workload certificates fail the `/af/ID` check on the `af` API | A workload explicitly granted network access to the `af` API plus a leaked `afakt_af_` string, mitigated by keeping strings out of workloads |
+| A token, private key, pasted string, or certificate request enters logs or errors | Redacted Go types (`[secret]`), flag error scrubbing (`withoutString`), no `--token` in printed commands, and an automated log-leak test | Shell history if the user manually passes `--token` |
+| A misled external agent misuses `af` | Same boundary as any program in the user's account. The allowlist on the `af` API blocks secrets, workers, and administration, and `afakt.claims` records which session sent each request | Anything allowed on the `agent` and `workload` routes |
+
+## Cross-proof refusal matrix
+
+This extends [RFC-0023's proof table](../0023-spiffe-identities/threat-model.md#each-pair) with the `af` API and its two credentials. Every cell must have a test in step 7 and step 9.
+
+| Somebody shows | `POST /v1/auth/login` (`af` API) | Rest of the `af` API | `POST /v1/join` (worker API) | Rest of the worker API | Workload API | REST API (RFC-0022) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `af` sign-in token (`/af-token/ID`, aud `af-api`) | **Works** (once, 5 min) | No certificate | Audience | No certificate | Audience | Audience |
+| `af` X.509-SVID (`/af/ID`) | Doesn't count | **Works** (if active, unexpired, listed, key matches) | Refused, by its ID | Refused, by its ID | Doesn't count | Doesn't count |
+| Worker join token (`/worker-token/ID`, aud `worker-api`) | Audience | No certificate | **Works** (with statement) | No certificate | Audience | Audience |
+| Worker signed statement | `typ` | No certificate | **Works** (in body) | No certificate | `typ` | `typ` |
+| Worker X.509-SVID (`/worker/ID`) | Refused, by its ID | Refused, by its ID | Doesn't count | **Works** | Doesn't count | Doesn't count |
+| Workload JSON Web Token (JWT) SVID (`/workload/ID`) | Audience | No certificate | Audience | No certificate | **Works** (own aud) | **Works** (`api` aud) |
+| Workload X.509-SVID (`/workload/ID`) | Refused, by its ID | Refused, by its ID | Refused, by its ID | Refused, by its ID | Doesn't count | Doesn't count |
+| Server X.509-SVID (`/server`) | Refused, by its ID | Refused, by its ID | Refused, by its ID | Refused, by its ID | Doesn't count | Doesn't count |
+| Person OAuth token (`afakt_at_…`) | Form | No certificate | Form | No certificate | Form | **Works** |
+| Guest placeholder (`afakt_placeholder_…`) | Form | No certificate | Form | No certificate | Form | Form |
+
+On the `af` API, a connection presenting any certificate whose subject isn't `spiffe://DOMAIN/af/ID` fails during the TLS handshake (`VerifyConnection`) on every route, including `POST /v1/auth/login`. When `af` dials the `af` API, it accepts only `spiffe://DOMAIN/server` signed by its trust bundle and refuses worker, workload, and `af` certificates.
+
+## Audit records
+
+| Action | When | Holds |
+| --- | --- | --- |
+| `auth-tokens.create`, `auth-tokens.delete` | Operator creates or deletes a sign-in token on the socket | Token ID, expiry, and actor |
+| `auth.login` | `af` exchanges a sign-in token for a certificate | Token ID, `af` sign-in ID, computer hostname, public-key SHA-256, certificate serial, network address, and whether it replaced an active sign-in |
+| `auth.delete` | `af auth logout` or `afakt auth delete ID` ends a sign-in | `af` sign-in ID, computer hostname, and who ended it |
+| Refused proof (as in [audited actions](../../engineering/architecture/audit/actions.md#refusals)) | Invalid token, wrong certificate, mismatched public key, or unlisted certificate on the `af` API | Route pattern, rule name, network address, and (for an unlisted certificate) subject ID and serial |
+
+Every API action performed by a signed-in `af` records the operator with `afakt.proof: certificate`, `actor.session.uid` set to the `af` sign-in ID, `src_endpoint.hostname` set to the computer's recorded hostname, and any detected agent attributes in `afakt.claims`. No audit record, log line, or error contains a private key, token, pasted string, or certificate request.
+
+## After a restore
+
+As in [RFC-0023](../0023-spiffe-identities/security.md#after-a-restore), restoring an older database backup can resurrect an `af` sign-in deleted since the backup (while omitting certificates issued since the backup, which then fail until the user signs in again). After restoring a backup, run `afakt auth list` and delete any sign-in that shouldn't remain active.
+
+## Accepted risks
+
+1. **Trusted user computer and accounts.** Any program or agent session running as that user on the operator's computer can invoke `af` (or read `key-<keyId>.key` when stored in a file) and act on the allowlisted `agent` and `workload` routes.
+2. **A stolen `af` key works until its 24-hour certificate ends or the operator deletes the sign-in.** It can't reach secrets, workers, administration, or new sign-in tokens.
+3. **Agent attributes come from the caller as claims.** They identify which session ran `af` for audit and display, never for authorization.
+4. **An old database backup can bring back a deleted sign-in** until the operator removes it with `afakt auth delete`.
+
+---
+
+*An AI model drafted this security analysis. Review it before relying on it for production risk decisions.*

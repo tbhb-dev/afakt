@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+client_host: User's computer {
+  class: trust-boundary
+  label.near: top-left
+
+  operator: "Operator or\nagent session" {class: external-entity}
+  af: "af" {class: process}
+  keystore: "Key store\n(Keychain, Credential\nManager, or 0600 file)" {class: data-store}
+  state: "signin.json\n(certificate, bundle,\nkey ID)" {class: data-store}
+
+  operator -> af: "commands,\nprocess env"
+  af -> state: "read or replace,\nlocal file"
+  af -> keystore: "read or write\nprivate key, OS API"
+}
+
+server_host: Server's computer {
+  class: trust-boundary
+  label.near: top-left
+
+  admin: "Operator" {class: external-entity}
+  afakt: "afakt" {class: process}
+  socket: "Admin and API\nUnix socket" {class: process}
+  af_api: "af API listener\n(server ends TLS 1.3)" {class: process}
+  identity: "identity module\n(authority, sign-ins)" {class: process}
+  allowlist: "agents and workloads\nroutes only" {class: process}
+  restricted: "secrets, workers,\nadmin, auth tokens" {class: process}
+  db: "Server's database" {class: data-store}
+
+  admin -> afakt: "auth token commands,\nterminal"
+  afakt -> socket: "token and admin calls,\nHTTP over Unix socket"
+  socket -> restricted: "local requests,\nin-process"
+  socket -> allowlist: "local requests,\nin-process"
+  af_api -> identity: "check certificate,\npublic key, and expiry,\nin-process"
+  af_api -> allowlist: "verified af requests,\nin-process"
+  identity -> db: "tokens, sign-ins,\nissued certs, SQL"
+  allowlist -> db: "launches and workloads,\nSQL"
+}
+
+client_host.af -> server_host.af_api: "login token or X.509-SVID\n+ Afakt-Agent, TLS 1.3 HTTP/2"
