@@ -14,7 +14,7 @@ Where a command starts with `af`, run `bazelisk run //cmd/af-next --` in place o
 
 ## Assemble the context
 
-1. Pass each file or folder that you expect to change with its own `--file`, as in `af kb assemble --file internal/modules/knowledge`.
+1. Pass each file or folder that you expect to change with its own `--file`, as in `af kb assemble --plain --file internal/modules/knowledge`. With `--plain`, it prints the headings that the next steps name.
 2. To start from a page or a record, give its permanent ID with `--id`, but not the ID of one rule, which you can only look up with `af kb query id:go-layout-003`.
 3. Read each item under `Binding`. Open each page under `Index` that bears on your work, because the command doesn't quote those.
 4. Read `Not covered`, which has the starting points that have no page, or rules alone.
