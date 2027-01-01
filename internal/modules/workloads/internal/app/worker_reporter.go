@@ -101,6 +101,9 @@ type Reporter struct {
 
 	//exhaustruct:optional
 	taken *taken
+	// run is that of the worker's program, which its stops name.
+	//exhaustruct:optional
+	run int64
 }
 
 // Run gets the worker's run, does the work on the folders until ctx ends, reports
@@ -116,6 +119,7 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	defer func() { _ = identity.Close() }()
 
 	r.taken = new(taken)
+	r.run = identity.Run
 
 	var (
 		claim    atomic.Pointer[workloads.Claim]
