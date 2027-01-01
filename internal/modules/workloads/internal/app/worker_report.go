@@ -20,7 +20,7 @@ type reportStore interface {
 	StopStore
 }
 
-// ReportService registers workers, refreshes their reports, and tells them which
+// ReportService refreshes the reports of joined workers, and tells them which
 // instances to prepare or stop, on the server that holds the database lock.
 type ReportService struct {
 	store   reportStore
@@ -119,6 +119,10 @@ func (s *ReportService) Answer(
 			return errors.Join(err)
 		}
 
+		if worker.Run > report.Run {
+			return workloads.ErrRunSuperseded
+		}
+
 		if worker.Run != report.Run || worker.Sequence != int64(report.Sequence) {
 			answer.Replaced = true
 
@@ -148,19 +152,23 @@ func (s *ReportService) Answer(
 	return answer, nil
 }
 
-// save keeps the newest report of a live worker, including its name, and what it
-// says about the worker's instances, in one transaction. It fails with
-// [workloads.ErrRemoved] for a removed worker.
+// save keeps the newest report of a live worker, and what it says about the
+// worker's instances, in one transaction. A report never makes a worker and never
+// renames one. It fails with [workloads.ErrRemoved] for a removed worker,
+// [workloads.ErrRunSuperseded] for a run below the newest, and
+// [workloads.ErrWorkerNotFound] for a worker that never joined.
 func (s *ReportService) save(ctx context.Context, report workloads.Report) error {
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
-		worker, registered, err := s.store.LockOrRegisterWorker(ctx, report)
+		worker, err := s.store.LockWorker(ctx, report.ID)
 
 		switch {
-		case err != nil || registered:
+		case err != nil:
 			return errors.Join(err)
 		// Before anything else, so that no report brings a removed worker back.
 		case worker.Removed:
 			return workloads.ErrRemoved
+		case report.Run < worker.Run:
+			return workloads.ErrRunSuperseded
 		case !workloads.Newer(report.Run, int64(report.Sequence), worker.Run, worker.Sequence):
 			return nil
 		}
@@ -314,14 +322,15 @@ func (s *ReportService) notify(notice workloads.Notice) {
 	}
 }
 
-// due says whether the answer can't wait: the report is a replaced one, or a
-// reservation or stop is new to the worker. A database error is reported by
+// due says whether the answer can't wait: the report is a replaced or superseded one,
+// or a reservation or stop is new to the worker. A database error is reported by
 // the answer after the wait.
 func (s *ReportService) due(ctx context.Context, report workloads.Report, control int64) bool {
 	report.Control = &control
 	answer, err := s.Answer(ctx, report)
 
-	return err == nil && (answer.Replaced || answer.NewSince(control))
+	return errors.Is(err, workloads.ErrRunSuperseded) ||
+		err == nil && (answer.Replaced || answer.NewSince(control))
 }
 
 func (s *ReportService) wait(

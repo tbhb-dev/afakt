@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -115,6 +116,12 @@ func checkStrangers(t *testing.T, fixture reservations) {
 	must(t, err)
 	fixture.wantVouched(t, mine, instance, 1)
 
+	// A token of a stopped instance still counts, and the record says that it stops.
+	stopped, err := fixture.records.Current(ctx, fixture.parents[instance], 1)
+	if err != nil || !stopped.Stopped {
+		t.Errorf("a stopped instance: got %+v and %v", stopped, err)
+	}
+
 	fixture.confirmEnd(ctx, t, mine, instance)
 	fixture.wantNothing(t, mine.id, 1, instance, workloads.ErrInstanceEnded)
 
@@ -187,8 +194,11 @@ func (l reservations) wantCurrent(t *testing.T, workload string, number int64, i
 
 	got, err := l.records.Current(t.Context(), workload, number)
 
-	want := workloads.CurrentInstance{ID: instance, ProjectID: defaultProject, ModelAccount: false}
-	if err != nil || got != want {
+	want := workloads.CurrentInstance{
+		ID: instance, ProjectID: defaultProject, LLMProfile: "", Stopped: false,
+		Credentials: nil,
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("number %d: got %+v and %v, want %+v", number, got, err, want)
 	}
 }
@@ -200,7 +210,7 @@ func (l reservations) wantNotCurrent(t *testing.T, workload string, numbers ...i
 
 	for _, number := range numbers {
 		got, err := l.records.Current(t.Context(), workload, number)
-		if !errors.Is(err, workloads.ErrInstanceNotCurrent) || got != nothing {
+		if !errors.Is(err, workloads.ErrInstanceNotCurrent) || !reflect.DeepEqual(got, nothing) {
 			t.Errorf("number %d of %s: got %+v and %v", number, workload, got, err)
 		}
 	}

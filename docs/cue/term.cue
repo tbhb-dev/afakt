@@ -40,6 +40,9 @@ import (
 
 	"x-afakt-id"!:              #Id
 	"x-afakt-term-status"~(S)!: #TermState
+	// Ordinary English too: the site never marks this term's names, only a link to its page.
+	// Set it when more than about one use in ten means something else.
+	"x-afakt-everyday-word"?: bool
 	"x-afakt-synonyms"?:        [#TermSynonym, ...#TermSynonym]
 	"x-afakt-relations"?: #Relations & {#type: "Term", #retired: S == "retired"} & {
 		"distinct-from"?: [...#TermPath]

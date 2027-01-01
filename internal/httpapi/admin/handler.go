@@ -35,8 +35,8 @@ type Worker interface {
 	// when the caller of the API goes away. It fails with a
 	// [workloads.WorkerHasServerError], a [workloads.WorkerTokenUsedError],
 	// [workloads.ErrWorkerWrongServer], [workloads.ErrWorkerTokenEnded],
-	// [workloads.ErrNameInUse], [workloads.ErrWorkerKeychain], or
-	// [workloads.ErrWorkerServerAway].
+	// [workloads.ErrNameInUse], [workloads.ErrWorkerKeychain],
+	// [workloads.ErrWorkerNoKeyStore], or [workloads.ErrWorkerServerAway].
 	Join(
 		ctx context.Context,
 		join workloads.JoinString,

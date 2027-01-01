@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	adminapi "go.tbhb.dev/afakt/internal/httpapi/admin"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -61,19 +62,20 @@ func (r *runner) wait() error {
 
 type runtimeOptions struct {
 	token     process.Token // Of this process.
-	probe     probeTiming
 	stopLimit time.Duration
 }
 
 func defaultRuntimeOptions() runtimeOptions {
-	return runtimeOptions{
-		token:     process.Self(),
-		probe:     defaultProbeTiming(),
-		stopLimit: moduleStopLimit,
-	}
+	return runtimeOptions{token: process.Self(), stopLimit: moduleStopLimit}
 }
 
 func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
+	return runWith(ctx, proc, mods, defaultRuntimeOptions())
+}
+
+// runWith is run with options that a test can give, such as the token of a process
+// that isn't elevated.
+func runWith(ctx context.Context, proc cli.Process, mods moduleSet, opts runtimeOptions) int {
 	proc.Version = cmp.Or(proc.Version, "dev")
 
 	var mode cli.OutputMode
@@ -101,7 +103,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 
 	log := newLogger(proc.Stderr, cfg.logLevel, cfg.logFormat)
 
-	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods, defaultRuntimeOptions())
+	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods, opts)
 
 	return cli.Exit(err, proc.Stderr, mode)
 }
@@ -134,12 +136,12 @@ func serve(
 			"elevated: %w", programName, err)
 	}
 
-	conn, err := connect(ctx, log, cfg, version, lookup, opts.probe)
+	conn, err := connect(ctx, log, cfg, version, lookup)
 	if err != nil {
 		return err
 	}
 
-	prog, err := build(ctx, cfg, version, log, conn, mods)
+	prog, err := build(ctx, cfg, version, log, mods)
 	if err != nil {
 		conn.close()
 
@@ -156,7 +158,54 @@ func serve(
 		return err
 	}
 
-	return runAndStop(ctx, log, stopReady, healthSrv, prog, conn, opts.stopLimit)
+	var adminSrv *httpserver.Server // Without a worker, its socket stays closed.
+
+	if prog.worker != nil {
+		adminSrv, err = startAdminListener(ctx, log, cfg, prog.worker)
+		if err != nil {
+			closeListener(ctx, healthSrv)
+			conn.close()
+
+			return err
+		}
+	}
+
+	return runAndStop(ctx, log, stopReady, healthSrv, adminSrv, prog, conn, opts.stopLimit)
+}
+
+// startAdminListener opens the socket of the worker's own API in its folder, which
+// only the worker's account can open.
+func startAdminListener(
+	ctx context.Context, log *slog.Logger, cfg workerConfig, worker adminapi.Worker,
+) (*httpserver.Server, error) {
+	handler, err := adminapi.NewHandler(adminapi.Deps{
+		Log: log.With("api", "admin"), Worker: worker,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build the worker's own API: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	srv := httpserver.New(log.With("listener", "admin"), mux, httpserver.Options{
+		Socket: cfg.adminSocket(), Runtime: cfg.dataDir,
+	})
+
+	err = srv.Start(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("start the worker's own API: %w", err)
+	}
+
+	return srv, nil
+}
+
+// closeListener closes a listener that was opened and never runs.
+func closeListener(ctx context.Context, srv *httpserver.Server) {
+	canceled, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	cancel()
+
+	_ = srv.Run(canceled)
 }
 
 func startHealthListener(
@@ -187,28 +236,30 @@ func startHealthListener(
 	return srv, nil
 }
 
-// runAndStop runs the health listener, server link probe, and modules until ctx ends
-// or any runner returns, then stops in reverse order: readiness off, modules stopped
-// with a deadline, probe stopped, health stopped, telemetry flushed, and lock released.
+// runAndStop runs the listeners and modules until ctx ends or any runner returns,
+// then stops in reverse order: readiness off, the worker's own API stopped, modules
+// stopped with a deadline, health stopped, telemetry flushed, and lock released.
 func runAndStop(
 	ctx context.Context,
 	log *slog.Logger,
 	stopReady context.CancelFunc,
-	healthSrv *httpserver.Server,
+	healthSrv, adminSrv *httpserver.Server,
 	prog *program,
 	conn connections,
 	stopLimit time.Duration,
 ) error {
 	base := context.WithoutCancel(ctx)
 	modCtx, cancelMods := context.WithCancel(base)
-	probeCtx, cancelProbe := context.WithCancel(base)
+	adminCtx, cancelAdmin := context.WithCancel(base)
 	healthCtx, cancelHealth := context.WithCancel(base)
 
 	early := make(chan struct{}, 1)
 	healthRunner := startRunner(healthCtx, "health", healthSrv.Run, early)
-	probeRunner := startRunner(probeCtx, "server-link", func(pCtx context.Context) error {
-		return conn.link.run(pCtx, log.With("component", "server-link"))
-	}, early)
+
+	var adminRunner *runner
+	if adminSrv != nil {
+		adminRunner = startRunner(adminCtx, "admin", adminSrv.Run, early)
+	}
 
 	modRunners := make([]*runner, 0, len(prog.modules))
 	for i, fn := range prog.modules {
@@ -223,13 +274,16 @@ func runAndStop(
 	}
 
 	stopReady()
+	cancelAdmin()
+
+	var runErr error
+	if adminRunner != nil { // A join that's under way ends first.
+		runErr = adminRunner.wait()
+	}
+
 	cancelMods()
 
-	runErr := waitModules(base, log, modRunners, stopLimit)
-
-	cancelProbe()
-
-	runErr = errors.Join(runErr, probeRunner.wait())
+	runErr = errors.Join(runErr, waitModules(base, log, modRunners, stopLimit))
 
 	cancelHealth()
 

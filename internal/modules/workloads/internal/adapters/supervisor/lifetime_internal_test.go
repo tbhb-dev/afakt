@@ -305,9 +305,7 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = guests.Close() }()
 
-	if servers != nil {
-		_ = servers.Close()
-	}
+	_ = servers.Close()
 
 	err = signInThrough(ctx, proxy, guests, guest, control)
 	if err != nil {

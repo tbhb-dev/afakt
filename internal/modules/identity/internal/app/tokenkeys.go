@@ -48,7 +48,8 @@ type tokenKeys struct {
 }
 
 // TokenKeys returns the public keys that a token can have its signature from, by their
-// key IDs: the current one, and each one before for an hour after the next replaced it.
+// key IDs: the current one, and each one before for [identity.TokenKeyGrace] after the
+// next replaced it.
 func (i *Issuer) TokenKeys(ctx context.Context) (map[string]crypto.PublicKey, error) {
 	i.mutex.Lock()
 	defer i.mutex.Unlock()
@@ -285,9 +286,10 @@ func (i *Issuer) deleteLeftKeys(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// deleteEndedRows drops each public key whose tokens count no longer: an hour after the
-// next one replaced it, and no later than an hour after it could last sign. A row that
-// can't go now goes at the next start.
+// deleteEndedRows drops each public key whose tokens count no longer:
+// [identity.TokenKeyGrace] after the next one replaced it, and no later than
+// [identity.TokenKeyGrace] after it could last sign. A row that can't go now goes at
+// the next start.
 func (i *Issuer) deleteEndedRows(ctx context.Context, now time.Time) {
 	// The oldest ends first, so only the end of the list can have ended.
 	for last := len(i.tokens.all) - 1; last > 0; last-- {

@@ -26,6 +26,7 @@ go_test(
         ":agent",
         "//internal/platform/cli",
         "//sdk/go",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
     ],
 )

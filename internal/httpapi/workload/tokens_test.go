@@ -49,8 +49,10 @@ func (s *standIn) Token(
 }
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
-	return workloads.CurrentInstance{ID: instanceID, ProjectID: "project_x", ModelAccount: true},
-		s.current
+	return workloads.CurrentInstance{
+		ID: instanceID, ProjectID: "project_x", LLMProfile: "claude-code:x", Stopped: false,
+		Credentials: nil,
+	}, s.current
 }
 
 func (s *standIn) WorkloadToken(

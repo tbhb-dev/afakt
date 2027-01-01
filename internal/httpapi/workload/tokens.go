@@ -164,7 +164,7 @@ func allowed(audience identity.Audience, who instance) bool {
 	case identity.AudienceWorkloadAPI:
 		return true
 	case identity.AudienceModels:
-		return who.modelAccount
+		return who.profile != ""
 	case identity.AudienceAPI:
 		return false // No spec can have an afaktAPI entry yet.
 	default:

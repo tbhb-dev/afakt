@@ -4,6 +4,7 @@ title: change
 x-afakt-id: 01mayqehzfee9sw4qge8c985pm
 description: One alteration of something that isn't a file in a repository.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment, work]
 x-afakt-relations:
   distinct-from: [pull.md]

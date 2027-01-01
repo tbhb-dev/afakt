@@ -101,7 +101,7 @@ func TestReportFails(t *testing.T) {
 	t.Parallel()
 
 	for _, fails := range []string{
-		"LockOrRegisterWorker", "SaveWorker", "OpenInstances", callLockWorkload, callLockInstance, callSaveInstance,
+		callLockWorker, "SaveWorker", "OpenInstances", callLockWorkload, callLockInstance, callSaveInstance,
 	} {
 		store := oneInstance()
 

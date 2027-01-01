@@ -53,7 +53,7 @@ type Document struct {
 	// none of them.
 	Networks []netip.Prefix
 
-	// Inherited says where the proxy's two connections are, where their descriptors don't: on Windows. Only the
+	// Inherited says where the proxy's connections are, where their descriptors don't: on Windows. Only the
 	// package proxyinherit reads it, and it's no secret.
 	Inherited []byte
 }

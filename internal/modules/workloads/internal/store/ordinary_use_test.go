@@ -141,6 +141,15 @@ func noError(t *testing.T, err error) {
 	}
 }
 
+// enrolled is the server once the test's worker has joined it.
+func enrolled(t *testing.T, server *storetest.Server) *storetest.Server {
+	t.Helper()
+
+	noError(t, server.Enroll(t.Context(), useWorker, "studio"))
+
+	return server
+}
+
 // TestOrdinaryUse makes a workload, claims its instance, reads its output,
 // stops it, and confirms its end through the use cases.
 func TestOrdinaryUse(t *testing.T) {
@@ -151,7 +160,7 @@ func TestOrdinaryUse(t *testing.T) {
 	noError(t, err)
 	t.Cleanup(func() { _ = opened.Close() })
 
-	server := storetest.NewServer(opened)
+	server := enrolled(t, storetest.NewServer(opened))
 
 	var deps app.Deps
 
@@ -223,7 +232,7 @@ func claimAndReadCredentials(
 		t.Fatalf("got preparation %+v", preparation)
 	}
 
-	_, err = claims.Credentials(ctx, claim)
+	_, err = claims.ClaimCredentials(ctx, claim)
 	if !errors.Is(err, workloads.ErrClaimRefused) {
 		t.Fatalf("a reservation without a claim got %v", err)
 	}
@@ -238,7 +247,7 @@ func claimAndReadCredentials(
 
 	checkRepository(t, answer.Receipt)
 
-	credentials, err := claims.Credentials(ctx, claim)
+	credentials, err := claims.ClaimCredentials(ctx, claim)
 	noError(t, err)
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||
