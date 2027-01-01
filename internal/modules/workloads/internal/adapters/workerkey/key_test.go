@@ -34,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
@@ -84,7 +85,14 @@ func (s *store) items(t *testing.T) []string {
 func folder(t *testing.T) workerrecord.Folder {
 	t.Helper()
 
-	return workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
+	dir := filepath.Join(t.TempDir(), "worker")
+
+	err := folders.PrepareDirectory(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return workerrecord.Folder{Path: dir, Writer: atomicfile.Writer{Fail: nil}}
 }
 
 func join(t *testing.T, home workerrecord.Folder) {

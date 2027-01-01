@@ -27,6 +27,10 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
+	if startedAsSupervisor() {
+		os.Exit(superviseWithoutAMachine())
+	}
+
 	os.Exit(m.Run())
 }
 
