@@ -288,7 +288,9 @@ func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener), prog.record)
+		srv.workload = prog.workloadAPI.listener(
+			log.With("listener", workloadAPIListener), prog.record,
+		)
 	}
 }
 
