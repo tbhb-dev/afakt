@@ -20,61 +20,66 @@ sidebar: {label: Steps, order: 9}
 
 Each step is one pull request with at most 400 added lines of code, and 1,500 with comments and data files. CI counts them in every folder, also in test files, and leaves out docs, generated files, and test data. A step that gets larger splits along its packages, apart from the switch. Paths are below `internal/modules/workloads`, if they don't start with another folder.
 
-**Steps 1 to 11 add parts that nothing uses yet. Step 12, the switch, connects them, and deletes the old way.** Somebody who watches a build sees it live before and after that pull request, and an agent's log is whole from the moment that it's the only copy. Build `af agent logs` after step 12.
+**Steps 1 to 11a add parts that nothing uses yet. Step 12, the switch, connects them, and deletes the old way.** Somebody who watches a build sees it live before and after that pull request, and an agent's log is whole from the moment that it's the only copy. Build `af agent logs` after step 12.
 
 | Step | What it adds | Then somebody can |
 | --- | --- | --- |
 | 1 | The entries: types, reading, writing, checks, and a fuzz test, in `internal/domain` and `api/common` | |
 | 2 | The host log: files, positions, times, joined pieces, gaps, the end (but none before the mark for a command), and the limit of 5 files, in `internal/adapters/supervisor` | |
 | 3 | The tables `workload_logs` and `workload_log_segments` for both databases, with their rules, in `internal/store` | |
-| 4 | The bucket `AFAKT_LOGS`, the larger limit of the built-in NATS, and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
-| 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the limits for a container and an instance. Measures the store under load | |
+| 4 | The bucket `AFAKT_LOGS` with `logs_total`, the larger limit of the built-in NATS, and the code for segments, in `internal/adapters/nats` and `internal/platform/events/nats` | |
+| 5 | Taking entries: the worker's route with both positions, and the segment in memory with its writes. Also the limits for a container and an instance, and no `Newest` output past 8 GiB in all. Measures the store under load | |
 | 5a | The server's own `End`, [`NotStarted`](log-format.md#an-instance-that-ends-before-its-process-starts) and `WorkerLost`, in the write that ends an instance. The switch brings its first reader. In `internal/domain` and `internal/store` | |
+| 5b | The [floor of free disk](limits.md#a-full-disk), with its setting. Also an alarm at the floor, at 80%, and after a failed write | |
 | 6 | Reading with `offset`, `tail`, `since`, `maxBytes`, and `stream`: the route with its SDK, and a reader for the commands | |
 | 7 | The worker's sender. It reads the host log and sends its entries, with the server's position in the file. It goes on after `409`. It ends the log of a supervisor that's gone, also one that didn't leave a host log, if a process may have started. The end of an instance goes on its own, without a wait for the log. In `internal/app` and `internal/adapters/workerapi` | |
 | 8 | `follow` in the server: from the store on into memory, `Alive`, the limits for readers, and the check of the right each minute | |
 | 9 | `follow` for the commands, in the reader for `logs` and `run`. After a lost connection, it connects again. It reports gaps and sets the exit status | |
-| 10 | `logs.keep` with `Whole`, and `OutputLimit`. No limit deletes a part of such a log, and the host makes the program wait. The agents layer sets it | |
-| 11 | The agents layer's reader of a new log, into the harness's adapter, [also past a removed start](#keeping-the-answer-of-a-codex-or-agy-run) | |
-| 12 | **The switch.** The supervisor writes the new log, and the worker sends it. `logs`, `run`, and the agents layer use the new readers. The old way goes | Read a log with both streams in order and its gaps, and follow it live. Rely on an agent's whole log. Long Codex and `agy` runs keep their final answer. `af agent logs` has all that it needs |
+| 10 | `logs.keep` with `Whole`. No limit deletes a part of such a log or ends its instance. The host makes the program wait, also on a full disk, and takes the rest after a stop. The server refuses `Whole` from callers. The agents layer sets it | |
+| 11 | The agents layer's reader of a new log, into the harness's adapter, [also past a deleted start](#keeping-the-answer-of-a-codex-or-agy-run) | |
+| 11a | The [size of each agent's log](retention.md#the-size-of-each-log): on the launch's record and in `af agent result --json`. Also the metric and the log line | |
+| 12 | **The switch.** The supervisor writes the new log, and the worker sends it. `logs`, `run`, and the agents layer use the new readers. The old way goes | Read a log with both streams in order and its gaps, and follow it live. Rely on an agent's whole log, and read how large it grew. Long Codex and `agy` runs keep their final answer. `af agent logs` has all that it needs |
 | 13 | The limits on speed, for an instance and in the server, and the limit on what the proxy has in memory | Run a loud workload beside others |
-| 14 | Deletion by age and at the limit for all logs, the route for deletion, and `delete --logs` | Delete a log that has a secret |
+| 14 | Deletion by age and at the limit for all `Newest` logs, the route for deletion, and `delete --logs` | Delete a log that has a secret |
 | 15 | The logs of startup, sidecar, and add-on containers, the list of logs, and the options `-c`, `-p`, and `--instance`. Also `NotStarted` for a container that never started | Find out why a startup container failed |
 | 16 | The hold of a command's client, the time after the end, and the limit for all logs in the guest | |
 | 17 | `GET .../execs/{exec}/logs` and `logs --exec` | Read what a detached command prints |
 | 18 | Confirmed positions in the guest | Once a guest [can connect again](failures.md#a-second-sign-in-of-the-guest), lose nothing in a short break |
 
 - **Step 10 comes before the switch,** because the new log becomes the only copy of an agent's transcript there. With a limit of 50 MiB at that moment, a long Codex or `agy` run would lose its start forever. The later limits and deletions leave `Whole` logs alone.
+- **Step 11a comes before the switch,** so that the first whole logs already have their size recorded.
 - **Steps 8 and 9 come before the switch,** because the switch removes the looks every 200 ms of `logs --follow` and `run`.
 - **The switch is one pull request.** A part of it alone would leave two ways in place, or none.
 - **Steps 16 and 17 need [step 8 of RFC-0003](../0003-workload-commands/steps.md#step-8-exec),** which brings `exec` to the server.
 - **Step 15 needs containers beside the main one.** `main` runs one.
-- **Until step 14, no log has an age,** as today, and nothing deletes one. If the store gets full before that, the host keeps the output, and agents wait. Step 14 shouldn't wait long after the switch.
+- **Until step 14, no log has an age,** as today, and nothing deletes one. Before that, at a limit for all logs, the host keeps the output, and agents wait. Step 14 shouldn't wait long after the switch.
 - **Steps 13 and 14 don't depend on each other.**
 - **Each step brings its [requirements](requirements.md#the-step-of-each-requirement)** as files, with their tests.
 
-### Sizes of steps 5a and 7 to 12
+### Sizes of steps 5a, 5b, and 7 to 12
 
 The numbers come from the lines of the nearest files on `main`, without blank lines and comments, and a guess at what the new code needs. Nobody has written the code, so each number can be far off.
 
 | Step | Lines, about | Compared with |
 | --- | --- | --- |
 | 5a | 200 | `instance_end.go` has 137, and its test 249. One more write in `workload_end_repo.go`, with the choice of the reason and a test for each way to an end |
+| 5b | 150 | The disk-space check that exists has 50 lines and 29 of tests. Also the setting, the check before a segment, the three alarms, and tests |
 | 7 | 350 | `claim_output.go` has 238, and its two test files 551. The new sender has no parts and no file with their sizes |
 | 8 | 350 | `content_output.go` has 173, and its test 159 |
 | 9 | 350 | `logs.go` has 271, and its two test files 380. Step 6 already reads and prints |
-| 10 | 300 | Not one file. A field in the spec, and a branch each in the supervisor, the server, and the agents layer, with tests |
+| 10 | 350 | Not one file. A field in the spec and its refusal, and a branch each in the guest, the supervisor, the server, and the agents layer, with tests |
 | 11 | 250 | The reading of output in `launch_run.go` and `output.go`, and 174 lines of tests for the first one |
+| 11a | 250 | `result.go` has 415 lines and `launch_repo.go` 250. The new fields need migrations for both databases and a schema. Also the copy, the metric, and tests |
 | 12 | 380 | About 150 to connect the parts, 10 for the migrations, 140 in about 20 test files that stay and use the old path, and 80 for the test on a real virtual machine. Removed lines don't count |
 
-**The switch has the least room.** If it comes out over 400, more of it moves into the steps before, such as stand-ins for its tests.
+**The switch has the least room.** If it comes out over 400, more of it moves into the steps before, such as stand-ins for its tests. Step 10 is close too, and can split into the host's part and the server's.
 
 ### Keeping the answer of a Codex or `agy` run
 
 On `main`, the server stores the first 8 MiB of a stream (12 MiB for both streams and 320 parts), and the host stores the first 64 MiB. Long Codex and `agy` runs then lose their end and fail with `OutputMissing`. The switch ends that, with the two steps before it:
 
-1. **The whole log (step 10).** Here, the agents layer sets `logs.keep: Whole`, up to 1 GiB. No limit deletes the start of a run, which is the only copy of its transcript.
-2. **The agents' reader (step 11).** It reads a log to its end, and waits while the log is `Open`. For Codex and `agy`, it reads on past a gap `Removed` or `Deleted`, and after one with `midLine` from the next whole line. A launch fails with `OutputMissing` on `Dropped`, `NotWritten`, a damaged segment, or an `Incomplete` log, and with `claude -p` on each missing byte. A `Whole` log doesn't get a `Removed` gap. That case is for [another answer about agents' logs](index.md#decisions-to-make), and `Deleted` is for a person's deletion.
+1. **The whole log (step 10).** Here, the agents layer sets `logs.keep: Whole`, without a cap. No limit deletes the start of a run, which is the only copy of its transcript.
+2. **The agents' reader (step 11).** It reads a log to its end, and waits while the log is `Open`. For Codex and `agy`, it reads on past a gap `Deleted`, which only a person's deletion makes, and after one with `midLine` from the next whole line. A launch fails with `OutputMissing` on `Dropped`, `NotWritten`, a damaged segment, or an `Incomplete` log, and with `claude -p` on each missing byte. A `Whole` log doesn't get a `Removed` gap.
 3. **The switch (step 12)** puts both to work, with a separate `AFAKT_LOGS` bucket.
 
 **Recommendation:** build this with the switch, without a step at the front (proposed). Until the switch merges, long runs keep failing. Steps 8 and 9 are in front of it, although these runs don't need them.
@@ -116,11 +121,12 @@ The tests end the worker, the supervisor, and the server with `SIGKILL` while th
 | [Storage](../../engineering/architecture/workloads/storage.md#deletion-by-age) | `retention.logs`, and the logs of agents |
 | [Workload instances](../../engineering/architecture/workloads/instances.md#output) | The name of the section, and the limits |
 | [Workload spec](../../engineering/architecture/workloads/spec/fields.md) | `logs.keep` and `logs.limits` |
-| [Agent execution](../../engineering/architecture/agents/execution.md) | `Whole`, `OutputLimit`, and deletion with the agent |
+| [Agent execution](../../engineering/architecture/agents/execution.md) | `Whole`, deletion with the agent, and the size of the log in a launch's result |
+| [Limits of a workload](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) in RFC-0019 | The approved limit of 50 MiB for each container holds for `Newest` logs only. Agents' logs have no cap. This changes after the approval of this RFC |
 | [Runtime view](../../engineering/architecture/06-runtime-view.md), [Cross-cutting concepts](../../engineering/architecture/08-crosscutting-concepts.md#sources-of-truth) | The new store, and its limits |
 | [Task log](../../terms/task-log.md) | What the guest keeps. A new term for the log of a process |
 
-The manual changes with the code: the pages on `logs`, `run`, `exec`, `delete`, and the server's settings, and [Workload storage](../../../manual/explanation/workloads/storage.md).
+The manual changes with the code: the pages on `logs`, `run`, `exec`, `delete`, and the server's settings, and [Workload storage](../../../manual/explanation/workloads/storage.md). The pages on `agent result` get the sizes.
 
 ## Left out
 

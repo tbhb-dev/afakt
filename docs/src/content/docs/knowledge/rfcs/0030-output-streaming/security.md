@@ -90,7 +90,7 @@ Telemetry may lose a little. The log has to say what it lost. Output is content,
 This RFC needs the following from the design of telemetry, and doesn't design it:
 
 - **Names for the workload, the instance, and the container** in the lines of the supervisor, so that somebody can go from a log to the lines about the same time.
-- **Counters and sizes:** bytes that afakt took or dropped, and why. Also how much waits for the server, how long a write to the store takes, and how full the store has become. A label never has the name of a workload.
-- **An alarm** when the store for logs is 80% full, and when the server takes no output for 5 minutes.
+- **Counters and sizes:** bytes that afakt took or dropped, and why. Also how much waits for the server, how long a write to the store takes, and how full the store has become. One more is [the size of each agent's log](retention.md#the-size-of-each-log). A label never has the name or the ID of a workload or of a launch.
+- **An alarm** when the store for logs is 80% full or its disk has less than 20 GiB free, when a write to it fails, and when the server takes no output for 5 minutes.
 - **Its own limits and its own store,** so that the two can't fill each other's.
 - **A rule for text from a guest** in afakt's own lines: quoted, cut, and never the output of a process.

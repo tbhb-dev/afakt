@@ -57,7 +57,7 @@ The format of Kubernetes' container runtimes, which [Supervision](../../engineer
 | Reason | What happened | Is the log still `Complete`? |
 | --- | --- | --- |
 | `Dropped` | The host ran out of room for the log before the server took it, or a command printed more than the guest keeps | No |
-| `NotWritten` | A disk in the guest or on the host was full | No |
+| `NotWritten` | A disk in the guest or on the host was full. Never in a `Whole` log, which waits (proposed) | No |
 | `Removed` | The server had it, and a limit deleted it | Yes |
 | `Deleted` | The server had it, and a person deleted it | Yes |
 | `PassedOn` | The standard output over the Agent Client Protocol (ACP), which the transcript has | Yes |

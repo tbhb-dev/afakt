@@ -32,7 +32,9 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | `log-follow-resumes.yaml` | **When** a reader comes back with its position | send each later byte once and in order | 100 breaks at random moments, two of them during a restart of the server |
 | `log-shown-soon.yaml` | **While** a reader follows a log and no older output waits | show new output within 1 second | A program prints the time once a second for 10 minutes, on each of the three systems |
 | `log-after-delete.yaml` | **When** somebody has deleted a workload without its logs | give its logs until their time is over | A log before and after a `delete`, and one after 30 days |
-| `log-agent-whole.yaml` | **While** the task or the conversation of a launch exists | keep each byte of the launch's log | A log of 200 MiB in a store that's 95% full, and one that's 31 days old |
+| `log-agent-whole.yaml` | **While** the task or the conversation of a launch exists | keep each byte of the launch's log, from the first one, with no cap | A run that prints 2 GiB, past the old limits, and one whose container restarts 11 times. Then a store that's 95% full, and 31 days later. The instance doesn't end because of the log |
+| `log-agent-size.yaml` | **When** the log of an agent's launch has ended | record how large it grew, and keep that after a deletion of the log | `af agent result --json` before and after a deletion, and the metric. Both sizes match the program's count and the store's |
+| `log-disk-floor.yaml` | **While** the disk of the built-in NATS has less than `logs_disk_free` free | take no output, and go on with inputs and ends of instances | A disk filled to under the floor, and then freed. Each agent's log has each byte once |
 | `log-slow-reader-alone.yaml` | **If** a reader stops taking output | go on with the program and with each other reader | 31 readers stand still and one reads. The memory of the server doesn't grow |
 | `log-flood-other-work.yaml` | **While** workloads print as much as they can | take inputs and ends of instances, and deliver change events within 1 second | 20 workloads flood for 10 minutes |
 | `log-deleted-for-good.yaml` | **When** a person deletes logs | answer no more reads of them at once, and delete their bytes within 5 minutes | A search for a marked value in the store and the host's files |
@@ -47,8 +49,9 @@ Here, `system` is the server. These come from the needs [`see-whats-going-on`](.
 | `worker/log-after-supervisor-crash.yaml` | **When** the supervisor has crashed | the worker: send everything that's in the host's files, and then the end | The last line in the file is only half there |
 | `supervisor/log-server-away.yaml` | **While** the server takes no output | the supervisor: keep at least the newest 40 MiB of each log, and let a program with `Newest` run on | The server is off for an hour, and a program prints 200 MiB. Then the log has a gap and the newest part |
 | `supervisor/log-agent-waits.yaml` | **While** the log of an agent's launch is full on the host | the supervisor: let the program wait | The same with `Whole`. The log has no gap |
+| `supervisor/log-agent-rest-kept.yaml` | **When** somebody or a time limit stops an agent's run while its log is full on the host | the supervisor: take the rest into the log | A time limit that ends a waiting program. After the server is back, the log has each byte that the program wrote |
 | `supervisor/log-flood-slows-program.yaml` | **While** a program prints more than its speed allows | the supervisor: slow down this program only | A flood beside a second workload, and beside an `exec` in the same one. Both answer as before |
-| `supervisor/log-disk-full.yaml` | **If** the host's disk is full | the supervisor: let a program with `Newest` run on, and record the size of what's missing | A full disk that gets room again |
+| `supervisor/log-disk-full.yaml` | **If** the host's disk is full | the supervisor: let a program with `Newest` run on and record the size of what's missing, and let one with `Whole` wait | A full disk that gets room again, with one log of each kind. The `Whole` one has no gap |
 
 ## For the guest
 

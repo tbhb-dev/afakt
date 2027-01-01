@@ -20,7 +20,7 @@ sidebar: {label: Reading, order: 4}
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/v1/workloads/{id}/instances/{instance}/logs` | `logs`, a list with each log of the instance: container, run, state, first and last position, and gaps |
+| `GET /api/v1/workloads/{id}/instances/{instance}/logs` | `logs`, a list with each log of the instance: container, run, state, first and last position, [`bytes` and `storedBytes`](retention.md#the-size-of-each-log), and gaps |
 | `GET /api/v1/workloads/{id}/instances/{instance}/logs/{container}` | The entries of one log |
 | `GET /api/v1/workloads/{id}/execs/{exec}/logs` | The same for a command, from the guest |
 | `DELETE /api/v1/workloads/{id}/instances/{instance}/logs` | Deletes the stored logs of an instance |

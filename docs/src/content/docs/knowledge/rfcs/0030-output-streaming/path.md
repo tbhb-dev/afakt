@@ -42,7 +42,7 @@ At a limit, either the program waits or some output goes. This design never drop
 | **Whole** | The launches of agents | The same, until the host's log is full | The program waits |
 | **Passed on** | Commands, and the standard output over ACP | The program waits for the one reader that it belongs to | A command: the oldest goes. ACP: the program waits |
 
-`logs.keep` in the workload's spec is `Newest` or `Whole`, and `Newest` is the default. The agents layer sets `Whole`.
+`logs.keep` in the workload's spec is `Newest` or `Whole`, and `Newest` is the default. The agents layer sets `Whole`, and the server refuses it from anybody else (proposed), because a `Whole` log has [no cap](limits.md#what-limits-an-agents-log).
 
 **A long session isn't cut in the middle of a message.** With `Whole` and over ACP, each byte stays until the one that needs it has it. With `Newest`, the host deletes whole files and the server whole segments. Each one ends after a full line, if a line ended in its last 64 KiB. The log says so if what's left [starts inside a line](log-format.md#entries).
 
@@ -54,7 +54,7 @@ At a limit, either the program waits or some output goes. This design never drop
 | Workload proxy | Memory | 1 MiB | Nobody | When the supervisor has taken it |
 | Supervisor | Up to 5 files on the host for each log | 50 MiB | The guest: a byte in the host's file counts as taken | The oldest file, when it's confirmed or the log is full |
 | Worker | Nothing of its own | One request | The supervisor, with the server's position in a small file | The folder, once the server has the end of every log |
-| Server | Memory, and then segments of 1 MiB in the object store | 1 MiB in memory | The worker: two positions in each answer | At a [limit, by age](retention.md), or for a person |
+| Server | Memory, and then segments of 1 MiB in the object store | 1 MiB in memory | The worker: two positions in each answer | `Newest`: at a [limit or by age](retention.md), or for a person. `Whole`: for a person, or with its agent |
 
 1. **The guest agent** gets the output from containerd's pipes, and writes it to the task log before anything else. It sends each piece on the one stream that the proxy has open for the task.
 2. **The proxy** checks the size of each piece and passes it on. It can't write files. With 1 MiB that the supervisor hasn't taken, it stops reading the guest's stream. Output then never blocks the pipe for another message, such as the end of a container.
@@ -64,7 +64,7 @@ At a limit, either the program waits or some output goes. This design never drop
 
 **An answer of the server has two positions.** `nextOffset` is where the next request starts. `storedTo` is how far the store has the log. The object is in the store and its row is `available` at that point, and no earlier. The supervisor deletes only files below `storedTo`, unless the log is full.
 
-**The last segment grows.** When the server writes it after 60 seconds and it isn't full, the next write replaces it with a larger one. All segments but the last then have about 1 MiB. A program that prints one line a minute for a month doesn't leave 40,000 objects behind.
+**The last segment grows.** When the server writes it after 60 seconds and it isn't full, the next write replaces it with a larger one. All segments but the last then have about 1 MiB. The smaller object goes only after the larger one and its row are valid (proposed), so a write that fails doesn't cost a stored byte. A program that prints one line a minute for a month doesn't leave 40,000 objects behind.
 
 **The server is the only one that knows how far a log is.** A worker that starts again sends from its oldest file, and if its offset doesn't fit, it gets `409` with the right one. If the host has already deleted what comes next, the worker sends a gap first. That replaces today's file with the sizes of all parts. The [claim](../../engineering/architecture/workloads/scheduling.md) on the instance stays the proof that this worker may write, also after the instance has ended and until its logs have their `End`. An older run of the worker can't.
 

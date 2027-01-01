@@ -27,25 +27,50 @@ Sizes are bytes of output, if the table doesn't say otherwise. On a disk and in 
 | Guest | Log of an ended command | 10 minutes after the host has read its exit status | The guest deletes it |
 | Guest to host | One piece | 32 KiB | A larger one ends the workload, because only a changed guest agent sends it |
 | Host | One log | 50 MiB, in 5 files of 10 MiB | `Newest`: the oldest file goes, also if the server doesn't have it. `Whole`: the program waits |
-| Host | All logs of an instance | 250 MiB | `Newest`: the oldest file of the largest log goes |
+| Host | All `Newest` logs of an instance | 250 MiB | The oldest file of the largest of them goes. A `Whole` log doesn't count |
 | Host | Speed for an instance | 50 MiB at once, and then 1 MiB a second | The program waits |
 | Worker to server | One request | 1 MiB, one at a time for each log | The next one has the rest |
 | Server | One segment | 1 MiB, or 60 seconds | The server stores it |
 | Server | Speed for all instances | 8 MiB a second, and two writes to the store at once | The worker's request waits. The output stays on the host |
 | Server | Segments in memory | 128 MiB for all logs | The server stores the fullest one before its time |
-| Server | One container, `logs.limits.containerSize` | 50 MiB, and for an agent's launch 1 GiB | `Newest`: the oldest segment goes. `Whole`: the instance ends with `OutputLimit` |
-| Server | All logs of an instance | 250 MiB, without those with `Whole` | The oldest segment of the largest log goes |
-| Server | Runs of one container | The newest 10 | The oldest run's log goes |
-| Server | All logs | 8 GiB in the store (at most about 6 GiB of raw output) | See [the store for logs](#the-store-for-logs) |
+| Server | One container with `Newest`, `logs.limits.containerSize` | 50 MiB | The oldest segment goes |
+| Server | One `Whole` log | None | Nothing |
+| Server | All `Newest` logs of an instance | 250 MiB | The oldest segment of the largest of them goes |
+| Server | Runs of one container with `Newest` | The newest 10 | The oldest run's log goes |
+| Server | All `Newest` logs, `logs_newest_total` | 8 GiB | See [the store for logs](#the-store-for-logs) |
+| Server | All logs, `logs_total` | 1 TiB in the store | The server takes no more output. The host keeps it |
+| Server | Free space on the disk of the built-in NATS, `logs_disk_free` | At least 10 GiB | The same. See [when the disk fills](#a-full-disk) |
 | Reader | One read without following | 64 KiB without another number, and at most 1 MiB | `more` is true |
 | Reader | Readers that follow | 32 for each log, 256 in the server | The next one gets `TooManyReaders` |
 | Reader | A reader that takes nothing | 30 seconds | The connection closes, and the reader can come back |
 
-- **The host keeps as much as the server.** More on the host wouldn't help, because the server deletes it anyway. Since a whole file goes at a time, the host has at least the newest 40 MiB. `logs.limits.containerSize` and its 50 MiB are from the approved [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload). The number and the size of the files are as in [Supervision](../../engineering/architecture/workloads/supervision.md#logs).
+- **For a `Newest` log, the host keeps as much as the server.** More on the host wouldn't help, because the server deletes it anyway. Since a whole file goes at a time, the host has at least the newest 40 MiB. `logs.limits.containerSize` and its 50 MiB are from the approved [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload). The number and the size of the files are as in [Supervision](../../engineering/architecture/workloads/supervision.md#logs).
 - **The 512 MiB in the guest always suffice.** In the design, at most 16 commands run at a time, which take up to 256 MiB. The containers share the other half. With more than 16 containers, each log gets its part of that, so 2 MiB with 128 of them.
 - **A limit for a container is for its runs together,** so a container that crashes in a loop can't get 50 MiB for each crash.
-- **The 8 GiB of `AFAKT_LOGS` stores less raw output than its size.** Each entry is a line of JSON with `data` in Base64, which takes four thirds of the raw bytes plus about 110 bytes of JSON. With larger joined entries, 8 GiB in the store fits at most about 6 GiB of raw output. Short lines written more than 10 ms apart take more room, around 3 GiB of raw output for 80-byte lines.
-- **The limits in the spec** are `logs.keep` and `logs.limits.containerSize`. Those for all workloads are settings of the server, under `workloads.limits.server`. Nobody can set the others.
+- **The store fits less raw output than its size.** Each entry is a line of JSON with `data` in Base64, which takes four thirds of the raw bytes plus about 110 bytes of JSON. With larger joined entries, 1 TiB fits at most about 750 GiB of raw output. Lines of 80 bytes, written more than 10 ms apart, take more room: around 380 GiB.
+- **The limits in the spec** are `logs.keep` and `logs.limits.containerSize`. Only the agents layer sets `Whole`, and a `Whole` log takes no `containerSize` (proposed). Those for all workloads are settings of the server, under `workloads.limits.server`. Nobody can set the others.
+
+## What limits an agent's log
+
+Each limit on the way of an agent's output either cuts it, or slows the program. None that cuts it applies to an agent's log. The first column shows each limit of the earlier design or of `Newest` logs.
+
+| Limit | For an agent's run |
+| --- | --- |
+| A size for one log, with the end of the instance there: 50 MiB for each container, or a `containerSize` of up to 1 GiB | Cuts or stops. **Taken off** |
+| 250 MiB for an instance's logs on the host and in the server | Cuts. **Doesn't count a `Whole` log** |
+| The newest 10 runs of a container | Cuts. **Not for `Whole`** |
+| Age, and 8 GiB for all `Newest` logs with their cleanup | Cuts. **Not for `Whole`** |
+| The limits of `main`, which are 64 MiB on the host, and 8 MiB, 12 MiB, and 320 parts in the server | Cuts. **Gone with the [switch](steps.md#steps)** |
+| A full disk in the guest or on the host | Cut with a gap. **Now waits** (proposed) |
+| The guest's 16 MiB for a task, and its share of 512 MiB with more than 16 containers | Slows. The program waits |
+| The host's 50 MiB for a log | Slows, while the server is behind |
+| 50 MiB at full speed, then 1 MiB a second | Slows. About 7 GiB of output fit into the longest time limit of 2 hours |
+| 8 MiB a second into the server, for all instances | Slows, through the host's log |
+| 1 TiB for all logs, 10 GiB of free disk, or a store that refuses writes | Slows. Nothing that's stored goes |
+| The time limit of the launch, 30 minutes if the launch names none, and at most 2 hours | Not a limit on output. A run that waits can run into it, and ends as `TimedOut`. [The rest of its output](#backpressure) still goes into the log |
+| A piece of over 32 KiB from the guest | Only a changed guest agent sends it, and the workload ends |
+| 256 KiB for the answer and 16 KiB for errors in the launch's result. The adapters for Codex and `agy` skip a line over 2 MiB | Cut the result, and not the log. An answer over its limit fails the launch with `OutputTooLarge` |
+| The [session's transcript](../../engineering/architecture/agents/execution.md#sessions-and-agent-start), for the standard output over the Agent Client Protocol (ACP) | It has a size limit of its own, which this RFC [doesn't set](index.md#decisions-to-make) |
 
 ## Backpressure
 
@@ -59,6 +84,8 @@ Whoever is slow holds up the one before it, down to a place with room. Each step
 **Calls and commands go on meanwhile.** Each stream of the guest's connection has a window of its own, and the connection's window has room for the windows together.
 
 **After the process has ended, the limit on speed is off.** Up to 16 MiB can still be in the guest then, and a stop shouldn't wait for it. Today, the supervisor gives up on the rest 5 seconds after the exit. It now ends that wait only when nothing has arrived for 5 seconds, or when the time of the stop is over.
+
+**A stop doesn't cost a `Whole` log its last bytes (proposed).** The host's log can be full then, because the server is away. From the stop on, the supervisor lets a `Whole` log grow past its 50 MiB, by what's still in the guest and the proxy, and by what the program prints before it ends. Only a full disk or a crash can lose that.
 
 ## A flood
 
@@ -75,29 +102,55 @@ A program prints without a pause, by mistake or on purpose:
 
 The program waits because the other choice is to drop most of what it prints, and people read a log to find the one line that matters. For a large amount of data, such as an archive, standard output of a container is the wrong way. [`/mnt/workload/output`](../../engineering/architecture/workloads/input-output.md) and `exec` don't have this limit.
 
-**1 MiB a second is still 86 GB a day** on the host's disk, for a program that floods without an end. The host deletes as it goes, and never needs more space. The time limit of the workload ends it.
+**1 MiB a second is still 86 GB a day** on the host's disk, for a program that floods without an end. With `Newest`, the host and the server delete as they go, and never need more space. For an agent that floods, the server stores each byte, at most about 7 GiB of output in the longest time limit. The time limit of the workload ends it.
 
 ## The store for logs
 
 **Logs get a bucket of their own,** `AFAKT_LOGS`, beside `AFAKT_CONTENT`. Both refuse a write when they're full. Today, both kinds of content share 512 MiB, and 43 loud workloads can keep the server from taking an input or the end of an instance.
 
+**Its largest size is `logs_total`, 1 TiB (proposed).** That's far past what real runs should fill in weeks. With ten runs a day of 1 GiB each, it fills in about five weeks with lines of 80 bytes, and ten weeks with long lines. Nobody has measured how much a real run prints, and the [recorded sizes](retention.md#the-size-of-each-log) are there to show it. The server never deletes an agent's log to make room, and for that reason the store can fill.
+
 | Level | What the server does |
 | --- | --- |
-| 80% of 8 GiB | Raises an alarm |
-| 90% | Deletes `Newest` logs of ended instances, the one that ended first before the others, down to 80%. Their gaps say `Removed` |
-| 100% | Takes no more output. The host keeps it, as when the [server is away](failures.md#outcomes). Agents wait |
+| 80% of `logs_total`, or less than 20 GiB free on the disk (proposed) | Raises an alarm |
+| 90% of the 8 GiB for `Newest` logs | Deletes `Newest` logs of ended instances, the one that ended first before the others, down to 80%. Their gaps say `Removed` |
+| 100% of the 8 GiB | Takes no more `Newest` output. The hosts keep it, and drop their oldest |
+| 100% of `logs_total`, or less than `logs_disk_free` on the disk | Takes no more output of any log. The host keeps it, as when the [server is away](failures.md#outcomes). Agents wait |
 
-**When `AFAKT_LOGS` holds only `Whole` logs,** the server has no `Newest` logs of ended instances to delete at 90%, because no limit removes a `Whole` log. Usage stays above 80%, and the server raises an alarm that no `Newest` logs remain to free space (proposed). At 100%, `AFAKT_LOGS` refuses new writes, while `AFAKT_CONTENT` keeps taking inputs, results, and instance ends. Containers with `Newest` run on and drop their oldest host files with `Dropped` gaps. Agent launches with `Whole` wait once their 50 MiB host logs fill, until their time limit ends them, or until an operator deletes old agents or logs or raises `workloads.limits.server.logs_total` and the NATS store limit.
+**A store full of `Whole` logs** stays full until somebody deletes agents or their logs, or raises `logs_total`. `AFAKT_LOGS` then refuses new writes, while `AFAKT_CONTENT` keeps taking inputs, results, and instance ends. Containers with `Newest` run on and drop their oldest host files with `Dropped` gaps. Agents wait once their host logs fill, until their time limit ends them. The server keeps each stored byte.
 
-**Content and events keep their room,** because NATS sets the largest size of each bucket and stream aside when it makes it. A full `AFAKT_LOGS` takes nothing from them. A full disk of the server is another matter.
+**Content and events keep their room,** because NATS sets the largest size of each bucket and stream aside when it makes it. A full `AFAKT_LOGS` takes nothing from them. A full disk of the server is [another matter](#a-full-disk).
 
 **The end of an instance doesn't wait for its last log upload (proposed).** The worker reports the end on its own, and keeps the host's files and sends until the server has the log's `End`. An agent's launch gets its result after that.
 
-The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today. That number has to grow with the bucket, or NATS refuses to make it.
+**The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today.** It becomes `logs_total` plus 1 GiB (proposed). An outside NATS needs room for `logs_total` in the account's limit, times the number of copies. Without it, NATS refuses to make the bucket, and the server takes no logs.
 
-## Trial of the store
+## A size larger than the disk
 
-The trial ran the built-in NATS 2.15.3 on one Mac, with `SyncAlways` as in afakt, outside afakt's own code. It wrote objects at full speed for 10 seconds, and published an event of 1,000 bytes about 30 times a second beside that.
+The second [trial](#trials-of-the-store) made a bucket of 1 TiB on a disk with 57 GiB free:
+
+- **NATS doesn't compare the size with the disk.** The server started in some milliseconds, and made a bucket of 1 TiB, and one of 100 TiB. The number alone has no cost.
+- **It compares the size with its own limit.** A bucket larger than what the server may use failed with the error 10047. After the limit became smaller than what existing buckets had set aside, the server still started, but an update of a small stream failed with the same error. When somebody lowers `logs_total`, the bucket has to shrink before the limit does (proposed). The trial didn't try that.
+- **The start depends on what's stored, and not on the size.** With 8 GiB stored, a start took 10 ms after a clean stop, more than 2 minutes after the last write. Within those 2 minutes, it took up to 21 seconds, because NATS reads each message of that time again to find duplicates.
+- **After a `SIGKILL` during writes,** a start with 8 GiB took 6 and 10 seconds in two tries, with the files still in the system's memory. NATS says that its index is outdated, and reads the whole store again. At that rate, a full 1 TiB takes 13 to 20 minutes, and longer from a cold disk. The server waits for it. Nobody has measured a store that large.
+
+## A full disk
+
+Here, the disk is the server's. A full disk in a guest or on a worker's host is among the [failures](failures.md#outcomes).
+
+**The server takes no more output with less than 10 GiB free (proposed),** with the setting `logs_disk_free`. That keeps room for inputs, results, ends of instances, events, and the database. It works only with the built-in NATS, whose folder the server can see. For an outside NATS, somebody else has to watch its disk.
+
+Other data can still fill the disk. In the trial, each write to a message file failed with the error for a full disk, and later writes worked again:
+
+- **A failed write didn't get an answer.** Each write needs a time limit in the server.
+- **Each stream that had a failed write refused all later ones,** also after there was room again, until NATS started again. That held for the logs, the content, and the events.
+- **Reads went on,** and the earlier objects stayed, also after the restart.
+
+For that reason, the alarm for a failed write says to free room and to start NATS again, which for the built-in one means the server (proposed). Meanwhile, output waits on the hosts and agents wait, and each agent's stored log stays. Nobody has filled a real disk, or tried the database beside the store. From the code of NATS 2.15.3, a server in a cluster turns JetStream off instead. Nobody has tried that.
+
+## Trials of the store
+
+The first trial ran the built-in NATS 2.15.3 on one Mac, with `SyncAlways` as in afakt, outside afakt's own code. It wrote objects at full speed for 10 seconds, and published an event of 1,000 bytes about 30 times a second beside that.
 
 | Writers | Size of an object | Stored in a second | An event took, median | 99% of events |
 | --- | --- | --- | --- | --- |
@@ -114,4 +167,6 @@ The trial ran the built-in NATS 2.15.3 on one Mac, with `SyncAlways` as in afakt
 
 Earlier trials had two more results. Every change event arrived while another stream got a flood, with up to 228 MiB of memory. Content that arrived in the object store at full speed delayed the answers about events. The limit on speed is for that second one.
 
-**Nobody has measured** a disk that's slower than this one, Linux, Windows, an outside NATS, or the whole path with real workloads. [Step 5](steps.md#steps) measures the store again with afakt's own code.
+The second trial ran the same NATS on Linux, also with `SyncAlways` and outside afakt's own code, and wrote objects of 1 MiB. With 8 GiB stored, a start used up to 40 MiB of memory. In place of a full disk, `strace` made the writes fail.
+
+**Nobody has measured** a disk that's slower than the Mac's, Windows, an outside NATS, a store over 8 GiB, or the whole path with real workloads. [Step 5](steps.md#steps) measures the store again with afakt's own code.

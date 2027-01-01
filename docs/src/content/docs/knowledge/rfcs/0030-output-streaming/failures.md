@@ -28,16 +28,16 @@ sidebar: {label: Failures, order: 5}
 | **The worker ends or restarts** | The supervisor writes on. The next worker sends from the server's position. Nobody loses anything, as long as the host's log isn't full | Goes on |
 | **The worker's computer fails** | The server stores what it has in memory. The last second or so never arrived, and more if the connection was slow | `Open` until the instance counts as lost. Then `Incomplete`, `WorkerLost` |
 | **The server restarts** | It stores its memory first, for at most 5 seconds. After a crash, the worker sends again from the position that's stored. Readers connect again and see each byte once | Goes on |
-| **The server is away for longer** | The host collects up to 50 MiB for each log. After that, `Newest` loses its oldest part, and `Whole` makes the program wait | Goes on, perhaps with a gap `Dropped` |
-| **The object store refuses a write** | The same. The worker gets an error and tries again. It waits for 1 second at first, and later for 30. [This fault](../../engineering/faults/content-store-unavailable.md) exists already for the store of today | The same |
+| **The server is away for longer** | The host collects up to 50 MiB for each log. After that, `Newest` loses its oldest part, and `Whole` makes the program wait. A stop still gets [the rest](limits.md#backpressure) into a `Whole` log | Goes on, perhaps with a gap `Dropped` |
+| **The object store refuses a write** | The same. The worker gets an error and tries again. It waits for 1 second at first, and later for 30. [This fault](../../engineering/faults/content-store-unavailable.md) exists already for the store of today. After a [full disk](limits.md#a-full-disk), the store refuses until NATS starts again | The same |
 | **The database is away** | The same | The same |
-| **The guest's system disk is full** | The guest counts what it can't write, and tries again with the next piece. The program doesn't wait, apart from an agent with `Whole` | A gap, `NotWritten`. An `exec` fails with an error that says so |
-| **The host's disk is full** | The supervisor does the same. It writes one line to its own log | The same |
+| **The guest's system disk is full** | With `Newest`, the guest counts what it can't write, and tries again with the next piece. The program doesn't wait. With `Whole`, the guest doesn't drop a byte. It stops reading the pipe and tries again, and the agent waits (proposed) | `Newest`: a gap, `NotWritten`. An `exec` fails with an error that says so. `Whole`: no gap |
+| **The host's disk is full** | The supervisor does the same, and writes one line to its own log | The same |
 | **A stored segment has wrong bytes** | The server notices by the digest. Before the response starts, it answers `500 LogDamaged`. After the `200` stream has started, it sends a `Stop` with the reason `LogDamaged` at that position (proposed), and never a shorter answer. A read with an `offset` after the segment still works | Doesn't change |
 | **A log never ends,** because a process hangs | More can come until the workload ends | `Open` |
 
 - **No failure makes a log look complete that isn't.** It gets `Complete` only through the size that the guest reports at the end, or if no process started.
-- **No failure of the path ends a program,** apart from an agent that has to wait. Its run also needs the server for each request to its model, so it can't go on without it anyway.
+- **No failure of the path ends a program,** apart from an agent that has to wait, and whose time limit then ends it. Its run also needs the server for each request to its model, so it can't go on without it anyway.
 - **A delete waits until the server has the end of each log,** for at most 15 seconds, as [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) says. After that, the delete goes on, and the worker keeps the files of a log until the server has its end (proposed). `delete --force` on a silent worker doesn't wait. Those logs end with `WorkerLost`.
 
 **The exit status goes its own way.** A lost part of the output doesn't change the outcome of the instance, and a known exit status doesn't make a log complete.
@@ -75,5 +75,5 @@ The design is the same on each system. It doesn't need the system's messages abo
 
 - **For Windows,** this is from the source of Go 1.27.5: `syscall.Open` shares a file for reading and writing, and the functions behind `os.Root` also for deleting. Today's code [already opens the output through a root](../../../../../../../internal/modules/workloads/internal/adapters/vmprovider/managedstreams.go). If a delete fails anyway, the supervisor tries again with the next file.
 - **For the end without a supervisor,** it's from the measurements in [Supervision](../../engineering/architecture/workloads/supervision.md#dead-processes).
-- **The server stores logs in the same way everywhere,** but the speed of the disk differs. On macOS, Go asks the disk to empty its cache with each sync. The [trial](limits.md#trial-of-the-store) ran on macOS only.
+- **The server stores logs in the same way everywhere,** but the speed of the disk differs. On macOS, Go asks the disk to empty its cache with each sync. The [trial](limits.md#trials-of-the-store) ran on macOS only.
 - **Nobody has run this design** on any of the three. [The switch](steps.md#steps), step 12, needs the test with a real workload on each.

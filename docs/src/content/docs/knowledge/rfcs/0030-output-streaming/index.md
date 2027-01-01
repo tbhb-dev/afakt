@@ -28,6 +28,7 @@ Programs in a workload print text, and somebody wants to read it: a person who w
 5. **A gap is never silent.** It's an entry in the log, with its position and size, and the reason. A log is `Complete` only if each byte of it arrived.
 6. **Live output comes within a second.** A reader gives its position and gets what it missed. Over the same request, it then follows. Others don't notice a slow one.
 7. **A flood slows down the program that causes it.** Other workloads, inputs, and events go on.
+8. **An agent's log is whole.** No size or age cuts it or ends the run, and afakt records how large it grew.
 
 ![In the guest, the guest agent reads a process's output from pipes and keeps it in task logs. It sends the output over encrypted HTTP/2 to the workload proxy on the worker's host. The proxy passes the output of containers through a pipe to the supervisor, which writes entries to host logs. The worker reads those and sends them to the server over HTTPS. It leaves the position that the server confirmed in a file for the supervisor. The output of commands goes from the proxy straight to the server over HTTP/2. The server keeps segments in the stored logs over NATS, and positions in the database. A person or an agent gives the server a position and gets entries back, over HTTPS.](./path.d2)
 
@@ -60,20 +61,31 @@ The draft of the agent commands (RFC 0026) has an `af agent logs` that prints a 
 | `missing` | Something that the caller asked for isn't in the log |
 | Gaps | Answers never join over one. Each gap ends a read, and the next read starts behind it and says so |
 | When | During the run, up to about a second before now. Also later, and after somebody has deleted the workload |
-| How long | As long as the agent exists. [No limit and no age](retention.md#the-logs-of-agents) deletes a part of it |
+| How long | As long as the agent exists. [No limit and no age](retention.md#the-logs-of-agents) deletes a part of it, and it has [no cap](limits.md#what-limits-an-agents-log) |
 
 With the Agent Client Protocol (ACP), the harness's standard output is a protocol between two programs. It goes into the [session's transcript](../../engineering/architecture/agents/execution.md#sessions-and-agent-start), and not into the log a second time. What's left for the log is the standard error. [Room for harness events](path.md#room-for-harness-events) says what that still needs.
 
 Build the command after [step 12](steps.md#steps), the switch. From then on, each row of the table is true.
+
+## What's settled
+
+| What holds | What follows |
+| --- | --- |
+| The server stores the whole log of an agent's run, with no cap that matters to a real run, for now. This shows what agents use | No size of a log [ends an instance](retention.md#the-logs-of-agents). The store for all logs is [far larger](limits.md#the-store-for-logs), and afakt records [the size of each log](retention.md#the-size-of-each-log). It goes past the approved limit of [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), which changes after the approval of this RFC |
+| Logs of other workloads keep their limits | 50 MiB for each container, where the oldest output goes first, and 8 GiB for them together |
 
 ## Decisions to make
 
 | Question | Recommendation | What another answer changes |
 | --- | --- | --- |
 | [Does the server store the output of commands from `exec`?](path.md#which-output-there-is) | No. It stays in the guest, for 10 minutes after the command's end and never longer than the instance | With a yes, people could read it after the workload's end. Whatever somebody prints in a shell, such as a key, would then stay for 30 days |
-| [What happens to a program that floods its log?](limits.md#a-flood) | After 50 MiB at full speed, it gets 1 MiB a second, and waits at its next write | If it didn't wait, the log would lose most of what the program prints |
-| [Does the server store the whole log of an agent's run, past the approved limit?](retention.md#the-logs-of-agents) | Yes. This changes [RFC-0019](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), and its approved limit: 50 MiB for each container, where the oldest output goes first. An agent's launch may store up to 1 GiB instead, and then the instance ends with the reason `OutputLimit` | With a no, 50 MiB holds for agents too. A long run goes on, but loses the start of its transcript forever, so an agent could push out the record of what it did first. A Codex or `agy` run still gets its final answer. A `claude -p` run fails with `OutputMissing` if it loses a byte, and so does each run whose output the host drops before the server has it |
-| [How much room do all logs get together?](limits.md#one-set-of-limits) | 8 GiB, in a store of their own | Less room deletes logs before their 30 days are over. Nobody has measured how much a day of work prints |
+| [What happens to a program that floods its log?](limits.md#a-flood) | After 50 MiB at full speed, it gets 1 MiB a second, and waits at its next write. This holds for agents' runs too, because it only slows them | If it didn't wait, the log would lose most of what the program prints. Without the speed limit for agents, one that floods could fill the store much sooner |
+| [Does an agent wait while the server can't take its output?](limits.md#what-limits-an-agents-log) | Yes. The host holds 50 MiB of its log, and then the program waits. The server takes 8 MiB a second from all instances together | Dropping output instead would lose a part of the transcript. A larger log on the host would let the agent go on longer, and use more of the worker's disk. A run that waits until its time limit ends as `TimedOut` |
+| [How large is the store for all logs?](limits.md#the-store-for-logs) | 1 TiB. Nothing of an agent's log goes to make room | A smaller one fills sooner, and then agents wait. NATS takes a size larger than the disk without a complaint |
+| [Does the server stop taking logs before its disk is full?](limits.md#a-full-disk) | Yes, with less than 10 GiB free | Without it, a full disk stops inputs, results, and events too, until somebody restarts the server |
+| [Who can set `logs.keep` to `Whole`?](path.md#full-logs) | Only the agents layer | If a caller could set it, each workload could store a log without a cap |
+| [Does the result of a launch keep its 256 KiB for the answer?](limits.md#what-limits-an-agents-log) | Yes. The log has the answer whole. The limit cuts the result | A larger one makes each result larger, which the database keeps and the API sends in one piece |
+| [Does the transcript of a session get a cap?](limits.md#what-limits-an-agents-log) | None that matters to a real run. The standard output of an ACP run is only there. The transcript's own design has to say it | With a cap, a long run over ACP loses a part of its output |
 | [Does a deleted workload keep its logs?](retention.md#what-deletes-a-log) | Yes, for the rest of the 30 days. `delete --logs` takes them along | If they went at once, nobody could look up later why it failed |
 | [Does afakt remove secrets from output?](security.md#secrets-in-output) | No, and it says so. A person can delete a log | A filter for known patterns misses others, and people would rely on it |
 | [Does the audit log record each read of a log?](security.md#who-may-read-a-log) | No. It records each deletion | Agents read logs all the time. Among those records, nobody would find the others |
@@ -115,7 +127,7 @@ Once a Codex or `agy` run prints more than 8 MiB on standard output, more than 1
 | --- | --- |
 | [The path of output](path.md) | Each kind of output, and who holds, confirms, and deletes a byte |
 | [The log of a process](log-format.md) | Entries, positions, order, gaps, and the end |
-| [Limits and floods](limits.md) | One table with every limit, and the trial behind some of them |
+| [Limits and floods](limits.md) | One table with every limit, what limits an agent's log, and the trials of the store |
 | [Reading and following](reading.md) | Routes, live output, slow readers, and commands |
 | [Failures](failures.md) | The outcome of each failure, and the three systems |
 | [Hostile output and secrets](security.md) | Rules for the server, rights, secrets, and the line to telemetry |
