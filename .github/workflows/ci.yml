@@ -551,6 +551,7 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
+          //internal/modules/agents/internal/adapters/...
           //test/e2e/bundle:bundle_test
       # Room for two 25-minute attempts and two minutes for diagnostics and restart.
       # A disk cache after a wide change can still leave most packages to compile.
@@ -592,6 +593,7 @@ jobs:
           //cmd/af-next:af-next_test
           ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
+          //internal/modules/agents/internal/adapters/...
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
