@@ -447,6 +447,28 @@ func TestRecorderClaim(t *testing.T) {
 	}
 }
 
+func TestRecorderClaimRefused(t *testing.T) {
+	t.Parallel()
+
+	unclaimed, damaged := new(recorder), new(recorder)
+	unclaimed.dir, damaged.dir = t.TempDir(), t.TempDir()
+	write(t, damaged.dir, claimRecord, "?")
+
+	for name, test := range map[string]struct {
+		rec  *recorder
+		want error
+	}{
+		"no recorder":     {nil, errNoInstance},
+		"no claim record": {unclaimed, errNotDue},
+		"a damaged one":   {damaged, nil},
+	} {
+		got, _, err := test.rec.claim()
+		if got != "" || err == nil || test.want != nil && !errors.Is(err, test.want) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
 func TestRecorderExitBeforeStart(t *testing.T) {
 	t.Parallel()
 
