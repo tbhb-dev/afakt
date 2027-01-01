@@ -44,7 +44,7 @@ If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a recor
 
 The records are gone, so somebody who looks for a slow or failed download at the collector doesn't find it. The command itself gives the same output and status as without a collector. It ends at most half a second later. Severity is 1.
 
-With a launch, the spans, log lines, and durations that weren't sent yet are gone. The launch and its result stay in the database.
+With a launch, every span, log line, and duration that the server still holds goes with it. Both the launch and its result stay in the database.
 
 ## Cause
 
@@ -55,7 +55,7 @@ With a launch, the spans, log lines, and durations that weren't sent yet are gon
 
 People close terminals all the time, so probability is 4. That cause comes from reading the code. The committed tests reproduced a collector that's gone, never answers, or refuses, at `02a9f9a5d` with a local stand-in.
 
-For a launch, the server keeps records in memory until it sends them in the background. Durations wait the longest, by default up to 60 seconds. If the server crashes, is killed, or loses power before then, they're lost. That also happens if it ends between saving a result and recording it. This cause comes from reading the code, and no test covers it.
+For a launch, the server keeps records in memory and sends them in the background. Durations wait the longest, by default up to 60 seconds. A crash, a forced stop, or a power cut before then takes them along, and so does an end of the server between saving a result and recording it. No test covers this cause, which comes from reading the code.
 
 ## Prevention
 
@@ -77,9 +77,9 @@ The server doesn't record a launch again after a restart. An address that isn't 
 
 ### What to do
 
-For a launch, read its result from the server. Don't submit it again only for its records, because the agent then runs a second time.
-
 Check that the collector listens for gRPC at the address, and that the address includes the port, such as 4317. `afakt` doesn't keep the lost records. A later `create` or `run` sends new ones when it has to ask a registry. Don't repeat a `run` only for its records, because its command then does everything a second time. Parts of an image that are already in the cache don't leave a record. If a download failed, the reason is also on standard error.
+
+For a launch, read its result from the server. Don't submit it again only for its records, because the agent then runs a second time.
 
 ### Not built yet
 

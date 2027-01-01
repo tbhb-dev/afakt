@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "afakt to the telemetry collector (TB11)"
 sidebar:
   order: 11
-description: "Records of the calls to an image registry, the log records of the server and worker, and the server's spans and metrics, if the user chose a collector."
+description: "What goes to a collector that the user chose: records of the calls to an image registry, and logs, spans, and metrics."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2027-01-01"
@@ -34,7 +34,7 @@ From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
 Local `create` and `run`, the server, and the worker send all this only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. What `afakt` itself adds to a record of a call doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything to such a record, because `afakt` makes all these calls before the guest starts. Neither is true of a log record.
 
-The server also keeps a copy of the trace context of each launch, the W3C `traceparent` of its first span, in the `agent_launches` table of its database. It has the trace and span IDs and nothing of the request. The server reads it back to put the launch's result in the same trace.
+A copy of each launch's trace context also stays on the computer. It's the W3C `traceparent` of the launch's first span, in the `agent_launches` table of the server's database, with the trace and span IDs and nothing of the request. With it, the server puts the launch's result in the same trace.
 
 ## What protects it
 

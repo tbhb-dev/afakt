@@ -35,4 +35,4 @@ Telemetry is off by default, and a record of a call has a fixed set of fields ([
 
 ## Residual
 
-`afakt` accepts `http://` for any address. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector runs on another computer. The records of calls show which registries the user downloads from, and when. The log records of the server and worker show what they did, with IDs of workloads, and errors. The server's spans and metrics show its agent launches, with their times, models, and repositories' hosts.
+`afakt` accepts `http://` for any address. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector runs on another computer. The records of calls show which registries the user downloads from, and when. The log records of the server and worker show what they did, with IDs of workloads, and errors. Spans and metrics from the server add its agent launches, with their times, models, and the hosts of their repositories.
