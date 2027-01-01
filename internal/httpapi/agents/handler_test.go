@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 )
 
@@ -236,14 +237,25 @@ func TestSubmit(t *testing.T) {
 		t.Fatalf("accepted: %+v", got)
 	}
 
+	self, err := sockets.Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	want := agents.Launch{
-		LaunchID: "", Harness: "claude", LLMProfile: "claude-code:primary", ImageDigest: "sha256:x",
-		Prompt: "go", TimeLimitSeconds: 90,
+		LaunchID:         "",
+		Requester:        self,
+		Harness:          "claude",
+		LLMProfile:       "claude-code:primary",
+		ImageDigest:      "sha256:x",
+		Prompt:           "go",
+		TimeLimitSeconds: 90,
 		Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
 			Repository: "https://example.test/w.git", Ref: "v1", Branch: "agent/fix",
 			CreateBranch: true,
 		}},
-		Model: "big", Effort: "max",
+		Model:  "big",
+		Effort: "max",
 		HarnessSettings: agents.HarnessSettings{AllowedCommands: []agents.AllowedCommand{
 			{Command: "cat", RefusedOptions: []string{"-n"}},
 		}},

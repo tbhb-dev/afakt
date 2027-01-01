@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
@@ -445,7 +446,7 @@ func TestSweptLaunch(t *testing.T) {
 
 	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
 		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
-		TraceParent: "",
+		TraceParent: "", RequesterClaims: nil,
 		Result: agents.Result{
 			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -545,7 +546,9 @@ func (srv server) submitHTTP(t *testing.T, recorder *telemetry.HTTP) (string, st
 
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
-	client := apitest.Serve(t, log, mux, httpserver.Options{Record: recorder})
+	client := apitest.Serve(t, log, mux, httpserver.Options{
+		Record: recorder, AgentSource: agentheader.Client,
+	})
 
 	api, err := wire.NewClientWithResponses(client.URL(), wire.WithHTTPClient(client))
 	if err != nil {
@@ -556,7 +559,12 @@ func (srv server) submitHTTP(t *testing.T, recorder *telemetry.HTTP) (string, st
 		`"imageDigest":"` + launch().ImageDigest + `","workspace":{"git":{"repository":"` +
 		launch().Workspace.Git.Repository + `"}}}`
 	input := strings.NewReader(body)
-	got, err := api.SubmitAgentLaunchWithBodyWithResponse(t.Context(), "application/json", input)
+	got, err := api.SubmitAgentLaunchWithBodyWithResponse(t.Context(), "application/json", input,
+		func(_ context.Context, request *http.Request) error {
+			request.Header.Set(agentheader.Name, "harness=codex")
+
+			return nil
+		})
 
 	if err != nil || got == nil || got.JSON202 == nil {
 		t.Fatalf("submit: %v, %v", got, err)
@@ -595,7 +603,14 @@ func TestLaunchRecords(t *testing.T) {
 	work.release()
 
 	srv, _, stop = first.restarted(t, work, got, &log)
-	srv.await(t, ran)
+
+	restarted := srv.await(t, ran)
+	if restarted.Requester == "" || !slices.Equal(restarted.RequesterClaims, []agentheader.Claim{
+		{Name: "agent.harness", Value: "codex", Source: agentheader.Client},
+	}) {
+		t.Errorf("attribution after restart: %q %v", restarted.Requester, restarted.RequesterClaims)
+	}
+
 	stop()
 
 	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)

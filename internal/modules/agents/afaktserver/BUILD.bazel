@@ -36,6 +36,7 @@ go_test(
         "//internal/modules/agents/internal/store",
         "//internal/modules/models",
         "//internal/modules/workloads",
+        "//internal/platform/agentheader",
         "//internal/platform/database",
         "//internal/platform/httpserver",
         "//internal/platform/telemetry",

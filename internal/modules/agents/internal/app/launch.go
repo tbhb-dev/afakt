@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
@@ -93,7 +94,8 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 
 	record := agents.LaunchRecord{
 		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
-		TraceParent: "",
+		TraceParent:     "",
+		RequesterClaims: agentheader.RequestFields(ctx),
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -135,13 +137,16 @@ func (s Service) Result(ctx context.Context, launchID string) (agents.Result, er
 			return none, err
 		}
 
+		result := record.Result
+		result.Requester, result.RequesterClaims = record.Launch.Requester, record.RequesterClaims
+
 		if record.Ended() {
-			return record.Result, nil
+			return result, nil
 		}
 
 		select {
 		case <-wait.Done():
-			return none, stillWaiting(ctx)
+			return result, stillWaiting(ctx)
 		case <-time.After(readPause):
 		}
 	}
