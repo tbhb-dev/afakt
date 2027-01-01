@@ -107,6 +107,9 @@ for (const [name, key, label] of [
   const file = `knowledge/engineering/architecture/workflow-engine/${name}`
   const copy = page(file)
   const html = nodes(copies.get("/" + file + "/index.md").html)
+  if (name === "control-flow") {
+    assert.ok(nodes(html.find(hasClass("sidebar-content"))).some(node => node.tagName === "a" && attribute(node, "href") === catalogPath), file)
+  }
   const id = "ref-" + key
   const reference = html.find(node => attribute(node, "id") === id)
   const link = html.find(node => attribute(node, "href") === "#" + id)
