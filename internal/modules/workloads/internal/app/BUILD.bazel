@@ -76,6 +76,7 @@ go_library(
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/idbytes",
+        "//internal/platform/joinstring",
         "//internal/platform/spiffe",
         "//internal/platform/typeid",
     ],
