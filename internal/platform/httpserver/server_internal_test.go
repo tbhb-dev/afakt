@@ -612,43 +612,46 @@ func TestFoldersAndKeptSocket(t *testing.T) {
 	t.Parallel()
 
 	if folderstest.ListDecides {
-		t.Skip("a link and /tmp are about modes; TestChangedFolder and TestSocketElsewhere " +
-			"cover a list")
+		t.Skip("TestChangedFolder and TestSocketElsewhere cover list-based checks")
 	}
 
 	folder := filepath.Dir(socketPath(t))
 	link := filepath.Join(folder, "link")
 	requireOK(t, os.Symlink(folder, link))
 
-	var linked Options
-
-	linked.Socket, linked.Runtime = filepath.Join(link, "api.sock"), link
+	linked := Options{Socket: filepath.Join(link, "api.sock"), Runtime: link}
 
 	err := newServer(http.NewServeMux(), linked).Start(t.Context())
 	if !errors.Is(err, syscall.ENOTDIR) {
 		t.Errorf("a link in the folder's place: %v", err)
 	}
 
-	// /tmp is no folder of mode 0700, so others can put something in the socket's place there.
-	left := filepath.Join("/tmp", filepath.Base(folder)+".sock")
+	root, err := os.OpenRoot(folder)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, root.Close()) })
 
-	t.Cleanup(func() { requireOK(t, os.Remove(left)) })
+	const shared = "shared"
 
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: left, Net: "unix"})
+	// The private outer directory isolates the writable socket directory.
+	requireOK(t, root.Mkdir(shared, 0o700))
+	requireOK(t, root.Chmod(shared, 0o777))
+
+	left := filepath.Join(shared, "api.sock")
+	path := filepath.Join(folder, left)
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
+	t.Cleanup(func() { requireOK(t, root.Remove(left)) })
+
 	listener.SetUnlinkOnClose(false)
 	requireOK(t, listener.Close())
 
-	var kept Options
-
-	kept.Socket = left
-
-	err = newServer(http.NewServeMux(), kept).Start(t.Context())
+	err = newServer(http.NewServeMux(), Options{Socket: path}).Start(t.Context())
 	if !errors.Is(err, sockets.ErrKept) || !strings.Contains(err.Error(), "then delete it") {
 		t.Errorf("a socket that somebody left: %v", err)
 	}
