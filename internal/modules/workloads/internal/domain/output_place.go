@@ -55,3 +55,20 @@ func FitsOutput(part workloads.OutputPart, usage OutputUsage, size int64) bool {
 		size+part.Size <= MaxOutputStreamSize &&
 		usage.Stored+usage.Writing+part.Size <= MaxOutputInstanceSize
 }
+
+// PlacePatch says whether a worker's patch upload is already stored or should
+// be written, for a sender with this [Hold] for an output message.
+func PlacePatch(
+	size int64, digest string, standing Standing, stored *workloads.PatchRef,
+) (bool, error) {
+	switch {
+	case standing == NotHeld || (standing != Holds && stored == nil):
+		return false, workloads.ErrPatchRefused
+	case stored == nil:
+		return false, nil
+	case stored.Size == size && stored.Digest == digest:
+		return true, nil
+	default:
+		return false, workloads.ErrPatchConflict
+	}
+}
