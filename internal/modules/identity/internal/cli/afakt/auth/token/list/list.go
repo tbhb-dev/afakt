@@ -13,9 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/tokens"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
 
@@ -23,7 +22,7 @@ import (
 type Runner func(ctx context.Context, server *auth.ClientWithResponses, format string, out io.Writer) error
 
 // NewCmdList constructs the token list command.
-func NewCmdList(opts client.Options, run Runner) *cobra.Command {
+func NewCmdList(opts authclient.Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List sign-in tokens"
 	cmd.Long = cmd.Short + " with their expiry and who used them.\n\n" +
@@ -46,7 +45,7 @@ func Run(
 	format string,
 	out io.Writer,
 ) error {
-	records, err := tokens.Read(ctx, server)
+	records, err := authclient.ReadTokens(ctx, server)
 	if err != nil {
 		return err
 	}

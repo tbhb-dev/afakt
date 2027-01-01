@@ -13,9 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/sessions"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/authclient"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
 
@@ -23,7 +22,7 @@ import (
 type Runner func(ctx context.Context, server *auth.ClientWithResponses, format string, out io.Writer) error
 
 // NewCmdList constructs the sign-in list command.
-func NewCmdList(opts client.Options, run Runner) *cobra.Command {
+func NewCmdList(opts authclient.Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List sign-ins"
 	cmd.Long = cmd.Short + " with their computer names and certificate expiry.\n\n" +
@@ -46,7 +45,7 @@ func Run(
 	format string,
 	out io.Writer,
 ) error {
-	records, err := sessions.Read(ctx, server)
+	records, err := authclient.ReadSessions(ctx, server)
 	if err != nil {
 		return err
 	}

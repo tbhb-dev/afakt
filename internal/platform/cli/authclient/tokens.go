@@ -1,50 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package tokens reads sign-in token records for listing and deletion.
-package tokens
+package authclient
 
 import (
 	"context"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/sdk/go/auth"
 )
 
-// Read returns only the metadata of sign-in tokens.
-func Read(ctx context.Context, server *auth.ClientWithResponses) ([]auth.AuthToken, error) {
+// ReadTokens returns only the metadata of sign-in tokens.
+func ReadTokens(ctx context.Context, server *auth.ClientWithResponses) ([]auth.AuthToken, error) {
 	response, err := server.ListAuthTokensWithResponse(ctx)
 	if err != nil {
-		return nil, client.Failure(err)
+		return nil, Failure(err)
 	}
 
 	if response.JSON200 == nil || response.JSON200.Tokens == nil {
-		return nil, client.AnswerError()
+		return nil, AnswerError()
 	}
 
 	for _, record := range response.JSON200.Tokens {
 		_, err := time.Parse(time.RFC3339Nano, record.ExpiresAt)
-		if !client.TokenID(record.Id) || err != nil {
-			return nil, client.AnswerError()
+		if !TokenID(record.Id) || err != nil {
+			return nil, AnswerError()
 		}
 
-		if record.UsedBy != nil && !client.SessionID(record.UsedBy.SessionID) {
-			return nil, client.AnswerError()
+		if record.UsedBy != nil && !SessionID(record.UsedBy.SessionID) {
+			return nil, AnswerError()
 		}
 	}
 
 	return response.JSON200.Tokens, nil
 }
 
-// Find returns the token to preview, including any sign-in that used it.
-func Find(
+// FindToken returns the token to preview, including any sign-in that used it.
+func FindToken(
 	ctx context.Context,
 	server *auth.ClientWithResponses,
 	identifier string,
 ) (auth.AuthToken, error) {
-	records, err := Read(ctx, server)
+	records, err := ReadTokens(ctx, server)
 	if err != nil {
 		return auth.AuthToken{}, err
 	}
