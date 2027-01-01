@@ -47,6 +47,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/osdrivers/process",
         "//sdk/go",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
