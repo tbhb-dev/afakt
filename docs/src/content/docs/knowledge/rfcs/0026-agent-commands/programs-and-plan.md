@@ -32,6 +32,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T09:57:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T15:54:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Programs and plan, order: 5}
@@ -111,7 +115,7 @@ A ruling already settles one point: **a parent's end leaves its children running
 
 | Page or record | Change |
 | --- | --- |
-| [Agent execution](../../engineering/architecture/agents/execution.md#the-command-afakt-agent-run) | `get` becomes `view`, `kill` becomes `stop`, and `run` loses `--wait` |
+| [Agent execution](../../engineering/architecture/agents/execution.md#the-command-af-agent-run) | `get` becomes `view`, `kill` becomes `stop`, and `run` loses `--wait` |
 | Draft requirements [`agent-output`](../../../../../requirements/command-line-tool/agent-commands/agent-output.yaml), [`agent-wait-ends-early`](../../../../../requirements/command-line-tool/agent-commands/agent-wait-ends-early.yaml), [`agent-launch-id`](../../../../../requirements/command-line-tool/agent-commands/agent-launch-id.yaml), [`agent-result`](../../../../../requirements/command-line-tool/agent-commands/agent-result.yaml), [`agent-exit-status`](../../../../../requirements/command-line-tool/agent-commands/agent-exit-status.yaml), and [`agent-control-sequences`](../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml) | They mention `run --wait`, and have to use `wait` and `result` instead |
 | [Agent spec](../../engineering/architecture/agents/spec/fields.md#fields-of-the-agent-spec) | The template turns on the output folder and accepts a results schema |
 | [Tasks and conversations, launches](../../engineering/architecture/agents/tasks-and-conversations.md#launches) | A task has a state of its own, and a continued launch has the ID of its successor |

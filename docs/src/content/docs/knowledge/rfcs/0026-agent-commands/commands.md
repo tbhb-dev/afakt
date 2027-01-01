@@ -32,6 +32,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T09:57:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T15:54:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli]
 sidebar: {label: Commands, order: 1}
@@ -76,7 +80,7 @@ Standard output has only the ID of the launch, and a script can keep it. Standar
 {"schema_version":"v1","launch":{"agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001"},"hint":"af agent wait agent_launch_01mb7f0000e008000000000001"}
 ```
 
-**Already on `main`:** [`afakt-next agent run`](../../../manual/reference/commands/afakt/afakt-next-agent-run.1.md) prints the launch's ID and exits while the agent goes on. It never sends its request twice. Its options are `--harness`, `--llm-profile`, `--image`, `-p` or `-f`, `--model`, `--effort`, `--timeout`, `--repo`, and `--ref`, and an agent gets JSON from it. This RFC adds to these options and doesn't change any. The example leaves out `--image`, which `main` requires and the design makes optional later.
+**Already on `main`:** [`af-next agent run`](../../../manual/reference/commands/af/af-next-agent-run.1.md) prints the launch's ID and exits while the agent goes on. It never sends its request twice. Its options are `--harness`, `--llm-profile`, `--image`, `-p` or `-f`, `--model`, `--effort`, `--timeout`, `--repo`, and `--ref`, and an agent gets JSON from it. This RFC adds to these options and doesn't change any. The example leaves out `--image`, which `main` requires and the design makes optional later.
 
 This RFC adds these:
 
@@ -86,7 +90,7 @@ This RFC adds these:
 - an `Idempotency-Key`, with which `run` can send a request again after a broken answer without a second run ([`ux-cli-agent-011`](../../../../../rules/design/ux-cli-agent.yaml))
 - `--label KEY=VALUE`, by which `list` finds the runs again
 - `--results-schema FILE` for [results that a program reads](results.md#reliance-on-a-result)
-- `--cpus`, `--memory`, `--worker-selector`, and `--priority`, as [agent execution](../../engineering/architecture/agents/execution.md#the-command-afakt-agent-run) has them
+- `--cpus`, `--memory`, `--worker-selector`, and `--priority`, as [agent execution](../../engineering/architecture/agents/execution.md#the-command-af-agent-run) has them
 - a record of the starter: the operator, with the harness, model, and session ID that the session claims
 
 `run` doesn't have an option that waits. A caller that wants to wait runs [`wait`](wait-and-events.md#af-agent-wait).

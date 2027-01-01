@@ -34,6 +34,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T09:57:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T15:54:00Z"
 tags: [agents, cli, events, workloads]
 sidebar: {label: Overview, order: 0}
 ---
@@ -53,7 +57,7 @@ A **run** here is an [agent task](../../engineering/architecture/agents/tasks-an
 
 ## Problem
 
-- **`main` only starts a run and reads its result.** `afakt-next agent run` queues a run and prints the launch's ID, and `agent result` reads how it ended. A session doesn't have a command that waits for the end or stops a run.
+- **`main` only starts a run and reads its result.** `af-next agent run` queues a run and prints the launch's ID, and `agent result` reads how it ended. A session doesn't have a command that waits for the end or stops a run.
 - **Sessions lose track of their runs.** An earlier launcher grew 12 watcher programs that only waited for agent runs.
 - **Starts can stay unconfirmed.** In one log of that launcher, 1,166 launches stayed watched as possibly started.
 - **Failed runs lose work.** A run that runs out of time can leave changes that nobody has.
