@@ -25,9 +25,10 @@ type supervisedFolder struct {
 	noFolders
 	Sender
 
-	mu     sync.Mutex
-	calls  []string
-	silent int // How many adoptions still fail.
+	mu         sync.Mutex
+	calls      []string
+	silent     int           // How many adoptions still fail.
+	adoptDelay time.Duration // Pause inside Adopt, to expose a concurrent adoption.
 }
 
 func (f *supervisedFolder) Scan(context.Context) workloads.Folders {
@@ -49,6 +50,10 @@ func (f *supervisedFolder) Scan(context.Context) workloads.Folders {
 
 func (f *supervisedFolder) Adopt(_ context.Context, _ workloads.Folder, run int64) error {
 	f.note(fmt.Sprintf("adopt %d", run))
+
+	if f.adoptDelay > 0 {
+		time.Sleep(f.adoptDelay)
+	}
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -89,14 +94,24 @@ func (f *supervisedFolder) note(call string) {
 func TestNewWorkerAdoptsBeforeItReports(t *testing.T) {
 	t.Parallel()
 
-	for name, silent := range map[string]int{"a supervisor that listens": 0, "one that's late": 2} {
-		t.Run(name, func(t *testing.T) {
+	cases := []struct {
+		name   string
+		silent int
+		delay  time.Duration
+	}{
+		{"a supervisor that listens", 0, 0},
+		{"a supervisor that takes a moment", 0, 10 * time.Millisecond},
+		{"one that's late", 2, 0},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				accepted := answer{after: time.Second, err: nil}
 				host := serving(accepted, accepted, accepted)
 				folders := new(supervisedFolder)
-				folders.silent = silent
+				folders.silent, folders.adoptDelay = test.silent, test.delay
 				reporter := host.reporter()
 				folders.Sender = reporter.Sender
 				reporter.Folders, reporter.Sender = folders, folders
@@ -115,8 +130,8 @@ func TestNewWorkerAdoptsBeforeItReports(t *testing.T) {
 				switch {
 				case len(calls) == 0 || calls[0] != adopt || !slices.Contains(calls, "report 1"):
 					t.Errorf("the report came before the adoption: %v", calls)
-				case adoptions != silent+1:
-					t.Errorf("%d adoptions, want %d: %v", adoptions, silent+1, calls)
+				case adoptions != test.silent+1:
+					t.Errorf("%d adoptions, want %d: %v", adoptions, test.silent+1, calls)
 				case !slices.Contains(calls, "stop 7"):
 					t.Errorf("no stop in the name of the run: %v", calls)
 				}

@@ -125,12 +125,14 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 		sequence int // Of this run, over every session.
 	)
 
+	// Supervisors that still run hear of this run right away, before the folder
+	// loop or the first report starts.
+	r.adoptAll(ctx, log)
+
 	// The virtual machines and their limits don't wait for a server.
 	group.Go(func() { r.deliver(ctx, log, claim.Load) })
 
 	r.Serve(ctx, func(session context.Context, attached Attachment) {
-		// Supervisors that still run hear of this run right away.
-		r.adoptAll(session, log)
 		report := r.describe(attached.WorkerID, identity.Run)
 		report.Sequence = sequence
 		sequence = r.send(session, log.With("id", attached.WorkerID), attached, report, &claim)
