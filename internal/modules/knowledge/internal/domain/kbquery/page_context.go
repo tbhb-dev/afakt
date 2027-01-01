@@ -105,14 +105,14 @@ func addStarts(name string, pages []*domain.Page, add func(Step, bool), gaps *[]
 		from := name
 
 		key, entry := page.CodeKey(name)
-		if strings.HasPrefix(entry, below) {
+		if entry != "" && strings.HasPrefix(entry, below) {
 			from = entry
 		}
 
-		switch name {
-		case page.ID():
+		switch {
+		case name == page.ID():
 			key = "x-afakt-id"
-		case page.Path:
+		case name == page.Path, key == "" && strings.HasPrefix(page.Path, below): // Inside a folder.
 			key = "path"
 		}
 
