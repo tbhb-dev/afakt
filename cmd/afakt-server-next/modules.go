@@ -396,7 +396,7 @@ func registerAgents(
 	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
 	hooks.runners = append(hooks.runners, module.Run)
 
-	return nil
+	return mountAFWorkloadRoutes(hooks.afAPI, deps.apiMux, hooks.apiLimits)
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
