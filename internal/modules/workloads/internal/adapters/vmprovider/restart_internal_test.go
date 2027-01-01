@@ -96,8 +96,16 @@ func actAsWorker(t *testing.T) {
 	write(t, instance.Dir, bootsFile, "")
 
 	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
-	if err != nil {
-		t.Fatal(err)
+	// Without the variable, the test is the worker: its job forbids breakaway.
+	forbidden := os.Getenv(workerProcess) == ""
+
+	switch {
+	case forbidden && strings.Contains(fmt.Sprint(err), "start afakt from outside it"):
+		t.Log("not shown here: a workload survives its worker, as this job forbids breakaway")
+
+		return
+	case forbidden || err != nil:
+		t.Fatalf("the launch ended with %v; in a job without breakaway: %v", err, forbidden)
 	}
 
 	_, _ = fmt.Println("up", provider.State, provider.Sockets)
@@ -156,10 +164,12 @@ func killedWorker(ctx context.Context, t *testing.T) Provider {
 // Liveness: a workload goes on in the same supervisor while its worker is killed, a
 // new worker takes it over and reaches its guest, and once it has ended without
 // being asked to, the folder has its outcome and output. Safety: it boots once.
+// In a job that forbids breakaway, as Bazel's on Windows does, no supervisor can
+// leave the job, so the test only wants the worker refused.
 func TestWorkloadOutlivesItsKilledWorker(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv(workerProcess) != "" {
+	if os.Getenv(workerProcess) != "" || jobForbidsBreakaway(t, os.Args[0]) {
 		actAsWorker(t)
 
 		return
@@ -170,25 +180,19 @@ func TestWorkloadOutlivesItsKilledWorker(t *testing.T) {
 
 	later := killedWorker(ctx, t)
 
-	var pid int
-
 	instance := onlyInstance(t, later)
-	record, err := os.ReadFile(instance.Dir + "/" + processRecord)
-	_, pidErr := fmt.Sscan(string(record), &pid)
-
-	if errors.Join(err, pidErr) != nil || !instance.Held {
-		t.Fatalf("no supervisor runs: %+v, %v", instance, errors.Join(err, pidErr))
-	}
-
-	t.Cleanup(func() { _ = process.KillGroup(context.WithoutCancel(ctx), pid) })
 
 	handle, err := later.reach(instance)
 	if err == nil {
+		t.Cleanup(func() {
+			_ = handle.signalRecorded(context.WithoutCancel(ctx), (*os.Process).Kill)
+		})
+
 		err = errors.Join(later.Adopt(ctx, instance, 2), handle.health(ctx))
 	}
 
-	if err != nil {
-		t.Fatalf("the new worker can't take the workload over: %v", err)
+	if err != nil || !instance.Held {
+		t.Fatalf("the new worker can't take the workload over: %+v, %v", instance, err)
 	}
 
 	write(t, instance.Dir, finishFile, "built\n")
@@ -244,12 +248,10 @@ func TestStoppedWorkerLeavesTheBootAlone(t *testing.T) {
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	var killed atomic.Bool
+	var killed atomic.Bool // The first kill sets it.
 
 	go control.Accept(t.Context(), listener, handle.key, io.Discard, func(_ net.Conn, opcode byte) {
-		if opcode == 'K' {
-			killed.Store(true)
-		}
+		killed.CompareAndSwap(false, opcode == 'K')
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
