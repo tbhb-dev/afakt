@@ -12,6 +12,7 @@ go_test(
     # keep: migrations_test builds the migration checks separately.
     srcs = [
         "api_test.go",
+        "bridge_test.go",
         "layers_test.go",
         "modules_test.go",
         "tables_test.go",
