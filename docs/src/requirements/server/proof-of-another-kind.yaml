@@ -30,7 +30,7 @@ x-afakt-verification:
   models:
     method: test
     level: part
-    shows: "`TestWorkloadAPIModelNeverForAnotherToken` of `cmd/afakt-server-next` sends a model request with a token for the workload API, no token, two tokens, a worker's certificate alone, and tokens of an ended instance, a superseded one, one of a removed worker, and one without an LLM profile. None reaches the provider or the secret store. A later change moves the workload proxy from `link.sock` to this route."
+    shows: "`TestWorkloadAPIModelNeverForAnotherToken` of `cmd/afakt-server-next` sends a model request with a token for the workload API, no token, two tokens, a worker's certificate alone, and tokens of an ended instance, a superseded one, one of a removed worker, and one without an LLM profile. None reaches the provider or the secret store. `afakt-workload-proxy-next` sends its model requests to this route over its link to the server."
   rest-api:
     method: test
     level: part
