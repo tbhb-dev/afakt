@@ -11,9 +11,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os/signal"
+	"regexp"
+	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
 
@@ -25,7 +31,14 @@ const (
 	idPrefix   = "agent_launch"
 	location   = "/api/v1/agent-launches/"
 	resultPath = "/result"
+	stdinFile  = "-"
+
+	promptFlag = "prompt"
+	fileFlag   = "prompt-file"
 )
+
+// ownerName is a repository as GitHub names it, OWNER/NAME.
+var ownerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 
 // Server is what the command asks the server. The client of the API group agents has it.
 type Server interface {
@@ -43,10 +56,106 @@ type Streams struct {
 	Invocation func() string
 }
 
+// Options is what the command gets from its program.
+type Options struct {
+	Client  func() (*sdk.Client, error) // The server's, once the flags are parsed.
+	Process cli.Process
+	Output  *cli.OutputFlags
+	// Invocation is the start of a command line that reaches the same server.
+	Invocation func() string
+}
+
 // Request is one new launch.
 type Request struct {
 	Launch  wire.AgentLaunchRequest
 	Streams Streams
+}
+
+// Runner starts a launch.
+type Runner func(context.Context, Server, Request) error
+
+// NewCmdRun constructs the run command.
+func NewCmdRun(opts Options, run Runner) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use = "run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST " +
+		"(-p TEXT | -f FILE)"
+	cmd.Short = "Run an agent that nobody steers"
+	cmd.Long = "Queue one run of a coding agent in a new workload, and print the ID of its " +
+		"launch. The agent goes on when this command ends.\n\n" +
+		"The prompt goes unchanged, from --prompt, from a file with --prompt-file, or from " +
+		"standard input with -f -. With --repo, the agent starts in a clone of the repository, " +
+		"and without it in an empty folder.\n\n" +
+		"The command never sends the request twice. If nobody knows whether the launch " +
+		"started, it says so.\n\n" +
+		"Exit status: 0 if the server accepted the launch, and on help. 1 on any failure. 2 on " +
+		"an interrupt."
+	cmd.Example = "  afakt agent run --harness claude --llm-profile claude-code:primary " +
+		"--image sha256:DIGEST --repo OWNER/NAME -p 'Review the last commit.'"
+	// The argument isn't repeated, because it can be a prompt or a secret.
+	cmd.Args = cli.WrapArgs(func(_ *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return errArgument
+		}
+
+		return nil
+	})
+
+	given := addFlags(cmd)
+
+	cmd.RunE = func(command *cobra.Command, _ []string) error {
+		return opts.execute(command, given, run)
+	}
+
+	return cmd
+}
+
+func (opts Options) execute(command *cobra.Command, given *flags, run Runner) error {
+	// A write to a closed pipe then fails, so that the command can still say the ID of
+	// the launch on standard error.
+	signal.Ignore(syscall.SIGPIPE)
+
+	launch, err := given.check(command)
+	if err != nil {
+		return cli.FlagErrorFunc(command, err)
+	}
+
+	mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+	if err != nil {
+		return cli.FlagErrorFunc(command, err)
+	}
+
+	ctx := command.Context()
+
+	err = given.readPrompt(ctx, command, &launch)
+	if err == nil {
+		err = opts.send(ctx, run, Request{
+			Launch: request(launch, command.Flags().Changed("timeout")),
+			Streams: Streams{
+				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
+				Invocation: opts.Invocation,
+			},
+		})
+	}
+
+	if err != nil {
+		return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+	}
+
+	return nil
+}
+
+func (opts Options) send(ctx context.Context, run Runner, request Request) error {
+	client, err := opts.Client()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	server, err := wire.NewClientWithResponses(client.URL(), wire.WithHTTPClient(client))
+	if err != nil {
+		return fmt.Errorf("make the client of agents: %w", err)
+	}
+
+	return run(ctx, server, request)
 }
 
 // Run starts the launch once, and then prints its ID.

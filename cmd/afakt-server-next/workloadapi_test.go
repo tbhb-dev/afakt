@@ -242,18 +242,14 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// Each caller has one way at any time: the routes for credentials and for the workspace
-// stay on link.sock, and the new one isn't there.
+// The routes for credentials and for the workspace are on the workload API. The ones on
+// link.sock stay until a supervisor has its token.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
 	client := server.supervisor(mine.holder.token.bundle)
-	credentials := instancePath(mine.instance, "credentials") + "?id=" + mine.holder.id +
-		"&run=1&reservation=1"
 
 	for _, route := range []string{
-		"GET " + credentials,
-		"POST " + instancePath(mine.instance, "workspace"),
 		"GET " + tokenPath,
 		"POST " + instancePath(mine.instance, "reissue"),
 		"POST /v1/llm/requests",
@@ -387,6 +383,12 @@ func TestWorkloadAPIRightEnds(t *testing.T) {
 				got := server.renew(held, token, forWorkload)
 				if cell(got) != notCurrent {
 					t.Errorf("the %s token: got %q, want %q", which, cell(got), notCurrent)
+				}
+
+				got = server.credentials(held, mine.instance, "Bearer "+token)
+				if cell(got) != notCurrent {
+					t.Errorf("credentials with the %s token: got %q, want %q",
+						which, cell(got), notCurrent)
 				}
 			}
 

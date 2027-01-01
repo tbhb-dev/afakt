@@ -2,10 +2,12 @@
 # Copyright Tony Burns
 
 ---
-description: What the workspace of a claimed instance's workload started with, and who holds the claim.
+description: >-
+  What the workspace of a claimed instance's workload started with. On link.sock, until a supervisor has a token, also
+  who holds the claim.
 type: object
 additionalProperties: false
-required: [id, run, reservation, commit]
+required: [commit]
 properties:
   id:
     description: The worker's permanent ID.
