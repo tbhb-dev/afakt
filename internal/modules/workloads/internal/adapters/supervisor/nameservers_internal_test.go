@@ -21,14 +21,14 @@ import (
 func TestHostNameServers(t *testing.T) {
 	t.Parallel()
 
-	got := hostNameServers(t.Context())
+	got := (Supervisor{}).nameServers(t.Context())
 	// Every system has one, or Go's resolver takes the one on loopback.
 	if len(got) == 0 || len(got) > maxServers {
 		t.Fatalf("got %v", got)
 	}
 
 	for _, server := range got {
-		if !server.IsValid() || server.Port() != 53 {
+		if !server.IsValid() || server.Port() != 53 || server.Addr().Zone() != "" {
 			t.Errorf("got %v", got)
 		}
 	}
@@ -88,13 +88,14 @@ func TestTellNameServers(t *testing.T) {
 
 	first := netip.MustParseAddrPort("192.0.2.1:53")
 	second := netip.MustParseAddrPort("[2001:db8::2]:53")
-	third := netip.MustParseAddrPort("192.0.2.3:53")
+	third := netip.MustParseAddrPort("127.0.0.1:53")
+	scoped := netip.MustParseAddrPort("[fe80::1%eth0]:53")
 
 	proxy, heard := hearing(t)
 	// What the host says at each look, and the last one from then on.
 	looks := make(chan []netip.AddrPort, 8)
 	for _, look := range [][]netip.AddrPort{
-		{first, second}, {second, first}, {third}, {third}, {third}, {},
+		{first, scoped, second}, {second, first, scoped}, {scoped, third}, {third}, {third}, {scoped},
 	} {
 		looks <- look
 	}
@@ -111,16 +112,21 @@ func TestTellNameServers(t *testing.T) {
 		},
 	}
 
+	initial := supervisor.nameServers(t.Context())
+	if !slices.Equal(initial, []netip.AddrPort{first, second}) {
+		t.Fatalf("got initial name servers %v", initial)
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	told := make(chan struct{})
 
 	go func() {
 		defer close(told)
 
-		supervisor.tellNameServers(ctx, proxy, []netip.AddrPort{first, second})
+		supervisor.tellNameServers(ctx, proxy, initial)
 	}()
 
-	for _, want := range []string{"192.0.2.3:53", "192.0.2.3:53", ""} {
+	for _, want := range []string{"127.0.0.1:53", "127.0.0.1:53", ""} {
 		select {
 		case got := <-heard:
 			if strings.Join(got, ",") != want {

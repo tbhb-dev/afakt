@@ -48,19 +48,33 @@ func hostNameServers(ctx context.Context) []netip.AddrPort {
 	guard.Lock()
 	defer guard.Unlock()
 
-	return found[:min(len(found), maxServers)]
+	return found
 }
 
 // maxServers is the most name servers that the proxy takes.
 const maxServers = 8
 
-// nameServers gives the host's, or what stands in for them.
+// nameServers gives the host's name servers. A scoped address would make the sandboxed proxy ask the system for
+// network interfaces, which it may not do.
 func (s Supervisor) nameServers(ctx context.Context) []netip.AddrPort {
-	if s.NameServers != nil {
-		return s.NameServers(ctx)
+	read := s.NameServers
+	if read == nil {
+		read = hostNameServers
 	}
 
-	return hostNameServers(ctx)
+	servers := make([]netip.AddrPort, 0, maxServers)
+	for _, server := range read(ctx) {
+		if server.Addr().Zone() != "" {
+			continue
+		}
+
+		servers = append(servers, server)
+		if len(servers) == maxServers {
+			break
+		}
+	}
+
+	return servers
 }
 
 // tellNameServers gives the proxy the host's name servers each time that they change, until ctx ends. The proxy has

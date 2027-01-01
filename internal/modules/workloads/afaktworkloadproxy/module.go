@@ -47,8 +47,6 @@ import (
 const (
 	// maxCalls is the most orders of the supervisor at once, with the stream of the messages.
 	maxCalls = 144
-	// dnsPort is where a name server listens.
-	dnsPort = 53
 	// lastLimit is how long the answers that are on their way to the supervisor may still take once the proxy ends.
 	lastLimit = 2 * time.Second
 )
@@ -182,7 +180,7 @@ func New(deps Deps) (*Module, error) {
 	})
 
 	if module.outside == nil {
-		module.outside = sites(policy, module.lookups)
+		module.outside = egress.New(egress.Config{Policy: policy, Resolver: module.lookups, Timeout: 0})
 	}
 
 	return module, nil
@@ -225,24 +223,6 @@ func (m *Module) ShutIn() error {
 	m.shutIn = true
 
 	return nil
-}
-
-// sites connects to sites with what the supervisor read on the host, so that the proxy needs nothing of the system
-// once it's shut in.
-func sites(policy *egress.Policy, resolver *lookups.Lookups) *egress.Dialer {
-	return egress.New(egress.Config{Policy: policy, Resolver: resolver, Timeout: 0})
-}
-
-// nameServers are those that the proxy asks, which its sandbox lets it reach.
-func nameServers(document handover.Document) []netip.AddrPort {
-	listed := host.NameServers(document.SandboxNameServers)
-	servers := make([]netip.AddrPort, 0, len(listed))
-
-	for _, server := range listed {
-		servers = append(servers, netip.AddrPortFrom(server, dnsPort))
-	}
-
-	return servers
 }
 
 // checkAnswer checks an address of a name server's answer as a connection does. An answer has no port, so a
@@ -392,7 +372,7 @@ func (m *Module) take() error {
 		return err
 	}
 
-	err = host.Apply(m.document.ServerSocket, nameServers(m.document), m.document.Networks)
+	err = host.Apply(m.document.ServerSocket, m.document.NameServers, m.document.Networks)
 	if err != nil {
 		return fmt.Errorf("shut the workload proxy in: %w", err)
 	}

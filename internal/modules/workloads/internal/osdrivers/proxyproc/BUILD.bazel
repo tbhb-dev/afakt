@@ -10,8 +10,6 @@ go_library(
     name = "proxyproc",
     srcs = [
         "links_windows.go",
-        "nameservers_unix.go",
-        "nameservers_windows.go",
         "process_darwin.go",
         "process_linux.go",
         "process_windows.go",
@@ -80,7 +78,6 @@ go_test(
     name = "proxyproc_test",
     srcs = [
         "links_windows_test.go",
-        "nameservers_internal_unix_test.go",
         "pipe_internal_windows_test.go",
         "process_linux_test.go",
         "sockets_unix_test.go",

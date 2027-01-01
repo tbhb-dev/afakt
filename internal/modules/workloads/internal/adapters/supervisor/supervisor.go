@@ -367,28 +367,22 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 
 	defer clear(key)
 
-	// The proxy is shut in before it could ask the system for these two.
-	nameServers, err := proxyproc.NameServers()
-	if err != nil {
-		return none, err
-	}
-
+	// The proxy is shut in before it could read the host's networks.
 	networks, err := egress.HostNetworks()
 	if err != nil {
 		return none, err
 	}
 
 	return handover.Document{
-		WorkloadID:         instance.ID,
-		LLMProfile:         instance.Receipt.LLMProfile,
-		ServerSocket:       instance.ServerSocket,
-		HostCertificate:    cert.Certificate[0],
-		HostKey:            handover.NewKey(key),
-		AllowPrivate:       nil,
-		NameServers:        nil,
-		SandboxNameServers: nameServers,
-		Networks:           networks,
-		Inherited:          nil,
+		WorkloadID:      instance.ID,
+		LLMProfile:      instance.Receipt.LLMProfile,
+		ServerSocket:    instance.ServerSocket,
+		HostCertificate: cert.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		AllowPrivate:    nil,
+		NameServers:     nil,
+		Networks:        networks,
+		Inherited:       nil,
 	}, nil
 }
 

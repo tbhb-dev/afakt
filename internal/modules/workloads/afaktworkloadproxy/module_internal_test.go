@@ -845,7 +845,7 @@ func TestShutInFails(t *testing.T) {
 		var sent bytes.Buffer
 
 		document, _ := linkKeys(t)
-		document.SandboxNameServers = []netip.Addr{netip.MustParseAddr("198.51.100.1")}
+		document.NameServers = []netip.AddrPort{netip.MustParseAddrPort("198.51.100.1:53")}
 
 		err := document.Encode(&sent)
 		if err != nil {
@@ -1011,26 +1011,6 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 	_, err := withAllowed.outside.Dial(canceled, "10.0.0.1", 443)
 	if err == nil || errors.Is(err, egress.ErrDenied) {
 		t.Errorf("allowed private target: got %v, want non-policy dial error", err)
-	}
-}
-
-// The proxy asks each name server of the handover on port 53, also one on the host itself.
-func TestEveryNameServerIsAsked(t *testing.T) {
-	t.Parallel()
-
-	document, _ := linkKeys(t)
-	document.SandboxNameServers = []netip.Addr{
-		netip.MustParseAddr("127.0.0.1"),
-		netip.MustParseAddr("198.51.100.1"),
-	}
-	document.Networks = []netip.Prefix{netip.MustParsePrefix("198.51.100.1/24")}
-	got := nameServers(document)
-
-	want := []netip.AddrPort{
-		netip.MustParseAddrPort("127.0.0.1:53"), netip.MustParseAddrPort("198.51.100.1:53"),
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
