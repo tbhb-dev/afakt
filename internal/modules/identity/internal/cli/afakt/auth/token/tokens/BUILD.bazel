@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "tokens",
+    srcs = ["tokens.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/tokens",
+    visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = [
+        "//internal/modules/identity/internal/cli/afakt/auth/client",
+        "//internal/platform/cli",
+        "//sdk/go/auth",
+    ],
+)

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"uuid"
 
 	"github.com/spf13/cobra"
 
@@ -61,6 +62,13 @@ func TokenID(id string) bool {
 	canonical, err := typeid.Parse("af_token", id)
 
 	return err == nil && canonical == id
+}
+
+// SessionID reports whether id is a canonical sign-in ID.
+func SessionID(id string) bool {
+	parsed, err := uuid.Parse(id)
+
+	return err == nil && parsed.String() == id
 }
 
 // Failure reports a request failure without including the response or transport error.

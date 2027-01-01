@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package auth_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/client"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/afakt/auth/token/create"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+)
+
+const (
+	recordsPath = "/api/v1/auth/tokens"
+	unusedID    = "af_token_01mb7mge0qe4eb9yd34x0xpyg3"
+	usedID      = "af_token_01mb7mge0qe4eb9yd34x0xpyg4"
+	sessionID   = "e56f87e7-e705-59d8-9329-c037113715d0"
+	pasted      = "afakt_af_example_string_to_paste"
+	signedPart  = "eyJhbGciOiJFUzI1NiIs"
+	expiry      = "2027-01-01T12:05:00Z"
+	hostname    = `studio\u001b[2J\nnext`
+	recordsJSON = `{"tokens":[{"id":"` + unusedID + `","expiresAt":"` + expiry +
+		`","token":"` + pasted + `"},{"id":"` + usedID + `","expiresAt":"` + expiry +
+		`","usedBy":{"sessionID":"` + sessionID + `","computer":"` + hostname + `"},"jwt":"` + signedPart + `"}]}`
+)
+
+func execute(t *testing.T, server *httptest.Server, args ...string) (int, string, string) {
+	t.Helper()
+
+	var out, diagnostic strings.Builder
+
+	root := new(cobra.Command)
+	root.Use, root.SilenceErrors, root.SilenceUsage = "afakt", true, true
+	root.SetOut(&out)
+	root.SetErr(&diagnostic)
+
+	output := cli.RegisterOutputFlags(root, "AFAKT_NEXT_")
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+	root.AddCommand(auth.NewCmdAuth(create.Options{
+		Client: client.Options{
+			Connect: func() (*sdk.Client, error) {
+				var config sdk.Config
+
+				config.Address = server.URL
+
+				return sdk.New(config)
+			},
+			Process: process, Output: output,
+		},
+		Invocation: func() string { return "afakt-next" }, LoginProgram: "af-next",
+	}))
+
+	root.SetArgs(append([]string{"auth"}, args...))
+
+	command, err := root.ExecuteContextC(t.Context())
+	mode := output.UsageMode(command, err, args, process.Getenv)
+	status := cli.Exit(err, &diagnostic, mode)
+
+	stdout, stderr := out.String(), diagnostic.String()
+	t.Logf("auth %v exited %d, stdout %q, stderr %q", args, status, stdout, stderr)
+
+	return status, stdout, stderr
+}
+
+func TestTokenAdministration(t *testing.T) {
+	t.Parallel()
+
+	var deletes atomic.Int32
+
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			serveTokens(t, writer, request, &deletes)
+		}),
+	)
+	defer server.Close()
+
+	const deleteWord = "delete"
+
+	for _, test := range []struct {
+		args            []string
+		status          int
+		out, diagnostic string
+		deletes         int32
+	}{
+		{[]string{"list"}, 0, `studio\x1b[2J\nnext`, "", 0},
+		{[]string{"list", "--json"}, 0, sessionID, "", 0},
+		{[]string{deleteWord, unusedID, "--dry-run"}, 0, "Would delete sign-in token " + unusedID, "", 0},
+		{[]string{deleteWord, usedID, "--dry-run"}, 1, "", "afakt-next auth delete " + sessionID, 0},
+		{[]string{deleteWord, usedID}, 1, "", "afakt-next auth delete " + sessionID, 1},
+		{[]string{deleteWord, pasted}, 1, "", "usage", 1},
+		{[]string{deleteWord, unusedID}, 0, "Deleted sign-in token " + unusedID, "", 2},
+	} {
+		status, out, diagnostic := execute(t, server, append([]string{"token"}, test.args...)...)
+		if status != test.status || !strings.Contains(out, test.out) ||
+			!strings.Contains(diagnostic, test.diagnostic) || deletes.Load() != test.deletes {
+			t.Error("unexpected token administration result")
+		}
+
+		for _, secret := range []string{"example_string", signedPart, "\x1b", "\nnext"} {
+			if strings.Contains(out+diagnostic, secret) {
+				t.Errorf("unsafe output for %v", test.args)
+			}
+		}
+	}
+}
+
+func serveTokens(
+	t *testing.T,
+	writer http.ResponseWriter,
+	request *http.Request,
+	deletes *atomic.Int32,
+) {
+	t.Helper()
+
+	writer.Header().Set("Content-Type", "application/json")
+
+	switch {
+	case request.Method == http.MethodGet && request.URL.Path == recordsPath:
+		_, _ = io.WriteString(writer, recordsJSON)
+	case request.Method == http.MethodDelete && request.URL.Path == recordsPath+"/"+unusedID:
+		deletes.Add(1)
+		writer.WriteHeader(http.StatusNoContent)
+	case request.Method == http.MethodDelete && request.URL.Path == recordsPath+"/"+usedID:
+		deletes.Add(1)
+		writer.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(
+			writer,
+			`{"code":"TokenUsed","detail":"`+pasted+` `+signedPart+`"}`,
+		)
+	default:
+		t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+		writer.WriteHeader(http.StatusBadRequest)
+	}
+}
