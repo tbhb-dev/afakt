@@ -41,12 +41,14 @@ go_test(
     size = "small",
     srcs = [
         "certificate_test.go",
+        "ending_test.go",
         "fixture_test.go",
         "listener_test.go",
         "proof_test.go",
     ],
     deps = [
         ":af",
+        "//internal/httpapi/apiwire",
         "//internal/modules/identity",
         "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
