@@ -6,11 +6,16 @@ package supervisor
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 )
 
 // The checks that no program and no file of a workload has the token.
@@ -69,7 +74,33 @@ func (fixture *world) noSecretInFiles() {
 	}
 }
 
+// noSecretForTheProxyOrTheGuest looks at what the proxy gets as its document, and at
+// what the guest gets for its container.
+func (fixture *world) noSecretForTheProxyOrTheGuest(
+	instance vmprovider.Boot, create workloads.GuestContainer,
+) {
+	fixture.t.Helper()
+
+	document, err := describe(instance)
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	var sent bytes.Buffer
+
+	err = document.Encode(&sent)
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	asked, err := json.Marshal(create)
+	if err != nil || leaks(sent.Bytes()) || leaks(asked) {
+		fixture.t.Fatalf("the proxy's document or the container has a token: %v", err)
+	}
+}
+
 func leaks(data []byte) bool {
-	return bytes.Contains(data, []byte(testToken)) ||
+	return bytes.Contains(data, []byte(workloadapitest.Token)) ||
+		bytes.Contains(data, []byte(testToken)) ||
 		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }

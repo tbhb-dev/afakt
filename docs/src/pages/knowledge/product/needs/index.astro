@@ -3,25 +3,26 @@
 // Copyright Tony Burns
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
-import Prose from "../../../../components/Prose.astro"
-import { needs, NEEDS_DESCRIPTION } from "../../../../records/model"
+import Catalog from "../../../../components/Catalog.astro"
+import { phrases } from "../../../../records/inline"
+import { capital, needs, NEEDS_DESCRIPTION, requirementCount } from "../../../../records/model"
 
-const rows = await needs()
-const headings = rows.map(({ id, title }) => ({ depth: 2, slug: id, text: title }))
+const all = await needs()
+const groups = [
+  { name: "who", label: "Who", text: capital },
+  { name: "status", label: "Status", text: (state: string) => all.find(need => need.state === state)!.badge.label },
+]
+const rows = all.map(({ id, href, title, who, text, state, badge, requirements }) => ({
+  id, href, title, badge,
+  names: [id],
+  search: id,
+  part: "",
+  text: [phrases(text)],
+  facts: [`Who: ${capital(who)}`, requirementCount(requirements)],
+  values: { who: [who], status: [state] },
+}))
+const sections = [{ path: "", level: 1, title: "", rows }]
 ---
-<StarlightPage frontmatter={{ type: "Need List", title: "Needs", description: NEEDS_DESCRIPTION, header: { note: `${rows.length} needs` } }} {headings}>
-  <p>{NEEDS_DESCRIPTION}</p>
-  <div class="needs" data-pagefind-ignore>
-    {rows.map(({ id, href, title, text, badge, requirements }) => (
-      <section>
-        <h2 id={id}><a {href}>{title}</a></h2>
-        <p><Prose {text} /></p>
-        <p><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></p>
-        {requirements.length === 0 ? <p>No requirements come from this yet.</p> : (
-          <p>Requirements that come from this:</p>
-          <ul>{requirements.map(({ href, sentence }) => <li><a {href}><Prose text={sentence} /></a></li>)}</ul>
-        )}
-      </section>
-    ))}
-  </div>
+<StarlightPage frontmatter={{ type: "Need List", title: "Needs", description: NEEDS_DESCRIPTION, header: { note: `${rows.length} needs`, lead: NEEDS_DESCRIPTION }, tableOfContents: false }}>
+  <Catalog things="needs" {groups} {sections} />
 </StarlightPage>

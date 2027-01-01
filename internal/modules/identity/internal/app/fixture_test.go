@@ -269,12 +269,12 @@ func (r *records) ReadCertificate(
 	return r.Records.ReadCertificate(ctx, serial)
 }
 
-func (r *records) DeleteWorkerCertificates(ctx context.Context, workerID string) error {
+func (r *records) DeleteSubjectCertificates(ctx context.Context, subjectID string) error {
 	if r.forget != nil {
 		return r.forget
 	}
 
-	return r.Records.DeleteWorkerCertificates(ctx, workerID)
+	return r.Records.DeleteSubjectCertificates(ctx, subjectID)
 }
 
 // recorder keeps every key that the authority made or opened, so that a test can search for

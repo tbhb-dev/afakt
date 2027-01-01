@@ -59,7 +59,7 @@ func hydrate(
 		instance.Hydrated(status.Commit)
 	}
 
-	return recordWorkspace(ctx, instance.Access, instance.Claim.InstanceID, status)
+	return recordWorkspace(ctx, instance.Access, instance.InstanceID, status)
 }
 
 // owner reads the user and the group of the main process, as USER or

@@ -25,7 +25,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -56,11 +58,11 @@ var errNoTerminal = errors.New("no terminal")
 func pasted(t *testing.T) string {
 	t.Helper()
 
-	text, err := workloads.JoinString{
+	text, err := joinstring.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(planted),
-	}.Encode()
+		JoinToken:   spiffe.NewSecret(planted),
+	}.Encode(workloads.WorkerJoinPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
