@@ -23,12 +23,12 @@ type Settings struct {
 	// Version is the version of afakt, which a ready worker shares with its server.
 	Version  string
 	Machines *Machines
+	// LinkPath is the server's link.sock, or empty for a worker without one.
+	//exhaustruct:optional
+	LinkPath string
 	// Now is the clock of joins and certificates.
 	Now func() time.Time
 	Log *slog.Logger
-	// Unlinked starts the worker without the server's link.sock, so the program
-	// itself says whether it can run workloads.
-	Unlinked bool
 }
 
 // Worker is one start of a worker's program: its module, running.
@@ -78,14 +78,10 @@ func Start(t *testing.T, settings Settings) *Worker {
 	}
 
 	deps := afaktworker.HostDeps(t.Context(), afaktworker.HostConfig{
-		Version: settings.Version, DataDir: settings.Dir, LinkPath: "", VMImage: "",
+		Version: settings.Version, DataDir: settings.Dir, LinkPath: settings.LinkPath, VMImage: "",
 		KeyInFile: true, Now: settings.Now,
 	}, noStore{}, settings.Log)
-	deps.Folders, deps.Computer = settings.Machines, roomy{}
-
-	if !settings.Unlinked {
-		deps.Hypervisor = vz{}
-	}
+	deps.Folders, deps.Hypervisor, deps.Computer = settings.Machines, vz{}, roomy{}
 
 	deps.Reserve = workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0}
 

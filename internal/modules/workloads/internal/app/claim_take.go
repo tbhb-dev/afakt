@@ -20,6 +20,10 @@ import (
 
 const prepareKey = "prepare"
 
+// A person reads this in the view of the workload.
+var errNoModelLink = errors.New("this worker has no --link-socket, which a workload with " +
+	"a model account needs. Only a worker on the server's computer can have one")
+
 // Instances is the server's side of an instance that the worker takes. A
 // [workloads.RefusalError] is its last word about an instance.
 type Instances interface {
@@ -267,6 +271,13 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 	defer d.taken.done(offer)
 
 	needs, err := d.Instances.Preparation(own, claim)
+	if d.unlinked(needs, err) {
+		// Before the images, and long before a machine.
+		return d.refuse(ctx, claim, workloads.PreparationError{
+			Reason: domain.NoModelLink, Cause: errNoModelLink,
+		})
+	}
+
 	if err == nil {
 		err = d.Folders.Prepare(own, needs, func(done int64) { d.taken.progress(offer, done) })
 		if err != nil && own.Err() == nil {
@@ -296,6 +307,12 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 	return err
 }
 
+// unlinked says that the workload, whose needs came without an error, has a model
+// account, and the worker no link.sock.
+func (d *delivery) unlinked(needs workloads.Preparation, err error) bool {
+	return err == nil && needs.ModelAccount && !d.ModelLink
+}
+
 // refuse tells the server why the worker doesn't take an instance.
 func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause error) error {
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.PreparationFailed, Message: ""}
@@ -304,6 +321,10 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 	}
 
 	// Only afakt's own words go to the server, never an error's text.
+	if refusal.Reason == domain.NoModelLink {
+		refusal.Message = errNoModelLink.Error()
+	}
+
 	if image, ok := errors.AsType[*workloads.ImageError](cause); ok {
 		refusal.Message = image.Reason
 	}
