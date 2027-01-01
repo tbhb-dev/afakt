@@ -18,6 +18,7 @@ go_binary(
     }),
     visibility = [
         "//:__pkg__",
+        "//cmd/afakt-server-next:__pkg__",
         "//deploy:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],

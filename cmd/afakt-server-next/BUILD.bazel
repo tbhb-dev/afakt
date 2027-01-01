@@ -144,6 +144,7 @@ go_test(
         "routes_test.go",
         "temporal_test.go",
         "web_test.go",
+        "wholeway_linux_test.go",
         "workerapi_harness_test.go",
         "workerapi_join_test.go",
         "workerapi_life_test.go",
@@ -165,12 +166,29 @@ go_test(
     data = [
         ":afakt-server-next_pure",
         "//cmd/afakt-next",
-    ],
+    ] + select({
+        # For wholeway_linux_test.go, which runs on request.
+        "@platforms//os:linux": [
+            "//cmd/afakt-worker-next",
+            "//cmd/afakt-workload-next",
+            "//cmd/afakt-workload-proxy-next",
+            "@cloud_hypervisor//file",
+        ],
+        "//conditions:default": [],
+    }),
     embed = [":afakt-server-next_lib"],
     env = {
         "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
         "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
-    },
+    } | select({
+        "@platforms//os:linux": {
+            "AFAKT_HYPERVISOR_TEST_BIN": "$(rootpath @cloud_hypervisor//file)",
+            "AFAKT_WORKER_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-worker-next)",
+            "AFAKT_WORKLOAD_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-workload-next)",
+            "AFAKT_WORKLOAD_PROXY_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-workload-proxy-next)",
+        },
+        "//conditions:default": {},
+    }),
     rundir = ".",
     deps = [
         "//api",
