@@ -192,9 +192,7 @@ func (h *Handler) ConfirmInstanceEnd(
 		return nil, invalid()
 	}
 
-	err = h.workloads.ConfirmEnd(ctx, workloads.EndReport{
-		Claim: claim, Result: result, CreationMarker: body.CreationMarker,
-	})
+	err = h.workloads.ConfirmEnd(ctx, endReport(claim, result, body))
 	if err != nil {
 		return nil, failure(err, "EndNotAccepted")
 	}

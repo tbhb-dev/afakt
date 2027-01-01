@@ -19,7 +19,8 @@ const instanceStatusColumns = `s.worker_id, s.reservation_no, s.reserved_at, s.c
 	s.refusal_worker_name,
 	(SELECT reported_at FROM workers WHERE workers.id=s.worker_id),
 	s.claim_run, s.claim_control_no, s.deadline_at, s.stop_control_no, s.termination_grace,
-	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at, s.reserve_control_no`
+	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at, s.reserve_control_no,
+	s.patch_failure`
 
 // instanceStatus reads the columns that can be NULL until something happens to an instance.
 type instanceStatus struct {
@@ -36,6 +37,7 @@ type instanceStatus struct {
 	grace, listed, progress             sql.NullInt64
 	marker                              sql.NullBool
 	reserveControl                      sql.NullInt64
+	patchFailure                        sql.NullString
 }
 
 func (s *instanceStatus) targets() []any {
@@ -45,6 +47,7 @@ func (s *instanceStatus) targets() []any {
 		&s.refusals, &s.retryAfter, &s.refusal, &s.message, &s.refusedBy, &s.reported,
 		&s.claimRun, &s.claimControl, &s.deadline, &s.stopControl, &s.grace,
 		&s.marker, &s.listed, &s.progress, &s.progressed, &s.reserveControl,
+		&s.patchFailure,
 	}
 }
 
@@ -59,6 +62,7 @@ func (s *instanceStatus) apply(instance *domain.InstanceRecord) {
 	instance.Refusals, instance.RetryAfter = s.refusals, s.retryAfter.Time
 	instance.RefusalReason, instance.RefusalMessage = s.refusal.String, s.message.String
 	instance.RefusedBy = s.refusedBy.String
+	instance.Patch.Failure = workloads.PatchFailure(s.patchFailure.String)
 	instance.WorkerReportedAt = s.reported.Time
 
 	instance.ClaimRun, instance.ClaimControl = s.claimRun.Int64, s.claimControl.Int64
