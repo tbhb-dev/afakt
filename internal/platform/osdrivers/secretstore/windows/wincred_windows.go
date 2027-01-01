@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 )
 
 const (

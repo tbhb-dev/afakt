@@ -13,13 +13,13 @@ go_library(
         "doc_windows.go",
         "wincred_windows.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows",
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/windows",
     # Every file needs Windows.
     target_compatible_with = ["@platforms//os:windows"],
-    visibility = ["//internal/modules/secrets:__subpackages__"],
+    visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -33,7 +33,7 @@ go_test(
     target_compatible_with = ["@platforms//os:windows"],
     deps = select({
         "@rules_go//go/platform:windows": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
