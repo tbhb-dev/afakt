@@ -5,6 +5,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -127,6 +128,21 @@ func NewCodeError(code, message string) error {
 	return &errs.CodeError{Code: code, Message: message}
 }
 
+// CredentialsError reports missing or expired credentials and how to get them.
+func CredentialsError(code, message, hint string) error {
+	return &credentialsError{error: fmt.Errorf("%w: %w", NewCodeError(code, message),
+		errs.ErrMissingCredentials), hint: hint}
+}
+
+type credentialsError struct {
+	error
+
+	hint string
+}
+
+func (e *credentialsError) Unwrap() error { return e.error }
+func (e *credentialsError) Hint() string  { return e.hint }
+
 // ErrorCode returns the code of the coded error that err holds. [Exit] never
 // writes the text around such an error, so that text needs no redaction.
 func ErrorCode(err error) (string, bool) {
@@ -224,7 +240,7 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 		code = "findings"
 	}
 
-	if _, ok := errors.AsType[*ToolError](err); ok {
+	if _, ok := errors.AsType[*ToolError](err); ok && !errors.Is(err, errs.ErrMissingCredentials) {
 		exitCode = exitTool
 	}
 
@@ -306,7 +322,12 @@ func classify(err error) (int, string) {
 		return exitInterrupted, "interrupted"
 	}
 
-	if code, ok := ErrorCode(err); ok {
+	code, coded := ErrorCode(err)
+	if errors.Is(err, errs.ErrMissingCredentials) {
+		return exitCredentials, validCode(cmp.Or(code, "missing-credentials"))
+	}
+
+	if coded {
 		return 1, validCode(code)
 	}
 
@@ -317,8 +338,6 @@ func classify(err error) (int, string) {
 	switch {
 	case errors.Is(err, errs.ErrWriteRefused):
 		return exitRefused, "write-refused"
-	case errors.Is(err, errs.ErrMissingCredentials):
-		return exitCredentials, "missing-credentials"
 	case errors.Is(err, errs.ErrTargetChanged):
 		return exitChanged, "target-changed"
 	default:

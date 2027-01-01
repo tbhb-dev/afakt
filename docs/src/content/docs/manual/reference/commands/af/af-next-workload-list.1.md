@@ -35,3 +35,7 @@ af-next [--socket PATH] workload list [--limit N] [--after ID]
 Lists workloads with their ID, phase, image, and age. Use `--limit N` to limit the page and `--after ID` to continue after a workload.
 
 The command uses the saved sign-in from `af auth login`. On the server's computer, `--socket PATH` or `AFAKT_NEXT_SOCKET` selects its Unix socket instead.
+
+## Exit status
+
+The command exits with status 4 when it needs a valid sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.

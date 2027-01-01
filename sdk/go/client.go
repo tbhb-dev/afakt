@@ -59,6 +59,10 @@ var (
 	ErrUnknownResult = errors.New(
 		"the answer was lost, so the server may have done what the request asks",
 	)
+	// ErrCredentialsExpired means the client's certificate reached its expiry.
+	ErrCredentialsExpired = errors.New("the client certificate has expired")
+	// ErrStreamCredentialsExpired means the client certificate expired during output.
+	ErrStreamCredentialsExpired = fmt.Errorf("the output stopped: %w", ErrCredentialsExpired)
 	// ErrAnswerTooLarge means that an answer is over the size limit.
 	ErrAnswerTooLarge = errors.New("the afakt server's answer is over the size limit")
 )
@@ -82,6 +86,9 @@ type Config struct {
 	// TLS is for an https Address. With it, the client speaks only HTTP/2, and
 	// keeps its connection for the next request.
 	TLS *tls.Config //exhaustruct:optional
+	// CredentialExpiry ends requests and streams when the client certificate expires.
+	// Zero imposes no certificate deadline.
+	CredentialExpiry time.Time //exhaustruct:optional
 	// Timeout limits the wait for a response when the request has no context
 	// deadline. Each read of upload bytes restarts the wait. Timeout also limits
 	// each read from a streamed response. Zero is 10 seconds.
@@ -105,9 +112,10 @@ type Client struct {
 	timeout time.Duration
 	size    int64
 	through http.RoundTripper
-	kept    bool   //exhaustruct:optional // The connection stays for the next request.
-	agent   string //exhaustruct:optional // [Config.Agent].
-	origin  string //exhaustruct:optional // The only host allowed to receive TLS requests.
+	kept    bool      //exhaustruct:optional // The connection stays for the next request.
+	agent   string    //exhaustruct:optional // [Config.Agent].
+	expires time.Time //exhaustruct:optional
+	origin  string    //exhaustruct:optional // The only host allowed to receive TLS requests.
 }
 
 // New returns a client for one server.
@@ -119,6 +127,7 @@ func New(config Config) (*Client, error) {
 		through: nil,
 		kept:    config.TLS != nil,
 		agent:   config.Agent,
+		expires: config.CredentialExpiry,
 	}
 
 	if client.timeout <= 0 {
@@ -295,11 +304,15 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, errOtherServer)
 	}
 
+	if expired(c.expires) {
+		return nil, ErrCredentialsExpired
+	}
+
 	return c.send(request)
 }
 
 func (c *Client) send(request *http.Request) (*http.Response, error) {
-	ctx, cancel := context.WithCancelCause(request.Context())
+	ctx, cancel := c.requestContext(request.Context())
 	request = request.WithContext(ctx)
 	c.name(request)
 
@@ -321,7 +334,7 @@ func (c *Client) send(request *http.Request) (*http.Response, error) {
 	if err != nil {
 		cancel(nil)
 
-		return nil, requestError(read, err)
+		return nil, c.requestError(ctx, read, err)
 	}
 
 	if _, streamed := response.Body.(*streamBody); !streamed {
@@ -401,7 +414,11 @@ func again(ctx context.Context, err error) bool {
 		!errors.Is(err, ErrAnswerTooLarge) && !errors.As(err, &refused)
 }
 
-func requestError(read bool, err error) error {
+func (c *Client) requestError(ctx context.Context, read bool, err error) error {
+	if errors.Is(context.Cause(ctx), ErrCredentialsExpired) || expired(c.expires) {
+		return ErrCredentialsExpired
+	}
+
 	var refused *Error
 
 	if !read && !errors.Is(err, ErrUnreachable) && !errors.As(err, &refused) {
@@ -416,9 +433,9 @@ func (c *Client) exchange(
 	request *http.Request,
 	cancel context.CancelCauseFunc,
 ) (*http.Response, error) {
-	response, err := c.through.RoundTrip(request)
+	response, err := c.roundTrip(request)
 	if err != nil {
-		return nil, fmt.Errorf("send the request: %w", err)
+		return nil, err
 	}
 
 	success := response.StatusCode >= http.StatusOK &&
@@ -431,6 +448,7 @@ func (c *Client) exchange(
 			cancel:  cancel,
 			timeout: c.timeout,
 			size:    c.size,
+			expires: c.expires,
 		}
 
 		return response, nil
@@ -457,11 +475,31 @@ func (c *Client) exchange(
 	return response, nil
 }
 
+func (c *Client) roundTrip(request *http.Request) (*http.Response, error) {
+	response, err := c.through.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("send the request: %w", err)
+	}
+
+	// A server that refused the certificate has no answer for the command.
+	if !c.expires.IsZero() && response.StatusCode == http.StatusUnauthorized {
+		_ = response.Body.Close()
+
+		refusal := new(Error)
+		refusal.Status = response.StatusCode
+
+		return nil, refusal
+	}
+
+	return response, nil
+}
+
 type streamBody struct {
 	body    io.ReadCloser
 	cancel  context.CancelCauseFunc
 	timeout time.Duration
 	size    int64
+	expires time.Time
 }
 
 func (s *streamBody) Read(p []byte) (int, error) {
@@ -471,6 +509,10 @@ func (s *streamBody) Read(p []byte) (int, error) {
 	count, err := s.body.Read(p[:min(int64(len(p)), s.size)])
 	if err != nil {
 		s.cancel(nil)
+
+		if expired(s.expires) {
+			err = ErrStreamCredentialsExpired
+		}
 	}
 
 	return count, err

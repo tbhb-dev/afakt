@@ -171,12 +171,12 @@ func TestWorkloadWithMissingSignIn(t *testing.T) {
 			args   string
 			status int
 		}{
-			{"workload list", 1},
-			{"workload view " + e2eWorkloadID, 1},
-			{"workload logs " + e2eWorkloadID, 1},
-			{"workload stop " + e2eWorkloadID, 1},
-			{"workload create --image " + e2eImage, 1},
-			{"workload run --image " + e2eImage + " -- echo hi", 125},
+			{"workload list", 4},
+			{"workload view " + e2eWorkloadID, 4},
+			{"workload logs " + e2eWorkloadID, 4},
+			{"workload stop " + e2eWorkloadID, 4},
+			{"workload create --image " + e2eImage, 4},
+			{"workload run --image " + e2eImage + " -- echo hi", 4},
 		} {
 			var out, stderr strings.Builder
 
@@ -220,7 +220,7 @@ func TestAgentWithMissingSignIn(t *testing.T) {
 				return value, set
 			},
 		}, missingRemote(t))
-		if status != 1 || out.Len() != 0 ||
+		if status != 4 || out.Len() != 0 ||
 			!strings.Contains(stderr.String(), "not-signed-in:") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
 		}

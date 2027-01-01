@@ -9,9 +9,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 
+	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/host"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -36,7 +39,7 @@ func LoadRemote(ctx context.Context, folder string) (sdk.Config, error) {
 
 	saved, key, err := afstate.New(folder, host.New()).Load(ctx)
 	if err != nil {
-		return config, err
+		return config, signInFailure(err)
 	}
 
 	// Load has checked the bundle and certificate, including that the key fits.
@@ -59,8 +62,38 @@ func LoadRemote(ctx context.Context, folder string) (sdk.Config, error) {
 	certificate.Leaf = leaf
 
 	config.Address = saved.Address
+	config.CredentialExpiry = leaf.NotAfter
 	config.TLS = spiffe.ClientConfig(func() spiffe.Bundle { return bundle },
 		func() (*tls.Certificate, error) { return certificate, nil })
 
 	return config, nil
+}
+
+func signInFailure(err error) error {
+	switch {
+	case errors.Is(err, identity.ErrNotSignedIn):
+		return serverclient.NotSignedIn()
+	case errors.Is(err, identity.ErrKeychainLocked):
+		return cli.NewCodeError(
+			"keychain-locked",
+			"Unlock the Keychain with security unlock-keychain. "+
+				"You can also run af auth logout, then af auth login --key-in-file.",
+		)
+	case errors.Is(err, identity.ErrKeychainDenied):
+		return cli.NewCodeError("keychain-denied", "Use a signed release of af, or run "+
+			"af auth logout, then af auth login --key-in-file.")
+	case errors.Is(err, identity.ErrNoLocalKeyStore):
+		return cli.NewCodeError(
+			"no-key-store",
+			"Run af auth logout, then af auth login --key-in-file.",
+		)
+	case errors.Is(err, identity.ErrKeyUnreadable):
+		return cli.NewCodeError("key-unreadable", "The saved key can't be read. "+
+			"Run af auth logout, then af auth login.")
+	case errors.Is(err, identity.ErrInWorkload):
+		return cli.NewCodeError("in-workload", "A workload can't call the server yet.")
+	default:
+		return cli.NewCodeError("broken-sign-in", "Couldn't read the saved signin.json. "+
+			"Run af auth login to sign in again.")
+	}
 }

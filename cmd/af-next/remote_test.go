@@ -9,11 +9,15 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"encoding/pem"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	identityaf "go.tbhb.dev/afakt/internal/modules/identity/af"
@@ -67,16 +71,24 @@ func requireRemote(t *testing.T, err error) {
 
 func serveRemote(
 	t *testing.T,
-	authority *spiffetest.Authority,
+	config *tls.Config,
 	certificate *tls.Certificate,
 	handler http.Handler,
+	onConnect ...func(),
 ) string {
 	t.Helper()
 
-	config := spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(certificate))
 	config.Certificates = []tls.Certificate{*certificate}
 
 	server := httptest.NewUnstartedServer(handler)
+	if len(onConnect) != 0 {
+		server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+			if state == http.StateNew {
+				onConnect[0]()
+			}
+		}
+	}
+
 	server.EnableHTTP2, server.TLS = true, config
 	server.StartTLS()
 	t.Cleanup(server.Close)
@@ -90,7 +102,7 @@ func invokeRemote(t *testing.T, folder string, args ...string) (int, string, str
 	var stdout, stderr strings.Builder
 
 	process := cli.Process{
-		Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+		Args: args, Stdin: neverRead{}, Stdout: &stdout, Stderr: &stderr,
 		LookupEnv: func(string) (string, bool) { return "", false },
 		Version:   e2eVersion, Program: "af-next",
 	}
@@ -105,10 +117,12 @@ func TestSignedInAgentResult(t *testing.T) {
 	t.Parallel()
 
 	authority := spiffetest.NewAuthority(t, remoteDomain)
+	peer := authority.Server(t)
+	config := spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(peer))
 	address := serveRemote(
 		t,
-		authority,
-		authority.Server(t),
+		config,
+		peer,
 		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 			if req.URL.Path != "/api/v1/agent-launches/"+e2eLaunchID+"/result" ||
 				req.TLS == nil || len(req.TLS.PeerCertificates) != 1 {
@@ -137,4 +151,145 @@ func missingRemote(t *testing.T) func() (sdk.Config, error) {
 	folder := t.TempDir()
 
 	return func() (sdk.Config, error) { return identityaf.LoadRemote(t.Context(), folder) }
+}
+
+// Server calls never read an interactive sign-in or confirmation.
+type neverRead struct{}
+
+func (neverRead) Read([]byte) (int, error) { panic("server command tried to read stdin") }
+
+func TestRemoteSignInRequired(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, remoteDomain)
+	peer := authority.Server(t)
+	config := spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(peer))
+
+	var connected atomic.Int32
+
+	address := serveRemote(
+		t,
+		config,
+		peer,
+		http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			http.Error(writer, "this certificate was revoked", http.StatusUnauthorized)
+		}),
+		func() { connected.Add(1) },
+	)
+
+	for _, test := range []struct {
+		name, code string
+		expires    time.Time
+		dials      int32
+	}{
+		{name: "missing", code: "not-signed-in", expires: time.Time{}, dials: 0},
+		{name: "expired", code: "sign-in-expired", expires: time.Now().Add(-time.Minute), dials: 0},
+		{name: "revoked", code: "not-signed-in", expires: time.Now().Add(time.Hour), dials: 1},
+	} {
+		folder := t.TempDir()
+		if !test.expires.IsZero() {
+			saveSignIn(t, folder, address, authority, spiffetest.Ends(test.expires))
+		}
+
+		status, out, stderr := invokeRemote(t, folder, "--json", "workload", "list")
+		if status != 4 || out != "" || !strings.Contains(stderr, `"code":"`+test.code+`"`) ||
+			!strings.Contains(stderr, `"hint":"af auth login"`) ||
+			!strings.Contains(stderr, "afakt auth token create") ||
+			!strings.Contains(stderr, `"exit_code":4`) {
+			t.Errorf("%s: status %d, out %q, error %q", test.name, status, out, stderr)
+		}
+
+		if count := connected.Swap(0); count != test.dials {
+			t.Errorf("%s: TLS connections %d, want %d", test.name, count, test.dials)
+		}
+	}
+}
+
+func TestRemoteUntrustedServer(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, remoteDomain)
+	other := spiffetest.NewAuthority(t, remoteDomain)
+	wrongID := authority.AF(t, "not-the-server")
+
+	for name, peer := range map[string]*tls.Certificate{
+		"wrong identity": wrongID, "wrong authority": other.Server(t),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			config := spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(peer))
+			check := config.VerifyConnection
+			config.VerifyConnection = func(state tls.ConnectionState) error {
+				if len(state.PeerCertificates) != 0 {
+					t.Error("an untrusted peer received the client certificate")
+				}
+
+				return check(state)
+			}
+
+			address := serveRemote(
+				t,
+				config,
+				peer,
+				http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					t.Error("an untrusted peer received a request")
+				}),
+			)
+			folder := t.TempDir()
+			saveSignIn(t, folder, address, authority)
+
+			code, out, stderr := invokeRemote(t, folder, "workload", "list")
+			if code != 1 || out != "" || !strings.Contains(stderr, "error: server-untrusted:") ||
+				!strings.Contains(stderr, "af auth login") {
+				t.Errorf("status %d, out %q, error %q", code, out, stderr)
+			}
+		})
+	}
+}
+
+func TestRemoteOutputExpires(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, remoteDomain)
+	peer := authority.Server(t)
+	config := spiffe.AFAPIConfig(authority.Trust(t), spiffetest.Source(peer))
+
+	const output = "still running\n"
+
+	address := serveRemote(
+		t,
+		config,
+		peer,
+		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID {
+				writeJSONResp(writer, http.StatusOK, map[string]any{
+					"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID,
+				})
+
+				return
+			}
+
+			writer.Header().Set("Content-Type", "application/octet-stream")
+			writer.Header().Set("Afakt-Output-State", "Open")
+			writer.Header().Set("Afakt-Output-End", "14")
+			_, _ = io.WriteString(writer, output)
+
+			err := http.NewResponseController(writer).Flush()
+			if err != nil {
+				t.Errorf("flush: %v", err)
+			}
+
+			<-req.Context().Done()
+		}),
+	)
+
+	folder := t.TempDir()
+	saveSignIn(t, folder, address, authority, spiffetest.Ends(time.Now().Add(5*time.Second)))
+
+	code, out, stderr := invokeRemote(t, folder, "workload", "logs", "--follow", e2eWorkloadID)
+	if code != 4 || out != output || !strings.Contains(stderr, "sign-in-expired") ||
+		!strings.Contains(stderr, address) || !strings.Contains(stderr, "continues on the server") {
+		t.Errorf("status %d, out %q, error %q", code, out, stderr)
+	}
 }

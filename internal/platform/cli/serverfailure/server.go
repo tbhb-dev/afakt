@@ -26,14 +26,14 @@ func ServerError(err error) error {
 	case answered && refused.Problem.Code != "":
 		code, text := serverCode(refused.Problem.Code), serverText(refused)
 		if fromAnotherVersion(code) {
-			return doubted(code, text, false)
+			return &causeError{error: doubted(code, text, false), cause: err}
 		}
 
-		return cli.NewCodeError(code, text)
+		return &causeError{error: cli.NewCodeError(code, text), cause: err}
 	case answered:
-		return doubted(codeAnswer, refused.Error(), true)
+		return &causeError{error: doubted(codeAnswer, refused.Error(), true), cause: err}
 	case errors.Is(err, sdk.ErrUnreachable):
-		return cli.NewCodeError("server-unreachable", err.Error())
+		return &causeError{error: cli.NewCodeError("server-unreachable", err.Error()), cause: err}
 	case errors.Is(err, sdk.ErrUnknownResult):
 		return cli.NewCodeError("unknown-result", err.Error())
 	case Unreadable(err):
@@ -97,3 +97,12 @@ func serverText(refused *sdk.Error) string {
 	// The server's text must not control a terminal.
 	return strings.Join(strings.FieldsFunc(text.String(), unicode.IsControl), " ")
 }
+
+// causeError retains a connection failure when a command restates its message.
+type causeError struct {
+	error
+
+	cause error
+}
+
+func (e *causeError) Unwrap() []error { return []error{e.error, e.cause} }

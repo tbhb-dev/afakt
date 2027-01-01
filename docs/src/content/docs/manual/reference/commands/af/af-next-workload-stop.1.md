@@ -35,3 +35,7 @@ af-next [--socket PATH] workload stop ID
 Asks the server to stop a workload and prints its ID and state.
 
 The command uses the saved sign-in from `af auth login`. On the server's computer, `--socket PATH` or `AFAKT_NEXT_SOCKET` selects its Unix socket instead.
+
+## Exit status
+
+The command exits with status 4 when it needs a valid sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.
