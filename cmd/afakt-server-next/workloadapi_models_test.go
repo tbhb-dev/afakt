@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -182,6 +183,239 @@ func wrongTokens(rig *modelRig, good string) map[string]wrongToken {
 			withoutProfile, "profile-missing", http.StatusForbidden, same,
 		},
 	}
+}
+
+// cutRig has a request of an instance that no end touches, which has to go on.
+type cutRig struct {
+	*modelRig
+
+	other stream
+}
+
+// broken expects the answer of an ended instance to break off in time.
+func (r cutRig) broken(name string, done <-chan modelAnswer) {
+	r.t.Helper()
+
+	got := answered(r.t, done, cutLimit)
+	if got.broke == nil {
+		r.t.Errorf("%s: a clean end: %s", name, got)
+	}
+
+	r.other.goesOn(r.t)
+}
+
+// Never: a request that outlives its instance, wherever it is. Another instance's
+// request goes on.
+func TestWorkloadAPIModelEndsWithItsInstance(t *testing.T) {
+	t.Parallel()
+
+	rig := cutRig{modelRig: startModels(t), other: stream{call: nil, body: nil}}
+	rig.other = rig.stream(rig.modelToken(rig.claims(secondary)))
+
+	// The first of the profile, so that the gateway doesn't have its secret yet.
+	rig.endsAtTheSecret()
+	rig.endsInTheBody()
+	rig.endsBeforeTheAnswer()
+
+	rig.endsInTheAnswer("in the middle of the answer", claimed.end)
+	rig.endsInTheAnswer("when somebody removes the worker", claimed.forceRemoval)
+
+	rig.checkNothingRecorded()
+}
+
+func (r cutRig) endsAtTheSecret() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+	hold := make(chan struct{})
+	r.store.hold.Store(&hold)
+
+	calls := r.provider.calls.Load()
+	done := r.later(r.modelToken(mine), harnessRequest("stream"))
+	<-r.store.waiting
+	mine.end()
+	r.broken("while it waits for a secret", done)
+	r.store.hold.Store(nil)
+	close(hold)
+
+	if now := r.provider.calls.Load(); now != calls {
+		r.t.Errorf("%d requests reached the provider", now-calls)
+	}
+}
+
+func (r cutRig) endsInTheBody() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+
+	body, writer := io.Pipe()
+
+	r.t.Cleanup(func() { _ = writer.Close() })
+
+	calls, asked := r.provider.calls.Load(), r.store.asked.Load()
+	done := r.later(r.modelToken(mine), body)
+
+	_, err := io.WriteString(writer, harnessHead(100)+"half")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+
+	// The gateway looks the profile up after the head, and then reads the body.
+	for deadline := time.Now().Add(startLimit); r.store.asked.Load() == asked; {
+		if time.Now().After(deadline) {
+			r.t.Fatal("the gateway didn't read the head")
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	mine.end()
+	r.broken("while its body arrives", done)
+
+	if now := r.provider.calls.Load(); now != calls {
+		r.t.Errorf("%d requests reached the provider", now-calls)
+	}
+}
+
+func (r cutRig) endsBeforeTheAnswer() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+	done := r.later(r.modelToken(mine), harnessRequest("stream"))
+	call := r.provider.next(r.t)
+
+	mine.end()
+	r.broken("before the first byte", done)
+	closedWithin(r.t, call)
+}
+
+func (r cutRig) endsInTheAnswer(name string, end func(claimed)) {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+	running := r.stream(r.modelToken(mine))
+	end(mine)
+
+	rest := make(chan modelAnswer, 1)
+
+	go func() {
+		rest <- opened{
+			status: http.StatusOK, header: nil, body: running.body, err: nil,
+		}.read()
+	}()
+
+	r.broken(name, rest)
+	closedWithin(r.t, running.call)
+}
+
+// starts are many instances, and the model requests for them.
+type starts struct {
+	rig     *modelRig
+	mine    []claimed
+	tokens  []string
+	results []<-chan modelAnswer
+}
+
+func newStarts(rig *modelRig, instances int) *starts {
+	rig.t.Helper()
+
+	made := &starts{rig: rig, mine: nil, tokens: nil, results: nil}
+
+	for range instances {
+		mine := rig.claims(primary)
+		made.mine = append(made.mine, mine)
+		made.tokens = append(made.tokens, rig.modelToken(mine))
+	}
+
+	return made
+}
+
+// start sends one request for an instance, delay after the channel is closed.
+func (s *starts) start(instance int, after <-chan struct{}, delay time.Duration) {
+	done := make(chan modelAnswer, 1)
+	s.results = append(s.results, done)
+
+	go func() {
+		<-after
+		time.Sleep(delay)
+
+		done <- s.rig.send(s.tokens[instance], harnessRequest("stream")).read()
+	}()
+}
+
+// check expects each request to be refused or broken off, and returns how many
+// were refused.
+func (s *starts) check() int {
+	s.rig.t.Helper()
+
+	refused := 0
+
+	for _, done := range s.results {
+		got := answered(s.rig.t, done, cutLimit)
+
+		switch {
+		case got.is(http.StatusForbidden, otherInstance):
+			refused++
+		case got.broke == nil:
+			s.rig.t.Errorf("a request of an ended instance: %s", got)
+		}
+	}
+
+	return refused
+}
+
+// Never: a request that stays open because its instance ended while it started. Many
+// ends and many starts happen at the same moment, with other requests already open.
+// No answer of the provider ever ends, so a complete one would be a clean end of
+// half an answer.
+func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
+	t.Parallel()
+
+	const instances, early, late = 8, 2, 6
+
+	rig := startModels(t)
+	other := rig.stream(rig.modelToken(rig.claims(secondary)))
+	many := newStarts(rig, instances)
+
+	now := make(chan struct{})
+	close(now)
+
+	for instance := range instances {
+		for range early {
+			many.start(instance, now, 0)
+		}
+	}
+
+	// Some of them are with the provider when the ends begin.
+	for range instances {
+		rig.provider.next(t)
+	}
+
+	var ends sync.WaitGroup
+
+	begin := make(chan struct{})
+
+	for instance, mine := range many.mine {
+		ends.Go(func() {
+			<-begin
+			time.Sleep(time.Duration(instance) * 10 * time.Millisecond)
+			mine.end()
+		})
+
+		for request := range late {
+			many.start(instance, begin, time.Duration(request)*15*time.Millisecond)
+		}
+	}
+
+	close(begin)
+	ends.Wait()
+
+	refused := many.check()
+
+	rig.provider.onlyOpen(t, 1)
+	other.goesOn(t)
+	t.Logf("of %d requests, %d were refused and %d broke off", len(many.results), refused,
+		len(many.results)-refused)
 }
 
 // A stop of the server waits for an open model request, as on link.sock.

@@ -69,6 +69,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.clean(ctx, instance)
 		d.drop(ctx, instance)
 		d.limit(ctx, instance)
+		d.adopt(ctx, instance)
 		d.halt(ctx, instance)
 
 		if len(found.Unread) == 0 {

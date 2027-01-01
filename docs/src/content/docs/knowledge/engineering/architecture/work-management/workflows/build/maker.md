@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T03:49:00Z"
 tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: The maker, order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/build-too-big.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

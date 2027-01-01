@@ -28,6 +28,10 @@ x-afakt-code:
     names: [Recover, sweep, grantHeld, GrantImagePull]
   - file: internal/app/llmprofiles/resolve.go
     names: [load]
+  - file: internal/modules/secrets/internal/app/secret.go
+    names: [Recover, sweep, grantHeld, GrantImagePull]
+  - file: internal/modules/models/internal/app/llmprofile_resolve.go
+    names: [load]
 ---
 
 # The database and the keychain don't match

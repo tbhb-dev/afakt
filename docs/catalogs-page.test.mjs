@@ -15,6 +15,9 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT
 const { chromium } = await import("playwright")
 
 const catalogs = [
+  // Needs and constraints are one list each, without headings, so a best match names no part.
+  { path: "knowledge/product/needs/", things: "needs", word: "agents", filter: ["who", "agent"], parts: false, headed: false },
+  { path: "knowledge/engineering/constraints/", things: "constraints", word: "github", filter: ["status", "draft"], parts: false, headed: false },
   { path: "knowledge/engineering/faults/", things: "faults", word: "disk", filter: ["tested", "yes"] },
   { path: "knowledge/engineering/requirements/", things: "requirements", word: "delete", filter: ["from", "Need"] },
   { path: "knowledge/engineering/rules/", things: "rules", word: "secret", filter: ["level", "should"] },
@@ -43,7 +46,7 @@ try {
   const listed = () => rows.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href")))
   const marked = () => page.evaluate(() => [...CSS.highlights.get("catalog-match")].map(range => range.toString().toLowerCase()))
 
-  for (const { path, things, word, filter: [name, value], parts = true } of catalogs) {
+  for (const { path, things, word, filter: [name, value], parts = true, headed = true } of catalogs) {
     await page.setViewportSize({ width: 1280, height: 900 })
     const list = address(path)
     await page.goto(list)
@@ -55,7 +58,8 @@ try {
     // The count shows before anyone filters, each heading has one, and each value of a filter has one.
     assert.match(await result.textContent(), new RegExp(`^All \\d+ ${things}( and \\d+ retired)?$`), path)
     assert.equal(await clear.count(), 0, path)
-    assert.ok(whole.length && whole.every(heading => / \d+$/.test(heading)), `${path}: ${whole}`)
+    assert.equal(whole.length > 0, headed, `${path}: ${whole}`)
+    assert.ok(whole.every(heading => / \d+$/.test(heading)), `${path}: ${whole}`)
     assert.ok((await page.locator(".catalog fieldset label:visible span").allTextContents()).every(count => /^\d+$/.test(count)), path)
     const side = await page.locator(".catalog search").boundingBox()
     assert.ok(side.x + side.width < (await rows.first().boundingBox()).x, `${path}: the filters stand at the side`)
@@ -168,7 +172,7 @@ try {
   }
 
   // A line from a terminal finds the fault that quotes it, and the line stays out of the address.
-  const list = address(catalogs[0].path)
+  const list = address("knowledge/engineering/faults/")
   await page.goto(list)
   await page.getByRole("searchbox").first().fill("error: failure: server: listen on /tmp/example/s.sock: server-already-running: a program answers on this socket")
   await page.locator(".catalog .best").waitFor()
