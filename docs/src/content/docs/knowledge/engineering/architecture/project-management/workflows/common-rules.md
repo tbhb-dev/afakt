@@ -32,8 +32,8 @@ Workflows outside this area never see an event from the forge. Read changes the 
 | A pull merges or closes | The state of the pull and of its merge | The workflows of the pull, of its items, and of the pulls that it blocks. If the pull is a step of an [attempt](../../change-management/changes.md#attempts), also that attempt |
 | A pull with configuration files merges, and it isn't part of an attempt | The same, and a [new change](read/storing.md#merges-of-configuration-files) that applies the commit | The same, and the change, whose workflow the work service starts |
 | A push to a branch | The newest commit in the branch's record | The pulls for that branch, since they may have a conflict now |
-| Somebody opens an issue | A new work item. A stranger's arrives as a request, and becomes a work item only once somebody accepts it | The item's workflow, once there's an item |
-| Somebody edits or closes an issue | The work item, if [the person may do that](read/storing.md#edits-that-need-a-right) | The item |
+| Somebody opens an issue | A new work item, or a [request](../../request-management/handling.md#strangers) if a stranger opens it | The item's workflow. For a stranger's issue, only after a person accepts it |
+| Somebody edits or closes an issue | The work item or request, if [the person may do that](read/storing.md#edits-that-need-a-right) | The item or request |
 | A person answers in a comment | An answer | The question |
 
 **A push can also start the build of a workspace image.** That's up to the design of [workspaces](../../workspaces/contents.md#workspace-images). It begins with the change to the branch's record, and so it works after a lost webhook too.
@@ -45,7 +45,7 @@ Each kind of call has one place. Work management keeps the calls that it already
 | Call | Where |
 | --- | --- |
 | Reads after an event or a comparison | Read, and the lists in the comparison |
-| Issues of questions and work items, comments, and edits to the title or the description of a pull | [Write](write/index.md) |
+| Issues of questions, work items, and requests, comments, and edits to the title or the description of a pull | [Write](write/index.md) |
 | The repeat of a failed check on a target branch | [Write](write/index.md), once the [work service](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has recorded it. A pull isn't necessary |
 | Commits, pushes, and new pulls of a build | [Build](../../work-management/workflows/build/activities.md#activities) |
 | A commit and a new pull for a step of an attempt or for its way back, such as a new version number in a configuration file. Closing that pull too | The workflow of that [attempt](../../change-management/changes.md#attempts) |

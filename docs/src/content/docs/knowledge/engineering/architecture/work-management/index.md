@@ -98,7 +98,7 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 
 | Part | Last word |
 | --- | --- |
-| Projects, products, work items, criteria, plans, questions, and answers | afakt |
+| Projects, products, work items, criteria, plans, questions, answers, and requests | afakt |
 | The link between a pull and a work item | afakt |
 | What each launch worked on, and what it left | afakt |
 | Verifications and validations | afakt |

@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb287mrse2dv144mr37ysdfz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a request waits for its handler, or for the work that it led to
+  system: work service
+  shall: not close it for its age or for a failed launch
+x-afakt-reason: A request that closes by itself is one that somebody lost.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  long-wait:
+    method: test
+    level: part
+    shows: A request waits for its handler for a month. It's still open, and late.
+  failed-handler:
+    method: test
+    level: part
+    shows: Every launch for a request fails. The request is still open, and the failure shows on it.

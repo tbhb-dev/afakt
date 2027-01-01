@@ -67,7 +67,7 @@ Read never writes to the forge. What has to go back is a new entry on the list o
 
 ### Strangers
 
-An account that belongs to nobody in the project is a stranger's. A stranger's issue arrives as a request, and [becomes a work item only once somebody accepts it](../../integrations.md#edits-from-outside). What else a stranger writes waits for a person in the same way, and no agent gets any of it before that. Until then, the stranger can still edit or close their issue, and afakt follows. The table above applies only after the acceptance.
+A stranger is an account that belongs to nobody in the project, and an issue from one becomes a [request](../../../request-management/handling.md#strangers). What the account writes comes in as text that [waits for a person](../../integrations.md#edits-from-outside), and no agent gets it before that. Until then, the stranger can still edit or close their issue, and afakt follows. After the acceptance, an edit by the stranger goes back, and they can still close their issue, which withdraws the request. The table above is about the issues of work items and questions. Requests differ. Only the stranger may edit the text of theirs. A close by a person with access declines it, and a reopening opens it again.
 
 **A person accepts the version that they saw** (proposed). Otherwise, somebody could put orders for an agent into a text right before the click. Does afakt know of a newer version by then? It refuses the acceptance, and shows the person the new text. An edit that afakt reads only afterward goes back, as after every other edit by a stranger to an accepted issue.
 

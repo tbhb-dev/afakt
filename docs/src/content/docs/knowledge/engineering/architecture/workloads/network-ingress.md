@@ -439,7 +439,7 @@ Over MCP, afakt offers an agent three tools:
 | --- | --- |
 | `ports_list` | Shows the ports and published ports of its own workload. It can't change anything |
 | `ports_publish` | Publishes a port of its own workload, for the owner only. The link appears in the dashboard and in the events of the launch |
-| `ports_share` | Refused by default. A profile can turn it into a question to a person, who then shares the port under their own name |
+| `ports_share` | Refused by default. A profile can turn it into an `Action` [request](../request-management/requests.md#kinds) to a person, who then shares the port under their own name |
 
 The calls count as the launch's. The server finds out which launch it's, and the guest doesn't send a credential. The tools need `mcp.afakt.internal`, which remains closed until the API has authentication. See [Internal names](network-egress.md#internal-names).
 

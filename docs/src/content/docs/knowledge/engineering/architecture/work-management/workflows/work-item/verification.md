@@ -22,8 +22,11 @@ This page says how the [work item workflow](index.md) gets a person to act, and 
 
 Sometimes, neither code nor a target has to change, but a person has to do something. An example is to accept the new terms of a store. The item then says that its result is a person's action, and what they have to do (proposed). Its reviewer judges that together with the rest of the text.
 
-- **The request is a [question](../question/index.md).** It goes out once the item is `Ready` and has no more waits.
-- **After the answer “done”, the item goes straight to `Verifying`.** A build isn't necessary. The answer is the evidence, and its record has the author and the time. An agent for `Verify` compares it with the criteria.
+- **The item files a [request](../../../request-management/requests.md#kinds) of the kind `Action`.** It goes out once the item is `Ready` and has no more waits.
+- **After the request closes as `Fulfilled`, the item goes straight to `Verifying`.** A build isn't necessary. The ending is the evidence, and it records who gave it and when. An agent for `Verify` compares it with the criteria.
+- **After `Duplicate`, the item stays in `Asking`** and follows the linked request, whose ending counts in the same way.
+- **Any other ending sends the item back to `Writing`,** with the reason (proposed).
+- **After a failed verification, the fulfilled request opens again,** with the evidence of the failure. If somebody drops the item first, afakt withdraws the request.
 - **If the action alters a [target](../../../change-management/environments.md#targets), it's a change,** and the item needs a plan.
 
 ## Verification

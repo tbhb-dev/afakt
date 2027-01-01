@@ -45,11 +45,11 @@ These pages have the rest:
 | `CheckingPlan` | A review judges that version |
 | `Delivering` | Builds run, or pulls, changes, or children are open |
 | `Verifying` | Programs and new agents for `Verify` look at the merged result, the release with it, the targets of the changes, or [what a person did](verification.md#a-persons-action) |
-| `Asking` | The work waits for the answer to a [question](../question/index.md). It isn't in the diagram, because each state can lead there and back. That's also where the item is while [a person acts](verification.md#a-persons-action) |
+| `Asking` | The work waits for the answer to a [question](../question/index.md), or for [a person to act](verification.md#a-persons-action). It isn't in the diagram, because each state can lead there and back |
 
 The diagram also leaves out `Dropped` and the way back to `Checking` after a change to the item. Both can follow any state.
 
-An item without an intent or criteria goes to `Writing` at once (proposed). An agent as its reviewer would only say what a program already knows. A stranger's issue becomes an item only once somebody with access [accepts it](../../../project-management/integrations.md#edits-from-outside).
+An item without an intent or criteria goes to `Writing` at once (proposed). An agent as its reviewer would only say what a program already knows. A stranger's issue doesn't make an item, but a [request](../../../request-management/handling.md#strangers).
 
 ## Moves
 
@@ -64,7 +64,7 @@ An item without an intent or criteria goes to `Writing` at once (proposed). An a
 | `Writing` | The launch wrote the children of the approved plan | `Delivering` | Leaves them to their own workflows |
 | `Ready` | The item has no more waits, and needs a plan | `Planning` | Starts `Plan` with the item, its requirements, and the known faults of its systems |
 | `Ready` | The item has no more waits and doesn't need a plan. Its result is code or a report | `Delivering` | Starts one build |
-| `Ready` | The item has no more waits, and its result is [a person's action](verification.md#a-persons-action) | `Asking` | Asks the person to do it |
+| `Ready` | The item has no more waits, and its result is [a person's action](verification.md#a-persons-action) | `Asking` | Files an `Action` request for it |
 | `Planning` | There's a version | `CheckingPlan` | Opens a review of the plan |
 | `Planning` | The plan says that the work costs more than it gains | `Asking` | Asks the operator, with that as the recommendation |
 | `CheckingPlan` | `ChangesRequested` | `Planning` | Starts `Plan` with the findings, for the same agent |
@@ -76,13 +76,13 @@ An item without an intent or criteria goes to `Writing` at once (proposed). An a
 | `Delivering` | Every pull and every change of the plan is over, and so is every child, or a short report is there | `Verifying` | Starts what the criteria need |
 | `Verifying` | A verification of code or of a report failed, and the item has no changes | `Delivering` | Starts a build with the evidence of the failure, for the same maker |
 | `Verifying` | A verification failed, and the item has changes | `Planning` | Starts `Plan` with the evidence of the failure |
-| `Verifying` | A verification of [a person's action](verification.md#a-persons-action) failed | `Asking` | Asks the person again, with the evidence of the failure |
+| `Verifying` | A verification of [a person's action](verification.md#a-persons-action) failed | `Asking` | Opens that request again, with the evidence of the failure |
 | `Verifying` | All [conditions for done](../../work-items.md#conditions-for-done) hold | `Done` | Runs `FinishItem` |
 | Any | The intent, the description, or a criterion changed | `Checking` | Opens a review of the new version. Builds that run already can finish |
 | Any | The same kind of launch failed three times, whichever agents had them, or a review asked for changes a third time | `Asking` | Asks the operator, with a recommendation |
-| `Asking` | The person says that they've done [their part](verification.md#a-persons-action) | `Verifying` | Has the criteria verified, with the answer as the evidence |
-| `Asking` | They give any other answer to that request | `Writing` | Starts `Write` with the answer |
-| `Asking` | An answer to another question is there | The state before | Goes on with the question and the answer among the inputs. An agent that asked gets them itself, with `Send` |
+| `Asking` | The request for [a person's action](verification.md#a-persons-action) closes as `Fulfilled` | `Verifying` | Has the criteria verified, with that ending as the evidence |
+| `Asking` | That request closes as `Declined`, `Withdrawn`, or `Expired` | `Writing` | Starts `Write` with the reason |
+| `Asking` | An answer to a question is there | The state before | Goes on with the question and the answer among the inputs. An agent that asked gets them itself, with `Send` |
 | Any | Somebody drops the item | `Dropped` | Cancels its builds and reviews, and waits until their agents have stopped |
 
 **Children only come from an approved plan** (proposed). After a refused review, `Write` corrects the item and nothing else, because the item could otherwise get to `Delivering` without an approval. If it's too big, its new version says that it needs a plan.

@@ -85,7 +85,7 @@ The operator has approved the design. These pages change next:
 | [Audited actions](../audit/actions.md) | `mcp-servers.create`, `mcp-servers.update`, `mcp-servers.delete`, and refused calls |
 | [Network policies](../workloads/network-policies.md#open-questions) | An answer to the question about Cedar, and the types of `Mcp` |
 | [Internal names](../workloads/network-egress.md#internal-names), [workload identity](../workloads/identity.md#who-may-use-a-workload), and [network credentials](../workloads/network-credentials.md#certificates-for-the-proxy) | When `mcp.afakt.internal` opens, and its certificate |
-| [Agents and ports](../workloads/network-ingress.md#agents-and-other-programs-in-the-workload) | The tools for ports become a group. `ports_share` waits for approvals |
+| [Agents and ports](../workloads/network-ingress.md#agents-and-other-programs-in-the-workload) | The tools for ports become a group. `ports_share` waits for requests |
 | [Cross-cutting concepts](../08-crosscutting-concepts.md#sources-of-truth) and [risks](../11-risks-and-technical-debt.md) | Servers and accepted tools are in the database. The risk about time limits refers to trial 2 |
 | The terms [MCP gateway](../../../terms/mcp-gateway.md), [tool table](../../../terms/tool-table.md), [tool approval](../../../terms/tool-approval.md), and [agent profile](../../../terms/agent-profile.md) | The table has the accepted tools. Approvals come later, and from the operator |
 | [Threats](../../security/threats/index.md), [boundaries](../../security/boundaries/index.md), and [assets](../../security/assets/index.md) | The [additions](trust.md#changes-to-the-threat-model), each with its build |

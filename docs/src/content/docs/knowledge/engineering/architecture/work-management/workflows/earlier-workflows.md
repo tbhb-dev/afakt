@@ -35,7 +35,7 @@ An earlier design of this factory had more workflows. They read GitHub before ea
 | Scheduled review of runbooks and repeated failures, in the same standards | [Problem management](../../problem-management/index.md) collects the repeats of a failure as cases of one problem when they arrive. Its regular search for patterns is a proposal for later. A known error is a problem with a workaround. Updating the procedures comes later (proposed) |
 | `plan` | [Goal](goal/index.md). An item has one parent, so two plans can't follow the same work any more. Its order for picking work waits for a decision about [what comes first](../work-items.md#open-questions) |
 | `design` | None, because a design is a pull. Its rules for reviewers are in [Review](review/reviewers.md#rules-for-every-review). The extra rounds after a third refusal go, and a question takes their place |
-| `request` | [Question](question/index.md), if a person has to answer or to do something. An agent that needs work from another agent writes a work item or a [change](../../change-management/index.md) |
+| `request` | [Request management](../../request-management/index.md). A [question](question/index.md) stays for a decision or a fact that a record needs |
 | `decision` | [Question](question/index.md) too. The search for an earlier answer comes from here |
 | `change` | The [workflows of change management](../../change-management/workflows/index.md) |
 | `release` | The [workflows of release management](../../release-management/workflows/index.md) |

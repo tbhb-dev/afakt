@@ -109,7 +109,7 @@ If users notice something, that's also an incident. After the third failed attem
 | --- | --- | --- |
 | Program | afakt runs it in a workflow, or asks an outside system such as Argo CD through an [integration](../project-management/integrations.md) | From its answers |
 | Agent | afakt creates one for `operate`, for steps that need judgment | From the requests that afakt passed on |
-| Person | They get a [question](../work-management/questions.md) with the request. An example is a sign-in at a provider | From their answer |
+| Person | afakt files a [request](../request-management/requests.md#kinds) of the kind `Action` with the step. An example is a sign-in at a provider | From the request's ending |
 
 One attempt can have steps of all three kinds. The check is the same for each, and a step by hand is as certain as one by a program. A step for a person has a time limit too. After that, it has failed, and the attempt goes back. Agents get only the steps that a program can't do.
 

@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb287kw8exca8v2k7z2sx00r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody without access opens an issue in a repository of a project
+  system: work service
+  shall: record it as a request, and not create a work item from it until a person with access has accepted it
+x-afakt-reason: A report from a stranger has to get in, and mustn't start work by itself.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+    - "../../../needs/decide-spending.yaml"
+    - "../../../constraints/github-public-repository.yaml"
+x-afakt-verification:
+  opened:
+    method: test
+    level: part
+    shows: A stranger opens an issue. The project has a new request with the issue as its external record, and no new work item.
+  after-acceptance:
+    method: test
+    level: part
+    shows: After a person with access accepts the request, a work item comes from it only if its handler writes one.
+  declined:
+    method: test
+    level: part
+    shows: A person declines a stranger's request. The project has no new work item, and agents never got the text.

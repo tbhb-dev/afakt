@@ -37,7 +37,7 @@ The [incident model](../index.md) lacks some parts that the workflow needs. Each
 | When can [two incidents become one](incident/signals.md#duplicate-incidents)? | As long as neither is over. It doesn't matter whether a check has failed for users. The holds, checks, and temporary steps move together |
 | Who hears about an [alarm that needs a person](incident/operator.md#the-message-to-the-operator)? | The operator, at once, also while an agent responds |
 | What starts if an incident [gets worse after three failed launches](incident/operator.md#when-no-agent-can-go-on)? | Nothing. The operator gets another message |
-| How does an [accepted report](../response.md#reports-from-strangers) become an incident, with its work item as the one for the repair? | Still to come |
+| How does an [accepted report](../response.md#reports-from-strangers) become an incident, with a work item for the repair? | Still to come |
 
 ### Gaps in other areas
 

@@ -47,10 +47,10 @@ The first step that's [up to the operator](../change/permission.md#how-long-a-pe
 | A program in the server | Runs `RunStep` | The activity returns |
 | An outside system, such as Argo CD | Asks it with `RunStep`, and then waits for its answer or for a wake from the integration | The system says that it's finished |
 | An agent | [Creates one for `operate`](#steps-for-an-agent) | Its launch has ended |
-| A person | Asks a [question](../../../work-management/workflows/question/index.md) with the request | The answer is “done”. If afakt [can't read the target](../targets.md#targets-that-afakt-cant-read), it also says what's there now |
+| A person | [Files a request](#steps-for-a-person) of the kind `Action` | The request has closed as `Fulfilled`. If afakt [can't read the target](../targets.md#targets-that-afakt-cant-read), the reply also says what's there now |
 | A pull, such as a new version number in a configuration file | Opens the pull with a commit from a program. The [pull workflow](../../../work-management/workflows/pull/index.md) does the rest, and [doesn't wait for the target](../targets.md#pulls-with-configuration-files), because this attempt has it | The pull has merged |
 
-Each step has a time limit in its version. An answer or a merge after that doesn't count as success. The attempt has turned around by then, and its way back begins by [looking at what happened](going-back.md#going-back).
+Each step has a time limit in its version. An answer, a request's ending, or a merge after that doesn't count as success. The attempt has turned around by then, and its way back begins by [looking at what happened](going-back.md#going-back).
 
 **A pull of a step never gets a `Fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
 
@@ -60,9 +60,18 @@ The key of an action consists of the attempt, the number of the step, and the di
 
 - the outside system's own key against repetition, if it takes one,
 - the [work key](../../../../../terms/work-key.md) of an agent's launch,
-- the search for a question or a pull that an earlier try has made.
+- the search for a question, a request, or a pull that an earlier try has made.
 
 Each try has the same key, also after the workflow had to start again. A step and its way back never share one. Otherwise, the outside system could take the way back for a repetition, and answer with the old result without doing anything.
+
+### Steps for a person
+
+The request has the step and its time limit. The workflow waits for [its ending](../../../request-management/requests.md#states-and-endings) (proposed):
+
+- **After `Fulfilled`,** the step is over, and its check follows.
+- **After `Duplicate`,** the workflow follows the linked request, whose ending counts in the same way. The step's time doesn't start again. If that request ended before the step began, the workflow opens it again, so that somebody acts for this attempt too.
+- **After `Declined`, `Withdrawn`, or `Expired`,** the step has failed, with the reason, and the attempt goes back. For a way back, the attempt is then `halfway`.
+- **If the step's time is over first,** the step has failed too, and afakt withdraws the request, so that nobody acts on it later.
 
 ### Steps for an agent
 

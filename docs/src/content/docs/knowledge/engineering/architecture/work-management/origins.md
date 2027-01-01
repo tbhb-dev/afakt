@@ -40,7 +40,7 @@ Another agent approves every item before work on it starts. Completing the item'
 | Work that got stuck | The same step has failed in five launches | No, unless an agent would get more rights |
 | A new version of a dependency | A library has a security fix | Only for a major update |
 | A loop that looks for improvements | A daily run finds the same code in three places | It depends on the [risk](#risk-of-an-improvement), and there are [limits](#limits-for-improvements) |
-| A stranger | An issue in a public repository | A person with access [accepts it](../project-management/integrations.md#edits-from-outside) |
+| A stranger | A [request](../request-management/index.md) from an issue in a public repository | A person with access [accepts the request](../request-management/handling.md#strangers) |
 
 **afakt checks the origin that an item names.** An incident that's over when somebody writes the item doesn't count, and neither does one from another project. Otherwise, an agent could get around the yes with a link to any incident. If the incident closes later, the item keeps this origin.
 
@@ -67,7 +67,7 @@ Nobody asked for an improvement, so its risk decides who has to agree. As for [c
 
 For each loop, the operator sets what it may start alone: nothing, `Low`, or `Medium` too. It begins with nothing.
 
-Each improvement has a criterion with the measurement that should get better, because a merge doesn't show that it did. After 20 improvements that are `Done`, afakt asks the operator whether the loop may start more alone. The [question](questions.md) says how often the measurement got better, and what went wrong.
+Each improvement has a criterion with the measurement that should get better, because a merge doesn't show that it did. After 20 improvements that are `Done`, afakt files a [request](../request-management/requests.md#kinds) to the operator about letting the loop start more alone. It says how often the measurement got better, and what went wrong.
 
 **The loop loses this right by itself.** That happens when one of its changes causes an incident, or when somebody has to undo one. Then nothing new starts without a yes, and what's under way needs one before the merge.
 

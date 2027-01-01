@@ -72,7 +72,7 @@ It's worse if an agent may have done something without permission. That's [one o
 
 ## Reports from strangers
 
-In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For a report about a release, that wait is late after a day (proposed).
+In a public tracker, anybody can write, and a report arrives as a [request](../request-management/handling.md#strangers). Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For a report about a release, that wait is late after a day (proposed).
 
 Then an agent tries to cause the same effect. It installs the product in an empty workload without secrets. That works for a library or an app. It never tries anything on a service in use, where a responder looks at the measurements instead. The result is a form with fixed choices, such as the release, the kind of effect, and whether it happened.
 
@@ -82,12 +82,12 @@ Then an agent tries to cause the same effect. It installs the product in an empt
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. Somebody with access accepts the report, and it becomes an open work item. An agent for `reproduce` follows the report with that version, and loses its files.
+1. The report arrives as a request. Somebody with access accepts its text, and writes a `Defect` from it. An agent for `reproduce` follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and another agent starts as the responder.
 3. After the responder has withdrawn the release, new installs get the version before it. More agents for `reproduce` try the older versions, and find none with the fault.
-4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `Defect` for the cause. Another agent approves it, and there's no need for a problem.
+4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the `Defect`, which is for the cause. Another agent approves it, and there's no need for a problem.
 5. Another agent for `reproduce` installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
-6. The report's work item stays `Open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
+6. The `Defect` stays `Open` for the repair, and so does the request. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward
 

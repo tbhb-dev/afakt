@@ -20,6 +20,8 @@ With a **question**, an agent gets a decision or a fact from a person. The **ans
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
+To ask a person to do something, such as change a setting, is a [request](../request-management/requests.md#kinds) of the kind `Action`, and not a question.
+
 ## Parts of a question
 
 | Part | Meaning | Number |
@@ -82,7 +84,3 @@ With an [integration](../project-management/integrations.md), a question can als
 **Comments only count from the person's own account** (proposed). They're never a permission. An agent could write one with that person's token. If an answer allows a [reserved change](../change-management/permission.md#who-decides) or signs off a goal, afakt needs proof that the person is there. The issue then has a link to the question in afakt.
 
 **Until the web UI has passkeys, such an answer goes through a command on the server's computer** (proposed). It asks for the same proof as [`afakt secret reveal`](../secrets/access.md#reveal), such as a fingerprint. The window shows the question, and the version that the answer allows.
-
-## Open questions
-
-1. **Is asking a person to do something also a question?** The proposal is yes, with “done” as the answer. An example is a setting that only they can change.

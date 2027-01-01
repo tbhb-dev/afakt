@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb287n86fx581jj8q7wygszm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a request closes
+  system: work service
+  shall: record its ending with who gave it and why, tell each requester, and wake the work that waits for it
+x-afakt-reason: Whoever asked has no other way to know that the answer is there.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  declined:
+    method: test
+    level: part
+    shows: A person declines a request that a work item waits for. The request has the reason, and the requester hears it. The item starts again.
+  duplicate:
+    method: test
+    level: part
+    shows: A second request for the same thing closes as a duplicate. When the first closes, each requester hears its ending. A duplicate of a closed request gets that ending at once.
