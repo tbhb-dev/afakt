@@ -17,11 +17,12 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // What a caller of [Joiner.Join] tells apart. A string that's wrong is
-// [workloads.ErrInvalidJoinString], a name that another worker has is
+// [joinstring.ErrInvalid], a name that another worker has is
 // [workloads.ErrNameInUse], and a removed worker is [workloads.ErrRemoved].
 var (
 	// ErrHasServer comes as a [*HasServerError].
@@ -234,14 +235,14 @@ type invitation struct {
 func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 	var none invitation
 
-	text, err := workloads.ParseJoinString(pasted.Reveal())
+	text, err := joinstring.Parse(workloads.WorkerJoinPrefix, pasted.Reveal())
 	if err != nil {
 		return none, err
 	}
 
 	read := invitation{
 		address: text.Address, domain: text.TrustDomain,
-		token:   spiffe.NewSecret(text.JoinToken.Reveal()),
+		token:   text.JoinToken,
 		tokenID: spiffe.ID{}, bundle: spiffe.Bundle{}, bundleText: text.TrustBundle,
 	}
 
@@ -255,7 +256,7 @@ func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 	}
 
 	if err != nil {
-		return none, fmt.Errorf("%w: %w", workloads.ErrInvalidJoinString, err)
+		return none, fmt.Errorf("%w: %w", joinstring.ErrInvalid, err)
 	}
 
 	return read, nil
@@ -372,7 +373,7 @@ func (j *Joiner) send(
 	link, err := j.member.Connect(invited.address,
 		spiffe.ClientConfig(func() spiffe.Bundle { return invited.bundle }, nil))
 	if err != nil {
-		return none, fmt.Errorf("%w: %w", workloads.ErrInvalidJoinString, err)
+		return none, fmt.Errorf("%w: %w", joinstring.ErrInvalid, err)
 	}
 
 	defer link.Close()

@@ -28,5 +28,6 @@ go_test(
     deps = [
         "//internal/guestclient",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
     ],
 )

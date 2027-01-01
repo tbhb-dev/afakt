@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads
+// Package joinstring encodes and parses pasted join strings.
+package joinstring
 
 import (
 	"encoding/base64"
@@ -14,12 +15,14 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // errortype can't tell how this type is used otherwise.
 var _ error = (*jsontext.SyntacticError)(nil)
 
-// JoinString is what the string that an operator pastes has: where a worker joins,
+// JoinString is what a pasted string has: where a program connects,
 // how it checks the server there, and the token that lets it in. All of it formats,
 // logs and encodes as [secret]. Only [JoinString.Encode] makes the string.
 type JoinString struct {
@@ -28,16 +31,19 @@ type JoinString struct {
 	// TrustBundle is the trust domain's bundle in SPIFFE's JSON format. Nothing
 	// here reads more of it than that it's an object.
 	TrustBundle jsontext.Value
-	JoinToken   CredentialToken
+	JoinToken   spiffe.Secret
 }
 
-// ErrInvalidJoinString means that a string can't be pasted to join a worker. Its
-// reason names the part that's wrong, and never has any of the string.
-const ErrInvalidJoinString Error = "invalid join string"
+// ErrInvalid means that a string can't be pasted. Its reason names the part that's
+// wrong, and never has any of the string.
+var ErrInvalid = errors.New("invalid join string")
 
 const (
-	joinPrefix  = "afakt_wt_"
-	maxJoinSize = 16 << 10 // 16KiB, of the string.
+	// MaxAddressLength is the most of an address that a person can check: https://,
+	// a host name of 253 characters, and a port.
+	MaxAddressLength = 270
+	maxJoinSize      = 16 << 10 // 16KiB, of the string.
+	mask             = "[secret]"
 )
 
 // The names of the parts, in the string's JSON.
@@ -65,8 +71,18 @@ type joinParts struct {
 	JoinToken   string         `json:"joinToken"`
 }
 
-// Encode makes the string to paste. It's the only way to the token in text.
-func (j JoinString) Encode() (string, error) {
+// ValidAddress says whether address is plain https://HOST or https://HOST:PORT,
+// using only ASCII, and within [MaxAddressLength].
+func ValidAddress(address string) bool {
+	return len(address) <= MaxAddressLength && joinAddress.MatchString(address)
+}
+
+// Encode makes the string to paste with prefix. It's the only way to the token in text.
+func (j JoinString) Encode(prefix string) (string, error) {
+	if prefix == "" {
+		return "", badJoinString("it has no prefix")
+	}
+
 	err := j.check()
 	if err != nil {
 		return "", err
@@ -81,7 +97,7 @@ func (j JoinString) Encode() (string, error) {
 		return "", badJoinString(trustBundlePart + " nests too deep")
 	}
 
-	text := joinPrefix + base64.RawURLEncoding.EncodeToString(data)
+	text := prefix + base64.RawURLEncoding.EncodeToString(data)
 	if len(text) > maxJoinSize {
 		return "", badJoinString("it's longer than 16 KiB")
 	}
@@ -89,11 +105,15 @@ func (j JoinString) Encode() (string, error) {
 	return text, nil
 }
 
-// ParseJoinString reads a pasted string. White space around it is fine.
-func ParseJoinString(text string) (JoinString, error) {
+// Parse reads a pasted string that starts with prefix. White space around it is fine.
+func Parse(prefix, text string) (JoinString, error) {
 	var none JoinString
 
-	parts, err := joinStringParts(strings.TrimSpace(text))
+	if prefix == "" {
+		return none, badJoinString("it has no prefix")
+	}
+
+	parts, err := joinStringParts(prefix, strings.TrimSpace(text))
 	if err != nil {
 		return none, err
 	}
@@ -109,7 +129,7 @@ func ParseJoinString(text string) (JoinString, error) {
 		}
 	}
 
-	read := JoinString{address, domain, parts[trustBundlePart], NewCredentialToken(token)}
+	read := JoinString{address, domain, parts[trustBundlePart], spiffe.NewSecret(token)}
 
 	err = read.check()
 	if err != nil {
@@ -121,14 +141,14 @@ func ParseJoinString(text string) (JoinString, error) {
 
 // joinStringParts returns the four parts of a string, each there once. Errors of the
 // decoders can quote the string, so none of them goes on.
-func joinStringParts(text string) (map[string]jsontext.Value, error) {
+func joinStringParts(prefix, text string) (map[string]jsontext.Value, error) {
 	if len(text) > maxJoinSize {
 		return nil, badJoinString("it's longer than 16 KiB")
 	}
 
-	encoded, prefixed := strings.CutPrefix(text, joinPrefix)
+	encoded, prefixed := strings.CutPrefix(text, prefix)
 	if !prefixed {
-		return nil, badJoinString("it doesn't start with " + joinPrefix)
+		return nil, badJoinString("it doesn't start with " + prefix)
 	}
 
 	data, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
@@ -176,19 +196,19 @@ func joinStringObject(data []byte, names []string) (map[string]jsontext.Value, e
 }
 
 func badJoinString(reason string) error {
-	return fmt.Errorf("%w: %s", ErrInvalidJoinString, reason)
+	return fmt.Errorf("%w: %s", ErrInvalid, reason)
 }
 
 // Format covers every verb of fmt.
-func (JoinString) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, credentialMask) }
+func (JoinString) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, mask) }
 
-func (JoinString) String() string { return credentialMask }
+func (JoinString) String() string { return mask }
 
 // MarshalText also masks all of it in structured encodings.
-func (JoinString) MarshalText() ([]byte, error) { return []byte(credentialMask), nil }
+func (JoinString) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
 // LogValue implements slog.LogValuer.
-func (JoinString) LogValue() slog.Value { return slog.StringValue(credentialMask) }
+func (JoinString) LogValue() slog.Value { return slog.StringValue(mask) }
 
 func (j JoinString) check() error {
 	var bundle map[string]jsontext.Value
@@ -196,6 +216,8 @@ func (j JoinString) check() error {
 	switch {
 	case !joinAddress.MatchString(j.Address):
 		return badJoinString(addressPart + " isn't https://HOST or https://HOST:PORT")
+	case len(j.Address) > MaxAddressLength:
+		return badJoinString(addressPart + " is too long")
 	case !trustDomainName.MatchString(j.TrustDomain):
 		return badJoinString(trustDomainPart + " isn't the name of a trust domain")
 	case json.Unmarshal(j.TrustBundle, &bundle) != nil || len(bundle) == 0:

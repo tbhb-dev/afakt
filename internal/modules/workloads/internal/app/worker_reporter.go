@@ -104,6 +104,9 @@ type Reporter struct {
 	// run is that of the worker's program, which its stops name.
 	//exhaustruct:optional
 	run int64
+	// adopted has the supervisors that listen to this run.
+	//exhaustruct:optional
+	adopted *marks
 }
 
 // Run gets the worker's run, does the work on the folders until ctx ends, reports
@@ -118,7 +121,7 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	// The last report has returned by then. Close only gives up the lock.
 	defer func() { _ = identity.Close() }()
 
-	r.taken = new(taken)
+	r.taken, r.adopted = new(taken), new(marks)
 	r.run = identity.Run
 
 	var (
@@ -126,6 +129,10 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 		group    sync.WaitGroup
 		sequence int // Of this run, over every session.
 	)
+
+	// Supervisors that still run hear of this run before anything else is asked of
+	// them, so this can't wait for a server's answer, or run beside the work below.
+	r.adoptAll(ctx, log)
 
 	// The virtual machines and their limits don't wait for a server.
 	group.Go(func() { r.deliver(ctx, log, claim.Load) })

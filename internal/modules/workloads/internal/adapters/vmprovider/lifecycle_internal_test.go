@@ -104,7 +104,18 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	// The test process cannot be a signal target if the stop falls back.
 	remove(t, instance.Dir, processRecord)
 
+	// A later run of the worker takes the supervisor over, and then only it stops it.
+	err = provider.Adopt(ctx, instance, 2)
+	if err != nil {
+		t.Fatalf("Adopt() = %v", err)
+	}
+
 	err = provider.Stop(ctx, instance, 1, time.Second)
+	if !errors.Is(err, errRefused) {
+		t.Fatalf("Stop() of the run before = %v, want %v", err, errRefused)
+	}
+
+	err = provider.Stop(ctx, instance, 2, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
