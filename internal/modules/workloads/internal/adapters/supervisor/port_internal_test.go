@@ -187,44 +187,29 @@ func TestThePortClosesWithoutAReceipt(t *testing.T) {
 	}
 }
 
-// Safety: the guest's connection gets closed when the boot ends before the handover, and when it ends during it. The
-// proxy of the second never takes the connection, so the race detector sees a close that doesn't wait for the handover.
+// Safety: the guest's connection gets closed when the boot ends during the handover. The proxy never takes the
+// connection, so the race detector sees a close that doesn't wait for the handover.
 func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
 	t.Parallel()
 
-	for name, broken := range map[string]struct {
-		proxy func(*world)
-		want  error
-	}{
-		"before the handover": {
-			func(fixture *world) { fixture.supervisor.Proxy = fixture.dir + "/absent" }, os.ErrNotExist,
-		},
-		"during the handover": {func(*world) {}, vmprovider.ErrDisconnected},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	ctx, fixture := newBrokenWorld(t, "never-signed-in")
+	fixture.silent = true
 
-			ctx, fixture := newBrokenWorld(t, "never-signed-in")
-			fixture.silent = true
-			broken.proxy(fixture)
+	instance := fixture.instance(ctx, http.StatusOK)
 
-			instance := fixture.instance(ctx, http.StatusOK)
-
-			guest, err := dialPort(ctx, instance.Guest)
-			if err != nil || guest == nil {
-				panic(err) // nilaway doesn't know that t.Fatal ends the test.
-			}
-
-			t.Cleanup(func() { _ = guest.Close() })
-
-			session, err := fixture.supervisor.Supervise(ctx, instance)
-			if session != nil || !errors.Is(err, broken.want) {
-				t.Fatalf("got %v", err)
-			}
-
-			guestConnectionCloses(t, guest)
-		})
+	guest, err := dialPort(ctx, fixture.port)
+	if err != nil || guest == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
 	}
+
+	t.Cleanup(func() { _ = guest.Close() })
+
+	session, err := fixture.supervisor.Supervise(ctx, instance)
+	if session != nil || !errors.Is(err, vmprovider.ErrDisconnected) {
+		t.Fatalf("got %v", err)
+	}
+
+	guestConnectionCloses(t, guest)
 }
 
 // guestConnectionCloses fails the test unless the supervisor and its proxy close the other end of conn.
@@ -257,7 +242,7 @@ func TestNoGuestWithinTheLimit(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 
-	_, err = dialPort(ctx, instance.Guest)
+	_, err = dialPort(ctx, fixture.port)
 	if err == nil {
 		t.Error("the port still takes connections")
 	}
@@ -278,7 +263,7 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 	asked := false
 	instance.SignedIn = func() {
 		asked = true
-		_, open = dialPort(ctx, instance.Guest)
+		_, open = dialPort(ctx, fixture.port)
 	}
 
 	session, err := fixture.supervisor.Supervise(ctx, instance)

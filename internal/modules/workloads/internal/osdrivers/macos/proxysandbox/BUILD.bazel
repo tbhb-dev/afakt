@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "proxysandbox",
+    srcs = [
+        "doc.go",
+        "profile.go",
+        "sandbox.go",
+        "sandbox_darwin.s",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/proxysandbox",
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "proxysandbox_test",
+    srcs = ["tries_internal_test.go"],
+    embed = [":proxysandbox"],
+    # As the program is built.
+    pure = "on",
+    # no-sandbox: the test starts a sandbox of its own, and sandboxes can't nest.
+    tags = ["no-sandbox"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/modules/workloads/internal/adapters/lookups",
+            "//internal/platform/egress",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/modules/workloads/internal/adapters/lookups",
+            "//internal/platform/egress",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -125,20 +125,20 @@ A trial on Linux showed that the proxy has to do three jobs before its sandbox i
 
 ## The sandbox on each system
 
-As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. This section shows the later design, because the first version has no sandbox and [starts the machine first](steps.md#order-of-the-start). The network is new. Until now, the sandbox refused every connection.
+As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. This section shows the later design. The first version had no sandbox and [started the machine first](steps.md#order-of-the-start). The network is new. Until now, the sandbox refused every connection.
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Made of | An allow list of system calls, and Landlock, with a rule set that doesn't grant any file | A profile that denies by default | A less privileged AppContainer and a job object |
 | New for connecting | `socket` for TCP and UDP over IPv4 and IPv6, with the protocol 0, TCP, or UDP, and `connect` | Outgoing TCP and UDP | The capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead` |
-| Still refused | Files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, sockets for pings, any listener, and `io_uring` | Files, programs, other processes, Unix sockets, Mach services, any listener, ping, and the Mac's loopback and own addresses | The person's files, programs, and loopback for the proxy's own sockets |
+| Still refused | Files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, sockets for pings, any listener, and `io_uring` | Files, programs, other processes, Unix sockets, Mach services, any listener, ping, and the Mac's loopback and own addresses, apart from the port of a name server on the Mac | The person's files, programs, and loopback for the proxy's own sockets |
 | Memory | 256 MiB, by cgroup | 256 MiB, by `taskpolicy` | 256 MiB. The job object refuses more, and the supervisor ends the proxy |
 
-**The sandbox doesn't sort addresses,** apart from the Mac's loopback and own addresses on macOS. That's the proxy's job, and a second check would only help after a compromise.
+**The sandbox doesn't sort addresses,** apart from the Mac's loopback and own addresses on macOS, where only the port of a name server on the Mac is open. That's the proxy's job, and a second check would only help after a compromise.
 
 **Linux checks the protocol of a socket too.** With only the family and the type, a socket for pings got through in a trial. For the network, the filter has `connect` only. With `sendto` and `sendmsg` too, a hostile program in a trial got a UDP listener in the full sandbox. Without them, the filter killed it.
 
-**On macOS, a rule for IP as a whole, `(remote ip)`, also allowed a ping** in a trial. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) names TCP and UDP, and its last rule refuses the Mac's loopback and its own addresses, which afakt refuses to a guest anyway. In the trial, the profile refused every try of the hostile program at files, programs, other processes, Unix sockets, and Mach services.
+**On macOS, a rule for IP as a whole, `(remote ip)`, also allowed a ping** in a trial. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) names TCP and UDP, and refuses the Mac's loopback and its own addresses, which afakt refuses to a guest anyway. The one exception is the [port of a name server on the Mac](../../engineering/architecture/workloads/macos-vmm.md#proxy). In the trial, the profile refused every try of the hostile program at files, programs, other processes, Unix sockets, and Mach services.
 
 **On Windows, sockets need a third capability.** With only `internetClient` and `privateNetworkClientServer`, Windows sockets didn't start in a trial. They did with `registryRead` added, and nobody found a narrower capability. With it, a compromised proxy could read [the person's part of the registry](../../engineering/architecture/workloads/windows-vmm.md#proxy).
 

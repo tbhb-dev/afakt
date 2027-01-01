@@ -12,6 +12,9 @@ import (
 	"os/signal"
 	"syscall"
 
+	// The authorities that the proxy trusts, built in: its sandbox keeps it from the system's verifier. BUILD.bazel
+	// forces them.
+	_ "go.tbhb.dev/afakt/internal/platform/certroots"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 

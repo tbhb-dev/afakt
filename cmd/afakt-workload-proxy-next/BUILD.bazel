@@ -21,6 +21,7 @@ go_library(
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworkloadproxy",
+        "//internal/platform/certroots",
         "//internal/platform/cli",
         "//internal/platform/program",
         "//internal/platform/serverlink",
@@ -35,7 +36,15 @@ go_binary(
     # Lint the program as built, without cgo.
     tags = ["go-lint"],
     visibility = ["//visibility:public"],
-    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+    # The sandbox keeps the proxy from the system's certificate store, so the built-in list is forced: rules_go
+    # ignores //go:debug. Windows has no sandbox yet, and keeps the system's store.
+    x_defs = select({
+        "@platforms//os:windows": {"main.version": "{BUILD_EMBED_LABEL}"},
+        "//conditions:default": {
+            "main.version": "{BUILD_EMBED_LABEL}",
+            "runtime.godebugDefault": "x509usefallbackroots=1",
+        },
+    }),
 )
 
 go_test(
@@ -91,7 +100,11 @@ linked_test(
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/proxysandbox",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/proxysandbox",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host",
         "go.tbhb.dev/afakt/internal/platform/bytesize",
+        "go.tbhb.dev/afakt/internal/platform/certroots",
         "go.tbhb.dev/afakt/internal/platform/cli",
         "go.tbhb.dev/afakt/internal/platform/egress",
         "go.tbhb.dev/afakt/internal/platform/errs",
@@ -111,6 +124,8 @@ linked_test(
         "golang.org/x/net/internal/socket",
         "golang.org/x/net/ipv4",
         "golang.org/x/net/ipv6",
+        "golang.org/x/crypto/x509roots/fallback",
+        "golang.org/x/crypto/x509roots/fallback/bundle",
         "golang.org/x/sys/unix",
         "golang.org/x/term",
     ],

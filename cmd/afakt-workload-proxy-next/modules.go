@@ -20,9 +20,15 @@ func build(process cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, e
 	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: process.Stdin, Log: log, Link: link,
+		Handover: process.Stdin, Ready: process.Stdout, Log: log, Link: link,
 		Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil, Shield: nil,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Before the module of models, which needs the hosts that get a credential.
+	err = proxy.ShutIn()
 	if err != nil {
 		return nil, err
 	}

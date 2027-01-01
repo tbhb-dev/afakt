@@ -7,10 +7,11 @@
 // The supervisor connects each socket to the server and passes it on, with the server's address, trust bundle, and the
 // proxy's tokens. Package serverlink has the proxy's side of that.
 //
-// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
-// reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, looks up
-// the names of the workload's programs, and gives each connection that one makes its way. A request to api.github.com
-// gets the workload's token.
+// The supervisor starts the process, and package handover says what it gives it. On Linux and macOS the proxy shuts
+// itself in first, with the sandbox of its system, and only then takes the values of the workload's credentials. It
+// signs the guest in, and reads everything that the guest sends. It starts and watches the containers on the
+// supervisor's orders, looks up names for the workload's programs, and gives their connections a way out.
+// A request to api.github.com gets the workload's token.
 // When the guest's connection ends, the proxy says so and stays: only the supervisor knows why it ended, and ends the
 // proxy. It ends by itself when the supervisor's socket does, or when it can't go on.
 package afaktworkloadproxy
@@ -27,6 +28,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
@@ -36,7 +38,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
@@ -53,14 +57,18 @@ var (
 		"the module models isn't registered, so the workload has no certificate authority",
 	)
 	errSupervisor = errors.New("nothing serves the supervisor's orders")
+	errNotShutIn  = errors.New("the workload proxy isn't shut in yet")
 	errLink       = errors.New("the workload proxy has no link to the server")
 )
 
 // Deps is what a Module needs.
 type Deps struct {
-	// Handover has the supervisor's document.
+	// Handover has the supervisor's document, and then the values of the credentials.
 	Handover io.Reader
-	Log      *slog.Logger
+	// Ready gets [handover.Ready] once the proxy is shut in, and the supervisor waits for it before it sends the
+	// values.
+	Ready io.Writer
+	Log   *slog.Logger
 	// Guests gives the guest's connections, one for each Accept, and Control is the supervisor's socket. Nil for
 	// both means what the supervisor left.
 	Guests  net.Listener
@@ -79,14 +87,22 @@ type Deps struct {
 
 // Module is the workload proxy of one boot of one workload.
 type Module struct {
-	log     *slog.Logger
-	guests  net.Listener
-	control net.Conn
-	outside connections.Dialer
-	link    *serverlink.Link
-	servers net.Listener
+	log *slog.Logger
+	// checkPeer checks who listens on the server's socket. New makes it, because the sandbox refuses the call that
+	// asks for this process's own user.
+	checkPeer func(syscall.Conn) error
+	guests    net.Listener
+	control   net.Conn
+	outside   connections.Dialer
+	link      *serverlink.Link
+	servers   net.Listener
 
 	document handover.Document
+	// handed has what the supervisor writes after the document, and ready is where the proxy asks for it.
+	handed   handover.Reader
+	ready    io.Writer
+	roots    *x509.CertPool
+	shutIn   bool
 	identity guestclient.Identity
 	// brokered has the hosts that get a credential, each with what answers its requests.
 	brokered map[string]http.Handler
@@ -100,8 +116,9 @@ type Module struct {
 	programs func(*guestclient.Session) connections.Programs
 }
 
-// New reads the supervisor's handover, and builds the proxy of that workload. The handover has the credentials, so
-// New keeps the process's memory out of crash reports first, and reads nothing if that fails.
+// New reads the supervisor's document, and builds the proxy of that workload. It has no credential yet:
+// [Module.ShutIn] takes them. The handover has secrets, so New keeps the process's memory out of crash reports first,
+// and reads nothing if that fails.
 func New(deps Deps) (*Module, error) {
 	shield := deps.Shield
 	if shield == nil {
@@ -113,10 +130,14 @@ func New(deps Deps) (*Module, error) {
 		return nil, fmt.Errorf("keep the handover out of crash reports: %w", err)
 	}
 
-	document, err := handover.Decode(deps.Handover)
+	handed := handover.NewReader(deps.Handover)
+
+	document, err := handed.Document()
 	if err != nil {
 		return nil, err
 	}
+
+	document.ServerSocket = host.LinkPath(document.ServerSocket)
 
 	key, err := x509.ParsePKCS8PrivateKey(document.HostKey.Reveal())
 	if err != nil {
@@ -128,41 +149,70 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		log: deps.Log, guests: deps.Guests, control: deps.Control,
-		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
-		document: document,
-		identity: guestclient.Identity{Certificate: certificate},
-		brokered: map[string]http.Handler{}, models: nil, programs: nil,
-		containers: newContainers(), supervisor: nil, lookups: nil,
+		log:       deps.Log,
+		checkPeer: sockets.PeerChecker(),
+		guests:    deps.Guests,
+		control:   deps.Control,
+		outside:   deps.Outside,
+		link:      deps.Link,
+		servers:   deps.Servers,
+		document:  document,
+		handed:    handed,
+		ready:     deps.Ready,
+		roots:     deps.Roots,
+		shutIn:    false,
+		identity:  guestclient.Identity{Certificate: certificate},
+		brokered:  map[string]http.Handler{},
+		models:    nil,
+		programs:  nil,
+
+		containers: newContainers(),
+		supervisor: nil,
+		lookups:    nil,
 	}
 
-	policy := egress.NewPolicy(nil, document.AllowPrivate...)
-	module.lookups = lookups.New(lookups.Config{
-		Servers: document.NameServers,
-		Check:   checkAnswer(policy, document.AllowPrivate),
-		Log:     deps.Log,
-	})
+	module.configureEgress()
 
-	if module.outside == nil {
-		cfg := egress.Config{Policy: policy, Resolver: module.lookups, Timeout: 0}
-		module.outside = egress.New(cfg)
+	return module, nil
+}
+
+// ShutIn takes the connections that the supervisor left, shuts the process in, says so, and then takes the values of
+// the workload's credentials. Nothing has read from any of the connections by then. Call it once, before [Module.Hosts]
+// and [Module.Run]. A caller in the same process can give both the guest's and the supervisor's connection, and then
+// nothing shuts it in.
+func (m *Module) ShutIn() error {
+	err := m.take()
+	if err != nil {
+		return err
+	}
+
+	_, err = io.WriteString(m.ready, handover.Ready)
+	if err != nil {
+		return fmt.Errorf("tell the supervisor that the workload proxy is shut in: %w", err)
+	}
+
+	values, err := m.handed.Values()
+	if err != nil {
+		return fmt.Errorf("read the values of the credentials: %w", err)
 	}
 
 	// The first github-token entry counts.
-	for _, credential := range document.Credentials {
+	for _, credential := range values.Credentials {
 		if credential.Kind == workloads.GitHubTokenKind {
-			module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+			m.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
 				Token:  credential.Token,
-				Dialer: module.outside,
-				Roots:  deps.Roots,
-				Log:    deps.Log,
+				Dialer: m.outside,
+				Roots:  m.roots,
+				Log:    m.log,
 			})
 
 			break
 		}
 	}
 
-	return module, nil
+	m.shutIn = true
+
+	return nil
 }
 
 // checkAnswer checks an address of a name server's answer as a connection does. An answer has no port, so a
@@ -180,7 +230,8 @@ func checkAnswer(policy *egress.Policy, allowed []netip.AddrPort) func(netip.Add
 }
 
 // Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
-// It returns once the supervisor's socket has ended, or ctx has, or with the error of a proxy that can't go on.
+// It returns once the supervisor's socket has ended, or ctx has, or with the error of a proxy that can't go on. It
+// fails before [Module.ShutIn].
 func (m *Module) Run(ctx context.Context) error {
 	if m.models == nil {
 		return errModels
@@ -190,13 +241,12 @@ func (m *Module) Run(ctx context.Context) error {
 		return errSupervisor
 	}
 
-	if m.link == nil {
-		return errLink
+	if !m.shutIn {
+		return errNotShutIn
 	}
 
-	err := m.inherit()
-	if err != nil {
-		return err
+	if m.link == nil {
+		return errLink
 	}
 
 	defer func() { _ = m.control.Close() }()
@@ -243,6 +293,23 @@ func (m *Module) Run(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// configureEgress uses the handover's host networks and the same resolver for lookups and outbound connections.
+func (m *Module) configureEgress() {
+	document := m.document
+	own := func() ([]netip.Prefix, error) { return document.Networks, nil }
+	policy := egress.NewPolicy(own, document.AllowPrivate...)
+
+	m.lookups = lookups.New(lookups.Config{
+		Servers: document.NameServers,
+		Check:   checkAnswer(policy, document.AllowPrivate),
+		Log:     m.log,
+	})
+
+	if m.outside == nil {
+		m.outside = egress.New(egress.Config{Policy: policy, Resolver: m.lookups, Timeout: 0})
+	}
 }
 
 // serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
@@ -300,6 +367,24 @@ func loss(session, reports error) error {
 	why := lossOf(session, reports)
 
 	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
+}
+
+// take has the connections ready, and shuts the process in if the supervisor left them: nothing has read from them yet.
+// Only a caller in the same process can give the guest's and the supervisor's, and its own process can't be shut in.
+func (m *Module) take() error {
+	inherited := m.guests == nil || m.control == nil
+
+	err := m.inherit()
+	if err != nil || !inherited {
+		return err
+	}
+
+	err = host.Apply(m.document.ServerSocket, m.document.NameServers, m.document.Networks)
+	if err != nil {
+		return fmt.Errorf("shut the workload proxy in: %w", err)
+	}
+
+	return nil
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.

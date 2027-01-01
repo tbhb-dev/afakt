@@ -58,6 +58,11 @@ func TestPeer(t *testing.T) {
 		t.Error("this user isn't at both ends of its own connection")
 	}
 
+	own, ok := client.(*net.UnixConn)
+	if !ok || sockets.PeerChecker()(own) != nil {
+		t.Error("the check that was made before doesn't take this user")
+	}
+
 	err = server.Close()
 	if err != nil || sockets.SameUser(server) {
 		t.Errorf("a closed connection has a user: %v", err)

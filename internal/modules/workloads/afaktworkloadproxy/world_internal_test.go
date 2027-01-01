@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -193,12 +194,10 @@ func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 		ServerSocket:    "set by the world",
 		HostCertificate: identity.Certificate.Certificate[0],
 		HostKey:         handover.NewKey(key),
-		Credentials: []handover.Credential{
-			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
-		},
-		AllowPrivate: nil,
-		NameServers:  nil,
-		Inherited:    nil,
+		AllowPrivate:    nil,
+		NameServers:     nil,
+		Networks:        []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+		Inherited:       nil,
 	}, host
 }
 
@@ -653,15 +652,17 @@ type world struct {
 	early       bool
 }
 
-// start runs a proxy with the world around it. Change may change the handover before the proxy reads it.
-func start(t *testing.T, change func(*handover.Document)) *world {
+// start runs a proxy with the world around it. Change may change the values before the proxy reads them.
+func start(t *testing.T, change func(*handover.Values), nameServers ...netip.AddrPort) *world {
 	t.Helper()
 
-	return launch(t, change, false)
+	return launch(t, change, false, nameServers...)
 }
 
 // launch is [start]. With early, the guest's connection is gone before the guest signs in.
-func launch(t *testing.T, change func(*handover.Document), early bool) *world {
+func launch(
+	t *testing.T, change func(*handover.Values), early bool, nameServers ...netip.AddrPort,
+) *world {
 	t.Helper()
 
 	around := new(world)
@@ -690,28 +691,42 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 
 	document, host := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
+	document.NameServers = nameServers
 
+	values := handover.Values{Credentials: []handover.Credential{
+		{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
+	}}
 	if change != nil {
-		change(&document)
+		change(&values)
 	}
 
-	around.run(document, host, roots)
+	around.run(document, values, host, roots)
 
 	return around
 }
 
-// run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
-func (w *world) run(document handover.Document, host guestcheck.Host, roots *authority) {
-	t := w.t
+// handedOver is what the supervisor writes to the proxy, one document after the other.
+func handedOver(t *testing.T, document handover.Document, values handover.Values) *bytes.Buffer {
 	t.Helper()
 
-	var sent bytes.Buffer
+	sent := new(bytes.Buffer)
 
-	err := document.Encode(&sent)
+	err := errors.Join(document.Encode(sent), values.Encode(sent))
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	return sent
+}
+
+// run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
+func (w *world) run(
+	document handover.Document, values handover.Values, host guestcheck.Host, roots *authority,
+) {
+	t := w.t
+	t.Helper()
+
+	sent := handedOver(t, document, values)
 	hostEnd, guestEnd := socketPair(t.Context(), t)
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
@@ -720,9 +735,21 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	module, err := New(Deps{
-		Handover: &sent, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,
-		Servers: noSockets(), Outside: w.outside, Roots: roots.pool(), Shield: nil,
+		Handover: sent,
+		Ready:    io.Discard,
+		Log:      log,
+		Link:     link,
+		Guests:   only(hostEnd),
+		Control:  controlEnd,
+		Servers:  noSockets(),
+		Outside:  w.outside,
+		Roots:    roots.pool(),
+		Shield:   nil,
 	})
+	if err == nil {
+		err = module.ShutIn()
+	}
+
 	if err != nil || module == nil {
 		t.Fatal(err)
 
@@ -730,12 +757,20 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 	}
 
 	w.module = module
+	w.register(module, link)
+	w.serve(module, guestEnd, host)
+	w.supervise()
+}
+
+// register gives module the model proxy and what serves the supervisor's orders, as the program does.
+func (w *world) register(module *Module, link *serverlink.Link) {
+	t := w.t
+	t.Helper()
+
 	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.New(
-			slog.DiscardHandler,
-		),
+		Log:        slog.New(slog.DiscardHandler),
 		WorkloadID: workload,
 		Profile:    profile,
 		Server:     dial,
@@ -756,9 +791,6 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 
 		return
 	}
-
-	w.serve(module, guestEnd, host)
-	w.supervise()
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's

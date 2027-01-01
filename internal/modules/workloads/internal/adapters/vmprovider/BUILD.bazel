@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "access.go",
         "adopt.go",
+        "booted.go",
         "constants.go",
         "discover.go",
         "disks.go",
@@ -76,6 +77,7 @@ go_test(
     srcs = [
         "access_internal_test.go",
         "access_retry_internal_test.go",
+        "booted_internal_test.go",
         "disks_test.go",
         "images_internal_test.go",
         "input_internal_test.go",

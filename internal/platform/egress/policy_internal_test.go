@@ -31,7 +31,7 @@ func TestNilOwnListsInterfaces(t *testing.T) {
 func TestNilOwnRefusesHost(t *testing.T) {
 	t.Parallel()
 
-	own, err := interfaceNetworks()
+	own, err := HostNetworks()
 	if err != nil {
 		t.Fatal(err)
 	}

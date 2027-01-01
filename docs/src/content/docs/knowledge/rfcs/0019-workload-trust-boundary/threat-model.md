@@ -41,7 +41,7 @@ This changes [R1](../../engineering/security/threats/host-process-takeover.md), 
 | After a compromise, the guest has | It still doesn't have |
 | --- | --- |
 | The traffic of its own workload, also what a program encrypted for a destination with a credential | Files of the host, and a way to start a program |
-| Connections to every address that the host itself can connect to, [apart from some](#reach-of-a-hostile-proxy) | On macOS, the Mac's loopback and own addresses, which the profile refuses |
+| Connections to every address that the host itself can connect to, [apart from some](#reach-of-a-hostile-proxy) | On macOS, the Mac's loopback and own addresses, which the profile refuses, apart from the port of a name server on the Mac |
 | The values of the instance's entries | Entries of other workloads, model accounts, signing keys, and the key of a GitHub App |
 | Model requests, signatures, and name lookups as this workload | The rights of another workload at the server |
 | A say in what gets into the audit log from now on | Records that are on the disk already |
@@ -56,7 +56,7 @@ This changes [R1](../../engineering/security/threats/host-process-takeover.md), 
 | System | In a trial, it got to |
 | --- | --- |
 | Linux | The Internet, the private network, the host's loopback, the host's own address, and the server. That's allowed by design. At the memory limit of 256 MiB, the system killed only the proxy |
-| macOS | Every TCP address that it tried, and UDP port 53 of every name server. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) now leaves out the Mac's loopback and own addresses |
+| macOS | Every TCP address that it tried, and UDP port 53 of every name server. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) now leaves out the Mac's loopback and own addresses, apart from the port of a name server on the Mac |
 | Windows | The host's loopback, [through a passed socket](processes.md#the-sandbox-on-each-system), although the system refuses it to the proxy's own sockets |
 
 **With `registryRead`, a compromised proxy on Windows could also read** [the person's part of the registry](../../engineering/architecture/workloads/windows-vmm.md#proxy).
@@ -65,7 +65,7 @@ This changes [R1](../../engineering/security/threats/host-process-takeover.md), 
 
 The design doesn't prevent any of these:
 
-1. **After a compromise of the proxy, the network rules don't apply.** The guest can connect to the private network, and on Linux to services on the same host. On Windows, it takes a socket that the supervisor passed on. The profile on macOS refuses the Mac's own services. One of these is the server's built-in Temporal, [which has no sign-in](../../engineering/security/assumptions/trusted-computers.md#if-its-wrong). Whoever connects to it can start agents in other workloads and read their prompts and results. The RFC [proposes to accept that](index.md#first-version).
+1. **After a compromise of the proxy, the network rules don't apply.** The guest can connect to the private network, and on Linux to services on the same host. On Windows, it takes a socket that the supervisor passed on. The profile on macOS refuses the Mac's own services, apart from the port of a name server on the Mac. One of the refused services is the server's built-in Temporal, [which has no sign-in](../../engineering/security/assumptions/trusted-computers.md#if-its-wrong). Whoever connects to it can start agents in other workloads and read their prompts and results. The RFC [proposes to accept that](index.md#first-version).
 2. **After a compromise, the guest can copy each credential of its workload.** A token from a GitHub App ends within the hour, or with the instance. **A long-lived one keeps working after the workload is gone, from anywhere, until somebody replaces it at the site.** afakt can't notice such a copy.
 3. **Everything that an entry allows can happen without a compromise,** as often as a workload likes. It can read the repository of an entry and send it to any address while egress is open.
 4. **A guest can use up [a site's limit](denial-of-service.md#what-stays) for a secret,** or a model account's. Other workloads with the same one wait.

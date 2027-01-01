@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 var (
@@ -54,17 +55,17 @@ type Supervisor struct {
 	Server *Server
 }
 
-// Supervise owns the boot's listener. The provider owns the VM and stops it
-// when the returned session ends or Supervise fails. The supervisor reads
-// nothing from the guest: the proxy does, and sends its own messages.
+// Supervise starts the proxy, and once that one is shut in, gets the values of
+// the credentials to it. Only then does it have the machine boot. It owns the
+// boot's listener. The provider owns the VM and stops it when the returned
+// session ends or Supervise fails. The supervisor reads nothing from the guest:
+// the proxy does, and sends its own messages.
 //
 //nolint:ireturn // The VM provider owns the boot session contract.
 func (s Supervisor) Supervise(
 	ctx context.Context,
 	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
-	defer func() { _ = instance.Guest.Close() }()
-
 	s, err := s.withServer(instance)
 	if err != nil {
 		return nil, err
@@ -189,39 +190,15 @@ func (s Supervisor) serve(ctx context.Context, proxy booted) {
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
 	var made booted
 
-	document, placeholders, err := prepare(ctx, instance)
+	document, err := prepare(ctx, instance)
 	if err != nil {
 		return made, err
 	}
 
-	defer clear(document.Credentials)
-
-	made.environment.github = len(document.Credentials) != 0
-	made.environment.placeholders = placeholders
 	made.nameServers = s.nameServers(ctx)
 	document.NameServers = made.nameServers
 
-	// The port stays open until the guest has signed in.
-	limit := cmp.Or(s.SignInLimit, signInLimit)
-
-	port := openPort(ctx, instance.Guest, limit)
-	defer port.close()
-
-	late := time.After(limit + lastTry)
-
-	first, err := port.accept()
-	if err != nil {
-		return made, noSignIn(port, err)
-	}
-
-	// port.pass takes first over, and closes it once the proxy has it.
-	passing := false
-	defer func() {
-		if !passing {
-			_ = first.Close()
-		}
-	}()
-
+	// The proxy comes first: a sandbox that the system refuses fails the start before any machine boots.
 	var guests *proxyproc.Guests
 
 	made.proxy, guests, made.servers, err = startProxy(ctx, s.Proxy, s.Stderr, document)
@@ -229,15 +206,52 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, err
 	}
 
-	passing = true
+	// The port's passing closes it too, which does no harm.
+	defer func() {
+		if made.orders == nil {
+			_ = guests.Close()
+		}
+	}()
 
+	made.environment, err = giveValues(ctx, instance, made.proxy)
+	if err != nil {
+		return made, err
+	}
+
+	listener, err := instance.Machine(ctx)
+	if err != nil {
+		return made, fmt.Errorf("boot the virtual machine: %w", err)
+	}
+
+	return made, s.meet(ctx, &made, listener, guests)
+}
+
+// meet takes the guest's connection from the machine's port, passes it to the proxy over guests, and waits for the
+// proxy to say that the guest has signed in.
+func (s Supervisor) meet(
+	ctx context.Context, made *booted, listener net.Listener, guests *proxyproc.Guests,
+) error {
+	// The port stays open until the guest has signed in.
+	limit := cmp.Or(s.SignInLimit, signInLimit)
+
+	port := openPort(ctx, listener, limit)
+	defer port.close()
+
+	late := time.After(limit + lastTry)
+
+	first, err := port.accept()
+	if err != nil {
+		return noSignIn(port, err)
+	}
+
+	// port.pass takes first over, and closes it once the proxy has it.
 	port.pass(first, guests)
 
 	made.orders, err = openOrders(ctx, made.proxy.control)
 	if err != nil {
 		_ = made.proxy.control.Close()
 
-		return made, err
+		return err
 	}
 
 	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
@@ -245,10 +259,10 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		// A proxy that says nothing anymore doesn't end with its socket.
 		_ = made.proxy.process.Kill()
 
-		return made, noSignIn(port, err)
+		return noSignIn(port, err)
 	}
 
-	return made, nil
+	return nil
 }
 
 // noSignIn says that the port's time is why no guest signed in, if it is.
@@ -300,36 +314,42 @@ func signedIn(
 	return received, said.Certificate, nil
 }
 
-func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, []string, error) {
+func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	if instance.Receipt.Stopped {
-		return none, nil, errStopped
+		return none, errStopped
 	}
 
 	err := ctx.Err()
 	if err != nil {
-		return none, nil, fmt.Errorf("the claimed instance has ended: %w", err)
+		return none, fmt.Errorf("the claimed instance has ended: %w", err)
 	}
 
 	err = proxyproc.DisableCoreDumps()
 	if err != nil {
-		return none, nil, fmt.Errorf("disable core dumps before reading credentials: %w", err)
+		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
-	document, err := describe(instance)
-	if err != nil {
-		return none, nil, err
-	}
+	return describe(instance)
+}
+
+// giveValues asks the server for the values of the instance's credentials, and passes them on to the proxy. It
+// returns what the main container gets for them.
+func giveValues(
+	ctx context.Context, instance vmprovider.Boot, proxy *proxyProcess,
+) (containerEnvironment, error) {
+	var environment containerEnvironment
 
 	answer, err := credentials(ctx, instance.Access, instance.InstanceID)
 	if err != nil {
-		return none, nil, err
+		return environment, err
 	}
 
-	document.Credentials = answer.brokered
+	environment.github = len(answer.brokered) != 0
+	environment.placeholders = answer.env
 
-	return document, answer.env, nil
+	return environment, proxy.give(handover.Values{Credentials: answer.brokered})
 }
 
 func describe(instance vmprovider.Boot) (handover.Document, error) {
@@ -347,6 +367,12 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 
 	defer clear(key)
 
+	// The proxy is shut in before it could read the host's networks.
+	networks, err := egress.HostNetworks()
+	if err != nil {
+		return none, err
+	}
+
 	return handover.Document{
 		WorkloadID:      instance.ID,
 		LLMProfile:      instance.Receipt.LLMProfile,
@@ -354,8 +380,8 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		HostCertificate: cert.Certificate[0],
 		HostKey:         handover.NewKey(key),
 		AllowPrivate:    nil,
-		Credentials:     nil,
 		NameServers:     nil,
+		Networks:        networks,
 		Inherited:       nil,
 	}, nil
 }

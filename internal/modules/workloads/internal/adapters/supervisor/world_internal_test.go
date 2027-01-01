@@ -4,7 +4,9 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -68,8 +70,13 @@ func TestSuperviseRefusesUncheckableServer(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Access.TrustBundle = []byte("not a bundle")
-	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.Guest = listener
+	booted := false
+	machine := instance.Machine
+	instance.Machine = func(ctx context.Context) (net.Listener, error) {
+		booted = true
+
+		return machine(ctx)
+	}
 
 	sessionState, err := fixture.supervisor.Supervise(ctx, instance)
 	if sessionState != nil {
@@ -78,7 +85,7 @@ func TestSuperviseRefusesUncheckableServer(t *testing.T) {
 
 	if sessionState != nil || err == nil ||
 		!strings.Contains(err.Error(), "give the workload proxy the server") ||
-		listener.accepts != 0 || leaks([]byte(err.Error())) {
-		t.Fatalf("got %v, %v after %d accepts", sessionState, err, listener.accepts)
+		booted || leaks([]byte(err.Error())) {
+		t.Fatalf("got %v, %v (machine booted: %t)", sessionState, err, booted)
 	}
 }

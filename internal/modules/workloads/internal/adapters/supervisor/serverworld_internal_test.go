@@ -27,6 +27,7 @@ import (
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
@@ -541,7 +542,7 @@ func handoverFor(t *testing.T, fixture *world) *bytes.Buffer {
 
 	sent := new(bytes.Buffer)
 
-	err = document.Encode(sent)
+	err = errors.Join(document.Encode(sent), handover.Values{Credentials: nil}.Encode(sent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,6 +579,7 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 			t,
 			fixture,
 		),
+		Ready:   io.Discard,
 		Log:     log,
 		Link:    l.link,
 		Guests:  guests,
@@ -587,6 +589,11 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		Roots:   nil,
 		Shield:  nil,
 	})
+	if err == nil {
+		// With all three connections given, nothing shuts this process in.
+		err = module.ShutIn()
+	}
+
 	if err != nil || module == nil {
 		t.Fatal(err)
 

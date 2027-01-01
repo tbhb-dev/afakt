@@ -259,7 +259,8 @@ needs() {
   agents)
     feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
       //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
-      //images/base-ubuntu:af_arm64_v8_test'
+      //images/base-ubuntu:af_arm64_v8_test +
+      //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test'
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
@@ -280,7 +281,11 @@ own() {
       '*_windows.*' '*_windows_*'
     ;;
   arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
-  agents) touches 'images/workload-agents/*' 'images/base-*' ;;
+  # The arm64 runner of this job also tries the workload proxy's sandbox.
+  agents)
+    touches 'images/workload-agents/*' 'images/base-*' \
+      'internal/modules/workloads/internal/osdrivers/linux/proxysandbox/*'
+    ;;
   *)
     echo "choose-jobs: $1 has no files of its own" >&2
     exit 2

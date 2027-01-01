@@ -480,7 +480,8 @@ func TestFailedAccept(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
-		listener := &failing{memory: newMemory()} //nolint:exhaustruct_v5 // not failed yet
+		listener := new(failing)
+		listener.memory = newMemory()
 		served := make(chan error)
 		config := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no session
 

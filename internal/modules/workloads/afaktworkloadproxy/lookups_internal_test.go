@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -20,7 +19,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
@@ -34,9 +32,7 @@ func lookedUp(t *testing.T) (*world, string, string) {
 	names := startNameServer(t, map[string]netip.Addr{
 		github: publicAddress(), "echo.test": publicAddress(),
 	})
-	around := start(t, func(document *handover.Document) {
-		document.NameServers = []netip.AddrPort{names.address}
-	})
+	around := start(t, nil, names.address)
 
 	rcode, forGitHub := around.lookUp(t, github)
 	if rcode != dns.RcodeSuccess || forGitHub != "100.127.1.0" {
@@ -151,10 +147,7 @@ func TestTheDialerAsksTheNameServers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.DiscardHandler), Link: nil,
-		Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil, Shield: nil,
-	})
+	module, err := New(quiet(&sent))
 	if err != nil || module == nil {
 		t.Fatal(err)
 

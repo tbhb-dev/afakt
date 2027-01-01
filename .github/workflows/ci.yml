@@ -688,6 +688,8 @@ jobs:
           //internal/modules/models/internal/app:app_test
           ${{ runner.os == 'macOS' && '//internal/modules/models/afaktserver:afaktserver_test' || '' }}
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
       # The rest of these packages' tests needs a Unix shell and Unix sockets.
       - name: Test the open requests of instances
         if: runner.os == 'Windows'
@@ -892,7 +894,9 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
           --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           ${{ matrix.runner == 'ubuntu-26.04-arm' && '//images/base-alpine:af_arm64_v8_test
-          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test' || '' }} "$TEST"
+          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test
+          //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test
+          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }} "$TEST"
 
   # Deletes the disk caches that newer saves replaced, those of the mac-cache
   # workflow too. Nothing waits for it, and it can't fail the run.

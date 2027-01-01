@@ -176,6 +176,15 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	if slices.Contains(create.Names, egress.ModelName) {
 		t.Error("the guest received the model name without a model profile")
 	}
+
+	shutIn, ok := booted.(*session)
+	if !ok {
+		t.Fatal("unexpected session type")
+
+		return
+	}
+
+	verifyShutIn(t, shutIn.proxy.process.Pid)
 }
 
 func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
@@ -330,8 +339,13 @@ func TestSuperviseRefusesStart(t *testing.T) {
 			ctx, fixture := newWorld(t, realProxy)
 			instance := fixture.instance(ctx, variant.status)
 			instance.Receipt.Stopped = variant.stopped
-			listener := &observedListener{Listener: instance.Guest, accepts: 0}
-			instance.Guest = listener
+			listener := &observedListener{Listener: fixture.port, accepts: 0}
+			boots := 0
+			instance.Machine = func(context.Context) (net.Listener, error) {
+				boots++
+
+				return listener, nil
+			}
 
 			sessionState, err := fixture.supervisor.Supervise(ctx, instance)
 			if sessionState != nil {
@@ -342,8 +356,8 @@ func TestSuperviseRefusesStart(t *testing.T) {
 				t.Fatal("the supervisor did not report the credential refusal")
 			}
 
-			if listener.accepts != 0 {
-				t.Fatal("the supervisor accepted the guest after a refusal")
+			if listener.accepts != 0 || boots != 0 {
+				t.Fatalf("after a refusal: %d boots and %d accepts", boots, listener.accepts)
 			}
 
 			if leaks([]byte(err.Error())) {
@@ -404,6 +418,10 @@ type world struct {
 	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
+	// port is where the guest of the latest instance connects.
+	port net.Listener
+	// valuesAsked runs at each request for the values of the credentials.
+	valuesAsked func()
 	// tamper changes what the guest answers, as a hostile one could.
 	//exhaustruct:optional
 	tamper func(http.Handler) http.Handler
@@ -442,7 +460,9 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 		guest:    newTestGuest(),
 		recorded: make(chan string, 1),
 		host:     host,
-		peer:     peer, dialed: nil, stray: false, silent: false, noTokens: false,
+		peer:     peer,
+		dialed:   nil, stray: false, silent: false, port: nil,
+		valuesAsked: func() {}, noTokens: false,
 	}
 }
 
@@ -460,6 +480,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		return absent
 	}
 
+	fixture.port = guest
 	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
@@ -469,7 +490,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		ID:           "wl_1",
 		InstanceID:   "instance-1",
 		Access:       api,
-		Guest:        guest,
+		Machine:      func(context.Context) (net.Listener, error) { return guest, nil },
 		Identity:     fixture.host,
 		Create:       containerCreate(),
 		Input:        nil,
@@ -530,6 +551,7 @@ func (fixture *world) serveAPI(status int) handover.Access {
 	routes := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
+			fixture.valuesAsked()
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
 			fixture.takeRecord(writer, request)
@@ -907,29 +929,34 @@ func githubProxy() error {
 		return err
 	}
 
-	certificate, err := dir.ReadFile("github.pem")
+	roots, err := fixtureRoots(dir)
 	if err != nil {
 		return err
 	}
 
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(certificate) {
-		return errFixtureCA
+	handed, guests, servers, control, err := inherited()
+	if err != nil {
+		return err
 	}
 
 	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin,
+		Handover: handed,
+		Ready:    os.Stdout,
 		Log:      slog.Default(),
 		Link:     link,
-		Guests:   nil,
-		Control:  nil,
-		Servers:  nil,
+		Guests:   guests,
+		Control:  control,
+		Servers:  servers,
 		Outside:  fixtureDialer{address: string(address)},
 		Roots:    roots,
 		Shield:   nil,
 	})
+	if err == nil {
+		err = proxy.ShutIn()
+	}
+
 	if err != nil {
 		return err
 	}
@@ -947,6 +974,21 @@ func githubProxy() error {
 	}
 
 	return proxy.Run(context.Background())
+}
+
+// fixtureRoots trusts the certificate of the test's site, which the folder dir has.
+func fixtureRoots(dir *os.Root) (*x509.CertPool, error) {
+	certificate, err := dir.ReadFile("github.pem")
+	if err != nil {
+		return nil, err
+	}
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(certificate) {
+		return nil, errFixtureCA
+	}
+
+	return roots, nil
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
@@ -969,36 +1011,6 @@ func serveOrders(
 
 		return mux, nil
 	}
-}
-
-type fixtureDialer struct{ address string }
-
-// Dial is as [connections.Dialer] says.
-func (d fixtureDialer) Dial(
-	ctx context.Context,
-	name string,
-	port uint16,
-) (interface {
-	net.Conn
-	CloseWrite() error
-}, error,
-) {
-	if name != "api.github.com" || port != 443 {
-		return nil, errFixtureSite
-	}
-
-	conn, err := new(net.Dialer).DialContext(ctx, "tcp", d.address)
-	if err != nil {
-		return nil, fmt.Errorf("dial the test site: %w", err)
-	}
-
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		return tcp, nil
-	}
-
-	_ = conn.Close()
-
-	return nil, errFixtureConnection
 }
 
 // receive returns what comes next on from.

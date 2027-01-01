@@ -38,13 +38,14 @@ func (p *Policy) Check(destination netip.AddrPort) error {
 
 func (p *Policy) networks() ([]netip.Prefix, error) {
 	if p.own == nil {
-		return interfaceNetworks()
+		return HostNetworks()
 	}
 
 	return p.own()
 }
 
-func interfaceNetworks() ([]netip.Prefix, error) {
+// HostNetworks returns the networks of this computer's interfaces, each with the computer's own address in it.
+func HostNetworks() ([]netip.Prefix, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return nil, fmt.Errorf("list the network interfaces: %w", err)

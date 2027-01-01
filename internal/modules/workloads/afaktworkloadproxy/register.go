@@ -49,7 +49,7 @@ func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, er
 			return nil, fmt.Errorf("connect to the model link: %w", err)
 		}
 
-		err = sockets.CheckPeer(conn)
+		err = m.checkPeer(conn)
 		if err != nil {
 			_ = conn.Close()
 

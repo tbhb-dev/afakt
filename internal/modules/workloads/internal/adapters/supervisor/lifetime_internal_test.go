@@ -217,10 +217,16 @@ func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, pare
 	}
 }
 
-// signInThrough passes the guest's connection to the fixture proxy, and waits for the proxy to report the sign-in.
+// signInThrough gives the fixture proxy no credential, passes it the guest's connection, and waits for it to report
+// the sign-in.
 func signInThrough(
-	ctx context.Context, guests *proxyproc.Guests, guest, control net.Conn,
+	ctx context.Context, proxy *proxyProcess, guests *proxyproc.Guests, guest, control net.Conn,
 ) error {
+	err := proxy.give(handover.Values{Credentials: nil})
+	if err != nil {
+		return err
+	}
+
 	socket, err := proxyproc.Export(guest)
 	if err != nil {
 		return err
@@ -266,7 +272,7 @@ func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
 
-	document, err := handover.Decode(os.Stdin)
+	document, err := handover.NewReader(os.Stdin).Document()
 	if err != nil {
 		return err
 	}
@@ -302,7 +308,7 @@ func runFixtureParent() error {
 
 	_ = servers.Close()
 
-	err = signInThrough(ctx, guests, guest, control)
+	err = signInThrough(ctx, proxy, guests, guest, control)
 	if err != nil {
 		return err
 	}
@@ -323,7 +329,13 @@ func TestProxyEndNamesMemory(t *testing.T) {
 	close(ended)
 
 	for over, want := range map[bool]bool{true: true, false: false} {
-		proxy := &proxyProcess{control: nil, done: ended, process: nil, overMemory: over}
+		proxy := &proxyProcess{
+			control:    nil,
+			done:       ended,
+			process:    nil,
+			input:      nil,
+			overMemory: over,
+		}
 
 		err := proxy.why(errControlLost)
 		if !errors.Is(err, errControlLost) || errors.Is(err, vmprovider.ErrProxyMemory) != want {
@@ -363,12 +375,17 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
-	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	boots := 0
+	instance.ServerSocket = filepath.Join(fixture.dir, "unreachable.sock")
+	instance.Machine = func(context.Context) (net.Listener, error) {
+		boots++
+
+		return fixture.port, nil
+	}
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
-	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
-		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
+	if !errors.Is(err, context.DeadlineExceeded) || boots != 0 {
+		t.Fatalf("expired boot had %d boots, returned %v", boots, err)
 	}
 }
 

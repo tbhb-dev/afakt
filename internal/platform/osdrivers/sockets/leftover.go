@@ -44,7 +44,8 @@ func clearPath(
 		return ErrNotSocket
 	}
 
-	dialer := net.Dialer{Timeout: probeTimeout} //nolint:exhaustruct_v5 // Defaults fit a probe.
+	dialer := new(net.Dialer)
+	dialer.Timeout = probeTimeout
 
 	conn, err := dialer.DialContext(ctx, unixNetwork, path)
 	if err == nil {

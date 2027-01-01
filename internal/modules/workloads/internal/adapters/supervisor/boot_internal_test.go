@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 )
@@ -45,29 +46,57 @@ func bootStandIn() func() error {
 }
 
 func silentStandIn() error {
-	document, err := handover.Decode(os.Stdin)
+	control, err := standInControl()
 	if err != nil {
-		return fmt.Errorf("read the handover: %w", err)
+		return err
 	}
 
-	// The guest's connections stay unread, so no guest signs in.
-	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
-	if err != nil {
-		return fmt.Errorf("inherit the supervisor's connection: %w", err)
-	}
-
-	serveOneUntilGone(conn, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	serveOneUntilGone(control, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	return nil
 }
 
 func exitingStandIn() error {
-	_, err := io.Copy(io.Discard, os.Stdin)
+	control, err := standInControl()
 	if err != nil {
-		return fmt.Errorf("read the handover: %w", err)
+		return err
+	}
+
+	// It ends only once the supervisor speaks to it, so that the supervisor's first write still finds it.
+	_, err = control.Read(make([]byte, 1))
+	if err != nil {
+		return fmt.Errorf("hear the supervisor: %w", err)
 	}
 
 	return nil
+}
+
+// standInControl reads what the supervisor hands its proxy, says that it's shut in, and returns the supervisor's
+// connection. The guest's connections stay unread, so no guest signs in.
+func standInControl() (net.Conn, error) {
+	handed := handover.NewReader(os.Stdin)
+
+	document, err := handed.Document()
+	if err != nil {
+		return nil, fmt.Errorf("read the handover: %w", err)
+	}
+
+	_, err = os.Stdout.WriteString(handover.Ready)
+	if err != nil {
+		return nil, fmt.Errorf("say that it's shut in: %w", err)
+	}
+
+	_, err = handed.Values()
+	if err != nil {
+		return nil, fmt.Errorf("read the values: %w", err)
+	}
+
+	_, control, _, err := proxyinherit.Inherit(document.Inherited)
+	if err != nil {
+		return nil, fmt.Errorf("inherit the supervisor's connection: %w", err)
+	}
+
+	return control, nil
 }
 
 // standIn returns a proxy program that is this test binary under name.
@@ -177,28 +206,60 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 			instance := fixture.instance(ctx, http.StatusOK)
 			listener, guest := dialBoot(ctx, t)
 			held := &holder{Listener: listener, accepted: nil}
-			instance.Guest = variant.listen(held)
+			port, booted := variant.listen(held), false
+			instance.Machine = func(context.Context) (net.Listener, error) {
+				booted = true
 
-			got, err := fixture.supervisor.Supervise(ctx, instance)
-			if got != nil {
-				t.Cleanup(got.Close)
+				return port, nil
 			}
 
-			if got != nil || err == nil || !hasReason(err, variant.want) {
-				t.Fatalf("Supervise() = %v, %v; want one of %q", got, err, variant.want)
+			failsToBoot(ctx, t, fixture, instance, variant.want)
+
+			// Without a proxy, no machine boots, so nobody takes the guest's connection.
+			if booted == (variant.name == "no proxy program") {
+				t.Errorf("booted: %t", booted)
 			}
 
-			if leaks([]byte(err.Error())) {
-				t.Error("the error exposed the token")
-			}
-
-			_, err = io.Copy(io.Discard, guest)
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				t.Error("the guest's connection stayed open")
+			if booted {
+				isClosed(t, guest)
 			}
 
 			runtime.KeepAlive(held)
 		})
+	}
+}
+
+// failsToBoot fails the test unless the boot of instance fails with an error that has one of want, and no token.
+func failsToBoot(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	instance vmprovider.Boot,
+	want []string,
+) {
+	t.Helper()
+
+	got, err := fixture.supervisor.Supervise(ctx, instance)
+	if got != nil {
+		t.Cleanup(got.Close)
+	}
+
+	if got != nil || err == nil || !hasReason(err, want) {
+		t.Fatalf("Supervise() = %v, %v; want one of %q", got, err, want)
+	}
+
+	if leaks([]byte(err.Error())) {
+		t.Error("the error exposed the token")
+	}
+}
+
+// isClosed fails the test unless the supervisor's side of the guest's connection is closed.
+func isClosed(t *testing.T, guest net.Conn) {
+	t.Helper()
+
+	_, err := io.Copy(io.Discard, guest)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the guest's connection stayed open")
 	}
 }
 
