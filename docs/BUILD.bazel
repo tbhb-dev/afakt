@@ -851,6 +851,7 @@ js_test(
 js_test(
     name = "markdown_test",
     data = [
+        "src/citations.mjs",
         "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
         "src/props-table.mjs",

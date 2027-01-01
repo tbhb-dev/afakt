@@ -1,0 +1,15 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { citation } from "../citations.mjs"
+
+interface Props {
+  source: string
+  locator?: string
+}
+
+const { id, label } = citation(Astro.props.source, Astro.props.locator)
+---
+
+<a href={`#${id}`}>{label}</a>

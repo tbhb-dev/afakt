@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs"
 import { dark, light } from "@afakt/tokens/values"
 import Color from "colorjs.io"
+import { citation } from "./citations.mjs"
 import { propsTable } from "./props-table.mjs"
 
 const text = value => ({ type: "text", value })
@@ -82,6 +83,23 @@ export default {
   // The numbered example on the page already describes every point in the diagram.
   FirstSuccess: () => [],
   GuardStepper: () => [],
+  CitationList: ({ children }) => ({
+    type: "list", ordered: false, spread: false,
+    children: children.map(entry => ({ type: "listItem", children: [entry] })),
+  }),
+  Cite: ({ source, locator }) => {
+    const { id, label } = citation(source, locator)
+    return { type: "link", url: "#" + id, children: [text(label)] }
+  },
+  Citation: ({ source }) => {
+    const { id, prefix, title, href, suffix } = citation(source)
+    return paragraph([
+      { type: "html", value: `<a id="${id}"></a>` },
+      text(prefix),
+      { type: "emphasis", children: [{ type: "link", url: href, children: [text(title)] }] },
+      text(suffix),
+    ])
+  },
   WorkedExample: ({ id, title, children }) => [
     { type: "html", value: `<a id="${id}"></a>` },
     { type: "blockquote", children: [line(title), ...children] },
