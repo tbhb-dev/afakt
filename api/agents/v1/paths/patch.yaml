@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getAgentLaunchPatch
+  summary: Read the patch of an agent launch's repository.
+  description: The stored patch from the start commit to the files at the end of the run, byte for byte. An empty
+    body means that nothing changed. The server doesn't wait for a launch that still runs. The patch is data from a
+    workload, so treat it as a change from a stranger.
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: The full launch ID.
+      schema: {type: string, maxLength: 39, pattern: '^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
+  responses:
+    '200':
+      description: The whole patch.
+      headers:
+        Content-Length:
+          description: The size of the patch, including zero for an empty one.
+          schema: {type: integer, format: int64, minimum: 0, maximum: 8388608}
+          required: true
+      content:
+        application/octet-stream:
+          schema: {type: string, maxLength: 8388608}
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'LaunchNotFound: there is no such launch. NoRepository: its workspace has no repository.
+        PatchPending: it still runs. PatchMissing: it ended without a whole patch, and the detail says why.'
+    '500':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ContentDamaged: the stored patch is damaged or gone. InternalError: the server failed.'
+    '503':
+      description: 'Cancelled: the request ended early, or ContentStoreUnavailable: the server can''t reach the
+        store.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '504': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'Timeout: the request took too long.'}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing and writes no audit record.
