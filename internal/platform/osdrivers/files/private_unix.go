@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -66,13 +65,4 @@ func CheckPrivateFile(path string) error {
 func makePrivate(folder string) error {
 	//nolint:gosec // A folder needs the search bit.
 	return errors.Join(os.MkdirAll(folder, privateDir), os.Chmod(folder, privateDir))
-}
-
-func owner(info os.FileInfo) (int, bool) {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return 0, false
-	}
-
-	return int(stat.Uid), true
 }

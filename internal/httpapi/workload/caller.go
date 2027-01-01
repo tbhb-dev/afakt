@@ -24,13 +24,13 @@ const renewRoute = "POST /v1/token"
 
 // Routes returns the audience of the token of each route of the workload API, by its
 // pattern. A handler with an [API] can't register a route that isn't here, and no
-// caller gets past [Handler.Caller] to one. The two routes about a claimed
-// instance, for its credentials and its workspace, take no proof of the caller, so
-// neither is here.
+// caller gets past [Handler.Caller] to one. The route for the workspace of a claimed
+// instance takes no proof of the caller yet, so it isn't here.
 func Routes() map[string]identity.Audience {
 	return map[string]identity.Audience{
-		renewRoute: identity.AudienceWorkloadAPI,
-		ModelRoute: identity.AudienceModels,
+		renewRoute:       identity.AudienceWorkloadAPI,
+		ModelRoute:       identity.AudienceModels,
+		credentialsRoute: identity.AudienceWorkloadAPI,
 	}
 }
 
@@ -65,6 +65,10 @@ type Instances interface {
 	// nobody has removed has claimed it.
 	Current(ctx context.Context, workloadID string, number int64) (
 		workloads.CurrentInstance, error)
+	// Credentials returns the credentials of the workload of that instance. It fails
+	// with [workloads.ErrClaimRefused] for one with a stop.
+	Credentials(ctx context.Context, workloadID string, number int64) (
+		[]workloads.Credential, error)
 }
 
 // Requests are those that are open for instances, which end with their instance.
@@ -107,6 +111,7 @@ func (a *API) complete() bool {
 // instance is what Caller found out about the instance of a request's token.
 type instance struct {
 	id, projectID string
+	number        int64
 	vouchedAt     time.Time
 	// profile is the LLM profile that the instance started with, or empty.
 	profile string
@@ -179,7 +184,7 @@ func (h *Handler) identify(request *http.Request) (httpserver.Caller, error) {
 
 	caller.ID, caller.Instance = proof.WorkloadID, proof.Instance
 	caller.Detail = instance{
-		id: current.ID, projectID: current.ProjectID,
+		id: current.ID, number: int64(proof.Instance), projectID: current.ProjectID,
 		vouchedAt: proof.VouchedAt, profile: current.LLMProfile,
 	}
 	caller.Bound, caller.Release = request.WithContext(entered), done
@@ -195,8 +200,7 @@ func (h *Handler) current(
 
 	switch {
 	case errors.Is(err, workloads.ErrInstanceNotCurrent):
-		return current, problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
-			"the token's instance has ended, a newer one has its place, or no worker holds it")
+		return current, notCurrent()
 	case err != nil:
 		return current, unavailable(err)
 	}
@@ -207,6 +211,11 @@ func (h *Handler) current(
 func invalidToken() error {
 	return problemdetails.New(http.StatusUnauthorized, "InvalidToken",
 		"the request needs one token of a workload that this route accepts now")
+}
+
+func notCurrent() error {
+	return problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
+		"the token's instance has ended, a newer one has its place, or no worker holds it")
 }
 
 // unavailable answers a request whose caller the server can't check. cause goes to

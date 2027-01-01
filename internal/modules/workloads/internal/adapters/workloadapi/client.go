@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -55,6 +56,7 @@ var (
 
 // Client sends requests to the workload API with one token.
 type Client struct {
+	bundle    spiffe.Bundle
 	transport *sdk.Client
 	wire      *workload.Client
 	reporter  faults.Reporter
@@ -100,8 +102,11 @@ func New(access handover.Access, reporter faults.Reporter) (*Client, error) {
 		return nil, errAccess
 	}
 
-	return &Client{transport: transport, wire: wire, reporter: reporter}, nil
+	return &Client{bundle: bundle, transport: transport, wire: wire, reporter: reporter}, nil
 }
+
+// Bundle returns the trust bundle that the server has to prove itself with.
+func (c *Client) Bundle() spiffe.Bundle { return c.bundle }
 
 // Close closes the connection.
 func (c *Client) Close() { c.transport.CloseIdleConnections() }
@@ -141,6 +146,30 @@ func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Resp
 	}
 
 	return answer, err
+}
+
+// ModelToken asks for a token for models, with one try. It returns the status and the body of the server's answer,
+// also of a refusal, which comes with [ErrRefused]. Without an answer, the status is 0.
+func (c *Client) ModelToken(ctx context.Context) (int, []byte, error) {
+	response, err := c.wire.IssueWorkloadTokens(ctx, workload.TokenRequest{
+		Audiences: &[]workload.Audience{workload.AudienceLlm}, CertificateRequest: nil,
+	})
+	if refused, ok := errors.AsType[*sdk.Error](err); ok {
+		return refused.Status, refused.Body, reasonOf(err)
+	}
+
+	if err != nil {
+		return 0, nil, reasonOf(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return 0, nil, reasonOf(err)
+	}
+
+	return response.StatusCode, body, nil
 }
 
 // reasonOf says why a request failed, in our own words. The server's text and the

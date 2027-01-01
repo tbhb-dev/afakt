@@ -140,8 +140,10 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	_, err = fmt.Fprintf(request.Out,
-		"Run this on the worker's computer within %s. It works once.\n\n"+
-			"  echo %s | %s worker join -\n",
+		"Run this on the worker's computer within %s. It works once.\n"+
+			"Replace FOLDER with the folder that the worker there runs with; "+
+			"the worker has to be running already.\n\n"+
+			"  echo %s | %s worker join - --data-dir FOLDER\n",
 		within(life), created.Token, request.Program)
 
 	return errors.Join(err)

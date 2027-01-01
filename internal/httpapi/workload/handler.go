@@ -38,8 +38,8 @@ var (
 
 // Claims is what the module of workloads says about a claimed instance.
 type Claims interface {
-	// Credentials returns the credentials of the claimed instance's workload.
-	Credentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
+	// ClaimCredentials returns the credentials of the claimed instance's workload.
+	ClaimCredentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
 	// RecordWorkspace keeps what the workspace of the claimed instance's workload
 	// started with. The first answer stays.
 	RecordWorkspace(

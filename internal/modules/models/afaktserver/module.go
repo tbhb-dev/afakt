@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package afaktserver is what afakt-server gets from the module of models: the gateway
-// that answers the model requests of local workloads, and the tables of LLM profiles.
+// that answers the model requests of workloads, and the tables of LLM profiles.
 package afaktserver
 
 import (
@@ -35,7 +35,14 @@ type Deps struct {
 	// ProjectID is the project whose profiles answer model requests.
 	ProjectID string
 	Log       *slog.Logger
+	// Provider, if not nil, replaces the way to the model provider, which only a test
+	// does.
+	Provider *Provider //exhaustruct:optional
 }
+
+// Provider is a way to a model provider: how to connect, and which certificates to
+// trust.
+type Provider = llmupstream.Options
 
 // Module is the module of models in the server.
 type Module struct {
@@ -45,25 +52,27 @@ type Module struct {
 
 // New returns the module. The server makes the tables of [Migrations] before the first
 // model request.
-func New(deps Deps) (*Module, error) { return build(deps, provider()) }
-
-// Migrations returns the files that make the module's tables.
-func Migrations() fs.FS { return store.Migrations() }
-
-// build is New with the way to the model provider, which a test replaces.
-func build(deps Deps, upstream llmupstream.Options) (*Module, error) {
+func New(deps Deps) (*Module, error) {
 	if deps.DB == nil || deps.Secrets == nil || deps.ProjectID == "" || deps.Log == nil {
 		return nil, errIncomplete
 	}
 
+	upstream := deps.Provider
+	if upstream == nil {
+		upstream = new(provider())
+	}
+
 	profiles := app.New(store.New(deps.DB), deps.Secrets, deps.Secrets)
-	forwarder := app.NewForwarder(llmupstream.New(upstream), deps.Log,
+	forwarder := app.NewForwarder(llmupstream.New(*upstream), deps.Log,
 		app.Timeout(faults.LogReporter{Log: deps.Log}, time.Now))
 
 	gateway := app.NewGateway(profiles, forwarder, deps.ProjectID, deps.Secrets.Refresh)
 
 	return &Module{profiles, gateway}, nil
 }
+
+// Migrations returns the files that make the module's tables.
+func Migrations() fs.FS { return store.Migrations() }
 
 // provider connects to public addresses alone, as a workload's own egress does.
 func provider() llmupstream.Options {

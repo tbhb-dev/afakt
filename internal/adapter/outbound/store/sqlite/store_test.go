@@ -309,12 +309,28 @@ func TestOpener(t *testing.T) {
 	}
 
 	for paths := bufio.NewScanner(os.Stdin); paths.Scan(); {
-		store, err := sqlite.Open(t.Context(), paths.Text())
+		store, err := openInTurn(t.Context(), paths.Text())
 		if err == nil {
 			err = store.Close()
 		}
 
 		fmt.Printf("opened: %v\n", err)
+	}
+}
+
+// openInTurn opens the database again while the other process still migrates it.
+// Under the race detector, that can take longer than the 5 s that a connection
+// waits for a lock. A refusal that comes at once is a fault, and stays one.
+func openInTurn(ctx context.Context, path string) (sqlite.Store, error) {
+	const wait = 5 * time.Second
+
+	for deadline := time.Now().Add(time.Minute); ; {
+		start := time.Now()
+
+		store, err := sqlite.Open(ctx, path)
+		if err == nil || time.Since(start) < wait || start.After(deadline) {
+			return store, err
+		}
 	}
 }
 

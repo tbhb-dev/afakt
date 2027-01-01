@@ -130,5 +130,10 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID st
 		slot.ShareWith(cmd)
 	}
 
-	return errors.Join(osdrivers.StartError(cmd.Start()))
+	start := (*exec.Cmd).Start
+	if p.start != nil {
+		start = p.start
+	}
+
+	return errors.Join(osdrivers.StartError(start(cmd)))
 }

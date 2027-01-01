@@ -81,6 +81,8 @@ type Provider struct {
 	slack time.Duration // Set only by tests, in place of stopSlack.
 	//exhaustruct:optional
 	lastLook func() error // Refuses a supervisor right before it starts.
+	//exhaustruct:optional
+	start func(*exec.Cmd) error // Set only by tests, in place of (*exec.Cmd).Start.
 }
 
 type guest struct {

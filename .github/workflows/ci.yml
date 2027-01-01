@@ -142,9 +142,12 @@ jobs:
         with:
           bazel-opts: ${{ env.GO_ACTION_ENV }}
           build: 'true'
+          # Targets for other systems run only in `vet` on main, so a failure
+          # to analyze one never forces pull requests to run every target.
+          query: //... except set(${{ env.VET_TARGETS }})
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
-        run: bazel fetch "$GO_ACTION_ENV" //...
+        run: bazel fetch "$GO_ACTION_ENV" -- ${{ env.OTHER_TARGETS }}
       - name: Wait for the caches
         wait: caches
       # Bazel builds the targets that aren't tests too. Status 4 says that the
@@ -577,8 +580,9 @@ jobs:
           //internal/platform/spiffe:spiffe_test
           //internal/platform/serverlink:serverlink_test
           //internal/modules/models/afaktworkloadproxy:afaktworkloadproxy_test
+          //internal/modules/models/internal/adapters/llmproxy:llmproxy_test
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
-          ${{ runner.os == 'macOS' && '//internal/modules/models/internal/adapters/llmlink:llmlink_test' || '' }}
+          //internal/modules/models/internal/adapters/llmlink:llmlink_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktworkloadproxy:afaktworkloadproxy_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
@@ -640,13 +644,18 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/atomicfile:atomicfile_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/health:health_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/ownership:ownership_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/privatefolder:privatefolder_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           ${{ runner.os == 'Windows' &&
           '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
-          ${{ runner.os == 'Windows' &&
-          '//internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test' || '' }}
+          //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
           //internal/modules/workloads/internal/adapters/workloadapi:workloadapi_test
           //internal/modules/workloads/internal/handover:handover_test
           ${{ runner.os == 'Windows' &&
@@ -661,11 +670,16 @@ jobs:
           //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test
+          //internal/platform/spiffe/guestcheck:guestcheck_test //internal/guestclient:guestclient_test
+          //internal/modules/workloads/internal/adapters/bootfiles:bootfiles_test
+          ${{ runner.os == 'macOS' && '//internal/httpapi/guest:guest_test' || '' }}
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
           //sdk/go/common:common_test //sdk/go/worker:worker_test //sdk/go/workload:workload_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           //internal/platform/testutil/cli:cli_test
+          //internal/modules/models/internal/app:app_test
+          ${{ runner.os == 'macOS' && '//internal/modules/models/afaktserver:afaktserver_test' || '' }}
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # The rest of these packages' tests needs a Unix shell and Unix sockets.
       - name: Test the open requests of instances

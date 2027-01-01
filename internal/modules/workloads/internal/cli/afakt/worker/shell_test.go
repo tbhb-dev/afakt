@@ -4,13 +4,20 @@
 package worker_test
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 // asProgram makes the test's program run the worker commands, for a shell to start it.
@@ -46,7 +53,71 @@ func installed(names ...string) []string {
 	return found
 }
 
-// A shell gets the string through, pasted without quotes into a command.
+// printedJoin runs worker token create against a stand-in server and returns the printed
+// command line as a person copies it.
+func printedJoin(t *testing.T, text string) string {
+	t.Helper()
+
+	body := `{"id":"01981f0e-0000-7000-8000-000000000001","createdAt":"2027-01-01T12:00:00Z",` +
+		`"expiresAt":"2027-01-01T12:05:00Z","token":"` + text + `"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+
+	var out, stderr strings.Builder
+
+	process := cli.Process{
+		Args:   []string{noun, "token", "create", asPlain},
+		Stdin:  strings.NewReader(""),
+		Stdout: &out, Stderr: &stderr, Version: release,
+		LookupEnv: func(string) (string, bool) { return "", false },
+	}
+	root := new(cobra.Command)
+	root.Use, root.SilenceErrors, root.SilenceUsage = "afakt", true, true
+	root.SetArgs(process.Args)
+	root.SetOut(process.Stdout)
+	root.SetErr(process.Stderr)
+	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
+	root.AddCommand(worker.NewCmdWorker(worker.Options{
+		Client: func() (*sdk.Client, error) {
+			var cfg sdk.Config
+
+			cfg.Address = server.URL
+
+			return sdk.New(cfg)
+		},
+		Process: process, Output: output, Worker: nil, FolderVariable: "", Terminal: nil,
+		ServerFlags: func() string { return "" },
+	}))
+
+	err := root.ExecuteContext(t.Context())
+	if err != nil {
+		t.Fatalf("token create: %v, stderr %q", err, stderr.String())
+	}
+
+	_, line, ok := strings.Cut(out.String(), "\n  ")
+	line = strings.TrimSuffix(line, "\n")
+
+	if !ok || !strings.Contains(line, " | afakt ") || !strings.Contains(line, "FOLDER") {
+		t.Fatalf("unexpected printed command: %q", out.String())
+	}
+
+	return line
+}
+
+func posixQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+func powerQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", "''") + "'"
+}
+
+// A shell gets the printed command and --token through to the worker, and refuses the
+// printed command when FOLDER is left in place.
 func TestShells(t *testing.T) {
 	t.Parallel()
 
@@ -56,9 +127,7 @@ func TestShells(t *testing.T) {
 	}
 
 	text := pasted(t)
-	// Also on Windows, where sh and bash read what a POSIX shell reads.
-	posix := "'" + strings.ReplaceAll(program, "'", `'\''`) + "'"
-	power := "& '" + strings.ReplaceAll(program, "'", "''") + "'"
+	printed := printedJoin(t, text)
 
 	// Windows has its own PowerShell, which Bazel's PATH can lack.
 	windows := filepath.Join(os.Getenv("SYSTEMROOT"),
@@ -69,25 +138,33 @@ func TestShells(t *testing.T) {
 		shells  []string
 		flags   []string
 		program string
+		quote   func(string) string
 	}{
-		{installed("sh"), []string{"-c"}, posix},
-		{installed("bash"), []string{"--noprofile", "--norc", "-c"}, posix},
-		{installed("zsh"), []string{"-f", "-c"}, posix},
+		// Also on Windows, where sh and bash read what a POSIX shell reads.
+		{installed("sh"), []string{"-c"}, posixQuote(program), posixQuote},
+		{installed("bash"), []string{"--noprofile", "--norc", "-c"}, posixQuote(program), posixQuote},
+		{installed("zsh"), []string{"-f", "-c"}, posixQuote(program), posixQuote},
 		{
 			installed("pwsh", "powershell", windows),
 			[]string{"-NoProfile", "-NonInteractive", "-Command"},
-			power,
+			"& " + powerQuote(program),
+			powerQuote,
 		},
 	} {
-		for _, shell := range family.shells {
-			for _, line := range []string{
-				"echo " + text + " | " + family.program + " worker join --yes --name studio -",
-				family.program + " worker join --yes --name studio --token " + text,
-			} {
-				ran++
+		pastedLine := strings.Replace(printed, " | afakt ", " | "+family.program+" ", 1)
 
-				shellRuns(t, shell, append(family.flags, line))
-			}
+		for _, shell := range family.shells {
+			ran++
+
+			shellJoins(t, shell, family.flags, text, func(folder string) string {
+				return strings.Replace(pastedLine, "FOLDER", family.quote(folder), 1) +
+					" --yes --name studio"
+			})
+			shellRefusesPlaceholder(t, shell, family.flags, text, pastedLine+" --yes --name studio")
+			shellJoins(t, shell, family.flags, text, func(folder string) string {
+				return family.program + " worker join --yes --name studio --data-dir " +
+					family.quote(folder) + " --token " + text
+			})
 		}
 	}
 
@@ -96,36 +173,71 @@ func TestShells(t *testing.T) {
 	}
 }
 
-// shellRuns has a shell run a line with the string in it. No worker runs, so the command
-// ends right after it has read the string and shown its server.
-func shellRuns(t *testing.T, shell string, args []string) {
+// runInShell runs line in shell with extraEnv and returns stdout, stderr, and any error.
+func runInShell(
+	t *testing.T, shell string, flags []string, line, home string, extraEnv ...string,
+) (string, string, error) {
 	t.Helper()
 
 	var out, stderr strings.Builder
 
-	folder := shortFolder(t)
-
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	cmd := new(exec.Cmd)
 	cmd.Path = shell
-	cmd.Args = append([]string{shell}, args...)
+	cmd.Args = append(append([]string{shell}, flags...), line)
 
 	// On Windows, Bazel starts a test without PATHEXT, which a person's shell has. PowerShell
 	// then sets it to .CPL alone, takes an .exe for a document, and doesn't run it as a
 	// program. The other shells don't read it.
-	cmd.Env = append(os.Environ(), asProgram+"=1", variable+"="+folder, "HOME="+folder,
-		"PATHEXT=.COM;.EXE;.BAT;.CMD")
+	cmd.Env = append(os.Environ(), asProgram+"=1", "HOME="+home, "PATHEXT=.COM;.EXE;.BAT;.CMD")
+	cmd.Env = append(cmd.Env, extraEnv...)
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	err := cmd.Run()
 
-	got := strings.ReplaceAll(out.String(), "\r\n", "\n")
-	want := "Server:        " + address + "\nTrust domain:  " + domain + "\n"
+	return strings.ReplaceAll(out.String(), "\r\n", "\n"), stderr.String(), err
+}
 
-	if err == nil || got != want || !strings.Contains(stderr.String(), "no-worker") {
-		t.Errorf("%s: %v, stdout %q, stderr %q", filepath.Base(shell), err, got, stderr.String())
+// shellJoins pastes a command with a real folder into shell and checks that it reaches
+// the stand-in worker without using the folder environment variable.
+func shellJoins(
+	t *testing.T, shell string, flags []string, text string, makeLine func(folder string) string,
+) {
+	t.Helper()
+
+	stand := start(t)
+	out, stderr, err := runInShell(t, shell, flags, makeLine(stand.folder), stand.folder)
+
+	wantOut := "Server:        " + address + "\nTrust domain:  " + domain + "\n" +
+		"Joined " + domain + " as studio.\n"
+	wantReq := `POST /api/v1/admin/join {"joinString":"` + text + `","name":"studio"}`
+	requests := stand.got()
+
+	if err != nil || out != wantOut || stderr != "" ||
+		len(requests) != 1 || requests[0] != wantReq {
+		t.Errorf("%s: %v, stdout %q, stderr %q, requests %q",
+			filepath.Base(shell), err, out, stderr, requests)
 
 		return
 	}
 
-	t.Logf("%s passed the string on", filepath.Base(shell))
+	t.Logf("%s joined the worker", filepath.Base(shell))
+}
+
+// shellRefusesPlaceholder pastes the printed command with FOLDER left in place and checks
+// that it is refused before anything goes to the worker.
+func shellRefusesPlaceholder(t *testing.T, shell string, flags []string, text, line string) {
+	t.Helper()
+
+	stand := start(t)
+	out, stderr, err := runInShell(t, shell, flags, line, stand.folder, variable+"="+stand.folder)
+
+	if err == nil || !strings.Contains(stderr, notAbsolute) ||
+		strings.Contains(out+stderr, text) || stand.got() != nil {
+		t.Errorf("%s: %v, stdout %q, stderr %q, requests %q",
+			filepath.Base(shell), err, out, stderr, stand.got())
+
+		return
+	}
+
+	t.Logf("%s refused FOLDER", filepath.Base(shell))
 }

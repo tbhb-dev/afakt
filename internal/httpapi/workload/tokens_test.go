@@ -40,6 +40,11 @@ type standIn struct {
 	now, vouched time.Time
 
 	proof, current, sign, certify, bundle error
+
+	// What the records say about credentials, and who was asked for.
+	credentials []workloads.Credential
+	refusal     error
+	asked       []string
 }
 
 func (s *standIn) Token(
@@ -50,11 +55,9 @@ func (s *standIn) Token(
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
 	return workloads.CurrentInstance{
-			ID:         instanceID,
-			ProjectID:  "project_x",
-			LLMProfile: "claude-code:x",
-		},
-		s.current
+		ID: instanceID, ProjectID: "project_x", LLMProfile: "claude-code:x", Stopped: false,
+		Credentials: nil,
+	}, s.current
 }
 
 func (*standIn) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
@@ -105,14 +108,14 @@ func (l *lines) String() string {
 }
 
 // serve runs the server of the programs with the routes of the workload API, over
-// plain HTTP, and returns the address of the route for tokens.
+// plain HTTP, and returns its address.
 func serve(t *testing.T, stand *standIn, log *lines) string {
 	t.Helper()
 
 	return listen(t, &workload.API{
 		Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
 		VouchClock: func() time.Time { return stand.now },
-	}, log) + "/v1/token"
+	}, log)
 }
 
 // listen is [serve] with the parts of the workload API, and returns the server's
@@ -269,7 +272,7 @@ func TestTokenFailures(t *testing.T) {
 		test.change(stand)
 
 		log := new(lines)
-		status, body := post(t, serve(t, stand, log))
+		status, body := post(t, serve(t, stand, log)+"/v1/token")
 
 		if status != test.status || !strings.Contains(body, test.code) {
 			t.Errorf("%s: got %d %s, want %d %s", name, status, body, test.status, test.code)
