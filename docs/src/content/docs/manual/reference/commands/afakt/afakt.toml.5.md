@@ -138,7 +138,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 ## The worker API and the workload API of afakt-server-next
 
-`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers and of the address for supervisors and proxies, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
+`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, of the address for supervisors and proxies, and of the address for `af`, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
 
 `trust_domain`
 : Which name each identity has, such as `prod.example.com`, in lowercase. A scheme or a path is an error. Without this key, the server makes a name from the database's ID. A database never changes its name, so with another one the server doesn't start. Flag: `--trust-domain`. Variable: `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
@@ -160,6 +160,9 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 `workload_api_port`
 : The port of the workload API, 9441 by default. A 0 works as it does for `worker_api_port`. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
+
+`af_api_origin`
+: Where `af` on another computer reaches the server, such as `https://af-api.example.com:8444`, in the same form as `worker_api_origin`. A person gets this address inside the string that signs `af` in. By default, the key is unset, and the server then refuses to create a sign-in token. With the key set, the server also starts its certificate authority, although it doesn't yet have a listener for `af`. Flag: `--af-api-origin`. Variable: `AFAKT_NEXT_SERVER_AF_API_ORIGIN`.
 
 ## The web UI
 
