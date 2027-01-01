@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "serverclient",
-    srcs = [
-        "remote.go",
-        "serverclient.go",
-    ],
+    srcs = ["serverclient.go"],
     importpath = "go.tbhb.dev/afakt/internal/platform/cli/serverclient",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -22,7 +19,6 @@ go_library(
         "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/program",
-        "//internal/platform/spiffe",
         "//sdk/go",
         "//vendor/github.com/spf13/pflag",
     ],
@@ -41,7 +37,6 @@ go_test(
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/shell/shelltest",
         "//internal/platform/testutil",
-        "//sdk/go",
         "//vendor/github.com/spf13/pflag",
     ],
 )

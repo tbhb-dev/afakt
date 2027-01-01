@@ -241,10 +241,6 @@ func Run(ctx context.Context, server Server, request Request) error {
 		ctx, server, created.Id, created.FirstInstanceID,
 		request.PollInterval, request.Out, request.ErrOut,
 	)
-	if errors.Is(followErr, sdk.ErrCredentialsExpired) {
-		return sdk.ErrStreamCredentialsExpired
-	}
-
 	if followErr != nil && !isOutputMissing(followErr) {
 		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 
@@ -258,10 +254,6 @@ func Run(ctx context.Context, server Server, request Request) error {
 	instance, err := waitEnded(
 		ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.PollInterval,
 	)
-	if errors.Is(err, sdk.ErrCredentialsExpired) {
-		return sdk.ErrStreamCredentialsExpired
-	}
-
 	if err != nil {
 		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 

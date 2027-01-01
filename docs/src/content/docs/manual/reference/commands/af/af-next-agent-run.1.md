@@ -27,20 +27,18 @@ af-next-agent-run - run an agent that nobody steers
 ## Synopsis
 
 ```text
-af-next [--socket PATH] agent run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST (-p TEXT | -f FILE) [--model NAME] [--effort LEVEL] [--timeout TIME] [--repo REPO [--ref REF]]
+af-next --socket PATH agent run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST (-p TEXT | -f FILE) [--model NAME] [--effort LEVEL] [--timeout TIME] [--repo REPO [--ref REF]]
 ```
 
 ## Description
 
-Run a coding agent in a new workload and print its launch ID. The agent continues after the command ends. Read its result later with [`af-next agent result`](af-next-agent-result.1.md).
+The command queues one launch of a coding agent in a new workload through the server's Unix socket, and prints the ID of the launch. The agent goes on after the command has ended. Read its result later with [`af-next agent result`](af-next-agent-result.1.md).
 
-Give the agent a UTF-8 prompt with more than white space and no NUL byte. The command passes it unchanged. Its limit is 256 KiB, or 184 KiB for `agy`.
+The prompt goes to the agent unchanged. Its limit is 256 KiB, or 184 KiB for `agy`. It has to be UTF-8 text with more than white space, and without a NUL byte.
 
 With `--repo`, the agent starts in a clone of a public repository. A run has no credentials for a forge, so the server can't give it a private one, and the agent can't push. Without `--repo`, it starts in an empty folder. For `agent run` to work with `--repo`, the worker's virtual machine image has to be one that can clone a repository.
 
-Each invocation sends the request once. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`af-next agent result`](af-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `af-next workload list` shows the workload of a launch that has one.
-
-The command uses the saved sign-in from `af auth login`. On the server's computer, `--socket PATH` or `AFAKT_NEXT_SOCKET` selects its Unix socket instead.
+The command never sends the request twice. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`af-next agent result`](af-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `af-next workload list` shows the workload of a launch that has one.
 
 ## Options
 
@@ -87,9 +85,6 @@ The command uses the saved sign-in from `af auth login`. On the server's compute
 : Use plain text.
 
 ## Exit status
-
-`4`
-: The command requires a current sign-in. Run `afakt auth token create` on the server and `af auth login` on this computer.
 
 `0`
 : The server accepted the launch, or you asked for help.

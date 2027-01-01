@@ -14,10 +14,6 @@ import (
 func serveAgent(t *testing.T) string {
 	t.Helper()
 
-	return serve(t, agentHandler())
-}
-
-func agentHandler() http.HandlerFunc {
 	const (
 		submitPath   = "/api/v1/agent-launch-requests"
 		resultPath   = "/api/v1/agent-launches/" + e2eLaunchID + "/result"
@@ -26,7 +22,7 @@ func agentHandler() http.HandlerFunc {
 
 	var reads int
 
-	return func(writer http.ResponseWriter, req *http.Request) {
+	return serve(t, http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == submitPath:
 			writer.Header().Set("Location", resultPath)
@@ -48,7 +44,7 @@ func agentHandler() http.HandlerFunc {
 		default:
 			http.Error(writer, "unexpected request", http.StatusNotFound)
 		}
-	}
+	}))
 }
 
 // TestAgentEndToEnd exercises agent run and agent result over a Unix socket stand-in server.
@@ -56,13 +52,13 @@ func TestAgentEndToEnd(t *testing.T) {
 	t.Parallel()
 	skipWhileCallersAreRefused(t)
 
-	const runWord, resultWord = "run", "result"
+	const agentWord, runWord, resultWord = "agent", "run", "result"
 
 	socket := serveAgent(t)
 
 	mustInvoke(t, socket, e2eLaunchID+"\n", "",
 		agentWord, runWord, "--harness", "claude",
-		"--llm-profile", "claude-code:primary", testImageFlag, e2eDigest, "--effort", "high",
+		"--llm-profile", "claude-code:primary", "--image", e2eDigest, "--effort", "high",
 		"-p", "hello")
 
 	code, out, errOut := invoke(t, socketOption, socket, agentWord, resultWord, e2eLaunchID)

@@ -41,7 +41,7 @@ func runCases() []runCase {
 
 	return []runCase{
 		{"version flag", []string{"--version"}, nil, "test-build\n", "", 0},
-		{"version command", []string{versionWord, testJSONFlag}, nil, versionJSON, "", 0},
+		{"version command", []string{versionWord, "--json"}, nil, versionJSON, "", 0},
 		{
 			"agent output",
 			[]string{versionWord},
@@ -50,7 +50,7 @@ func runCases() []runCase {
 		},
 		{
 			"wrong flag",
-			[]string{"kb", "check", "--bad", testJSONFlag},
+			[]string{"kb", "check", "--bad", "--json"},
 			nil, "",
 			usageJSON + "\"hint\":\"af kb check --help\",\"message\":\"unknown flag: --bad\"," +
 				"\"schema_version\":\"v1\"}\n", 1,
@@ -112,7 +112,7 @@ func TestBlockedHookDiagnostic(t *testing.T) {
 
 		start := time.Now()
 		status := run(ctx, cli.Process{
-			Args: []string{agentWord, "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
+			Args: []string{"agent", "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
 			Stderr: writer, Version: e2eVersion,
 			LookupEnv: func(string) (string, bool) { return "", false },
 		})
@@ -160,8 +160,9 @@ func TestCommandNames(t *testing.T) {
 	clitest.CheckTree(t, root)
 }
 
-// Every server-calling workload command requires a sign-in without a named socket.
-func TestWorkloadWithMissingSignIn(t *testing.T) {
+// Inside a workload nothing names a socket, so every workload command refuses with
+// socket-required before connecting anywhere. The present afakt's variables name none.
+func TestWorkloadRequiresSocket(t *testing.T) {
 	t.Parallel()
 
 	present := map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"}
@@ -171,16 +172,16 @@ func TestWorkloadWithMissingSignIn(t *testing.T) {
 			args   string
 			status int
 		}{
-			{"workload list", 4},
-			{"workload view " + e2eWorkloadID, 4},
-			{"workload logs " + e2eWorkloadID, 4},
-			{"workload stop " + e2eWorkloadID, 4},
-			{"workload create --image " + e2eImage, 4},
-			{"workload run --image " + e2eImage + " -- echo hi", 4},
+			{"workload list", 1},
+			{"workload view " + e2eWorkloadID, 1},
+			{"workload logs " + e2eWorkloadID, 1},
+			{"workload stop " + e2eWorkloadID, 1},
+			{"workload create --image " + e2eImage, 1},
+			{"workload run --image " + e2eImage + " -- echo hi", 125},
 		} {
 			var out, stderr strings.Builder
 
-			status := runWithRemote(t.Context(), cli.Process{
+			status := run(t.Context(), cli.Process{
 				Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
 				Stdout: &out, Stderr: &stderr, Version: e2eVersion,
 				LookupEnv: func(key string) (string, bool) {
@@ -188,9 +189,9 @@ func TestWorkloadWithMissingSignIn(t *testing.T) {
 
 					return value, set
 				},
-			}, missingRemote(t))
+			})
 			if status != test.status || out.Len() != 0 ||
-				!strings.Contains(stderr.String(), "not-signed-in:") {
+				!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
 				t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
 					env, test.args, status, &out, &stderr)
 			}
@@ -198,8 +199,10 @@ func TestWorkloadWithMissingSignIn(t *testing.T) {
 	}
 }
 
-// Agent commands with no sign-in never reach the socket of the present afakt.
-func TestAgentWithMissingSignIn(t *testing.T) {
+// Inside a workload nothing names a socket, so agent run and agent result refuse with
+// socket-required before connecting anywhere. A socket listens where the present afakt has
+// its own, by its variable and by its default, and neither command may reach it.
+func TestAgentRequiresSocket(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range []string{
@@ -211,7 +214,7 @@ func TestAgentWithMissingSignIn(t *testing.T) {
 
 		var out, stderr strings.Builder
 
-		status := runWithRemote(t.Context(), cli.Process{
+		status := run(t.Context(), cli.Process{
 			Args: strings.Fields(args), Stdin: strings.NewReader(""),
 			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
 			LookupEnv: func(key string) (string, bool) {
@@ -219,9 +222,9 @@ func TestAgentWithMissingSignIn(t *testing.T) {
 
 				return value, set
 			},
-		}, missingRemote(t))
-		if status != 4 || out.Len() != 0 ||
-			!strings.Contains(stderr.String(), "not-signed-in:") {
+		})
+		if status != 1 || out.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
 		}
 

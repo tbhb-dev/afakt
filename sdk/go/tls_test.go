@@ -212,6 +212,106 @@ func TestTLSClientRefusesAnotherAddress(t *testing.T) {
 	}
 }
 
+func TestTLSCertificateAlreadyExpired(t *testing.T) {
+	t.Parallel()
+
+	server := overTLS(t, ok)
+	through := clientWithExpiry(t, server, time.Now().Add(-time.Minute))
+	_, err := ask(t, through, http.MethodGet, server.address, "")
+
+	server.mu.Lock()
+	defer server.mu.Unlock()
+
+	if !errors.Is(err, sdk.ErrCredentialsExpired) || len(server.conns) != 0 {
+		t.Errorf("expired certificate: %v, %d connections", err, len(server.conns))
+	}
+}
+
+func TestTLSCertificateExpiresDuringRequest(t *testing.T) {
+	t.Parallel()
+
+	server := overTLS(t, func(_ *secure, _ http.ResponseWriter, req *http.Request) {
+		<-req.Context().Done()
+	})
+	through := clientWithExpiry(t, server, time.Now().Add(time.Second))
+	_, err := ask(t, through, http.MethodGet, server.address, "")
+
+	if !errors.Is(err, sdk.ErrCredentialsExpired) || len(server.seen()) != 1 {
+		t.Errorf("request expiry: %v, %d requests", err, len(server.seen()))
+	}
+}
+
+func TestTLSCertificateExpiresDuringOutput(t *testing.T) {
+	t.Parallel()
+
+	const line = "still running\n"
+
+	server := overTLS(t, func(_ *secure, writer http.ResponseWriter, req *http.Request) {
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = io.WriteString(writer, line)
+
+		err := http.NewResponseController(writer).Flush()
+		if err != nil {
+			t.Errorf("flush: %v", err)
+		}
+
+		<-req.Context().Done()
+	})
+	through := clientWithExpiry(t, server, time.Now().Add(2*time.Second))
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, server.address, http.NoBody,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := through.Do(request)
+	if err != nil {
+		t.Error(err)
+
+		return
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	data, err := io.ReadAll(response.Body)
+	if !errors.Is(err, sdk.ErrStreamCredentialsExpired) || string(data) != line {
+		t.Errorf("output expiry: %q, %v", data, err)
+	}
+}
+
+func TestTLSCertificateRejected(t *testing.T) {
+	t.Parallel()
+
+	server := overTLS(t, func(_ *secure, writer http.ResponseWriter, _ *http.Request) {
+		http.Error(writer, "do not include the response text in the error", http.StatusUnauthorized)
+	})
+	through := clientWithExpiry(t, server, time.Now().Add(time.Minute))
+	_, err := ask(t, through, http.MethodGet, server.address, "")
+
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok || refused.Status != http.StatusUnauthorized || len(refused.Body) != 0 {
+		t.Errorf("rejected certificate: %v", err)
+	}
+}
+
+func clientWithExpiry(t *testing.T, server *secure, expiry time.Time) *sdk.Client {
+	t.Helper()
+
+	config := at(server.address, 0, 0)
+	config.TLS = server.trust
+	config.CredentialExpiry = expiry
+
+	through, err := sdk.New(config)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	t.Cleanup(through.CloseIdleConnections)
+
+	return through
+}
+
 func TestTLSFollowsNoRedirect(t *testing.T) {
 	t.Parallel()
 

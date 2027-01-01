@@ -214,10 +214,6 @@ func (s *streamReader) readOnce(
 		s.drops = 0
 	}
 
-	if errors.Is(readErr, sdk.ErrCredentialsExpired) {
-		return false, fmt.Errorf("read workload output: %w", readErr)
-	}
-
 	if readErr != nil || s.offset < end {
 		return s.dropped(ctx, len(body), pause)
 	}
@@ -298,10 +294,6 @@ func Follow(
 	}
 
 	err := followStreams(ctx, server, workloadID, instanceID, request, stdout, stderr)
-	if request.Follow && errors.Is(err, sdk.ErrCredentialsExpired) {
-		return sdk.ErrStreamCredentialsExpired
-	}
-
 	if err != nil {
 		return err
 	}
