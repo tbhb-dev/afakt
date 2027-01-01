@@ -7,13 +7,17 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
@@ -181,5 +185,101 @@ func TestWorkloadAPIWrongSettings(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", flag, err)
 		}
+	}
+}
+
+// countDials returns how many connections the client has opened so far.
+func countDials(t *testing.T, client *http.Client) *atomic.Int32 {
+	t.Helper()
+
+	dials := new(atomic.Int32)
+
+	transport, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("not an HTTP transport")
+
+		return dials
+	}
+
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dials.Add(1)
+
+		return new(net.Dialer).DialContext(ctx, network, address)
+	}
+
+	return dials
+}
+
+// stays returns how long the server keeps a connection that sends no request, and so shows
+// no token: only the TLS handshake and the start of HTTP/2.
+func stays(t *testing.T, bundle spiffe.Bundle, address string) time.Duration {
+	t.Helper()
+
+	const startOfHTTP2 = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00"
+
+	config := spiffe.ClientConfig(func() spiffe.Bundle { return bundle }, nil)
+	config.NextProtos = []string{"h2"}
+
+	dialer := new(tls.Dialer)
+	dialer.Config = config
+	began := time.Now()
+
+	conn, err := dialer.DialContext(t.Context(), "tcp", address)
+	if err != nil || conn == nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	_ = conn.SetDeadline(began.Add(time.Minute))
+
+	_, err = io.WriteString(conn, startOfHTTP2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = io.Copy(io.Discard, conn) // Until the server ends it.
+
+	return time.Since(began)
+}
+
+// A connection without a valid token ends after 10 seconds at the workload API, whose
+// proven ones last longer. The worker API keeps its shorter limit. The server's own end
+// of the stranger's connection tells the time here.
+func TestRemoteAPIIdleConnections(t *testing.T) {
+	t.Parallel()
+
+	server := startWorkerAPI(t)
+	member := server.newHolder("holder")
+	mine := member.claims("")
+	bearer := "Bearer " + mine.token()
+	worker, proven := member.held(), server.supervisor(member.token.bundle)
+	workerDials, provenDials := countDials(t, worker), countDials(t, proven)
+
+	// A body over the limit passes the check of the caller first, and changes nothing.
+	ask := func() {
+		server.must(worker, http.MethodGet, whoamiPath, nil)
+
+		got, err := server.call(proven, http.MethodPost, tokenPath,
+			certificateRequest(strings.Repeat("a", remoteAPIBody)), bearer)
+		if err != nil || got.status != http.StatusRequestEntityTooLarge {
+			t.Fatalf("a proven request: %s %v", got, err)
+		}
+	}
+
+	ask()
+
+	stayed := stays(t, member.token.bundle, strings.TrimPrefix(server.workloads, "https://"))
+	if stayed > 15*time.Second {
+		t.Errorf("a connection without a token stayed %s", stayed)
+	}
+
+	ask()
+
+	if workerDials.Load() != 2 || provenDials.Load() != 1 {
+		t.Errorf("after %s, the worker API has had %d connections, and the workload API %d",
+			stayed, workerDials.Load(), provenDials.Load())
 	}
 }

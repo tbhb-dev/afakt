@@ -667,35 +667,33 @@ func (h hushed) Write(data []byte) (int, error) {
 	return h.Conn.Write(data)
 }
 
-// A server that goes silent gets noticed by the pings, and the link asks for the next socket within 10 s.
+// A server that goes silent gets noticed by the pings within 10 s, and the next request asks for a socket.
 func TestASilentConnectionIsDropped(t *testing.T) {
 	t.Parallel()
 
 	world := newWorld(t)
+	world.replace(world.access("token"))
 
-	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", world.server.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
+	answered := world.send(request(t))
+	world.awaitAsk("for the first request")
 
 	cut := new(atomic.Bool)
+	closed := world.pass(func(conn net.Conn) net.Conn { return hushed{Conn: conn, cut: cut} })
 
-	world.replace(world.access("token"))
-	<-world.link.Wanted()
-
-	world.sockets.connected <- hushed{Conn: conn, cut: cut}
-
-	if got := world.get(); got.err != nil {
+	if got := <-answered; got.err != nil {
 		t.Fatal(got.err)
 	}
 
 	cut.Store(true)
 
 	select {
-	case <-world.link.Wanted():
+	case <-closed:
 	case <-time.After(patience):
-		t.Error("the link kept a connection that says nothing")
+		t.Fatal("the link kept a connection that says nothing")
 	}
+
+	world.send(request(t))
+	world.awaitAsk("after a silent connection")
 }
 
 // The end of the link ends a handshake that hangs, and every request that waits.
@@ -839,9 +837,12 @@ func quiet(t *testing.T) (*world, *atomic.Bool, chan struct{}) {
 	cut := new(atomic.Bool)
 
 	made.replace(made.access("token"))
-	<-made.link.Wanted()
 
-	made.sockets.connected <- hushed{Conn: conn, cut: cut}
+	go func() {
+		<-made.link.Wanted()
+
+		made.sockets.connected <- hushed{Conn: conn, cut: cut}
+	}()
 
 	return made, cut, arrived
 }
