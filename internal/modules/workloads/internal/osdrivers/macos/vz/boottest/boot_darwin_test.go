@@ -329,7 +329,7 @@ func start(t *testing.T, script string) supervised {
 	}
 	s.provider.Binary, s.proxy = sandbox(t, root)
 
-	check(t,errors.Join(os.Mkdir(s.provider.Assets, 0o700),
+	check(t, errors.Join(os.Mkdir(s.provider.Assets, 0o700),
 		vmprovider.PrepareDisks(s.provider.Assets)))
 
 	var intent workloads.Intent
