@@ -13,7 +13,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
@@ -291,11 +290,7 @@ func (p workloadProofs) Token(
 // in the words that an audit record takes.
 func proofError(err error) error {
 	if refused, ok := errors.AsType[*spiffe.RefusalError](err); ok {
-		words := strings.NewReplacer(",", "", " ", "-", "_", "-")
-
-		return &workerapi.RefusalError{
-			Rule: words.Replace(string(refused.Check)), WorkerID: "", Serial: "",
-		}
+		return &workerapi.RefusalError{Rule: refused.Rule(), WorkerID: "", Serial: ""}
 	}
 
 	return err
