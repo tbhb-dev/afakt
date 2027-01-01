@@ -247,3 +247,18 @@ func TraceID(ctx context.Context) string {
 
 	return traceID.String()
 }
+
+// TraceParent returns the W3C traceparent of the span of ctx, for [Resume]. It's empty without one.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+
+	return carrier.Get("traceparent")
+}
+
+// Resume returns ctx in the trace of a saved traceparent, and of no span that ctx already has.
+func Resume(ctx context.Context, saved string) context.Context {
+	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
+
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": saved})
+}
