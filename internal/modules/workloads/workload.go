@@ -98,7 +98,10 @@ type Instance struct {
 	// OutputMissing says that some output of the instance is gone for good.
 	OutputMissing  bool
 	Stdout, Stderr Output
-	Revision       uint64
+	// Patch says what became of the instance's workspace patch.
+	//exhaustruct:optional
+	Patch    InstancePatch
+	Revision uint64
 }
 
 // Outcome says how one instance ended. An empty one isn't known yet.
