@@ -709,6 +709,14 @@ func (s *testServer) send(
 ) (answer, error) {
 	s.t.Helper()
 
+	return s.sendTo(client, method, s.address+path, body, authorization...)
+}
+
+func (s *testServer) sendTo(
+	client *http.Client, method, target string, body any, authorization ...string,
+) (answer, error) {
+	s.t.Helper()
+
 	var (
 		content []byte
 		none    answer
@@ -724,7 +732,7 @@ func (s *testServer) send(
 	}
 
 	request, err := http.NewRequestWithContext(
-		s.t.Context(), method, s.address+path, bytes.NewReader(content),
+		s.t.Context(), method, target, bytes.NewReader(content),
 	)
 	if err != nil || request == nil {
 		s.t.Fatal(err)

@@ -139,6 +139,21 @@ func (h *Handler) withCertificate(request *http.Request) (httpserver.Caller, err
 		return caller, h.unchecked(request, afID.Part(), certificate, err)
 	}
 
+	if request.Pattern != "" {
+		err = h.deps.Audit.Access(entered, signIn, request.Pattern, apiwire.CallerAddress(request))
+		if err != nil {
+			cause := context.Cause(entered)
+			done()
+			release()
+
+			if errors.Is(cause, identity.ErrAFSignInEnded) || errors.Is(cause, apiwire.ErrCertificateEnded) {
+				return caller, notSignedIn()
+			}
+
+			return caller, auditUnavailable(err)
+		}
+	}
+
 	// The server reads a body before the route's method runs, and that read watches
 	// no context: closing the body ends it.
 	body := request.Body
@@ -187,12 +202,16 @@ func (h *Handler) refuse(request *http.Request, answer error, refusal Refusal) e
 	// The record also gets written when the caller has gone.
 	err := h.deps.Audit.Refused(context.WithoutCancel(request.Context()), refusal)
 	if err != nil {
-		return fmt.Errorf("%w: %w", problemdetails.New(http.StatusServiceUnavailable,
-			"AuditUnavailable",
-			"the server can't write its audit record for now: send the same request again"), err)
+		return auditUnavailable(err)
 	}
 
 	return answer
+}
+
+func auditUnavailable(err error) error {
+	return fmt.Errorf("%w: %w", problemdetails.New(http.StatusServiceUnavailable,
+		"AuditUnavailable",
+		"the server can't write its audit record for now: send the same request again"), err)
 }
 
 // domain is the trust domain of the authority.

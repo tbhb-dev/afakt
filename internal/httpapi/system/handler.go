@@ -69,6 +69,11 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	})
 }
 
+// RegisterVersion adds only the version route to a mux for authenticated clients.
+func (h *Handler) RegisterVersion(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/system/version", h.server.GetVersion)
+}
+
 // RegisterWeb adds the routes that a browser can use, which are the health and the version.
 func (h *Handler) RegisterWeb(routes webroutes.Registry) error {
 	return errors.Join(

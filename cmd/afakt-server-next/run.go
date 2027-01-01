@@ -231,7 +231,7 @@ func startListeners(
 	}
 
 	requests, err := registerSystemRoutes(
-		readyCtx, log, version, prog.checks, prog.apiMux, webUI.Routes(),
+		readyCtx, log, version, prog.checks, prog.apiMux, prog.afAPI, webUI.Routes(),
 	)
 	if err != nil {
 		return listeners{}, err
@@ -295,6 +295,7 @@ func registerSystemRoutes(
 	version string,
 	checks *health.Checklist,
 	mux *http.ServeMux,
+	afAPI *remoteAPI,
 	webRoutes webroutes.Registry,
 ) (*httpserver.Requests, error) {
 	readiness, err := checks.Readiness(readyCtx)
@@ -313,6 +314,10 @@ func registerSystemRoutes(
 	}
 
 	systemHandler.RegisterHTTP(mux)
+
+	if afAPI != nil {
+		systemHandler.RegisterVersion(afAPI.mux)
+	}
 
 	err = systemHandler.RegisterWeb(webRoutes)
 	if err != nil {

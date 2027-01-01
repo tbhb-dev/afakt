@@ -28,8 +28,10 @@ type Record struct {
 
 	// A sign-in token of af or a sign-in, as RFC 0027 has them.
 	AFTokenID, AFID string
+	AFKind          string    // The kind of the verified sign-in.
 	Computer        string    // The computer's name.
 	ExpiresAt       time.Time // When the token ends.
+	Proof, Route    string    // The form of proof and the registered route pattern.
 
 	// A token for a workload's instance.
 	WorkloadInstanceID string
