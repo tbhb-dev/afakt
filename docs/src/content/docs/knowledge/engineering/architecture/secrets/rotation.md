@@ -93,7 +93,7 @@ If the server stops after Google or OpenAI accepted the old refresh token but be
 
 ## Expiry
 
-Once an hour, the server compares `expiresAt` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
+Once an hour, the server compares `expiresAt` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate. The exception is a GitHub packages token: after its exact date, the server no longer uses it to pull images.
 
 ## Deletion
 
