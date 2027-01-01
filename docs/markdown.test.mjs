@@ -214,7 +214,7 @@ const references = convert(`See <Cite source="rfc6901" />.
   <Citation source="rfc6901" />
   <Citation source="workflow-patterns" />
 </CitationList>`, options)
-assert.ok(references.includes("[(Internet Engineering Task Force, 2013)](#ref-rfc6901)"))
+assert.ok(references.includes("[(Internet Engineering Task Force, 2013)](https://example.org/docs/#ref-rfc6901)"))
 assert.equal(references.match(/^- <a id="ref-/gm).length, 2)
 
 for (const slug of ["abstract-syntax", "control-flow"]) {
