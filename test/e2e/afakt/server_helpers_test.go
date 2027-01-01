@@ -35,7 +35,8 @@ func shortFolder(t *testing.T) string {
 // serverCommand returns the command that starts the server with its files in folder.
 func serverCommand(ctx context.Context, binary, folder string, args ...string) *exec.Cmd {
 	args = append(args, "--port=0", "--no-user-config")
-	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Bazel supplies the service binary used by this test.
+	// #nosec G204 G702 -- Bazel supplies the service binary used by this test.
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = []string{"AFAKT_STORAGE_ASSETS=" + folder, "HOME=" + folder}
 
 	return cmd
