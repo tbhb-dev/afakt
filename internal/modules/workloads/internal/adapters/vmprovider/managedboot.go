@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -262,12 +263,17 @@ func (p Provider) launchInstance(
 
 	client := Client{Remove: false}
 	p.client, p.life = &client, life
-	p.lastLook = func() error { return p.lastCheck(instance, ready.claim) }
 
 	handle := new(guest)
 	handle.dir, handle.done = instance.Dir, make(chan struct{})
 	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
 	handle.managed, handle.life = true, lifeEnd
+
+	if p.reissue != nil {
+		p.vouch = func(ctx context.Context) (handover.Access, error) {
+			return p.access(ctx, instance, ready.claim, p.reissue, launchLog{handle})
+		}
+	}
 
 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
 	if err != nil {

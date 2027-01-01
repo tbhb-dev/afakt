@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/result"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
@@ -24,7 +25,7 @@ type Options struct {
 // NewCmdAgent builds the agent command group.
 func NewCmdAgent(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "agent", "Read the results of agents"
+	cmd.Use, cmd.Short = "agent", "Run agents and read their results"
 	// Cobra checks the arguments only of a command that runs, so that a mistyped command
 	// fails.
 	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
@@ -32,6 +33,10 @@ func NewCmdAgent(opts Options) *cobra.Command {
 		return c.Help()
 	}
 	cmd.AddCommand(
+		run.NewCmdRun(run.Options{
+			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+			Invocation: opts.Invocation,
+		}, run.Run),
 		result.NewCmdResult(result.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 			Invocation: opts.Invocation,

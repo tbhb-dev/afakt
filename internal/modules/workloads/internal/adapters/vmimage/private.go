@@ -10,14 +10,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 
-	"github.com/opencontainers/go-digest"
 	"oras.land/oras-go/v2/errdef"
-
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/registryhttp"
@@ -50,13 +46,14 @@ type Private struct {
 	Signature, Root error
 }
 
-// Fetch puts the image for this computer's CPU type into the folder cache. The caller keeps the
+// Fetch puts the image for the CPU type arch into the folder cache. The caller keeps the
 // cleanup away from it. The reference is a tag or a digest. Fetch returns the digest that it
-// stands for, whose signature Verify has checked, and the digests of the image's files. Its
-// errors have only fixed words, because the cause can quote the registry, a certificate, or an
-// address.
+// stands for, whose signature Verify has checked, and the image's files. watch gets what says
+// how many bytes are there, before the first one arrives. Its errors have only fixed words,
+// because the cause can quote the registry, a certificate, or an address.
 func (p Private) Fetch(
-	ctx context.Context, token Token, cache, reference string,
+	ctx context.Context, token Token, cache, reference, arch string,
+	watch func(done func() int64),
 ) (workloads.SignedImage, error) {
 	var none workloads.SignedImage
 
@@ -71,11 +68,13 @@ func (p Private) Fetch(
 
 	fetcher := p.Fetcher
 	fetcher.Cache = cache
+	fetcher.Progress = new(Progress)
+	watch(fetcher.Progress.Done)
 	fetcher.Credential.Username, fetcher.Credential.Password = imageAccount, string(token.Reveal())
 	fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
 		signed = digest
 
-		return p.Verify(ctx, digest, bundles, filepath.Join(cache, "sigstore"))
+		return p.Verify(ctx, digest, bundles, signatureDir(cache))
 	}
 
 	separator := ":"
@@ -83,7 +82,7 @@ func (p Private) Fetch(
 		separator = "@"
 	}
 
-	_, err = fetcher.Image(ctx, workloads.PrivateImage+separator+reference, runtime.GOARCH, layout)
+	_, err = fetcher.Image(ctx, workloads.PrivateImage+separator+reference, arch, layout)
 	if err != nil {
 		return none, p.failure(err)
 	}
@@ -94,42 +93,37 @@ func (p Private) Fetch(
 		return none, p.failure(err)
 	}
 
-	image := workloads.SignedImage{Digest: signed, Parts: make([]string, len(files))}
-	for i, file := range files {
-		image.Parts[i] = "sha256:" + file.Name()
+	image := workloads.SignedImage{Digest: signed, Parts: make([]workloads.ImageFile, len(files))}
+
+	for index, file := range files {
+		info, err := file.Info()
+		if err != nil {
+			return none, p.failure(err)
+		}
+
+		image.Parts[index] = workloads.ImageFile{Digest: "sha256:" + file.Name(), Size: info.Size()}
 	}
 
 	return image, nil
 }
 
-// Open opens a file of an image in the folder cache. part is a checked digest, because it names
-// the file, and Open checks neither it nor the content again. It needs no lock of the cache:
-// an open file stays readable after a cleanup removed it.
-func (p Private) Open(cache, part string) (workloads.ImagePart, error) {
-	var none workloads.ImagePart
+// signatureDir is where the check of a signature keeps its files.
+func signatureDir(cache string) string { return filepath.Join(cache, "sigstore") }
 
-	entry := Cache{Dir: cache}.entry(part)
-
-	file, err := openRegular(entry, os.O_RDONLY)
+// Open opens a file of an image in the folder cache, and reads none of it. part is a checked
+// digest, because it names the file, and Open checks neither it nor the content again. It needs
+// no lock of the cache: an open file stays readable after a cleanup removed it.
+func (p Private) Open(cache, part string) (io.ReadSeekCloser, error) {
+	file, err := openRegular(Cache{Dir: cache}.entry(part), os.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
-		return none, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
+		return nil, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
 	}
 
 	if err != nil {
-		return none, p.failure(err)
+		return nil, p.failure(err)
 	}
 
-	mediaType := ""
-
-	info, err := file.Stat()
-	if err == nil && info.Size() <= manifestLimit {
-		var desc ocispec.Descriptor
-
-		desc.Digest, desc.Size = digest.Digest(part), info.Size()
-		mediaType = cachedMediaType(entry, desc)
-	}
-
-	return workloads.ImagePart{ReadSeekCloser: file, MediaType: mediaType}, nil
+	return file, nil
 }
 
 func (p Private) failure(err error) *workloads.ImageError {

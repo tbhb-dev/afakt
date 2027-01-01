@@ -74,6 +74,52 @@ func (s *ReportService) CreateWorkload(
 	return created, nil
 }
 
+// EarlierWorkload returns the workload that an earlier request with the same key and values
+// made, so that a repeat keeps its IDs whatever has become of its image since. Without one, it
+// fails with refusal. Like [ReportService.CreateWorkload], it states a weaker isolation level.
+func (s *ReportService) EarlierWorkload(
+	ctx context.Context, request workloads.CreateWorkloadRequest, refusal error,
+) (workloads.CreatedWorkload, error) {
+	_, instance, err := waitingWorkload(request, time.Now().UTC())
+	if err != nil {
+		return workloads.CreatedWorkload{}, err
+	}
+
+	created, err := s.store.EarlierWorkload(ctx, request.ProjectID, instance, refusal)
+	if err != nil {
+		return created, err
+	}
+
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return workloads.CreatedWorkload{}, err
+	}
+
+	created.WeakerIsolation = weakerIsolation(workers)
+
+	return created, nil
+}
+
+// Processors returns the CPU types of the registered workers, sorted and without repeats.
+func (s *ReportService) Processors(ctx context.Context) ([]string, error) {
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var found []string
+
+	for _, worker := range workers {
+		if worker.Architecture != "" {
+			found = append(found, worker.Architecture)
+		}
+	}
+
+	slices.Sort(found)
+
+	return slices.Compact(found), nil
+}
+
 // weakerIsolation is the level that a new workload's warning names, or empty. Any worker may get the start, now or
 // after a failed try.
 func weakerIsolation(workers []workloads.WorkerRecord) string {

@@ -386,7 +386,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, 1, free)
+	err = provider.RunInstance(ctx, instance, 1, free, nil)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}

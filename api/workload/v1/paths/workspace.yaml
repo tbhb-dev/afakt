@@ -6,9 +6,11 @@ post:
   operationId: recordInstanceWorkspace
   summary: Record what the workspace of a claimed instance's workload started with.
   description: >-
-    The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if
-    there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values
-    are the guest's claim.
+    The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance
+    of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is
+    one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the
+    guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's
+    claim.
   parameters:
     - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
@@ -21,21 +23,20 @@ post:
       description: The server has the record.
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: >-
-        InvalidRequest: the instance ID, worker ID, run, reservation, commit, or branch is missing or malformed.
+      description: 'InvalidRequest: the commit or the branch is missing or malformed.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidToken: the token isn''t accepted.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InstanceNotCurrent: the token''s instance isn''t the current one.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such instance.'
+      description: 'NotFound: the ID isn''t the one of the token''s instance, or names none.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: >-
-        WorkspaceNotAccepted: this worker and run don't hold this instance's claim with this reservation, or the
-        instance has ended or has a stop.
+      description: 'WorkspaceNotAccepted: the instance has a stop.'
     '503':
-      description: 'DatabaseUnavailable or Cancelled.'
-      content:
-        application/problem+json:
-          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
-        text/plain:
-          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'DatabaseUnavailable.'
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
