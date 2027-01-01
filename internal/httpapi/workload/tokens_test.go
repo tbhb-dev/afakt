@@ -45,6 +45,15 @@ type standIn struct {
 	credentials []workloads.Credential
 	refusal     error
 	asked       []string
+	recorded    []workloads.WorkspaceStatus
+}
+
+func (s *standIn) RecordWorkspace(
+	_ context.Context, _ string, _ int64, status workloads.WorkspaceStatus,
+) error {
+	s.recorded = append(s.recorded, status)
+
+	return s.refusal
 }
 
 func (s *standIn) Token(
