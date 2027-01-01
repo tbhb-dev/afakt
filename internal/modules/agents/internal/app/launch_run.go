@@ -60,17 +60,20 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 		return fmt.Errorf("write the launch's input: %w", err)
 	}
 
-	created, err := r.Workloads.CreateWorkload(ctx, workloadOf(record.Launch), input)
-	reason := domain.Refusal(err)
+	request := workloadOf(record.Launch)
+	image := request.Spec.Containers[0].Image
+
+	created, err := r.Workloads.CreateWorkload(ctx, request, input)
+	reason, message := domain.Refusal(image, err)
 
 	switch {
 	case reason != "":
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
 			"launch_id", launchID, "reason", err)
 
-		return r.end(ctx, unstarted(launchID, agents.Failed, reason))
+		return r.end(ctx, unstarted(launchID, agents.Failed, reason, message))
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, unstarted(launchID, agents.TimedOut, domain.NotTaken))
+		return r.end(ctx, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""))
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
@@ -106,10 +109,10 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 }
 
 // unstarted is the result of a launch that no workload ran.
-func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Result {
+func unstarted(launchID string, outcome agents.Outcome, reason, message string) agents.Result {
 	return agents.Result{
 		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: outcome, ExitCode: nil,
-		Stdout: "", Stderr: "", Reason: reason,
+		Stdout: "", Stderr: "", Reason: reason, Message: message,
 	}
 }
 
@@ -192,7 +195,7 @@ func (r Runner) look(
 // lose ends a launch whose workload the server no longer has.
 func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, error) {
 	lost := unstarted(
-		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun,
+		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun, "",
 	)
 	lost.WorkloadID = record.WorkloadID
 	err := r.end(ctx, lost)

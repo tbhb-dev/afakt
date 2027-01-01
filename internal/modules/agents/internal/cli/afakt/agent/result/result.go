@@ -29,13 +29,17 @@ const idPrefix = "agent_launch"
 // didn't succeed. A reason with mayStillRun after it is about a workload that nobody has
 // confirmed to be gone.
 const (
-	mayStillRun        = "WorkloadMayStillRun"
-	notTaken           = "ActivityNotStarted"
-	workloadNotStarted = "WorkloadNotStarted"
-	workloadNotRemoved = "WorkloadNotRemoved"
-	outputTooLarge     = "OutputTooLarge"
-	outputMissing      = "OutputMissing"
-	answerMissing      = "AnswerMissing"
+	mayStillRun            = "WorkloadMayStillRun"
+	notTaken               = "ActivityNotStarted"
+	workloadNotStarted     = "WorkloadNotStarted"
+	workloadNotRemoved     = "WorkloadNotRemoved"
+	outputTooLarge         = "OutputTooLarge"
+	outputMissing          = "OutputMissing"
+	answerMissing          = "AnswerMissing"
+	imageTokenMissing      = "ImageTokenMissing"
+	imageTokenRefused      = "ImageTokenRefused"
+	imageNotFound          = "ImageNotFound"
+	imageProcessorMismatch = "ImageProcessorMismatch"
 )
 
 var errLaunchID = errors.New("LAUNCH takes the ID of a launch, which agent run prints: " +
@@ -298,18 +302,43 @@ func failureOf(invocation func() string, launch agents.AgentLaunchResult) error 
 		status = "exit status " + strconv.Itoa(*launch.ExitCode)
 	}
 
-	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s. %s",
-		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status, aboutOutput(launch))
+	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s.%s %s",
+		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status,
+		detailSentence(launch.Message), aboutOutput(launch))
 
 	workload, next := aboutWorkload(invocation, launch)
 
-	return &hintedError{err: cli.NewCodeError(code, message+workload), hint: next}
+	return &hintedError{
+		err:  cli.NewCodeError(code, message+workload),
+		hint: fixHint(invocation, launch.Reason, next),
+	}
+}
+
+func detailSentence(detail *string) string {
+	if detail == nil || *detail == "" {
+		return ""
+	}
+
+	return " " + strings.TrimSuffix(cli.Escape(*detail), ".") + "."
+}
+
+func fixHint(invocation func() string, reason, next string) string {
+	if next != "" {
+		return next
+	}
+
+	if reason == imageTokenMissing || reason == imageTokenRefused {
+		return invocation() + " secret create github-packages-token NAME"
+	}
+
+	return ""
 }
 
 // neverRan says whether no agent ran in the launch.
 func neverRan(launch agents.AgentLaunchResult) bool {
 	switch strings.TrimSuffix(launch.Reason, mayStillRun) {
-	case notTaken, workloadNotStarted, "RepositoryRefused", "RefNotFound", "BranchNotFound",
+	case notTaken, workloadNotStarted, imageTokenMissing, imageTokenRefused, imageNotFound,
+		imageProcessorMismatch, "RepositoryRefused", "RefNotFound", "BranchNotFound",
 		"CommitNotFound", "WorkspaceFull":
 		return launch.Outcome != agents.AgentLaunchResultOutcomeLost
 	default:

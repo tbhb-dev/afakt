@@ -27,7 +27,7 @@ func shown(
 ) agents.AgentLaunchResult {
 	launch := agents.AgentLaunchResult{
 		LaunchID: launchID, Worker: "", WorkloadID: workloadID, Outcome: outcome, ExitCode: nil,
-		Stdout: "the start", Stderr: "", Reason: reason,
+		Stdout: "the start", Stderr: "", Reason: reason, Message: nil,
 	}
 	if claimed {
 		launch.Worker = workerID
@@ -116,7 +116,15 @@ func unstarted() map[string]failure {
 	const (
 		failed = agents.AgentLaunchResultOutcomeFailed
 		noRun  = "The agent didn't run"
+		store  = "afakt-next secret create github-packages-token NAME"
 	)
+
+	withMessage := func(reason, detail string) agents.AgentLaunchResult {
+		launch := shown(failed, reason, false)
+		launch.WorkloadID, launch.Message = "", &detail
+
+		return launch
+	}
 
 	return map[string]failure{
 		"no worker took it": {
@@ -132,6 +140,30 @@ func unstarted() map[string]failure {
 		"no start": {shown(failed, "WorkloadNotStarted", true), failedCode, []string{noRun}, ""},
 		"no repository": {
 			shown(failed, "RepositoryRefused", true), failedCode, []string{noRun}, "",
+		},
+		"no image token": {
+			withMessage("ImageTokenMissing", "missing token. Store one with "+store),
+			failedCode,
+			[]string{noRun, "missing token", store},
+			store,
+		},
+		"image token refused": {
+			withMessage("ImageTokenRefused", "refused token. Store one with "+store),
+			failedCode,
+			[]string{noRun, "refused token", store},
+			store,
+		},
+		"image not found": {
+			withMessage("ImageNotFound", "registry doesn't have image"),
+			failedCode,
+			[]string{noRun, "registry doesn't have image"},
+			"",
+		},
+		"image processor mismatch": {
+			withMessage("ImageProcessorMismatch", "no build for workers"),
+			failedCode,
+			[]string{noRun, "no build for workers"},
+			"",
 		},
 		"a reason of a newer server": {
 			shown("Refused", "Twin", false), failedCode, []string{"ended as Refused"}, "",

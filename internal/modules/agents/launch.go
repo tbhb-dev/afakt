@@ -103,6 +103,9 @@ type Result struct {
 	Stdout     string
 	Stderr     string
 	Reason     string // Why it didn't succeed, in kebab case.
+	// Message explains why it didn't succeed, in afakt's own words, when Reason isn't enough.
+	//exhaustruct:optional
+	Message string
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,
