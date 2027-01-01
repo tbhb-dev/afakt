@@ -894,3 +894,5 @@ vulnscan
 Sparkline
 uncordon
 Uncordoned
+guestclient
+osdrivers

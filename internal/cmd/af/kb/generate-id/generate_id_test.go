@@ -28,8 +28,9 @@ func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) er
 
 	var flags *cmdutil.OutputFlags
 
-	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out, IDBytes: idBytes},
+	deps := new(factory.Factory)
+	deps.Stdout, deps.IDBytes = out, idBytes
+	cmd := generateid.NewCmdGenerateID(*deps,
 		func() (cmdutil.OutputMode, error) {
 			env := map[string]string{"AI_AGENT": "1"}
 
