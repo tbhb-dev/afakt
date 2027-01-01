@@ -5,7 +5,6 @@ package admin
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -21,11 +20,7 @@ const (
 	answerTime = 10 * time.Second // For the answer, after a join that took that long.
 )
 
-var (
-	_ StrictServerInterface = (*Handler)(nil)
-
-	errDeps = errors.New("the handler of the administration API needs a log and a worker")
-)
+var _ StrictServerInterface = (*Handler)(nil)
 
 // Worker is what the worker's program does for its own computer.
 type Worker interface {
@@ -58,10 +53,6 @@ type Handler struct {
 
 // NewHandler returns the handler.
 func NewHandler(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.Worker == nil {
-		return nil, errDeps
-	}
-
 	return &Handler{worker: deps.Worker, problems: problemdetails.Errors{Log: deps.Log}}, nil
 }
 

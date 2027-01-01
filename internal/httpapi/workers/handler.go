@@ -5,7 +5,6 @@ package workers
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -14,11 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
-var (
-	_ StrictServerInterface = (*Handler)(nil)
-
-	errDeps = errors.New("the handler of the group workers needs a log")
-)
+var _ StrictServerInterface = (*Handler)(nil)
 
 // Directory shows, changes and removes the workers that the server knows.
 type Directory interface {
@@ -59,10 +54,6 @@ type Handler struct {
 
 // New returns the handler of the group workers.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil {
-		return nil, errDeps
-	}
-
 	handler := &Handler{
 		StrictServerInterface: nil, deps: deps,
 		problems: problemdetails.Errors{Log: deps.Log}, server: nil,

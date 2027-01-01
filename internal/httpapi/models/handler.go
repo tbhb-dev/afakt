@@ -4,7 +4,6 @@
 package models
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -16,9 +15,6 @@ import (
 
 // The answer to a view gets this long once the wait for the secret is over.
 const viewAnswer = 10 * time.Second
-
-var errDeps = errors.New("the handler of the group models needs a log, the LLM profiles, " +
-	"and a project")
 
 // Deps is what the program passes to the handler.
 type Deps struct {
@@ -39,10 +35,6 @@ var _ StrictServerInterface = (*Handler)(nil)
 
 // New returns the handler of the group models.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.Profiles == nil || deps.ProjectID == "" {
-		return nil, errDeps
-	}
-
 	handler := &Handler{deps: deps, problems: problemdetails.Errors{Log: deps.Log}, server: nil}
 	handler.server = NewStrictHandlerWithOptions(handler, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  handler.problems.Request,

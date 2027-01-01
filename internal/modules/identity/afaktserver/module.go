@@ -7,7 +7,6 @@ package afaktserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -20,10 +19,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
-)
-
-var errIncomplete = errors.New(
-	"identity needs a database and its ID, a place for its keys, the server's lock, and a log",
 )
 
 // Deps is what the module needs from the server.
@@ -50,11 +45,6 @@ type Module struct{ issuer *app.Issuer }
 // New returns the module. It refuses a configuration that can't be one. The server makes
 // the tables of [Migrations] before [Module.Start].
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.DeploymentID == nil || deps.Keys == nil ||
-		deps.Hold.Lock == nil || deps.Log == nil {
-		return nil, errIncomplete
-	}
-
 	err := deps.Config.Validate()
 	if err != nil {
 		return nil, fmt.Errorf("set up identity: %w", err)

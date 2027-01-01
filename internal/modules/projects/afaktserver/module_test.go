@@ -18,15 +18,6 @@ import (
 
 const defaultProjectName = "default"
 
-func TestNewValidation(t *testing.T) {
-	t.Parallel()
-
-	_, err := afaktserver.New(nil)
-	if err == nil {
-		t.Error("New with nil db succeeded")
-	}
-}
-
 func TestProject(t *testing.T) {
 	t.Parallel()
 

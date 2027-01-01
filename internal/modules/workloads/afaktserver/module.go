@@ -30,11 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 )
 
-var errIncomplete = errors.New(
-	"workloads needs a database and its ID, the grants of secrets, a content store, " +
-		"a check of image signatures, a folder for the image cache, " +
-		"the server's project and version, an audit log, and a log",
-)
+var errNoAudit = errors.New("workloads needs an audit log")
 
 // ContentStore is the object store that holds the bytes of inputs and output.
 type ContentStore = app.ContentStore
@@ -96,18 +92,11 @@ type deployments func(context.Context) (string, error)
 
 func (d deployments) DeploymentID(ctx context.Context) (string, error) { return d(ctx) }
 
-// complete says whether the server has given everything that the module needs.
-func (d Deps) complete() bool {
-	return d.DB != nil && d.DeploymentID != nil && d.Secrets != nil && d.Content != nil &&
-		d.Signatures != nil && d.CacheDir != "" &&
-		d.Project != "" && d.Version != "" && d.Audit != nil && d.Log != nil
-}
-
 // New returns the module. The server makes the tables of [Migrations] before it calls
 // the module.
 func New(server Deps) (*Module, error) {
-	if !server.complete() {
-		return nil, errIncomplete
+	if server.Audit == nil {
+		return nil, errNoAudit
 	}
 
 	var deps app.Deps

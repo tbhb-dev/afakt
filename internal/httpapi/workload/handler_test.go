@@ -216,20 +216,6 @@ func TestInvalidRequests(t *testing.T) {
 	}
 }
 
-func TestNewNeedsItsDependencies(t *testing.T) {
-	t.Parallel()
-
-	for _, deps := range []workload.Deps{
-		{Claims: nil, Log: slog.Default()},
-		{Claims: &claims{nil, nil, nil}, Log: nil},
-	} {
-		handler, err := workload.New(deps)
-		if err == nil || handler != nil {
-			t.Errorf("New(%+v) = %v, %v", deps, handler, err)
-		}
-	}
-}
-
 // The handler keeps what the supervisor of the token's instance says about a
 // workspace, and refuses what the server couldn't store.
 func TestRecordInstanceWorkspace(t *testing.T) {

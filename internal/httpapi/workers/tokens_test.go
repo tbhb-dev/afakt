@@ -304,16 +304,3 @@ func TestWorkerTokensAreForTheSocketsUser(t *testing.T) {
 		}
 	}
 }
-
-func TestNewTokenHandlerNeedsItsDependencies(t *testing.T) {
-	t.Parallel()
-
-	s := new(stand)
-
-	_, err := workers.NewTokenHandler(
-		workers.TokenDeps{Log: nil, Tokens: s, Authority: s, Paste: s.paste},
-	)
-	if err == nil {
-		t.Error("a handler without a log")
-	}
-}

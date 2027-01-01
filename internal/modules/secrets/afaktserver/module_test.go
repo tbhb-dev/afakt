@@ -457,7 +457,7 @@ func TestNewRefuses(t *testing.T) {
 
 	_, err := afaktserver.New(none)
 	if err == nil {
-		t.Error("New took nothing")
+		t.Error("New took no audit log")
 	}
 
 	server := newServer(t)

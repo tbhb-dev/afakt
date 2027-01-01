@@ -25,8 +25,6 @@ var (
 	// ErrTokenUsed means that a worker has joined with the token.
 	ErrTokenUsed = errors.New("worker token used")
 
-	errIncomplete = errors.New("the routes for worker tokens need a log, the tokens, " +
-		"the authority, and the writer of the pasted string")
 	// The error of the writer can quote the join token, so it never reaches the log.
 	errNotPasted = errors.New("the string to paste couldn't be written")
 )
@@ -77,10 +75,6 @@ type TokenHandler struct {
 
 // NewTokenHandler returns the handler of the routes for worker tokens.
 func NewTokenHandler(deps TokenDeps) (*TokenHandler, error) {
-	if deps.Log == nil || deps.Tokens == nil || deps.Authority == nil || deps.Paste == nil {
-		return nil, errIncomplete
-	}
-
 	return &TokenHandler{
 		StrictServerInterface: nil, deps: deps, problems: problemdetails.Errors{Log: deps.Log},
 	}, nil

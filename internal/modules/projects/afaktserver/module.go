@@ -7,7 +7,6 @@ package afaktserver
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -15,18 +14,12 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-var errIncomplete = errors.New("projects needs a database")
-
 // Module is the module of projects in the server.
 type Module struct{ store *store.Store }
 
 // New returns the module backed by db. The server makes the tables of [Migrations]
 // before [Module.EnsureDefault].
 func New(db *database.Handle) (*Module, error) {
-	if db == nil {
-		return nil, errIncomplete
-	}
-
 	return &Module{store: store.New(db)}, nil
 }
 

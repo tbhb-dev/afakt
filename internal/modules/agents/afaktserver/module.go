@@ -7,7 +7,6 @@ package afaktserver
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"time"
@@ -26,11 +25,6 @@ import (
 
 // sweepPause is how often [Module.Run] looks for launches without a workflow.
 const sweepPause = time.Minute
-
-var errIncomplete = errors.New(
-	"agents needs a database, Temporal and the queue of its worker, the LLM profiles, " +
-		"workloads, the server's project, and a log",
-)
 
 // Deps is what the module needs from the server.
 type Deps struct {
@@ -58,11 +52,6 @@ type Module struct {
 // New returns the module. The server makes the tables of [Migrations] before it calls
 // the module.
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.Temporal == nil || deps.TaskQueue == "" || deps.Profiles == nil ||
-		deps.Workloads == nil || deps.ProjectID == "" || deps.Log == nil {
-		return nil, errIncomplete
-	}
-
 	saved := store.New(deps.DB)
 
 	return &Module{

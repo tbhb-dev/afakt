@@ -272,24 +272,21 @@ func TestNewTakesHighestProcessID(t *testing.T) {
 	handler(t, d)
 }
 
-func TestNewRefusesMissingDeps(t *testing.T) {
+func TestNewRefusesOutOfBounds(t *testing.T) {
 	t.Parallel()
 
 	for name, spoil := range map[string]func(*system.Deps){
-		"log":             func(d *system.Deps) { d.Log = nil },
-		"readiness":       func(d *system.Deps) { d.Ready = nil },
 		"version":         func(d *system.Deps) { d.Version = "" },
 		"long version":    func(d *system.Deps) { d.Version = strings.Repeat("v", 129) },
 		"process ID":      func(d *system.Deps) { d.PID = 0 },
 		"high process ID": func(d *system.Deps) { d.PID = math.MaxUint32 + 1 },
-		"requests":        func(d *system.Deps) { d.Requests = nil },
 	} {
 		d := deps(says(true, nil), io.Discard)
 		spoil(&d)
 
 		made, err := system.New(d)
 		if err == nil || made != nil {
-			t.Errorf("New took Deps without a good %s", name)
+			t.Errorf("New took Deps with a bad %s", name)
 		}
 	}
 }

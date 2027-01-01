@@ -109,11 +109,6 @@ type API struct {
 	VouchClock func() time.Time
 }
 
-func (a *API) complete() bool {
-	return a.Proofs != nil && a.Instances != nil && a.Requests != nil && a.Models != nil &&
-		a.Authority != nil && a.VouchClock != nil
-}
-
 // instance is what Caller found out about the instance of a request's token.
 type instance struct {
 	id, projectID string

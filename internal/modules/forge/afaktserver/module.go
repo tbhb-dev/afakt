@@ -7,7 +7,6 @@
 package afaktserver
 
 import (
-	"errors"
 	"io/fs"
 	"time"
 
@@ -15,8 +14,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/store"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
-
-var errIncomplete = errors.New("forge needs a database and the projects")
 
 // Deps is what the module needs from the server.
 type Deps struct {
@@ -35,10 +32,6 @@ type Module struct {
 // New returns the module. The server makes the tables of [Migrations] before the first
 // use of its records.
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.Projects == nil {
-		return nil, errIncomplete
-	}
-
 	records := store.New(deps.DB)
 
 	return &Module{

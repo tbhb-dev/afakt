@@ -77,25 +77,10 @@ func TestStart(t *testing.T) {
 func TestNewRefuses(t *testing.T) {
 	t.Parallel()
 
-	var none afaktserver.Deps
-
-	_, err := afaktserver.New(none)
-	if err == nil {
-		t.Error("New took nothing")
-	}
-
-	silent := deps(t)
-	silent.Log = nil
-
-	_, err = afaktserver.New(silent)
-	if err == nil {
-		t.Error("New took no log")
-	}
-
 	invalid := deps(t)
 	invalid.Config.TrustDomain = "spiffe://prod.example.com"
 
-	_, err = afaktserver.New(invalid)
+	_, err := afaktserver.New(invalid)
 	if !errors.Is(err, identity.ErrInvalid) {
 		t.Error("a trust domain with a scheme:", err)
 	}

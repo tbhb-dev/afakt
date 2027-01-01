@@ -22,11 +22,6 @@ import (
 // maxOrder is the most bytes of an order. A container with a long command and environment fits.
 const maxOrder = 8 << 20
 
-var (
-	errContainers = errors.New("workload proxy: Deps.Containers is nil")
-	errServer     = errors.New("workload proxy: Deps.Server is nil")
-)
-
 // Containers is what the orders of the supervisor work on: the containers in the guest of one boot.
 type Containers interface{ workloads.GuestContainers }
 
@@ -56,14 +51,6 @@ var _ ServerInterface = (*Handler)(nil)
 
 // New returns a handler of the orders.
 func New(deps Deps) (*Handler, error) {
-	if deps.Containers == nil {
-		return nil, errContainers
-	}
-
-	if deps.Server == nil {
-		return nil, errServer
-	}
-
 	return &Handler{containers: deps.Containers, server: deps.Server}, nil
 }
 

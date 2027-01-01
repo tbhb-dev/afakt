@@ -34,8 +34,7 @@ const (
 var (
 	_ StrictServerInterface = (*Handler)(nil)
 
-	errIncomplete = errors.New("the worker API needs the module of workloads, a log, " +
-		"and what its callers join and prove themselves with")
+	errNoAudit = errors.New("the worker API needs an audit log")
 )
 
 // Workloads is what the module of workloads does for a worker.
@@ -96,12 +95,6 @@ type Join struct {
 	Version string
 }
 
-func (j *Join) complete() bool {
-	return j.Records != nil && j.Authority != nil && j.Proofs != nil && j.Audit != nil &&
-		j.Now != nil && j.Version != "" &&
-		j.Instances != nil && j.WorkloadAPIOrigin != "" && j.VouchClock != nil
-}
-
 // Handler serves the worker API.
 type Handler struct {
 	workloads Workloads
@@ -112,8 +105,8 @@ type Handler struct {
 
 // NewHandler returns the handler.
 func NewHandler(deps Deps) (*Handler, error) {
-	if deps.Workloads == nil || deps.Log == nil || deps.Join == nil || !deps.Join.complete() {
-		return nil, errIncomplete
+	if deps.Join == nil || deps.Join.Audit == nil {
+		return nil, errNoAudit
 	}
 
 	problems := problemdetails.Errors{Log: deps.Log}

@@ -605,16 +605,3 @@ func TestProgramEnds(t *testing.T) {
 		t.Errorf("the server took %v to stop", took)
 	}
 }
-
-func TestNewHandler(t *testing.T) {
-	t.Parallel()
-
-	for _, deps := range []server.Deps{
-		{Log: slog.New(slog.DiscardHandler), Worker: nil}, {Log: nil, Worker: new(fake)},
-	} {
-		_, err := server.NewHandler(deps)
-		if err == nil {
-			t.Errorf("took %+v", deps)
-		}
-	}
-}

@@ -517,10 +517,9 @@ func (s *sentSecrets) renewalsWithBadBodies() {
 	}
 }
 
-// Without what its callers join and prove themselves with, there's no handler: each
-// route of the worker API needs to know its caller. It never has the routes for
+// Without an audit log, there's no handler. The worker API never has the routes for
 // worker tokens.
-func TestRoutesNeedTheirDependencies(t *testing.T) {
+func TestRoutesNeedAnAuditLog(t *testing.T) {
 	t.Parallel()
 
 	world := newStand(t)
@@ -532,15 +531,7 @@ func TestRoutesNeedTheirDependencies(t *testing.T) {
 		t.Errorf("the worker API has a route for tokens: %s", got)
 	}
 
-	for _, join := range []*worker.Join{
-		nil,
-		new(worker.Join),
-		{
-			Records: world, Authority: world, Proofs: world, Audit: world, Now: world.clock,
-			Instances: world, WorkloadAPIOrigin: supervisorsOrigin, VouchClock: world.clock,
-			Version: "",
-		},
-	} {
+	for _, join := range []*worker.Join{nil, new(worker.Join)} {
 		_, err := worker.NewHandler(worker.Deps{
 			Workloads: unused{Workloads: nil}, Log: slog.New(slog.DiscardHandler), Join: join,
 		})

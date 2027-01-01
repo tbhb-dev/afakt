@@ -6,7 +6,6 @@ package workloads
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,11 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
-var (
-	_ StrictServerInterface = (*Handler)(nil)
-
-	errIncomplete = errors.New("the workloads API needs the module of workloads, and a log")
-)
+var _ StrictServerInterface = (*Handler)(nil)
 
 // InputRoute is the pattern of the upload of an input, and InputLimit the most
 // bytes of its body that the server of the mux has to take, one more than an
@@ -64,10 +59,6 @@ type Handler struct {
 
 // New returns the handler.
 func New(deps Deps) (*Handler, error) {
-	if deps.Workloads == nil || deps.Log == nil {
-		return nil, errIncomplete
-	}
-
 	problems := problemdetails.Errors{Log: deps.Log}
 
 	const schemas = "workloads/v1/schemas/"

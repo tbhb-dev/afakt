@@ -19,8 +19,8 @@ const (
 	maxPID     = 1<<32 - 1
 )
 
-var errDeps = errors.New("the handler of the group system needs a log, the readiness, " +
-	"a version of 1 to 128 bytes, a process ID of 1 to 4294967295, and the requests")
+var errDeps = errors.New("the handler of the group system needs " +
+	"a version of 1 to 128 bytes and a process ID of 1 to 4294967295")
 
 // Requests says how much work the server does. An *httpserver.Requests is one. The server
 // has to leave the status route out of that count, so that an answer doesn't count itself.
@@ -46,9 +46,8 @@ var _ StrictServerInterface = (*Handler)(nil)
 
 // New returns the handler of the group system.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.Ready == nil || deps.Version == "" ||
-		len(deps.Version) > maxVersion || deps.PID <= 0 || int64(deps.PID) > maxPID ||
-		deps.Requests == nil {
+	if deps.Version == "" || len(deps.Version) > maxVersion ||
+		deps.PID <= 0 || int64(deps.PID) > maxPID {
 		return nil, errDeps
 	}
 

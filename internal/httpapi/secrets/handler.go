@@ -4,7 +4,6 @@
 package secrets
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -19,9 +18,6 @@ const (
 	newSecretLimit  = 3 * time.Minute
 	newSecretAnswer = 15 * time.Second
 )
-
-var errDeps = errors.New("the handler of the group secrets needs a log, the secrets, " +
-	"and a project")
 
 // Deps is what the program passes to the handler.
 type Deps struct {
@@ -42,10 +38,6 @@ var _ StrictServerInterface = (*Handler)(nil)
 
 // New returns the handler of the group secrets.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.Secrets == nil || deps.ProjectID == "" {
-		return nil, errDeps
-	}
-
 	handler := &Handler{deps: deps, problems: problemdetails.Errors{Log: deps.Log}, server: nil}
 	handler.server = NewStrictHandlerWithOptions(handler, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  handler.problems.Request,

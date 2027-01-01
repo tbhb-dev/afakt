@@ -46,8 +46,6 @@ const (
 var (
 	_ StrictServerInterface = (*Handler)(nil)
 
-	errDeps = errors.New("the handler of the group agents needs a log and the launches")
-
 	_ error = (*http.MaxBytesError)(nil) // Tells errortype how net/http uses it.
 	_ error = (*json.SemanticError)(nil)
 )
@@ -76,10 +74,6 @@ type Handler struct {
 
 // New returns the handler of the group agents.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.Launches == nil {
-		return nil, errDeps
-	}
-
 	problems := problemdetails.Errors{Log: deps.Log}
 
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{

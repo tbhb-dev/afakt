@@ -30,10 +30,7 @@ go_library(
 
 go_test(
     name = "afaktserver_test",
-    srcs = [
-        "module_test.go",
-        "wholeway_test.go",
-    ],
+    srcs = ["wholeway_test.go"],
     deps = [
         ":afaktserver",
         "//internal/modules/models",

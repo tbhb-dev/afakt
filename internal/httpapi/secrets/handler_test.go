@@ -693,20 +693,3 @@ func TestUnknownCallerIsRefused(t *testing.T) {
 		}
 	}
 }
-
-func TestNewRefusesMissingDeps(t *testing.T) {
-	t.Parallel()
-
-	log := slog.New(slog.DiscardHandler)
-
-	for name, deps := range map[string]server.Deps{
-		"log":     {Log: nil, Secrets: failing(nil), ProjectID: project},
-		"secrets": {Log: log, Secrets: nil, ProjectID: project},
-		"project": {Log: log, Secrets: failing(nil), ProjectID: ""},
-	} {
-		made, err := server.New(deps)
-		if err == nil || made != nil {
-			t.Errorf("New took Deps without a %s", name)
-		}
-	}
-}

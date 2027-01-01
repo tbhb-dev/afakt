@@ -7,7 +7,6 @@ package afaktserver
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"time"
@@ -19,8 +18,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
-
-var errIncomplete = errors.New("models needs a database, secrets, a project, and a log")
 
 // Deps is what the module needs from the server.
 type Deps struct {
@@ -53,10 +50,6 @@ type Module struct {
 // New returns the module. The server makes the tables of [Migrations] before the first
 // model request.
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.Secrets == nil || deps.ProjectID == "" || deps.Log == nil {
-		return nil, errIncomplete
-	}
-
 	upstream := deps.Provider
 	if upstream == nil {
 		upstream = new(provider())

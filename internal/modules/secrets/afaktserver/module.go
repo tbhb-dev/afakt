@@ -32,9 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-var errIncomplete = errors.New(
-	"secrets needs a database and its ID, an audit log, the server's lock, and a log",
-)
+var errNoAudit = errors.New("secrets needs an audit log")
 
 // Deps is what the module needs from the server.
 type Deps struct {
@@ -81,9 +79,8 @@ func (d startDatabase) DeploymentID(ctx context.Context) (string, error) {
 // New returns the module. It reads the key file, and nothing else. The server makes the
 // tables of [Migrations] before [Module.Start].
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.DeploymentID == nil || deps.Audit == nil ||
-		deps.Hold.Lock == nil || deps.Log == nil {
-		return nil, errIncomplete
+	if deps.Audit == nil {
+		return nil, errNoAudit
 	}
 
 	records := store.New(deps.DB)

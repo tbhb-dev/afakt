@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,13 +27,7 @@ const (
 	workspaceRoute   = "POST /v1/workload-instances/{id}/workspace"
 )
 
-var (
-	_ StrictServerInterface = (*Handler)(nil)
-
-	errIncomplete = errors.New(
-		"the workload API needs a log, and either the claims of workloads or what its tokens need",
-	)
-)
+var _ StrictServerInterface = (*Handler)(nil)
 
 // Claims is what the module of workloads says about a claimed instance.
 type Claims interface {
@@ -62,11 +55,6 @@ type Handler struct {
 
 // New returns the handler.
 func New(deps Deps) (*Handler, error) {
-	if deps.Log == nil || deps.API == nil && deps.Claims == nil ||
-		deps.API != nil && !deps.API.complete() {
-		return nil, errIncomplete
-	}
-
 	problems := problemdetails.Errors{Log: deps.Log}
 
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{

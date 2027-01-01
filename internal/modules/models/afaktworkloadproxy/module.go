@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-var errIncomplete = errors.New("the model proxy needs a log, a workload, and the server")
+var errNoWorkload = errors.New("the model proxy needs a workload")
 
 // Deps is what the module needs from the workload's proxy.
 type Deps struct {
@@ -49,8 +49,8 @@ type Module struct {
 // New returns the proxy, with a certificate authority of its own. It opens no file and no
 // connection.
 func New(deps Deps) (*Module, error) {
-	if deps.Log == nil || deps.WorkloadID == "" || deps.Server == nil {
-		return nil, errIncomplete
+	if deps.WorkloadID == "" {
+		return nil, errNoWorkload
 	}
 
 	var (
