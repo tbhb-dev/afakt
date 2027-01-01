@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
 func publicAddress() netip.Addr { return netip.MustParseAddr("93.184.216.34") }
@@ -171,6 +173,40 @@ func TestTheDialerAsksTheNameServers(t *testing.T) {
 		}
 	default:
 		t.Error("the name server wasn't asked")
+	}
+}
+
+// countLookups counts each time the proxy opens the guest's lookup stream.
+func countLookups(next http.Handler, count *atomic.Int32) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodPost && request.URL.Path == "/v1/dns" {
+			count.Add(1)
+		}
+
+		next.ServeHTTP(writer, request)
+	})
+}
+
+// Safety: a broken lookup stream ends the guest's session, and the proxy never opens it again in a loop.
+func TestBrokenLookupStreamEndsTheSession(t *testing.T) {
+	t.Parallel()
+
+	around := start(t, nil)
+	if got := around.lookupOpens.Load(); got != 1 {
+		t.Fatalf("the lookup stream opened %d times, want 1", got)
+	}
+
+	close(around.queries)
+
+	said := around.message()
+	if said.Type != api.MessageTypeDisconnected {
+		t.Fatalf("the proxy said %+v, want disconnected", said)
+	}
+
+	around.stays(t)
+
+	if got := around.lookupOpens.Load(); got != 1 {
+		t.Errorf("the lookup stream opened %d times after breaking, want 1", got)
 	}
 }
 

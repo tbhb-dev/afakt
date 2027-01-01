@@ -898,6 +898,12 @@ func TestServe(t *testing.T) {
 
 		guest.queries <- []byte{1} // Too short for an answer.
 
+		guest.queries <- make([]byte, maxQuery+1) // Over the query size limit.
+
+		response := query(t, site+".", typeA)
+		response[2] |= responseBit
+		guest.queries <- response // Response bit set.
+
 		synctest.Wait()
 
 		if len(guest.answers) != 1 {

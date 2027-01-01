@@ -21,6 +21,8 @@ import (
 const (
 	// headerSize is the fixed part of a DNS message.
 	headerSize = 12
+	// responseBit is set in the third byte of a DNS response.
+	responseBit = 0x80
 	// maxQuery is the most bytes of a query of the guest.
 	maxQuery = 4096
 	// answerTTL is the most seconds for which a program may keep an answer.
@@ -70,7 +72,7 @@ func (l *Lookups) Serve(ctx context.Context, stream Stream) error {
 				}
 			})
 		default:
-			if len(query) >= headerSize {
+			if len(query) >= headerSize && len(query) <= maxQuery && query[2]&responseBit == 0 {
 				_ = stream.Answer(bare(query, dns.RcodeServerFailure))
 			}
 		}

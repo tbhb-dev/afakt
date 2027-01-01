@@ -29,6 +29,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -212,7 +213,11 @@ type fakeGuest struct {
 
 func (g fakeGuest) NextLookup(ctx context.Context) ([]byte, error) {
 	select {
-	case query := <-g.queries:
+	case query, open := <-g.queries:
+		if !open {
+			return nil, io.EOF
+		}
+
 		return query, nil
 	case <-ctx.Done():
 		return nil, fmt.Errorf("no more queries: %w", ctx.Err())
@@ -642,6 +647,7 @@ type world struct {
 	orders      chan string    // what the guest was asked
 	queries     chan []byte    // what the guest's programs look up
 	answers     chan []byte    // what the proxy says about it
+	lookupOpens atomic.Int32   // how often the proxy opened /v1/dns
 	guestEnd    net.Conn
 	done        chan error // what Run returned
 	early       bool
@@ -889,7 +895,7 @@ func (w *world) serve(
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, host, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, host, countLookups(mux, &w.lookupOpens)) }()
 
 	go func() { w.done <- module.Run(ctx) }()
 
