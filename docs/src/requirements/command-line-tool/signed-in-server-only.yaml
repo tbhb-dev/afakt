@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - programs
+x-afakt-id: 01mb9k9hnteh8snj8ec98beans
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  if: a command uses a saved sign-in to call the server
+  system: command-line tool
+  shall: send requests only to the saved address after checking the exact server identity and trust bundle
+x-afakt-reason: The client has one server and proves its identity only to that server.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/index.md"
+x-afakt-verification:
+  server:
+    method: test
+    level: part
+    shows: A server with a different identity or authority receives neither a request nor a client certificate.

@@ -37,6 +37,7 @@ go_test(
         "//internal/platform/osdrivers/callerstest",
         "//internal/platform/osdrivers/shell/shelltest",
         "//internal/platform/testutil",
+        "//sdk/go",
         "//vendor/github.com/spf13/pflag",
     ],
 )
