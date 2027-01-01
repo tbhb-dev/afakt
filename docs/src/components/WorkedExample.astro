@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+interface Props {
+  id: string
+  title: string
+}
+
+const { id, title } = Astro.props
+---
+
+<details open class="worked-example">
+  <summary>{title}</summary>
+  <!-- A fragment inside the disclosure lets the browser open it on navigation. -->
+  <div id={id}><slot /></div>
+</details>
+
+<style>
+  details.worked-example {
+    border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+    border-inline-start: var(--afakt-stroke-selection-width) solid var(--afakt-color-accent-border);
+    border-radius: var(--afakt-shape-panel-corner);
+    padding: 0 var(--afakt-space-12);
+    background: var(--afakt-color-surface-level-1);
+  }
+  summary {
+    padding-block: var(--afakt-space-12);
+    font: var(--afakt-text-label-medium);
+  }
+  div {
+    padding-block-end: var(--afakt-space-12);
+    scroll-margin-block-start: var(--afakt-target-touch);
+  }
+</style>

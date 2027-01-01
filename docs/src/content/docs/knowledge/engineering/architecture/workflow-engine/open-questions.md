@@ -23,7 +23,7 @@ Keep one entry here for each choice that affects more than one part of the desig
 ## What do authors write?
 
 - **[Authoring tools](concrete-syntax.md).** Would shared defaults justify an extra evaluation step beyond JSON with comments? Change one deadline without changing another. Can a diagnostic point to the right place in the source?
-- **[Program structure](abstract-syntax.md).** Should nested bodies and the root graph share a schema? Inline a shared body and compare routes, visit identities, and diagnostic locations.
+- **[Program structure](abstract-syntax.mdx).** Should nested bodies and the root graph share a schema? Inline a shared body and compare routes, visit identities, and diagnostic locations.
 - **[Values and expressions](types-and-bindings.md).** What can a guard read after a branch skips a test? Try a small set of expressions and a restricted evaluator. Check whether each can explain a missing report before execution.
 - **[Interpreter input](intermediate-representation.md).** Can the interpreter use the checked syntax tree directly? Compare it with a separate representation that resolves names and expands shorthand. Trace an invalid route back to its source in both.
 

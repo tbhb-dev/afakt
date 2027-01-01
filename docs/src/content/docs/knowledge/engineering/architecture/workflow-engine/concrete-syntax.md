@@ -72,7 +72,7 @@ The cost of writing a loop says little about what it can compute. A finite JSON 
 
 Try writing the same wait two ways. A graph lists the steps that listen for an answer, track the deadline, and choose a route. In a structured version, give one wait a deadline and a route for each outcome. Compare the edits when a second wait needs a shorter deadline.
 
-Give the [abstract syntax](abstract-syntax.md) a JSON representation. The editor and checker can exchange a definition in that form. A simulator and the Go interpreter can read the same program. Keep the choice of [internal representation](intermediate-representation.md) open. An authoring tool could expand shorthand before the Go interpreter sees the definition.
+Give the [abstract syntax](abstract-syntax.mdx) a JSON representation. The editor and checker can exchange a definition in that form. A simulator and the Go interpreter can read the same program. Keep the choice of [internal representation](intermediate-representation.md) open. An authoring tool could expand shorthand before the Go interpreter sees the definition.
 
 ## Try a wait in CUE
 

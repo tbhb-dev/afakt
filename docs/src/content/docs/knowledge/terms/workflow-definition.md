@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-31"
 ---
 
-A caller can reuse one definition across [workflow instances](workflow-instance.md). In the [proposed design](../engineering/architecture/workflow-engine/abstract-syntax.md), the program supplies the steps. The [Temporal Workflow Definition](temporal-workflow-definition.md) supplies the code that runs the interpreter.
+A caller can reuse one definition across [workflow instances](workflow-instance.md). In the [proposed design](../engineering/architecture/workflow-engine/abstract-syntax.mdx), the program supplies the steps. The [Temporal Workflow Definition](temporal-workflow-definition.md) supplies the code that runs the interpreter.

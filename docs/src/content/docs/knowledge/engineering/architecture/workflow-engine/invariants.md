@@ -22,7 +22,7 @@ This inventory starts with [structured concurrency](../../../terms/structured-co
 
 ## Check the definition
 
-Check keys while reading the source. Resolve static references and check each expanded [graph](abstract-syntax.md). Report the source location of the offending use.
+Check keys while reading the source. Resolve static references and check each expanded [graph](abstract-syntax.mdx). Report the source location of the offending use.
 
 | ID | Invariant | Check and counterexample |
 | --- | --- | --- |

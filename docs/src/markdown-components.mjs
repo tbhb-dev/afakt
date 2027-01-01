@@ -82,6 +82,10 @@ export default {
   // The numbered example on the page already describes every point in the diagram.
   FirstSuccess: () => [],
   GuardStepper: () => [],
+  WorkedExample: ({ id, title, children }) => [
+    { type: "html", value: `<a id="${id}"></a>` },
+    { type: "blockquote", children: [line(title), ...children] },
+  ],
   DoDont: ({ rule, children }) => [line(rule), ...children],
   Fragment: props => slot(props.slot, props.children),
   Button: props => slot(props.slot, [{ type: "strong", children: props.children }]),

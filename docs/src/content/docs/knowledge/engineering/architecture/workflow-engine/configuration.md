@@ -30,7 +30,7 @@ Deliver the same answer on both sides of a change of run. Compare the [permitted
 
 ## Identify a visit
 
-In the [repair example](abstract-syntax.md), each pull request gets its own execution of the body. Call that execution a scope instance. Identify a visit by the workflow instance, scope instance, local step name, and visit number. Number attempts within the visit. If the batch runs again, distinguish the new body executions even when the pull request IDs match.
+In the [repair example](abstract-syntax.mdx), each pull request gets its own execution of the body. Call that execution a scope instance. Identify a visit by the workflow instance, scope instance, local step name, and visit number. Number attempts within the visit. If the batch runs again, distinguish the new body executions even when the pull request IDs match.
 
 Here is part of the proposed state after the first repair. The second check has started. Its result is still unknown.
 

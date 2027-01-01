@@ -6,46 +6,85 @@ x-afakt-id: 01mb6k6zabe05bvpcz16v2p2mt
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T03:17:18Z"
+  at: "2027-01-01T03:38:55Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Control flow, order: 7}
 ---
 
+import WorkedExample from "../../../../../../components/WorkedExample.astro"
 import GuardStepper from "../../../../../../components/GuardStepper"
 
 # Control flow
 
-Follow the [repair graph](abstract-syntax.md#build-and-check-a-patch). When a check reports a defect, it has completed its job. Control passes to `fix` and then back to `verify`. If the checker crashes before it returns a verdict, the interpreter can instead [retry that call](failure-and-cancellation.md).
+**Control flow** determines which step a workflow instance enters next and when it finishes. Execution starts at the entry step of a graph. Each route connects an outcome to a destination in the same graph. A return ends that graph and gives its outcome to the caller.
+
+Routes belong to the definition. Each [transition](/knowledge/terms/workflow-transition/) describes a change in the state of an instance. The interpreter can take more than one transition during a visit to one step before it follows a route.
 
 ## Where does a guard run?
 
-A **guard** is a condition on a [transition](../../../terms/workflow-transition.md). The interpreter can take that transition only if the guard evaluates to true. Suppose a workflow needs approval to publish a patch. Compare two possible rules for counting [visits and attempts](dynamic-semantics.md#units-of-repetition).
+A **guard** is a condition on a transition. If the guard evaluates to false, the interpreter can't take that transition.
 
-- **Route guard.** Check approval before entering `publish`. A declined review leads straight to `archive`. The visit count for `publish` stays at zero.
-- **Step guard.** Enter `publish` first. A declined review skips the call and leads to `archive`. Under this proposal the skip counts as one visit with zero attempts.
+The exclusive choice pattern allows one branch to proceed (Russell et al., 2006, pattern 4). If two guards hold at once, the language needs a rule to resolve the choice.
 
-Choose a review result. Use **Next** to advance both paths or select a box to inspect one rule. The counts track only `publish`. Read the derivation from top to bottom. The facts above the line justify the transition below it.
+The placement of a guard determines what the instance has already recorded when it checks the condition.
+
+- A **route guard** controls entry. Bypassing a step leaves its visit count unchanged.
+- A **step guard** controls work after entry. Under the proposed rule, the visit exists even when the interpreter skips the work. The skip consumes one visit and zero attempts.
+
+<WorkedExample id="example-publish" title="Example 1. Publish a patch">
+
+Suppose a workflow requires approval to publish a patch. Both paths lead to `archive` after a declined review. Compare the counts for `publish`.[^approval]
+
+Select **Next** to advance both paths. Select a box to inspect a transition. The facts above the line justify the transition below it.
 
 <GuardStepper client:visible />
 
-With approval, both paths make one attempt. Assume the call succeeds and control passes to `notify`. Now suppose `publish` has a limit of one visit. If the first review declines and a later review approves, should the workflow still be able to publish?
+Select **Approved**. Both paths now start one attempt. In this example the call succeeds and control passes to `notify`.
+
+</WorkedExample>
 
 ## Count the work that has a limit
 
-Allow a step to specify a visit limit. The proposed rule tests the limit before opening the next visit. At the limit, follow `onLimit` without incrementing the count or starting work. Leave the limit out for a step that can repeat indefinitely.
+A cycle lets control return to a step. Each entry opens a new visit. A retry starts another attempt within the current visit. The distinction determines which budget a workflow spends.
 
-| Verdicts in order | Build visits | Fix visits | Verify visits | Return |
-| --- | --- | --- | --- | --- |
-| Pass | 1 | 0 | 1 | Passed |
-| Fail, pass | 1 | 1 | 2 | Passed |
-| Fail twice, pass | 1 | 2 | 3 | Passed |
-| Fail three times, pass | 1 | 3 | 4 | Passed |
-| Fail four times | 1 | 3 | 4 | Unresolved |
+Under the proposed rule, the interpreter checks an optional visit limit before entry. At the limit, it follows `onLimit` without opening a visit or starting work. A step without a limit can repeat indefinitely.
 
-A limit of three trips through a loop that checks and then fixes could leave the last patch unchecked. Counting repairs gives the third fix its own verification. Routing failure back to `build` would count the initial build against the same budget as repairs. Use separate steps when they need separate budgets.
+<WorkedExample id="example-visit-limit" title="Example 2. Check the third repair">
+
+In the [patch example in Abstract syntax](/knowledge/engineering/architecture/workflow-engine/abstract-syntax/#example-repair-cycle), `build` creates the first patch. Each time `verify` reports a defect, the workflow routes to `fix`, then back to `verify`. Each run visits `build` once. Only `fix` has a limit of three visits.
+
+| Verdicts | Fix visits | Verify visits | Return |
+| --- | --- | --- | --- |
+| Pass | 0 | 1 | Passed |
+| Fail, pass | 1 | 2 | Passed |
+| Fail twice, pass | 2 | 3 | Passed |
+| Fail three times, pass | 3 | 4 | Passed |
+| Fail four times | 3 | 4 | Unresolved |
+
+Counting repairs gives the third fix its own verification. If that check finds a defect, the interpreter follows the limit route to `escalate`. If the checker crashes before returning a verdict, retrying the check spends an attempt within the same visit.
+
+</WorkedExample>
 
 ## Check cycles
 
-Look for a path that can repeat without consuming a finite budget. Include routes taken when a limit runs out. For example, an exhausted step whose limit route leads back to itself can spin without opening a visit. A cycle that waits for another event can serve a long-lived workflow. Can the checker distinguish those cases and show the author the path?
+A visit limit bounds entries to one step. It can't guarantee that the graph finishes. A limit route back to the same exhausted step can repeat without opening another visit. A checker should examine the limit routes as well as the ordinary routes when looking for such cycles.
 
-A visit bound alone says little about elapsed time. One visit can wait for input or make repeated attempts. Check the [attempt budget](dynamic-semantics.md) separately.
+A cycle that waits for a new event can serve a long-lived workflow. Can the checker distinguish that case from a cycle that runs without waiting or consuming a finite budget?
+
+## Open question
+
+Should a skip consume a visit? Suppose `publish` allows one visit in the [publication example](#example-publish). A review declines the patch and a later review approves it. Under the proposed step guard rule, the first review spends the only visit. Under the route guard rule, the later review can still lead to publication.
+
+## Related pages
+
+- [Abstract syntax](/knowledge/engineering/architecture/workflow-engine/abstract-syntax/) shows how a definition represents routes and nested graphs.
+- [Dynamic semantics](/knowledge/engineering/architecture/workflow-engine/dynamic-semantics/#units-of-repetition) distinguishes visits, attempts, and Activity deliveries.
+- [Failure and cancellation](/knowledge/engineering/architecture/workflow-engine/failure-and-cancellation/) discusses when the interpreter can retry a call.
+
+## References
+
+Russell, N. C., ter Hofstede, A. H. M., van der Aalst, W. M. P., & Mulyar, N. A. (2006). *[Workflow control-flow patterns: a revised view](https://research.tue.nl/p/en/research-outputs/workflow-control-flow-patterns-a-revised-view)* (Report 06-22). BPMcenter.org.
+
+---
+
+[^approval]: The review supplies a value for the guard. The service that publishes the patch still checks whether the caller has permission to publish.
