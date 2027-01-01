@@ -33,6 +33,7 @@ func TestKilledFirstStart(t *testing.T) {
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"))
 	root := workloadstest.Folder(t)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+
 	defer cancel()
 
 	// A slow machine migrates for longer, so a whole start sets the moments.
@@ -125,14 +126,17 @@ func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
 
 		_, ended, err := testutil.AwaitTCP(logs)
 		ready <- err
+
 		if ended != nil {
-			<-ended
+			_ = <-ended
 		}
 	}()
 
 	kill := sync.OnceFunc(func() {
 		_ = cmd.Process.Kill()
+
 		<-drained
+
 		_ = cmd.Wait() // It reports the kill.
 	})
 	t.Cleanup(kill)
