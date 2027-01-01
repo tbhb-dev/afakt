@@ -61,6 +61,9 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
+	// Hydrated gets the commit that the workspace started with.
+	//exhaustruct:optional
+	Hydrated func(commit string)
 }
 
 // Supervise starts the workload of a booted machine.
