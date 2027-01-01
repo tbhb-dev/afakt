@@ -4,8 +4,8 @@
 // Package afaktserver is what afakt-server gets from the module of workloads: what the
 // handlers of the workloads and worker APIs call, and the tables of workloads.
 //
-// The server registers the worker's routes on link.sock and those of workloads on the
-// API socket, with a [Module] in the Deps of each handler.
+// The server registers the worker's routes on the worker API and those of workloads on
+// the API socket, with a [Module] in the Deps of each handler.
 package afaktserver
 
 import (

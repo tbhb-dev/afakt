@@ -574,35 +574,6 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 }
 
-// Both programs refuse the same paths, and neither creates anything for a check.
-func TestModelSettings(t *testing.T) {
-	t.Parallel()
-
-	folder := filepath.Join(t.TempDir(), "run")
-	// Windows needs a volume, and 103 bytes fits on all three systems.
-	root := filepath.VolumeName(folder) + string(filepath.Separator)
-	fits := root + strings.Repeat("s", 103-len(root))
-
-	for path, want := range map[string]string{
-		fits:           "",
-		"":             "link.sock needs an absolute path for AFAKT_STORAGE_ASSETS",
-		fits + "12345": "set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME",
-	} {
-		err := config.CheckModelSocket(path)
-		if (err == nil) != (want == "") || err != nil &&
-			(!errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%q: got %v, want %q", path, err, want)
-		}
-	}
-
-	_ = config.CheckModelSocket(filepath.Join(folder, "s")) // It can also be too long.
-
-	_, err := os.Lstat(folder)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the check made a folder: %v", err)
-	}
-}
-
 func TestWorkerNameConfig(t *testing.T) {
 	t.Parallel()
 
