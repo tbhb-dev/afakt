@@ -47,8 +47,10 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 
 	var out bytes.Buffer
 	//nolint:exhaustruct_v5 // The command reads the format alone.
-	cmd := coverage.NewCmdCoverage(coverage.Options{Stdout: &out,
-		Mode: func() (cli.OutputMode, error) { return cli.OutputMode{Format: format}, nil }})
+	cmd := coverage.NewCmdCoverage(coverage.Options{
+		Stdout: &out,
+		Mode:   func() (cli.OutputMode, error) { return cli.OutputMode{Format: format}, nil },
+	})
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(t.Context())
 

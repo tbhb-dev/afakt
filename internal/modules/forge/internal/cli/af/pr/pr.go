@@ -5,7 +5,6 @@
 package pr
 
 import (
-	"context"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -31,18 +30,7 @@ func NewCmdPR(opts Options) *cobra.Command {
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 
 	checks := opts.Check
-	checks.Size = part(func(out io.Writer, getenv func(string) string) *cobra.Command {
-		own := opts.Size
-		own.Stdout, own.Getenv, own.Mode = out, getenv, plain
-
-		return size.NewCmdSize(own)
-	})
-	checks.Coverage = part(func(out io.Writer, _ func(string) string) *cobra.Command {
-		own := opts.Coverage
-		own.Stdout, own.Mode = out, plain
-
-		return coverage.NewCmdCoverage(own)
-	})
+	checks.Size, checks.Coverage = check.PartOf(opts.plainSize), check.PartOf(opts.plainCoverage)
 
 	cmd.AddCommand(size.NewCmdSize(opts.Size), coverage.NewCmdCoverage(opts.Coverage),
 		check.NewCmdCheck(checks))
@@ -54,15 +42,18 @@ func plain() (cli.OutputMode, error) {
 	return cli.OutputMode{Format: cli.ModePlain, Agent: false}, nil
 }
 
-// part runs another command of this group and captures its plain report.
-func part(build func(io.Writer, func(string) string) *cobra.Command) check.Part {
-	return func(
-		ctx context.Context, out io.Writer, getenv func(string) string, args ...string,
-	) error {
-		cmd := build(out, getenv)
-		cmd.SilenceErrors, cmd.SilenceUsage = true, true
-		cmd.SetArgs(args)
+// plainSize is the size command that writes plain text to out.
+func (o Options) plainSize(out io.Writer, getenv func(string) string) *cobra.Command {
+	own := o.Size
+	own.Stdout, own.Getenv, own.Mode = out, getenv, plain
 
-		return cmd.ExecuteContext(ctx)
-	}
+	return size.NewCmdSize(own)
+}
+
+// plainCoverage is the coverage command that writes plain text to out.
+func (o Options) plainCoverage(out io.Writer, _ func(string) string) *cobra.Command {
+	own := o.Coverage
+	own.Stdout, own.Mode = out, plain
+
+	return coverage.NewCmdCoverage(own)
 }

@@ -23,6 +23,19 @@ type Part func(
 	ctx context.Context, out io.Writer, getenv func(string) string, args ...string,
 ) error
 
+// PartOf runs the command that build makes, and leaves its errors to the caller.
+func PartOf(build func(out io.Writer, getenv func(string) string) *cobra.Command) Part {
+	return func(
+		ctx context.Context, out io.Writer, getenv func(string) string, args ...string,
+	) error {
+		cmd := build(out, getenv)
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(args)
+
+		return cmd.ExecuteContext(ctx)
+	}
+}
+
 // Lint returns the packages that golangci-lint checks for the change from base.
 type Lint func(ctx context.Context, base string) string
 
