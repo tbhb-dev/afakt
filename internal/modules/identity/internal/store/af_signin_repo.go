@@ -10,17 +10,21 @@ import (
 	"fmt"
 	"uuid"
 
+	_ "embed" // The statements are files.
+
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
-// selectAFSignIns reads the sign-ins. $1 is the path of a sign-in's ID without the ID,
-// as a certificate's entry has it.
-const selectAFSignIns = `SELECT id, signed_in_at, key_sha256, computer_name,
-	(SELECT max(valid_until) FROM identity_certificates
-		WHERE subject_id = $1 || CAST(af_sign_ins.id AS text))
-	FROM af_sign_ins`
+var (
+	//go:embed queries/select_af_signins.sql
+	selectAFSignIns string
+	//go:embed queries/write_af_signin.sql
+	writeAFSignIn string
+	//go:embed queries/delete_af_signin.sql
+	deleteAFSignIn string
+)
 
 // isSignInID says whether afID is a UUID in its canonical form. Only that form names one
 // sign-in the same way in both databases and in the subject of its certificates.
@@ -40,14 +44,6 @@ func isKeyHash(hash string) bool {
 // WriteAFSignIn writes a sign-in. One with an ID that exists gets the new time, key and
 // computer name.
 func (s *Store) WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) error {
-	// excluded.updated_at is the column's default, which is the database's clock.
-	const write = `INSERT INTO af_sign_ins
-		(id, created_at, signed_in_at, key_sha256, computer_name)
-		VALUES ($1,$2,$2,$3,$4)
-		ON CONFLICT (id) DO UPDATE SET signed_in_at=excluded.signed_in_at,
-		key_sha256=excluded.key_sha256, computer_name=excluded.computer_name,
-		updated_at=excluded.updated_at`
-
 	if !isSignInID(signIn.ID) {
 		return fmt.Errorf("%w: the ID of an af sign-in", identity.ErrInvalid)
 	}
@@ -56,7 +52,7 @@ func (s *Store) WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) err
 		return fmt.Errorf("%w: the key's hash of an af sign-in", identity.ErrInvalid)
 	}
 
-	_, err := s.exec(ctx, write,
+	_, err := s.exec(ctx, writeAFSignIn,
 		signIn.ID, s.db.TimeValue(signIn.SignedInAt), signIn.KeySHA256, signIn.Computer)
 	if err != nil {
 		return fmt.Errorf("write an af sign-in: %w", err)
@@ -67,6 +63,18 @@ func (s *Store) WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) err
 
 // ReadAFSignIn returns one sign-in, or fails with identity.ErrAFSignInNotFound.
 func (s *Store) ReadAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error) {
+	return s.oneAFSignIn(ctx, afID, "")
+}
+
+// LockAFSignIn is [Store.ReadAFSignIn], and locks the row until the caller's transaction
+// ends.
+func (s *Store) LockAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error) {
+	return s.oneAFSignIn(ctx, afID, s.db.ForUpdate())
+}
+
+func (s *Store) oneAFSignIn(
+	ctx context.Context, afID, lock string,
+) (identity.AFSignIn, error) {
 	var signIn identity.AFSignIn
 
 	if !isSignInID(afID) {
@@ -79,7 +87,7 @@ func (s *Store) ReadAFSignIn(ctx context.Context, afID string) (identity.AFSignI
 		signIn, err = scanAFSignIn(scan)
 
 		return err
-	}, selectAFSignIns+" WHERE id=$2", spiffe.AFPath(""), afID)
+	}, selectAFSignIns+" WHERE id=$2"+lock, spiffe.AFPath(""), afID)
 
 	return signIn, err
 }
@@ -99,8 +107,6 @@ func (s *Store) ListAFSignIns(ctx context.Context) ([]identity.AFSignIn, error) 
 // identity.ErrAFSignInNotFound. The token that it came from stays as it is, and so do
 // the entries of its certificates.
 func (s *Store) DeleteAFSignIn(ctx context.Context, afID string) (string, error) {
-	const remove = "DELETE FROM af_sign_ins WHERE id=$1 RETURNING computer_name"
-
 	var computer string
 
 	if !isSignInID(afID) {
@@ -109,7 +115,7 @@ func (s *Store) DeleteAFSignIn(ctx context.Context, afID string) (string, error)
 
 	err := s.one(ctx, identity.ErrAFSignInNotFound, func(scan func(...any) error) error {
 		return scan(&computer)
-	}, remove, afID)
+	}, deleteAFSignIn, afID)
 
 	return computer, err
 }

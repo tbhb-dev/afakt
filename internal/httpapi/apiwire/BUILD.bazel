@@ -11,6 +11,7 @@ go_library(
     name = "apiwire",
     srcs = [
         "apiwire.go",
+        "caller.go",
         "routes.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/apiwire",
@@ -25,7 +26,10 @@ go_library(
 go_test(
     name = "apiwire_test",
     size = "small",
-    srcs = ["apiwire_test.go"],
+    srcs = [
+        "apiwire_test.go",
+        "caller_test.go",
+    ],
     deps = [
         ":apiwire",
         "//internal/platform/problemdetails",

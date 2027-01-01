@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getWhoami
+  summary: Show the sign-in of the certificate.
+  description: >-
+    The proof is the certificate of a sign-in of af. The server ignores an Authorization header.
+  responses:
+    '200':
+      description: The sign-in, and the end of the certificate.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Whoami.yaml}
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotSignedIn: the connection has no certificate of a sign-in that works now.'
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        DatabaseUnavailable or AuditUnavailable: the server can't check the request for now. Send it again.
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential. A refused proof has a record.
