@@ -23,4 +23,4 @@ Some answers don't have the header:
 
 A problem document from a server that records the request has that request's ID as `traceID`, and so does the log line for a failure of the server. A problem document from the web UI's listener has an ID of its own.
 
-Spans aren't wired into the server and worker programs yet. Workflows, workers, and workloads don't get the trace yet. For the rest, see observability in the [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md).
+If a person has set up a collector, the [span of each request](../engineering/architecture/observability/instrumentation.md#requests-of-the-server-and-worker) goes there under this ID. afakt doesn't pass the trace on to workflows or workloads yet, and a worker starts a new one for each request that it sends to the server. For the rest, see observability in the [cross-cutting concepts](../engineering/architecture/08-crosscutting-concepts.md).
