@@ -143,6 +143,24 @@ func TestLaunchReachesTheVM(t *testing.T) {
 	}
 }
 
+// Safety: without a scope, the worker refuses the instance before it gets the images,
+// and a launch starts no supervisor, and leaves no log and no lock.
+func TestRefusalWithoutAScope(t *testing.T) {
+	t.Parallel()
+
+	provider, instance := prepareLaunch(t)
+	provider.leave = func(context.Context, *exec.Cmd, string) error { return errGone }
+
+	err := provider.RunInstance(t.Context(), instance, 1, free, madeUpAccess)
+	_, logged := os.Stat(provider.supervisorLog(instance.Dir))
+
+	if !errors.Is(err, workloads.ErrNoScope) || !errors.Is(logged, os.ErrNotExist) ||
+		onlyInstance(t, provider).Held ||
+		!errors.Is(provider.CheckScope(t.Context()), workloads.ErrNoScope) {
+		t.Errorf("RunInstance() = %v, and the log: %v", err, logged)
+	}
+}
+
 // Safety: a managed launch asks the system to detach the supervisor from this
 // program's job. Inside a job that forbids breakaway, the default start fails
 // with Windows's refusal rather than running an attached supervisor.

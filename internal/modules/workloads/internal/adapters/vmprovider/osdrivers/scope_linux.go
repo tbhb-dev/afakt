@@ -5,11 +5,11 @@ package osdrivers
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
@@ -18,15 +18,14 @@ import (
 // probeLimit is how long the user manager has to make a scope for nothing.
 const probeLimit = 5 * time.Second
 
-// leaveService starts command through systemd-run, which makes the scope, keeps the
-// inherited files, and then becomes the command with the same process ID.
-func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
-	runtime := os.Getenv("XDG_RUNTIME_DIR")
-	if runtime == "" {
-		runtime = filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
-	}
-
-	manager := "XDG_RUNTIME_DIR=" + runtime
+// LeaveService makes command, which isn't started yet, run outside the service of
+// this program, so that a stop of the service doesn't end it. It starts through
+// systemd-run, which makes a scope with the name unit, keeps the inherited files, and
+// then becomes the command with the same process ID. An error says why command stays,
+// and leaves it as it was.
+func LeaveService(ctx context.Context, command *exec.Cmd, unit string) error {
+	manager := "XDG_RUNTIME_DIR=" + cmp.Or(os.Getenv("XDG_RUNTIME_DIR"),
+		"/run/user/"+strconv.Itoa(os.Getuid()))
 
 	// Without a user manager, systemd-run ends without the command, so ask first.
 	ctx, cancel := context.WithTimeout(ctx, probeLimit)
@@ -43,10 +42,8 @@ func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
 		return fmt.Errorf("no systemd user manager: %w: %s", err, bytes.TrimSpace(output))
 	}
 
-	scope := probe.Args[:len(probe.Args)-2] // Without what the probe ran.
-	command.Args = slices.Concat(
-		scope, []string{"--unit=" + unit, "--", command.Path}, command.Args[1:],
-	)
+	command.Args = slices.Concat(probe.Args[:len(probe.Args)-2], // Without what the probe ran.
+		[]string{"--unit=" + unit, "--", command.Path}, command.Args[1:])
 	command.Path = probe.Path
 	command.Env = append(command.Environ(), manager)
 

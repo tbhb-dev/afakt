@@ -16,8 +16,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,6 +23,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
@@ -64,9 +63,7 @@ func superviseStandIn() int {
 
 		// A save powers the machine off.
 		guest := guestThat(func(context.Context) error {
-			var off workloads.VMExit
-
-			machine.exited <- off
+			machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
 
 			return nil
 		})
@@ -113,21 +110,15 @@ func actAsWorker(t *testing.T) {
 func killedWorker(ctx context.Context, t *testing.T) Provider {
 	t.Helper()
 
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	self, selfErr := os.Executable() // The start fails with this error.
 
 	worker := exec.CommandContext(context.WithoutCancel(ctx), "./self",
 		"-test.run=^TestWorkloadOutlivesItsKilledWorker$")
-	worker.Path, worker.Args[0], worker.Err = self, self, nil
+	worker.Path, worker.Args[0], worker.Err = self, self, selfErr
 
 	worker.Env, worker.Stderr = append(os.Environ(), workerProcess+"=1"), os.Stderr
 
-	// On Windows, a job of the test's would forbid the supervisor to leave it.
-	if runtime.GOOS != "windows" {
-		process.Group(worker)
-	}
+	osdrivers.GroupAsService(worker)
 
 	output, err := worker.StdoutPipe()
 	if err == nil {
@@ -175,10 +166,12 @@ func TestWorkloadOutlivesItsKilledWorker(t *testing.T) {
 	defer cancel()
 
 	later := killedWorker(ctx, t)
+
+	var pid int
+
 	instance := onlyInstance(t, later)
 	record, err := os.ReadFile(instance.Dir + "/" + processRecord)
-	supervisor, _, _ := strings.Cut(string(record), " ")
-	pid, pidErr := strconv.Atoi(supervisor)
+	_, pidErr := fmt.Sscan(string(record), &pid)
 
 	if errors.Join(err, pidErr) != nil || !instance.Held {
 		t.Fatalf("no supervisor runs: %+v, %v", instance, errors.Join(err, pidErr))

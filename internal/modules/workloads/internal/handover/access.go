@@ -44,8 +44,8 @@ type wireAccess struct {
 	Origin      string         `json:"origin"`
 }
 
-// Encode writes the document at once, token included, to the supervisor's pipe. The
-// pipe then stays open, and nothing else goes over it.
+// Encode writes the document at once, token included, to the supervisor's pipe.
+// Nothing else goes over it.
 func (a Access) Encode(writer io.Writer) error {
 	var document bytes.Buffer
 

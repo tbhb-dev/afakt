@@ -161,7 +161,7 @@ func (s Server) Prepare(
 		return err
 	}
 
-	err = s.space(provider.State)
+	err = errors.Join(s.space(provider.State), provider.CheckScope(ctx))
 	if err == nil {
 		err = provider.Prepare(ctx, needs, image, progress)
 	}

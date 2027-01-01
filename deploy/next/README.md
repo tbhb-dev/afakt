@@ -43,7 +43,7 @@ A new worker waits until you join it, once. Start the services as below. Then ru
 
 ## A restart of the worker
 
-A stop, a crash, a restart, or an update of the worker leaves its running workloads alone. Each one goes on until its command ends, or until its deadline or time to live. The worker takes it over when it starts again. On Linux, your account needs a user manager for that, because the worker has it start each supervisor in a scope of its own. [Without one](../../docs/src/content/docs/knowledge/engineering/faults/worker-without-user-manager.md), a stop of the worker's service ends them.
+A stop, a crash, a restart, or an update of the worker leaves its running workloads alone. Each one goes on until its command ends, or until its deadline or time to live. The worker takes it over when it starts again. On Linux, your account needs a user manager for that, because the worker has it start each supervisor in a scope of its own. [Without one](../../docs/src/content/docs/knowledge/engineering/faults/worker-without-user-manager.md), the worker takes no workload.
 
 A release from before this change ends its workloads with its worker, so update to a release with it while no workload runs that you care about.
 

@@ -7,8 +7,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,6 +90,8 @@ type Provider struct {
 	reissue Reissue // Asks the server once, for vouch.
 	//exhaustruct:optional
 	start func(*exec.Cmd) error // Set only by tests, in place of (*exec.Cmd).Start.
+	//exhaustruct:optional
+	leave func(context.Context, *exec.Cmd, string) error // Set only by tests.
 }
 
 type guest struct {
@@ -127,6 +129,26 @@ func (p Provider) RunInstance(
 	p.reissue = reissue
 
 	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
+}
+
+// CheckScope says why a supervisor would end with this program, if it would.
+func (p Provider) CheckScope(ctx context.Context) error {
+	return p.leaveService(ctx, exec.CommandContext(ctx, "true"), "")
+}
+
+// leaveService is [osdrivers.LeaveService], or what a test has in its place.
+func (p Provider) leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
+	leave := osdrivers.LeaveService
+	if p.leave != nil {
+		leave = p.leave
+	}
+
+	err := leave(ctx, command, unit)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", workloads.ErrNoScope, err)
+	}
+
+	return err
 }
 
 func (p Provider) controlSocket(dir string) string {
@@ -228,6 +250,12 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	cmd.Stdin = spec
 
+	// Also a worker that's stopping starts the supervisor outside its service.
+	err = p.leaveService(context.WithoutCancel(ctx), cmd, handle.unit)
+	if err != nil {
+		return err
+	}
+
 	output, err := handle.openSupervisorLog()
 	if err != nil {
 		return err
@@ -236,13 +264,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	cmd.Stdout, cmd.Stderr = output, output
 
 	process.Detach(cmd)
-
-	// Also a worker that's stopping starts the supervisor outside its service.
-	stays := osdrivers.LeaveService(context.WithoutCancel(ctx), cmd, handle.unit)
-	if stays != nil {
-		slog.WarnContext(ctx, "the supervisor stays in this program's service, "+
-			"so a stop of the service will end its workload", "reason", stays)
-	}
 
 	err = p.startSupervisor(cmd, lock)
 	if err != nil {

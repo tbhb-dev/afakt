@@ -419,7 +419,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	disk.dir = t.TempDir()
 	disk.prepareError = workloads.PreparationError{
 		Reason: workloads.ImageReason,
-		Cause:  errWorkerFixture,
+		Cause:  workloads.ErrNoScope, // Its words go to the person.
 	}
 	claim := loopClaim()
 	server.offer.Reserved = []workloads.Offer{
@@ -432,6 +432,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	workerPass(t, loop, &claim)
 
 	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
+		server.refusal.Message != workloads.ErrNoScope.Error() ||
 		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
 		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
 	}
