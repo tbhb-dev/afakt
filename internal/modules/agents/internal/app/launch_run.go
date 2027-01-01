@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 // The size of the virtual machine of a launch.
@@ -45,7 +45,7 @@ type Runner struct {
 	ProjectID string
 	Store     Store
 	Workloads Workloads
-	Log       *slog.Logger
+	Records   *telemetry.AgentLaunches
 }
 
 // Create gives a launch its workload. A refusal of the workload ends the launch.
@@ -65,12 +65,10 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 
 	switch {
 	case reason != "":
-		r.Log.WarnContext(ctx, "no workload for an agent launch",
-			"launch_id", launchID, "reason", err)
-
-		return r.end(ctx, unstarted(launchID, agents.Failed, reason))
+		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason), time.Time{})
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, unstarted(launchID, agents.TimedOut, domain.NotTaken))
+		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken),
+			time.Time{})
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
@@ -195,7 +193,8 @@ func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, err
 		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun,
 	)
 	lost.WorkloadID = record.WorkloadID
-	err := r.end(ctx, lost)
+	record.CreatedAt = time.Time{} // Nobody knows whether a worker took it: no duration.
+	err := r.end(ctx, record, lost, time.Time{})
 
 	return err == nil, err
 }
@@ -211,10 +210,22 @@ func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
 	return nil
 }
 
-func (r Runner) end(ctx context.Context, result agents.Result) error {
-	err := r.Store.EndLaunch(ctx, result)
+// end records a launch's result. A worker took its workload at claimed, which is zero
+// if none did.
+func (r Runner) end(
+	ctx context.Context, record agents.LaunchRecord, result agents.Result, claimed time.Time,
+) error {
+	ended, err := r.Store.EndLaunch(ctx, result)
 	if err != nil {
 		return fmt.Errorf("record the launch's result: %w", err)
+	}
+
+	// A repeated activity finds the launch ended, and records nothing.
+	if ended {
+		launch := described(record.Launch)
+		launch.WorkloadID, launch.Worker = result.WorkloadID, result.Worker
+		launch.Outcome, launch.ExitCode = string(result.Outcome), result.ExitCode
+		r.Records.End(ctx, record.TraceParent, launch, record.CreatedAt, claimed)
 	}
 
 	return nil
@@ -237,7 +248,8 @@ func (r Runner) finish(
 		return false, err
 	}
 
-	err = r.end(ctx, domain.Conclude(record, instance, reader.Report(), missing))
+	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing),
+		instance.ClaimedAt)
 
 	return err == nil, err
 }

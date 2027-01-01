@@ -4,8 +4,11 @@
 package afaktserver_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -22,7 +25,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
+	"go.tbhb.dev/afakt/internal/platform/testutil/otlptest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
 
@@ -168,7 +173,7 @@ func open(t *testing.T, work *fakeWorkloads) server {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},
-		Workloads: work, ProjectID: project, Log: log,
+		Workloads: work, ProjectID: project, Log: log, Telemetry: nil,
 	})
 	if err != nil {
 		panic(err)
@@ -210,6 +215,10 @@ func launch() agents.Launch {
 	return agents.Launch{
 		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
+		Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+			Repository: "https://example.test/widgets.git",
+			Ref:        "", Branch: "", CreateBranch: false,
+		}},
 	}
 }
 
@@ -347,6 +356,7 @@ func TestSweptLaunch(t *testing.T) {
 
 	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
 		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", InstanceID: "",
+		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -399,4 +409,115 @@ func TestLaunchAfterRestart(t *testing.T) {
 	if requests, _, _ := work.seen(); result.Outcome != agents.Succeeded || len(requests) != 1 {
 		t.Errorf("result %+v after %d creates", result, len(requests))
 	}
+}
+
+// restarted is srv with a new module that records to got and log. The function that it
+// returns stops its worker, and sends the rest.
+func (srv server) restarted(
+	t *testing.T, work *fakeWorkloads, got otlptest.Collector, log *bytes.Buffer,
+) (server, func()) {
+	t.Helper()
+
+	_, providers, err := telemetry.Start(t.Context(), telemetry.Program{
+		Service: "test", Version: "test", Stderr: io.Discard, Level: slog.LevelInfo, Format: "json",
+		Lookup: func(name string) (string, bool) {
+			return got.URL, name == "OTEL_EXPORTER_OTLP_ENDPOINT"
+		},
+	})
+	if err != nil || providers == nil {
+		panic(err)
+	}
+
+	srv.module, err = afaktserver.New(afaktserver.Deps{
+		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
+		Profiles: ready{}, Workloads: work, ProjectID: project,
+		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	stop := srv.startWorker(t)
+
+	return srv, func() {
+		stop()
+		providers.Stop(t.Context(), deadline)
+	}
+}
+
+// A launch has its two spans and two log lines in one trace, also with a restart of the
+// server between them, and without a workload. None of them holds the prompt, the output,
+// why it failed, or a URL.
+func TestLaunchRecords(t *testing.T) {
+	t.Parallel()
+
+	var log bytes.Buffer
+
+	got, work := otlptest.Start(t), new(fakeWorkloads)
+	work.refusal = workloads.ErrInvalidWorkload
+	first := open(t, work)
+	srv, stop := first.restarted(t, work, got, &log)
+	refused := srv.submit(t)
+	reason := srv.await(t, refused).Reason
+	work.refusal, work.running = nil, true // Nothing reads them now.
+	ran := srv.submit(t)
+
+	stop()
+	work.release()
+
+	srv, stop = first.restarted(t, work, got, &log)
+	srv.await(t, ran)
+	stop()
+
+	// Each stop sent the durations of its run once.
+	points := (<-got.Metrics).String() + (<-got.Metrics).String()
+	if !strings.Contains(points, "afakt.agent_launch.wait.duration") ||
+		!strings.Contains(points, "afakt.agent_launch.run.duration") {
+		t.Errorf("the durations: %s", points)
+	}
+
+	kept := checkOneTrace(t, got, log.String(), refused, ran) + points
+	for _, hidden := range []string{
+		prompt, "ready", reason, "https:", workloads.ErrInvalidWorkload.Error(),
+	} {
+		if strings.Contains(kept, hidden) {
+			t.Errorf("a record holds %q: %s", hidden, kept)
+		}
+	}
+}
+
+// checkOneTrace looks for both spans and both lines of each launch in one trace, and
+// returns them all as text.
+func checkOneTrace(
+	t *testing.T, got otlptest.Collector, log string, launches ...string,
+) string {
+	t.Helper()
+
+	var text strings.Builder
+
+	found := map[string][][]byte{}
+
+	for len(got.Traces) > 0 {
+		sent := <-got.Traces
+		text.WriteString(sent.String())
+
+		for _, span := range sent.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans() {
+			launchID := span.GetAttributes()[0].GetValue().GetStringValue()
+			found[launchID] = append(found[launchID], span.GetTraceId())
+		}
+	}
+
+	for _, launchID := range launches {
+		lines := slices.DeleteFunc(strings.Split(log, "\n"), func(line string) bool {
+			return !strings.Contains(line, launchID)
+		})
+
+		ids := found[launchID]
+		if len(ids) != 2 || !slices.Equal(ids[0], ids[1]) || len(lines) != 2 ||
+			strings.Count(strings.Join(lines, ""), `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 {
+			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
+		}
+	}
+
+	return log + text.String()
 }

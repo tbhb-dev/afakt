@@ -10,11 +10,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -33,8 +35,9 @@ type Store interface {
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
 	// SetLaunchWorkload records the workload of a launch that hasn't ended.
 	SetLaunchWorkload(ctx context.Context, launchID, workloadID, instanceID string) error
-	// EndLaunch records the result of a launch. The first result stays.
-	EndLaunch(ctx context.Context, result agents.Result) error
+	// EndLaunch records the result of a launch. The first result stays. It says whether
+	// this call was that one.
+	EndLaunch(ctx context.Context, result agents.Result) (bool, error)
 	// UnendedLaunches returns the IDs of the project's launches without a result.
 	UnendedLaunches(ctx context.Context, projectID string) ([]string, error)
 }
@@ -58,6 +61,7 @@ type Service struct {
 	Store     Store
 	Profiles  Profiles
 	Workflows Workflows
+	Records   *telemetry.AgentLaunches
 }
 
 // Submit gives the launch an ID, and records and starts it if its LLM profile is ready.
@@ -80,13 +84,19 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 
 	record := agents.LaunchRecord{
 		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", InstanceID: "",
+		TraceParent: "",
 		Result: agents.Result{
 			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
 		},
 	}
 
-	err = s.Store.InsertLaunch(ctx, record)
+	err = s.Records.Accept(ctx, described(launch),
+		func(ctx context.Context, traceParent string) error {
+			record.TraceParent = traceParent
+
+			return s.Store.InsertLaunch(ctx, record)
+		})
 	if err != nil {
 		return "", fmt.Errorf("record the launch: %w", err)
 	}
@@ -101,6 +111,20 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 	}
 
 	return launch.LaunchID, nil
+}
+
+// described is what the records of a launch may say of its request.
+func described(launch agents.Launch) telemetry.AgentLaunch {
+	var repository string
+	if launch.Workspace != nil && launch.Workspace.Git != nil {
+		// A checked address has https, and no user, password, query, or fragment.
+		repository = strings.TrimPrefix(launch.Workspace.Git.Repository, "https://")
+	}
+
+	return telemetry.AgentLaunch{
+		ID: launch.LaunchID, Harness: launch.Harness, Model: launch.Model, Effort: launch.Effort,
+		Repository: repository, WorkloadID: "", Worker: "", Outcome: "", ExitCode: nil,
+	}
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and

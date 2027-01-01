@@ -30,6 +30,8 @@ const (
 // quote the prompt.
 var errRecord = errors.New("a stored agent launch can't be read")
 
+var errEnded = errors.New("the agent launch already has its result")
+
 // InsertLaunch records a launch that has no workload yet.
 func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) error {
 	key, keyErr := s.db.ID(launchPrefix, record.Launch.LaunchID)
@@ -46,8 +48,9 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	}
 
 	return s.exec(ctx, "insert agent launch", `INSERT INTO agent_launches
-		(id, project_id, request, created_at, state) VALUES ($1,$2,$3,$4,$5)`,
-		key, project, string(request), s.db.TimeValue(record.CreatedAt), running)
+		(id, project_id, request, created_at, state, traceparent) VALUES ($1,$2,$3,$4,$5,$6)`,
+		key, project, string(request), s.db.TimeValue(record.CreatedAt), running,
+		database.Optional(record.TraceParent))
 }
 
 func (s Store) exec(ctx context.Context, what, statement string, args ...any) error {
@@ -68,6 +71,7 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 type launchRow struct {
 	request, state                     string
 	workload, instance, worker, reason sql.NullString
+	traceParent                        sql.NullString
 	created                            database.Time
 	exitCode                           sql.NullInt64
 	stdout, stderr                     []byte
@@ -96,12 +100,12 @@ func (s Store) GetLaunch(
 	}
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, exit_code, stdout, stderr
+		worker_id, reason, exit_code, stdout, stderr, traceparent
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
 		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.exitCode,
-		&row.stdout, &row.stderr)
+		&row.stdout, &row.stderr, &row.traceParent)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -123,7 +127,7 @@ func (s Store) record(
 	}
 
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
-	record.CreatedAt = row.created.Time
+	record.CreatedAt, record.TraceParent = row.created.Time, row.traceParent.String
 
 	var workloadErr, instanceErr, workerErr error
 
@@ -177,14 +181,20 @@ func (s Store) SetLaunchWorkload(
 		workload, instance, key, running)
 }
 
-// EndLaunch records the result of a launch that hasn't ended. The first result stays.
-func (s Store) EndLaunch(ctx context.Context, result agents.Result) error {
+// EndLaunch records the result of a launch that hasn't ended. The first result stays,
+// and only the call that records it returns true.
+func (s Store) EndLaunch(ctx context.Context, result agents.Result) (bool, error) {
 	key, keyErr := s.db.ID(launchPrefix, result.LaunchID)
 	worker, workerErr := s.db.OptionalID(workerPrefix, result.Worker)
 
 	err := errors.Join(keyErr, workerErr)
 	if err != nil {
-		return fmt.Errorf("end agent launch: %w", err)
+		return false, fmt.Errorf("end agent launch: %w", err)
+	}
+
+	querier, err := s.db.Querier(ctx)
+	if err != nil {
+		return false, fmt.Errorf("end agent launch: %w", err)
 	}
 
 	var exitCode sql.NullInt64
@@ -193,11 +203,21 @@ func (s Store) EndLaunch(ctx context.Context, result agents.Result) error {
 	}
 
 	// The output is bytes, because a harness can write any byte.
-	return s.exec(ctx, "end agent launch", `UPDATE agent_launches
+	err = database.WriteOne(querier.QueryRowContext(ctx, `UPDATE agent_launches
 		SET state=$1, reason=$2, worker_id=$3, exit_code=$4, stdout=$5, stderr=$6, ended_at=$7
-		WHERE id=$8 AND state=$9`,
+		WHERE id=$8 AND state=$9 RETURNING id`,
 		string(result.Outcome), database.Optional(result.Reason), worker, exitCode,
-		[]byte(result.Stdout), []byte(result.Stderr), s.db.TimeValue(time.Now()), key, running)
+		[]byte(result.Stdout), []byte(result.Stderr), s.db.TimeValue(time.Now()), key, running),
+		errEnded)
+
+	switch {
+	case errors.Is(err, errEnded):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("end agent launch: %w", err)
+	}
+
+	return true, nil
 }
 
 // UnendedLaunches returns the IDs of the project's launches without a result, the

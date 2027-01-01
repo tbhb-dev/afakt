@@ -6,7 +6,6 @@ package app_test
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"reflect"
 	"slices"
 	"testing"
@@ -110,7 +109,7 @@ func follow(t *testing.T, fake *ended) (agents.LaunchRecord, error) {
 
 	store := newMemory(record)
 	runner := app.Runner{
-		ProjectID: project, Store: store, Workloads: fake, Log: slog.New(slog.DiscardHandler),
+		ProjectID: project, Store: store, Workloads: fake, Records: records(),
 	}
 
 	err := runner.Follow(t.Context(), launchID, func() {})

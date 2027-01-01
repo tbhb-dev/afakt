@@ -8,6 +8,7 @@ package afaktserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/workflows"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 // sweepPause is how often [Module.Run] looks for launches without a workflow.
@@ -46,6 +48,8 @@ type Deps struct {
 	// ProjectID is the ID of the server's project.
 	ProjectID string
 	Log       *slog.Logger
+	// Telemetry is where the module records its launches. Nil records only log lines.
+	Telemetry *telemetry.Providers
 }
 
 // Module is the module of agents in the server.
@@ -65,14 +69,20 @@ func New(deps Deps) (*Module, error) {
 
 	saved := store.New(deps.DB)
 
+	records, err := telemetry.NewAgentLaunches(deps.Telemetry, deps.Log)
+	if err != nil {
+		return nil, fmt.Errorf("record agent launches: %w", err)
+	}
+
 	return &Module{
 		log: deps.Log,
 		service: app.Service{
 			ProjectID: deps.ProjectID, Store: saved, Profiles: deps.Profiles,
 			Workflows: temporal.Launches{Client: deps.Temporal, Queue: deps.TaskQueue},
+			Records:   records,
 		},
 		runner: app.Runner{
-			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Log: deps.Log,
+			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Records: records,
 		},
 	}, nil
 }

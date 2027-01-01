@@ -26,6 +26,7 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 | [`faults.Call` and `faults.Retry`](../fdir/resilience.md) | Each call that leaves the process | [A span and a duration for each call](#calls-that-leave-the-process) |
 | [Temporal interceptors](../fdir/workflows.md#who-reports) | Each workflow and activity | A span, a count, and a duration |
 | Command wrapper | Each command of `afakt` and afakt's other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
+| [Agent launch records](#agent-launches) | Each agent launch in the server | A span and a log line when it's accepted and when it ends, and two durations |
 | A function for a slow step (proposed) | A slow step inside one of those | A span |
 
 One wrapper per boundary is enough. The same one also has the deadline, the tries, and the fault, so nobody can add one and forget the other.
@@ -54,6 +55,35 @@ Each call has one span, whatever its number of tries. The span has the name of t
 | `canceled` | The caller canceled, and no try had worked. A cancel during the last reports comes too late. |
 
 `faults` refuses a call inside another one before its first try, so that one has no span.
+
+### Agent launches
+
+The server records each agent launch when it accepts it, and again when it gets its result. At the accept, the span `agent_launch.accept` is a child of the request's span, if there is one. Its W3C `traceparent` goes into the database with the launch, so that `agent_launch.end` joins the same trace, also after a restart. Both spans are short, and nothing is open while the agent runs. A log line goes with each of them, `agent launch accepted` or `agent launch ended`. It has the `trace_id` if there's a trace.
+
+A span and its line have these attributes, as far as the launch has them:
+
+| Attribute | Value |
+| --- | --- |
+| `afakt.agent_launch.id` | The launch |
+| `afakt.agent_launch.harness` | `claude`, `codex`, or `agy` |
+| `gen_ai.request.model` | The model in the request |
+| `afakt.agent_launch.effort` | The effort in the request |
+| `afakt.repository` | The host and path of the repository, without `https://` |
+| `afakt.workload.id` | The workload, at the end |
+| `afakt.worker.id` | The worker, at the end |
+| `afakt.agent_launch.outcome` | `succeeded`, `failed`, `cancelled`, `timed-out`, or `lost`, at the end |
+| `process.exit.code` | The harness's exit status, at the end |
+
+Leave the prompt, the output, the reason of a launch, the text of an error, tokens, and URLs out of these records.
+
+For durations, the server has histograms in seconds, labeled only with the harness and the outcome:
+
+- `afakt.agent_launch.wait.duration`, from the accept until a worker takes the workload, or until the result if none does.
+- `afakt.agent_launch.run.duration`, from there to the result. A launch that no worker took has none.
+
+With a workload that's gone from the server, nobody knows whether a worker took it, so that launch adds to neither histogram. Only the step that saves a result records it, so a retried activity doesn't record it twice. A server that ends between the two loses that record.
+
+The spans and histograms go to the collector as [the records of the server](#records-of-the-server-and-worker) do.
 
 ### Sending to a collector
 
