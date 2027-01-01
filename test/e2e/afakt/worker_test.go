@@ -56,10 +56,10 @@ func TestNamedWorkerLog(t *testing.T) {
 
 	folder := shortFolder(t)
 	program := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	temporal, _ := startService(t, serverCommand(t.Context(), program, folder, "0"), io.Discard)
+	temporal, _ := startService(t, serverCommand(t.Context(), program, folder), io.Discard)
 
 	program = testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
-	worker := serverCommand(t.Context(), program, folder, "0", "--name=alpha",
+	worker := serverCommand(t.Context(), program, folder, "--name=alpha",
 		"--temporal-address="+temporal.Temporal, "--temporal-namespace="+temporal.Namespace)
 
 	var out bytes.Buffer
