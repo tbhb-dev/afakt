@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Automatic agent attribution
-description: The facts that the everyday command-line program detects about the agent that runs it, how it sends them, and what the server keeps.
+description: How the everyday command-line program finds the agent that runs it, what it reads about it, how it sends that, and what the server keeps.
 x-afakt-id: 01mb7gtzdfetttnrr4jyx7x7pp
 x-afakt-relations: {part-of: [index.md]}
 generated:
@@ -16,58 +16,83 @@ sidebar: {label: Attribution, order: 3}
 
 # Automatic agent attribution
 
-`af` finds out which agent runs it, and sends that with each request. The agent doesn't run anything for it. These values are claims, which a program can omit or invent. They don't widen what a session may do.
+`af` finds out which agent runs it, and sends that with each request. The agent doesn't run anything for it, and the operator doesn't set anything up in a harness. These values are claims, which a program can omit or invent. They don't widen what a session may do.
 
-## Detected attributes
+The sources on this page come from a trial on macOS with Claude Code 2.1.358, Codex 0.180.0, and agy 1.6.7, and on Linux with agy alone.
 
-`af` never guesses a value. In the table, **seen** means that a check found it on Linux with Claude Code 2.1.346. **Code** means that it comes from reading the tool that writes commit trailers today, without a trial. **Fields seen** means that session files of Codex 0.166.0 have the field.
+## Which agent ran the command
 
-| Attribute | Claude Code | Codex | agy | Without it |
-| --- | --- | --- | --- | --- |
-| Harness | `CLAUDECODE` (seen) | `CODEX_THREAD_ID` (code) | `ANTIGRAVITY_CONVERSATION_ID` (code) | The request looks like the person's |
-| Version | `AI_AGENT` (seen) | `CODEX_VERSION`, else the session file (code) | `ANTIGRAVITY_LS_VERSION` (code) | Harness alone |
-| Session ID | `CLAUDE_CODE_SESSION_ID` (seen) | `CODEX_SESSION_ID` (code) | The root of `ANTIGRAVITY_CONVERSATION_ID`, from agy's folder (code) | Left out |
-| Subagent | Only with hooks (code) | `CODEX_THREAD_ID`, if it isn't the session (code) | `ANTIGRAVITY_CONVERSATION_ID`, if it has a parent (code) | Left out |
-| Model | The session's transcript, a file (seen) | The session file (code, fields seen) | Only a hook (code) | Left out |
-| Effort | `CLAUDE_EFFORT` (seen) | The session file (code) | Only a hook (code) | Left out |
-| Surface | `CLAUDE_CODE_ENTRYPOINT` (seen) | The session file (code, fields seen) | `cli`, from the version variable (code) | Left out |
+**The nearest harness process decides (proposed).** `af` walks up its parent processes, at most 32 of them, to the first one whose program is `claude`, `codex`, or `agy`. That's the harness, and `af` reads the variables of that harness only.
 
-- **Claude Code doesn't have a variable for the model.** `CLAUDE_CODE_EXECPATH` ended in `claude` and not in a version, although commit trailers take the version from it.
-- **Nobody ran Codex 0.171.0 or agy 1.6.7 for this.** Their programs contain the names of the variables above. Which of them a command gets needs a trial.
-- **Codex's session files from version 0.166.0** have the model in the turn record, and the effort under `collaboration_mode.settings.reasoning_effort`, which was empty. The trailer tool looks for `effort` elsewhere. A trial with a set effort has to show the place.
-- **`AI_AGENT` alone** means an agent of an unknown harness.
+**Without such a process, `af` doesn't send an agent,** even if variables of a harness are there. Everything that a harness starts inherits them. In the trial, commands that ran through the shared background server of Codex also carried another harness's variables, from the session that had started the server.
 
-The values have the form of the [commit trailers](../../engineering/guides/commit-identity.md): the harness is `claude-code`, `codex`, or `antigravity`, with `:VERSION` if known. Claude's model gets `anthropic:` in front, and Codex's `openai:`. agy's model gets what the trailers give it: the provider and model for a name in their table, and otherwise the whole name.
+**In seven nested cases,** such as Claude Code in Codex, and three harnesses deep, the nearest process was always right. A fixed order of harnesses picks the wrong one.
 
-**A failed detection doesn't fail the command.** An error leaves the value out. Detection takes at most 50 ms. `af` reads no more than the last 256 KiB of a harness's file, and drops what it hasn't found in time.
+- **An agent's command without its harness among the parents,** such as one in a terminal multiplexer that has detached from the agent, looks like the person's.
+- **Windows:** a snapshot of the processes gives each one its parent. Windows can give a dead parent's ID to a new process, so `af` also compares the start times.
 
-**These files belong to the harnesses and change without notice.** `af` reads only the fields that it knows. A changed file costs a detail, and the command runs as before. After an update of a harness, check the request log, or later `af auth status`.
+## Variables in the first version
 
-**One package detects agents.** Today, `IsAgent` in `internal/platform/cli/output.go` and `internal/cmdutil/output.go` looks at `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. It picks an output format with it, and keeps agents from getting questions. A new package `internal/platform/agentdetect` takes its place, and `IsAgent` goes in the same change. Reading parent processes differs by system. That part belongs in the package for processes below `internal/driver`, or `osdrivers` in the [new layout](../0018-module-layout/index.md).
+The first version reads variables and no files:
 
-## A harness that another one started
+| Attribute | Claude Code | Codex | agy |
+| --- | --- | --- | --- |
+| Harness | Nearest process | Nearest process | Nearest process |
+| Version | `AI_AGENT` | `CODEX_VERSION` | `ANTIGRAVITY_LS_VERSION`, without `cli-` in front |
+| Session, the root one | `CLAUDE_CODE_SESSION_ID` | `CODEX_SESSION_ID` | `ANTIGRAVITY_ROOT_CONVERSATION_ID` |
+| Subagent | Left out | `CODEX_THREAD_ID`, if it isn't the session | `ANTIGRAVITY_CONVERSATION_ID`, if it isn't the session |
+| Effort | `CLAUDE_EFFORT` | Later | Later |
+| Surface | `CLAUDE_CODE_ENTRYPOINT` | Later | Later |
 
-The inner harness inherits the variables of the outer one. Commit trailers take a fixed order today: agy, then Codex, then Claude Code. When Codex starts Claude Code, they name Codex, which is wrong.
+Each of these was right in every trial, and `CLAUDE_EFFORT` was also right in a subagent.
 
-**Proposed: the nearest harness among the parent processes counts.**
+- **`AI_AGENT` holds the version inside a longer value,** such as `claude-code_2-1-346_agent`.
+- **The first version leaves out Claude Code's subagent.** No variable identifies it. Only the session files can, by a comparison of command texts. That format is internal, the line can come seconds after the command has started, and one comparison picked the wrong agent. The request then has the root session, which is right.
+- **The values have the form of the [commit trailers](../../engineering/guides/commit-identity.md):** the harness is `claude-code`, `codex`, or `antigravity`, with `:VERSION` if known.
+- **`af` leaves out what a source doesn't give.** A failed detection doesn't make the command fail, and the first version has no reason to wait for anything.
 
-1. Without a variable of a harness and without `AI_AGENT`, there's no agent, and detection ends.
-2. Otherwise, `af` walks up at most 32 parents. The first one whose program is `claude`, `codex`, or `agy` is the harness, and `af` reads the variables of that one.
-3. If the walk doesn't find one, such as under a terminal multiplexer, the variables decide. With those of one harness, it's that one. Otherwise, the harness is `unknown`, without a session.
+## How firm the sources are
 
-- **Checked on Linux:** the parents of a command of Claude Code are `bash` and then `claude`. The process names of Codex and agy, and those on macOS, need a trial.
-- **Windows:** a snapshot of the processes gives each one its parent. Windows can give a dead parent's ID to a new process, so `af` also compares the start times. Nobody has checked this, also not under Git Bash.
-- **The result can be the wrong session.** A terminal multiplexer that an agent started keeps its variables, and `af` then takes a person's command in it for that session's.
+The vendor documents `CLAUDE_CODE_SESSION_ID` and `CLAUDE_EFFORT`. `AI_AGENT`, `CLAUDE_CODE_ENTRYPOINT`, and the variables of Codex and agy aren't in the vendors' pages that the trial read. Codex sets its own in its public source.
+
+**A test compares them with each new release** of a harness that the operator installs. It has that harness run one `af` command, and fails if a value of the table is missing or has another form.
+
+## Later: the session files
+
+A later step reads what no variable gives, from the files that a harness keeps about its sessions:
+
+| Harness | Values | Source |
+| --- | --- | --- |
+| Codex | Model and effort | The latest `turn_context` of the thread's rollout file |
+| agy | Model and effort | The `model` of the conversation's transcript |
+| Claude Code | Model of the main agent | The session's transcript. Its line can come late |
+
+- **Codex's and agy's values were right in every trial.** Each vendor calls its format internal, or doesn't describe it.
+- **Claude Code's model is the main agent's.** No variable says whether a subagent ran the command. Proposed: the later step leaves the model out while a subagent of the session runs, after a trial of how the files show that.
+- **Models have the form of the trailers too.** Claude's gets `anthropic:` in front, and Codex's `openai:`. agy's gets what the trailers give it: the provider and model for a name in their table, and otherwise the whole name.
+- **Reading has bounds.** Detection takes at most 50 ms. `af` reads no more than the last 256 KiB of a harness's file, and drops what it hasn't found in time.
+- **These files belong to the harnesses and change without notice.** `af` reads only the fields that it knows. A changed file costs a detail, and the command runs as before.
+
+## Trials before the build
+
+Try the walk up the processes and the variables on Linux with Claude Code and Codex, and on Windows with all three harnesses, also under Git Bash. On Linux, agy was right in a container. The trial didn't cover Windows.
+
+## One package detects agents
+
+Today, `IsAgent` in `internal/platform/cli/output.go` and `internal/cmdutil/output.go` looks at `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID`. It picks an output format with it, and keeps agents from getting questions. A new package `internal/platform/agentdetect` takes its place, and `IsAgent` goes in the same change. Reading parent processes differs by system. That part belongs in the package for processes below `internal/driver`, or `osdrivers` in the [new layout](../0018-module-layout/index.md).
+
+**Whether to ask a question still depends on the variables (proposed),** and not on the nearest process. An inherited variable at worst costs a person a question, while an agent that the walk misses would wait at one.
 
 ## The header
 
-`af` sends one header, `Afakt-Agent`, on each request, with and without a sign-in. `afakt` sends it too (proposed), because it uses the same client.
+When `af` finds an agent, it sends one header, `Afakt-Agent`, on each request, with and without a sign-in. `afakt` sends it too (proposed), because it uses the same client.
 
 ```text
-Afakt-Agent: harness=codex:0.171.0;session=0199c1a2-7b3e-7c11-9a4f-2f6d1e8b5c40;model=openai:gpt-6.1-sol;effort=high;surface=exec
+Afakt-Agent: harness=claude-code:2.1.358;session=0199c1a2-7b3e-7c11-9a4f-2f6d1e8b5c40;effort=high;surface=cli
 ```
 
 - **Fields:** `harness`, `session`, `subagent`, `model`, `effort`, and `surface`, as `key=value` pairs with `;` between them, as in a trailer. Only `harness` is always there.
+- **`session` is the root session,** and `subagent` is the agent's own ID, if it differs.
 - **Limits:** a value has at most 128 visible characters of the American Standard Code for Information Interchange (ASCII), without `;` and `,`. The header has at most 1,024 bytes. `effort` is one of the trailer's words.
 - **`af` drops a value that breaks a limit.** The request remains valid.
 - **The server takes what it can read.** It skips a bad pair, an unknown or repeated key, and what's past the limit. A bad header never makes it refuse the request.
@@ -91,19 +116,3 @@ A standard header doesn't fit. `User-Agent` names the program that sends the req
 ## The session ID
 
 **The server keeps the real ID,** because only that finds a session on the computer. Beside it, the server keeps `sha-256-64:` and the first 16 hex digits of the ID's SHA-256, which is the form in a [commit trailer](../../engineering/guides/commit-identity.md#value-grammar). Public places such as commit messages have only the hash. To find the run behind a commit, search the launches and the audit log for that `session` or `subagent` hash.
-
-## Hooks
-
-Harness and session ID don't need a hook.
-
-| Gap | Proposed |
-| --- | --- |
-| Claude Code's model | Read the transcript. While a subagent of the session runs, leave the model out, because the transcript can't say which agent ran the command |
-| Claude Code's effort | `CLAUDE_EFFORT`. Nobody has checked its value in a subagent |
-| Claude Code's subagent | Leave it out. Telling it takes hooks that record each command, matched against the parent processes |
-| Codex's model, effort, version, and subagent | The session file and variables, without a hook |
-| agy's model and effort | A hook, after a trial |
-
-**The operator installs the hook,** as one entry in their own agy settings. afakt never writes a harness's settings. The hook runs a command of `af`, which saves the model and effort of the conversation in a file that only the operator can read. Later commands read it by the conversation ID. A missing hook, or a changed form, costs these two values, and the command runs as before.
-
-A trial with agy 1.4.12 found that hooks from a project's folder didn't run in print mode. Nobody checked this with 1.6.7, or with a hook in the user's own settings.

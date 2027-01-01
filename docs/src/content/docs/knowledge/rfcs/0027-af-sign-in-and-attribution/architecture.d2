@@ -14,7 +14,7 @@ client_host: User's computer {
   operator: "Operator or\nagent session" {class: external-entity}
   af: "af" {class: process}
   keystore: "Key store\n(Keychain, Credential\nManager, or 0600 file)" {class: data-store}
-  state: "signin.json\n(certificate, bundle,\nkey ID)" {class: data-store}
+  state: "signin.json\n(certificate, bundle,\nkey store choice)" {class: data-store}
 
   operator -> af: "commands,\nprocess env"
   af -> state: "read or replace,\nlocal file"

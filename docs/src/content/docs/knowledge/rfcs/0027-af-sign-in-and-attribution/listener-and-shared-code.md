@@ -98,15 +98,15 @@ Moving the `worker_tokens` table into `identity` would force a behavior change i
 - Pure token-use validation rules (expiry, repeat-key idempotency, and error semantics, which today live in `domain.JudgeJoin` in `workloads/internal/domain/worker_join.go`) move to `internal/modules/identity` (which `workloads` already imports via the root package without a cycle).
 - Both flows share JWT-SVID signing in `identity` and token checks in `internal/platform/spiffe`, along with string encoding in `internal/platform/joinstring` and command-line prompting in `internal/platform/cli`.
 
-That preserves single-transaction atomicity and zero-behavior-change refactoring for `worker join`, at the small cost of about 120 lines of straightforward SQL in `identity`'s store for `af_tokens`. If the operator prefers one `one_time_tokens` table in `identity` with two-step compensation for `worker join`, the questions table notes that trade-off.
+That preserves single-transaction atomicity and zero-behavior-change refactoring for `worker join`, at the small cost of about 120 lines of straightforward SQL in `identity`'s store for `af_tokens`. It departs from what the operator agreed to, which is both tables in `identity`. Following that takes a two-step compensation in `worker join`, and the [questions](index.md#questions-for-the-operator) put the choice to the operator.
 
 ### What stays apart
 
 Parts that only look alike remain independent rather than adding a switch between workers and `af`:
 
-- **Worker's signed statement (`afakt-worker-statement+jwt`).** A worker separates its lasting key from its 1-hour certificate key, so it needs a signed statement to prove possession of the lasting key. `af` has one key per sign-in (the certificate's own key), whose certificate request signature already proves possession at login.
+- **Worker's signed statement (`afakt-worker-statement+jwt`).** A worker separates its lasting key from its 1-hour certificate key, so it needs a signed statement to prove possession of the lasting key. `af` has one key from its first sign-in to its sign-out, the certificate's own, whose certificate request signature already proves possession at login.
 - **Worker's background session and renewal loop (`worker_session.go`).** Workers run as daemons with sleep recovery, backoff loops, `run` numbers, and duplicate-key detection. `af` is a short-lived command-line tool that talks straight to `afakt-server` without a daemon or local socket.
-- **Local state records (`workerrecord.Folder` vs `af`'s `signin.json`).** A worker refuses a second join until `afakt worker leave` and tracks hypervisor and worker state. `af auth login` replaces an existing sign-in atomically with generation-named keys and stores its certificate and `keyInFile` choice.
+- **Local state records (`workerrecord.Folder` vs `af`'s `signin.json`).** A worker refuses a second join until `afakt worker leave` and tracks hypervisor and worker state. `af auth login` atomically replaces the certificate of an existing sign-in and keeps its key. It also records the `keyInFile` choice.
 - **Listeners (`worker` API vs `af` API).** Each service has its own port and `http.ServeMux`, and enforces its own `VerifyConnection` subject-kind check (`KindWorker` vs `KindAF`), so no branch or switch can mix the two.
 
 ## Build steps
@@ -129,20 +129,21 @@ Each step fits in one pull request of at most 400 added code lines with its test
 | --- | --- | --- |
 | 6 | Add `internal/platform/osdrivers/machineid` (Linux `/etc/machine-id`, macOS `IOPlatformUUID`, Windows `MachineGuid`) and deterministic UUIDv5 derivation | Unit tests on all three OSes verify stability and fail closed on missing IDs |
 | 7 | Add `KindAF`, `KindAFToken`, `ServiceAFAPI`, `AFCertificateLifetime` (24 hours), `AFAPIConfig`, `AFAtRequest`, and `CheckAFToken` to `internal/platform/spiffe` and `identity` | Tests pass for every cell of the cross-proof matrix across workers, workloads, the server, and `af` |
-| 8 | Add `af_tokens` and `af_signins` tables (SQLite and PostgreSQL), token create/list/delete, login exchange (public-key check and 60-second active-replacement overlap), sign-in list/delete, and audit records in `identity` | Store contract tests pass on SQLite and PostgreSQL, including 100 concurrent logins with one token |
+| 8 | Add `af_tokens` and `af_signins` tables (SQLite and PostgreSQL), token create/list/delete, login exchange with the public-key check, sign-in list/delete, and audit records in `identity` | Store contract tests pass on SQLite and PostgreSQL, including 100 concurrent logins with one token, and a sign-in with another key ends the one before |
 | 9 | Add socket-only `afakt auth` routes and the `af` API listener (`server.af_api_*`) with `/v1/auth/login`, `/v1/auth/whoami`, `/v1/auth/session`, and allowlisted `agents` and `workloads` routes with per-request checks and stream cancellation | Integration tests confirm allowlist, revocation at once, expiry cancellation, and refusal of secrets, workers, and administration routes |
 | 10 | Add `afakt auth token create|list|delete` (with `--plain` and `--dry-run`) and `afakt auth list|delete` on `afakt` | End-to-end tests pass, including lost-answer handling and log redaction |
-| 11 | Add `af`'s atomic state store (`signin.json` + generation-named key via `keystore` with `ForbidPrompts` on macOS and `--key-in-file`), `af auth login|status|logout`, `/.afakt` workload refusal, and `af`'s TLS client wiring | Concurrency test with 20 simultaneous `af` readers during re-login passes on Linux, macOS, and Windows. Signed-in `af agent run` works against a remote server |
-| 12 | Add signed macOS release build for `af` and run the four pre-release Keychain and Codex sandbox trials | All four trials pass and have recorded evidence |
+| 11 | Add `af`'s state store (`signin.json`, replaced atomically, and one key via `keystore`, with `ForbidPrompts` on macOS and `--key-in-file`), `af auth login|status|logout`, `/.afakt` workload refusal, and `af`'s TLS client wiring | 20 simultaneous `af` readers during a daily sign-in pass on Linux, macOS, and Windows, and a certificate from before a sign-out is refused. Signed-in `af agent run` works against a remote server |
+| 12 | Add `af` to the programs that a release builds and that `ci/release/macos-sign.sh` signs | A release has an `af` for macOS that passes the script's checks |
+| 13 | Run the four [Keychain and Codex sandbox trials](sign-in.md#required-trials-before-a-release), with an update from one signed release to the next | All four trials pass and have recorded evidence |
 
 ### Automatic agent attribution
 
-These steps don't wait for sign-in and can run in parallel once the attribution trial finishes:
+These steps don't wait for sign-in and can run in parallel. The first starts after the [trials on Linux and Windows](attribution.md#trials-before-the-build):
 
 | Step | Pull request | Done when |
 | --- | --- | --- |
-| 13 | Add `internal/platform/agentdetect` (replacing `IsAgent` in the same change), `Afakt-Agent` header, request log fields, audit `afakt.claims`, and launch `requesterClaims` | Requests from each harness and a plain terminal record the expected claims without failing on bad values |
-| 14 | Add remaining attributes from variables and session files (model, effort, subagent, surface, version), plus agy hook if a trial confirms it runs | Detection stays within 50 ms and drops unknown or unreadable fields cleanly |
+| 14 | The first version, on Linux, macOS, and Windows: add `internal/platform/agentdetect` for the walk up the processes and the [variables](attribution.md#variables-in-the-first-version). It replaces `IsAgent` in the same change. Also add the `Afakt-Agent` header, request log fields, audit `afakt.claims`, and launch `requesterClaims` | Sessions of each harness on each system record the claims of the table, a plain terminal records none, and a bad value doesn't fail a request |
+| 15 | Read the [session files](attribution.md#later-the-session-files) for model and effort | Detection stays within 50 ms and drops unknown or unreadable fields cleanly |
 
 ### Later
 

@@ -35,7 +35,7 @@ Agents in Claude Code, Codex, and agy sessions on the operator's computer run `a
 2. **The certificate lasts 24 hours, with no renewal in the first version.** After 24 hours, a person or a daily script signs in again. Automatic renewal by each `af` command comes later, without a background program.
 3. **`af` shares its sign-in code with `worker join`.** The shared pieces move into `internal/platform` and `internal/modules/identity` first, each in a pull request that doesn't change behavior, before `af` uses them.
 4. **The `secret` commands stay on `afakt` for now.** The server exposes only what `agent` and `workload` need on `af`'s listener, and keeps secrets, workers, sign-in tokens, and administration on its Unix socket.
-5. **`af` detects the agent that runs it** and sends what it found with each request. The server stores that beside the caller, as a claim. See [attribution](attribution.md).
+5. **`af` detects the agent that runs it,** by the nearest harness process and that harness's variables, and sends what it found with each request. The server stores that beside the caller, as a claim. See [attribution](attribution.md).
 6. **Until the sign-in exists, `af` uses the server's Unix socket as on `main`.** It doesn't open an SSH connection.
 
 The operator settled points 1, 2, 3, 4, 6, and the principle of point 5. Everything else in this RFC is a proposal. The RFC on essential agent commands settles the commands under `af agent` and `af workload`, and who may see, steer, and stop a run.
@@ -78,7 +78,7 @@ ssh server.example.com afakt auth token create --plain | af auth login - --yes
 | --- | --- |
 | [Sign-in](sign-in.md) | Commands, pasted string, deterministic identity, key lifecycle, concurrent commands, trust bundle, key storage, trials, and behavior inside a workload |
 | [Listener and shared code](listener-and-shared-code.md) | The `af` API listener, route allowlist, future integration with RFC-0022, shared code moves from `worker join`, what stays apart, and the build steps |
-| [Attribution](attribution.md) | What `af` detects about the agent that runs it, the `Afakt-Agent` header, server storage, session hashes, and hooks |
+| [Attribution](attribution.md) | How `af` finds the agent that runs it and what it reads, the `Afakt-Agent` header, server storage, session hashes, and what's left to try |
 | [Security and threats](security.md) | The new credential in the threat model, risks and limits, cross-proof refusal matrix, audit records, and accepted risks |
 
 ## Requirements
@@ -90,15 +90,17 @@ These are the requirements that the design needs, to become records when afakt b
 - `af auth login` checks that the server's certificate matches the trust bundle and has the exact SPIFFE ID `spiffe://DOMAIN/server` before it sends the one-time token.
 - `af auth login` shows the server address and trust domain and asks for confirmation at the terminal unless the caller passes `--yes`. Without a terminal and without `--yes`, it refuses without sending anything.
 - `af` derives a deterministic Version 5 Universally Unique Identifier (UUIDv5) from the operating system, the system's machine ID, and the local user name, and never sends the raw machine ID off the computer.
-- `af` generates an ECDSA P-256 private key at sign-in that never leaves the computer and stores it in the system store (or a user-chosen `0600` file). On macOS, it forbids Keychain prompts, and it pairs each certificate with its matching key atomically so concurrent commands never read a mismatched pair.
+- `af auth login` makes an ECDSA P-256 private key if there's none, and otherwise asks for a certificate for the one that's there. The key never leaves the computer, and stays in the system store (or a `0600` file, chosen at the first sign-in) until `af auth logout` deletes it. On macOS, `af` forbids Keychain prompts.
+- Concurrent `af` commands read `signin.json` and the key without a lock, and a command that writes them takes one.
 - The server signs an X.509-SVID for `spiffe://DOMAIN/af/ID` valid for 24 hours (backdated 10 minutes), taking only the public key from the certificate request, and records it in its list of issued certificates and in the active sign-in record.
-- On every request to the `af` API, the server verifies the certificate's trust chain, exact `/af/ID` subject, expiry, issued-certificate entry, and active sign-in public key. It cancels open streams when the certificate ends or when somebody deletes the sign-in.
-- Deleting a sign-in (`af auth logout` or `afakt auth delete ID`) ends the certificate at once. A certificate issued before a sign-out or deletion never works again after a later sign-in with the same ID.
-- A new `af auth login` before the previous 24-hour certificate ends replaces the sign-in without interrupting commands already in flight or runs already started on the server.
+- On every request to the `af` API, the server verifies the certificate's trust chain, exact `/af/ID` subject, expiry, issued-certificate entry, and active sign-in public key. It cancels open streams when the certificate ends, when somebody deletes the sign-in, or when a sign-in with another key replaces it.
+- Deleting a sign-in (`af auth logout` or `afakt auth delete ID`) ends its certificates at once. A certificate issued before a sign-out or deletion never works again after a later sign-in with the same ID.
+- A new `af auth login` with the same key leaves earlier certificates good until their own ends, and doesn't interrupt commands in flight or runs on the server. A sign-in with the same ID and another key ends the one before at once.
 - The `af` API listener mounts only its own auth routes and the allowlisted `agent` and `workload` routes, refusing secrets, workers, sign-in token management, and administration routes.
 - Inside a workload (`/.afakt` present), `af` refuses `af auth login` and `af auth logout` and uses the workload's own identity instead.
 - Without a valid sign-in or after the 24-hour certificate ends, any `af` command exits at once with status `4`, never starts a sign-in, and prints the next command to run.
-- `af` sends the harness and session ID of the agent that runs it with each request. Failed detection never fails the command, detection adds at most 50 ms, invalid values drop without failing the request, and an unclear harness sends `unknown` without a session.
+- `af` takes the agent from the nearest `claude`, `codex`, or `agy` among its parent processes and reads only that harness's variables. Without such a process, it doesn't send an agent.
+- `af` sends the harness and session ID of that agent with each request. It leaves out what a source doesn't give. A failed detection doesn't make the command fail, and an invalid value doesn't make the request fail. The first version doesn't read files. Reading session files later takes at most 50 ms.
 - The server saves the attributes of an agent in `afakt.claims` and on launches as claims. A claim never sets the actor or grants a right, every view of a person's action with claims shows the session, and a request from a workload keeps the launch and agent from the server's own records.
 - No token, private key, pasted string, or certificate request appears in logs, traces, errors, or Temporal.
 
@@ -128,15 +130,8 @@ Approved pages don't change in this draft. Once the operator approves this RFC, 
 | Question | Recommendation | What it changes |
 | --- | --- | --- |
 | [What happens to the `af` API listener](listener-and-shared-code.md#after-person-sign-in-arrives) once RFC-0022 arrives? | Keep it, and exchange RFC-0022's person sign-in for the same `af` X.509-SVID | Replacing it with bearer tokens throws away this listener and loses key-bound proof of possession |
-| [Where do the one-time token tables live](listener-and-shared-code.md#one-time-tokens-and-their-tables)? | Share the token rules in `identity`, and keep `worker_tokens` in `workloads` beside `workers` and `af_tokens` in `identity` beside `af_signins` | Putting one shared table in `identity` breaks `worker join`'s single-module transaction and foreign key, requiring two-step compensation |
-| [What happens when a computer has no machine ID](sign-in.md#identity-of-a-user-on-a-computer)? | Fail closed with `no-machine-id` and tell the user how to initialize one | Falling back to an invented identifier changes the ID after each sign-out |
-| [Should an active re-login keep a 60-second overlap](sign-in.md#the-key-and-lifetime) for the replaced key? | Yes, only on in-place replacement of an active sign-in (never after logout or delete) | Without overlap, a write command running during the daily re-login script can fail with 401 |
-| [Which flag prints only the token string](sign-in.md#the-commands) for scripts? | `--plain` on `afakt auth token create` (and `afakt worker token create`) | Without it, scripts have to parse `--json` or strip prose |
-| [Does `afakt` also send `Afakt-Agent`](attribution.md#the-header)? | Yes, because it uses the same client | Otherwise `afakt` commands run by an agent on the server's computer include no claims |
+| [Where do the one-time token tables live](listener-and-shared-code.md#one-time-tokens-and-their-tables)? | Share the token rules in `identity`, and keep `worker_tokens` in `workloads` beside `workers` and `af_tokens` in `identity` beside `af_signins`. This departs from the operator's agreement to have both tables in `identity` | Moving `worker_tokens` to `identity` breaks `worker join`'s single-module transaction and foreign key, and needs a two-step compensation |
 | [May Codex run `af agent` and `af workload` outside its sandbox](sign-in.md#codexs-sandbox)? | Yes, with the user's `~/.codex/rules` entry | Without it, `af` fails inside the sandbox unless the sandbox gets network access |
-| [Which harness counts](attribution.md#a-harness-that-another-one-started) when one starts another? | The nearest parent process | A fixed order is simpler and names the wrong one |
-| [Do launches keep the claims of their request](attribution.md#storage-on-the-server)? | Yes | Lists and reports would have to search the audit log |
-| [Which subagent and model of Claude Code](attribution.md#hooks) ran a command? | Leave them out when unsure | Naming them takes hooks on each command |
 
 ## Left out
 
