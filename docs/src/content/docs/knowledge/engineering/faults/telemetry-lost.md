@@ -77,7 +77,7 @@ None from `afakt`. The records are missing at the collector. The server and work
 
 ### What afakt does
 
-The server and worker send each batch once, and drop it after a failure. Their warning has the gRPC code, and leaves out the address and the text of the error.
+The server and worker send each batch once, and drop it after a failure. Their warning has the gRPC code, and leaves out the address and the text of the error. A span that ends while the exporter's queue is full never goes out, and afakt doesn't warn about it. By default, that queue holds 2048 spans.
 
 A command sends each batch of spans once, and the durations once at the end of the command. After a failure, it drops them. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
 

@@ -100,7 +100,9 @@ Each label has a value from a fixed set. The span, the `request ended` line and 
 - **A switch of protocols** has status 101.
 - **A stream's span and duration** end with the answer, as its completion line does. Until then, the collector has no span of it.
 - **Health checks and worker reports** repeat all the time, so their completion lines are at debug unless the status is 400 or above. Their spans and durations go out like any other.
-- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug. Unlike the records above, the gateway's line has the path for the provider that the guest wrote. The line leaves off the path's query, and has at most 300 characters of the path. When the gateway fails with status 500 or above and knows the cause, the line also has the text of that error.
+- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug. Unlike the records above, the gateway's line has the path for the provider that the guest wrote. That path is one of the fields of the gateway's record of the request, and the line has it in `route`. The line leaves off the path's query, and has at most 300 characters of the path. When the gateway fails with status 500 or above and knows the cause, the line also has an `error` field. The collector gets both fields with the line. The text in `error` is one of these, and no other error's text is there:
+  - **The provider gave no answer.** A refused certificate, a refused address, or a network error.
+  - **afakt couldn't get the secret.** The error of that failure, which can quote the database or the secret store.
 
 ## Spans
 
