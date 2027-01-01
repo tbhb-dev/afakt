@@ -81,20 +81,21 @@ Notes from `vendor/go.opentelemetry.io/otel/semconv/v1.45.0/MIGRATION.md` and RF
 | `http.client.request.duration` | Float64Histogram (`ShortBuckets`) | `s` | Stable | Outbound HTTP client calls (GitHub API, worker-to-server, supervisor-to-server, and `api/guest/v1` calls from `internal/guestclient`) |
 | `db.client.operation.duration` | Float64Histogram (`ShortBuckets`) | `s` | Stable | SQLite and PostgreSQL operations in `internal/platform/database` |
 | `otel.sdk.exporter.{span,log,metric_data_point}.exported` | Int64Counter | `{span}` / `{log_record}` / `{data_point}` | Development | Go SDK export health from `semconv/v1.45.0/otelconv` |
-| `otel.sdk.processor.{span,log}.queue.size` | Int64UpDownCounter | `{span}` / `{log_record}` | Development | Go SDK queue saturation from `semconv/v1.45.0/otelconv` |
+| `otel.sdk.processor.{span,log}.queue.size` | Int64ObservableUpDownCounter | `{span}` / `{log_record}` | Development | Go SDK queue saturation from `semconv/v1.45.0/otelconv` |
 
-**Go SDK self-observability opt-in:** in `go.opentelemetry.io/otel v1.48.0`, all `otel.sdk.*` metrics are experimental and off by default (`vendor/go.opentelemetry.io/otel/sdk/internal/x/README.md`). Emitting them requires setting `OTEL_GO_X_OBSERVABILITY=true` in the process environment. [Production telemetry settings](module-wiring.md#production-telemetry-settings) turns that flag on in production, while `internal/platform/telemetry` also tracks `afakt.telemetry.dropped` directly so `telemetry-lost` doesn't depend on an experimental SDK flag.
+**Go SDK self-observability opt-in:** in `go.opentelemetry.io/otel v1.48.0`, all `otel.sdk.*` metrics are experimental and off by default (`vendor/go.opentelemetry.io/otel/sdk/internal/x/README.md`). Emitting them requires setting `OTEL_GO_X_OBSERVABILITY=true` in the process environment. [Production telemetry settings](module-wiring.md#production-telemetry-settings) proposes turning that flag on in production, while the planned `internal/platform/telemetry` runtime also tracks `afakt.telemetry.dropped` directly so `telemetry-lost` doesn't depend on an experimental SDK flag.
 
 ## GenAI semantic conventions (`semantic-conventions-genai v0.1.0`)
 
-Because `gen_ai.*` names live in `open-telemetry/semantic-conventions-genai` rather than `semconv/v1.45.0`, `internal/platform/telemetry` declares typed constants matching `v0.1.0` until a Go semantic-conventions package exports them. Every `gen_ai.*` item stays in `Development`. If upstream renames one before stability, afakt updates the name everywhere in one change (`changes-001`).
+Because `gen_ai.*` names live in `open-telemetry/semantic-conventions-genai` rather than `semconv/v1.45.0`, this proposal declares typed constants matching `v0.1.0` in `internal/platform/telemetry` (planned) until a Go semantic-conventions package exports them. Every `gen_ai.*` item stays in `Development`. If upstream renames one before stability, afakt updates the name everywhere in one change (`changes-001`).
 
-Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` with dedicated per-token-kind counters (`gen_ai.client.inference.usage.*`) and per-operation histograms (`gen_ai.client.inference.operation.*`), and renamed `cache_creation` to `cache_write`. It also moved inference duration to `gen_ai.client.inference.duration` and named streaming first-chunk latency `gen_ai.client.inference.time_to_first_chunk`.
+Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` with dedicated per-token-kind counters (`gen_ai.client.inference.usage.*`) and per-operation histograms (`gen_ai.client.inference.operation.*`), and renamed `cache_creation` to `cache_write`. It also moved inference duration to `gen_ai.client.inference.duration` and named streaming first-chunk latency `gen_ai.client.inference.time_to_first_chunk`. All four `gen_ai.client.inference.usage.*` counters below require `gen_ai.operation.name`, `gen_ai.provider.name`, and `gen_ai.token.modality` in `v0.1.0`.
 
 | Name | Kind | Status (`v0.1.0`) | Values and afakt usage |
 | --- | --- | --- | --- |
-| `gen_ai.operation.name` | Attribute (span, metric) | Development | `chat` (Anthropic, OpenAI), `generate_content` (Gemini), and later `invoke_agent`, `execute_tool` for Agent Client Protocol (ACP) spans |
+| `gen_ai.operation.name` | Attribute (span, metric) | Development | Required on all four `gen_ai.client.inference.usage.*` counters and inference histograms. `chat` (Anthropic, OpenAI), `generate_content` (Gemini), and later `invoke_agent`, `execute_tool` for Agent Client Protocol (ACP) spans |
 | `gen_ai.provider.name` | Attribute (span, metric) | Development | Canonical vendor values in `v0.1.0`: `anthropic` (`claude`, `anthropic-api-key`), `openai` (`codex`, `openai-api-key`), `gcp.gemini` (`agy`, `gemini-api-key`, or `gcp.gen_ai` if backend is unknown) |
+| `gen_ai.token.modality` | Attribute (metric) | Development | Required on all four `gen_ai.client.inference.usage.*` counters in `v0.1.0`. Well-known values: `text`, `image`, `audio`, `unknown` (records `unknown` when a provider doesn't break down tokens by modality) |
 | `gen_ai.request.model` | Attribute (span, log) | Development | Model requested by the harness (parsed from request metadata without logging prompt text) |
 | `gen_ai.response.model` | Attribute (span, log, capped metric label) | Development | Actual model returned by the provider (capped at 16 distinct values on metrics, overflow mapped to `other`) |
 | `gen_ai.usage.input_tokens` | Attribute (span, log) | Development | Total input tokens reported by the provider (**includes** cached input tokens) |
@@ -102,10 +103,10 @@ Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` wi
 | `gen_ai.usage.cache_read.input_tokens` | Attribute (span, log) | Development | Input tokens served from a provider-managed cache (subset of `gen_ai.usage.input_tokens`) |
 | `gen_ai.usage.cache_write.input_tokens` | Attribute (span, log) | Development | Input tokens written to a provider-managed cache (subset of `gen_ai.usage.input_tokens`, renamed from `cache_creation` in `v0.1.0`) |
 | `gen_ai.response.time_to_first_chunk` | Attribute (span, log) | Development | Seconds from inference start to the first non-empty streaming chunk (streaming calls only) |
-| `gen_ai.client.inference.usage.input_tokens` | Int64Counter (`{token}`) | Development | Total input tokens (including cached tokens) by `gen_ai.provider.name`, `gen_ai.response.model`, and `afakt.llm.profile` |
-| `gen_ai.client.inference.usage.output_tokens` | Int64Counter (`{token}`) | Development | Total output tokens by `gen_ai.provider.name`, `gen_ai.response.model`, and `afakt.llm.profile` |
-| `gen_ai.client.inference.usage.cache_read.input_tokens` | Int64Counter (`{token}`) | Development | Cached input tokens read (subset of `usage.input_tokens`) |
-| `gen_ai.client.inference.usage.cache_write.input_tokens` | Int64Counter (`{token}`) | Development | Input tokens written to cache (subset of `usage.input_tokens`) |
+| `gen_ai.client.inference.usage.input_tokens` | Int64Counter (`{token}`) | Development | Total input tokens (including cached tokens) by `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.token.modality`, `gen_ai.response.model`, and `afakt.llm.profile` |
+| `gen_ai.client.inference.usage.output_tokens` | Int64Counter (`{token}`) | Development | Total output tokens by `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.token.modality`, `gen_ai.response.model`, and `afakt.llm.profile` |
+| `gen_ai.client.inference.usage.cache_read.input_tokens` | Int64Counter (`{token}`) | Development | Cached input tokens read (subset of `usage.input_tokens`) by `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.token.modality`, `gen_ai.response.model`, and `afakt.llm.profile` |
+| `gen_ai.client.inference.usage.cache_write.input_tokens` | Int64Counter (`{token}`) | Development | Input tokens written to cache (subset of `usage.input_tokens`) by `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.token.modality`, `gen_ai.response.model`, and `afakt.llm.profile` |
 | `gen_ai.client.inference.duration` | Float64Histogram (`MediumBuckets`, `s`) | Development | Total duration of an upstream model inference call in the `models` gateway |
 | `gen_ai.client.inference.time_to_first_chunk` | Float64Histogram (`MediumBuckets`, `s`) | Development | Time from inference start to first streaming output chunk in the `models` gateway (omitted for non-streaming calls or calls with no chunk) |
 | `gen_ai.agent.name` | Attribute (span, log, later) | Development | Agent profile name on deferred ACP spans |
@@ -114,7 +115,7 @@ Release `v0.1.0` replaced `gen_ai.client.token.usage` and `gen_ai.token.type` wi
 
 ## Custom `afakt.*` attributes
 
-Every `afakt.*` attribute below fills a concept that no OpenTelemetry semantic convention defines. Identifiers use the uniform dotted form `afakt.<noun>.id`. On `main`, `internal/modules/agents/internal/app/launch_run.go` logs `"launch_id"`. That moves to `afakt.agent_launch.id` with no alias.
+Only `afakt.call.*` exists on `main` today. This proposal adds the remaining `afakt.*` attributes below to fill concepts that no OpenTelemetry semantic convention defines. Identifiers use the uniform dotted form `afakt.<noun>.id`. On `main`, `internal/modules/agents/internal/app/launch_run.go` logs `"launch_id"`. Under this proposal, that moves to `afakt.agent_launch.id` with no alias (planned).
 
 ### Correlation identifiers (spans and logs only)
 
@@ -189,14 +190,14 @@ The harness stays the vendor's unaltered binary. afakt leaves the harness and it
 
 Reading `gen_ai.response.model` and token usage counts from a provider's JSON or Server-Sent Events (SSE) answer raises an explicit question for the operator (**Decision 6** in [Overview](index.md#decisions-to-make)): does read-only extraction of provider usage metadata at the LLM gateway stay within the pass-through rule?
 
-**Recommendation (proposed):** allow read-only metadata extraction, with strict bounds:
+**Recommendation (proposed, planned):** allow read-only metadata extraction, with strict bounds:
 
-1. A read-only tee on `relay` inspects only the usage fields in JSON or SSE responses (Anthropic, OpenAI, and Gemini shapes). It forwards every byte unchanged and never stores prompt or reply text or scans responses for credentials.
-2. On request completion, `internal/modules/models` records:
+1. A planned read-only tee on `relay` inspects only the usage fields in JSON or SSE responses (Anthropic, OpenAI, and Gemini shapes). It forwards every byte unchanged and never stores prompt or reply text or scans responses for credentials.
+2. On request completion, `internal/modules/models` records (planned):
    - One durable per-request usage row in the `models` database tables (planned, as the lossless source for spend caps and per-repository totals).
    - `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, and `gen_ai.response.time_to_first_chunk` on the `models.gateway.request` span.
-   - `gen_ai.client.inference.usage.{input_tokens,output_tokens,cache_read.input_tokens,cache_write.input_tokens}` counter measurements labeled by `(gen_ai.provider.name, gen_ai.response.model, afakt.llm.profile)`.
-3. If a provider omits usage on an aborted stream or a direct open-egress dial bypasses the door, the span records `afakt.model.usage_parsed = false` rather than fabricating zero tokens.
+   - `gen_ai.client.inference.usage.{input_tokens,output_tokens,cache_read.input_tokens,cache_write.input_tokens}` counter measurements labeled by `(gen_ai.provider.name, gen_ai.operation.name, gen_ai.token.modality, gen_ai.response.model, afakt.llm.profile)`.
+3. If a provider omits usage on an aborted stream or a direct open-egress dial bypasses the door, the planned span records `afakt.model.usage_parsed = false` rather than fabricating zero tokens.
 
 If the operator declines gateway response parsing, token counts wait for provider usage reconciliation APIs (for API keys) or opt-in harness telemetry.
 

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+schedule: "workloads.scheduler.place\n(WithNewRoot + anchor link)\n[afakt-server]"
+claim: "workloads.worker.claim\n[afakt-worker]"
+image: "workloads.image.ensure\n(vmimage.resolve / pull)\n[afakt-worker]"
+disks: "workloads.disks.prepare\n[afakt-worker]"
+inst_start: "workloads.instance.start\n[afakt-workload]"
+
+proxy_start: "workloads.proxy.start\n[afakt-workload]"
+vm_boot: "workloads.vm.boot\n(osdrivers hypervisor)\n[afakt-workload]"
+hello: "workloads.guest.hello\nPOST /v1/hello\n[proxy -> supervisor]"
+hydrate: "workspaces.hydrate\nPOST /v1/workspace/hydrate\n[proxy -> supervisor]"
+input: "workloads.input.write\napi/guest/v1\n[proxy -> supervisor]"
+c_create: "workloads.container.create\nPOST /v1/containers\n[proxy -> supervisor]"
+c_start: "workloads.container.start\nPOST /v1/containers/\n{name}/start\n[proxy -> supervisor]"
+attempt: "workloads.guest.request.attempt\n(per HTTP attempt,\ntraceparent header)\n[proxy -> supervisor]"
+
+schedule -> claim: "claim traceparent"
+claim -> image
+claim -> disks
+claim -> inst_start: "start record"
+
+inst_start -> proxy_start
+inst_start -> vm_boot
+inst_start -> hello: "pipe"
+inst_start -> hydrate: "pipe"
+inst_start -> input: "pipe"
+inst_start -> c_create: "pipe"
+inst_start -> c_start: "pipe"
+
+hydrate -> attempt: "HTTP"
+input -> attempt: "HTTP"
+c_create -> attempt: "HTTP"
+c_start -> attempt: "HTTP"

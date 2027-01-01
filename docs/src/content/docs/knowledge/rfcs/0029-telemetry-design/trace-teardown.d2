@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+exit_log: "Log event:\nworkloads.container.exited\n(GET /v1/containers/{name}/exit)\n[proxy -> supervisor]"
+td_root: "workloads.instance.teardown\n(WithNewRoot + anchor link)\n[afakt-worker]"
+diff: "workspaces.extract\nPOST /v1/workspace/diff\n(-> attempt) [proxy -> supervisor]"
+out_collect: "workloads.output.collect\n[afakt-workload]"
+vm_stop: "workloads.vm.stop\n(asks proxy for shutdown,\nthen stops VMM)\n[afakt-workload]"
+shutdown_attempt: "workloads.guest.request.attempt\nPOST /v1/shutdown\n[proxy -> supervisor]"
+disk_save: "workloads.disks.save\n(after unmount)\n[afakt-worker]"
+
+exit_log -> td_root: "triggers teardown" {style.stroke-dash: 4}
+td_root -> diff: "socket + pipe"
+td_root -> out_collect: "control socket"
+td_root -> vm_stop: "control socket"
+vm_stop -> shutdown_attempt: "pipe -> HTTP"
+td_root -> disk_save

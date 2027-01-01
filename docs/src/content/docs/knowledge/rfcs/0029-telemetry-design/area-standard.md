@@ -43,9 +43,9 @@ A CUE outline schema (like `docs/cue/fault.cue`) enforces that every `observabil
 
 **Proposal:** store each area's declared signals as YAML records under `docs/src/telemetry/<area>/` (beside `docs/src/alarms/`, `docs/src/events/`, and `docs/src/attributes/`):
 
-- In `internal/adapter/outbound/kbcue/check.go`, the knowledge base checker selects a YAML record's schema from `records[folder]`, where `folder` is the **first path segment after `docs/src/`**. For `docs/src/telemetry/<area>/*.yaml`, that key is `telemetry`, so `docs/cue/observability.cue` registers one disjunction `records: telemetry: #TelemetrySpan | #TelemetryMetric | #TelemetryLogEvent | #TelemetryAttribute` discriminated by each record's `type` field.
-- `docs/cue/observability.cue` also checks Markdown page outlines under `pages: "Area Observability"`.
-- A Go test (`//docs:telemetry_test`) compares every module's `All()` declarations in `internal/modules/<area>/telemetry` against the YAML records to catch unlisted names and drift in CI.
+- In `internal/adapter/outbound/kbcue/check.go` (on `main`), the knowledge base checker selects a YAML record's schema from `records[folder]`, where `folder` is the **first path segment after `docs/src/`**. For `docs/src/telemetry/<area>/*.yaml`, that key is `telemetry`, so the planned `docs/cue/observability.cue` registers one disjunction `records: telemetry: #TelemetrySpan | #TelemetryMetric | #TelemetryLogEvent | #TelemetryAttribute` discriminated by each record's `type` field.
+- The planned `docs/cue/observability.cue` also checks Markdown page outlines under `pages: "Area Observability"`.
+- A planned Go test (`//docs:telemetry_test`) compares every module's `All()` declarations in `internal/modules/<area>/telemetry` against the YAML records to catch unlisted names and drift in CI.
 
 ## Proposed CUE schema (`docs/cue/observability.cue`)
 
@@ -173,7 +173,7 @@ pages: "Area Observability": {
 		buckets?: error("only histograms set bucket profiles")
 	}
 	labels:            [...#MetricLabel]
-	max_series:        int & >=1 & <=2500
+	max_series:        int & >=1 & <=10000
 	series_exception?: #OneLine
 	if max_series > 500 {
 		"series_exception"!: _

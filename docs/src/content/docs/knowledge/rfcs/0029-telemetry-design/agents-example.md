@@ -58,7 +58,7 @@ All log events emit through `telemetry.Scope.Event` -> `slog` -> `otelslog` with
 | `agents.launch.refused` | `warn` | `agent launch refused` | `afakt-server` | Q1 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.launch.reason`, `error.type` |
 | `agents.launch.running` | `info` | `agent launch running` | `afakt-server` | Q2 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.workload.id`, `afakt.workload.instance.id`, `afakt.worker.id`, `afakt.llm.profile` |
 | `agents.launch.stopping` | `info` | `agent launch stopping` | `afakt-server` | Q2 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.workload.id`, `afakt.launch.reason` |
-| `agents.launch.ended` | `info` (`error` when outcome is `lost`) | `agent launch ended` | `afakt-server` | Q1, Q2 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.launch.outcome`, `afakt.launch.reason`, `process.exit.code`, `afakt.workload.may_still_run`, `vcs.repository.name` (when present) |
+| `agents.launch.ended` | `info` (`error` on `lost` or internal failure) | `agent launch ended` | `afakt-server` | Q1, Q2 | `afakt.agent.id`, `afakt.agent_launch.id`, `afakt.launch.outcome`, `afakt.launch.reason`, `process.exit.code`, `afakt.workload.may_still_run`, `vcs.repository.name` (when present) |
 
 ## Metrics
 
@@ -162,7 +162,7 @@ status: planned
 questions: [Q1, Q2]
 emitters: [afakt-server]
 levels: [info, error]
-level_note: Emits error when afakt.launch.outcome is lost; info otherwise.
+level_note: Emits error when afakt.launch.outcome is lost or on internal afakt failure; info otherwise.
 message: agent launch ended
 attributes:
   - afakt.agent.id

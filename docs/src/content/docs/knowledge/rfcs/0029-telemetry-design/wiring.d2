@@ -44,7 +44,7 @@ m28: "RFC-0018 M28 (no OTel SDK)" {
   guest: "afakt-guest / init / entrypoint\n(parses HTTP traceparent)"
   proxy: "afakt-workload-proxy\n(sandboxed; emits\ncompact records)"
 
-  guest -> proxy: "HTTP traceparent\n(api/guest/v1)"
+  proxy -> guest: "HTTP traceparent\n(api/guest/v1)"
 }
 
 sup: "afakt-workload (supervisor)\n(exports proxy & supervisor\nOTLP via platform/telemetry)"

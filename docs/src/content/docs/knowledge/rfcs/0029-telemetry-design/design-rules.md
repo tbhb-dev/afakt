@@ -56,9 +56,9 @@ Rule [`observability-008`](../../../../../rules/engineering/observability.yaml#o
 Each metric in an area's `observability.md` and YAML record states its upper series bound, computed as the **full Cartesian product** of its label value counts (noting the tighter reachable bound too when functional dependencies or conditional labels apply):
 
 - **Default ceiling:** at most **500** Cartesian label combinations per process.
-- **Justified exceptions:** up to **2,500** Cartesian combinations only when the metric record gives an explicit `series_exception` reason (for example, standard OpenTelemetry HTTP server metrics across all routes, or existing `main` retry histograms where `error.type` appears only on failed calls).
+- **Justified exceptions:** up to **10,000** Cartesian combinations only when the metric record gives an explicit `series_exception` reason and reachable series remain bounded (for example, standard OpenTelemetry HTTP server metrics across all routes, existing `main` retry histograms where `error.type` appears only on failed calls, or GenAI `v0.1.0` token counters whose five labels include required `gen_ai.operation.name` and `gen_ai.token.modality` for 6,144 Cartesian combinations with at most 1,024 reachable).
 - **Histograms:** keep active label combinations low (typically under **100**), because each explicit-bucket histogram expands to `buckets + 2` time series per label set in Prometheus-compatible stores.
-- **Overflow bucket (`other`) for capped sets:** for operator-managed sets (`afakt.llm.profile`, `gen_ai.response.model`, `afakt.worker.name`), the shared wrapper tracks seen values up to the configured cap and maps excess values to `"other"` while emitting one `telemetry.label_cap.reached` warning.
+- **Overflow bucket (`other`) for capped sets (planned):** for operator-managed sets (`afakt.llm.profile`, `gen_ai.response.model`, `afakt.worker.name`), the planned shared wrapper tracks seen values up to the configured cap and maps excess values to `"other"` while emitting one `telemetry.label_cap.reached` warning.
 
 ## Usage by repository
 
@@ -69,7 +69,7 @@ On `main`, `internal/modules/models/` has no `model_requests` table yet, and `ag
 **Proposal:** `vcs.repository.name` **never** appears on a metric label. Instead, afakt answers per-repository usage in two places:
 
 1. **Database records (primary for totals and spend, planned):** when the gateway writes usage rows for model calls, `models` stores one durable request row per call (linked by `afakt.agent_launch.id`) with exact token counts, model, and profile, and `agent_launches` stores the launch's repository identifier (when the workspace has one). Queries for “tokens used per repository this week” join those durable tables without inflating metric cardinality.
-2. **Spans and log events (for debugging and triage):** `vcs.repository.name` is an attribute on workspace hydration, diff, archive, and launch summary spans and log events, so trace and log searches can filter by repository.
+2. **Spans and log events (for debugging and triage, planned):** `vcs.repository.name` appears on workspace hydration, diff, archive, and launch summary spans and log events, so trace and log searches can filter by repository.
 
 ## Where IDs go: resource versus record attributes
 
@@ -94,9 +94,9 @@ Stores such as Loki turn OpenTelemetry Protocol (OTLP) **resource attributes** i
 
 afakt serves one operator running tens to hundreds of agent launches per day, not millions of public requests per second. Head-sampling traces down to a percentage risks dropping the one failed run that triggered an alarm or broke a build.
 
-- Every afakt SDK configures `trace.AlwaysSample()`.
-- Neither `afakt-server`, `afakt-worker`, `afakt-workload`, nor `afakt` runs head sampling.
-- If a collector ever faces overload or disk pressure, it sheds **harness debug logs first** and **never** drops server error logs or failed launch spans before shedding verbose harness output. Detailed collector shedding rules belong to the collector configuration outside this RFC.
+- Every afakt SDK configures `trace.AlwaysSample()` (planned).
+- Neither `afakt-server`, `afakt-worker`, `afakt-workload`, nor `afakt` runs head sampling (planned).
+- If a collector ever faces overload or disk pressure, its planned shedding policy drops **harness debug logs first** and **never** drops server error logs or failed launch spans before shedding verbose harness output. Detailed collector shedding rules belong to the collector configuration outside this RFC.
 
 ## Span events or log events
 
@@ -141,11 +141,11 @@ On `main`, `internal/platform/retry/telemetry.go` uses 16 explicit boundaries sp
 
 ## Preventing unlisted names in code
 
-Documentation drifts when code can pass arbitrary strings to `tracer.Start`, `meter.Int64Counter`, or `slog.InfoContext`. These controls prevent unlisted names from reaching `main`:
+Documentation drifts when code can pass arbitrary strings to `tracer.Start`, `meter.Int64Counter`, or `slog.InfoContext`. These planned controls prevent unlisted names from reaching `main`:
 
-1. **No raw OpenTelemetry calls outside `internal/platform/telemetry`.** `depguard` blocks `go.opentelemetry.io/otel/...` everywhere else in the RFC-0018 tree (and repo-wide once legacy `internal/support/` retires). Code can't invent a span or metric directly.
-2. **Typed declarations in `internal/modules/<area>/telemetry/`.** Every span, metric, log event, and custom attribute is a typed value declared in the module's `telemetry` package and returned by `All()`. `telemetry.Scope` accepts only registered handles, and metric label setters accept only closed-set enum types, so a bare `string` doesn't compile.
-3. **Catalog parity test (`//docs:telemetry_test`).** A test compares the Go `All()` declarations from every module against the CUE-validated YAML signal records under `docs/src/telemetry/`. Adding a span, metric, log event, or attribute in Go without its matching YAML record (or keeping a `built` record after removing its Go handle) fails CI.
+1. **No raw OpenTelemetry calls outside `internal/platform/telemetry` (planned).** `depguard` blocks `go.opentelemetry.io/otel/...` everywhere else in the RFC-0018 tree (and repo-wide once legacy `internal/support/` retires), so code can't invent a span or metric directly.
+2. **Typed declarations in `internal/modules/<area>/telemetry/` (planned).** Each span, metric, log event, and custom attribute is a typed value defined in the module's `telemetry` package and returned by `All()`. Because `telemetry.Scope` accepts only registered handles and metric labels require closed-set enum types, a bare `string` doesn't compile.
+3. **Catalog parity test (`//docs:telemetry_test`, planned).** A test compares the Go `All()` declarations from every module against the CUE-validated YAML signal records under `docs/src/telemetry/`. Adding a span, metric, log event, or attribute in Go without its matching YAML record (or keeping a `built` record after removing its Go handle) fails CI.
 
 ## What's never recorded
 
@@ -159,10 +159,10 @@ Following `observability-010`, `observability-018`, and `go-observability-003`, 
 
 ## Untrusted telemetry from a workload
 
-A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Any telemetry from inside a guest (whether guest disk stats in `GET /v1/health`, guest logs, or a future harness OTLP exporter) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017):
+A guest virtual machine is hostile ([RFC-0019](../0019-workload-trust-boundary/index.md)). Planned telemetry from inside a guest (guest disk stats in `GET /v1/health`, guest logs, or a future harness OTLP exporter) follows [`observability-017`](../../../../../rules/engineering/observability.yaml#observability-017):
 
-1. **Identity comes from the host.** The supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)) and stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Intake drops any `afakt.*` or `service.name` claim sent by the guest.
-2. **Allowlist of fields and instruments.** Intake accepts only documented GenAI and harness attributes. It drops unknown attributes, custom metric names, and arbitrary resource labels, counting them in `afakt.telemetry.workload.rejected`.
-3. **Hard quotas per workload instance.** Intake caps the byte size of each batch and the rate of records per second, along with attribute counts, string length, and distinct metric series. Exceeding a cap drops excess records and increments `afakt.telemetry.workload.rejected`.
-4. **Content omitted by default.** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`.
+1. **Identity comes from the host (planned).** The supervisor, worker, or server workload API authenticates the connection through SPIFFE ([RFC-0023](../0023-spiffe-identities/index.md)) and stamps `afakt.workload.id` and `afakt.workload.instance.id` (plus `afakt.agent.id` and `afakt.agent_launch.id` via server lookup). Planned intake drops any `afakt.*` or `service.name` claim sent by the guest.
+2. **Allowlist of fields and instruments (planned).** Planned intake accepts only documented GenAI and harness attributes. It drops unknown attributes, custom metric names, and arbitrary resource labels, counting them in `afakt.telemetry.workload.rejected`.
+3. **Hard quotas per workload instance (planned).** Planned intake caps the byte size of each batch and the rate of records per second, along with attribute counts, string length, and distinct metric series. Exceeding a cap drops excess records and increments `afakt.telemetry.workload.rejected`.
+4. **Content omitted by default (planned).** Prompts, completions, and tool arguments stay out unless the agent profile sets `telemetry_content: include`.
 5. **Recovery ignores workload telemetry.** Fault detectors, alarm escalations, quarantine latches, and automated recovery never read untrusted workload telemetry.

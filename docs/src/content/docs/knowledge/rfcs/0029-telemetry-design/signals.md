@@ -17,7 +17,7 @@ sidebar: {label: Signals and attributes, order: 4}
 
 # Log events, metrics, and attributes
 
-This page is the canonical registry of resource and common record attributes, structured log events across afakt's critical path, the metrics catalog with exact Cartesian series bounds, alarm and service level objectives (SLOs) readers, and requirements on collectors and stores. Label rules and series ceilings live in [Design rules](design-rules.md#what-may-be-a-metric-label).
+This page is the proposed registry of resource and common record attributes, structured log events across afakt's critical path, the metrics catalog with exact Cartesian series bounds, alarm and service level objectives (SLOs) readers, and requirements on collectors and stores. Only `afakt.call.duration` exists on `main` today, and this proposal specifies the remaining signals. Label rules and series ceilings live in [Design rules](design-rules.md#what-may-be-a-metric-label).
 
 ## Attributes on every record
 
@@ -77,7 +77,7 @@ Log levels follow [`observability-012`](../../../../../rules/engineering/observa
 
 ## Metrics catalog
 
-Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set labels. **Max series** states the exact **Cartesian product** of label counts (and notes the reachable bound when labels are functionally dependent or conditional). Metrics that exceed the default 500 Cartesian ceiling require an explicit `series_exception` in their YAML record (each stays well under the 2,500 schema ceiling).
+Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set labels. **Max series** states the exact **Cartesian product** of label counts (and notes the reachable bound when labels are functionally dependent or conditional). Metrics that exceed the default 500 Cartesian ceiling require an explicit `series_exception` in their YAML record (each stays under the 10,000 schema ceiling).
 
 | Metric name | Instrument (unit) | Question | Labels (max values) | Max series (Cartesian) | Alarms or SLOs |
 | --- | --- | --- | --- | --- | --- |
@@ -93,10 +93,10 @@ Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set 
 | `afakt.model.requests.active` | Int64UpDownCounter (`{request}`) | Q2, Q5 | `gen_ai.provider.name` (3), `afakt.llm.credential_source` (2) | 6 | None (dashboard) |
 | `gen_ai.client.inference.duration` | Float64Histogram, `MediumBuckets` (`s`) | Q3, Q4 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2), `afakt.model.outcome` (7) | 42 | None (dashboard) |
 | `gen_ai.client.inference.time_to_first_chunk` | Float64Histogram, `MediumBuckets` (`s`) | Q3 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2) | 6 | None (dashboard) |
-| `gen_ai.client.inference.usage.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 768 (exception: each profile fixes 1 provider, <=256 reachable) | Spend and usage dashboards |
-| `gen_ai.client.inference.usage.output_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 768 (exception: each profile fixes 1 provider, <=256 reachable) | Spend and usage dashboards |
-| `gen_ai.client.inference.usage.cache_read.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 768 (exception: each profile fixes 1 provider, <=256 reachable, subset of `input_tokens`) | Cache efficiency dashboards |
-| `gen_ai.client.inference.usage.cache_write.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 768 (exception: each profile fixes 1 provider, <=256 reachable, subset of `input_tokens`) | Cache efficiency dashboards |
+| `gen_ai.client.inference.usage.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2), `gen_ai.token.modality` (4), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 6,144 (exception: each profile fixes 1 provider and 1 operation, <=1,024 reachable) | Spend and usage dashboards |
+| `gen_ai.client.inference.usage.output_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2), `gen_ai.token.modality` (4), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 6,144 (exception: each profile fixes 1 provider and 1 operation, <=1,024 reachable) | Spend and usage dashboards |
+| `gen_ai.client.inference.usage.cache_read.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2), `gen_ai.token.modality` (4), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 6,144 (exception: each profile fixes 1 provider and 1 operation, <=1,024 reachable, subset of `input_tokens`) | Cache efficiency dashboards |
+| `gen_ai.client.inference.usage.cache_write.input_tokens` | Int64Counter (`{token}`) | Q4 | `gen_ai.provider.name` (3), `gen_ai.operation.name` (2), `gen_ai.token.modality` (4), `gen_ai.response.model` (16), `afakt.llm.profile` (16) | 6,144 (exception: each profile fixes 1 provider and 1 operation, <=1,024 reachable, subset of `input_tokens`) | Cache efficiency dashboards |
 | `afakt.model.token_refreshes` | Int64Counter (`{refresh}`) | Q1, Q5 | `gen_ai.provider.name` (3), `afakt.call.outcome` (4) | 12 | `sign-in-renewal-fails` |
 | `afakt.model.capacity.utilization` | Float64ObservableGauge (`1`) | Q4, Q5 | `gen_ai.provider.name` (3), `afakt.llm.profile` (16), `afakt.model.window` (2) | 96 (32 reachable) | Capacity dashboards |
 | `afakt.model.capacity.reset_seconds` | Float64ObservableGauge (`s`) | Q4, Q5 | `gen_ai.provider.name` (3), `afakt.llm.profile` (16), `afakt.model.window` (2) | 96 (32 reachable) | Capacity dashboards |
@@ -120,24 +120,24 @@ Every metric uses Unified Code for Units of Measure (UCUM) units and closed-set 
 
 ### Reading host and guest disk space
 
-`afakt.worker.disk.bytes` covers host storage (`afakt.disk.role = "host"`) and the configurable guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`). Host probes and guest health checks supply those numbers.
+`afakt.worker.disk.bytes` (planned) covers host storage (`afakt.disk.role = "host"`) and the configurable guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`). Host probes and guest health checks supply those numbers:
 
-1. **Host storage (`host`):** `afakt-worker` reads used and free bytes directly from the host filesystem via `internal/platform/osdrivers/diskspace` (on `main`).
-2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, a planned extension to `api/guest/v1`'s `GET /v1/health` returns per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` validates each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery doesn't trust them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
+1. **Host storage (`host`, planned extension):** on `main`, `internal/platform/osdrivers/diskspace` exports `Free(folder)`, which returns free bytes only. A planned extension to `internal/platform/osdrivers/diskspace` also returns used bytes so `afakt-worker` can report both `used` and `free` states directly from the host filesystem.
+2. **Guest disks (`system`, `scratch`, `workspace`, `home`, `input`, `output`, proposed in Decision 15 of [Overview](index.md#decisions-to-make)):** a host sees only sparse backing-file allocation (`st_blocks`), not ext4 free blocks inside a running guest. To measure guest disk usage, this RFC proposes extending `api/guest/v1`'s `GET /v1/health` response (`api/guest/v1/schemas/Health.yaml`) to return per-mount `statfs` used and free bytes for the mounted guest disks, which `afakt-workload-proxy` forwards to `afakt-workload`. `afakt-workload` checks each disk role against the closed set and clamps values to `[0, configured_disk_size]` (`observability-017`). It reports per-role totals to `afakt-worker`, which sums across active workloads without putting a workload ID on any metric label. Recovery never trusts them. Host-level `disk-full` recovery relies only on host `osdrivers/diskspace` probes.
 
 ## Alarms, detectors, and SLOs
 
-Telemetry supplements durable product records and direct checks rather than replacing them:
+Under this planned design, telemetry supplements durable product records and direct checks rather than replacing them:
 
-- **Direct checks come first ([fault detectors](../../engineering/architecture/fdir/detectors.md)).** For a full disk or locked keychain on one computer, the local detector inspects the filesystem or keychain directly. Metrics (`afakt.worker.disk.bytes`, `afakt.worker.memory.bytes`, `afakt.workload.policy_lease.age`) drive **fill-rate forecasts** and **cross-worker trends** (such as sign-ins failing across every worker).
-- **SLOs read database records first ([objectives](../../engineering/architecture/service-levels/objectives.md#indicators)).** `agent-starts` reads `agent_launches` because the database never drops rows during a collector outage. Telemetry metrics (`afakt.agent.launch.start_duration`, `http.server.request.duration`) back real-time dashboards and HTTP latency objectives that have no database table.
-- **Alarms that read metrics or trigger telemetry queries:**
+- **Direct checks come first ([fault detectors](../../engineering/architecture/fdir/detectors.md)).** For a full disk or locked keychain on one computer, the local detector inspects the filesystem or keychain directly. Under this proposal, metrics (`afakt.worker.disk.bytes`, `afakt.worker.memory.bytes`, `afakt.workload.policy_lease.age`) drive **fill-rate forecasts** and **cross-worker trends** (such as sign-ins failing across every worker).
+- **SLOs read database records first ([objectives](../../engineering/architecture/service-levels/objectives.md#indicators)).** `agent-starts` reads `agent_launches` because the database never drops rows during a collector outage. Planned telemetry metrics (`afakt.agent.launch.start_duration`, `http.server.request.duration`) back real-time dashboards and HTTP latency objectives that have no database table.
+- **Alarms reading metrics or triggering telemetry queries (planned):**
   - `disk-full` and `memory-short`: trend forecasting on `afakt.worker.disk.bytes` and `afakt.worker.memory.bytes` alongside direct host probes.
   - `nothing-starts`: queue wait age (`afakt.agent.launch.queue_age`) compared with free slots (`afakt.worker.slots.limit - afakt.worker.slots.used`).
   - `worker-cannot-start-agents`: startup failure rates on `afakt.agent.launches` and `afakt.workload.instances` by worker and hypervisor.
   - `sign-in-renewal-fails` and `account-needs-sign-in`: `afakt.model.token_refreshes` and `afakt.model.requests` outcomes.
   - `telemetry-lost` (fault detector): reads `afakt.telemetry.dropped` directly in-process (plus drop counts from the collector's queue) so a downed collector can't hide its own outage.
-- **Dispatched agents and the web UI read traces and logs back** through the server's telemetry reader interface:
+- **Dispatched agents and the web UI read traces and logs back (planned)** through the server's telemetry reader interface:
   1. Look up a trace by `trace_id` (from an alarm occurrence, fault report, audit entry, or `Afakt-Trace-Id` header) together with its correlated log events.
   2. List all phase traces and log events for one `afakt.agent_launch.id`, `afakt.workload.id`, or `afakt.agent_session.id` within a time window.
 
