@@ -27,9 +27,9 @@ Makers may refresh hashes without reading both sides. This is the main risk, and
 
 ### Editing a tagged test
 
-A pair links a test to a requirement's check. After an edit, the check prints the affected pair. Read both sides, then run `af kb confirm` to update the tag or write the first one. Reviewer and fixer briefs still include the pair after confirmation.
+A pair links a test to a requirement's check. After an edit, the check prints the affected pair. Read both sides. Run `af kb confirm` to update the tag or write the first one. Reviewer and fixer briefs still include the pair after confirmation.
 
-Only a test edit that keeps an unconfirmed pair fails the trace check. Requirement edits alone can leave open pairs, which appear on the requirement page for the author of the edit to resolve. For removals, the check and brief list the old pairs for the reviewer to judge.
+Only a new or changed test with an unconfirmed pair fails the trace check. Requirement edits alone can leave unconfirmed pairs on the requirement page for the author to resolve. Removing a tag from an edited test bypasses the gate for that pair. The reviewer judges the removal from the check and brief.
 
 ### Finding tests and evidence
 
@@ -40,22 +40,22 @@ A current tag shows that somebody confirmed the link. Passing evidence also need
 ## Decided
 
 - Design test tags now. Storage of test run results waits for the server.
-- Either side changing invalidates the pair. A tag contains both hashes, and any number of tests can tag the same check.
+- A change on either side leaves the pair unconfirmed. A tag contains both hashes, and any number of tests can tag the same check.
 - The reviewer and fixer briefs automatically list every affected pair. The hook lists pairs, and a separate command confirms them.
 
 ## Decisions to make
 
 **Proposed** recommendations
 
-| Choice | Recommendation | Strongest reason against it |
-| --- | --- | --- |
-| Where to put the two hashes | Keep both in one comment above the test so a move can preserve the link. | Source comments become wider, and a test for two checks needs two lines. |
-| Hash length | Use 16 hexadecimal digits from each SHA-256 digest. | A shorter hash can miss a change that a full digest would catch, and the longest line still exceeds Python's limit. |
-| Who confirms | Let makers confirm after reading both sides. Independent reviewers judge the claim. | A maker can refresh the hashes without reading, and the check can pass. |
-| What blocks | Fail only for a test edit that keeps an unconfirmed pair. Report other trace findings as advice. | An open pair can persist if nobody edits the test. |
-| Removals | List removed pairs for review with no automatic block. | A Git trailer could make removals block until acknowledged, catching accidental loss even when a reviewer misses the row. |
-| When the hook runs | Report before a push so the list describes the commits the maker pushes. | The maker gets feedback later than with a commit hook, and CI still has to check the submitted change. |
-| Pilot scope | Start with Go and tag tests as people read them for other work. | Other languages wait, and coverage depends on how often people revisit existing tests. |
+| Choice | Recommendation | Alternative | Strongest reason against the recommendation |
+| --- | --- | --- | --- |
+| Where to put the two hashes | Keep both in one comment above the test so a move can preserve the link. | Store them in a separate file. | Source comments become wider, and a test for two checks needs two lines. |
+| Hash length | Use 16 hexadecimal digits from each SHA-256 digest. | Use full digests. | A shorter hash can miss a change that a full digest would catch, and the longest line still exceeds Python's limit. |
+| Who confirms | Let makers confirm after reading both sides. Independent reviewers judge the claim. | Have reviewers confirm. | A maker can refresh the hashes without reading, and the check can pass. |
+| What blocks | Fail only for new or changed tests with unconfirmed pairs. Report other trace findings as advice. | Block every unconfirmed pair. | An unconfirmed pair can persist if nobody edits the test. |
+| Removals | List removed pairs for review with no automatic block. | Require a Git trailer to acknowledge removal. | A maker can delete the tag of an edited test and bypass the gate for that pair. The reviewer has to catch the removal. |
+| When the hook runs | Report before a push so the list describes the commits the maker pushes. | Use a commit hook. | The maker gets feedback later, and CI still has to check the submitted change. |
+| Pilot scope | Start with Go and tag tests as people read them for other work. | Tag existing tests across languages up front. | Other languages wait, and coverage depends on how often people revisit existing tests. |
 
 ## Pages
 

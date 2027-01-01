@@ -40,13 +40,13 @@ Encode a quote as `\"` and a backslash as `\\`. Escape each control character fr
 
 ### Test
 
-Normalize CRLF to LF on every platform and preserve all other bytes. Remove each tag line inside the test span, including its indentation and its terminating LF if present. In Go, hash from the `func` token of the top-level test in a `_test.go` file through its closing brace. This includes nested tests and inline tables. The span starts after the tags above the declaration.
+Normalize CRLF to LF on every platform and preserve all other bytes. A tag line is a standalone line comment in the format above, with single spaces between fields and optional leading or trailing spaces or tabs. Remove each such line inside the test span, including its LF if present. In Go, hash from the `func` token of the top-level test in a `_test.go` file through its closing brace. This includes nested tests and inline tables. The span starts after the tags above the declaration.
 
 Shared helpers, imports, skips in suite setup, and tables or fixtures outside the declaration can change behavior without changing the test hash. Report changes in known platform eligibility or location even if the hash matches. Measure during the pilot whether the hash misses changes that reviewers care about.
 
-## Validity and coverage
+## Pair state and coverage
 
-A pair is current when both hashes match a check on a live requirement. Confirm pairs independently. Under [Manage requirements](../../processes/requirements-management/manage-requirements.md#change-a-requirement), spelling corrections can leave the requirement approved. Because the check compares bytes regardless of meaning, a spelling fix to hashed text invalidates pairs. It doesn't block the change on its own.
+A pair is current when both hashes match a check on a live requirement. If either hash differs, the pair is unconfirmed. Confirm pairs independently. Under [Manage requirements](../../processes/requirements-management/manage-requirements.md#change-a-requirement), spelling corrections can leave the requirement approved. Because the check compares bytes regardless of meaning, a spelling fix to hashed text leaves pairs unconfirmed. It doesn't block the change on its own.
 
 For each required platform, show whether a current pair can run there. Use file and target constraints, marking uncertain eligibility as unknown. A Linux-only test leaves a gap on macOS and Windows for a check that expects all three. A current pair can still skip at run time.
 

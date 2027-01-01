@@ -46,7 +46,7 @@ Locations of the requirement comments on `main`
 ## Similar tools
 
 - Doorstop stores a parent fingerprint on a link and reports a mismatch as suspect. Its `clear` command can refresh specific links. **Proposed.** Confirm one pair per call and store a hash for each direction. [Doorstop validation guide](https://doorstop.readthedocs.io/en/latest/cli/validation.html#clear-suspect-links)
-- StrictDoc uses source markers to link requirements to functions and other spans. **Proposed.** Give tags a language-specific scope and show stale links alongside coverage gaps. [StrictDoc user guide](https://strictdoc.readthedocs.io/en/stable/stable/docs/strictdoc_01_user_guide.sdoc.html#SECTION-TRACEABILITY-REQS-TO-SOURCE-CODE)
+- StrictDoc uses source markers to link requirements to functions and other spans. **Proposed.** Give tags a language-specific scope and show unconfirmed pairs alongside coverage gaps. [StrictDoc user guide](https://strictdoc.readthedocs.io/en/stable/stable/docs/strictdoc_01_user_guide.sdoc.html#SECTION-TRACEABILITY-REQS-TO-SOURCE-CODE)
 
 ## Draft requirements
 
@@ -55,6 +55,6 @@ Locations of the requirement comments on `main`
 | Requirement | What shows it |
 | --- | --- |
 | When asked for a requirement's trace, the knowledge base `shall` return its recorded origins, describing pages, and tests by check, with gaps marked. | A fixture traces in both directions and marks one uncovered platform. |
-| When a requirement sentence, verification check, or tagged test changes within its hash inputs, the knowledge base `shall` report the pair as invalid until confirmed. | Edit each input separately. Confirm one of two pairs and see only that pair become current. |
-| If a change edits a test and keeps a pair nobody confirmed, the knowledge base `shall` fail the trace gate. | Edit the test and keep its old tag to see the failure. The confirmed edit passes, as do a requirement-only edit and a removal. A single-tree check reports stale and missing targets as advice. |
+| When a requirement sentence, verification check, or tagged test changes within its hash inputs, the knowledge base `shall` report the pair as unconfirmed until confirmed. | Edit each input separately. Confirm one of two pairs and see only that pair become current. |
+| If a new or changed test has an unconfirmed pair, the knowledge base `shall` fail the trace gate. | Edit a test and keep its old tag, then try again with a rename. Add a new test with a mismatching tag. All three fail. The confirmed edit, a requirement-only edit, and a removal pass. A single-tree check reports unconfirmed pairs and missing targets as advice. |
 | When assembling a reviewer or fixer brief, the knowledge base `shall` list every pair whose requirement, test, or tag changed. | The brief includes a confirmed edit and a removal with source locations. Repeating the comparison yields identical rows. |
