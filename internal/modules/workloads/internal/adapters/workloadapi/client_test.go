@@ -286,6 +286,33 @@ func TestNewRefuses(t *testing.T) {
 	}
 }
 
+// A request for a token for models has one try, also while the server isn't ready.
+func TestModelTokenTriesOnce(t *testing.T) {
+	t.Parallel()
+
+	handler := &counted{serve: func(writer http.ResponseWriter, _ *http.Request) {
+		answer(writer, http.StatusServiceUnavailable)
+	}}
+	access := workloadapitest.Serve(t, handler)
+
+	client, err := workloadapi.New(access, nil)
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer client.Close()
+
+	status, body, err := client.ModelToken(t.Context())
+	if !errors.Is(err, workloadapi.ErrRefused) || status != http.StatusServiceUnavailable ||
+		string(body) != answered || handler.requests.Load() != 1 {
+		t.Fatalf("got %d %q, %v after %d requests", status, body, err, handler.requests.Load())
+	}
+
+	saysNothingSecret(t, access, err)
+}
+
 // loopback listens at address for a server, which closes it.
 func loopback(t *testing.T, address string) net.Listener {
 	t.Helper()
