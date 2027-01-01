@@ -56,6 +56,15 @@ type Folders interface {
 		instance workloads.Folder,
 		stream workloads.Stream,
 	) (io.ReadSeekCloser, error)
+	// Patch returns what the supervisor has left of the patch of an instance whose
+	// virtual machine is gone.
+	Patch(ctx context.Context, instance workloads.Folder) (workloads.KeptPatch, error)
+	PartRecords
+	Taking
+}
+
+// PartRecords has the sizes of the parts of each stream that the worker sends.
+type PartRecords interface {
 	// Parts returns the sizes, in order, of the parts of a stream that the worker
 	// has set out to send.
 	Parts(ctx context.Context, instance workloads.Folder, stream workloads.Stream) ([]int64, error)
@@ -67,7 +76,6 @@ type Folders interface {
 		stream workloads.Stream,
 		sizes []int64,
 	) error
-	Taking
 }
 
 // Taking prepares an instance and boots it from its durable claim receipt.

@@ -84,7 +84,8 @@ func TestPatchOfTheGuest(t *testing.T) {
 			t.Parallel()
 
 			patch, err := patchOf(t, patching{
-				Operations: nil, orders: nil, patch: row.sent, failed: row.failed,
+				Operations: nil, orders: nil, queries: nil, answers: nil,
+				patch: row.sent, failed: row.failed,
 			})
 
 			refused, found := errors.AsType[*workloads.GuestError](err)

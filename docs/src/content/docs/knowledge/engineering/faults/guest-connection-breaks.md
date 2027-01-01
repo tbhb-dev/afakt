@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestBoot"
+  - test: "internal/modules/workloads/internal/osdrivers/macos/vz/boottest/boot_test.go#TestBoot"
     shows: real-guest
   - test: "internal/modules/workloads/afaktworkloadproxy/module_internal_test.go#TestStaysWithoutItsGuest"
     shows: stand-in

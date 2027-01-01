@@ -949,12 +949,17 @@ func githubProxy() error {
 	return proxy.Run(context.Background())
 }
 
-// serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
-	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(
-			workloadproxyapi.Deps{Containers: containers, Server: link},
-		)
+// serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
+// lookups go to, and on the link to the server.
+func serveOrders(
+	link *serverlink.Link,
+) func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	return func(
+		containers workloads.GuestContainers, servers workloads.HostNameServers,
+	) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+			Containers: containers, NameServers: servers, Server: link,
+		})
 		if err != nil {
 			return nil, err
 		}

@@ -126,6 +126,16 @@ func (s Server) OpenOutput(
 	return provider.OpenOutput(instance, stream)
 }
 
+// Patch reads what the supervisor has left of an instance's patch.
+func (s Server) Patch(ctx context.Context, instance workloads.Folder) (workloads.KeptPatch, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return workloads.KeptPatch{}, err
+	}
+
+	return provider.Patch(instance)
+}
+
 // Parts reads the sizes of the parts of a stream that the worker set out to send.
 func (s Server) Parts(
 	ctx context.Context, instance workloads.Folder, stream workloads.Stream,

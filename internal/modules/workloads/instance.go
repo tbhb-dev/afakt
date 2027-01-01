@@ -106,6 +106,19 @@ type Cause struct {
 	Grace time.Duration
 }
 
+// KeptPatch is what the supervisor of an instance has left of the patch of its
+// workspace. The zero value means that it left no record.
+type KeptPatch struct {
+	// Data and Digest are those of a whole patch, which may be empty.
+	//exhaustruct:optional
+	Data []byte
+	//exhaustruct:optional
+	Digest string
+	// Failure says why there's no patch to send.
+	//exhaustruct:optional
+	Failure PatchFailure
+}
+
 // Folders is one look at the folders of the workloads from the server.
 type Folders struct {
 	Instances []Folder

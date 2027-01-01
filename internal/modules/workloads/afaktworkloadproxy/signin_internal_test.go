@@ -123,7 +123,9 @@ func (s signing) connect() net.Conn {
 func (s signing) guest(routes *http.ServeMux) {
 	s.t.Helper()
 
-	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil, orders: nil}})
+	handler, err := guest.New(guest.Deps{Guest: fakeGuest{
+		Operations: nil, orders: nil, queries: nil, answers: nil,
+	}})
 	if err != nil || handler == nil {
 		panic(err) // nilaway doesn't know that t.Fatal ends the test.
 	}

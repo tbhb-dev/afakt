@@ -16,14 +16,14 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/credentials_windows_internal_test.go#TestFailureKinds"
+  - test: "internal/platform/osdrivers/secretstore/windows/credentials_windows_internal_test.go#TestFailureKinds"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/wincred_windows.go
+  - file: internal/platform/osdrivers/secretstore/windows/wincred_windows.go
     names: [failure]
-  - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/credentials_windows.go
+  - file: internal/platform/osdrivers/secretstore/windows/credentials_windows.go
     names: [Status]
 ---
 

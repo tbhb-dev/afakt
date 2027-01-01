@@ -146,21 +146,42 @@ func Command(args ...string) guestv1.ExecParams {
 	return params
 }
 
-// Expect runs a command in the held container, feeds its input, and compares
-// its output, error output, exit code, and error against want.
+// Begin starts a command in the held container.
+//
+//coverage:ignore A signed-in guest has to start the process.
+func (v *VM) Begin(command guestv1.ExecParams) error {
+	spec := command.Command
+	cmd := guestclient.Command{Args: spec.Args, Dir: spec.Dir, Env: spec.Env}
+	req := guestclient.Exec{
+		Id: command.Id, Container: nil, Command: cmd,
+		Tty: command.Tty, TtySize: (*guestclient.TtySize)(command.TtySize),
+	}
+
+	return checkStatus(v.session.ExecWithResponse(v.t.Context(), req))
+}
+
+// Expect runs a command in the held container, and compares how it ends.
 //
 //coverage:ignore Only a live guest runs commands in the container.
 func (v *VM) Expect(want, input string, command guestv1.ExecParams) {
 	v.t.Helper()
 
-	ctx, taskID, spec := v.t.Context(), command.Id, command.Command
-	cmd := guestclient.Command{Args: spec.Args, Dir: spec.Dir, Env: spec.Env}
-	req := guestclient.Exec{Id: taskID, Container: nil, Tty: nil, TtySize: nil, Command: cmd}
-
-	err := checkStatus(v.session.ExecWithResponse(ctx, req))
+	err := v.Begin(command)
 	if err != nil {
 		v.t.Fatalf("exec %v: %v", command.Command.Args, err)
 	}
+
+	v.ExpectEnd(want, input, command.Id)
+}
+
+// ExpectEnd feeds a started command its input, and compares its output, error
+// output, exit code, and error against want.
+//
+//coverage:ignore Its input goes to a process in a guest.
+func (v *VM) ExpectEnd(want, input, taskID string) {
+	v.t.Helper()
+
+	ctx := v.t.Context()
 
 	stdin, err := v.session.Input(ctx, taskID)
 	if err != nil || stdin == nil {
@@ -196,6 +217,50 @@ func (v *VM) ExpectMain(want string) {
 	if got := readOutput(v.session.Output(ctx, task, 0)); got != want {
 		v.t.Errorf("got %.200s, want %.200s", got, want)
 	}
+}
+
+// Resize gives a task's terminal a new size.
+//
+//coverage:ignore Only a live guest has a terminal.
+func (v *VM) Resize(taskID string, size guestv1.TtySize) error {
+	_, err := v.session.ResizeTaskWithResponse(v.t.Context(), taskID, guestclient.TtySize(size))
+
+	return errors.Join(err)
+}
+
+// Signal sends a task a signal, by its name without SIG.
+//
+//coverage:ignore Only a live guest has processes to signal.
+func (v *VM) Signal(taskID, name string) error {
+	signal := guestclient.Signal{Signal: guestclient.SignalName(name)}
+
+	_, err := v.session.SignalTaskWithResponse(v.t.Context(), taskID, signal)
+
+	return errors.Join(err)
+}
+
+// Copy writes a task's output to out and errs, and returns its exit code.
+//
+//coverage:ignore Only a live guest streams a task's output.
+func (v *VM) Copy(taskID string, out, errs io.Writer) (int, error) {
+	stream, err := v.session.Output(v.t.Context(), taskID, 0)
+	if err != nil {
+		return -1, errors.Join(err)
+	}
+
+	return copyOutput(stream, nil, out, errs)
+}
+
+// MainExit waits for the container's main process, and returns its exit code.
+//
+//coverage:ignore Only a live guest runs a main process.
+func (v *VM) MainExit() (int, error) {
+	answer, err := v.session.ContainerExitWithResponse(v.t.Context(), v.container)
+	if err != nil || answer == nil || answer.JSON200 == nil || answer.JSON200.Code == nil {
+		return -1, errors.Join(errContainer, err)
+	}
+
+	return *answer.JSON200.Code, nil
 }
 
 // End destroys the VM. After its end, this reports what giving back its files failed at.
@@ -259,13 +324,19 @@ type eventStream interface {
 }
 
 func readOutput(stream eventStream, openErr error) string {
+	var out, errs strings.Builder
+
+	code, err := copyOutput(stream, openErr, &out, &errs)
+
+	return fmt.Sprintf("%q %q %d %v", out.String(), errs.String(), code, err)
+}
+
+func copyOutput(stream eventStream, openErr error, out, errs io.Writer) (int, error) {
 	if openErr != nil || stream == nil {
-		return fmt.Sprintf(`"" "" -1 %v`, openErr)
+		return -1, openErr
 	}
 
 	defer func() { _ = stream.Close() }()
-
-	var out, errs strings.Builder
 
 	code := -1
 
@@ -276,14 +347,14 @@ func readOutput(stream eventStream, openErr error) string {
 				err = nil
 			}
 
-			return fmt.Sprintf("%q %q %d %v", out.String(), errs.String(), code, err)
+			return code, err
 		}
 
-		applyEvent(event, &out, &errs, &code)
+		applyEvent(event, out, errs, &code)
 	}
 }
 
-func applyEvent(event guestclient.Event, out, errs *strings.Builder, code *int) {
+func applyEvent(event guestclient.Event, out, errs io.Writer, code *int) {
 	switch event.Type {
 	case guestclient.TaskEventTypeStdout:
 		_, _ = out.Write(event.Data)
