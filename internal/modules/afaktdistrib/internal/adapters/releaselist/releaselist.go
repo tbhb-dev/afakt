@@ -38,6 +38,7 @@ var (
 	errRoot     = errors.New("root is expired or unsuitable")
 	errClock    = errors.New("clock is behind the newest release")
 	errRelease  = errors.New("release is invalid")
+	errPlatform = errors.New("invalid --platform value")
 	errNoList   = errors.New("no list to renew: publish a release first")
 	errStopped  = errors.New("no timestamp.json: restore the directory from its history, " +
 		"and discard it only if nothing was ever published")
@@ -58,24 +59,39 @@ type entry struct {
 	Published time.Time       `json:"published"`
 }
 
-// check refuses a release that hosts must not trust.
-func check(listed release.Release) error {
-	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
-	// The platforms that ci/release/bundle.py packs.
-	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
+func checkPlatformSet(listed release.Release, names []string) error {
+	if len(listed.Platforms) != len(names) {
+		return fmt.Errorf("%w: platforms", errRelease)
+	}
 
+	for _, name := range names {
+		if _, found := listed.Platforms[name]; !found {
+			return fmt.Errorf("%w: %s digest", errRelease, name)
+		}
+	}
+
+	return nil
+}
+
+// check refuses a release that hosts must not trust.
+func check(listed release.Release, names []string) error {
+	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
 	for field, missing := range map[string]bool{
 		"version": listed.Version == "", "commit": !commitForm.MatchString(listed.Commit),
 		"sequence": listed.Sequence <= 0, "identity": listed.Identity == "",
-		"platforms": len(listed.Platforms) != len(names),
 	} {
 		if missing {
 			return wrong(field)
 		}
 	}
 
+	err := checkPlatformSet(listed, names)
+	if err != nil {
+		return err
+	}
+
 	for _, name := range names {
-		platform := listed.Platforms[name] // A missing one has no digest.
+		platform := listed.Platforms[name]
 		repository, artifact, _ := strings.Cut(platform.Address, "@")
 
 		switch {
@@ -95,7 +111,15 @@ func check(listed release.Release) error {
 
 // Signer signs the list and its root file at the time that Now returns.
 type Signer struct {
-	Now func() time.Time
+	Now   func() time.Time
+	names []string
+}
+
+// WithPlatforms returns a signer for releases with the given platform names.
+func (s Signer) WithPlatforms(names []string) Signer {
+	s.names = names
+
+	return s
 }
 
 // Publish adds a release to the list in dir as the newest one of the channel
@@ -113,7 +137,12 @@ func (s Signer) Publish(
 ) (bool, []error, error) {
 	now := s.Now().UTC().Truncate(time.Second)
 
-	err := check(next)
+	names, err := s.platforms()
+	if err != nil {
+		return false, nil, err
+	}
+
+	err = check(next, names)
 	if err != nil {
 		return false, nil, err
 	}
@@ -123,7 +152,7 @@ func (s Signer) Publish(
 		return false, nil, err
 	}
 
-	old, err := listed(dir, root, now)
+	old, err := listed(dir, root, names, now)
 	if err != nil {
 		return false, nil, err
 	}
@@ -166,12 +195,17 @@ func (s Signer) Renew(
 ) (bool, []error, error) {
 	now := s.Now().UTC().Truncate(time.Second)
 
+	names, err := s.platforms()
+	if err != nil {
+		return false, nil, err
+	}
+
 	root, ids, err := trust(rootData, now)
 	if err != nil {
 		return false, nil, err
 	}
 
-	old, signedBy, err := renewable(dir, root, rootData, previousData, now)
+	old, signedBy, err := renewable(dir, root, rootData, previousData, names, now)
 	if err != nil {
 		return false, nil, err
 	}
@@ -201,11 +235,33 @@ func (s Signer) Renew(
 	return false, clean(dir, old.current, old.current, now), nil
 }
 
+// platforms returns the platform names that each release must contain.
+func (s Signer) platforms() ([]string, error) {
+	if len(s.names) == 0 {
+		// The platforms that ci/release/bundle.py packs.
+		return []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}, nil
+	}
+
+	seen := make(map[string]bool, len(s.names))
+	for _, name := range s.names {
+		switch {
+		case strings.TrimSpace(name) == "":
+			return nil, fmt.Errorf("%w: platform name is empty", errPlatform)
+		case seen[name]:
+			return nil, fmt.Errorf("%w: platform %q was given more than once", errPlatform, name)
+		}
+
+		seen[name] = true
+	}
+
+	return s.names, nil
+}
+
 // renewable reads the list that Renew signs again, and returns the root whose
 // keys signed it.
 func renewable(
 	dir string, root *metadata.Metadata[metadata.RootType], rootData, previousData []byte,
-	now time.Time,
+	names []string, now time.Time,
 ) (published, *metadata.Metadata[metadata.RootType], error) {
 	var err error
 
@@ -217,7 +273,7 @@ func renewable(
 		}
 	}
 
-	old, err := listed(dir, signedBy, now)
+	old, err := listed(dir, signedBy, names, now)
 
 	switch {
 	case err != nil:

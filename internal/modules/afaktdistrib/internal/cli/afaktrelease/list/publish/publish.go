@@ -16,6 +16,7 @@ import (
 // stays out of process lists and command logs.
 type Options struct {
 	Dir, Root, Release string
+	Platforms          []string
 	Stdout, Stderr     io.Writer
 	Getenv             func(string) string
 	Run                func(Options) error
@@ -34,6 +35,8 @@ func NewCmdPublish(deps Options) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Dir, "dir", "", "directory of the list")
 	cmd.Flags().StringVar(&opts.Root, "root", "", "root metadata file")
 	cmd.Flags().StringVar(&opts.Release, "release", "", "release as a JSON file")
+	cmd.Flags().StringArrayVar(&opts.Platforms, "platform", nil,
+		"required release platform (repeat for each platform, defaults to afakt's four)")
 
 	for _, name := range []string{"dir", "root", "release"} {
 		cobra.CheckErr(cmd.MarkFlagRequired(name))

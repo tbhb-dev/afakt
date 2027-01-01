@@ -594,6 +594,8 @@ jobs:
           //cmd/af-next:af-next_test
           ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
+          //cmd/afakt-release:afakt-release //cmd/afakt-release:afakt-release_test
+          //internal/modules/afaktdistrib/afaktrelease:afaktrelease_test
           //internal/modules/agents/internal/adapters/shellguard:shellguard_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
