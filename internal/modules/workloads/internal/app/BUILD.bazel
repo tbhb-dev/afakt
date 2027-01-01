@@ -71,6 +71,7 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/audit",
+        "//internal/modules/identity",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/actions",
@@ -113,6 +114,7 @@ go_test(
         "instance_reserve_test.go",
         "store_fake_test.go",
         "worker_change_test.go",
+        "worker_join_test.go",
         "worker_remove_test.go",
         "worker_remove_workloads_test.go",
         "worker_report_apply_test.go",
