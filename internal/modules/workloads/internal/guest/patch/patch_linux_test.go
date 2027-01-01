@@ -510,7 +510,21 @@ func changes(module workspace, submodule string) map[string]change {
 
 // committedChanges is what the agent commits about the repositories inside.
 func committedChanges(submodule string) map[string]change {
+	// A revision that no folder has, for a submodule whose folder stays empty.
+	revision := strings.Repeat("1", 40)
+	link := func(w workspace, name string) {
+		w.git("update-index", "--add", "--cacheinfo", "160000,"+revision+","+name)
+		w.git("commit", "-q", "-m", "revision")
+	}
+
 	return map[string]change{
+		"committed revision of the submodule": {func(w workspace, _ string) {
+			link(w, "sub")
+		}, "160000 commit " + revision + "\tsub\n", submodule, nil},
+		"committed submodule that the start commit lacks": {func(w workspace, _ string) {
+			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, newName), 0o700))
+			link(w, newName)
+		}, submodule, "\t" + newName + "\n", nil},
 		"committed files in place of the submodule": {func(w workspace, _ string) {
 			w.write(ignoreFile, "*.log\n")
 			w.write("sub/g.log", "g")
@@ -529,10 +543,10 @@ func committedChanges(submodule string) map[string]change {
 			must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, "sub")))
 			w.commit()
 		}, entryA, "sub\n", nil},
-		"submodule out of the commits": {func(w workspace, _ string) {
+		"committed removal that leaves the folder": {func(w workspace, _ string) {
 			w.git("rm", "-q", "--cached", "sub")
 			w.git("commit", "-q", "-m", "without")
-		}, submodule, "", nil},
+		}, entryA, "\tsub\n", nil},
 		"committed repository": {func(w workspace, p string) {
 			w.repositoryIn(nestedName, p)
 			w.git("-c", "core.fsmonitor=false", "add", nestedName)
@@ -546,8 +560,8 @@ func committedChanges(submodule string) map[string]change {
 	}
 }
 
-// Property: no settings of a repository inside run, and only the start commit's
-// submodules are repositories in the patch.
+// Property: no settings of a repository inside run, only the start commit's
+// submodules are repositories in the patch, and an empty one is as HEAD has it.
 func TestRepositoriesInside(t *testing.T) {
 	t.Parallel()
 

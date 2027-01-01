@@ -67,7 +67,8 @@ type Left struct {
 // each other file that no ignore rule matches. A branch without a commit counts as
 // from. A committed file is still missing if Git refuses its name, if it's no
 // longer a file or a link, if a link leads to it, or if it's in a folder with a
-// .git that from has no file in.
+// .git that from has no file in. A submodule of from and of that commit is in the
+// patch as that commit has it, if its folder has nothing to stage.
 //
 // No program of the agent may run meanwhile. It could swap a file for a link, and
 // root would then read a file from outside the workspace into the patch.
@@ -259,7 +260,7 @@ func (r repository) stage(ctx context.Context, from, head string) (Left, error) 
 		return left, err
 	}
 
-	committed, err := r.committed(ctx, head)
+	committed, submodules, err := r.committed(ctx, head)
 	if err != nil {
 		return left, err
 	}
@@ -267,6 +268,9 @@ func (r repository) stage(ctx context.Context, from, head string) (Left, error) 
 	committed = slices.DeleteFunc(committed, func(name string) bool {
 		return !r.own(name, start.folders)
 	})
+
+	// Only a submodule of both commits can go back, with the entry of head.
+	maps.DeleteFunc(submodules, func(name, _ string) bool { return start.submodules[name] == "" })
 
 	// A file of from that's gone keeps its entry until the other files are in, so
 	// that Git still takes its folder for one of the workspace. One with a file or
@@ -293,7 +297,7 @@ func (r repository) stage(ctx context.Context, from, head string) (Left, error) 
 		return left, err
 	}
 
-	err = r.restore(ctx, start.submodules)
+	err = r.restore(ctx, submodules)
 	if err != nil {
 		return left, err
 	}
@@ -382,30 +386,38 @@ func (c *capped) Write(output []byte) (int, error) {
 	return written, nil
 }
 
-// committed returns the names of the files and links of a commit. They're the
-// agent's word, and nothing of their contents gets into the patch.
-func (r repository) committed(ctx context.Context, head string) ([]string, error) {
+// committed returns the names of the files and links of a commit, and the entries
+// of its repositories by path. They're the agent's word, and nothing of the files'
+// contents gets into the patch.
+func (r repository) committed(
+	ctx context.Context, head string,
+) ([]string, map[string]string, error) {
 	var listed capped
 
 	err := r.run(ctx, "", &listed, "ls-tree", "-r", "-z", head)
 
 	switch {
 	case err != nil && ctx.Err() != nil:
-		return nil, err
+		return nil, nil, err
 	case err != nil:
-		return nil, fmt.Errorf("%w: %w", ErrBadHead, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrBadHead, err)
 	}
 
-	var files []string
+	files, submodules := []string{}, map[string]string{}
 
 	for entry := range strings.SplitSeq(listed.held.String(), "\x00") {
 		_, name, found := strings.Cut(entry, "\t")
-		if found && !strings.HasPrefix(entry, gitlink) {
+
+		switch {
+		case !found:
+		case strings.HasPrefix(entry, gitlink):
+			submodules[name] = entry
+		default:
 			files = append(files, name)
 		}
 	}
 
-	return files, nil
+	return files, submodules, nil
 }
 
 // own says whether name is a file or link of the workspace itself: no link leads
@@ -423,10 +435,14 @@ func (r repository) own(name string, folders map[string]bool) bool {
 	for _, part := range parts[:len(parts)-1] {
 		folder = path.Join(folder, part)
 
-		_, dotGit := os.Lstat(filepath.Join(r.Workspace, folder, ".git"))
-
 		info, err := os.Lstat(filepath.Join(r.Workspace, folder))
-		if err != nil || !info.IsDir() || !folders[folder] && dotGit == nil {
+		if err != nil || !info.IsDir() {
+			return false
+		}
+
+		// Only in a real folder, so that the lookup stays in the workspace.
+		_, err = os.Lstat(filepath.Join(r.Workspace, folder, ".git"))
+		if err == nil && !folders[folder] {
 			return false
 		}
 	}
