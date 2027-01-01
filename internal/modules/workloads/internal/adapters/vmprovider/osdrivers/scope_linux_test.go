@@ -4,13 +4,14 @@
 package osdrivers_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 )
 
@@ -58,13 +59,13 @@ func TestLeaveService(t *testing.T) {
 	}
 }
 
-// Safety: without a user manager, the program starts as it would have.
+// Safety: without a user manager, the command is refused before it starts.
 func TestLeaveServiceWithoutUserManager(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 
 	command, err := leave(t, dir, "/bin/false")
-	if err == nil || !strings.Contains(err.Error(), "no systemd user manager") {
+	if !errors.Is(err, workloads.ErrNoScope) {
 		t.Fatalf("LeaveService() = %v", err)
 	}
 
