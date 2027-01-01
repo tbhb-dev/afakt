@@ -169,8 +169,10 @@ go_test(
         "workloads_test.go",
     ],
     args = [
-        # Most tests run a whole server. With one for each core of a large machine,
-        # requests can outlast the server's 5 s. CI's runner has 4 cores.
+        # Most tests run a whole server and mostly wait. Each shard runs 4 at once,
+        # because with 2 at once the shards were no faster than one process. With too
+        # many at once, such as one for each core of a large machine, requests can
+        # outlast the server's 5 s.
         "-test.parallel=4",
         # The test binary fails by itself before Bazel's 300 s, while it still has
         # time to write where each of its goroutines is.
@@ -188,6 +190,11 @@ go_test(
         "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
     },
     rundir = ".",
+    # In one process, the tests take longer than the limit above on CI's Windows
+    # runner. Each shard has the limit to itself. The shards run at once on one runner
+    # with 4 cores, and the tests mostly wait, so this number times -test.parallel
+    # makes 8 servers at once there. Too many can push a request past the server's 5 s.
+    shard_count = 2,
     deps = [
         "//api",
         "//internal/httpapi/admin",
