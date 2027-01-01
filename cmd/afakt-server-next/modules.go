@@ -46,10 +46,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-const (
-	natsDirName     = "nats"
-	modelsLinkRoute = "POST /v1/llm/requests"
-)
+const natsDirName = "nats"
 
 type runnerFunc func(context.Context) error
 
@@ -91,12 +88,11 @@ type moduleStarter struct {
 	stop  runnerFunc
 }
 
-// moduleHooks returns work that runs before listeners open, streaming link routes,
-// and work that runs beside listeners until shutdown.
+// moduleHooks returns work that runs before listeners open and work that runs
+// beside listeners until shutdown.
 type moduleHooks struct {
-	starts      []moduleStarter
-	runners     []runnerFunc
-	linkStreams []string
+	starts  []moduleStarter
+	runners []runnerFunc
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
 	// workerAPI and workloadAPI are what the addresses for workers and for
@@ -164,15 +160,12 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	modelsMod.RegisterHTTP(deps.linkMux)
-
 	hooks := moduleHooks{
 		starts: []moduleStarter{
 			{start: projectsMod.EnsureDefault, stop: nil},
 			{start: secretsMod.Start, stop: nil},
 		},
-		runners:     []runnerFunc{secretsMod.Run},
-		linkStreams: []string{modelsLinkRoute},
+		runners: []runnerFunc{secretsMod.Run},
 	}
 
 	err = registerGitHub(&hooks, deps)
@@ -403,7 +396,6 @@ type program struct {
 	checks      *health.Checklist
 	starts      []moduleStarter
 	modules     []runnerFunc
-	linkStreams []string
 	apiLimits   map[string]int64
 	workerAPI   *remoteAPI // Nil without the origins.
 	workloadAPI *remoteAPI
@@ -463,7 +455,6 @@ func build(
 		checks:      checks,
 		starts:      hooks.starts,
 		modules:     hooks.runners,
-		linkStreams: hooks.linkStreams,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
 		workloadAPI: hooks.workloadAPI,

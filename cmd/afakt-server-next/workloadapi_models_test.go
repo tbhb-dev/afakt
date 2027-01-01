@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -442,7 +443,7 @@ func TestWorkloadAPIModelOneRecord(t *testing.T) {
 	}
 }
 
-// A stop of the server waits for an open model request, as on link.sock.
+// A stop of the server waits for an open model request.
 func TestWorkloadAPIModelServerStops(t *testing.T) {
 	t.Parallel()
 
@@ -476,40 +477,50 @@ func TestWorkloadAPIModelServerStops(t *testing.T) {
 	}
 }
 
-// Without the address of the workload API, the server and link.sock work as before.
-func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
+func TestWorkloadAPIModelRefusesOldHeadersWithoutToken(t *testing.T) {
 	t.Parallel()
 
-	server, provider, _ := newModelServer(t)
-	server.start("--secrets-key-file=" + server.key)
-	server.profile("primary", signInOne)
+	rig := startModels(t)
+	mine := rig.claims(primary)
+	calls, asked := rig.provider.calls.Load(), rig.store.asked.Load()
 
-	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
-	)
-	if err != nil || request == nil {
-		t.Fatal(err)
-
-		return
+	oldHeaders := func(request *http.Request) {
+		request.Header.Set("Content-Type", "message/http")
+		request.Header.Set("X-Forwarded-Host", "llm.afakt.internal")
+		request.Header.Set("Afakt-Workload-Id", mine.workload)
+		request.Header.Set("Afakt-Profile", primary)
 	}
 
-	request.Header.Set("Content-Type", "message/http")
-	request.Header.Set("X-Forwarded-Host", "llm.afakt.internal")
-	request.Header.Set("Afakt-Workload-Id", "workload-1")
-	request.Header.Set("Afakt-Profile", primary)
-
-	// The harness gets the provider's three headers, Content-Length, Content-Type and
-	// Date, and none of the server's own.
-	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
-	if got.status != http.StatusOK || string(got.body) != wholeAnswer || len(got.header) != 3 {
-		t.Fatalf("on link.sock: %s %s", got, got.body)
+	got := rig.ask("", harnessRequest(whole), oldHeaders)
+	if !got.is(http.StatusUnauthorized, tokenInvalid) {
+		t.Errorf("workload API: %s", got)
 	}
 
-	if call := provider.next(t); call.authorization != "Bearer "+signInOne {
-		t.Errorf("the provider got %q", call.authorization)
+	if callerstest.Named {
+		for _, path := range []string{filepath.Join(rig.dir, linkSocketFile), rig.apiSocket()} {
+			request, err := http.NewRequestWithContext(
+				t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
+			)
+			if err != nil || request == nil {
+				t.Fatal(err)
+
+				return
+			}
+
+			oldHeaders(request)
+
+			got := rig.do(unixClient(path), request)
+			if got.status != http.StatusNotFound {
+				t.Errorf("%s: %s %s", filepath.Base(path), got, got.body)
+			}
+		}
 	}
 
-	if strings.Contains(server.log.String(), workloadAPIListener) {
-		t.Error("the server opened a workload API")
+	if now := rig.provider.calls.Load(); now != calls {
+		t.Errorf("%d requests reached the provider", now-calls)
+	}
+
+	if now := rig.store.asked.Load(); now != asked {
+		t.Errorf("the gateway asked the secret store %d times", now-asked)
 	}
 }
