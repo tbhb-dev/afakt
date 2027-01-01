@@ -115,7 +115,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 	t.Cleanup(cancel)
 
 	world := newRestart(ctx, t, test.token)
-	instance := world.claimAndRestart(ctx)
+	instance := world.claimAndRestart(ctx, 2)
 
 	if test.stopped {
 		// The worker hasn't heard of the stop yet.
@@ -147,6 +147,48 @@ func verifyRestart(t *testing.T, test restartCase) {
 	err = world.worker.RunInstance(ctx, instance, test.run, always, world.reissue(test.run))
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
+	}
+}
+
+// A new worker takes a supervisor over while the server answers its boot's request
+// for credentials, before the server has saved the new run and after it. The request
+// has no run, so the boot gets them and runs its command.
+func TestSuperviseTakenOverDuringTheBoot(t *testing.T) {
+	t.Parallel()
+	needsUnixPaths(t)
+
+	for name, saved := range map[string]bool{"unsaved run": false, "saved run": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithTimeout(t.Context(), restartLimit)
+			t.Cleanup(cancel)
+
+			world := newRestart(ctx, t, true)
+			instance := world.claimAndRestart(ctx, 1)
+			first, stop := context.WithCancel(ctx)
+			world.tokens.read = func() {
+				stop() // The first worker ends, during its boot.
+
+				err := world.worker.Adopt(ctx, instance, 2)
+				if err == nil && saved {
+					report := world.report
+					report.Run, report.Instances = 2, []workloads.InstanceReport{instance.Entry()}
+					_, err = world.reports.Report(ctx, report)
+				}
+
+				if err != nil {
+					t.Error(err)
+				}
+			}
+
+			err := world.worker.RunInstance(first, instance, 1, always, world.reissue(1))
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal(err, world.log())
+			}
+
+			world.expectExit(ctx, true)
+		})
 	}
 }
 
@@ -188,7 +230,8 @@ type restart struct {
 	report  workloads.Report
 	worker  vmprovider.Provider
 	// api is what a supervisor gets for the server's workload API.
-	api handover.Access
+	api    handover.Access
+	tokens fixtureTokens
 }
 
 func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
@@ -212,7 +255,6 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	}
 
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
-	deps.CredentialTokens = fixtureTokens{}
 
 	// The folder of this socket leaves room for the names of the other sockets.
 	listener := localSocket(ctx, t, "link")
@@ -225,6 +267,7 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 
 	world := new(restart)
 	world.t, world.dir = t, filepath.Dir(listener.Addr().String())
+	deps.CredentialTokens = &world.tokens
 	world.reports, world.claims = app.NewReportService(deps, "test"), app.NewClaims(deps)
 	world.content = app.NewContentService(deps, restartProject, time.Now)
 	world.worker = world.provider()
@@ -502,9 +545,9 @@ func (world *restart) create(ctx context.Context, token bool) {
 }
 
 // claimAndRestart has the worker claim the instance in its first run, and stops it
-// before the boot. Its second run registers, gets the prompt, and finds the
-// instance due to boot.
-func (world *restart) claimAndRestart(ctx context.Context) workloads.Folder {
+// before the boot. Its run, 2 after a restart, registers, gets the prompt, and finds
+// the instance due to boot.
+func (world *restart) claimAndRestart(ctx context.Context, run int64) workloads.Folder {
 	world.t.Helper()
 
 	answer, err := world.reports.Answer(ctx, world.report)
@@ -537,7 +580,7 @@ func (world *restart) claimAndRestart(ctx context.Context) workloads.Folder {
 		world.t.Fatal(err)
 	}
 
-	claim.Run = 2
+	claim.Run = run
 	report := world.report
 	report.Run, report.Sequence = claim.Run, 1
 	report.Instances = []workloads.InstanceReport{{
@@ -726,11 +769,15 @@ func (world *restart) expectExit(ctx context.Context, token bool) {
 }
 
 // fixtureTokens stands in for the secrets module.
-type fixtureTokens struct{}
+type fixtureTokens struct{ read func() } // read, if set, runs as a token is read.
 
-func (fixtureTokens) GitHubToken(
+func (f *fixtureTokens) GitHubToken(
 	context.Context, string, string,
 ) (workloads.CredentialToken, error) {
+	if f.read != nil {
+		f.read()
+	}
+
 	return workloads.NewCredentialToken(testToken), nil
 }
 
