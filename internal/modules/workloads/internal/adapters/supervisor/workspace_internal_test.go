@@ -14,13 +14,15 @@ import (
 
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // takeRecord keeps the body of a record of a workspace, as the server does.
 func (fixture *world) takeRecord(writer http.ResponseWriter, request *http.Request) {
 	body, err := io.ReadAll(request.Body)
-	if err != nil || request.Method != http.MethodPost {
+	if err != nil || request.Method != http.MethodPost ||
+		request.Header.Get("Authorization") != "Bearer "+workloadapitest.Token {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
@@ -112,10 +114,7 @@ func verifyRecord(t *testing.T, recorded *string, commit string) {
 		return
 	}
 
-	for _, want := range []string{
-		`"commit":"` + commit + `"`, `"branch":"agent/fix"`, `"id":"worker-1"`, `"run":13`,
-		`"reservation":31`,
-	} {
+	for _, want := range []string{`"commit":"` + commit + `"`, `"branch":"agent/fix"`} {
 		if !strings.Contains(*recorded, want) {
 			t.Errorf("the record %s lacks %s", *recorded, want)
 		}

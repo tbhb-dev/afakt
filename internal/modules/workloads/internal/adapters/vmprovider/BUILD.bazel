@@ -10,6 +10,7 @@ go_library(
     name = "vmprovider",
     srcs = [
         "access.go",
+        "await.go",
         "constants.go",
         "discover.go",
         "disks.go",
