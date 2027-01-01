@@ -125,11 +125,7 @@ linked_test(
         files = {":af_" + arch: "usr/local/bin/af"},
         mode = "0755",
         owner = "0.0",
-        visibility = [
-            "//images/base-alpine:__pkg__",
-            "//images/base-ubuntu:__pkg__",
-            "//images/workload-agents:__pkg__",
-        ],
+        visibility = ["//images:__subpackages__"],
     )
     for arch in [
         "amd64",
