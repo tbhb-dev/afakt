@@ -14,7 +14,6 @@ go_test(
         "afakt_test.go",
         "server_helpers_test.go",
         "worker_test.go",
-        "workers_test.go",
     ],
     data = [
         "//cmd/afakt",  # keep: scripts are embedded

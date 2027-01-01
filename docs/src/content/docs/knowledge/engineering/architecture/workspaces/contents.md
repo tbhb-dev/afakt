@@ -292,9 +292,9 @@ In a build, one patch from the start commit to the final files in `/workspace` s
 
 **There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The order of the calls](../workloads/vm-control-api.md#order) has the same exception.
 
-**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
+**The supervisor makes the call at the end of an instance,** through the workload proxy. A whole patch becomes the file `patch` in the instance's folder. The record `patch-result` beside it has the size and digest. Without a whole patch, the record has `PatchTooLarge` or `PatchMissing`. Sending the patch to the server is a later part of the build. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what the call does so far.
 
-**`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
+**`from` is the commit that the workspace started with.** The answer to the hydration has its ID, and the supervisor keeps it until the end. That's the caller's own commit, under the same ID. The patch applies to it.
 
 | The launch | Outcome | Patch |
 | --- | --- | --- |

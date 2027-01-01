@@ -6,7 +6,6 @@ package osdrivers_test
 import (
 	"bufio"
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,8 +21,7 @@ import (
 const pipeVariable = "AFAKT_TEST_PIPE"
 
 // TestMain is also the program that gets the pipe: it answers the first line that
-// comes over it, and says when the pipe has ended. And it's the program of the
-// tests of each system's host.
+// comes over it. And it's the program of the tests of each system's host.
 func TestMain(m *testing.M) {
 	if code, acted := actAsHost(); acted {
 		os.Exit(code)
@@ -42,14 +40,12 @@ func TestMain(m *testing.M) {
 	}
 
 	_, _ = os.Stdout.WriteString("got " + line)
-	_, _ = io.Copy(io.Discard, pipe)
-	_, _ = os.Stdout.WriteString("the writer has gone\n")
 
 	os.Exit(0)
 }
 
-// The program that a worker starts reads what the worker writes into the pipe, and
-// learns of the pipe's end, on each system.
+// The program that a worker starts reads what the worker writes into the pipe, on
+// each system.
 func TestSharePipe(t *testing.T) {
 	t.Parallel()
 
@@ -91,15 +87,9 @@ func TestSharePipe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	said := bufio.NewReader(output)
-	for _, want := range []string{"got a document\n", "the writer has gone\n"} {
-		got, err := said.ReadString('\n')
-		if err != nil || got != want {
-			t.Fatalf("the child said %q, %v, want %q", got, err, want)
-		}
-
-		// The pipe stays open and silent after the document, until the worker ends.
-		_ = write.Close()
+	got, err := bufio.NewReader(output).ReadString('\n')
+	if err != nil || got != "got a document\n" {
+		t.Fatalf("the child said %q, %v", got, err)
 	}
 
 	err = child.Wait()

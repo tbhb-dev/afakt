@@ -4,8 +4,7 @@
 package vmprovider
 
 // The worker gets what a supervisor needs for the workload API right before it starts
-// it, and gives it to the supervisor over the pipe whose end says that the worker is
-// gone.
+// it, and gives it to the supervisor over a pipe.
 
 import (
 	"cmp"
@@ -100,29 +99,19 @@ func (p Provider) give(handle *guest, given handover.Access) error {
 
 	err := given.Encode(handle.life)
 	if err != nil {
-		return errors.Join(
-			fmt.Errorf("the supervisor didn't get its token: %w", err), handle.life.Close(),
-		)
+		err = fmt.Errorf("the supervisor didn't get its token: %w", err)
 	}
 
-	return nil
+	return errors.Join(err, handle.life.Close())
 }
 
-// fromWorker takes what the worker that started the supervisor gives over their pipe:
-// first the document for the workload API, and then the pipe's end, which says that the
-// worker is gone. Without the whole document in time, nothing boots.
-func fromWorker(client Client, stopping *halt) (attachment, error) {
-	return fromPipe(osdrivers.Life(), client, stopping)
-}
+// fromWorker reads the document that the worker that started the supervisor writes
+// into their pipe. Without the whole document in time, nothing boots. The pipe's end
+// after it means nothing: the workload runs on when its worker ends.
+func fromWorker() (handover.Access, error) { return fromPipe(osdrivers.Life()) }
 
-func fromPipe(life *os.File, client Client, stopping *halt) (attachment, error) {
-	given, err := handover.ReceiveAccess(life, accessLimit)
-	if err != nil {
-		return attachment{}, err
-	}
+func fromPipe(pipe *os.File) (handover.Access, error) {
+	defer func() { _ = pipe.Close() }()
 
-	attached := attachClient(life, client, stopping)
-	attached.access = given
-
-	return attached, nil
+	return handover.ReceiveAccess(pipe, accessLimit)
 }

@@ -9,10 +9,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -131,8 +133,15 @@ func patchFiles(t *testing.T, dir string) []string {
 	return names
 }
 
-// patchEnd is what a guest answers to the call for the patch, and what the instance's folder has then.
+// patchEnd is how an instance that started from a commit ends, and what its guest
+// answers to the call for the patch.
 type patchEnd struct {
+	//exhaustruct:optional
+	exit int // The main process's exit status, if it ends by itself.
+	//exhaustruct:optional
+	stop bool // A stop with a grace period of 10 s ends it.
+	//exhaustruct:optional
+	limit time.Duration // Its deadline ends it. Zero is none.
 	guest func(context.Context, string, io.Writer) error
 	//exhaustruct:optional
 	failure string
@@ -140,7 +149,7 @@ type patchEnd struct {
 	patch string
 }
 
-// patchEnds has a row for each outcome of a guest's answer.
+// patchEnds has a row for each outcome of a launch that the supervisor decides.
 func patchEnds() map[string]patchEnd {
 	const diff = "diff --git a/a b/a\n"
 
@@ -150,8 +159,15 @@ func patchEnds() map[string]patchEnd {
 	return map[string]patchEnd{
 		"success":                {guest: sends(nil, diff), patch: diff},
 		"success with no change": {guest: sends(nil), patch: ""},
-		"the largest patch":      {guest: sends(nil, most), patch: most},
-		"too large":              {guest: sends(nil, most, "p"), failure: tooLarge},
+		"failure":                {exit: 1, guest: sends(nil, diff), patch: diff},
+		"stopped":                {stop: true, guest: sends(nil, diff), patch: diff},
+		// The main process ignores TERM, so its KILL comes after the 10 s of grace.
+		// The stop has 5 s more, and keeps 3 s of them for the save.
+		"a stop, just in time": {stop: true, guest: takes(time.Second), patch: "a part"},
+		"a stop that's over":   {stop: true, guest: takes(3 * time.Second), failure: missing},
+		"the time limit":       {limit: time.Hour, guest: sends(nil, diff), patch: diff},
+		"the largest patch":    {guest: sends(nil, most), patch: most},
+		"too large":            {guest: sends(nil, most, "p"), failure: tooLarge},
 		"too large, and the guest hides it": {
 			guest: func(ctx context.Context, from string, out io.Writer) error {
 				_ = sends(nil, most, "p")(ctx, from, out)
@@ -178,8 +194,10 @@ func patchEnds() map[string]patchEnd {
 	}
 }
 
-// Safety: a whole patch within the limits is in the instance's folder, or no part of one, and the record says which.
-func TestPatchStored(t *testing.T) {
+// Safety: at every end of an instance that started from a commit, a whole patch
+// within the limits is in its folder, or no part of one, and the record says
+// which. The guest makes it after the main process's end and before its shutdown.
+func TestPatchAtEveryEnd(t *testing.T) {
 	t.Parallel()
 
 	for name, end := range patchEnds() {
@@ -191,14 +209,203 @@ func TestPatchStored(t *testing.T) {
 }
 
 func (end patchEnd) run(t *testing.T) {
+	var ran []string
+
 	rec := started(t)
-	guest := guestThat(saves)
-	guest.patch = end.guest
-	rec.takePatch(newHalt(), guest, io.Discard)
+	stopping, machine := newHalt(), newEndingVM()
+	exit, over := newMainExit(), make(chan struct{})
+	gate := new(mainGate)
+	process := newStubborn(0)
+	process.exit = func() {
+		ran = append(ran, "exit")
+
+		exit.report(137)
+	}
+	process.patch = func(ctx context.Context, from string, out io.Writer) error {
+		ran = append(ran, "patch")
+
+		return end.guest(ctx, from, out)
+	}
+	process.save = func(context.Context) error {
+		ran = append(ran, "save")
+
+		return nil
+	}
+
+	gate.start()
+	defer end.bringAbout(gate, rec, stopping, func() {
+		ran = append(ran, "exit")
+
+		exit.report(end.exit)
+		stopping.stop()
+	})()
+
+	var plan boot
+
+	plan.Managed, plan.records = true, rec
+	err := plan.finish(newReception(), stopping)(
+		machine, process, exit, over, nil, func() error { return nil },
+	)
+
+	close(over)
+
+	if err != nil || !slices.Equal(ran, []string{"exit", "patch", "save"}) {
+		t.Errorf("ran %v, %v", ran, err)
+	}
+
 	wantPatch(t, rec, end.failure, end.patch)
+	time.Sleep(time.Minute) // A stop's timer may still be there.
 }
 
-// Safety: a patch that no guest can be asked for is recorded as missing.
+// bringAbout has the main process end as the row says: by a stop, by its limit,
+// or by itself, with ended. It returns what cleans up.
+func (end patchEnd) bringAbout(
+	gate *mainGate, rec *recorder, stopping *halt, ended func(),
+) func() {
+	switch {
+	case end.stop:
+		host, client := net.Pipe()
+
+		rec.worker, rec.run = "its-worker", 1
+
+		go func() {
+			_, _ = io.WriteString(client, `{"worker":"its-worker","run":1,"grace":10}`)
+			_, _ = io.Copy(io.Discard, client)
+		}()
+
+		go takeGraceful(host, gate, rec, stopping)
+
+		return func() { _ = client.Close() }
+	case end.limit != 0:
+		time.AfterFunc(end.limit, func() {
+			gate.endMain(stopping, workloads.DefaultTerminationGrace)
+		})
+	default:
+		time.AfterFunc(time.Second, ended)
+	}
+
+	return func() {}
+}
+
+// timedOut is a supervisor with a socket whose workload is at its deadline. Only
+// KILL ends its command, and its patch takes five seconds.
+type timedOut struct {
+	supervised
+
+	patching chan struct{} // Closes when the guest is asked for the patch.
+	ended    chan error    // Gets how the supervisor ended.
+	stopped  chan error    // Gets what the worker's stop returned.
+}
+
+// runToDeadline starts such a supervisor, whose worker waits slack past a stop.
+func runToDeadline(t *testing.T, sockets string, slack time.Duration) timedOut {
+	t.Helper()
+
+	run := timedOut{
+		supervised: superviseUntil(t, after(time.Second), sockets),
+		patching:   make(chan struct{}),
+		ended:      make(chan error, 1), stopped: make(chan error, 1),
+	}
+	run.provider.slack = slack
+	watched(run.records).Hydrated(startCommit)
+
+	exit, over := newMainExit(), make(chan struct{})
+	machine, process := newEndingVM(), newStubborn(0)
+	process.exit = sync.OnceFunc(func() { exit.report(137) })
+	process.patch = func(ctx context.Context, from string, out io.Writer) error {
+		close(run.patching)
+
+		return takes(5*time.Second)(ctx, from, out)
+	}
+	process.save = func(context.Context) error {
+		machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+		return nil
+	}
+
+	var plan boot
+
+	plan.Managed, plan.records = true, run.records
+	finish := plan.finish(newReception(), run.stopping)
+	gate := new(mainGate)
+	gate.start()
+
+	go func() {
+		limited := watchLimit(run.stopping, gate, run.records)
+		err := finish(machine, process, exit, over, nil, func() error { return nil })
+
+		close(over)
+		run.ends()
+
+		run.ended <- errors.Join(err, limited())
+	}()
+
+	return run
+}
+
+// look is a worker that looks at its folders each second, and stops the instance
+// once a reason to end it is stored.
+func (run timedOut) look(ctx context.Context) {
+	for ctx.Err() == nil {
+		for _, instance := range run.provider.Instances(ctx).Instances {
+			if instance.Cause != nil && instance.Held {
+				run.stopped <- run.provider.Stop(ctx, instance, 3, instance.Cause.Grace)
+
+				return
+			}
+		}
+
+		time.Sleep(followDelay)
+	}
+
+	run.stopped <- errors.Join(ctx.Err())
+}
+
+// Liveness: after a time limit, a command that uses all its grace and a patch of
+// five seconds leave a whole patch, with a worker that runs. Safety: a stop that
+// somebody asks for meanwhile still ends the instance within that stop's time.
+func TestPatchAfterALimitWithAWorker(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	// A worker that gives the patch no time of its own gives up before it's there.
+	alone, asked := runToDeadline(t, "alone", time.Second), runToDeadline(t, "asked", 0)
+
+	go alone.look(ctx)
+	go asked.look(ctx)
+
+	select {
+	case <-asked.patching:
+	case <-ctx.Done():
+		t.Fatal("no patch was asked for")
+	}
+
+	instance := onlyInstance(t, asked.provider)
+	instance.Cause = &workloads.Cause{
+		Reason: workloads.StoppedReason, At: time.Now(), Grace: time.Second,
+	}
+	began := time.Now()
+	err := asked.provider.Stop(ctx, instance, 3, instance.Cause.Grace)
+
+	if took := time.Since(began); err != nil || took > instance.Cause.Grace+stopSlack {
+		t.Errorf("the stop that was asked for took %v, %v", took, err)
+	}
+
+	for name, run := range map[string]timedOut{"alone": alone, "asked": asked} {
+		err = errors.Join(<-run.stopped, <-run.ended)
+		if err != nil || storedCause(t, run.instance.Dir) != workloads.DeadlineReason {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	wantPatch(t, alone.records, "", "a part")
+	wantPatch(t, asked.records, workloads.PatchMissingReason, "")
+}
+
+// Safety: a patch that no guest can be asked for is recorded as missing, and so
+// is one of a boot that failed after the workspace got its files.
 func TestPatchWithoutAGuest(t *testing.T) {
 	t.Parallel()
 
@@ -210,6 +417,9 @@ func TestPatchWithoutAGuest(t *testing.T) {
 		"a stop that's over": func(rec *recorder, stopping *halt) {
 			stopping.lapse()
 			rec.takePatch(stopping, guestThat(saves), io.Discard)
+		},
+		"a boot that failed": func(rec *recorder, _ *halt) {
+			_ = recordMain(rec, func(mainExit, <-chan struct{}) error { return errGone })
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

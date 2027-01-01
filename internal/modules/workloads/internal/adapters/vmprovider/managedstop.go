@@ -24,7 +24,8 @@ import (
 )
 
 // stopSlack is how long after the grace period a supervisor that has taken a
-// stop may still save the exit, before the worker destroys its machine.
+// stop may still save the exit, before the worker destroys its machine. After a
+// limit, it has the time of a patch as well.
 const (
 	stopSlack = 5 * time.Second
 	// maxCaller is more than a caller takes.
@@ -39,6 +40,9 @@ type caller struct {
 	Run    int64  `json:"run"`
 	// Grace is that of a stop, in seconds.
 	Grace int64 `json:"grace,omitempty"`
+	// Limit says that a stop is for a limit of the instance, which leaves the
+	// patch its own time.
+	Limit bool `json:"limit,omitempty"`
 }
 
 // accept reads who calls on conn, and says whether the workload listens to them. One
@@ -117,7 +121,8 @@ func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 // Stop ends the virtual machine of the instance, with grace between TERM and KILL
 // for its main process, in the name of the folder's worker with this run. A
 // supervisor that doesn't acknowledge the stop within a second, or isn't done a
-// moment after the grace period, is ended with its machine. One that answers that it
+// moment after the grace period, is ended with its machine. After a limit of the
+// instance, it has the time of a patch more. One that answers that it
 // refuses the stop, because a later run of the worker has taken it over, is left
 // alone. Without a supervisor, there's nothing to do: a launch looks for the stored
 // reason before it starts one.
@@ -148,15 +153,21 @@ func (p Provider) Stop(
 
 	go watchRelease(watching, instance.Dir, handle.done)
 
+	limit, wait := instance.Cause.Limit(), grace+cmp.Or(p.slack, stopSlack)
+	if limit {
+		wait += workloads.PatchLimit
+	}
+
 	err = handle.askGraceful(ctx, caller{
 		Worker: owner.Worker, Run: run,
 		Grace: int64(min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second),
+		Limit: limit,
 	})
 
 	switch {
 	case errors.Is(err, errRefused):
 		return fmt.Errorf("stop the instance: %w", err)
-	case err == nil && handle.exited(grace+cmp.Or(p.slack, stopSlack)):
+	case err == nil && handle.exited(wait):
 		return nil
 	}
 

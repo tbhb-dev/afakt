@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
@@ -26,6 +27,8 @@ const (
 	patchFile = "patch"
 	// patchRecord says how the patch of the instance came out.
 	patchRecord = "patch-result"
+	// patchReserve is what a stop keeps after the patch, for the save and the power-off.
+	patchReserve = 3 * time.Second
 )
 
 var (

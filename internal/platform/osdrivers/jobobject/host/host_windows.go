@@ -12,6 +12,9 @@ import (
 // Supported reports whether this system has job objects.
 const Supported = true
 
+// CurrentAllowsBreakaway is [jobobject.CurrentAllowsBreakaway].
+func CurrentAllowsBreakaway() (bool, error) { return jobobject.CurrentAllowsBreakaway() }
+
 // Thread is [jobobject.Thread].
 type Thread = jobobject.Thread
 
