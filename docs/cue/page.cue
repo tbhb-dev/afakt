@@ -5,10 +5,11 @@ package docs
 
 basePage: {
 	frontmatter: {
-		sidebar?:     #PageSidebar
-		type!:        string & !=""
-		title!:       string & =~"\\S"
-		description!: string & =~"\\S"
+		sidebar?:      #PageSidebar
+		bibliography?: bool
+		type!:         string & !=""
+		title!:        string & =~"\\S"
+		description!:  string & =~"\\S"
 	}
 	outline: {
 		preamble!: [...string]

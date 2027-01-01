@@ -3,6 +3,7 @@
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
 # gazelle:exclude testdata
+# gazelle:exclude src/bibliography
 # gazelle:exclude src/components
 # gazelle:exclude src/content
 # gazelle:exclude src/content.config.ts
@@ -543,6 +544,34 @@ js_test(
 )
 
 js_test(
+    name = "bibliography_test",
+    size = "small",
+    data = [
+        "src/bibliography.json",
+        "src/bibliography/citations.mjs",
+        "testdata/csl/csl-data.json",
+        ":node_modules/ajv",
+        ":node_modules/parse5",
+    ],
+    entry_point = "bibliography.test.mjs",
+)
+
+js_test(
+    name = "citations_test",
+    size = "small",
+    data = PAGES + [
+        "src/bibliography.json",
+        "src/bibliography/citations.mjs",
+        ":node_modules/parse5",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-mdx",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+    ],
+    entry_point = "citations.test.mjs",
+)
+
+js_test(
     name = "sidebar_config_test",
     data = [
         "cue/definitions.cue",
@@ -851,6 +880,10 @@ js_test(
 js_test(
     name = "markdown_test",
     data = [
+        "src/bibliography.json",
+        "src/bibliography/citations.mjs",
+        "src/bibliography/render.mjs",
+        "src/bibliography/transform.mjs",
         "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
         "src/props-table.mjs",
@@ -859,6 +892,9 @@ js_test(
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/@astrojs/markdown-satteri",
+        ":node_modules/@citation-js/core",
+        ":node_modules/@citation-js/plugin-csl",
         ":node_modules/colorjs.io",
         ":node_modules/mdast-util-to-string",
         ":node_modules/parse5",

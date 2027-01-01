@@ -76,7 +76,7 @@ _dispatch: [
 		#"error page.bad-value 0-1 updated: updated has to fit time.Format("2006-01-02"), not "2026-12-22T00:00:00Z". []"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Term", "title": "one", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "description": "One thing.", "x-afakt-term-status": "approved", "tags": ["agents"], "updated": "2026-12-22T00:00:00Z"}}},
 	{name: "unknown key", want: [
-		#"error page.unknown-key 0-1 bogus: The schema has no key bogus. ["sidebar" "generated" "sources" "x-afakt-synonyms" "x-afakt-relations"]"#,
+		#"error page.unknown-key 0-1 bogus: The schema has no key bogus. ["sidebar" "bibliography" "generated" "sources" "x-afakt-synonyms" "x-afakt-relations"]"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Term", "title": "one", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "description": "One thing.", "x-afakt-term-status": "approved", "tags": ["agents"], "updated": "2026-12-22", "bogus": 1}}},
 	{name: "independent mistakes", want: [
 		#"error page.bad-value 0-1 tags: tags has to be [ "agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workflows" | "workloads", ..."agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workflows" | "workloads", ], not []. []"#,
@@ -233,7 +233,7 @@ _faults: [
 	{name: "unknown key, wrong value and another title in the body", want: [
 		#"error page.bad-outline 300-309 outline.headings[0]: outline.headings[0] has to be { level: 1 title: "It fails" blocks: ["table", "paragraph", ...string] }, not { blocks: ["table", "paragraph", "list"] level: 1 title: "It broke" }. []"#,
 		#"error page.bad-value 100-109 x-afakt-fault-severity: x-afakt-fault-severity has to fit <=4, not 9. []"#,
-		#"error page.unknown-key 200-209 bogus: The schema has no key bogus. ["resource" "sidebar" "sources" "stale_after" "tags" "verified"]"#,
+		#"error page.unknown-key 200-209 bogus: The schema has no key bogus. ["bibliography" "resource" "sidebar" "sources" "stale_after" "tags"]"#,
 	], page: _fault & {#set: {"x-afakt-fault-severity": 9, "x-afakt-fault-criticality": 5, bogus: 1}, #first: Title: "It broke"}},
 	{name: "last section missing with its subsections", want: [
 		#"error section.missing 999-1000 outline.sections: The section "Handling" is missing. Put it at the end of the page. []"#,
@@ -349,7 +349,7 @@ _others: [
 	{name: "approved without a validation", want: [
 		#"error validation.wrong 0-1 x-afakt-validation: The key x-afakt-validation is missing. It has to be a mapping with by, at, evidence. []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-relations": "part-of": ["b.md"]}}},
-	{name: "threat without mistakes", want: [], page: {Path: "docs/src/content/docs/a.md", Data: _security & {}, Outline: _sections & {#title: "Bad (R7)", #titles: ["Attack", "Controls", "Residual"]}}},
+	{name: "threat with site bibliography", want: [], page: {Path: "docs/src/content/docs/a.md", Data: _security & {bibliography: false}, Outline: _sections & {#title: "Bad (R7)", #titles: ["Attack", "Controls", "Residual"]}}},
 	{name: "risk that the matrix does not have", want: [
 		#"error threat.wrong-risk 0-1 x-afakt-threat-risk: x-afakt-threat-risk has to be "high", not "low". []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _security & {"x-afakt-threat-risk": "low"}, Outline: _sections & {#title: "Bad (R7)", #titles: ["Attack", "Controls", "Residual"]}}},

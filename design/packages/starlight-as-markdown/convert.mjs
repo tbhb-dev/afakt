@@ -67,8 +67,14 @@ function bindings(tree) {
   return imports
 }
 
-export function convert(body, { title, description, isMdx, registry = {}, before = [], after = [], resolve, image, diagram }) {
+export function writeMarkdown(tree, { title, description }) {
+  const frontmatter = yaml({ title, description })
+  return "---\n" + frontmatter + "---\n\n" + writer.stringify(tree)
+}
+
+export function convert(body, { title, description, isMdx, registry = {}, before = [], after = [], resolve, image, diagram, transform }) {
   const tree = (isMdx ? jsx : markdown).parse(body)
+  transform?.(tree)
   const imports = bindings(tree)
   const handlers = new Map(Object.entries({ ...components, ...registry }))
 
@@ -115,6 +121,5 @@ export function convert(body, { title, description, isMdx, registry = {}, before
 
   const page = expand(tree)
   page.children = [...before, ...page.children, ...after]
-  const frontmatter = yaml({ title, description })
-  return "---\n" + frontmatter + "---\n\n" + writer.stringify(rewrite(page))
+  return writeMarkdown(rewrite(page), { title, description })
 }

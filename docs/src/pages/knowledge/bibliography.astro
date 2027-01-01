@@ -1,0 +1,13 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { bibliographyEntries } from "../../bibliography/model"
+import { description, title } from "../../bibliography/render.mjs"
+
+const entries = await bibliographyEntries()
+---
+<StarlightPage frontmatter={{ title, description, type: "Index", status: "stable", tags: ["bibliography"], tableOfContents: false }}>
+  {entries.map(({ id, html }) => <p {id} set:html={html} />)}
+</StarlightPage>

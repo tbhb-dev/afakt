@@ -5,8 +5,8 @@ description: Starting points for people and agents who design the workflow engin
 x-afakt-id: 01mb6m2kjmefztgqgtdbsgw83r
 x-afakt-process-status: wip
 generated:
-  by: codex/gpt-6.3-astra
-  at: "2027-01-01T03:39:00Z"
+  by: codex/gpt-6.2-sol
+  at: "2027-01-01T05:47:39Z"
 sidebar: {label: Overview, order: 0}
 ---
 
@@ -41,5 +41,5 @@ End the discussion with any open question and the consequence of each choice. Ke
 Use this order for supporting material. Omit sections that have no entries.
 
 1. **Related pages** links to internal pages. Explain what each page adds.
-2. **References** lists the external works cited on the page in alphabetical order. Follow the American Psychological Association (APA) style for citations. Cite the author and year in the text. Include a section or pattern number when it helps readers locate the claim. Give the author or issuing body, year, linked title, edition or report number, and publisher when applicable. Prefer a stable link to the original source.
+2. **References** comes from the citations in the page. Add external works to `docs/src/bibliography.json` in Citation Style Language JSON. Prefer a stable link to the original source. Write `[@rfc6901, sec. 6]` for a parenthetical citation with a locator, or `@rfc6901` to use the author as part of a sentence. Escape the at sign in a literal handle with `\@`. The site treats `@tbhb` in prose as the operator handle. The site formats citations and references in American Psychological Association (APA) style. Set `bibliography: false` in front matter to link citations to the [site bibliography](/knowledge/bibliography/) instead.
 3. **Footnotes** clarify a detail that readers can skip without losing the argument. Use Markdown footnotes and put their definitions last. Keep the rule and its assumptions in the main text.
