@@ -8,7 +8,7 @@ description: Use before you plan or change anything in afakt, to find the rules,
 
 # Find what binds a change
 
-Use this before you plan, brief, or change something. Let the command build the reading list instead of picking it from memory. If the change is to a term, a requirement, or an architecture page, use the [kb-write](../kb-write/SKILL.md) skill instead, which sends you back here first.
+Use this before you plan, brief, or change something. Let the command build the reading list instead of picking it from memory. To change a term or a requirement, or to edit an architecture page, use the [kb-write](../kb-write/SKILL.md) skill instead, which sends you back here first.
 
 Where a command starts with `af`, run `bazelisk run //cmd/af-next --` in place of that word.
 

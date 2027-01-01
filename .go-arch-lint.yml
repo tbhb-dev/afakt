@@ -19,6 +19,7 @@ exclude:
   - test/integration/identity
   - test/integration/signin
   - test/perf/webhooks
+  - test/skills  # it reads the commands of both trees
   - cmd/af-next
   - cmd/afakt-next
   - cmd/afakt-guest-next
@@ -75,7 +76,6 @@ components:
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   layers_test: {in: test/layers}
-  skills_test: {in: test/skills}
   chart_e2e: {in: test/e2e/chart}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}

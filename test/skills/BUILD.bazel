@@ -6,20 +6,21 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# A skill may name only what both af programs have.
+# A skill may name only what the af kb commands of both programs have.
 go_test(
     name = "skills_test",
     size = "small",
     srcs = ["skills_test.go"],
-    data = [
-        "//:skills",
-        "//cmd/af",
-        "//cmd/af-next",
-    ],
-    env = {
-        "AF_BINARY": "$(rootpath //cmd/af)",
-        "AF_NEXT_BINARY": "$(rootpath //cmd/af-next)",
-    },
+    data = ["//:skills"],
     rundir = ".",
     visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/cmd/af/factory",
+        "//internal/cmd/af/kb",
+        "//internal/cmdutil",
+        "//internal/modules/knowledge/af",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
+    ],
 )

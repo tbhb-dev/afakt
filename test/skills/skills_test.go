@@ -9,11 +9,19 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"go.tbhb.dev/afakt/internal/cmd/af/factory"
+	"go.tbhb.dev/afakt/internal/cmd/af/kb"
+	"go.tbhb.dev/afakt/internal/cmdutil"
+	knowledge "go.tbhb.dev/afakt/internal/modules/knowledge/af"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 // Codex and Antigravity read the first folder, and Claude Code reads the second.
@@ -23,11 +31,7 @@ const shared, claude = ".agents/skills", ".claude/skills"
 // Every command takes it.
 const helpFlag = "--help"
 
-var (
-	codePattern    = regexp.MustCompile("(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```|`([^`\n]+)`")
-	commandPattern = regexp.MustCompile(`(?m)^  ([a-z][a-z-]*) `)
-	flagPattern    = regexp.MustCompile(`(?m)^ +(?:-[a-z], )?(--[a-z][a-z-]*)`)
-)
+var codePattern = regexp.MustCompile("(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```|`([^`\n]+)`")
 
 // commands has the flags of each af kb command. The empty name is af kb itself.
 type commands map[string]map[string]bool
@@ -79,47 +83,68 @@ func TestCopies(t *testing.T) {
 	}
 }
 
-func help(t *testing.T, program string, args ...string) string {
+// read lists the commands below af kb, each with the flags that it takes.
+func read(t *testing.T, root *cobra.Command) commands {
 	t.Helper()
 
-	args = append(args, helpFlag)
-
-	// #nosec G204 G702 -- Bazel names the program, and its own help names the arguments.
-	out, err := exec.CommandContext(t.Context(), program, args...).Output()
-	if err != nil {
-		t.Fatalf("%s %s: %v", program, strings.Join(args, " "), err)
+	group, _, err := root.Find([]string{"kb"})
+	if err != nil || len(group.Commands()) == 0 {
+		t.Fatalf("no commands below af kb: %v", err)
 	}
 
-	return string(out)
-}
-
-func flags(text string) map[string]bool {
-	found := map[string]bool{}
-	for _, match := range flagPattern.FindAllStringSubmatch(text, -1) {
-		found[match[1]] = true
-	}
-
-	return found
-}
-
-// read asks a program for its af kb commands.
-func read(t *testing.T, program string) commands {
-	t.Helper()
-
-	group := help(t, program, "kb")
 	found := commands{"": flags(group)}
-	_, list, _ := strings.Cut(group, "Available Commands:\n")
-	list, _, _ = strings.Cut(list, "\n\n")
-
-	for _, match := range commandPattern.FindAllStringSubmatch(list, -1) {
-		found[match[1]] = flags(help(t, program, "kb", match[1]))
-	}
-
-	if len(found) == 1 {
-		t.Fatalf("%s: no commands in the help of kb:\n%s", program, group)
+	for _, command := range group.Commands() {
+		found[command.Name()] = flags(command)
 	}
 
 	return found
+}
+
+func flags(command *cobra.Command) map[string]bool {
+	command.InitDefaultHelpFlag()
+
+	found := map[string]bool{}
+	add := func(flag *pflag.Flag) { found["--"+flag.Name] = !flag.Hidden }
+
+	command.LocalFlags().VisitAll(add)
+	command.InheritedFlags().VisitAll(add)
+
+	return found
+}
+
+// present builds the af kb commands of //cmd/af, without what they call.
+func present(t *testing.T) commands {
+	t.Helper()
+
+	var deps factory.Factory
+
+	root := new(cobra.Command)
+	cmdutil.RegisterOutputFlags(root)
+	root.AddCommand(kb.NewCmdKB(deps, nil, nil))
+
+	return read(t, root)
+}
+
+// next builds the af kb commands of //cmd/af-next, without what they call.
+func next(t *testing.T) commands {
+	t.Helper()
+
+	var deps knowledge.Deps
+
+	module, err := knowledge.New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := new(cobra.Command)
+	cli.RegisterOutputFlags(root, "AFAKT_NEXT")
+
+	// nilaway can't tell that t.Fatal stops. Without a module, read fails.
+	if module != nil {
+		module.RegisterCLI(root)
+	}
+
+	return read(t, root)
 }
 
 // both keeps what each of the two programs has.
@@ -242,7 +267,7 @@ func mistakes(text string, known commands) []string {
 func TestCommands(t *testing.T) {
 	t.Parallel()
 
-	known := both(read(t, os.Getenv("AF_BINARY")), read(t, os.Getenv("AF_NEXT_BINARY")))
+	known := both(present(t), next(t))
 
 	for name, text := range files(t, shared) {
 		for _, mistake := range mistakes(text, known) {
