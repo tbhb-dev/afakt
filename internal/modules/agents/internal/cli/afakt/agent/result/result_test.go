@@ -93,6 +93,11 @@ func failures() map[string]failure {
 			[]string{maybe, running},
 			view,
 		},
+		"no patch, not confirmed gone": {
+			shown(failed, "PatchMissingWorkloadMayStillRun", true), failedCode,
+			[]string{maybe, running},
+			view,
+		},
 		"over its time": {
 			shown(timedOut, "TimeLimit", true), timedOutCode,
 			[]string{maybe, stopped},
