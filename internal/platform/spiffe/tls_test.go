@@ -205,7 +205,7 @@ func wrongCertificates(tb testing.TB, dep deployment) map[string]*tls.Certificat
 		"worker that may sign":             dep.Issue(tb, []string{worker}, spiffetest.MaySign),
 		"a longer path below server":       issue(server + "/a"),
 		"a longer path below worker":       issue(worker + "/a"),
-		"no URI":                           issue(),
+		nameNoURI:                          issue(),
 		"an ordinary certificate":          issue("https://example.com"),
 		nameWorkload:                       dep.Workload(tb, workloadA),
 		"an ended one": dep.Issue(tb, []string{worker},
@@ -219,12 +219,19 @@ func TestWorkerAPITakesAWorkerOrNobody(t *testing.T) {
 	t.Parallel()
 
 	dep := newDeployment(t)
-	served := workerAPI(t, dep, workerHandler(dep, time.Now))
-	worker := spiffetest.Source(dep.Worker(t, workerA))
+	checkTakesCallerOrNobody(t, dep, workerAPI(t, dep, workerHandler(dep, time.Now)),
+		dep.Worker(t, workerA), dep.worker.String())
+}
 
-	got, err := get(t, client(t, spiffe.ClientConfig(dep.Trust(t), worker)), served.url)
-	if err != nil || got.status != http.StatusOK || got.worker != dep.worker.String() {
-		t.Errorf("a worker got %+v, %v", got, err)
+func checkTakesCallerOrNobody(
+	t *testing.T, dep deployment, served *server, good *tls.Certificate, wantID string,
+) {
+	t.Helper()
+
+	got, err := get(t, client(t, spiffe.ClientConfig(dep.Trust(t), spiffetest.Source(good))),
+		served.url)
+	if err != nil || got.status != http.StatusOK || got.worker != wantID {
+		t.Errorf("caller got %+v, %v", got, err)
 	}
 
 	got, err = get(t, client(t, spiffe.ClientConfig(dep.Trust(t), nil)), served.url)
@@ -256,6 +263,8 @@ func TestWorkerAPIRefusesCertificates(t *testing.T) {
 	dep := newDeployment(t)
 	wrong := wrongCertificates(t, dep)
 	wrong[nameServer] = dep.Server(t)
+	wrong[nameAF] = dep.AF(t, afA)
+	wrong["af with worker's ID"] = dep.AF(t, workerA)
 
 	for name, certificate := range wrong {
 		t.Run(name, func(t *testing.T) {
@@ -284,6 +293,7 @@ func TestWorkloadAPIIgnoresCertificates(t *testing.T) {
 	for name, certificate := range map[string]*tls.Certificate{
 		"a worker":   dep.Worker(t, workerA),
 		nameWorkload: dep.Workload(t, workloadA),
+		nameAF:       dep.AF(t, afA),
 		nameServer:   dep.Server(t),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -372,6 +382,7 @@ func TestWrongServerGetsNothing(t *testing.T) {
 	dep := newDeployment(t)
 	wrong := wrongCertificates(t, dep)
 	wrong["a worker"] = dep.Worker(t, workerA)
+	wrong[nameAF] = dep.AF(t, afA)
 
 	for name, certificate := range wrong {
 		t.Run(name, func(t *testing.T) {
@@ -401,11 +412,13 @@ func TestRightServerGetsTheRequest(t *testing.T) {
 
 // resumes sends two requests on two connections, with a client that's ready to resume,
 // and says whether the second session resumed.
-func resumes(tb testing.TB, dep deployment, config *tls.Config) bool {
+func resumes(
+	tb testing.TB, dep deployment, config *tls.Config, cert *tls.Certificate,
+) bool {
 	tb.Helper()
 
 	served := serve(tb, config, func(http.ResponseWriter, *http.Request) {})
-	ready := spiffe.ClientConfig(dep.Trust(tb), spiffetest.Source(dep.Worker(tb, workerA)))
+	ready := spiffe.ClientConfig(dep.Trust(tb), spiffetest.Source(cert))
 	ready.ClientSessionCache = tls.NewLRUClientSessionCache(1)
 	ready.SessionTicketsDisabled = false
 	caller := client(tb, ready)
@@ -432,15 +445,20 @@ func TestNoSessionResumes(t *testing.T) {
 
 	dep := newDeployment(t)
 	server := spiffetest.Source(dep.Server(t))
+	worker := dep.Worker(t, workerA)
 
-	for name, config := range map[string]*tls.Config{
-		"worker API":    spiffe.WorkerAPIConfig(dep.Trust(t), server),
-		nameWorkloadAPI: spiffe.WorkloadAPIConfig(server),
+	for name, row := range map[string]struct {
+		config *tls.Config
+		cert   *tls.Certificate
+	}{
+		"worker API":    {spiffe.WorkerAPIConfig(dep.Trust(t), server), worker},
+		"af API":        {spiffe.AFAPIConfig(dep.Trust(t), server), dep.AF(t, afA)},
+		nameWorkloadAPI: {spiffe.WorkloadAPIConfig(server), worker},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if resumes(t, dep, config) {
+			if resumes(t, dep, row.config, row.cert) {
 				t.Error("the session resumed")
 			}
 		})
@@ -453,7 +471,7 @@ func TestNoSessionResumes(t *testing.T) {
 		config := spiffe.WorkloadAPIConfig(server)
 		config.SessionTicketsDisabled = false
 
-		if !resumes(t, dep, config) {
+		if !resumes(t, dep, config, worker) {
 			t.Error("the session didn't resume")
 		}
 	})
@@ -494,14 +512,25 @@ func TestOpenConnectionEnds(t *testing.T) {
 	t.Parallel()
 
 	dep := newDeployment(t)
-	worker := dep.Issue(t, []string{dep.worker.String()},
-		spiffetest.Ends(time.Now().Add(time.Hour)))
+	checkOpenConnectionEnds(t, dep, dep.worker.String(), workerAPI, workerHandler)
+}
+
+func checkOpenConnectionEnds(
+	t *testing.T,
+	dep deployment,
+	subject string,
+	api func(testing.TB, deployment, http.HandlerFunc) *server,
+	handler func(deployment, func() time.Time) http.HandlerFunc,
+) {
+	t.Helper()
+
+	cert := dep.Issue(t, []string{subject}, spiffetest.Ends(time.Now().Add(time.Hour)))
 
 	var ahead atomic.Int64
 
 	clock := func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
-	served := workerAPI(t, dep, workerHandler(dep, clock))
-	caller := client(t, spiffe.ClientConfig(dep.Trust(t), spiffetest.Source(worker)))
+	served := api(t, dep, handler(dep, clock))
+	caller := client(t, spiffe.ClientConfig(dep.Trust(t), spiffetest.Source(cert)))
 
 	got, reused := traced(t, caller, served.url)
 	if got.status != http.StatusOK || reused {
@@ -548,9 +577,10 @@ func TestWorkerAtRequest(t *testing.T) {
 		"no connection":      {nil, time.Now(), spiffe.CheckNoCertificate},
 		"no certificate":     {new(tls.ConnectionState), time.Now(), spiffe.CheckNoCertificate},
 		"ended":              {connection(worker), ended, spiffe.CheckExpiry},
+		nameAF:               {connection(dep.AF(t, workerA)), time.Now(), spiffe.CheckSubject},
 		nameWorkload:         {connection(dep.Workload(t, workloadA)), time.Now(), spiffe.CheckSubject},
 		nameServer:           {connection(dep.Server(t)), time.Now(), spiffe.CheckSubject},
-		"no URI":             {connection(dep.Issue(t, nil)), time.Now(), spiffe.CheckCertificate},
+		nameNoURI:            {connection(dep.Issue(t, nil)), time.Now(), spiffe.CheckCertificate},
 		"another deployment": {connection(foreign), time.Now(), spiffe.CheckSubject},
 	} {
 		got, err := spiffe.WorkerAtRequest(row.state, dep.Domain, row.at)
@@ -701,6 +731,10 @@ func TestServersRefuseOtherProtocols(t *testing.T) {
 		t.Run("worker API refuses "+name, func(t *testing.T) {
 			t.Parallel()
 			refusesOldClient(t, dep, spiffe.WorkerAPIConfig(dep.Trust(t), server), change)
+		})
+		t.Run("af API refuses "+name, func(t *testing.T) {
+			t.Parallel()
+			refusesOldClient(t, dep, spiffe.AFAPIConfig(dep.Trust(t), server), change)
 		})
 		t.Run("workload API refuses "+name, func(t *testing.T) {
 			t.Parallel()

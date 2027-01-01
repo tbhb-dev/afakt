@@ -63,16 +63,16 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 	}
 
 	created, err := r.Workloads.CreateWorkload(ctx, workloadOf(record.Launch), input)
-	reason := domain.Refusal(err)
+	reason, message := domain.Refusal(workloadOf(record.Launch).Spec.Containers[0].Image, err)
 
 	switch {
 	case reason != "":
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
-			"launch_id", launchID, "reason", err)
+			"launch_id", launchID, "reason", reason) // The error can have the registry's text.
 
-		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason), time.Time{})
+		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message), time.Time{})
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken),
+		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""),
 			time.Time{})
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
@@ -109,10 +109,10 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 }
 
 // unstarted is the result of a launch that no workload ran.
-func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Result {
+func unstarted(launchID string, outcome agents.Outcome, reason, message string) agents.Result {
 	return agents.Result{
 		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: outcome, ExitCode: nil,
-		Stdout: "", Stderr: "", Reason: reason,
+		Stdout: "", Stderr: "", Reason: reason, Message: message,
 	}
 }
 
@@ -195,7 +195,7 @@ func (r Runner) look(
 // lose ends a launch whose workload the server no longer has.
 func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, error) {
 	lost := unstarted(
-		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun,
+		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun, "",
 	)
 	lost.WorkloadID = record.WorkloadID
 	record.CreatedAt = time.Time{} // Nobody knows whether a worker took it: no duration.

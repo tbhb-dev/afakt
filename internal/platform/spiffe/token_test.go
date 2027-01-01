@@ -42,8 +42,12 @@ func (w *wrongTokens) add(
 	authorization := spiffetest.Bearer(token)
 	run := func() error { return w.dep.checkWorkload(authorization, service) }
 
-	if service == spiffe.ServiceWorkerAPI {
+	switch service {
+	case spiffe.ServiceWorkerAPI:
 		run = func() error { return w.dep.checkJoinHeader(authorization) }
+	case spiffe.ServiceAFAPI:
+		run = func() error { return w.dep.checkAFToken(authorization) }
+	case spiffe.ServiceWorkloadAPI, spiffe.ServiceLLM, spiffe.ServiceAPI:
 	}
 
 	w.cases = append(w.cases, failure{name, []spiffe.Secret{token}, run, want})
@@ -100,6 +104,8 @@ func (w *wrongTokens) subjects() {
 	for name, subject := range map[string]string{
 		"a worker":                   "spiffe://" + prodDomain + "/worker/" + workerA,
 		"a join token":               "spiffe://" + prodDomain + "/worker-token/" + joinA,
+		nameAF:                       "spiffe://" + prodDomain + "/af/" + afA,
+		"an af sign-in token":        "spiffe://" + prodDomain + "/af-token/" + afSignInA,
 		nameServer:                   "spiffe://" + prodDomain + "/server",
 		"a longer path":              w.workload.String() + "/supervisor",
 		"a name below service":       "spiffe://" + prodDomain + "/service/api",
@@ -122,6 +128,17 @@ func (w *wrongTokens) subjects() {
 		spiffe.CheckVerification,
 		w.dep.WorkloadToken(w.tb, workloadA, spiffe.ServiceAPI),
 	)
+
+	// Wrong subjects with the af-api audience, at the af login check.
+	for name, subject := range map[string]spiffe.ID{
+		"workload at af login":     w.workload,
+		"worker token at af login": w.dep.joinSubject(w.tb),
+		"af cert at af login":      w.dep.af,
+	} {
+		afClaims := w.dep.TokenClaims(w.tb, subject, spiffe.ServiceAFAPI)
+		w.add(name, spiffe.ServiceAFAPI, spiffe.CheckSubject,
+			w.dep.SignToken(w.tb, w.dep.TokenHeader(), afClaims))
+	}
 }
 
 func (w *wrongTokens) numbers() {
@@ -357,6 +374,19 @@ func TestOtherParts(t *testing.T) {
 			!join.Expiry.Equal(time.Now().Add(5*time.Minute)) {
 			t.Errorf("got %+v", join)
 		}
+
+		afSubject, err := spiffe.AFTokenID(dep.Domain, afSignInA)
+		must(t, err)
+
+		afToken, err := spiffe.CheckAFToken(
+			spiffetest.Bearer(dep.AFToken(t, afSignInA)), dep.Domain, dep.TokenKeys(),
+		)
+		must(t, err)
+
+		if afToken.Subject != afSubject || afToken.ID == "" ||
+			!afToken.Expiry.Equal(time.Now().Add(5*time.Minute)) {
+			t.Errorf("got %+v", afToken)
+		}
 	})
 }
 
@@ -367,16 +397,19 @@ func TestTokenEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dep := newDeployment(t)
 		authorization := spiffetest.Bearer(dep.WorkloadToken(t, workloadA, spiffe.ServiceAPI))
+		afAuth := spiffetest.Bearer(dep.AFToken(t, afSignInA))
 
 		time.Sleep(5*time.Minute + 59*time.Second)
 		refused(t, dep.checkWorkload(authorization, spiffe.ServiceAPI), works)
+		refused(t, dep.checkAFToken(afAuth), works)
 		time.Sleep(2 * time.Second)
 		refused(t, dep.checkWorkload(authorization, spiffe.ServiceAPI), spiffe.CheckVerification)
+		refused(t, dep.checkAFToken(afAuth), spiffe.CheckVerification)
 	})
 }
 
-// A route of this package's callers never takes a workload's token at the worker API,
-// and no domain has no audience.
+// A route of this package's callers never takes a workload's token at the worker or af
+// API, and no domain has no audience.
 func TestNoSuchRoute(t *testing.T) {
 	t.Parallel()
 
@@ -384,5 +417,6 @@ func TestNoSuchRoute(t *testing.T) {
 	authorization := spiffetest.Bearer(dep.WorkloadToken(t, workloadA, spiffe.ServiceAPI))
 
 	refused(t, dep.checkWorkload(authorization, spiffe.ServiceWorkerAPI), spiffe.CheckVerification)
+	refused(t, dep.checkWorkload(authorization, spiffe.ServiceAFAPI), spiffe.CheckVerification)
 	refused(t, dep.checkWorkload(authorization, "other"), spiffe.CheckVerification)
 }

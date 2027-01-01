@@ -117,7 +117,14 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 	claim.InstanceID, claim.Reservation = instance.InstanceID, instance.Reservation
 
 	d.work.start(ctx, "boot "+instance.Dir,
-		func() error { return d.Folders.Boot(ctx, instance, claim.Run, d.free, d.reissue(claim)) },
+		func() error {
+			err := d.Folders.Boot(ctx, instance, claim.Run, d.free, d.reissue(claim))
+			if err == nil {
+				d.adopted.add(instance.Dir) // It knows the run already.
+			}
+
+			return err
+		},
 		func(err error) {
 			d.log.WarnContext(
 				ctx,

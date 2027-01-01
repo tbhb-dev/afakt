@@ -10,10 +10,12 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"net"
@@ -309,6 +311,25 @@ func TestWorkerCertificateIsListed(t *testing.T) {
 		t.Error(err)
 	}
 
+	// An entry under another subject kind with the same raw ID doesn't pass as a worker.
+	afCert, err := issuer.WorkloadCertificate(ctx, worker, plainRequest(t))
+	afCert = must(t, afCert, err)
+
+	err = server.records.ListCertificate(ctx, identity.ListedCertificate{
+		SubjectID:  "af/" + worker,
+		Serial:     afCert.SerialNumber.Text(16),
+		KeySHA256:  keyHashHex(afCert),
+		ValidUntil: afCert.NotAfter,
+	}, noon())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = issuer.CheckWorkerCertificate(ctx, worker, afCert)
+	if !errors.Is(err, identity.ErrCertificateUnknown) {
+		t.Errorf("an af-listed certificate passed for a worker: %v", err)
+	}
+
 	err = issuer.CheckWorkerCertificate(ctx, worker, nil)
 	if !errors.Is(err, identity.ErrCertificateUnknown) {
 		t.Errorf("no certificate: %v", err)
@@ -331,6 +352,12 @@ func TestWorkerCertificateIsListed(t *testing.T) {
 	err = issuer.CheckWorkerCertificate(ctx, worker, certificate)
 	if !errors.Is(err, identity.ErrCertificateUnknown) {
 		t.Errorf("after forgetting: %v", err)
+	}
+
+	// Forgetting the worker leaves the af entry with the same raw ID intact.
+	entry, err := server.records.ReadCertificate(ctx, afCert.SerialNumber.Text(16))
+	if err != nil || entry.SubjectID != "af/"+worker {
+		t.Errorf("forgetting worker affected af entry: %+v, %v", entry, err)
 	}
 }
 
@@ -541,4 +568,10 @@ func peer(t *testing.T, now time.Time) (tls.Certificate, *x509.CertPool) {
 	made.Certificate, made.PrivateKey = [][]byte{der}, key
 
 	return made, roots
+}
+
+func keyHashHex(certificate *x509.Certificate) string {
+	sum := sha256.Sum256(certificate.RawSubjectPublicKeyInfo)
+
+	return hex.EncodeToString(sum[:])
 }

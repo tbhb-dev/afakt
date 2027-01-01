@@ -377,20 +377,61 @@ func TestConcludeLostStart(t *testing.T) {
 	}
 }
 
-// Only a refusal that another try can't get past ends a launch.
+// Only a refusal that another try can't get past ends a launch. The explanation has only
+// fixed words and the image reference, and never any outside value from the error.
 func TestRefusal(t *testing.T) {
 	t.Parallel()
 
-	for err, want := range map[error]string{
-		nil:                                  "",
-		errBusy:                              "",
-		workloads.ErrInvalidWorkload:         notStarted,
-		workloads.ErrImageNotResolved:        notStarted,
-		workloads.ErrWorkloadNameInUse:       notStarted,
-		workloads.ErrWorkloadRequestConflict: notStarted,
+	const (
+		image   = workloads.PrivateImage + "@sha256:0123"
+		store   = "afakt-next secret create github-packages-token NAME"
+		outside = "MADEUPoutsideValue0123456789"
+	)
+
+	wrap := func(cause error) error {
+		return &workloads.RefusedImageError{Image: outside, Cause: cause}
+	}
+	imgErr := func(kind error) error {
+		return wrap(&workloads.ImageError{Kind: kind, Reason: outside})
+	}
+
+	for name, test := range map[string]struct {
+		err     error
+		reason  string
+		needles []string
+	}{
+		"nil":           {nil, "", nil},
+		"store busy":    {errBusy, "", nil},
+		"unreachable":   {imgErr(workloads.ErrImageUnreachable), "", nil},
+		"pull failed":   {imgErr(workloads.ErrImagePull), "", nil},
+		"not signed":    {imgErr(workloads.ErrImageUnsigned), "", nil},
+		"credentials":   {workloads.ErrCredentialsUnavailable, "", nil},
+		"invalid":       {workloads.ErrInvalidWorkload, notStarted, nil},
+		"unresolved":    {workloads.ErrImageNotResolved, notStarted, nil},
+		"name in use":   {workloads.ErrWorkloadNameInUse, notStarted, nil},
+		"conflict":      {workloads.ErrWorkloadRequestConflict, notStarted, nil},
+		"no token":      {imgErr(workloads.ErrNoImageToken), "image-token-missing", []string{image, store}},
+		"token refused": {imgErr(workloads.ErrImageRefused), "image-token-refused", []string{image, store}},
+		"not found":     {imgErr(workloads.ErrImageNotFound), "image-not-found", []string{image}},
+		"processor": {
+			wrap(&workloads.ProcessorError{Image: []string{outside}, Workers: []string{"amd64"}}),
+			"image-processor-mismatch",
+			[]string{image},
+		},
 	} {
-		if got := domain.Refusal(err); got != want {
-			t.Errorf("%v: %q, want %q", err, got, want)
+		reason, message := domain.Refusal(image, test.err)
+		if reason != test.reason || (len(test.needles) == 0 && message != "") {
+			t.Errorf("%s: got %q / %q, want %q", name, reason, message, test.reason)
+		}
+
+		for _, needle := range test.needles {
+			if !strings.Contains(message, needle) {
+				t.Errorf("%s: message %q lacks %q", name, message, needle)
+			}
+		}
+
+		if strings.Contains(reason+message, outside) {
+			t.Errorf("%s: leaked outside value in %q / %q", name, reason, message)
 		}
 	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads_test
+package joinstring_test
 
 import (
 	"bytes"
@@ -17,10 +17,13 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
+	testPrefix   = "afakt_wt_"
+	otherPrefix  = "other_prefix_"
 	madeUpJoin   = "made-up-join-value"
 	madeUpBundle = `{"spiffe_sequence":1,"keys":["made-up"]}`
 
@@ -28,24 +31,24 @@ const (
 	notADomain   = "trustDomain isn't the name"
 	notABundle   = "trustBundle isn't"
 	anotherParts = "a part that afakt doesn't know"
-	noPrefix     = "doesn't start with afakt_wt_"
+	noPrefix     = "doesn't start with " + testPrefix
 )
 
-func made(address, domain, bundle, token string) workloads.JoinString {
-	return workloads.JoinString{
+func made(address, domain, bundle, token string) joinstring.JoinString {
+	return joinstring.JoinString{
 		Address: address, TrustDomain: domain, TrustBundle: jsontext.Value(bundle),
-		JoinToken: workloads.NewCredentialToken(token),
+		JoinToken: spiffe.NewSecret(token),
 	}
 }
 
-func validJoinString() workloads.JoinString {
+func validJoinString() joinstring.JoinString {
 	return made("https://worker-api.example.com:8443", "prod.example.com",
 		madeUpBundle, madeUpJoin)
 }
 
 // pasted is the string with this JSON in it.
 func pasted(document string) string {
-	return "afakt_wt_" + base64.RawURLEncoding.EncodeToString([]byte(document))
+	return testPrefix + base64.RawURLEncoding.EncodeToString([]byte(document))
 }
 
 // document joins members, each a name and its JSON value.
@@ -72,10 +75,10 @@ func validMembers() [][2]string {
 func refused(reporter rapid.TB, text, why string) {
 	reporter.Helper()
 
-	read, err := workloads.ParseJoinString(text)
+	read, err := joinstring.Parse(testPrefix, text)
 
 	switch {
-	case !errors.Is(err, workloads.ErrInvalidJoinString) || !strings.Contains(err.Error(), why):
+	case !errors.Is(err, joinstring.ErrInvalid) || !strings.Contains(err.Error(), why):
 		reporter.Errorf("want a refusal for %q, got %v", why, err)
 	case read.Address != "" || read.TrustDomain != "" || read.TrustBundle != nil ||
 		read.JoinToken.Reveal() != "":
@@ -101,9 +104,9 @@ func roundTrip(draw *rapid.T) {
 	bundle, err := json.Marshal(map[string][]string{"keys": {key}})
 
 	sent := made("https://"+host+port, domain, string(bundle), token)
-	text, encodeErr := sent.Encode()
+	text, encodeErr := sent.Encode(testPrefix)
 	margin := rapid.SampledFrom([]string{"", " ", "\n", "\r\n\t "}).Draw(draw, "margin")
-	read, parseErr := workloads.ParseJoinString(margin + text + margin)
+	read, parseErr := joinstring.Parse(testPrefix, margin+text+margin)
 
 	failed := errors.Join(err, encodeErr, parseErr)
 	if failed != nil {
@@ -116,8 +119,8 @@ func roundTrip(draw *rapid.T) {
 	same := fmt.Sprint(got) == fmt.Sprint(want) && read.Address == sent.Address &&
 		read.TrustDomain == domain && read.JoinToken.Reveal() == token
 
-	if err != nil || !same || !strings.HasPrefix(text, "afakt_wt_") ||
-		strings.ContainsFunc(text[9:], notURLSafe) {
+	if err != nil || !same || !strings.HasPrefix(text, testPrefix) ||
+		strings.ContainsFunc(text[len(testPrefix):], notURLSafe) {
 		draw.Fatalf("round trip of %d characters changed something: %v", len(text), err)
 	}
 }
@@ -130,7 +133,7 @@ func notURLSafe(r rune) bool {
 func TestJoinStringNeedsEachPartOnce(t *testing.T) {
 	t.Parallel()
 
-	_, err := workloads.ParseJoinString(pasted(document(validMembers())))
+	_, err := joinstring.Parse(testPrefix, pasted(document(validMembers())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,16 +201,21 @@ func TestJoinStringRefusals(t *testing.T) {
 	valid := pasted(document(validMembers()))
 	cases := map[string][2]string{
 		"empty":            {"", noPrefix},
-		"no prefix":        {strings.TrimPrefix(valid, "afakt_wt_"), noPrefix},
+		"no prefix":        {strings.TrimPrefix(valid, testPrefix), noPrefix},
+		"other prefix":     {otherPrefix + strings.TrimPrefix(valid, testPrefix), noPrefix},
 		"padding":          {valid + "=", "base64url"},
-		"another alphabet": {"afakt_wt_+/+/", "base64url"},
+		"another alphabet": {testPrefix + "+/+/", "base64url"},
 		"not JSON":         {pasted(madeUpJoin), notAnObject},
 		"an array":         {pasted(`["` + madeUpJoin + `"]`), notAnObject},
 		"null":             {pasted(`null`), "it has no address"},
 		"more after it":    {pasted(document(validMembers()) + "{}"), notAnObject},
 		"unknown twice":    {pasted(`{"x":1,"x":2}`), notAnObject},
 		"doubled below":    {with("trustBundle", `{"a":1,"a":2}`), notAnObject},
-		"too long":         {"afakt_wt_" + strings.Repeat("A", 16<<10), "longer than 16 KiB"},
+		"too long":         {testPrefix + strings.Repeat("A", 16<<10), "longer than 16 KiB"},
+		"address too long": {
+			with("address", `"https://example.`+strings.Repeat("a", 260)+`"`),
+			"address is too long",
+		},
 		"number":           {with("address", `8443`), "address isn't text"},
 		"null domain":      {with("trustDomain", `null`), notADomain},
 		"capital domain":   {with("trustDomain", `"Prod.example.com"`), notADomain},
@@ -240,15 +248,65 @@ func TestJoinStringRefusals(t *testing.T) {
 	}
 }
 
+// A string for one purpose is refused when parsed with another prefix, naming what was
+// expected, and an empty prefix is refused in both directions.
+func TestJoinStringPrefix(t *testing.T) {
+	t.Parallel()
+
+	text, err := validJoinString().Encode(otherPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	refused(t, text, noPrefix)
+
+	_, err = joinstring.Parse(otherPrefix, text)
+	if err != nil {
+		t.Errorf("parse with own prefix: %v", err)
+	}
+
+	got, err := validJoinString().Encode("")
+	if got != "" || !errors.Is(err, joinstring.ErrInvalid) {
+		t.Errorf("encode without prefix: %q, %v", got, err)
+	}
+
+	_, err = joinstring.Parse("", text)
+	if !errors.Is(err, joinstring.ErrInvalid) {
+		t.Errorf("parse without prefix: %v", err)
+	}
+}
+
+func TestValidAddress(t *testing.T) {
+	t.Parallel()
+
+	for _, good := range []string{
+		"https://worker-api.example.com",
+		"https://worker-api.example.com:8443",
+		"https://[::1]:8443",
+		"https://127.0.0.1:9440",
+	} {
+		if !joinstring.ValidAddress(good) {
+			t.Errorf("ValidAddress(%q) = false, want true", good)
+		}
+	}
+
+	for _, bad := range append(badAddresses(),
+		"https://good.example."+strings.Repeat("a", joinstring.MaxAddressLength)) {
+		if joinstring.ValidAddress(bad) {
+			t.Errorf("ValidAddress(%q) = true, want false", bad)
+		}
+	}
+}
+
 // The limit is on the string, and both ways keep it.
 func TestJoinStringSize(t *testing.T) {
 	t.Parallel()
 
 	sized := func(length int) (string, error) {
 		sent := validJoinString()
-		sent.JoinToken = workloads.NewCredentialToken(strings.Repeat("t", length))
+		sent.JoinToken = spiffe.NewSecret(strings.Repeat("t", length))
 
-		return sent.Encode()
+		return sent.Encode(testPrefix)
 	}
 
 	longest := 0
@@ -261,19 +319,19 @@ func TestJoinStringSize(t *testing.T) {
 
 		longest = len(text)
 
-		_, err = workloads.ParseJoinString("  " + text + "\n")
+		_, err = joinstring.Parse(testPrefix, "  "+text+"\n")
 		if err != nil {
 			t.Fatalf("%d characters: %v", len(text), err)
 		}
 	}
 
 	_, err := sized(13_000)
-	if longest > 16<<10 || longest < 16<<10-2 || !errors.Is(err, workloads.ErrInvalidJoinString) {
+	if longest > 16<<10 || longest < 16<<10-2 || !errors.Is(err, joinstring.ErrInvalid) {
 		t.Fatalf("longest string has %d characters, then %v", longest, err)
 	}
 
-	_, err = made("http://example.com", "d", madeUpBundle, madeUpJoin).Encode()
-	if !errors.Is(err, workloads.ErrInvalidJoinString) ||
+	_, err = made("http://example.com", "d", madeUpBundle, madeUpJoin).Encode(testPrefix)
+	if !errors.Is(err, joinstring.ErrInvalid) ||
 		strings.Contains(err.Error(), madeUpJoin) {
 		t.Fatalf("made a string that doesn't read: %v", err)
 	}
@@ -288,8 +346,8 @@ func TestJoinStringTooDeep(t *testing.T) {
 
 	bundle := `{"keys":` + strings.Repeat("[", levels) + strings.Repeat("]", levels) + `}`
 
-	text, err := made("https://example.com", "d", bundle, madeUpJoin).Encode()
-	if text != "" || !errors.Is(err, workloads.ErrInvalidJoinString) ||
+	text, err := made("https://example.com", "d", bundle, madeUpJoin).Encode(testPrefix)
+	if text != "" || !errors.Is(err, joinstring.ErrInvalid) ||
 		!strings.Contains(err.Error(), "nests too deep") {
 		t.Fatalf("%d characters beside %v", len(text), err)
 	}
@@ -297,18 +355,18 @@ func TestJoinStringTooDeep(t *testing.T) {
 
 // Whatever somebody pastes is refused without parts, or reads and makes a string
 // with the same parts.
-func FuzzParseJoinString(f *testing.F) {
+func FuzzParse(f *testing.F) {
 	valid := pasted(document(validMembers()))
 
 	f.Add(valid)
 	f.Add(" " + valid + "\n")
-	f.Add("afakt_wt_")
-	f.Add("afakt_wt_+/+/")
+	f.Add(testPrefix)
+	f.Add(testPrefix + "+/+/")
 	f.Add(pasted(`{"x":1,"x":2}`))
 	f.Add(pasted(`null`))
 
 	f.Fuzz(func(t *testing.T, text string) {
-		read, err := workloads.ParseJoinString(text)
+		read, err := joinstring.Parse(testPrefix, text)
 		if err != nil {
 			refusedWhole(t, read, err)
 
@@ -320,25 +378,25 @@ func FuzzParseJoinString(f *testing.F) {
 }
 
 // refusedWhole reports a refusal of another kind, or one that has parts.
-func refusedWhole(t *testing.T, read workloads.JoinString, err error) {
+func refusedWhole(t *testing.T, read joinstring.JoinString, err error) {
 	t.Helper()
 
-	if !errors.Is(err, workloads.ErrInvalidJoinString) || read.Address != "" ||
+	if !errors.Is(err, joinstring.ErrInvalid) || read.Address != "" ||
 		read.TrustDomain != "" || read.TrustBundle != nil || read.JoinToken.Reveal() != "" {
 		t.Fatalf("a refusal with parts, or of another kind: %v", err)
 	}
 }
 
 // sameAgain makes a string from what was read, and reads the same parts from it.
-func sameAgain(t *testing.T, read workloads.JoinString) {
+func sameAgain(t *testing.T, read joinstring.JoinString) {
 	t.Helper()
 
-	text, err := read.Encode()
+	text, err := read.Encode(testPrefix)
 	if err != nil {
 		t.Fatalf("a string that reads can't be made: %v", err)
 	}
 
-	again, err := workloads.ParseJoinString(text)
+	again, err := joinstring.Parse(testPrefix, text)
 	if err != nil || again.Address != read.Address || again.TrustDomain != read.TrustDomain ||
 		again.JoinToken.Reveal() != read.JoinToken.Reveal() {
 		t.Fatalf("the made string has other parts: %v", err)
@@ -356,27 +414,29 @@ func sameAgain(t *testing.T, read workloads.JoinString) {
 func TestJoinStringMasks(t *testing.T) {
 	t.Parallel()
 
-	text, err := validJoinString().Encode()
+	text, err := validJoinString().Encode(testPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	read, err := workloads.ParseJoinString(text)
+	read, err := joinstring.Parse(testPrefix, text)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	const masked = "[secret]"
 
 	for _, verb := range verbs() {
 		for _, value := range []any{read, &read, read.JoinToken} {
 			printed := fmt.Sprintf(verb, value)
-			if printed != "[secret]" && printed != "&[secret]" {
+			if printed != masked && printed != "&"+masked {
 				t.Errorf("%s printed %s", verb, printed)
 			}
 		}
 	}
 
 	encoded, err := json.Marshal([]any{read, &read, read.JoinToken})
-	if err != nil || string(encoded) != `["[secret]","[secret]","[secret]"]` {
+	if err != nil || string(encoded) != `["`+masked+`","`+masked+`","`+masked+`"]` {
 		t.Errorf("JSON is %s, %v", encoded, err)
 	}
 
@@ -389,12 +449,12 @@ func verbs() []string {
 }
 
 // checkNothingShows looks for the string and its token in what holds them.
-func checkNothingShows(t *testing.T, text string, read workloads.JoinString) {
+func checkNothingShows(t *testing.T, text string, read joinstring.JoinString) {
 	t.Helper()
 
 	held := struct {
-		Read   workloads.JoinString
-		hidden workloads.JoinString
+		Read   joinstring.JoinString
+		hidden joinstring.JoinString
 	}{read, read}
 
 	var printed bytes.Buffer
@@ -402,7 +462,7 @@ func checkNothingShows(t *testing.T, text string, read workloads.JoinString) {
 	for _, verb := range append(verbs(), "%p") {
 		fmt.Fprintf(&printed, verb+"\n", read)
 		fmt.Fprintf(&printed, verb+"\n", held)
-		fmt.Fprintf(&printed, verb+"\n", []workloads.JoinString{read})
+		fmt.Fprintf(&printed, verb+"\n", []joinstring.JoinString{read})
 	}
 
 	slog.New(slog.NewJSONHandler(&printed, nil)).Info("made", "join", read, "held", held)
@@ -417,6 +477,10 @@ func checkNothingShows(t *testing.T, text string, read workloads.JoinString) {
 				t.Errorf("a secret is in the output as %.12s…", form)
 			}
 		}
+	}
+
+	if read.String() != "[secret]" || read.JoinToken.String() != "[secret]" {
+		t.Errorf("String() printed %q and %q", read.String(), read.JoinToken.String())
 	}
 
 	if !strings.Contains(printed.String(), "join=[secret]") {

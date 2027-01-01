@@ -153,20 +153,35 @@ try {
   await page.goto(new URL("/knowledge/engineering/constraints/aes-gcm-unique-nonce/", list).href)
   assert.ok(await page.getByText("No requirements come from this yet.", { exact: true }).isVisible())
 
-  // Both lists keep their anchors and link each heading to its record's page.
+  // Both lists keep their anchors and link each row to its record's page.
   await page.goto(new URL("/knowledge/product/needs/", list).href)
   await accessible()
   assert.match(await band.locator(".page-attributes").textContent(), /\d+ needs/)
-  const needs = page.locator(".needs section")
-  const origins = globSync("src/requirements/**/*.yaml").map(file => readFileSync(file, "utf8")).join("\n")
-  const unused = globSync("src/needs/*.yaml").filter(file => !origins.includes(`/needs/${basename(file)}"`))
-  assert.equal(await needs.filter({ hasText: "No requirements come from this yet." }).count(), unused.length)
   assert.equal(await page.locator("#desktop-and-commodity-compute a").getAttribute("href"), "/knowledge/product/needs/desktop-and-commodity-compute/")
   await page.goto(new URL("/knowledge/engineering/constraints/", list).href)
   await accessible()
-  const limits = await page.locator(".constraints section").count()
+  const limits = await page.locator(".catalog li").count()
+  assert.equal(limits, globSync("src/constraints/*.yaml").length)
   assert.ok(await band.getByText(`${limits} constraint${limits === 1 ? "" : "s"}`, { exact: true }).isVisible())
   assert.equal(await page.locator("#macos-unix-socket-path a").getAttribute("href"), "/knowledge/engineering/constraints/macos-unix-socket-path/")
+  // An old link to a record on a list still arrives, on a wide and a narrow screen.
+  const size = page.viewportSize()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const path of ["product/needs/#trust-finished-work", "engineering/constraints/#macos-unix-socket-path"]) {
+      await page.goto("about:blank")
+      await page.goto(new URL(`/knowledge/${path}`, list).href)
+      await page.locator(".catalog search:not([hidden])").waitFor()
+      const row = page.locator(path.slice(path.indexOf("#")))
+      // The link itself is in the window, below the header that stays at the top.
+      assert.ok(await row.locator("a").evaluate(link => {
+        // A long link wraps, so take its first line.
+        const { x, y, height } = link.getClientRects()[0]
+        return link.contains(document.elementFromPoint(x + 1, y + height / 2)) && y < innerHeight
+      }), `${path} at ${width}px`)
+    }
+  }
+  await page.setViewportSize(size)
 
   // A requirement leads to the page of its system, which has the systems around it and a link to its requirements.
   await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
@@ -207,15 +222,20 @@ try {
   const sections = readFileSync("dist/knowledge/product/needs/index.md", "utf8").split(/^## /m).slice(1)
   const files = globSync("src/needs/*.yaml")
   assert.equal(sections.length, files.length)
-  await page.goto(new URL("/knowledge/product/needs/", list).href)
   for (const file of files) {
     const id = basename(file, ".yaml")
     const { title, "x-afakt-need-status": status } = record(file)
     const want = from.filter(({ origins }) => origins.includes(file)).map(({ path }) => path).sort()
-    const section = page.locator(".needs section").filter({ has: page.locator(`#${id}`) })
-    const paths = await section.locator("li a").evaluateAll(links => links.map(link => link.pathname))
+    // The row counts its requirements, and shows its status unless it's approved. The record's page links them.
+    await page.goto(new URL("/knowledge/product/needs/", list).href)
+    const row = page.locator(`.catalog li#${id}`)
+    const count = want.length ? `${want.length} requirement${want.length === 1 ? "" : "s"}` : "No requirements yet"
+    assert.equal(await row.getByText(count, { exact: true }).count(), 1, id)
+    const badges = await row.locator(".page-status-badge").allTextContents()
+    assert.deepEqual(badges.map(badge => badge.toLowerCase()), status === "approved" ? [] : [status], id)
+    await page.goto(new URL(`/knowledge/product/needs/${id}/`, list).href)
+    const paths = await page.locator(".sl-markdown-content ul a").evaluateAll(links => links.map(link => link.pathname))
     assert.deepEqual(paths.sort(), want, id)
-    assert.equal((await section.locator(".page-status-badge").textContent()).toLowerCase(), status, id)
     const copied = sections.find(text => text.toLowerCase().startsWith(`[${title.toLowerCase()}](`))
     assert.deepEqual([...copied.matchAll(/^- \[.*\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, id)
     const own = readFileSync(`dist/knowledge/product/needs/${id}/index.md`, "utf8")
