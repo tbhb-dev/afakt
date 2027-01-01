@@ -3,7 +3,7 @@
 
 import type { DefaultTreeAdapterTypes as Html } from "parse5"
 import { once } from "../records/once"
-import { marker, namesOf, slugOf } from "./match"
+import { cardScript, marker, namesOf, slugOf } from "./match"
 import { load, type Term } from "./model"
 
 const index = once(async () => {
@@ -28,7 +28,6 @@ export async function termMarks(path: string) {
   return (tree: Html.DocumentFragment) => {
     const used = mark(tree, path)
     if (!used.size) return ""
-    const json = JSON.stringify(Object.fromEntries([...used].map(slug => [slug, cards.get(slug)])))
-    return `<script type="application/json" data-term-cards>${json.replaceAll("<", "\\u003c")}</script>`
+    return cardScript(Object.fromEntries([...used].map(slug => [slug, cards.get(slug)])))
   }
 }
