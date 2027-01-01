@@ -131,11 +131,15 @@ func TestWrongCertificateRefused(t *testing.T) {
 				_, _ = io.WriteString(writer, body)
 			}}
 
-			got, err := obtain(t, workloadapitest.Serve(t, handler), mine)
+			access := workloadapitest.Serve(t, handler)
+
+			got, err := obtain(t, access, mine)
 			if !errors.Is(err, workloadapi.ErrIssued) || got.PrivateKey != nil ||
 				strings.Contains(err.Error(), "piffe:") {
 				t.Fatalf("got %v", err)
 			}
+
+			saysNothingSecret(t, access, err)
 		})
 	}
 }
