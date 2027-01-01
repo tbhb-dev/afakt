@@ -231,8 +231,7 @@ func (handle *guest) call(ctx context.Context, opcode byte, sender caller) error
 
 	switch {
 	case err == nil && ack[0] == refusedCall:
-		// The workload has heard of a later run of the worker.
-		return fmt.Errorf("%w: %w", errRefused, workloads.ErrRunSuperseded)
+		return errRefused
 	case err == nil && ack[0] != opcode:
 		err = os.ErrInvalid
 	}

@@ -4,13 +4,11 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -31,8 +29,6 @@ type supervisedFolder struct {
 	calls  []string
 	silent int           // How many adoptions still fail.
 	takes  time.Duration // How long an adoption takes.
-	// refusal is what a supervisor that has heard a later run answers.
-	refusal error
 }
 
 func (f *supervisedFolder) Scan(context.Context) workloads.Folders {
@@ -66,13 +62,13 @@ func (f *supervisedFolder) Adopt(_ context.Context, _ workloads.Folder, run int6
 		return errNotListening
 	}
 
-	return f.refusal
+	return nil
 }
 
 func (f *supervisedFolder) Stop(_ context.Context, _ workloads.Folder, run int64) error {
 	f.note(fmt.Sprintf("stop %d", run))
 
-	return f.refusal
+	return nil
 }
 
 func (f *supervisedFolder) Report(
@@ -156,32 +152,4 @@ func TestNewWorkerAdoptsBeforeItReports(t *testing.T) {
 			})
 		})
 	}
-}
-
-// Liveness: a supervisor that has heard a later run, as one has after a loss of
-// worker.json, shows in the log with its workload, once, however often the worker
-// tries to take it over and to stop it.
-func TestARefusingSupervisorIsLoggedOnce(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		folders := new(supervisedFolder)
-		folders.refusal = fmt.Errorf("stop the instance: %w", workloads.ErrRunSuperseded)
-		reporter := serving().reporter()
-		reporter.Folders = folders
-
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-		defer cancel()
-
-		var said bytes.Buffer
-
-		reporter.Run(ctx, slog.New(slog.NewTextHandler(&said, nil)))
-
-		tries, log := strings.Count(strings.Join(folders.calls, ","), "stop 7"), said.String()
-
-		if tries < 2 || strings.Count(log, "refuses this worker's stops") != 1 ||
-			!strings.Contains(log, "workload=workload") ||
-			strings.Contains(log, "not adopted") || strings.Contains(log, "not stopped") {
-			t.Errorf("after %d stops, the log says:\n%s", tries, log)
-		}
-	})
 }
