@@ -6,6 +6,7 @@
 package af
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -22,6 +23,33 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// LoginAnswer The certificate of a sign-in, with what af needs to use it.
+type LoginAnswer struct {
+	// Certificate The sign-in's certificate in PEM.
+	Certificate string `json:"certificate"`
+
+	// ExpiresAt When the certificate ends, in RFC 3339.
+	ExpiresAt string `json:"expiresAt"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+}
+
+// LoginRequest What af sends to sign in.
+type LoginRequest struct {
+	// CertificateRequest A certificate request in PEM, for the key of the sign-in.
+	CertificateRequest string `json:"certificateRequest"`
+
+	// Computer The computer's name, in lowercase letters, digits, dots and hyphens.
+	Computer string `json:"computer"`
+
+	// Id The sign-in's ID, a version 5 UUID that af derives.
+	Id string `json:"id"`
+}
+
+// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+type TrustBundle = common.HiddenJSON
+
 // Whoami The sign-in that a request comes from.
 type Whoami struct {
 	// Computer The computer's name.
@@ -36,6 +64,9 @@ type Whoami struct {
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
+
+// LoginJSONRequestBody defines body for Login for application/json ContentType.
+type LoginJSONRequestBody = LoginRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -111,6 +142,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// LoginWithBody Sign af in with a sign-in token.
+	//
+	// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/login (the `Login` operationId).
+	LoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Login Sign af in with a sign-in token.
+	//
+	// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/login (the `Login` operationId).
+	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteSession End the caller's own sign-in.
 	//
 	// The proof is the certificate of a sign-in of af, and the request ends that sign-in and no other. It takes no ID. The certificates of the sign-in stop working at once, and its other open requests end.
@@ -124,6 +173,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/auth/whoami (the `GetWhoami` operationId).
 	GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// LoginWithBody Sign af in with a sign-in token.
+//
+// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/login (the `Login` operationId).
+func (c *Client) LoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Login Sign af in with a sign-in token.
+//
+// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/login (the `Login` operationId).
+func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // DeleteSession End the caller's own sign-in.
@@ -158,6 +245,46 @@ func (c *Client) GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewLoginRequest calls the generic Login builder with application/json body
+func NewLoginRequest(server string, body LoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLoginRequestWithBody constructs an http.Request for the Login method, with any body, and a specified content type
+func NewLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/login"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewDeleteSessionRequest constructs an http.Request for the DeleteSession method
@@ -258,6 +385,24 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// LoginWithBodyWithResponse Sign af in with a sign-in token.
+	//
+	// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/login (the `Login` operationId).
+	LoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginResponse, error)
+
+	// LoginWithResponse Sign af in with a sign-in token.
+	//
+	// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/login (the `Login` operationId).
+	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error)
+
 	// DeleteSessionWithResponse End the caller's own sign-in.
 	//
 	// The proof is the certificate of a sign-in of af, and the request ends that sign-in and no other. It takes no ID. The certificates of the sign-in stop working at once, and its other open requests end.
@@ -275,6 +420,82 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/auth/whoami (the `GetWhoami` operationId).
 	GetWhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWhoamiResponse, error)
+}
+
+type LoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LoginAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r LoginResponse) GetJSON201() *LoginAnswer {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LoginResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type DeleteSessionResponse struct {
@@ -394,6 +615,36 @@ func (r GetWhoamiResponse) ContentType() string {
 	return ""
 }
 
+// LoginWithBodyWithResponse Sign af in with a sign-in token.
+//
+// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/login (the `Login` operationId).
+func (c *ClientWithResponses) LoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginResponse, error) {
+	rsp, err := c.LoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLoginResponse(rsp)
+}
+
+// LoginWithResponse Sign af in with a sign-in token.
+//
+// The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the certificate request, only the public key counts. A token works once. The same token, ID and key get a certificate again until the token ends, while that sign-in is the current one. A login with another key ends the earlier certificates of the ID and their open requests.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/login (the `Login` operationId).
+func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error) {
+	rsp, err := c.Login(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLoginResponse(rsp)
+}
+
 // DeleteSessionWithResponse End the caller's own sign-in.
 //
 // The proof is the certificate of a sign-in of af, and the request ends that sign-in and no other. It takes no ID. The certificates of the sign-in stop working at once, and its other open requests end.
@@ -422,6 +673,67 @@ func (c *ClientWithResponses) GetWhoamiWithResponse(ctx context.Context, reqEdit
 		return nil, err
 	}
 	return ParseGetWhoamiResponse(rsp)
+}
+
+// ParseLoginResponse parses an HTTP response from a LoginWithResponse call
+func ParseLoginResponse(rsp *http.Response) (*LoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LoginAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseDeleteSessionResponse parses an HTTP response from a DeleteSessionWithResponse call
