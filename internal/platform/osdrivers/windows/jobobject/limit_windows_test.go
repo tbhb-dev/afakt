@@ -118,6 +118,12 @@ func TestCurrentAllowsBreakaway(t *testing.T) {
 	t.Cleanup(func() { check(t, job.Close()) })
 
 	cmd, input, output := helper(t, "breakaway", job)
+	if input == nil {
+		t.Fatal("the helper didn't open its input pipe")
+
+		return
+	}
+
 	check(t, input.Close())
 
 	line, err := output.ReadString('\n')
