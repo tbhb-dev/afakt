@@ -168,8 +168,9 @@ go_test(
     ],
     args = [
         # Most tests run a whole server. With one for each core of a large machine,
-        # requests can outlast the server's 5 s. CI's runner has 4 cores.
-        "-test.parallel=4",
+        # requests can outlast the server's 5 s. CI's runner has 4 cores. The shards run
+        # at once on it, so this number times shard_count stays at 4.
+        "-test.parallel=2",
         # The test binary fails by itself before Bazel's 300 s, while it still has
         # time to write where each of its goroutines is.
         "-test.timeout=270s",
@@ -187,8 +188,9 @@ go_test(
     },
     rundir = ".",
     # In one process, the tests take longer than the limit above on CI's Windows
-    # runner. Each shard has the limit to itself, and 4 can run at once there.
-    shard_count = 4,
+    # runner. Each shard has the limit to itself. The shards run at once on one runner,
+    # so this number and -test.parallel multiply to the count of tests in flight.
+    shard_count = 2,
     deps = [
         "//api",
         "//internal/httpapi/admin",
