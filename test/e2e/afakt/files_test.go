@@ -26,7 +26,7 @@ func TestServerMissesFiles(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	folder := shortFolder(t)
 	binary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	cmd := serverCommand(ctx, binary, folder, "0")
+	cmd := serverCommand(ctx, binary, folder)
 	healthy, lost := serverFiles(t, cmd, folder)
 
 	log, err := os.Create(filepath.Join(folder, "log")) // #nosec G304 -- The test's own.

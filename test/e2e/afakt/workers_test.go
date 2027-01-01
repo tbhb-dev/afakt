@@ -49,7 +49,7 @@ func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
 	}
 
 	program := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	server := serverCommand(ctx, program, setup.folder, "0")
+	server := serverCommand(ctx, program, setup.folder)
 	server.Env = append(server.Env, "AFAKT_CONFIG="+setup.config)
 	setup.server, _ = startService(t, server, io.Discard)
 
@@ -61,7 +61,7 @@ func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string)
 	t.Helper()
 
 	program := testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
-	worker := serverCommand(ctx, program, s.folder, "0", "--name="+name,
+	worker := serverCommand(ctx, program, s.folder, "--name="+name,
 		"--temporal-address="+s.server.Temporal, "--temporal-namespace="+s.server.Namespace)
 	startService(t, worker, io.Discard)
 }

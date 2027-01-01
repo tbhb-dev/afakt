@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrationEndsTransaction"
     shows: stand-in
-  - test: "test/e2e/afakt/killed_test.go#TestKilledFirstStart"
+  - test: "test/e2e/afakt-next/killed_test.go#TestKilledFirstStart"
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
     shows: real-service

@@ -15,7 +15,7 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/afakt/port_test.go#TestPortTaken"
+  - test: "test/e2e/afakt-next/port_test.go#TestPortTaken"
     shows: real-service
   - test: "internal/adapter/inbound/httpapi/server_test.go#TestServeWeb"
     shows: real-service

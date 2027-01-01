@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package afaktnext_test starts the built new server and worker, and runs
-// `afakt-next worker` against them. A test that starts built programs belongs below
+// `afakt-next worker` against them. It also starts the server alone, because afakt
+// starts it. A test that starts built programs belongs below
 // test/e2e (go-boundaries-009), in a folder with the name of the command that it's
 // about, as the tests of the other new programs are.
 package afaktnext_test

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package afakt_test
+package afaktnext_test
 
 import (
 	"context"
@@ -11,14 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/testkit"
+	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const otherAnswer = "the other program"
@@ -26,21 +26,17 @@ const otherAnswer = "the other program"
 func TestPortTaken(t *testing.T) {
 	t.Parallel()
 
-	release := t.TempDir()
-	program := install(t, release, testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY")), "afakt")
-	install(t, release, testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY")), "afakt-server")
-
-	other, port := otherProgram(t)
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"))
+	other := otherProgram(t)
 	address := other.Listener.Addr().String()
-	folder := shortFolder(t)
+	folder := workloadstest.Folder(t)
 
-	// Windows can take over ten seconds to start a new program.
 	const limit = time.Minute
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()
 
-	cmd := serverCommand(ctx, program, folder, port, "server", "start")
+	cmd := serverCommand(ctx, binary, folder, address)
 
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
@@ -49,12 +45,12 @@ func TestPortTaken(t *testing.T) {
 
 	text := string(output)
 	// One line has both the address and the advice.
-	advice := regexp.MustCompile("listen on " + regexp.QuoteMeta(address) + ": .*--port")
+	advice := regexp.MustCompile("listen on " + regexp.QuoteMeta(address) + ": .*--health-address")
 	if !advice.MatchString(text) || strings.Contains(text, "server-already-running") {
-		t.Errorf("want only an error with %s and --port: %s", address, text)
+		t.Errorf("want only an error with %s and --health-address: %s", address, text)
 	}
 
-	got, err := testkit.Get(t.Context(), address, "/")
+	got, err := testutil.Get(t.Context(), address, "/")
 	if err != nil || got != otherAnswer {
 		t.Errorf("the other program answers %q, %v", got, err)
 	}
@@ -64,8 +60,8 @@ func TestPortTaken(t *testing.T) {
 	// The end of this time also ends a server that hangs, and with it the wait for it.
 	ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
 
-	cmd = serverCommand(ctx, program, folder, port, "server", "start")
-	server := runServer(t, cmd, filepath.Join(folder, "run"))
+	cmd = serverCommand(ctx, binary, folder, address)
+	server := runServer(t, cmd, folder)
 
 	t.Cleanup(func() {
 		cancel()
@@ -78,14 +74,14 @@ func TestPortTaken(t *testing.T) {
 		t.Fatalf("the start on the free port: %v", err)
 	}
 
-	_, err = testkit.Get(ctx, address, "/healthz")
+	_, err = testutil.Get(ctx, address, "/healthz")
 	if err != nil {
 		t.Error(err)
 	}
 }
 
 // otherProgram answers on a port of 127.0.0.1 until the test closes it.
-func otherProgram(t *testing.T) (*httptest.Server, string) {
+func otherProgram(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	other := httptest.NewUnstartedServer(
@@ -95,19 +91,17 @@ func otherProgram(t *testing.T) (*httptest.Server, string) {
 	)
 	_ = other.Listener.Close()
 
-	var port string
-
-	other.Listener, port = takePort(t)
+	other.Listener = takePort(t)
 	other.Start()
 	t.Cleanup(other.Close)
 
-	return other, port
+	return other
 }
 
 // takePort listens on a free port of 127.0.0.1 below those that systems give to
 // programs that ask for any port. So nothing else gets it by chance once it's free
 // again.
-func takePort(t *testing.T) (net.Listener, string) {
+func takePort(t *testing.T) net.Listener {
 	t.Helper()
 
 	const first, count = 20000, 10000
@@ -119,7 +113,7 @@ func takePort(t *testing.T) (net.Listener, string) {
 
 		listener, err := config.Listen(t.Context(), "tcp", net.JoinHostPort("127.0.0.1", port))
 		if err == nil {
-			return listener, port
+			return listener
 		}
 
 		if tries == 0 {

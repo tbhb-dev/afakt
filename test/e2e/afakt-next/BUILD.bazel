@@ -10,7 +10,11 @@ repo_files()
 
 go_test(
     name = "afakt-next_test",
-    srcs = ["workers_test.go"],
+    srcs = [
+        "killed_test.go",
+        "port_test.go",
+        "workers_test.go",
+    ],
     # Nobody has run these on Windows. The test builds there and skips every test,
     # because go_targets takes only one system in target_compatible_with.
     args = select({
