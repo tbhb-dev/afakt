@@ -32,13 +32,13 @@ This RFC proposes three parts of that experience.
 2. **One native SwiftUI app for iPhone and iPad.** The phone helps the operator decide what needs attention. The iPad keeps a decision and its evidence side by side. Both are clients.
 3. **One design system.** The apps share the meaning of an alarm, an action, and its result with the web UI. Each device gets its own layout.
 
-This is a proposal for the clients. Workload policy and approval rights stay the same.
+Start with one operator and a personal Mac. Workload policy and approval rights stay the same. See [trials and distribution research](findings.md) for the evidence and [changes on approval](changes.md) for what this charter would change in the knowledge base.
 
 ## What runs on this Mac?
 
 During setup, the operator chooses a server to connect to or starts one here. They can offer the Mac as a worker in either case. Settings show the server's name and the local services separately. Switching the window to another server leaves the worker enrolled with its original server.
 
-| What the operator wants | What runs after the app quits |
+| What the operator wants | What runs after Quit with consent |
 | --- | --- |
 | Visit another factory | Neither service |
 | Lend this Mac to another factory | The worker and its active workloads |
@@ -67,24 +67,34 @@ Links select records. The first web experiences remain read-only where their des
 
 ### Who starts and stops a service
 
-Sign the app and its helpers with Developer ID, enable the hardened runtime, and submit the bundle for notarization. Use [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice) to register each enabled service as a per-user LaunchAgent. The executable can live in the app bundle while its lifetime belongs to the login session. Show a pending or denied registration separately from a failed start.
+For direct distribution, sign the app and its helpers with Developer ID, enable the hardened runtime, and submit the bundle for notarization. Use [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice) to register each enabled service as a per-user LaunchAgent. Put the executable in the app bundle. The service runs in the login session. Show a pending or denied registration separately from a failed start.
 
-Closing the app leaves the services alone. Logging out ends the user session. A machine that must serve before login needs a different design for service identity and access to Keychain. A sleeping laptop can't promise continuous service either.
+Ask before starting work at login or keeping it running after Quit. Explain how to turn each choice off. Logging out ends the user session. A machine that must serve before login needs a different design for service identity and access to Keychain. A sleeping laptop can't promise continuous service either.
 
 When a worker restarts, the [supervision design](../../engineering/architecture/workloads/supervision.md) calls for the new worker to adopt surviving supervisors. The Mac trial with a separate process session used a test program. Whether a VM keeps running through a service restart and an app update remains open. An update must account for jobs still using the old release before replacing it.
 
+### Keep the store open as a choice
+
+Use the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) as constraints from the start. A personal build can test these choices without a store submission.
+
+- **One app (2.4.5).** Bundle the helpers and language resources with the app. Keep writes in permitted containers. Use public APIs without a privileged installer. A store build gets updates only through the store.
+- **Downloaded code (2.4.5 and 2.5.2).** Can the worker download and run guest images and harnesses within Apple's rules? Running the code in a VM doesn't settle that question. Describe the downloads and the content of the web view to App Review.
+- **Native use (4.2).** Show how the operator can recover a local service even when its web page won't load. A web frame alone offers little beyond a browser.
+
+Before submission, check the full rules again. Give App Review a working example with synthetic data. Include what leaves the device for model providers, what the app keeps, and how the operator controls it.
+
 ## Can the services use separate sandboxes?
 
-Yes. Apple [documents the combinations](https://developer.apple.com/forums/thread/802443) for a job registered through `SMAppService`. Give the server and worker separate signing identities and set the App Sandbox entitlement separately on each executable.
+Apple [documents the combinations](https://developer.apple.com/forums/thread/802443) for a job registered through `SMAppService`. Give the server and worker separate signing identities and set the App Sandbox entitlement separately on each executable.
 
 | App | Jobs it can register |
 | --- | --- |
 | Sandboxed | Only sandboxed jobs |
 | Outside App Sandbox | Either kind, chosen separately for each job |
 
-This makes a sandboxed app with two separately sandboxed services a candidate. If only the server can run sandboxed, a directly distributed app outside App Sandbox could still register that server and a worker outside App Sandbox. Direct distribution leaves the choice open. The [Mac App Store](https://developer.apple.com/documentation/security/app-sandbox) requires App Sandbox.
+Design for a sandboxed app and two sandboxed jobs from the first personal build. [The trial](findings.md) shows why the helper needs its own virtualization entitlement.
 
-A job launched by `launchd` differs from a [child process](https://developer.apple.com/forums/thread/678819). A worker that starts a supervisor passes its sandbox restrictions to that child. Starting a new process session changes its lifetime but doesn't remove those restrictions. The supervisor that creates the VM also needs Apple's [virtualization entitlement](https://developer.apple.com/documentation/virtualization/adding-the-virtualization-entitlement-to-your-project). That entitlement alone says nothing about access to a disk image or a socket.
+A job launched by `launchd` differs from a [child process](https://developer.apple.com/forums/thread/678819). A worker passes its sandbox restrictions to the supervisor it starts, even if that supervisor starts a new process session to keep running when the worker stops. The supervisor that creates the VM also needs Apple's [virtualization entitlement](https://developer.apple.com/documentation/virtualization/adding-the-virtualization-entitlement-to-your-project). Disk and socket access need separate checks.
 
 | Process | Access the design must account for |
 | --- | --- |
@@ -101,48 +111,9 @@ Under [RFC-0019](../0019-workload-trust-boundary/index.md), the supervisor and p
 
 [Earlier Mac experiments](../../engineering/architecture/workloads/macos-vmm.md) asked how to limit a proxy after a takeover. They found that a custom profile couldn't run inside App Sandbox. That result matters only for a design that combines the two. Containing a proxy after takeover is outside the threat model. How little access to the operator's Mac does each service need? A sandbox around a worker doesn't check guest requests or separate the workloads that share it.
 
-## Where does a local factory keep telemetry?
+## A factory on one Mac
 
-A person installs afakt on one Mac with no other services. When a launch fails, they should be able to follow the request from the server to the worker, see the relevant logs and tell whether the machine was short of memory. That needs a local store for traces, logs, and metrics. It doesn't require three stores or a separate dashboard.
-
-Follow the [observability design](../../engineering/architecture/observability/index.md#storage). The server collects telemetry and checks who may read it. The apps query the server. Audit records and fault reports go directly to the database. A Mac that only contributes a worker uses its server's telemetry path and doesn't need a local stack.
-
-### Licenses for the Mac download
-
-| Choice | Consequence for afakt |
-| --- | --- |
-| Send telemetry to an operator's existing Loki, Mimir, and Tempo installation | Hosted mode already allows this. The operator supplies the stack. It doesn't meet the goal of a self-contained installation. |
-| Link those stores into the server | The [architecture constraints](../../engineering/architecture/02-constraints.md) rule out linking code under the GNU Affero General Public License (AGPL). |
-| Put their executables in the Mac download | Even if each program has its own process and the installer never runs it, including its binary in the download counts as distribution. The [current decision](../../engineering/architecture/observability/index.md#whats-settled) also rules out bringing those stores along. |
-| Include a local store with a license that permits the intended distribution | Keep the choice common to embedded servers on every platform. Check the exact artifacts, dependencies, licenses, and notices before release. |
-
-The upstream licenses for [Loki](https://github.com/grafana/loki/blob/main/LICENSE), [Mimir](https://github.com/grafana/mimir/blob/main/LICENSE) and [Tempo](https://github.com/grafana/tempo/blob/main/LICENSE) are AGPL version 3. Section 5 exempts the other independent works in an `aggregate`, but process boundaries alone can't establish whether the programs qualify. Redistributing binaries would still require preserving notices and meeting the corresponding source obligations in sections 4 to 6. Section 13 also covers offering source to remote users of a modified version. Review the actual release before changing policy.
-
-### Could one download contain independent programs?
-
-Consider a direct download of `afakt.app` with three signed executables under `Contents/Helpers`. Each project describes a mode that runs in one process ([Loki](https://grafana.com/docs/loki/latest/setup/install/local/), [Mimir](https://grafana.com/docs/mimir/latest/get-started/about-grafana-mimir-architecture/), and [Tempo](https://grafana.com/docs/tempo/latest/reference-tempo-architecture/deployment-modes/)). This doesn't establish that a specific release runs on Apple silicon with local storage.
-
-The strongest case for independence would use unmodified stores that people can run on their own. Give them ordinary configuration files and separate data directories. Exchange telemetry and queries through published network protocols. Could an operator point the same server at an external installation without rebuilding afakt? Could another client use the stores without afakt? A private plug-in, shared internal data structures, or a dependency on changes to the stores would call that independence into question. The package layout alone can't settle the legal question.
-
-For a release under the AGPL, review the following before distributing a copy.
-
-| Question | Evidence to keep with the release |
-| --- | --- |
-| What did the recipient get? | Exact versions and checksums, the license texts, copyright notices, and a record of changes. Check that the download terms preserve recipients' rights under section 10. |
-| Where can people get the source? | Under section 6(d), put clear links next to the binary download to the matching Corresponding Source at no extra charge. Include required build and installation scripts. Keep that source available even if upstream removes a release. A link to the latest branch won't do. |
-| Who can use a modified store remotely? | If afakt modifies a store, check who interacts with that version over the network and how to offer those users its source under section 13. A local listener alone doesn't settle this if afakt forwards queries from other devices. |
-
-[Apple's signature](https://developer.apple.com/library/archive/technotes/tn2206/_index.html) covers nested code. Replacing a helper can invalidate the enclosing app's signature. An external endpoint would let the operator run another build without changing the signed app. Section 6 ties its extra requirement for installation information to a transaction that transfers possession and use of a user product. Downloading software onto an existing Mac doesn't transfer the Mac. Supplying a computer with afakt on it could trigger that requirement. Review the actual transaction before drawing conclusions about signing keys.
-
-This analysis concerns direct distribution. The [Mac App Store rules](https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility) add restrictions on background processes and updates. A separate installer still distributes the binaries. For the current design, leave those three stores with the operator.
-
-### What fits on a Mac?
-
-The existing proposal pairs [VictoriaLogs](https://github.com/VictoriaMetrics/VictoriaLogs/blob/master/LICENSE) for logs and spans with [VictoriaMetrics](https://github.com/VictoriaMetrics/VictoriaMetrics/blob/master/LICENSE) for metrics. Both projects publish Apache 2.0 licenses. Can the first reconstruct a trace by ID and preserve parent and child spans for the queries afakt needs? If it can't, [VictoriaTraces](https://github.com/VictoriaMetrics/VictoriaTraces/blob/master/LICENSE) is another Apache 2.0 candidate with the cost of a third process.
-
-Count the store's memory and disk use before offering capacity to the worker. The proposed retention periods are 14 days for logs and spans and 90 days for metrics, subject to a disk limit. Show when the store delays writes or drops data. A gap in observations must never look like a period without faults.
-
-If the server starts the stores as children, they inherit its sandbox. Include their files, listeners, and restart behavior in the service decision. The choice of store, its resource budget, and its packaging remain open.
+Even a personal installation needs local logs, traces, and metrics. Start with the [observability proposal](../../engineering/architecture/observability/index.md#storage) for two stores. VictoriaLogs would hold logs and spans, and VictoriaMetrics would hold metrics. The [Mac trial](findings.md) favors this pair for recent traces. A successful write could still disappear after a crash. A Mac that only lends capacity uses its server's stores.
 
 ## Supervision away from the Mac
 
