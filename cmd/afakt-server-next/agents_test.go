@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -303,10 +304,12 @@ func checkLaunchResult(
 			continue
 		}
 
-		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
-			got.Reason != "PatchMissing" || got.Patch != nil ||
-			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
+		want := &agents.AgentLaunchResult{
+			LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
+			Outcome: agents.AgentLaunchResultOutcomeFailed, Reason: "PatchMissing",
+			ExitCode: new(0), Stdout: launchAnswer, Stderr: "", Patch: nil,
+		}
+		if !reflect.DeepEqual(response.JSON200, want) {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
 		}
 
