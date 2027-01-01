@@ -36,7 +36,7 @@ go_library(
 
 go_test(
     name = "afaktserver_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "create_image_test.go",
         "images_test.go",
