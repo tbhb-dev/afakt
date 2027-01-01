@@ -138,4 +138,9 @@ func TestStatusWiring(t *testing.T) {
 	if !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("inspect with an invalid folder: %v", err)
 	}
+
+	_, _, local := module.end(t.Context(), endRemote)
+	if !errors.Is(local, os.ErrInvalid) {
+		t.Fatalf("sign out with an invalid folder: %v", local)
+	}
 }

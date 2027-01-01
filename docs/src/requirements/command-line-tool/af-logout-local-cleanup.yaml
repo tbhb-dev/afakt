@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb98hhh1exvad0trkrhnvcp6
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  if: the server doesn't confirm a sign-out
+  system: command-line tool
+  shall: remove the local sign-in and explain that certificates and open streams can continue until expiry or server-side deletion
+x-afakt-reason: The operator needs to know when local cleanup leaves access active at the server.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  unreachable:
+    method: test
+    level: part
+    shows: Sign-out with an unreachable server removes the local sign-in and prints the server command with the sign-in ID.

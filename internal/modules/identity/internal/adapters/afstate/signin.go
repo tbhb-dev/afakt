@@ -63,28 +63,48 @@ func (s *State) SignIn(ctx context.Context, wantFile bool, exchange Exchange) er
 	return s.replace(before, signIn, key)
 }
 
-// SignOut deletes signin.json and the record of the store's choice, and then the
-// key, under the lock. An error about the key names the item or the file that stays.
-func (s *State) SignOut(ctx context.Context) error {
+// Revoke asks the server to end an active sign-in before its local key is deleted.
+type Revoke = func(context.Context, identity.LocalSignIn, spiffe.Key) error
+
+// SignOut tries revocation under the same lock that protects local cleanup.
+// It returns the earlier record, why revocation couldn't be confirmed, and the cleanup error.
+func (s *State) SignOut(ctx context.Context, revoke Revoke) (identity.LocalSignIn, error, error) {
+	var none identity.LocalSignIn
+
 	lock, err := s.lock(ctx)
 	if err != nil {
-		return err
+		return none, nil, err
 	}
 
 	defer func() { _ = lock.Unlock() }()
 
-	before, err := s.previous()
-	if err != nil {
-		return err
+	before, readErr := s.read()
+
+	var remote error
+	if readErr != nil && !errors.Is(readErr, identity.ErrNotSignedIn) {
+		remote = identity.ErrBrokenSignIn
 	}
 
 	inFile, err := s.choose(ctx, before, false)
 	if err != nil {
-		return err
+		return before.LocalSignIn, remote, err
 	}
 
+	if revoke != nil && before.Address != "" {
+		key, err := s.lookKey(ctx, inFile, identity.ErrKeyUnreadable)
+		if err == nil {
+			err = revoke(ctx, before.LocalSignIn, key)
+		}
+
+		remote = err
+	}
+
+	return before.LocalSignIn, remote, s.remove(context.WithoutCancel(ctx), inFile)
+}
+
+func (s *State) remove(ctx context.Context, inFile bool) error {
 	for _, file := range []string{recordName, storeName} {
-		err = os.Remove(s.path(file))
+		err := os.Remove(s.path(file))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("delete the saved sign-in: %w", err)
 		}
@@ -95,14 +115,14 @@ func (s *State) SignOut(ctx context.Context) error {
 		name   string
 	)
 
-	err = keeper.Delete(ctx, func() (keystore.Place, error) {
+	err := keeper.Delete(ctx, func() (keystore.Place, error) {
 		place, called, err := s.place(inFile)
 		name = called
 
 		return place, err
 	})
 	if err != nil {
-		return explain(inFile, name, err)
+		return fmt.Errorf("delete %s by hand: %w", name, explain(inFile, name, err))
 	}
 
 	return nil

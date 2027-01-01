@@ -59,7 +59,10 @@ type State interface {
 	SignIn(ctx context.Context, wantFile bool, exchange func(
 		context.Context, spiffe.Key, bool,
 	) (identity.LocalSignIn, error)) error
-	SignOut(ctx context.Context) error
+	SignOut(
+		ctx context.Context,
+		revoke func(context.Context, identity.LocalSignIn, spiffe.Key) error,
+	) (identity.LocalSignIn, error, error)
 	Load(ctx context.Context) (identity.LocalSignIn, spiffe.Key, error)
 }
 
@@ -84,7 +87,7 @@ func Run(t *testing.T, state State) {
 
 	t.Cleanup(func() {
 		// The test's context has ended here.
-		err := state.SignOut(context.WithoutCancel(t.Context()))
+		_, _, err := state.SignOut(context.WithoutCancel(t.Context()), nil)
 		if err != nil {
 			t.Error(err)
 		}
@@ -108,7 +111,7 @@ func Run(t *testing.T, state State) {
 	done.Store(true)
 	group.Wait()
 
-	err := state.SignOut(t.Context())
+	_, _, err := state.SignOut(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

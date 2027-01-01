@@ -190,7 +190,7 @@ func TestWritersWaitForTheLock(t *testing.T) {
 
 					return identity.LocalSignIn{}, errAnswer
 				})
-			signOut := desk.state.SignOut(waiting)
+			_, _, signOut := desk.state.SignOut(waiting, nil)
 
 			if !errors.Is(second, context.DeadlineExceeded) ||
 				!errors.Is(signOut, context.DeadlineExceeded) {
@@ -246,7 +246,7 @@ func TestNoKeyInText(t *testing.T) {
 
 		_, _, errLoad := desk.state.Load(t.Context())
 		_, errAgain := desk.signs(t, false, 1)
-		errOut := desk.state.SignOut(t.Context())
+		_, _, errOut := desk.state.SignOut(t.Context(), nil)
 
 		for _, failure := range []error{errLoad, errAgain, errOut} {
 			fmt.Fprintf(&text, "%v %+v %#v\n", failure, failure, failure)
@@ -310,7 +310,7 @@ func TestSignInRefusesTheComputer(t *testing.T) {
 	inside.state.Inside(t.TempDir())
 
 	_, errIn := inside.signs(t, false, 1)
-	errOut := inside.state.SignOut(t.Context())
+	_, _, errOut := inside.state.SignOut(t.Context(), nil)
 	_, errFolder := os.Stat(inside.folder)
 
 	if !errors.Is(errIn, identity.ErrInWorkload) || !errors.Is(errOut, identity.ErrInWorkload) ||

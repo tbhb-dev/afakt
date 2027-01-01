@@ -113,11 +113,13 @@ func checkPrivate(t *testing.T, desk computer, inFile bool) {
 func checkSignOut(t *testing.T, desk computer, old spiffe.Key) {
 	t.Helper()
 
-	must(t, errors.Join(desk.state.SignOut(t.Context()), desk.state.SignOut(t.Context())))
+	_, _, first := desk.state.SignOut(t.Context(), nil)
+	_, _, second := desk.state.SignOut(t.Context(), nil)
+	must(t, errors.Join(first, second))
 
 	_, _, err := desk.state.Load(t.Context())
 	if !errors.Is(err, identity.ErrNotSignedIn) || desk.has("signin.json") ||
-		desk.has("af.key") || len(desk.store.items) != 0 {
+		desk.has("af.key") || desk.has("signin.store") || len(desk.store.items) != 0 {
 		t.Errorf("after the sign-out: %v", err)
 	}
 
@@ -252,6 +254,22 @@ func TestSignInRefusesAnAnswer(t *testing.T) {
 	}
 }
 
+func TestSignOutBrokenRecord(t *testing.T) {
+	t.Parallel()
+
+	desk := newComputer(t)
+	desk.save(t, true)
+	desk.write(t, "signin.json", []byte("made-up broken file"))
+
+	_, remote, cleanup := desk.state.SignOut(t.Context(), nil)
+	must(t, cleanup)
+
+	if !errors.Is(remote, identity.ErrBrokenSignIn) ||
+		desk.has("signin.json") || desk.has("af.key") {
+		t.Errorf("sign-out with a broken record: %v", remote)
+	}
+}
+
 // A sign-out that can't delete the key still deletes af's own files, and names the
 // item. So a locked store has a way to a key in a file.
 func TestSignOutKeyStays(t *testing.T) {
@@ -262,7 +280,7 @@ func TestSignOutKeyStays(t *testing.T) {
 	_, errIn := desk.signs(t, false, 1)
 	desk.store.fails["get"], desk.store.fails["delete"] = secret.ErrLocked, secret.ErrLocked
 
-	err := desk.state.SignOut(t.Context())
+	_, _, err := desk.state.SignOut(t.Context(), nil)
 	if errIn != nil || err == nil || !errors.Is(err, identity.ErrKeychainLocked) ||
 		!strings.Contains(err.Error(), item) || desk.has("signin.json") {
 		t.Fatal(errIn, err)
