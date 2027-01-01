@@ -63,6 +63,9 @@ func (a *AFSignIns) Login(
 		return nil, identity.Bundle{}, fmt.Errorf("sign af in: %w", err)
 	}
 
+	// After the commit, the requests with an earlier key of this sign-in end.
+	a.requests.End(login.AFID, key)
+
 	return certificate, bundle, nil
 }
 
