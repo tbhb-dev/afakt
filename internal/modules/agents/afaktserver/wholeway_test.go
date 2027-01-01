@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -489,14 +490,16 @@ func TestLaunchRecords(t *testing.T) {
 		t.Errorf("the durations: %s", points)
 	}
 
-	lines, warnings := apart(log.String(), `"msg":"no workload for an agent launch"`)
-	if !strings.Contains(warnings, `"launch_id":"`+refused+`"`) ||
-		!strings.Contains(warnings, `"reason":"`+refusal.Error()+`"`) ||
-		strings.Contains(warnings, password) {
-		t.Errorf("the warning: %q", warnings)
+	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)
+	warning := warned.FindString(log.String())
+
+	if !strings.Contains(warning, `"launch_id":"`+refused+`"`) ||
+		!strings.Contains(warning, `"reason":"`+refusal.Error()+`"`) ||
+		strings.Contains(warning, password) {
+		t.Errorf("the warning: %q", warning)
 	}
 
-	kept := checkOneTrace(t, got, lines, refused, ran) + points
+	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran) + points
 	for _, hidden := range []string{
 		prompt, "ready", reason, "https:", refusal.Error(), password,
 	} {
@@ -504,21 +507,6 @@ func TestLaunchRecords(t *testing.T) {
 			t.Errorf("a record holds %q: %s", hidden, kept)
 		}
 	}
-}
-
-// apart splits log into the lines without mark, and the lines with it.
-func apart(log, mark string) (string, string) {
-	var without, with strings.Builder
-
-	for line := range strings.Lines(log) {
-		if strings.Contains(line, mark) {
-			with.WriteString(line)
-		} else {
-			without.WriteString(line)
-		}
-	}
-
-	return without.String(), with.String()
 }
 
 // checkOneTrace looks for both spans and both lines of each launch in one trace, and
