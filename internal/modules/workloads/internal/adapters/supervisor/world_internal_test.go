@@ -4,13 +4,13 @@
 package supervisor
 
 import (
-	"crypto/x509"
+	"errors"
 	"path/filepath"
 	"testing"
 
-	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // needsUnixPaths skips a test whose sockets are Unix paths under /tmp, and whose stand-ins for the proxy are links to
@@ -23,15 +23,25 @@ func needsUnixPaths(t *testing.T) {
 	}
 }
 
-// linkIdentities are the two ends' certificates of one boot's link.
-func linkIdentities(t *testing.T) (bootfiles.Identity, guestapi.Identity) {
+// linkIdentities are what the two ends of one boot's link hold: the host's identity, and the guest's check of it.
+func linkIdentities(t *testing.T) (bootfiles.Identity, guestcheck.Host) {
 	t.Helper()
 
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	identity, host, err := newLinkIdentities()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	return bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}
+	return identity, host
+}
+
+// newLinkIdentities is linkIdentities for the stand-in for the supervisor's program, which has no test.
+func newLinkIdentities() (bootfiles.Identity, guestcheck.Host, error) {
+	identity, files, errBoot := bootfiles.New("wl_1")
+
+	host, errHost := guestcheck.Parse(files.Authorities, files.WorkloadID)
+
+	return identity, host, errors.Join(errBoot, errHost)
 }
 
 func newTestGuest() *testGuest {

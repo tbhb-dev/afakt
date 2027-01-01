@@ -13,27 +13,55 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 )
 
-// The name under which the test binary stands in for a proxy that reads its
-// handover and ends, before it says anything.
-const silentFixture = "proxy-without-a-message"
+// Names under which the test binary stands in for a proxy that fails during boot.
+const (
+	// silentFixture accepts the supervisor's connection, sends no messages, and stays until the supervisor ends it.
+	silentFixture = "proxy-without-a-message"
+	// exitingFixture reads its handover and exits before it answers.
+	exitingFixture = "proxy-that-exits"
+)
 
 var errRecord = errors.New("the server's record can't be written")
 
 // bootStandIn returns what the test binary does under the name that it has, or nil.
 func bootStandIn() func() error {
-	if filepath.Base(os.Args[0]) == silentFixture {
+	switch filepath.Base(os.Args[0]) {
+	case silentFixture:
 		return silentStandIn
+	case exitingFixture:
+		return exitingStandIn
+	default:
+		return nil
 	}
+}
+
+func silentStandIn() error {
+	document, err := handover.Decode(os.Stdin)
+	if err != nil {
+		return fmt.Errorf("read the handover: %w", err)
+	}
+
+	// The guest's connections stay unread, so no guest signs in.
+	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
+	if err != nil {
+		return fmt.Errorf("inherit the supervisor's connection: %w", err)
+	}
+
+	serveOneUntilGone(conn, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	return nil
 }
 
-func silentStandIn() error {
+func exitingStandIn() error {
 	_, err := io.Copy(io.Discard, os.Stdin)
 	if err != nil {
 		return fmt.Errorf("read the handover: %w", err)
@@ -125,14 +153,21 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 		name   string
 		proxy  func(*testing.T, string) string
 		listen func(net.Listener) net.Listener
-		want   string
+		want   []string
 	}{
-		{"no proxy program", absent, whole, "start the workload proxy"},
-		{"a proxy that says nothing", standIn(silentFixture), whole, "did not report the guest's sign-in"},
+		{"no proxy program", absent, whole, []string{"start the workload proxy"}},
+		{
+			"a proxy that says nothing", standIn(silentFixture), whole,
+			[]string{"did not report the guest's sign-in"},
+		},
+		{
+			"a proxy that exits before it answers", standIn(exitingFixture), whole,
+			[]string{"did not report the guest's sign-in", "start the workload proxy's connection"},
+		},
 		{
 			"a guest's connection without a socket", realProxy,
 			func(l net.Listener) net.Listener { return opaque{l} },
-			"pass the guest's socket to the workload proxy",
+			[]string{"pass the guest's socket to the workload proxy"},
 		},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
@@ -149,8 +184,8 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 				t.Cleanup(got.Close)
 			}
 
-			if got != nil || err == nil || !strings.Contains(err.Error(), variant.want) {
-				t.Fatalf("Supervise() = %v, %v; want %q", got, err, variant.want)
+			if got != nil || err == nil || !hasReason(err, variant.want) {
+				t.Fatalf("Supervise() = %v, %v; want one of %q", got, err, variant.want)
 			}
 
 			if leaks([]byte(err.Error())) {
@@ -165,6 +200,16 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 			runtime.KeepAlive(held)
 		})
 	}
+}
+
+func hasReason(err error, want []string) bool {
+	if err == nil {
+		return false
+	}
+
+	return slices.ContainsFunc(want, func(reason string) bool {
+		return strings.Contains(err.Error(), reason)
+	})
 }
 
 // A boot whose container can't be recorded as created fails, and its main

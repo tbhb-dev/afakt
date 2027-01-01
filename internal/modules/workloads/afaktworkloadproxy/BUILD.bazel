@@ -47,10 +47,12 @@ go_test(
         "//internal/httpapi/workloadproxy",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//internal/platform/serverlink",
+        "//internal/platform/spiffe/guestcheck",
         "//sdk/go/workloadproxy",
     ],
 )

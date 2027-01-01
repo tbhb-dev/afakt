@@ -58,8 +58,13 @@ go_test(
         "-rapid.checks=1000",
         "-rapid.nofailfile",
     ],
+    # For testdata/fuzz. Bazel puts no data next to a test on Windows, which skips these inputs.
     data = glob(["testdata/**"]),
     embed = [":app"],
+    embedsrcs = [
+        "testdata/agy.http",
+        "testdata/claude-code.http",
+    ],
     deps = [
         "//internal/modules/audit",
         "//internal/modules/models",

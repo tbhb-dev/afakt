@@ -14,7 +14,9 @@ import (
 const readSize = 32 << 10
 
 // relay sends the provider's status, headers and body to writer unchanged, each
-// piece of the body as it arrives. The caller closes the body.
+// piece of the body as it arrives. Only the header that marks the gateway's own
+// refusals stays behind, so that no provider's answer passes for one. The caller
+// closes the body.
 //
 // If the answer breaks off, relay cuts it by panicking with
 // [http.ErrAbortHandler], so that a part of it can't pass for the whole.
@@ -23,6 +25,7 @@ func relay(writer http.ResponseWriter, response models.ModelResponse, body io.Re
 
 	writer.Header()["Date"] = nil // Or Go adds one when the provider sent none.
 	maps.Copy(writer.Header(), response.Header)
+	writer.Header().Del(gatewayError)
 	writer.WriteHeader(response.Status)
 	abortOn(out.Flush())
 

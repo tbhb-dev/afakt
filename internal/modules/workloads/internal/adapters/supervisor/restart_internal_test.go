@@ -11,7 +11,6 @@ package supervisor
 import (
 	"bytes"
 	"context"
-	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -37,7 +36,6 @@ import (
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -717,15 +715,12 @@ func runRestartSupervisor() error {
 func standInGuest(
 	ctx context.Context, folder *os.Root, machine *restartMachine, boot *vmprovider.Boot,
 ) error {
-	host, hostErr := newCertificate("host.test", x509.ExtKeyUsageServerAuth)
-	guest, guestErr := newCertificate("guest.test", x509.ExtKeyUsageClientAuth)
-
-	err := errors.Join(hostErr, guestErr)
+	identity, host, err := newLinkIdentities()
 	if err != nil {
 		return err
 	}
 
-	boot.Identity = bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = identity
 
 	fake := &testGuest{
 		Operations:  nil,
@@ -758,9 +753,7 @@ func standInGuest(
 	handler.RegisterHTTP(mux)
 
 	go func() {
-		_ = handler.Serve(
-			ctx, peer, guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}, mux,
-		)
+		_ = handler.Serve(ctx, peer, host, mux)
 	}()
 
 	go noteBoot(folder, fake)

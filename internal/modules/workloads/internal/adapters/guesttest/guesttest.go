@@ -24,16 +24,12 @@ var _ error = syscall.Errno(0)
 // Drive exercises the guest API up through shutdown. Captured returns the
 // program endpoint after the guest configures its network.
 func Drive(
-	t *testing.T, conn net.Conn, host tls.Certificate, guest []byte, model string,
+	t *testing.T, conn net.Conn, host tls.Certificate, model string,
 	captured func() string, dial func(*testing.T, string) *net.TCPConn,
 ) {
 	t.Helper()
 
-	session, err := guestclient.Connect(
-		t.Context(),
-		conn,
-		guestclient.Identity{Certificate: host, Guest: guest},
-	)
+	session, err := guestclient.Connect(t.Context(), conn, guestclient.Identity{Certificate: host})
 	if err != nil || session == nil {
 		t.Fatal(err)
 

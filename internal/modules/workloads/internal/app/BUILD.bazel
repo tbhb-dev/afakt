@@ -98,6 +98,7 @@ go_test(
         "image_pull_poll_test.go",
         "image_pull_signed_test.go",
         "image_pull_test.go",
+        "instance_claim_credentials_test.go",
         "instance_claim_test.go",
         "instance_credentials_test.go",
         "instance_report_internal_test.go",

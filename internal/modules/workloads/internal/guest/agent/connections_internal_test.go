@@ -7,16 +7,8 @@ package agent
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"io"
-	"math/big"
-	"os"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -162,90 +154,5 @@ func TestTheEndOfAProgram(t *testing.T) {
 
 	for _, clean := range []bool{true, false} {
 		synctest.Test(t, func(t *testing.T) { theEnd(t, clean) })
-	}
-}
-
-// bootData makes what the host writes for one boot.
-func bootData(t *testing.T) map[string][]byte {
-	t.Helper()
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil || key == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	var template x509.Certificate
-
-	template.SerialNumber = big.NewInt(1)
-
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	encoded, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return map[string][]byte{
-		hostFile:   der,
-		clientFile: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: der}),
-		keyFile: pem.EncodeToMemory(
-			&pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: encoded},
-		),
-	}
-}
-
-// bootFolder writes the good files, apart from the ones that broken replaces or, with nil, leaves out.
-func bootFolder(t *testing.T, good, broken map[string][]byte) string {
-	t.Helper()
-
-	folder := t.TempDir()
-
-	for file, data := range good {
-		if other, found := broken[file]; found {
-			data = other
-		}
-
-		if data == nil {
-			continue
-		}
-
-		err := os.WriteFile(filepath.Join(folder, file), data, 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	return folder
-}
-
-// Safety: the boot files are gone after they're read, also after an error.
-func TestBootFiles(t *testing.T) {
-	t.Parallel()
-
-	good := bootData(t)
-
-	for name, broken := range map[string]map[string][]byte{
-		"whole":       {},
-		"no host":     {hostFile: nil},
-		"a bad host":  {hostFile: []byte("x")},
-		"a bad key":   {keyFile: []byte("x")},
-		"no identity": {clientFile: nil},
-	} {
-		folder := bootFolder(t, good, broken)
-
-		_, err := readIdentity(folder)
-		if (err == nil) != (name == "whole") {
-			t.Errorf("%s: %v", name, err)
-		}
-
-		left, _ := os.ReadDir(folder)
-		if len(left) != 0 {
-			t.Errorf("%s: %d files stay", name, len(left))
-		}
 	}
 }
