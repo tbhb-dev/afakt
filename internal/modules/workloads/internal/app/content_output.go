@@ -243,6 +243,17 @@ func (s *ContentService) readPart(ctx context.Context, part workloads.StoredPart
 	return data, nil
 }
 
+// AdmitPatch says whether a worker may send a patch, before its bytes arrive. It
+// fails as [ContentService.StorePatch] does for a sender that doesn't hold the
+// instance, and for another digest than the stored one. StorePatch asks again.
+func (s *ContentService) AdmitPatch(ctx context.Context, upload workloads.PatchUpload) error {
+	return errors.Join(s.records.InTx(ctx, func(ctx context.Context) error {
+		_, err := s.placePatch(ctx, upload, domain.PatchSizeUnsent)
+
+		return err
+	}))
+}
+
 // StorePatch stores the workspace patch of a claimed instance. A repeat with
 // the same digest succeeds without writing a second object.
 func (s *ContentService) StorePatch(

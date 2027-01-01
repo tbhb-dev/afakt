@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/httphead"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const (
@@ -355,12 +356,13 @@ func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bo
 	}
 
 	scope := w.binding.Scope
+	// This line ends the request in the log, so the server's own line of it is at debug.
 	log.InfoContext(ctx, "model request",
 		"workload_id", scope.WorkloadID, "profile", w.binding.profile(),
 		"secret_id", scope.SecretID, "secret_version", scope.SecretVersion,
 		"route", w.route, "status", w.status, "reason", w.reason,
 		"outcome", outcome, "first_byte_ms", firstByte,
-		"duration_ms", time.Since(w.started).Milliseconds(),
+		"duration_ms", time.Since(w.started).Milliseconds(), "trace_id", telemetry.Recorded(ctx),
 		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)
 }
 

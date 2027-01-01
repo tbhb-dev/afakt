@@ -61,7 +61,8 @@ func NewCertificateRequest(key Key) (Secret, error) {
 
 // ChainFor reads the server's answer to a certificate request, a chain in PEM with
 // the leaf first, into what a program shows in a handshake. The leaf has exactly the
-// ID wanted and the public half of key. Unlike [Issued], it checks no authority.
+// ID wanted and the public half of key. Unlike [Issued], it checks no authority: the
+// worker API's server checks the chain against its trust bundle, in the TLS handshake.
 func ChainFor(chain string, wanted ID, key Key) (*tls.Certificate, error) {
 	shown := new(tls.Certificate)
 

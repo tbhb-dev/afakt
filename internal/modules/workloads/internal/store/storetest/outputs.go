@@ -167,27 +167,39 @@ func Patches(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 			workloads.PatchUpload{Claim: c, Digest: digest}, bytes.NewReader(data)))
 	}
 
+	admit := func(c workloads.Claim, digest string) error {
+		return errors.Join(life.service.AdmitPatch(ctx,
+			workloads.PatchUpload{Claim: c, Digest: digest}))
+	}
+
 	wantError(t, send(other.claim(instance), sum, first), workloads.ErrWorkloadNotFound)
+	wantError(t, admit(other.claim(instance), sum), workloads.ErrWorkloadNotFound)
 
 	bad := claim
 	bad.Run++
 	wantError(t, send(bad, sum, first), workloads.ErrPatchRefused)
+	wantError(t, admit(bad, sum), workloads.ErrPatchRefused)
+	must(t, admit(claim, sum))
 	wantError(t, send(claim, domain.Digest(nil), first), workloads.ErrContentDigest)
 	wantError(t, send(claim, sum, big), workloads.ErrContentTooLarge)
 
 	must(t, send(claim, sum, first))
 	must(t, send(claim, sum, first))
 	wantError(t, send(claim, domain.Digest([]byte("o")), []byte("o")), workloads.ErrPatchConflict)
+	must(t, admit(claim, sum))
+	wantError(t, admit(claim, domain.Digest([]byte("o"))), workloads.ErrPatchConflict)
 	empty := life.claimed(ctx, t, mine)
 	must(t, send(mine.claim(empty), domain.Digest(nil), nil))
 	checkPatchRead(t, life, mine, map[string][]byte{instance: first, empty: nil})
 
 	must(t, life.end(ctx, claim, exited(0)))
 	must(t, send(claim, sum, first))
+	must(t, admit(claim, sum))
 
 	ended := life.claimed(ctx, t, mine)
 	must(t, life.end(ctx, mine.claim(ended), exited(0)))
 	wantError(t, send(mine.claim(ended), sum, first), workloads.ErrPatchRefused)
+	wantError(t, admit(mine.claim(ended), sum), workloads.ErrPatchRefused)
 	checkPatchSweep(t, life, instance, first, sum)
 }
 

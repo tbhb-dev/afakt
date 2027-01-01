@@ -75,6 +75,8 @@ type GuestContainers interface {
 	SendInput(ctx context.Context, data []byte) error
 	Signal(ctx context.Context, signal GuestSignal) error
 	Health(ctx context.Context) (GuestHealth, error)
+	// Patch gives the patch from the commit to the files of the workspace, and only a whole one.
+	Patch(ctx context.Context, from string) ([]byte, error)
 	// Save shuts the guest down, and says whether it saved the workspace.
 	Save(ctx context.Context) (bool, error)
 }

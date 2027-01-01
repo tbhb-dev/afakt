@@ -26,7 +26,7 @@ x-afakt-code:
     names: [bounded, promptLimit]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
-  - file: internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/keychain_darwin.go
+  - file: internal/platform/osdrivers/secretstore/macos/keychain_darwin.go
     names: [Get, status]
   - file: internal/modules/secrets/internal/adapters/secretstore/store.go
     names: [Get, translate]
