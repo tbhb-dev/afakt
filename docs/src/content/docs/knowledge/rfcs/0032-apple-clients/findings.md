@@ -16,7 +16,7 @@ sidebar: {label: Findings, order: 1}
 
 # Trials and distribution research
 
-These trials used macOS 27.2 on Apple silicon. They test parts of the [proposal](index.md) in isolation.
+These trials used macOS 27.2 on Apple silicon. They test parts of the [charter](index.md) in isolation.
 
 ## A sandboxed job can start a virtual machine
 
@@ -31,6 +31,16 @@ A command-line client and a separately sandboxed client each exchanged a byte wi
 
 These jobs used ad hoc signatures. The trial skipped registration through `SMAppService`, a Linux boot, and adoption after a worker restart.
 
+## Embedded metrics
+
+Prefer VictoriaMetrics for the next trial with afakt's collector. It handled the queries a fault detector needs. Both setups used VictoriaMetrics, which means the trial compared span stores only.
+
+In a synthetic failure, a query by host and time showed memory pressure rising from 60 to 100 near the two errors in the trace. Over ten seconds, `max_over_time` put that worker above the test threshold of 80. The control worker peaked at 30.
+
+One worker had stopped reporting and another had never reported. For both, `absent_over_time` returned 1. A detector can report unknown in either case without treating silence as a normal reading.
+
+Before choosing the store, check whether the collector can replay samples after a [crash](#a-successful-write-can-disappear) without losing or double-counting them. In this trial, samples went straight to VictoriaMetrics.
+
 ## Where to keep the spans
 
 One synthetic request crossed a command, server, workflow, worker, and guest. Of the five logs for that trace, two reported errors. Both options reproduced the parent chain. VictoriaLogs needed an adapter to write each span as a JSON record. VictoriaTraces accepted the OpenTelemetry trace directly.
@@ -43,7 +53,7 @@ One synthetic request crossed a command, server, workflow, worker, and guest. Of
 
 These are samples from one small run, polling about twice a second. The totals add the memory of each process and include the same metrics service in both columns. All connections used private Unix sockets.
 
-A metrics query distinguished the high reading from the control. A separate check for missing samples caught both a stale worker and a worker that never reported. With 14 days of retention for logs and spans, queries found records from 13 days ago and missed those from 15 days ago. A similar check for 90 days of metrics used 89 and 91 days. The stores returned success even for old writes they dropped.
+With 14 days of retention for logs and spans, queries found records from 13 days ago and missed those from 15 days ago. A similar check for 90 days of metrics used 89 and 91 days. The stores returned success even for old writes they dropped.
 
 ### A successful write can disappear
 

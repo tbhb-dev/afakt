@@ -4,7 +4,7 @@ title: Apple clients for running and supervising a factory
 description: A Mac can run a factory or lend it capacity. An operator can answer a question on a phone and inspect the evidence beside the work on an iPad.
 x-afakt-id: 01mb84n8hvff1tnazdk7a61j0y
 x-afakt-label: RFC-0032
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: codex/gpt-6.3-astra
   at: "2027-01-01T08:09:00Z"
@@ -26,13 +26,13 @@ sidebar: {label: Overview, order: 0}
 
 An operator starts an agent on a Mac, closes the window, and leaves. The agent needs a decision. The operator reads the question on an iPhone, opens the evidence on an iPad and answers once. Back at the Mac, the same conversation shows what the agent did next.
 
-This RFC proposes three parts of that experience.
+The operator approved this charter on 2027-01-01. It covers three parts of that experience.
 
 1. **One installation on the Mac.** A SwiftUI app shows the server's web UI in a WebKit view (`WKWebView`). The operator can also run a worker and a server. Each runs as a separate job under the macOS service manager, `launchd`.
 2. **One native SwiftUI app for iPhone and iPad.** The phone helps the operator decide what needs attention. The iPad keeps a decision and its evidence side by side. Both are clients.
 3. **One design system.** The apps share the meaning of an alarm, an action, and its result with the web UI. Each device gets its own layout.
 
-Start with one operator and a personal Mac. Workload policy and approval rights stay the same. See [trials and distribution research](findings.md) for the evidence and [changes on approval](changes.md) for what this charter would change in the knowledge base.
+Start with one operator and a personal Mac. Workload policy and approval rights stay the same. See [trials and distribution research](findings.md) for the evidence and [changes on approval](changes.md) for the knowledge base updates.
 
 ## What runs on this Mac?
 
@@ -113,7 +113,7 @@ Under [RFC-0019](../0019-workload-trust-boundary/index.md), the supervisor and p
 
 ## A factory on one Mac
 
-Even a personal installation needs local logs, traces, and metrics. Start with the [observability proposal](../../engineering/architecture/observability/index.md#storage) for two stores. VictoriaLogs would hold logs and spans, and VictoriaMetrics would hold metrics. The [Mac trial](findings.md) favors this pair for recent traces. A successful write could still disappear after a crash. A Mac that only lends capacity uses its server's stores.
+Even a personal installation needs local logs, traces, and metrics. **VictoriaMetrics is the preferred candidate for [embedded metrics](findings.md#embedded-metrics).** The Mac trial also favors VictoriaLogs for logs and recent spans. The [choice of stores](../../engineering/architecture/observability/index.md#choices-that-are-open) depends on how well the collector handles crashes and retries. A Mac that only lends capacity uses its server's stores.
 
 ## Supervision away from the Mac
 
@@ -161,6 +161,6 @@ Native clients need the [sign-in flow for native apps](../0022-passkeys-and-oaut
 - [`Tauri`](https://v2.tauri.app/) would share a desktop shell with Windows and Linux. [On Mac it uses WebKit](https://v2.tauri.app/reference/webview-versions/). For Apple clients alone, SwiftUI lets the shell share native components with the iPhone and iPad without adding Rust.
 - **SwiftUI for every Mac screen** gives tables, inspectors, menus, and keyboard commands a common native selection. Maintaining a second version of every screen would add work. Start with the screens that need the Mac itself. Revisit individual screens when a web view gets in the operator's way.
 
-The [language constraint](../../engineering/architecture/02-constraints.md) says every afakt process uses Go. Adopting this proposal would need an explicit exception for Swift clients. The server, worker, and workload programs stay in Go.
+The [language constraint](../../engineering/architecture/02-constraints.md) says every afakt process uses Go. This charter calls for an exception for Swift clients. The server, worker, and workload programs stay in Go.
 
 Before building the clients, decide which service combinations to try and what must keep running through an update or logout. Setup and recovery still need an experience design.
