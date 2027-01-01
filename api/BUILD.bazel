@@ -12,6 +12,7 @@ load("@rules_go//go:def.bzl", "go_library")
 # Every folder of schemas with Go types.
 _FOLDERS = [
     "admin/v1",
+    "af/v1",
     "agents/v1",
     "auth/v1",
     "common/v1",
