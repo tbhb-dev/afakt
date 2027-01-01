@@ -15,7 +15,7 @@ import WorkedExample from "../../../../../../components/WorkedExample.astro"
 
 # Abstract syntax
 
-**Abstract syntax** describes the parts of a workflow definition and how they fit together. It gives the checker and interpreter a common structure to work with after parsing. The use of quotation marks and the placement of comments belong to the [authoring format](concrete-syntax.md).
+**Abstract syntax** describes the parts of a workflow definition and how they fit together. It gives the checker and interpreter a common structure to work with after parsing. The use of quotation marks and the placement of comments belong to the [authoring format](/knowledge/engineering/architecture/workflow-engine/concrete-syntax/).
 
 ## What belongs in the tree?
 
@@ -63,7 +63,7 @@ Start at `build` even though `verify` appears first. Follow the `failed` route t
 }
 ```
 
-The graph contains one `verify` step. If the first check rejects the patch and the second accepts the repair, the [history](data-flow.md) contains two visits to that step.
+The graph contains one `verify` step. If the first check rejects the patch and the second accepts the repair, the [history](/knowledge/engineering/architecture/workflow-engine/data-flow/) contains two visits to that step.
 
 </WorkedExample>
 
@@ -71,13 +71,13 @@ The graph contains one `verify` step. If the first check rejects the patch and t
 
 A static reference supplies part of the tree before execution. In the example, `$ref` uses the URI fragment form of JSON Pointer to identify a value (Internet Engineering Task Force, 2013, section 6).[^pointer] The workflow language determines what to do with that value.
 
-Inlining the builder at each use should preserve the [routes and visit counts](control-flow.mdx). The limit belongs to `fix`. Editing the shared profile changes both calls. Keep the locations of the reference and its target so a diagnostic can show which uses an edit affects.
+Inlining the builder at each use should preserve the [routes and visit counts](/knowledge/engineering/architecture/workflow-engine/control-flow/). The limit belongs to `fix`. Editing the shared profile changes both calls. Keep the locations of the reference and its target so a diagnostic can show which uses an edit affects.
 
 Start with local references that occupy a whole value. Reject a reference that expands back into itself. The route from `fix` to `verify` doesn't expand the definition and can repeat at run time. Parameterized components, references across files, and local overrides remain open.
 
 ## Where does a graph end?
 
-A [compound step](core-language.md#which-steps-can-contain-graphs) contains a nested graph. In this proposal a route can target a peer in the current graph. The nested graph returns an outcome to its owner, which routes in the parent. A [batch](concurrency.md) can run the repair graph once per pull request. A repair can't jump to the outer report while other items still run.
+A [compound step](/knowledge/engineering/architecture/workflow-engine/core-language/#which-steps-can-contain-graphs) contains a nested graph. In this proposal a route can target a peer in the current graph. The nested graph returns an outcome to its owner, which routes in the parent. A [batch](/knowledge/engineering/architecture/workflow-engine/concurrency/) can run the repair graph once per pull request. A repair can't jump to the outer report while other items still run.
 
 A flat document could record an owner on each step instead. Nesting keeps the entry, local names, and exits together. A static reference can keep a large body out of the surrounding definition.
 
@@ -87,9 +87,9 @@ Should the top level and every nested body accept the same fields?
 
 ## Related pages
 
-- [Control flow](control-flow.mdx#example-visit-limit) traces the repair cycle through its visit limit.
-- [Core language](core-language.md#which-steps-can-contain-graphs) explores which steps can own nested graphs.
-- [Concrete syntax](concrete-syntax.md) describes how authors write the tree.
+- [Control flow](/knowledge/engineering/architecture/workflow-engine/control-flow/#example-visit-limit) traces the repair cycle through its visit limit.
+- [Core language](/knowledge/engineering/architecture/workflow-engine/core-language/#which-steps-can-contain-graphs) explores which steps can own nested graphs.
+- [Concrete syntax](/knowledge/engineering/architecture/workflow-engine/concrete-syntax/) describes how authors write the tree.
 
 ## References
 

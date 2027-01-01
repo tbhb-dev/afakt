@@ -18,7 +18,7 @@ import GuardStepper from "../../../../../../components/GuardStepper"
 
 **Control flow** determines which step a workflow instance enters next and when it finishes. Execution starts at the entry step of a graph. Each route connects an outcome to a destination in the same graph. A return ends that graph and gives its outcome to the caller.
 
-Routes belong to the definition. Each [transition](../../../terms/workflow-transition.md) describes a change in the state of an instance. The interpreter can take more than one transition during a visit to one step before it follows a route.
+Routes belong to the definition. Each [transition](/knowledge/terms/workflow-transition/) describes a change in the state of an instance. The interpreter can take more than one transition during a visit to one step before it follows a route.
 
 ## Where does a guard run?
 
@@ -51,7 +51,7 @@ Under the proposed rule, the interpreter checks an optional visit limit before e
 
 <WorkedExample id="example-visit-limit" title="Example 2. Check the third repair">
 
-In the [patch example in Abstract syntax](abstract-syntax.mdx#example-repair-cycle), `build` creates the first patch. Each time `verify` reports a defect, the workflow routes to `fix`, then back to `verify`. Each run visits `build` once. Only `fix` has a limit of three visits.
+In the [patch example in Abstract syntax](/knowledge/engineering/architecture/workflow-engine/abstract-syntax/#example-repair-cycle), `build` creates the first patch. Each time `verify` reports a defect, the workflow routes to `fix`, then back to `verify`. Each run visits `build` once. Only `fix` has a limit of three visits.
 
 | Verdicts | Fix visits | Verify visits | Return |
 | --- | --- | --- | --- |
@@ -77,9 +77,9 @@ Should a skip consume a visit? Suppose `publish` allows one visit in the [public
 
 ## Related pages
 
-- [Abstract syntax](abstract-syntax.mdx) shows how a definition represents routes and nested graphs.
-- [Dynamic semantics](dynamic-semantics.md#units-of-repetition) distinguishes visits, attempts, and Activity deliveries.
-- [Failure and cancellation](failure-and-cancellation.md) discusses when the interpreter can retry a call.
+- [Abstract syntax](/knowledge/engineering/architecture/workflow-engine/abstract-syntax/) shows how a definition represents routes and nested graphs.
+- [Dynamic semantics](/knowledge/engineering/architecture/workflow-engine/dynamic-semantics/#units-of-repetition) distinguishes visits, attempts, and Activity deliveries.
+- [Failure and cancellation](/knowledge/engineering/architecture/workflow-engine/failure-and-cancellation/) discusses when the interpreter can retry a call.
 
 ## References
 
