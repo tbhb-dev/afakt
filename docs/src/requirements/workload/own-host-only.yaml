@@ -22,3 +22,8 @@ x-afakt-verification:
     method: test
     level: part
     shows: "The guest answers no request of the host of another boot."
+  servers-certificate:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "With the certificates of two workloads from a server's own authority, `TestNoCertificateOfAnotherWorkload` has the guest of one refuse the other's."

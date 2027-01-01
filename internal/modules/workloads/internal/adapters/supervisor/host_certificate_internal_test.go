@@ -111,6 +111,8 @@ func expectNoMachine(t *testing.T, wrong wrongAnswer) {
 // start, the host's key is in no file of the worker: not in the workload's folder,
 // its boot record, a log, or the guest's files. The supervisor's own copy is cleared,
 // and nothing prints it.
+//
+// Requirement 01mb5d60zqeemabqr7zsee5xn0, identity-not-in-records.
 func TestNoHostKeyIsFound(t *testing.T) {
 	t.Parallel()
 
