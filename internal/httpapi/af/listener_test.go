@@ -31,13 +31,30 @@ const (
 
 	signedInAnswer = "200 "
 	signedOut      = "204 "
+	noAnswer       = "no answer"
 )
 
 // running is a stand behind a listener with the TLS and the options of the server.
 type running struct {
 	*stand
 
-	url string
+	url    string
+	routes []string // Each pattern on the mux.
+}
+
+// recorder keeps the patterns of the routes that a mux gets.
+type recorder struct {
+	*http.ServeMux
+
+	routes []string
+}
+
+// HandleFunc adds a route.
+func (r *recorder) HandleFunc(
+	pattern string, handle func(http.ResponseWriter, *http.Request),
+) {
+	r.routes = append(r.routes, pattern)
+	r.ServeMux.HandleFunc(pattern, handle)
 }
 
 // listen starts the af API of a new stand.
@@ -45,9 +62,9 @@ func listen(t *testing.T) *running {
 	t.Helper()
 
 	server, handler := newStand(t)
-	made := &running{stand: server, url: ""}
+	made := &running{stand: server, url: "", routes: nil}
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
-	mux := http.NewServeMux()
+	mux := &recorder{ServeMux: http.NewServeMux(), routes: nil}
 	handler.RegisterHTTP(mux)
 	// A route that's added later has the check of the mux too.
 	mux.HandleFunc(later, func(writer http.ResponseWriter, request *http.Request) {
@@ -61,7 +78,8 @@ func listen(t *testing.T) *running {
 	options := handler.Options()
 	options.Addresses = []string{"127.0.0.1:0"}
 	options.TLS = spiffe.AFAPIConfig(made.ca.Trust(t), spiffetest.Source(made.ca.Server(t)))
-	made.url = made.serve(httpserver.New(log, mux, options))
+	made.url = made.serve(httpserver.New(log, mux.ServeMux, options))
+	made.routes = mux.routes
 
 	return made
 }
@@ -80,6 +98,8 @@ func (s *stand) Logout(
 		return fmt.Errorf("begin: %w", ctx.Err())
 	case s.database != nil:
 		return s.database
+	case s.logoutError != nil:
+		return s.logoutError
 	case s.keys[afID] != string(presented.RawSubjectPublicKeyInfo):
 		return identity.ErrAFNotSignedIn
 	}
@@ -153,6 +173,25 @@ func (s *running) ask(
 ) (string, map[string]any) {
 	s.t.Helper()
 
+	status, raw := s.askRaw(client, route, body, headers...)
+	if status == 0 {
+		return noAnswer, nil
+	}
+
+	var fields map[string]any
+
+	_ = json.Unmarshal(raw, &fields)
+	code, _ := fields["code"].(string)
+
+	return strconv.Itoa(status) + " " + code, fields
+}
+
+// askRaw also keeps answers whose bodies aren't problem documents.
+func (s *running) askRaw(
+	client *http.Client, route string, body io.Reader, headers ...string,
+) (int, []byte) {
+	s.t.Helper()
+
 	method, path, _ := bytes.Cut([]byte(route), []byte(" "))
 
 	request, err := http.NewRequestWithContext(
@@ -161,7 +200,7 @@ func (s *running) ask(
 	if err != nil || request == nil {
 		s.t.Fatal(err)
 
-		return "", nil // For the nil analyzer.
+		return 0, nil // For the nil analyzer.
 	}
 
 	for _, value := range headers {
@@ -170,7 +209,7 @@ func (s *running) ask(
 
 	answer, err := client.Do(request)
 	if err != nil {
-		return "no answer", nil
+		return 0, nil
 	}
 
 	defer func() { _ = answer.Body.Close() }()
@@ -180,12 +219,7 @@ func (s *running) ask(
 		s.t.Fatal(err)
 	}
 
-	var fields map[string]any
-
-	_ = json.Unmarshal(raw, &fields)
-	code, _ := fields["code"].(string)
-
-	return strconv.Itoa(answer.StatusCode) + " " + code, fields
+	return answer.StatusCode, raw
 }
 
 // expect asks, and checks the status and the code.
