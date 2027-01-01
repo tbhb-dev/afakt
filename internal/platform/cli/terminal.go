@@ -9,6 +9,8 @@ import (
 	"os"
 
 	"golang.org/x/term"
+
+	"go.tbhb.dev/afakt/internal/platform/agentdetect"
 )
 
 // ReadOutput is the output selection of one data read.
@@ -47,6 +49,6 @@ func (opts *OutputFlags) Interactive(
 ) bool {
 	output := getenv(opts.variable())
 
-	return IsTerminal(stdin) && IsTerminal(stderr) && !IsAgent(getenv) && getenv("CI") == "" &&
-		(output == "" || output == ModeHuman)
+	return IsTerminal(stdin) && IsTerminal(stderr) && !agentdetect.Marked(getenv) &&
+		getenv("CI") == "" && (output == "" || output == ModeHuman)
 }
