@@ -143,7 +143,7 @@ The server sets the identity, whatever the workload claims. It starts from the i
 - **The server replaces each trace ID,** in spans, records, and links, with a hash of the instance and the harness's own ID. Spans and logs of one run stay together, and a workload can't add to a trace of the server or of another workload.
 - **A time outside the instance's life,** with 5 minutes to spare on each side, becomes the time of arrival.
 - **The harness's own claims stay on records and spans,** such as `session.id`, `conversation.id`, and `organization.id`, each as its [type](#types-of-known-fields) allows. afakt doesn't rely on them.
-- **A signed-in harness puts `user.email` on each log record when the address is available.** The server records its presence. Under [choice 1](index.md#decisions-to-make), a copy of the address can still pass in error text or an unknown field. The trials didn't sign in. [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) and [Codex's source](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/events/shared.rs) describe the field.
+- **[Codex's source](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/otel/src/events/shared.rs) shows `user.email` on session log events when the account's data has it.** The server records its presence. Under [choice 1](index.md#decisions-to-make), a copy of the address can still pass in error text or an unknown field. No trial used a signed-in account. [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) also describes the field.
 
 ## Labels and series
 
@@ -175,7 +175,7 @@ Grafana Mimir [makes `service.name` into the label `job` and `service.instance.i
 
 Claude Code's values are the [documented ones](https://code.claude.com/docs/en/monitoring-usage#available-metrics-and-events). Every other key goes, such as `session.id`, `user.id`, `terminal.type`, and the names of skills, plugins, and Model Context Protocol (MCP) servers.
 
-**A new model name gets into the list with a change to the code,** and counts from the server version that has it. Until then, its points say `other`, and its log records and spans have the real name.
+**A new model name gets into the list with a change to the code,** and counts from the server version that has it. Until then, wherever the server accepts `model`, it records the value as `other`.
 
 **A histogram's bucket bounds become the label `le`.** The code also states the bounds of each histogram, and the server refuses a point with other bounds.
 

@@ -75,7 +75,7 @@ Names and values from a workload stay off these counters. Their labels are the r
 | `afakt.telemetry.workload.unlisted` | Fields, events, and spans with [a name that the server doesn't know](identity-and-content.md#new-names). They pass (proposed) |
 | `afakt.telemetry.dropped` | What the queues dropped, and what the collector didn't take |
 
-The first five reasons are those of the draft RFC on afakt's own telemetry. `invalid` and `content_omitted` aren't in its list yet, so this page adds them (proposed).
+[RFC 0029 lists six rejection reasons](https://github.com/tbhb-dev/afakt/blob/89fc53db3bec9f1a5c27a69a0f1ceecc85f829d4/docs/src/content/docs/knowledge/rfcs/0029-telemetry-design/semantic-conventions.md#L169), including `invalid`. This RFC proposes one more, `content_omitted`.
 
 | `afakt.telemetry.reject_reason` | Counts |
 | --- | --- |

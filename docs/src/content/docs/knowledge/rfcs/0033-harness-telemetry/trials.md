@@ -49,7 +49,7 @@ Each harness's requests to the provider, with telemetry as the settings page has
 
 | Harness | Difference |
 | --- | --- |
-| Claude Code | None |
+| Claude Code with its default trace propagation | None |
 | Codex with all three exporters | `traceparent` and `tracestate` headers |
 | Codex without the trace exporter | None |
 | Claude Code, telemetry on and the variable unset, third round | No trace header to the made-up provider, whose address isn't Anthropic's |
@@ -57,7 +57,7 @@ Each harness's requests to the provider, with telemetry as the settings page has
 | Claude Code, `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` in the user's settings or the environment, with telemetry on | A `traceparent` header |
 | Codex, `trace_exporter = "none"` in `requirements.toml`, with `-c` or a user's config that turns it on, and a forged `TRACEPARENT` | None |
 
-The third round checked for `traceparent` and `tracestate`. The design for the [trace ID in the header](harness-settings.md#traceparent) follows Claude Code's documentation. The [settings](harness-settings.md#files) keep Codex's trace exporter off and don't set Claude Code's variable.
+The third round checked for `traceparent` and `tracestate`. The design for the [trace ID in the header](harness-settings.md#traceparent) follows Claude Code's documentation. The [proposed settings](harness-settings.md#files) keep Codex's trace exporter off and leave Claude Code's variable to the user under [choice 4](index.md#decisions-to-make).
 
 ## Settings and failure
 

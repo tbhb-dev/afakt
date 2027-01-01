@@ -37,7 +37,7 @@ The trials used the versions of Claude Code and Codex in the agents image, with 
 - **Codex puts tool arguments and tool output into its log events,** even with `log_user_prompt = false`.
 - **In runs that succeeded, Claude Code's events and spans didn't have content at their defaults.** After an API error, they had the provider's error text, in which the stand-in provider had repeated the prompt.
 - **An error that repeats the request puts the token into telemetry.** It did so in Claude Code and in Codex. The stand-in put the request's headers and its made-up token into an error, and they arrived in the error text.
-- **Codex's trace exporter adds `traceparent` and `tracestate` to its model requests.** With its other exporters, and with each one of Claude Code's at their defaults, the header names and the paths in the body didn't change. A user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` made Claude Code add `traceparent`. [The launch keeps afakt's trace context out of the harness's environment](harness-settings.md#traceparent).
+- **Codex's trace exporter adds `traceparent` and `tracestate` to its model requests.** With its other exporters, and with each one of Claude Code's at their defaults, the header names and the paths in the body didn't change. With a user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1`, Claude Code added `traceparent` only when telemetry was on. [The launch keeps afakt's trace context out of the harness's environment](harness-settings.md#traceparent).
 - **A repository's settings can't change either harness's telemetry.** User settings and flags can turn content on, so the server has to remove it.
 - **A user's preference can turn either one's metrics cumulative.** A managed setting holds Claude Code to deltas, and afakt doesn't have such a setting for Codex.
 - **A collector that never answers delays the end of a run,** by about 2 seconds for Claude Code and 35 for Codex. For that reason, the proxy answers before it forwards anything.
@@ -49,17 +49,20 @@ The operator hasn't ruled on this RFC. Choice 1 is how it reads their answer on 
 
 | # | Question | Recommendation (proposed) | What it changes, and its cost |
 | --- | --- | --- | --- |
-| 1 | Do unknown fields and error texts of log records and spans pass? | Yes, after the [filter for secrets](identity-and-content.md#secrets), and a cut at 1 KiB | It changes [two rules](#rules-that-change). Also with `omit`, a part of a prompt, a path, an account's name, or a repeated header can get to the collector, and a new content field passes until somebody sees it. A signed-in harness adds `user.email` to every log record when the address is available. That known field records presence. A copy of the address in error text or an unknown field can still pass |
-| 2 | Do metric points and resource attributes keep closed lists, with model names as one? | Yes, because they become [labels](identity-and-content.md#labels-and-series). One could read the answer on unknown fields to cover them too | [`observability-008`](../../../../../rules/engineering/observability.yaml#observability-008) stays. Until the code lists it, a new value is `other`, and the server drops a new metric |
-| 3 | Keep Codex's trace exporter off? | Yes. It adds two headers to each model request, and nothing that a harness sends to the model may change. Turning it on takes the operator's word | Codex doesn't send spans. A `codex exec` run that fails at once then doesn't send any telemetry |
-| 4 | May the server add up the metrics, so that no session or workload is a label? | Yes. [`observability-009`](../../../../../rules/engineering/observability.yaml#observability-009) keeps identifiers out of labels | No metric of one run. The logs and spans have the numbers of each run |
-| 5 | Relay in the server now, and a linked collector later? | Yes. The filter is afakt's own code either way | The queue isn't on disk. A server restart can lose what's waiting |
-| 6 | Turn on Claude Code's traces, which Anthropic calls beta? | Yes. Its spans show each turn with its requests and tools | Their names and attributes can change with a version |
-| 7 | Accept that a failed `codex exec` run loses what it hadn't sent? | Yes. afakt can't change that without changing Codex | A failed run is often the one to read. The launch's record and the gateway's still say what happened |
+| 1 | Do unknown fields and error texts of log records and spans pass? | Yes, after the [filter for secrets](identity-and-content.md#secrets), and a cut at 1 KiB | It changes [two rules](#rules-that-change). Also with `omit`, a part of a prompt, a path, an account's name, or a repeated header can get to the collector, and a new content field passes until somebody sees it. [Codex's source](identity-and-content.md#identity) shows that session log events include `user.email` when the account's data has it. No trial used a signed-in account. That known field records presence. A copy of the address in error text or an unknown field can still pass |
+| 2 | Do metric points and resource attributes keep closed lists, with model names as one? | Yes, because they become [labels](identity-and-content.md#labels-and-series). One could read the answer on unknown fields to cover them too | [`observability-008`](../../../../../rules/engineering/observability.yaml#observability-008) stays. Until the code lists it, a new value is `other`, and the server drops a new metric. An unlisted model name also becomes `other` in log records and spans, as the [known field's type](identity-and-content.md#types-of-known-fields) requires |
+| 3 | Keep Codex's trace exporter off? | Yes. It adds two headers to each model request. Turning it on takes the operator's word | Codex doesn't send spans. A `codex exec` run that fails at once then doesn't send any telemetry |
+| 4 | Leave the user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT` setting alone? | Yes. The user asked Claude Code for the header, and Claude Code sends it itself | With the user's setting at `1`, turning telemetry on makes the model provider receive `traceparent`. This case needs the operator's approval as an exception to the rule for model requests |
+| 5 | May the server add up the metrics, so that no session or workload is a label? | Yes. [`observability-009`](../../../../../rules/engineering/observability.yaml#observability-009) keeps identifiers out of labels | No metric of one run. The logs and spans have the numbers of each run |
+| 6 | Relay in the server now, and a linked collector later? | Yes. The filter is afakt's own code either way | The queue isn't on disk. A server restart can lose what's waiting |
+| 7 | Turn on Claude Code's traces, which Anthropic calls beta? | Yes. Its spans show each turn with its requests and tools | Their names and attributes can change with a version |
+| 8 | Accept that a failed `codex exec` run loses what it hadn't sent? | Yes. afakt can't change that without changing Codex | A failed run is often the one to read. The launch's record and the gateway's still say what happened |
 
 **There's another way for choice 1** (not recommended): accept only listed fields for each harness, without error text. It leaves both rules alone. The server drops what a new version adds, until somebody lists it, and a failed run's telemetry doesn't say why it failed.
 
 **There's another way for choice 3** (not recommended): turn the exporter on, and have the LLM gateway take `traceparent` and `tracestate` out of Codex's requests. Codex then sends spans, and the model gets what it gets without them. But the gateway would no longer pass on everything except the token, which is the operator's rule too.
+
+**Another way for choice 4** is for afakt's managed settings to set `CLAUDE_CODE_PROPAGATE_TRACEPARENT=0`. No `traceparent` goes to the model provider, and the user's setting has no effect.
 
 ### Rules that change
 
@@ -79,7 +82,7 @@ Its check gets one more part: telemetry of a workload goes through the filter fo
 
 ## What's settled
 
-- Each harness's own OpenTelemetry setting points at afakt. Setting it doesn't count as altering the harness, because the rule against that covers what a harness sends to the model. The settings add nothing to that, so Codex's trace exporter stays off.
+- Each harness's own OpenTelemetry setting points at afakt. The operator's rule covers what a harness sends to the model. [Choices 3 and 4](#decisions-to-make) cover the settings that can add trace headers to model requests.
 - Telemetry of a harness isn't a choice of the agent. Only its content is: prompts and tool content stay out unless the agent's profile sets `telemetry_content` to `include`. The default is `omit`. With `include`, under the [proposed types](identity-and-content.md#omit-include-and-a-hostile-task), only a command's word count and the presence of the rest arrive, without their text. No page or code on `main` has that field yet. The server removes content by the names that it has, so under [choice 1](#decisions-to-make) some content can still get through.
 - A workload's telemetry is untrusted. It can be false or contain a secret, and there can be far too much of it. A detector doesn't start a recovery from it.
 - `agy` comes later.
@@ -119,7 +122,7 @@ This RFC doesn't change another page. After approval, the pieces change these:
 
 ## Where RFC 0029 differs
 
-The [draft RFC on afakt's own telemetry](https://github.com/tbhb-dev/afakt/pull/3466), RFC 0029, leaves the path, the proof of the sender, the exporter settings, Codex's log exporter, and which fields pass to this RFC. This RFC uses its attribute, metric, and reason names. It leaves the collector, the store, and the production settings of that draft, and its other choices, open. The pages differ in these places, as that draft stood at [`d9fa65ca`](https://github.com/tbhb-dev/afakt/commit/d9fa65caba79bd1e3718f05861ad7a1ab682630e):
+The [draft RFC on afakt's own telemetry](https://github.com/tbhb-dev/afakt/pull/3466), RFC 0029, leaves the path, the proof of the sender, the exporter settings, Codex's log exporter, and which fields pass to this RFC. This RFC uses its attribute, metric, and reason names. It leaves the collector, the store, and the production settings of that draft, and its other choices, open. The table compares that draft at [`d9fa65ca`](https://github.com/tbhb-dev/afakt/commit/d9fa65caba79bd1e3718f05861ad7a1ab682630e), with rejection reasons checked at [`89fc53db`](https://github.com/tbhb-dev/afakt/commit/89fc53db3bec9f1a5c27a69a0f1ceecc85f829d4).
 
 | Topic | RFC 0029 | This RFC |
 | --- | --- | --- |
@@ -129,7 +132,7 @@ The [draft RFC on afakt's own telemetry](https://github.com/tbhb-dev/afakt/pull/
 | Secrets and headers such as `Authorization` | They never appear | The filter removes what it finds |
 | Model names in metric labels | Capped at 16, with an exception to `observability-008`, for afakt's own counters | A closed list, for the harnesses' metrics |
 | Claims of identity that go | `afakt.` keys and `service.name` | Also `deployment.` and `host.` keys, and other `service.` keys |
-| Reasons of a rejection | Five | Also `invalid` and `content_omitted` |
+| Reasons of a rejection | Six, including `invalid` | Also `content_omitted` |
 | Counters | `rejected` and `dropped` | Also `unlisted` and `redacted` |
 | Over a limit | It drops excess records | The server refuses the whole export |
 | Rate | Records a second | Bytes and requests a second, at the proxy |

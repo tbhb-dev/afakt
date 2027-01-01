@@ -72,13 +72,13 @@ The exporter lines also go into `/etc/codex/requirements.toml`, which [pins them
 - **Both harnesses trust the proxy's certificate** through variables that a workload with their profile has today: `NODE_EXTRA_CA_CERTS` and `CODEX_CA_CERTIFICATE`. In a trial, Codex didn't send telemetry without the second.
 - **The launcher that starts runs today** (`tbhbdev`, outside this repository, so not checked here) doesn't turn on Claude Code's traces or Codex's log exporter. This RFC turns both on.
 
-**Nothing that a harness sends to the model may change.** Codex's trace exporter is off, and pinned off, because it [adds `traceparent` and `tracestate`](trials.md#model-requests) to model requests. Codex sends logs and metrics.
+**The proposal pins Codex's trace exporter off,** because it [adds `traceparent` and `tracestate`](trials.md#model-requests) to model requests. Codex sends logs and metrics.
 
 ## `traceparent`
 
-**afakt doesn't set `CLAUDE_CODE_PROPAGATE_TRACEPARENT`.** Without it, Claude Code [doesn't add `traceparent`](https://code.claude.com/docs/en/monitoring-usage#traces-beta) to model requests for a base URL that isn't Anthropic's, and in a workload that URL is `llm.afakt.internal`. By default, then, no `traceparent` goes to the provider.
+**[Choice 4](index.md#decisions-to-make) proposes leaving `CLAUDE_CODE_PROPAGATE_TRACEPARENT` to the user.** Without it, Claude Code [doesn't add `traceparent`](https://code.claude.com/docs/en/monitoring-usage#traces-beta) to model requests for a base URL that isn't Anthropic's, and in a workload that URL is `llm.afakt.internal`. By default, then, no `traceparent` goes to the provider.
 
-**A user who sets `1` in their own workload gets what Claude Code does with it.** Claude Code adds the header to its model requests, and the gateway passes it on like the harness's other headers. By Claude Code's documentation, the header then also goes to Model Context Protocol (MCP) servers that it reaches over HTTP, and the commands that it starts get `TRACEPARENT`. The [trials](trials.md#model-requests) checked for the header. The [documented trace behavior](https://code.claude.com/docs/en/monitoring-usage#traces-beta) gives these trace IDs in a headless or Agent SDK run:
+**With the user's setting at `1`, turning telemetry on changes what the model provider receives.** Claude Code adds the header to its model requests, and the gateway passes it on like the harness's other headers. By Claude Code's documentation, the header then also goes to Model Context Protocol (MCP) servers that it reaches over HTTP, and the commands that it starts get `TRACEPARENT`. The [trials](trials.md#model-requests) found the header only with telemetry on. The [documented trace behavior](https://code.claude.com/docs/en/monitoring-usage#traces-beta) gives these trace IDs in a headless or Agent SDK run:
 
 | `TRACEPARENT` in the harness's environment | Trace ID in the header |
 | --- | --- |
