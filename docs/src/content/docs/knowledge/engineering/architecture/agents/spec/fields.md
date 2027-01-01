@@ -27,7 +27,7 @@ An `AgentProfileSpec` has to name `harness` and `llmProfiles`, and a task has to
 | `harness` | `claude`, `codex`, or `agy` | Refused |
 | `llmProfiles` | 1 to 8 values of `PROVIDER:NAME`, each for [the harness's provider](#providers) | Refused |
 | `mode` | `ACP` or `Headless` | `ACP`, once the server has it. Before that, `Headless`, and `ACP` gets `400` |
-| `model` | 1 to 64 characters from letters, digits, and `. _ : / [ ] -`, of which the first is a letter or digit | The harness decides |
+| `model` | 1 to 64 characters from letters, digits, and `. _ : / [ ] -`, of which the first is a letter or digit, without `//` | The harness decides |
 | `effort` | `Low`, `Medium`, `High`, `XHigh`, or `Max` | The harness decides |
 | `harnessSettings` | See the second table | Every default |
 | `security` | `default` and `max`, each `Strict`, `Standard`, or `Privileged`. See [The agent profile](../execution.md#the-agent-profile) | `default` is `Strict` |

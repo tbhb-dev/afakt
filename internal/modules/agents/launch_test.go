@@ -111,7 +111,9 @@ func TestLaunchValidate(t *testing.T) {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
 		},
-		modelField: {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
+		modelField: {&changed.Model, []string{
+			"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65), "a//b", "https://a.test/m",
+		}},
 		"effort":   {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
 		"prompt": {
 			&changed.Prompt,

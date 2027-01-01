@@ -107,7 +107,7 @@ type AgentLaunchRequest struct {
 	// LlmProfile The LLM profile as PROVIDER:NAME.
 	LlmProfile string `json:"llmProfile"`
 
-	// Model The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit. Without it, the harness's default.
+	// Model The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit, without //. Without it, the harness's default.
 	Model *string `json:"model,omitempty"`
 
 	// Prompt The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.
