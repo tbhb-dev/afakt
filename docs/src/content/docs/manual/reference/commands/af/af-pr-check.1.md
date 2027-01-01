@@ -84,7 +84,7 @@ When a check that runs `bazelisk test` fails, its report lists each test that di
 : `bazelisk run @afakt_rules//lint:lint_baselines`, without `--hook`. It fails when a branch switches off a linter in more places than the base does, or raises one of its limits. It compares commits, and doesn't see other edits.
 
 `knowledge base`
-: `//docs:kb_check_test` and `//docs:records_test`, if the branch changes a page or its rules in `docs/cue/`. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.
+: `//docs:kb_check_test` and `//docs:records_test`, if the branch changes anything under `docs/src/` or `docs/cue/`, such as a page, a rule, or a requirement, or changes, deletes, or renames any other file, because a page may name code or a test there. Only a branch with nothing but new files outside those two folders has no such check. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.
 
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.

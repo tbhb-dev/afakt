@@ -54,7 +54,7 @@ func (r *Reader) Load(
 		}
 	}
 
-	findings, err := now.check()
+	findings, err := now.checkNamed(ctx, view)
 	if err != nil {
 		return none, nil, err
 	}

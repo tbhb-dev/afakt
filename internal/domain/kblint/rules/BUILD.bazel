@@ -10,6 +10,7 @@ go_library(
     name = "rules",
     srcs = [
         "citations.go",
+        "code.go",
         "declared.go",
         "rules.go",
         "schema.go",
@@ -25,6 +26,7 @@ go_library(
 go_test(
     name = "rules_test",
     srcs = [
+        "code_test.go",
         "declared_test.go",
         "rules_test.go",
     ],

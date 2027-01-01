@@ -61,7 +61,8 @@ id {
 
 type scenario struct {
 	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
-	pages               string   // The changed docs pages.
+	pages               string   // The changed files of the knowledge base.
+	gone                string   // The files that the branch changes, deletes or renames.
 	events              string   // What Bazel writes about the tests that fail.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
 	commits             string   // The pushed commit and HEAD.
@@ -95,6 +96,7 @@ func (s scenario) exec(
 	for prefix, answer := range map[string]string{
 		"git merge-base": "base\n", "git rev-parse": s.commits,
 		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
+		"git diff --name-only --diff-filter=a base": s.gone,
 		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
 		// Bazel's answer for q's test, which can't run here, is an empty line.
 		"bazelisk cquery": "out-ST-1/p.cover\n\nout/none.cover\n",
@@ -192,6 +194,8 @@ func TestCheck(t *testing.T) {
 			args: []string{hookFlag}, format: cmdutil.ModeJSON,
 			want: []string{
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
+				"git diff --name-only base -- docs/src docs/cue\n",
+				"git diff --name-only --diff-filter=a base\n",
 				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
 			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test", exceptions},
@@ -203,6 +207,10 @@ func TestCheck(t *testing.T) {
 				"//docs:kb_check_test //docs:records_test\n", "PASS JS",
 				"FAIL knowledge base\n//docs:kb_check_test ran out of time\nThe computer may be busy",
 			},
+		},
+		"a file that a page may name": {
+			gone: "internal/a.go\n", args: []string{hookFlag},
+			want: []string{"//docs:kb_check_test //docs:records_test\n", "PASS knowledge base\n"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},

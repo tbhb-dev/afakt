@@ -68,7 +68,7 @@ The report goes to standard output, with the number of errors, advice, and check
 
 ## Rules
 
-All rules give errors, with one exception. On a page whose status is `wip`, `page.incomplete` and `section.missing` are only advice, because somebody is still writing it. A wrong value or an unknown field on such a page is an error like anywhere else, and so is a missing title or ID. Change the status to `draft` when the page is complete, and the check then insists on every field and section that the type needs.
+All rules give errors, with two exceptions. On a page whose status is `wip`, `page.incomplete` and `section.missing` are only advice, because somebody is still writing it. `path.missing`, `name.missing`, and `test.missing` are advice on such a page too, and on one whose status is `retired` or `deprecated`, because nobody relies on it. On `draft`, approved, and every other page they're errors, so the change that moves code corrects the page. A wrong value or an unknown field on such a page is an error like anywhere else, and so is a missing title or ID. Change the status to `draft` when the page is complete, and the check then insists on every field and section that the type needs.
 
 `fault.wrong-criticality`
 : The criticality of a fault isn't its severity times its probability. Correct it, or one of the other two. [Fault pages](../../../../knowledge/processes/fault-management/fault-pages.md#scores) explains the scores.
@@ -78,6 +78,9 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 
 `link.broken`
 : A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
+
+`name.missing`
+: A name under `x-afakt-code` isn't in its file as a whole word. For a name with dots, such as `Server.Close`, a search of the file's text for the last part is enough, so a name that only a comment has counts too. Change the entry to the file that has the name now, or remove the name.
 
 `page.bad-outline`
 : A heading or block is in the wrong place, or pages with this `type` don't have that section. The finding shows the right order. If more than one section is in the wrong order, only the first gets a finding.
@@ -120,6 +123,9 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `section.missing`
 : The page lacks a section that its type needs. The finding says where the section belongs. Add it there.
 
+`test.missing`
+: A `test` of the form `FILE#NAME`, such as in `x-afakt-tests` or the evidence of a security control, names a file that's gone, or a file that doesn't have the name as a whole word. For `TestA/part`, a part of `TestA`, the command looks for `TestA`. Correct the file and the name, or remove the entry.
+
 `threat.wrong-risk`
 : The risk of a threat doesn't follow from its severity and likelihood. Correct it, or one of the other two.
 
@@ -149,7 +155,7 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-Output is one JSON object. To check links, relations, IDs, code paths, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
+Output is one JSON object. To check links, relations, IDs, the code and tests that pages name, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
@@ -170,7 +176,7 @@ The command can't see these changes, so no answer comes for them:
 - In Codex and Antigravity, a command changes a page and then runs for more than 5 seconds.
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
-- Code moves or goes away. Run `af kb check` to find the pages that still name it.
+- Code or a test moves or goes away. Run `af kb check` to find the pages that still name it.
 
 The next answer in that checkout counts broken links, broken relations, duplicate IDs, and invalid rule citations from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 

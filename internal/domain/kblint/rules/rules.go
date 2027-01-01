@@ -27,7 +27,7 @@ const (
 //
 //nolint:exhaustruct_v5 // Unset Missing keeps these findings at error level.
 func All() []kblint.Rule {
-	return append(schemaRules(), []kblint.Rule{
+	return append(append(schemaRules(), codeRules()...), []kblint.Rule{
 		{
 			Name: "page.unreadable", Level: kblint.Error,
 			Summary: "A page cannot be read.",
@@ -50,7 +50,7 @@ func All() []kblint.Rule {
 			Check:   kblint.CorpusCheck(checkLinks),
 		},
 		{
-			Name: "path.missing", Level: kblint.Error,
+			Name: "path.missing", Level: kblint.Error, Gone: true,
 			Summary: "A page names code that isn't there.",
 			Why:     "The code no longer leads to the page.",
 			Fix:     "Name the code's new path, or remove the entry.",
@@ -71,7 +71,7 @@ func All() []kblint.Rule {
 			Check:   kblint.CorpusCheck(checkRelations),
 		},
 		{
-			Name: "relation.undeclared", Level: kblint.Error,
+			Name: "relation.undeclared", Level: kblint.Error, Gone: false,
 			Summary: "An Architecture page links a requirement that no relation names.",
 			Why:     "Context assembly follows only relations, so it leaves the requirement out.",
 			Fix:     "Add the requirement to describes under x-afakt-relations.",

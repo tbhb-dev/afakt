@@ -43,7 +43,7 @@ x-afakt-code:
     names: [scratchSize, workspaceSize, MaxDiskSize]
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [clone]
-  - file: internal/adapter/outbound/vmprovider/main.go
+  - file: internal/adapter/outbound/vmprovider/exit.go
     names: [keepExit, recordExit]
   - file: internal/app/watchdog/watchdog.go
     names: [Run]
