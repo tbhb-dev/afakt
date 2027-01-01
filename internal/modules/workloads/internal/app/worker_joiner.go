@@ -460,9 +460,9 @@ func (j *Joiner) keep(
 
 	bundle, text := newerBundle(invited.bundle, invited.bundleText, issued.TrustBundle)
 
-	certificate, err := workerCertificate(issued.Certificate, worker, key)
+	certificate, err := spiffe.ChainFor(issued.Certificate, worker, key)
 	if err != nil {
-		return none, err
+		return none, fmt.Errorf("%w: %w", errNotOurs, err)
 	}
 
 	err = j.member.Records.Write(ServerRecord{
@@ -529,38 +529,6 @@ func newerBundle(
 	}
 
 	return next, answered
-}
-
-// workerCertificate reads the certificate of the server's answer, which has to
-// name this worker and to have the key of the request.
-func workerCertificate(chain string, worker spiffe.ID, key spiffe.Key) (*tls.Certificate, error) {
-	certificate := new(tls.Certificate)
-
-	for block, rest := pem.Decode([]byte(chain)); block != nil; block, rest = pem.Decode(rest) {
-		certificate.Certificate = append(certificate.Certificate, block.Bytes)
-	}
-
-	private, signs := key.Reveal().(crypto.Signer)
-	if len(certificate.Certificate) == 0 || !signs {
-		return nil, errNotOurs
-	}
-
-	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNotOurs, err)
-	}
-
-	public, equals := private.Public().(interface {
-		Equal(other crypto.PublicKey) bool
-	})
-	if !equals || !public.Equal(leaf.PublicKey) ||
-		len(leaf.URIs) != 1 || leaf.URIs[0].String() != worker.String() {
-		return nil, errNotOurs
-	}
-
-	certificate.PrivateKey, certificate.Leaf = private, leaf
-
-	return certificate, nil
 }
 
 var (
