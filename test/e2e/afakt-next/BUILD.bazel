@@ -22,12 +22,18 @@ go_test(
         "//cmd/afakt-next",
         "//cmd/afakt-server-next:afakt-server-next_pure",
         "//cmd/afakt-worker-next",
-    ],
+    ] + select({
+        "@platforms//os:macos": ["//cmd/afakt-workload-next"],
+        "//conditions:default": [],
+    }),
     env = {
         "AFAKT_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-next)",
         "AFAKT_SERVER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-server-next:afakt-server-next_pure)",
         "AFAKT_WORKER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-worker-next)",
-    },
+    } | select({
+        "@platforms//os:macos": {"AFAKT_WORKLOAD_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-workload-next)"},
+        "//conditions:default": {},
+    }),
     rundir = ".",
     deps = [
         "//internal/modules/workloads/workloadstest",

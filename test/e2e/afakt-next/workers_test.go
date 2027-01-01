@@ -71,6 +71,7 @@ func (w listed) reportedAt() time.Time {
 // workerSetup is a real server, and what a real worker and command need to reach it.
 type workerSetup struct {
 	afakt, home, socket, folder string // The folder is the worker's.
+	worker                      string // The worker's program.
 	server                      *service
 	stdin                       string // What a command reads.
 }
@@ -82,13 +83,13 @@ type service struct {
 	ended    <-chan error // Gets the result of reading the rest of the log.
 }
 
-// start runs a program until the test ends, and returns once it listens.
+// start runs the program at path until the test ends, and returns once it listens.
 func (s workerSetup) start(
-	ctx context.Context, t *testing.T, variable string, args ...string,
+	ctx context.Context, t *testing.T, path string, args ...string,
 ) (*service, error) {
 	t.Helper()
 
-	program := testutil.Binary(t, os.Getenv(variable))
+	program := testutil.Binary(t, path)
 	started := new(service)
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	started.cmd = new(exec.Cmd)
@@ -127,6 +128,7 @@ func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
 
 	setup.afakt = testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BINARY"))
 	setup.home, setup.folder = t.TempDir(), workloadstest.Folder(t)
+	setup.worker = os.Getenv("AFAKT_WORKER_NEXT_TEST_BINARY")
 	data := workloadstest.Folder(t)
 	setup.socket = filepath.Join(data, "server.sock")
 	key := filepath.Join(setup.home, "key")
@@ -140,7 +142,7 @@ func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
 	for range 3 {
 		port := freePort(ctx, t)
 
-		setup.server, err = setup.start(ctx, t, "AFAKT_SERVER_NEXT_TEST_BINARY",
+		setup.server, err = setup.start(ctx, t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"),
 			"--data-dir="+data, "--health-address=127.0.0.1:0", "--secrets-key-file="+key,
 			"--worker-api-origin=https://127.0.0.1:"+port, "--worker-api-address=127.0.0.1",
 			"--worker-api-port="+port, "--workload-api-origin=https://workload.invalid",
@@ -176,12 +178,28 @@ func freePort(ctx context.Context, t *testing.T) string {
 	return port
 }
 
-// startWorker runs the worker in its folder.
-func (s workerSetup) startWorker(ctx context.Context, t *testing.T) *service {
+// beside copies two programs into one folder, and returns the path of the first copy.
+func (s workerSetup) beside(t *testing.T, program, other string) string {
 	t.Helper()
 
-	worker, err := s.start(ctx, t, "AFAKT_WORKER_NEXT_TEST_BINARY",
-		"--data-dir="+s.folder, "--health-address=127.0.0.1:0", "--key-in-file")
+	for _, path := range []string{program, other} {
+		content, err := os.ReadFile(testutil.Binary(t, path)) //nolint:gosec // Bazel's.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		testutil.WriteProgram(t, filepath.Join(s.home, filepath.Base(path)), content)
+	}
+
+	return filepath.Join(s.home, filepath.Base(program))
+}
+
+// startWorker runs the worker in its folder.
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T, args ...string) *service {
+	t.Helper()
+
+	worker, err := s.start(ctx, t, s.worker, append(args,
+		"--data-dir="+s.folder, "--health-address=127.0.0.1:0", "--key-in-file")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,18 +388,29 @@ func TestWorkerList(t *testing.T) {
 	t.Cleanup(cancel) // Ends the programs first.
 
 	setup := startWithSocket(ctx, t)
-	worker := setup.startWorker(ctx, t)
+	ready, want, flags := "False", "false (TakesNoLaunchesYet)", []string(nil)
+
+	// Only a Mac's test gets the supervisor. Its worker is ready with the server's
+	// link.sock and the supervisor beside it, unless that Mac can't run virtual
+	// machines, as GitHub's hosted ones can't.
+	if supervisor := os.Getenv("AFAKT_WORKLOAD_NEXT_TEST_BINARY"); supervisor != "" {
+		flags = []string{"--link-socket=" + filepath.Join(filepath.Dir(setup.socket), "link.sock")}
+		setup.worker = setup.beside(t, setup.worker, supervisor)
+
+		// macOS says whether it can, apart from the worker, and 1 means that it can.
+		support, _ := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "kern.hv_support").Output()
+		if string(support) == "1\n" {
+			ready, want = "True", "true"
+		}
+	}
+
+	worker := setup.startWorker(ctx, t, flags...)
 	setup.join(ctx, t)
 
 	found := setup.awaitWorker(ctx, t, "alpha", reported)
 
-	// This worker has no --link-socket to the server's link.sock, and no
-	// afakt-workload-next beside it, so it takes no launches on any system. A Mac worker
-	// with both reports ready, which this test doesn't check.
-	want := "false (TakesNoLaunchesYet)"
-
-	if got := found.ready(); got != "False" {
-		t.Errorf("ready = %s, want False: %+v", got, found)
+	if got := found.ready(); got != ready {
+		t.Errorf("ready = %s, want %s: %+v", got, ready, found)
 	}
 
 	status, table := setup.command(t, "worker", "list")
