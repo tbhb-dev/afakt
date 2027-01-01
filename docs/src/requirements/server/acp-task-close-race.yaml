@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a task's last turn finishes while a `POST /messages` request arrives
   system: server
-  shall: decide in one database transaction whether the message starts the next turn or receives `409 run-closed`
+  shall: decide in one database transaction whether the message starts the next turn or receives `409 RunClosed`
 x-afakt-reason: A race at the end of a task must never accept a message and then drop it without warning.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,4 @@ x-afakt-verification:
   close-race:
     method: test
     level: part
-    shows: Concurrent `POST /messages` calls race turn completion 100 times on SQLite and PostgreSQL. Every call that gets `202` runs in a turn, and every other call gets `409 run-closed`.
+    shows: Concurrent `POST /messages` calls race turn completion 100 times on SQLite and PostgreSQL. Every call that gets `202` runs in a turn, and every other call gets `409 RunClosed`.

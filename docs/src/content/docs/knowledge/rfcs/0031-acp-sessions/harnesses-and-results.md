@@ -18,7 +18,7 @@ sidebar: {label: "Harnesses, usage, and tests", order: 5}
 
 ## Differences between the three harnesses
 
-The table compares Claude Code, Codex, and Antigravity (`agy`) over the Agent Client Protocol (ACP) and records what trials proved versus what remains open. Earlier virtual machine trials ran on macOS (`vz`), Linux (Firecracker), and Windows (Hyper-V). A single-run `send` trial then ran on Linux `x86-64` under Cloud Hypervisor (using a vsock stand-in wrapper for live standard input because `main` lacks live workload input) and outside a workload, against a made-up provider and credentials, without altering any harness. Nobody has run that trial again, and no ACP trial has yet run over `afakt-workload-proxy` and `serverlink`.
+The table compares Claude Code, Codex, and Antigravity (`agy`) over the Agent Client Protocol (ACP) and records what trials proved versus what remains open. Earlier virtual machine trials ran on macOS (`vz`), Linux (Firecracker), and Windows (Hyper-V). A single-run `send` trial then ran on Linux `x86-64` under Cloud Hypervisor (using a vsock stand-in wrapper for live standard input because `afakt-server` on `main` can't pass it into a workload) and outside a workload, against a made-up provider and credentials, without altering any harness. Nobody has run that trial again, and no ACP trial has yet run over `afakt-workload-proxy` and `serverlink`.
 
 | Dimension | Claude Code | Codex | `agy` |
 | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ The table compares Claude Code, Codex, and Antigravity (`agy`) over the Agent Cl
 
 **Codex status text versus model text.** Because Codex emits provider retry notices as ordinary `agent_message_chunk` text before its model reply, the transcript keeps the raw checked chunk unchanged, and both the result extractor and any time-to-first-text metric must distinguish provider retry notices from model output where possible (and avoid treating a retry notice alone as a valid task answer).
 
-**Cancel and provider billing.** All three harnesses returned `cancelled` to `session/cancel` in trials, but none of those trials proved whether the upstream provider stops generating or billing tokens right away. Because `afakt-server` runs the LLM gateway, afakt can measure post-cancel upstream bytes in the conformance suite and optionally end active upstream HTTP responses once `session/cancel` settles.
+**Cancel and provider billing.** All three harnesses returned `cancelled` to `session/cancel` in trials, but none of those trials proved whether the upstream provider stops generating or billing tokens right away. Because `afakt-server` runs the LLM gateway, afakt can measure post-cancel upstream bytes in the conformance suite.
 
 ## Usage and results
 
@@ -69,7 +69,7 @@ ACP returns token usage with each `session/prompt` result, and trials on `vz` sh
 | Field | Task (`status.result`) | Conversation (per `Answered` message) |
 | --- | --- | --- |
 | `answer` | Final assistant message text of the **last completed turn**, up to 256 KiB (with `overlapWithUnsolicitedTurn: true` if it overlapped a Claude Code unsolicited turn). Blank answer on exit `0` fails the launch with `AnswerMissing` | Assistant message text of that turn (with `overlapWithUnsolicitedTurn: true` when applicable) |
-| `turns` and message counts | Total completed turns, plus count of messages without an answer (`Interrupted`, `DeliveryUnknown`, `Refused`) | Sequence and state on each message |
+| `turns` and message counts | Total completed turns, plus count of messages without an answer (`Interrupted`, `Failed`, `DeliveryUnknown`, `Refused`) | Sequence and state on each message |
 | `exitCode`, `stderr` | Adapter exit code and up to 16 KiB of container standard error | Recorded on the launch |
 | `ranWith` | Harness, image digest, adapter version, LLM profile, confirmed model, confirmed effort, settings digests | Recorded on the launch |
 | `patch` or `workspaceFiles` | Collected once after the adapter exits at the end of the task | Collected on idle suspension or instance end |
@@ -112,7 +112,7 @@ Runs in unit and integration tests against the server's `acp.Client` and session
 - **RPC spoofing:** fake `end_turn` responses on unknown IDs and duplicate `session/prompt` responses. Also tests replayed `session/new` calls trying to swap `acp_session_id`, alongside foreign `sessionId` notifications and unexpected inbound method floods.
 - **Flow control and flooding:** 400 unread replies while the adapter stops reading standard input (10 s write deadline trips `AgentUnresponsive`), a 14,700 events/s output flood (coalescing, 256 events/s rate cap, intact control events, and distinct slow-reader vs evicted-cursor close codes), and exceeding the 16 MiB per-turn byte budget (`OutputBudgetExceeded`).
 - **Permission attacks:** requests outside a turn or for an unannounced or completed `toolCallId`, plus foreign `sessionId` values and malformed `options`. Also tests duplicate `requestId` values, 17 concurrent pending requests, 17+ refused requests triggering `ProtocolError`, and `allow_always` behind a label `Reject`.
-- **Resilience:** silent turn hitting `AgentStalled`, post-`recover` cleanup while NATS stops (server stays up), and concurrent `POST /messages` racing task intake close (every `202` message runs, and every post-close request gets `409 run-closed`).
+- **Resilience:** silent turn hitting `AgentStalled`, post-`recover` cleanup while NATS stops (server stays up), and concurrent `POST /messages` racing task intake close (every `202` message runs, and every post-close request gets `409 RunClosed`).
 
 ### What the `send` trial proved and what stays untried
 

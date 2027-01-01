@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mb82fgr0f8ht72ybqkn40wg6
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: an accepted message ends as `DeliveryUnknown` or `Interrupted`
+  when: an accepted message ends as `DeliveryUnknown`, `Interrupted`, or `Failed`
   system: server
   shall: serve its original text through the single-message route without sending it to the harness again
 x-afakt-reason: A caller who lost a message in a crash needs its exact text back to decide whether to send it again.

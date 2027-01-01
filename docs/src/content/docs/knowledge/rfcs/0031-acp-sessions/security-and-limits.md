@@ -43,7 +43,7 @@ Every limit below applies per ACP session or per turn unless marked otherwise. T
 | Silent turn (zero valid ACP frames) | 20 m | End adapter (`Failed`, `AgentStalled`) |
 | Repeated `session/cancel` (proposed) | 0.5 s after first cancel if `session/prompt` remains unanswered | Send one second `session/cancel` (covers 0 ms cancel drops observed in `agy`) |
 | Ignored `session/cancel` (proposed) | 45 s after first cancel (clearing `claude-agent-acp`'s 30 s forced-cancel timer) | End adapter (`Failed`, `CancelIgnored`) |
-| Queued messages per run | 16 waiting in `Queued` | `POST /messages` refuses with `409 too-many-messages` |
+| Queued messages per run | 16 waiting in `Queued` | `POST /messages` refuses with `409 TooManyMessages` |
 | Attach reader unacknowledged window | 64 events for 1 s | Close slow reader with dedicated slow-reader close code without blocking writer or other readers |
 
 ## Parsing, matching, and panic safety
@@ -70,6 +70,7 @@ JetStream applies `max_bytes` across an entire stream, not per subject inside on
 **Proposed solution: separate control and output streams.**
 
 - **Control stream** (low volume, never evicted by agent output): stores `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `unsolicited_turn`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`. Capped at 4 MiB with reserved headroom for `ended`, protected against control-event floods by rate-limiting `permission_refused` to 16 per turn.
+- **No prompt text in control events (proposed).** A `prompt` event holds the turn, the message ID if there is one, and a reference (digest and size) to the text in `AFAKT_CONTENT`, never the text itself. The attach endpoint reads the text from there when it sends the event. With the text inline, 17 prompts of 256 KiB would pass the 4 MiB cap.
 - **Output stream** (high volume, capped at 32 MiB with `discard: old`): stores coalesced `update` envelopes only, each tagged with the control sequence (`turn_seq`) of its turn so readers reconstruct exact order.
 - **Alternative (kept on record):** one stream per session with `discard: new` and reserved headroom so the owner stops reading at the cap and fails the turn with `TranscriptFull`. Splitting control and output streams is preferable because a verbose 32 MiB build log in a long conversation shouldn't end the session when evicting old output chunks is harmless as long as every prompt, approval, and turn boundary remains intact.
 
@@ -99,9 +100,12 @@ In the hostile-input trial, an adapter exit, malformed JSON, and an oversize lin
 | `ProtocolError` | Invalid UTF-8, bad JSON, depth > 64, duplicate keys, schema failure, unknown response ID, foreign `sessionId`, or repeated invalid permission requests |
 | `AgentStalled` | No valid ACP frame arrived for 20 minutes during a running turn (including a silent background command holding an `agy` turn open) |
 | `AgentUnresponsive` | Outbound write timed out (10 s) or `initialize` / `session/new` / `session/load` timed out |
+| `HarnessFailed` | Adapter answered `session/prompt` with `refusal`, or with an error that doesn't match another reason (proposed) |
 | `CancelIgnored` | Adapter didn't settle `session/prompt` within 45 s of `session/cancel` (or updates didn't stop during an unsolicited-turn cancel) |
 | `OutputBudgetExceeded` | Turn exceeded 16 MiB of accepted ACP output |
 | `TranscriptFull` | Control stream reached its cap |
-| `RelayLost` | Proxy-server or guest-proxy tunnel broke with no prior protocol error or adapter exit |
+| `RelayLost` | Proxy-server or guest-proxy tunnel broke and didn't resume within 30 s, or a write to standard input failed with it (proposed). It applies only without a prior protocol error or adapter exit |
 | `SessionOwnerLost` | Server restarted or another server took over the owner lease mid-turn |
 | `HarnessRefusedSetting` | Adapter rejected mode, model, or effort before the first prompt |
+
+Each reason also sets the end state of a running turn. With `AdapterExited`, `RelayLost`, `SessionOwnerLost`, or `CancelIgnored`, the turn is `Interrupted`. With `ProtocolOversize`, `ProtocolError`, `AgentStalled`, `AgentUnresponsive`, `OutputBudgetExceeded`, `TranscriptFull`, or `HarnessFailed`, it's `Failed`. Its message [follows the turn](turns-and-messages.md#message-states).

@@ -30,13 +30,13 @@ One Agent Client Protocol (ACP) launch runs one prompted turn at a time. Turn 1 
 
 | Turn state | Meaning | Leaves to |
 | --- | --- | --- |
-| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first `agent_message_chunk` or `tool_call`, unless overlapping an unsolicited turn), `Cancelling` (`--interrupt` or stop before receipt), `Completed` or `Failed` (direct `session/prompt` response), `DeliveryUnknown` (owner or tunnel lost before receipt) |
+| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first `agent_message_chunk` or `tool_call`, unless overlapping an unsolicited turn), `Cancelling` (`--interrupt`, stop, or time limit before receipt), `Completed` or `Failed` (direct `session/prompt` response), `Failed` (afakt ends the adapter for a fatal error), `Interrupted` (owner, tunnel, adapter, or VM lost) |
 | `Running` | The adapter accepted the prompt and works on the turn | `Cancelling`, `Completed`, `Interrupted`, `Failed` |
-| `Cancelling` | The server sent `session/cancel` (repeating once after 0.5 s if still open) and waits up to 45 s for the adapter to finish the turn | `Cancelled`, `Failed` (`CancelIgnored` after 45 s), `Interrupted` (owner or VM lost) |
+| `Cancelling` | The server sent `session/cancel` (repeating once after 0.5 s if still open) and waits up to 45 s for the adapter to finish the turn | `Cancelled`, `Completed` (the adapter finished the turn before the cancel took effect), `Failed` (`refusal`, error answer, or fatal error), `Interrupted` (`CancelIgnored` after 45 s, or owner, tunnel, adapter, or VM lost) |
 | `Completed` | The adapter answered `session/prompt` with `end_turn`, `max_tokens`, or `max_turn_requests` | Terminal |
 | `Cancelled` | The adapter answered `session/prompt` with `cancelled` | Terminal |
-| `Interrupted` | The owner, guest, or adapter died mid-turn. The agent may have acted, so afakt never resends the prompt | Terminal |
-| `Failed` | A protocol violation, stall timeout, ignored cancel, output budget limit, or adapter error ended the turn | Terminal |
+| `Interrupted` | afakt lost the owner, tunnel, guest, or adapter mid-turn, or ended an adapter that ignored a cancel. The agent may have acted, so afakt never resends the prompt | Terminal |
+| `Failed` | The adapter answered `session/prompt` with `refusal` or an error, or a protocol violation, stall timeout, or output budget limit ended the turn (proposed for `refusal`) | Terminal |
 
 **When has the adapter taken a message?** ACP answers `session/prompt` only when the turn finishes, with no earlier acknowledgement, and `session/update` notifications have no prompt ID. The `send` trial showed that a first `session/update` doesn't prove receipt. Codex sends `session_info_update` and (on turn 1) `available_commands_update` before issuing the model request, and Claude Code's `session_info_update` can trail the previous turn.
 
@@ -54,8 +54,9 @@ Tasks and conversations share one `agent_messages` store and one set of message 
 | `Delivering` | The server recorded delivery before writing `session/prompt`, so a restart can't send it twice |
 | `Delivered` | The adapter took the message and its turn is running |
 | `Answered` | Its turn finished with `Completed` |
-| `Interrupted` | Its turn ended by `--interrupt`, `stop`, crash, or owner loss after delivery. afakt never resends it |
-| `DeliveryUnknown` | The server lost the session while the message was `Delivering`, before any frame confirmed receipt. afakt never resends it |
+| `Interrupted` | Its turn ended `Cancelled` or `Interrupted` after delivery: by `--interrupt`, `stop`, a time limit, an ignored cancel, a crash, or a lost owner or tunnel. afakt never resends it |
+| `Failed` (proposed) | Its turn ended `Failed` after delivery, for one of the causes in [the turn table](#turn-lifecycle). afakt never resends it |
+| `DeliveryUnknown` | Its turn ended `Interrupted` or `Failed` while the message was still `Delivering`, before any frame confirmed receipt. afakt never resends it |
 | `Refused` | The run closed or failed before afakt began delivering the message |
 
 ### Recovering a lost message
@@ -67,7 +68,7 @@ An earlier draft omitted message text from every read route. If the server crash
 1. On `POST /messages`, the server stores the message text in `AFAKT_CONTENT` and records its reference on the `agent_messages` row before answering `202`. Stored text remains until someone deletes the task or conversation.
 2. Reading `GET /api/v1/agent-tasks/{id}/messages` (used by `view`) returns metadata only (`messageID`, `seq`, `state`, `sender`, `createdAt`, `interrupt`), keeping lists compact.
 3. Calling `GET /api/v1/agent-tasks/{id}/messages/{messageID}` returns one message **with its `text`** (up to the prompt size limit) to any caller with read access to the task. Conversations expose `GET /api/v1/agent-conversations/{id}/messages/{messageID}` in the same way.
-4. Running `af agent view ID --message MESSAGE_ID` prints that message's metadata and text (or JSON with `--json`). When a caller sees `DeliveryUnknown` or `Interrupted` in `view` or `wait`, they can inspect the workspace and read back the exact text to decide whether to send it again.
+4. Running `af agent view ID --message MESSAGE_ID` prints that message's metadata and text (or JSON with `--json`). When a caller sees `DeliveryUnknown`, `Interrupted`, or `Failed` in `view` or `wait`, they can inspect the workspace and read back the exact text to decide whether to send it again.
 
 ## `af agent send`
 
@@ -110,11 +111,12 @@ The `--help` entry for `--interrupt` states plainly what keeps running:
 | Status | Code / body | When |
 | --- | --- | --- |
 | `202` | Stored message object | The server stored the message, or already stored it under the same `Idempotency-Key` |
-| `400` | `invalid-request` | Empty text, invalid UTF-8, NUL byte, unknown field, or text over the harness prompt limit |
-| `401` | `unauthenticated` | Missing or invalid credentials |
-| `404` | `launch-not-found` | No task, agent, or launch matches `{id}` |
-| `409` | `run-closed`, `run-headless`, `messages-unsupported`, or `too-many-messages` | Refused by run state or queue cap, as below |
-| `422` | `idempotency-conflict` | The `Idempotency-Key` belongs to a request with different text or `interrupt` value ([`repeated-request`](../../../../../requirements/server/repeated-request.yaml)) |
+| `400` | `InvalidRequest` | Empty text, invalid UTF-8, NUL byte, unknown field, or text over the harness prompt limit |
+| `401` | `Unauthenticated` | Missing or invalid credentials |
+| `403` | `NotAllowed` | The caller doesn't have write permission on the task (proposed) |
+| `404` | `LaunchNotFound` | No task, agent, or launch matches `{id}` |
+| `409` | `RunClosed`, `RunHeadless`, `MessagesUnsupported`, or `TooManyMessages` | Refused by run state or queue cap, as below |
+| `422` | `IdempotencyConflict` | The `Idempotency-Key` belongs to a request with different text or `interrupt` value ([`repeated-request`](../../../../../requirements/server/repeated-request.yaml)) |
 
 ### Run state matrix
 
@@ -122,12 +124,12 @@ The `--help` entry for `--interrupt` states plainly what keeps running:
 | --- | --- |
 | Queued, or adapter starting | Stores the message (`Queued`). The task's `spec.prompt` still runs as turn 1 |
 | A turn is running | Stores the message (`Queued`). It runs after any earlier waiting message, never merged into the current turn |
-| Between two launches (after a crash, `CancelIgnored`, `SessionOwnerLost`, or provider limit) | Stores the message (`Queued`). The new launch runs it in order after its continuation prompt |
-| Intake closed, ending, ended, or stopped | Refuses with `409 run-closed` and hint `af agent result ID` |
-| Mode `Headless` (even while queued) | Refuses with `409 run-headless` |
-| Harness hasn't passed ACP conformance trials | Refuses with `409 messages-unsupported` |
+| Between two launches (after a crash, `AgentStalled`, `CancelIgnored`, `SessionOwnerLost`, or provider limit) | Stores the message (`Queued`). The new launch runs it in order after its continuation prompt |
+| Intake closed, ending, ended, or stopped | Refuses with `409 RunClosed` and hint `af agent result ID` |
+| Mode `Headless` (even while queued) | Refuses with `409 RunHeadless` |
+| Harness hasn't passed ACP conformance trials | Refuses with `409 MessagesUnsupported` |
 
-At most **16 messages** may sit in `Queued` for one run. A seventeenth gets `409 too-many-messages`, and the server stores nothing on any refusal.
+At most **16 messages** may sit in `Queued` for one run. A seventeenth gets `409 TooManyMessages`, and the server stores nothing on any refusal.
 
 ### Interrupts
 
@@ -137,11 +139,11 @@ At most **16 messages** may sit in `Queued` for one run. A seventeenth gets `409
 
 - `send --interrupt` stores the message at the **end of the queue** with the next `seq` number and records a cancel request against the running turn.
 - If a prompted turn is `Delivering` or `Running` (and not already `Cancelling`), the session owner enters `Cancelling` and sends ACP `session/cancel` at once. If `session/prompt` remains unanswered after **0.5 s**, it sends one second `session/cancel`.
-- Once that turn settles (as `Cancelled` or after the 45-second `CancelIgnored` stop and continuation launch), the session owner delivers waiting messages in strict `seq` order. It never writes the next `session/prompt` before the cancelled prompt's response arrives.
+- Once that turn settles (as `Cancelled`, as `Completed`, or after the 45-second `CancelIgnored` stop and continuation launch), the session owner delivers waiting messages in strict `seq` order. It never writes the next `session/prompt` before the cancelled prompt's response arrives.
 - If an **unsolicited turn** (started by Claude Code when a background command finishes) runs while no prompted turn is open, the session owner sends `session/cancel` and repeats it once after 0.5 s if updates continue. Once updates stop for 1 s (bounded by the 45-second `CancelIgnored` deadline), it records `turn_end` (`cancelled`) and delivers waiting messages in strict `seq` order.
 - When no earlier message waits (the common case), the interrupting message runs next. When earlier messages do wait, they run first so a correction never arrives ahead of the instruction it changes.
 - A second `--interrupt` arriving while a turn is already `Cancelling` stores its message at the next `seq` without starting another cancel cycle. Once the next turn starts, a later `--interrupt` can cancel that turn.
-- When no turn (prompted or unsolicited) is running (for example while queued, between launches, or quiet idle), the server stores the message without sending a cancel. If an unsolicited turn finishes as `session/cancel` goes out, the extra cancel is harmless on all three harnesses.
+- When no turn (prompted or unsolicited) is open (for example while queued, between launches, or quiet idle), the server stores the message without sending a cancel. If an unsolicited turn finishes as `session/cancel` goes out, the extra cancel is harmless on all three harnesses. A quiet self-started turn can [look closed](#background-commands-and-unsolicited-turns) while it still runs.
 
 **Side effects and processes after a cancel:**
 
@@ -161,7 +163,7 @@ Each message gets its own turn, and afakt keeps separate messages apart. The ser
 | Exit status | Meaning |
 | --- | --- |
 | `0` | Server stored the message |
-| `1` | Refusal (`400`/`409`/`422`), `launch-not-found`, `server-unreachable`, or `send-unconfirmed` |
+| `1` | Refusal (`400`/`403`/`409`/`422`), `launch-not-found`, `server-unreachable`, or `send-unconfirmed` |
 | `2` | Local interrupt (`SIGINT`/`SIGTERM`), which may leave the message stored |
 | `4` | Missing or invalid credentials (`401`) |
 
@@ -171,13 +173,16 @@ These independent timers bound every ACP run:
 
 | Timer | Scope | Default | On expiry |
 | --- | --- | --- | --- |
-| Task `spec.timeLimit` (or conversation `spec.turnTimeLimit`) | Whole task running time (or one conversation turn) | 30 m (1 m to 2 h) | Send `session/cancel`, close intake, mark `Queued` messages `Refused`, end adapter, end task `TimedOut` (`TimeLimit`) |
+| Task `spec.timeLimit` | Whole task running time | 30 m (1 m to 2 h) | Send `session/cancel`, close intake, mark `Queued` messages `Refused`, end adapter, end task `TimedOut` (`TimeLimit`) |
+| Conversation `spec.turnTimeLimit` (proposed behavior) | One conversation turn | 30 m (1 m to 2 h) | Send `session/cancel`. The turn ends `Cancelled` and its message `Interrupted`. The conversation goes on with its `Queued` messages |
 | Silent-turn deadline (proposed) | Time with zero valid ACP frames from the adapter during a running turn | 20 m | End adapter (`Failed`, reason `AgentStalled`) and mark turn `Failed`. A task continues if `interruptionLimit` allows |
 | Ignored-cancel deadline (proposed) | Time after first `session/cancel` without a `session/prompt` response | 45 s | End adapter (`Failed`, reason `CancelIgnored`), mark turn `Interrupted` |
 
+A conversation has no `interruptionLimit`. After `AgentStalled` or `CancelIgnored`, including a cancel from `turnTimeLimit`, it keeps its `Queued` messages and starts a new launch for the next one, as [after a crash](../../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash) (proposed).
+
 **Why 20 minutes for silent turns?** Codex and `agy` allow up to 960 seconds (16 minutes) for one Model Context Protocol (MCP) tool call ([Tools from the gateway](../../engineering/architecture/agents/spec/rendering.md#tools-from-the-gateway)), and a long build or test command may run without printing output for more than 10 minutes. Setting the silent-turn deadline to 20 minutes avoids ending honest tool calls while catching wedged adapters well before a 2-hour task limit. A silent background command in `agy` also trips this limit because `agy` keeps its turn open until the background command ends.
 
-**Why 45 seconds for ignored cancels?** Normal cancels settled in at most 0.068 s in the `send` trial. With the harness frozen (tried once outside a workload), `claude-agent-acp` hit its own internal 30-second forced-cancel timer (`dist/v1/acp-agent.js:121`) and returned `cancelled` at 30.004 s, whereas Codex and `agy` gave no answer within 60 s. Setting afakt's deadline to 45 s (proposed) leaves 15 s of headroom past `claude-agent-acp`'s forced cancel so afakt doesn't race it into `CancelIgnored`, while still bounding wedged Codex and `agy` adapters. When that 45-second timer expires after the 0.5-second repeat, the session owner skips graceful waiting and ends the adapter, finishing the launch `Failed` with reason `CancelIgnored`. For a task, `CancelIgnored` counts against `interruptionLimit` (default `1`). With a retry left, the task starts a new launch under its `continuationPolicy` and keeps all `Queued` messages behind the continuation prompt. Without one, the task ends `Failed` (`Interrupted`) and marks every `Queued` message `Refused`.
+**Why 45 seconds for ignored cancels?** Normal cancels settled in at most 0.068 s in the `send` trial. With the harness frozen (tried once outside a workload), `claude-agent-acp` hit its own internal 30-second forced-cancel timer (`dist/v1/acp-agent.js:121`) and returned `cancelled` at 30.004 s, whereas Codex and `agy` gave no answer within 60 s. Setting afakt's deadline to 45 s (proposed) leaves 15 s of headroom past `claude-agent-acp`'s forced cancel so afakt doesn't race it into `CancelIgnored`, while still bounding wedged Codex and `agy` adapters. When that 45-second timer expires after the 0.5-second repeat, the session owner skips graceful waiting and ends the adapter, finishing the launch `Failed` with reason `CancelIgnored`. The turn is `Interrupted`. For a task, `CancelIgnored` counts against `interruptionLimit` (default `1`). With a retry left, the task starts a new launch under its `continuationPolicy` and keeps all `Queued` messages behind the continuation prompt. Without one, the task ends `Failed` (`Interrupted`) and marks every `Queued` message `Refused`.
 
 ## Background commands and unsolicited turns
 
@@ -196,6 +201,11 @@ The `send` trial exposed three distinct harness behaviors when an agent leaves a
 3. **Permission requests inside it.** **Proposed:** refuse every `session/request_permission` outside a prompted `Running` turn with `cancelled` and record `permission_refused` (`no_prompted_turn`). Unattended tasks run Claude Code in `bypassPermissions` anyway, and refusing unprompted permission requests keeps the permission fence strict against rogue or unexpected background actions. (Alternative for operator review: route them to an attached writer lease holder in interactive conversations while still refusing unattended.)
 4. **A message sent meanwhile (without `--interrupt`).** Sending `session/prompt` without `--interrupt` lets Claude Code finish its background follow-up and then answer the new prompt rather than cancelling background work the caller didn't interrupt. Because updates have no prompt ID, updates before `session/prompt` belong to the unsolicited turn record. Updates after `session/prompt` belong to the prompted turn, with `overlapWithUnsolicitedTurn: true` on both the turn and its result. The server keeps the message in `Delivering` until `session/prompt` settles so trailing unsolicited chunks don't falsely confirm receipt, and callers know the turn's output may begin with the tail of Claude's own turn. Callers who want a clean separation pass `--interrupt`.
 
+**Limits of these rules.**
+
+- **The owner refuses permission requests of an overlapping prompt.** Its turn is `Delivering` until `session/prompt` settles. In that time, the owner refuses every permission request, also those for the new prompt's own work. Unattended launches run Claude Code in `bypassPermissions`, so this mainly affects a conversation with a writer.
+- **A quiet self-started turn looks closed.** A tool call or a provider wait without updates for more than 2 seconds closes the record while Claude Code still works. A `send --interrupt` in that gap doesn't send a cancel, and its message waits behind the self-started work as an overlapping prompt. A second `--interrupt`, once that message's turn is `Delivering`, sends the cancel.
+
 ## The end of a task
 
 Unlike a conversation, a task never idles between turns. When a turn ends with `Completed` or `Cancelled`, one database transaction selects the next step:
@@ -204,13 +214,13 @@ Unlike a conversation, a task never idles between turns. When a turn ends with `
 2. If a message exists, leave intake open and start its turn.
 3. If none exists, mark the task's message intake `Closed`.
 
-Any concurrent `POST /messages` runs against the same row lock. Either it commits before `Closed` (so the task takes that message for the next turn) or after `Closed` (so `send` receives `409 run-closed`). This race never drops an accepted message.
+Any concurrent `POST /messages` runs against the same row lock. Either it commits before `Closed` (so the task takes that message for the next turn) or after `Closed` (so `send` receives `409 RunClosed`). This race never drops an accepted message.
 
-After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and the dispatcher collects `/mnt/workload/output` and the workspace patch or archive. Because collection follows intake close, `view` can show `Running` or `Stopping` for a task whose `send` already returns `run-closed`.
+After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and the dispatcher collects `/mnt/workload/output` and the workspace patch or archive. Because collection follows intake close, `view` can show `Running` or `Stopping` for a task whose `send` already returns `RunClosed`.
 
 **Background commands at the end of a task (proposed).** A task doesn't wait for background commands after its last prompted turn ends and intake closes. Calling `endTaskInput` ends the adapter (container PID 1), and container teardown (sending `SIGTERM` and then `SIGKILL` on the container cgroup after the 10-second shutdown deadlines if a background child keeps the adapter open) kills every background and `setsid` process before workspace patch and output collection. Agents running in ACP tasks must wait for any background command whose result they need before ending their turn. On `agy`, where a background command keeps the turn open, the task can't close intake until the background command exits. An idle background server or watcher trips the 20-minute `AgentStalled` deadline or `spec.timeLimit` unless the agent stops it or a caller interrupts or stops the task.
 
-A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolError`, `OutputBudgetExceeded`, or `HarnessRefusedSetting`) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash, `SessionOwnerLost`, `CancelIgnored`, or provider limit keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`.
+A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolError`, `OutputBudgetExceeded`, `HarnessRefusedSetting`, or a `refusal` answer, which ends the task `Failed` with `HarnessFailed`, proposed) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash (also `AdapterExited` or `RelayLost`), `SessionOwnerLost`, `AgentStalled`, or `CancelIgnored` keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`. When none remain, the task ends `Failed` (`Interrupted`) and marks them `Refused`. A provider limit keeps them too, and doesn't count against the limit.
 
 ## Permission requests
 
@@ -237,8 +247,8 @@ When an adapter sends `session/request_permission`, the session owner handles it
 
 | Aspect | Conversation | Task |
 | --- | --- | --- |
-| Message when no launch is open | Starts a new launch | Waits during an automatic continuation, otherwise `409 run-closed` |
-| Mode `Headless` | Queues message for the next headless launch | Refuses with `409 run-headless` |
+| Message when no launch is open | Starts a new launch | Waits during an automatic continuation, otherwise `409 RunClosed` |
+| Mode `Headless` | Queues message for the next headless launch | Refuses with `409 RunHeadless` |
 | Between turns with an empty queue | Waits idle, then suspends after `idleTimeout` | Closes intake atomically and ends the task |
 | `root` on a message | Allowed (starts a new instance if it differs) | Refused (`400`) |
 | Output collection | Collects `/mnt/workload/output` after each `Completed` turn (skipped on `Cancelled` turns, proposed) and attaches it to the `Answered` message ([Results](harnesses-and-results.md#results-of-a-task-and-a-conversation)) | Collects `/mnt/workload/output` and workspace patch/archive once after the last turn |

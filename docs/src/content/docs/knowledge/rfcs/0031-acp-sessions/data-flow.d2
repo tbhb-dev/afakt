@@ -20,8 +20,12 @@ server: afakt-server {
   ctrl: "JetStream control stream" {class: data-store}
   out: "JetStream output stream" {class: data-store}
   content: "Object store (AFAKT_CONTENT)" {class: data-store}
+  logs: "Output storage" {class: data-store}
 
   api -> content: "message text, NATS"
+  content -> api: "prompt and message text, NATS"
+  owner -> content: "prompt text, NATS"
+  api -> logs: "standard error log, NATS"
   api -> db: "queued message, SQL"
   api -> owner: "wake and cancel signal, in-process"
   owner -> db: "owner_epoch and turn state, SQL"
@@ -57,11 +61,14 @@ host: Worker host {
 
   worker -> supervisor: "claim, adopt, stop, JSON-RPC"
   supervisor -> sandbox.proxy: "passed sockets and orders, pipe"
+  sandbox.proxy -> supervisor: "stderr and passed-on stdout count, pipe"
+  supervisor -> worker: "stderr log, local file"
   sandbox.proxy -> guest.agent: "taskInput and endTaskInput, HTTP/2 over TLS/vsock"
   guest.agent -> sandbox.proxy: "taskOutput events and exit, HTTP/2 over TLS/vsock"
 }
 
 caller -> server.api: "send, view, attach actions, HTTPS"
 server.api -> caller: "message ID and transcript stream, HTTPS/WS"
+host.worker -> server.api: "stderr log, HTTPS"
 server.owner -> host.sandbox.proxy: "live stdin and end-of-input, HTTP/2 over TLS"
-host.sandbox.proxy -> server.owner: "stdout, stderr, and exit events, HTTP/2 over TLS"
+host.sandbox.proxy -> server.owner: "stdout and exit events, HTTP/2 over TLS"
