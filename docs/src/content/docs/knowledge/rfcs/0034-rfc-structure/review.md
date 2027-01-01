@@ -17,15 +17,13 @@ sidebar: {order: 1}
 
 ## What counts
 
-**Decided.** Only Markdown files count toward the word limits.
+Only Markdown files count toward the word limits.
 
-**Proposed.** Strip the opening front matter from each `.md` or `.mdx` file in the RFC folder and count runs of Unicode letters and decimal digits, including their combining marks. Count the whole body as written, including headings, code, comments, links, and markup. Spaces and punctuation end a run, so `read-only` counts as two and `3000` as one.
+Strip the opening front matter from each `.md` or `.mdx` file in the RFC folder and count runs of Unicode letters and decimal digits, including their combining marks. Count the whole body as written, including headings, code, comments, links, and markup. Spaces and punctuation end a run, so `read-only` counts as two and `3000` as one.
 
-**Proposed.** The reviewer judges whether the author moved an argument outside the word count into a diagram, a data file, or a mockup.
+The reviewer judges whether the author moved an argument outside the word count into a diagram, a data file, or a mockup.
 
 ## Supporting material
-
-**Proposed.**
 
 - **Research.** Put lasting technical comparisons next to the subject in `docs/src/content/docs/knowledge/engineering/architecture/`. For design tool research, use `design/docs/research/`, which contains the comparison of table engines.
 - **Trial results.** Keep public results with the subject, as [the workload trials page](../../engineering/architecture/workloads/instance-trials.md) does. Link a report in the repository. If it lives elsewhere, summarize the setup, result, and limits needed to judge the proposal. Say when the report is unavailable for review. If the missing evidence could change the decision, ask for a repository-safe report or a repeatable trial before asking for approval.
@@ -36,11 +34,11 @@ Once approved, record lasting design in the subject's architecture, design, or p
 
 ## Order of decisions
 
-**Proposed.** In **Decisions to make**, identify the prerequisite in text and say which decision must come first and why. If the prerequisite is still in an open pull request, validation fails until the target exists on `main`. After it merges, put its overview's relative path in the dependent overview's `depends-on` list under `x-afakt-relations`. Both RFC types support the relation. State the order in the review request too. Review can overlap. The operator waits until they approve each prerequisite or its status shows that it retired as completed. If the operator rejects a prerequisite or its author withdraws it, revise the proposal or identify a replacement. Break any circular dependency before requesting a decision. [Relations guide](../../engineering/guides/relations.md)
+In **Decisions to make**, identify the prerequisite in text and say which decision must come first and why. Validation fails when a `depends-on` relation points to a target that has yet to reach `main`. As soon as the prerequisite is on `main`, add its overview's relative path to the dependent overview's `depends-on` list under `x-afakt-relations`. Both RFC types support the relation. State the order in the review request too. Review can overlap. The operator waits until they approve each prerequisite or its status shows that it retired as completed. If the operator rejects a prerequisite or its author withdraws it, revise the proposal or identify a replacement. Break any circular dependency before requesting a decision. [Relations guide](../../engineering/guides/relations.md)
 
 ## The check and changeover
 
-**Proposed.** Require the overview headings in the CUE outline in `docs/cue/rfc.cue`, where the knowledge base already checks the Web UI RFC headings. Extend the existing `//docs:rfcs_test` in `docs/rfcs.test.mjs` for all four counts. It already walks the pages and finds their RFC folders. Count each page once and add its words to the folder total.
+Require the overview headings in the CUE outline in `docs/cue/rfc.cue`, where the knowledge base already checks the Web UI RFC headings. Extend the existing `//docs:rfcs_test` in `docs/rfcs.test.mjs` for all four counts. It already walks the pages and finds their RFC folders. Count each page once and add its words to the folder total.
 
 Report affected paths and missing headings. For each exceeded limit, show the count, cap, and how much to cut.
 
@@ -52,4 +50,4 @@ Authors and reviewers judge whether the RFC covers one decision and the overview
 
 ## What other projects do
 
-**Proposed.** Use Python's advice to split proposals with more than one key idea as a test of scope. Follow the Kubernetes template by giving the problem and proposal their own sections, with detailed design further down. Reading time is the basis for the limits. [Python Enhancement Proposal 1](https://peps.python.org/pep-0001/#start-with-an-idea-for-python) and [Kubernetes enhancement proposal template](https://github.com/kubernetes/enhancements/blob/f14d7a29aef265cbe175e3fc7108366015163004/keps/NNNN-kep-template/README.md#motivation)
+Use Python's advice to split proposals with more than one key idea as a test of scope. Follow the Kubernetes template by giving the problem and proposal their own sections, with detailed design further down. Reading time is the basis for the limits. [Python Enhancement Proposal 1](https://peps.python.org/pep-0001/#start-with-an-idea-for-python) and [Kubernetes enhancement proposal template](https://github.com/kubernetes/enhancements/blob/f14d7a29aef265cbe175e3fc7108366015163004/keps/NNNN-kep-template/README.md#motivation)
