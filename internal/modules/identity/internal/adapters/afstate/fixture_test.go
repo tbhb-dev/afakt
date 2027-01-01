@@ -6,10 +6,8 @@ package afstate_test
 import (
 	"bytes"
 	"context"
-	"crypto"
 	"crypto/x509"
 	"encoding/json/v2"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate/afstatetest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
@@ -26,10 +25,9 @@ import (
 )
 
 const (
-	item    = "afakt-af/key"
-	domain  = "prod.example.com"
-	address = "https://af-api.example.com:8444"
-	client  = "made-up-client"
+	item   = "afakt-af/key"
+	domain = "prod.example.com"
+	client = "made-up-client"
 )
 
 // memory is a system's store, which notes each call and can fail one kind of call.
@@ -148,29 +146,7 @@ func (c computer) path(name string) string { return filepath.Join(c.folder, name
 func (c computer) signIn(t *testing.T, key spiffe.Key, sequence uint64) identity.LocalSignIn {
 	t.Helper()
 
-	signer, signs := key.Reveal().(crypto.Signer)
-	if !signs {
-		t.Fatal("not a key that signs")
-	}
-
-	party, errID := spiffe.AFID(c.authority.Domain, client)
-	bundle, errBundle := spiffe.NewBundle(c.authority.Domain, sequence, c.authority.Certificate)
-
-	must(t, errID)
-	must(t, errBundle)
-
-	trust, err := bundle.Marshal()
-	must(t, err)
-
-	block := new(pem.Block)
-	block.Type = "CERTIFICATE"
-
-	block.Bytes = c.authority.IssueFor(t, signer.Public(), []string{party.String()}).Raw
-
-	return identity.LocalSignIn{
-		Address: address, TrustDomain: domain, TrustBundle: trust, ClientID: client,
-		Certificate: string(pem.EncodeToMemory(block)), KeyInFile: false,
-	}
+	return afstatetest.SignIn(t, c.authority, key, sequence)
 }
 
 // answer is the server's part of a sign-in, with a bundle of this sequence number.
