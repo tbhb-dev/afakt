@@ -19,6 +19,7 @@ _PROGRAM_ENV = {
     "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
     "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
     "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
+    "PROGRAM_AF_NEXT": "$(rootpath //cmd/af-next)",
     "PROGRAM_AFAKT_NEXT": "$(rootpath //cmd/afakt-next)",
     "PROGRAM_AFAKT_SERVER_NEXT": "$(rootpath //cmd/afakt-server-next)",
     "PROGRAM_AFAKT_WORKER_NEXT": "$(rootpath //cmd/afakt-worker-next)",
@@ -53,6 +54,7 @@ go_test(
         "//ci/release:build.sh",
         "//ci/release:bundle.py",
         "//ci/release:macos-sign.sh",
+        "//cmd/af-next",  # keep
         "//cmd/afakt",  # keep: the test runs the programs
         "//cmd/afakt-next",  # keep
         "//cmd/afakt-server",  # keep

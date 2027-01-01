@@ -206,7 +206,7 @@ func readListField(t *testing.T, input []byte, value any) {
 func workloadList(t *testing.T, socket string, args ...string) (string, string) {
 	t.Helper()
 
-	path := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
+	path := testutil.Binary(t, os.Getenv("AF_NEXT_TEST_BIN"))
 
 	cmd := new(exec.Cmd)
 	cmd.Path = path
