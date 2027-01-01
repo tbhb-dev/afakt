@@ -22,7 +22,7 @@
 //	bazelisk build --platforms=@rules_go//go/toolchain:windows_amd64 \
 //	  //internal/modules/workloads/internal/osdrivers/windows/hcs/boottest:boottest_test
 //
-// Then run it with -test.v. TEMP needs 10 GB. The test fails without its folder,
+// Then run it with -test.v. TEMP needs 8 GB. The test fails without its folder,
 // and never skips.
 package boottest_test
 
@@ -355,7 +355,8 @@ func TestWrongCertificate(t *testing.T) {
 	began := time.Now()
 
 	_, err := signIn(t, running, other.certificate)
-	if !errors.Is(err, guesttest.ErrHandshake) || !strings.Contains(err.Error(), "bad certificate") {
+	if !errors.Is(err, guesttest.ErrHandshake) ||
+		!strings.Contains(err.Error(), "bad certificate") {
 		t.Errorf("got %v", err)
 	}
 
@@ -392,7 +393,7 @@ func TestFailedVM(t *testing.T) {
 	}
 }
 
-// TestFirstBoot formats a blank sparse workspace attached first, writes a file,
+// TestFirstBoot formats a blank workspace attached first, writes a file,
 // saves, then boots the same workspace again without FirstBoot and reads it.
 func TestFirstBoot(t *testing.T) {
 	t.Parallel()
