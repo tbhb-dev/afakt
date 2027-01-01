@@ -17,7 +17,7 @@ Where a command starts with `af`, run `bazelisk run //cmd/af-next --` in place o
 Search before you write, and change the record that covers the subject instead of adding a second one.
 
 - For a term or a requirement, search the text: `grep -rni "some words" docs/src`.
-- For an architecture page, ask by code: `af kb query type:Architecture code:internal/modules/knowledge`.
+- For an architecture page, ask by code: `af kb query type:Architecture code:internal/modules/secrets`.
 
 ## Follow the page for the kind
 
