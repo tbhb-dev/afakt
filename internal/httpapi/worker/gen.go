@@ -39,6 +39,12 @@ type ServerInterface interface {
 	// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
 	// (POST /v1/workload-instances/{id}/end)
 	ConfirmInstanceEnd(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// PullInstanceImage Have the server pull the private image of an instance.
+	// (POST /v1/workload-instances/{id}/image)
+	PullInstanceImage(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// GetInstanceImageFile Read one file of the private image of an instance.
+	// (GET /v1/workload-instances/{id}/image/files/{digest})
+	GetInstanceImageFile(w http.ResponseWriter, r *http.Request, id InstanceID, digest string, params GetInstanceImageFileParams)
 	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
 	// (GET /v1/workload-instances/{id}/input)
 	ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id InstanceID, params ReadWorkloadInstanceInputParams)
@@ -167,6 +173,96 @@ func (siw *ServerInterfaceWrapper) ConfirmInstanceEnd(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ConfirmInstanceEnd(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PullInstanceImage operation middleware
+func (siw *ServerInterfaceWrapper) PullInstanceImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id InstanceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PullInstanceImage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInstanceImageFile operation middleware
+func (siw *ServerInterfaceWrapper) GetInstanceImageFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id InstanceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "digest" -------------
+	var digest string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "digest", r.PathValue("digest"), &digest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "digest", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetInstanceImageFileParams
+
+	// ------------- Required query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "reservation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInstanceImageFile(w, r, id, digest, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -578,6 +674,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/whoami", wrapper.GetWhoami)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/worker-reports", wrapper.ReportWorker)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/preparation", wrapper.GetInstancePreparation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/image", wrapper.PullInstanceImage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/image/files/{digest}", wrapper.GetInstanceImageFile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/claim", wrapper.ClaimInstance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/input", wrapper.ReadWorkloadInstanceInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/refusal", wrapper.RefuseInstance)
@@ -1252,6 +1350,299 @@ type ConfirmInstanceEnddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ConfirmInstanceEnddefaultApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImageRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *PullInstanceImageJSONRequestBody
+}
+
+type PullInstanceImageResponseObject interface {
+	VisitPullInstanceImageResponse(w http.ResponseWriter) error
+}
+
+type PullInstanceImage200JSONResponse InstanceImage
+
+func (response PullInstanceImage200JSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PullInstanceImage400ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage401ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage401ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage403ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage403ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage404ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage404ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage409ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage409ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage502ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage502ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage503ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage503ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage503TextResponse ServerStopping
+
+func (response PullInstanceImage503TextResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type PullInstanceImagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PullInstanceImagedefaultApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFileRequestObject struct {
+	Id     InstanceID `json:"id"`
+	Digest string     `json:"digest"`
+	Params GetInstanceImageFileParams
+}
+
+type GetInstanceImageFileResponseObject interface {
+	VisitGetInstanceImageFileResponse(w http.ResponseWriter) error
+}
+
+type GetInstanceImageFile200ResponseHeaders struct {
+	ContentLength int64
+}
+
+type GetInstanceImageFile200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       GetInstanceImageFile200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetInstanceImageFile200ApplicationoctetStreamResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetInstanceImageFile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstanceImageFile400ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile401ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile401ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile403ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile403ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile404ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile404ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile503ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile503ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile503TextResponse ServerStopping
+
+func (response GetInstanceImageFile503TextResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type GetInstanceImageFiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetInstanceImageFiledefaultApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -2157,6 +2548,12 @@ type StrictServerInterface interface {
 	// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
 	// (POST /v1/workload-instances/{id}/end)
 	ConfirmInstanceEnd(ctx context.Context, request ConfirmInstanceEndRequestObject) (ConfirmInstanceEndResponseObject, error)
+	// PullInstanceImage Have the server pull the private image of an instance.
+	// (POST /v1/workload-instances/{id}/image)
+	PullInstanceImage(ctx context.Context, request PullInstanceImageRequestObject) (PullInstanceImageResponseObject, error)
+	// GetInstanceImageFile Read one file of the private image of an instance.
+	// (GET /v1/workload-instances/{id}/image/files/{digest})
+	GetInstanceImageFile(ctx context.Context, request GetInstanceImageFileRequestObject) (GetInstanceImageFileResponseObject, error)
 	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
 	// (GET /v1/workload-instances/{id}/input)
 	ReadWorkloadInstanceInput(ctx context.Context, request ReadWorkloadInstanceInputRequestObject) (ReadWorkloadInstanceInputResponseObject, error)
@@ -2395,6 +2792,67 @@ func (sh *strictHandler) ConfirmInstanceEnd(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ConfirmInstanceEndResponseObject); ok {
 		if err := validResponse.VisitConfirmInstanceEndResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PullInstanceImage operation middleware
+func (sh *strictHandler) PullInstanceImage(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request PullInstanceImageRequestObject
+
+	request.Id = id
+
+	var body PullInstanceImageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PullInstanceImage(ctx, request.(PullInstanceImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PullInstanceImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PullInstanceImageResponseObject); ok {
+		if err := validResponse.VisitPullInstanceImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInstanceImageFile operation middleware
+func (sh *strictHandler) GetInstanceImageFile(w http.ResponseWriter, r *http.Request, id InstanceID, digest string, params GetInstanceImageFileParams) {
+	var request GetInstanceImageFileRequestObject
+
+	request.Id = id
+	request.Digest = digest
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInstanceImageFile(ctx, request.(GetInstanceImageFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInstanceImageFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInstanceImageFileResponseObject); ok {
+		if err := validResponse.VisitGetInstanceImageFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -9,10 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
 
 	"oras.land/oras-go/v2/errdef"
 
@@ -184,6 +188,10 @@ type source struct {
 	vmFile  string // A local VM image archive, in place of the pinned image.
 	fetcher vmimage.Fetcher
 	pull    func(ctx context.Context, reference string) (string, error) // Provider.PullImage.
+	// server has the private image of the instance that a named worker prepares. It's nil at
+	// its boot, when the cache has the image.
+	server workloads.InstanceImage
+	pulled *atomic.Int64 // How many bytes of it the server has.
 }
 
 // fetchImages fills dir, a private folder, and returns the image that the
@@ -257,6 +265,10 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 			fetch = from.fetchCached
 		}
 
+		if from.server != nil {
+			fetch = from.fetchServed
+		}
+
 		digest, err := fetch(ctx, layout, target, reference)
 		if err != nil {
 			return "", err
@@ -321,7 +333,8 @@ func naming(image string, err error) error {
 }
 
 // fetchCached puts the layout of afakt's private image into layout from the cache
-// alone, without a request to the server or the registry. Only a named worker uses it.
+// alone, without a request to the server or the registry. A named worker boots with it, once
+// [source.fetchServed] has filled the cache.
 func (from source) fetchCached(ctx context.Context, layout, image, _ string) (string, error) {
 	fetcher := from.fetcher
 	fetcher.CacheOnly = true
@@ -333,6 +346,96 @@ func (from source) fetchCached(ctx context.Context, layout, image, _ string) (st
 	}
 
 	return digest, errors.Join(err)
+}
+
+// fetchServed has the server pull the private image with digest, puts the files that the
+// cache lacks into it from the server, and puts the image's layout into layout. The worker
+// trusts only digest, which the preparation of its own instance has: the manifest has to
+// match it, and each file the manifest.
+func (from source) fetchServed(
+	ctx context.Context, layout, image, digest string,
+) (string, error) {
+	files, err := from.pullServed(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	fetcher := from.fetcher
+	fetcher.Parts = served{image: from.server, sizes: files}
+
+	got, err := fetcher.Image(ctx, workloads.PrivateImage+"@"+digest, runtime.GOARCH, layout)
+	if err == nil || ctx.Err() != nil {
+		return got, errors.Join(err)
+	}
+
+	// An error of the server's file says why already.
+	if _, known := errors.AsType[*workloads.ImageError](err); !known {
+		err = errors.Join(&workloads.ImageError{
+			Kind: workloads.ErrImagePull, Reason: servedReason(err),
+		}, err)
+	}
+
+	return "", fmt.Errorf("%s: %w", image, err)
+}
+
+// pullServed waits until the server has the image, and returns the sizes of its files.
+func (from source) pullServed(ctx context.Context) (map[string]int64, error) {
+	for {
+		pull, err := from.server.Pull(ctx, runtime.GOARCH)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		from.pulled.Store(pull.Progress)
+
+		if pull.Done {
+			sizes := make(map[string]int64, len(pull.Files))
+			for _, file := range pull.Files {
+				sizes[file.Digest] = file.Size
+			}
+
+			return sizes, nil
+		}
+
+		// The server holds each answer, so this only keeps a fast one from a busy loop.
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(ctx.Err())
+		case <-time.After(followDelay):
+		}
+	}
+}
+
+// servedReason says in fixed words why a file from the server didn't make it into the cache.
+func servedReason(err error) string {
+	switch {
+	case errors.Is(err, syscall.ENOSPC):
+		return "the disk is full"
+	case errors.Is(err, vmimage.ErrMismatch), errors.Is(err, vmimage.ErrShort):
+		return "the transfer from the server was interrupted or damaged"
+	default:
+		return "the download from the server failed"
+	}
+}
+
+// served gives the fetcher the files of the image from the server.
+type served struct {
+	image workloads.InstanceImage
+	sizes map[string]int64
+}
+
+// Size returns the size that the server lists for a file.
+func (s served) Size(digest string) (int64, bool) {
+	size, known := s.sizes[digest]
+
+	return size, known
+}
+
+// Open opens a file on the server.
+func (s served) Open(ctx context.Context, digest string) (io.ReadCloser, error) {
+	file, err := s.image.Open(ctx, digest)
+
+	return file, errors.Join(err)
 }
 
 // fetchVM puts the files of the VM image into dir, with the records of what it
