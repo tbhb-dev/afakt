@@ -24,6 +24,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T06:50:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T07:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, events]
 sidebar: {label: Wait and events, order: 2}
@@ -52,11 +56,9 @@ Suppose that a provider's limit ends a launch, and the account resets at night. 
 
 **An old launch ID names its successor.** A read of a launch that another one continues shows that one's ID as `continuedBy` (proposed), in `view`, `list`, and `result`, as [`retried-launch`](../../../../../requirements/server/retried-launch.yaml) requires.
 
-**A [waiting message](messages.md#the-end-of-a-task) keeps the run going,** so `wait` returns after its last turn.
+**Only what the server has recorded is an end.** A time-out, a lost connection, or an error of the server never becomes one.
 
-**Only what the server has recorded is an end.** A time-out, a lost connection, or an error of the server never becomes one. For a worker that's down, see the [supervisor's report](worker-down.md#the-supervisors-report-of-the-end).
-
-![An agent session starts a run, and gets the launch ID once the server accepts it. Next, the session starts the wait command in the background, which reads the state of the run from the server. While nothing changes, the server keeps that request open. During a restart of the server, the request ends without an answer, and the command line asks again. At the end of the workload, its supervisor reports the exit code, and then the worker sends the output and the patch. The read then returns the outcome. The command exits, its harness reports the exit to the session, and the session reads the result.](./wait.d2)
+![An agent session starts a run, and gets the launch ID once the server accepts it. Next, the session starts the wait command in the background, which reads the state of the run from the server. While nothing changes, the server keeps that request open. During a restart of the server, the request ends without an answer, and the command line asks again. At the end of the run, the worker sends the output and the patch, and reports the end. The read then returns the outcome. The command exits, its harness reports the exit to the session, and the session reads the result.](./wait.d2)
 
 | Case | Behavior of `wait` |
 | --- | --- |
@@ -69,7 +71,7 @@ Suppose that a provider's limit ends a launch, and the account resets at night. 
 | A broken connection, or a server restart | Asks again, with growing pauses, for up to 5 minutes without an answer, and never past `--timeout`. Then it exits `1` with `server-unreachable` and the command to run again |
 | No connection at the first request | Fails at once with `server-unreachable` |
 | An ID without a record on the server | Exits `1` with `launch-not-found`. A [restart can lose records](../../engineering/architecture/agents/execution.md#a-launch-on-main), and the message warns that the agent may have run. It doesn't start one again |
-| A run whose worker is down | Goes on waiting until the workload ends. See [While the worker is down](worker-down.md) |
+| A run whose worker is down | Goes on waiting. See [While the worker is down](#while-the-worker-is-down) |
 | Ctrl+C or `SIGTERM` | Exits `2` with the IDs, and the runs go on |
 | A second `wait` for the same run | Gets the same answer, because reading doesn't consume it |
 
@@ -77,28 +79,34 @@ Note that `wait --timeout` limits the wait, and `run --timeout` limits the run.
 
 **Long poll** (proposed): `wait` reads `GET /api/v1/agent-task-states?id=ID&id=ID&holdSeconds=30`. The server answers at once if one of the listed runs is over. Otherwise, it answers when one ends, or after the hold of at most 30 seconds, with the state of each. A `wait` for all runs leaves the ended IDs out of its next read. An end then arrives soon, without a stream of requests. The run's output isn't part of the answer.
 
+### While the worker is down
+
+**`wait` watches the workload, and not the worker.** A worker that's down is no reason for it to return. It returns when runs end, at `--timeout`, or without an answer from the server. When it answers anyway, the entry of an open launch says that its worker is down, for as long as that lasts: `reason: WorkerUnreachable`, as the [states of a launch](../../engineering/architecture/agents/spec/states.md#states) define it after a minute of silence. Rows of `view` and `list` say it too.
+
+**Today, the server learns of a run's end only from its worker.** A run that ends while its worker is down shows as under way until the worker is back, and its end shows then. A `stop` waits for the worker too. How the server learns of an end without the worker comes with the work that keeps a workload running without its worker ([tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242)), and this RFC doesn't design it.
+
+`main` doesn't keep a workload running without its worker yet. The supervisor ends the virtual machine when its worker leaves, through the life pipe in [`serve.go`](../../../../../../../internal/modules/workloads/internal/adapters/vmprovider/serve.go). [Supervision](../../engineering/architecture/workloads/supervision.md#adoption) designs the other way.
+
 ### Output
 
 An agent gets one object of bounded size on standard output, also when the exit status isn't `0`. Each entry has fixed fields, without any text that an agent wrote.
 
 ```json
-{"schema_version":"v1","timedOut":false,"runs":[{"id":"agent_launch_01mb7f0000e008000000000001","agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001","state":"Ended","outcome":"Succeeded","reason":"","exitCode":0,"collection":"Complete","unansweredMessages":0},{"id":"agent_launch_01mb7f0000e008000000000004","agentID":"agent_01mb7f0000e008000000000005","launchID":"agent_launch_01mb7f0000e008000000000004","state":"Running","outcome":"","reason":"","exitCode":null,"collection":"","unansweredMessages":1}]}
+{"schema_version":"v1","timedOut":false,"runs":[{"id":"agent_launch_01mb7f0000e008000000000001","agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001","state":"Ended","outcome":"Succeeded","reason":"","exitCode":0},{"id":"agent_launch_01mb7f0000e008000000000004","agentID":"agent_01mb7f0000e008000000000005","launchID":"agent_launch_01mb7f0000e008000000000004","state":"Running","outcome":"","reason":"","exitCode":null}]}
 ```
 
-`state`, `outcome`, and `reason` are those of the run, with the values of [a launch](../../engineering/architecture/agents/spec/states.md), plus the state [`Collecting`](worker-down.md#the-supervisors-report-of-the-end). `collection` is `Pending` from the end of a workload until the worker has delivered, and `Complete` then. The answer and the files come from [`result`](results.md#af-agent-result). With `--plain`, each run is one line.
-
-`unansweredMessages` counts the [messages](messages.md#the-state-of-a-message) that aren't `Answered`, and [`view`](commands.md#af-agent-list-view-stop-and-delete) shows which. It doesn't change the exit status. A `Succeeded` run has no `Queued` or `Refused` message, but can have an `Interrupted` or a `DeliveryUnknown` one.
+`state`, `outcome`, and `reason` are those of the run, with the values of [a launch](../../engineering/architecture/agents/spec/states.md). The answer and the files come from [`result`](results.md#af-agent-result). With `--plain`, each run is one line.
 
 ### Exit statuses
 
 | Status | Meaning |
 | --- | --- |
 | `0` | Each run `Succeeded`. With `--any`, at least one is over, and each one that's over `Succeeded` |
-| `1` | A run ended another way, its outcome is pending, the wait timed out, an ID is unknown, or the server didn't answer |
+| `1` | A run ended another way, the wait timed out, an ID is unknown, or the server didn't answer |
 | `2` | Interrupted |
 | `4` | Missing credentials |
 
-A harness reports only the status and the output. The error line on standard error gives the case as a code: `launch-failed`, `launch-timed-out`, `launch-cancelled`, `launch-lost`, `launch-refused`, `result-pending`, `wait-timed-out`, `server-unreachable`, or `launch-not-found`. If more than one applies, the first in that order goes into the line.
+A harness reports only the status and the output. The error line on standard error gives the case as a code: `launch-failed`, `launch-timed-out`, `launch-cancelled`, `launch-lost`, `launch-refused`, `wait-timed-out`, `server-unreachable`, or `launch-not-found`. If more than one applies, the first in that order goes into the line.
 
 **`Succeeded` doesn't mean that the agent did its task.** The outcome only says how the launch ended. [`result`](results.md#reliance-on-a-result) has what the agent handed back.
 
@@ -132,7 +140,7 @@ $ af agent events --after h1:4820 --session SESSION_ID
 ```
 
 - **One bounded read** of `GET /api/v1/agent-launch-events?after=CURSOR` (proposed). It returns at most 100 events by default, takes `--limit`, `--session`, and `--label`, and doesn't wait for more. `more` says that the next read has further events. A `--watch` option belongs to the later work on streaming.
-- **Source.** The events are the [agent launch events](../../terms/agent-launch-event.md) that the architecture pages plan to commit with each [change of a launch](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database). Each one has IDs, a state, and codes, but no prompt or output. A worker that's down isn't a change of state, and neither is a [message](messages.md) or a turn, so none makes an event. The end of a launch doesn't say that the run is over, because another launch can follow. [`wait`](#the-end-of-a-run) says that. Only an ignored cancel adds an event, when afakt ends that launch as `CancelIgnored`.
+- **Source.** The events are the [agent launch events](../../terms/agent-launch-event.md) that the architecture pages plan to commit with each [change of a launch](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database). Each one has IDs, a state, and codes, but no prompt or output. A worker that's down isn't a change of state, so it doesn't make an event. The end of a launch doesn't say that the run is over, because another launch can follow. [`wait`](#the-end-of-a-run) says that.
 - **Cursor.** It's opaque, and `list --json` gives the first one.
 - **Order.** Each event gets its position from one counter row, which the transaction updates as its last write. A plain database sequence hands out numbers before the commit, and a reader could pass a number that appears later.
 - **Store.** The read doesn't use NATS, whose [stream](../../engineering/architecture/events/delivery.md#streams) keeps events for at most 24 hours.

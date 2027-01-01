@@ -6,7 +6,6 @@ shape: sequence_diagram
 session: Agent session
 cli: af
 server: afakt-server
-supervisor: Workload supervisor
 worker: afakt-worker
 
 session -> cli: "run"
@@ -17,8 +16,8 @@ session -> cli: "wait"
 cli -> server: "read, kept open"
 server -> server: "restarts"
 cli -> server: "read again"
-supervisor -> server: "exit code"
 worker -> server: "output and patch"
+worker -> server: "end of the run"
 server -> cli: "outcome"
 cli -> session: "exit status"
 session -> cli: "result"

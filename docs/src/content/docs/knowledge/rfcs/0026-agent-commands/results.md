@@ -24,6 +24,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2027-01-01T06:50:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2027-01-01T07:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, cli, workloads]
 sidebar: {label: Results and changes, order: 3}
@@ -62,9 +66,7 @@ The fields come from a workload's [input and output](../../engineering/architect
 
 **One command for the result and the files.** Proposed: `result` also covers what an `agent output` command would do. `--output-dir DIR` writes the stored files of the output folder to a new folder, and `--workspace-dir DIR` those of a workspace without a repository. `af` unpacks them by the [fixed rules for a person](../../engineering/architecture/workspaces/trust.md#unpacking-for-a-person), and reports the number of entries that it left out. Also proposed: `run` turns on the output folder for every run, and a caller doesn't have to ask for it.
 
-- **After [messages](messages.md),** `answer` is that of the last turn. The patch and the stored files include the work of earlier turns, and afakt checks the results schema once, after the last one. A file from an earlier turn can still be there.
 - **A run that isn't over** doesn't print anything on standard output, and fails with `launch-running`, as on `main`. That includes the time between two launches. The ID of a launch that another one continues gives that old launch, with `continuedBy`.
-- **A [`Collecting` launch](worker-down.md#the-supervisors-report-of-the-end)** fails with `result-pending`. A launch that has its outcome while the worker is down prints what there is, with `output.phase: "Pending"` and without a patch.
 - **Any outcome but `Succeeded`** prints what there is, and then one error line with the outcome, the reason, whether output is missing, and whether the workload may still run.
 - **Plain text** prints the answer on standard output, and the harness's errors on standard error.
 - **Exit statuses:** `0` only for `Succeeded`, `1` for anything else, `2` for an interrupt, and `4` for missing credentials.
@@ -75,35 +77,59 @@ A `Succeeded` launch tells how it ended, and not whether the agent did its task.
 
 ## `af agent diff`
 
-The short way to a workload's diff by an agent ID.
+Reads the patch that the server keeps for a launch: the changes in the workspace at its end.
 
 ```sh
 af agent diff --stat agent_01mb7f0000e008000000000000
 af agent diff agent_launch_01mb7f0000e008000000000001 | git apply --check
 ```
 
-It has one patch format, and the options of [`workload diff`](../../engineering/architecture/workloads/command-execution.md#changes): `--stat`, `--name-only`, `--from REV`, and `-c NAME`. RFC 0003 doesn't specify that command yet. Compared with it, an agent brings these differences:
+It reads only that stored patch (proposed). That works without the workload and its worker. An agent ID means the newest launch, and a launch ID picks one. The launches of an agent share a workspace and its start commit, so a later patch has the earlier changes too.
 
-| Case | `agent diff` |
-| --- | --- |
-| An agent has more than one launch | An agent ID means the newest one, and a launch ID picks one. The launches share a workspace and its start commit, so a later patch has earlier changes too |
-| The launch waits in the queue | Fails, because it doesn't have a workload yet |
-| The launch runs | Shows what `workload diff` shows |
-| The launch has ended | Reads the stored patch, which the server keeps after somebody deletes the workload, for as long as the launch's output |
-| `--from` or `-c` without the workload | Fails, because both need it |
-| The workload has ended, and the worker hasn't delivered the patch | Fails, and says that the patch is pending |
-| No repository, or no whole patch | Fails with the reason, and points to `result --workspace-dir` where that has the files |
+- **Options** are `--stat`, `--name-only`, and `--json`. `af` works out the first two from the stored patch. `--from REV` and `-c NAME` belong to [`workload diff`](../../engineering/architecture/workloads/command-execution.md#changes), which compares on the workload's disks, and `agent diff` doesn't have them (proposed).
+- **Output** is the patch, byte for byte, also for an agent, because a patch isn't a structured read. For an empty patch, `af` doesn't print anything. `af` never prints a part of a patch, because [a part can still apply](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part), and so it has no default bound. A large patch can fill an agent's context, so look with `--stat` first. On a terminal, control characters show as text, as for [`logs`](commands.md#af-agent-logs).
+- **With `--json`,** standard output gets one object:
 
-### Origin of the patch
+```json
+{"schema_version":"v1","launch":{"agentID":"agent_01mb7f0000e008000000000000","launchID":"agent_launch_01mb7f0000e008000000000001"},"patch":{"size":4812,"sha256":"DIGEST","text":"diff --git …"}}
+```
 
-[The patch in the first part](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part) defines it. The input and output page [collects the output folder](../../engineering/architecture/workloads/input-output.md#when-afakt-collects-it) at the end too, and doesn't mention the patch. When the supervisor asks, the guest agent makes the patch at the end of each instance that started from a commit, including an end after a stop or a deadline. Its limits are 8 MiB and one minute, and on `main` the supervisor doesn't ask for it yet.
+A patch that isn't valid UTF-8 comes as `base64` in place of `text`. With `--stat` or `--name-only`, `patch` has `files` in place of both. Each one has its `path`, and an `oldPath` after a rename. `--stat` adds the `added` and `deleted` lines, which are `null` for a binary file.
 
-### Content of the patch
+### When there's no patch to print
 
-It goes from the start commit to the files on disk, and covers committed and uncommitted changes alike. **The agent's commits are in it only as changed files, and not as commits.** Work that isn't in the files, such as a commit on another branch, isn't in it. A new file that an ignore rule excludes isn't in it, even if the agent committed it, and neither are nested repositories. A trial of the patch's Git steps shows the first two cases. Whoever applies a patch does so on their own copy of the start commit.
+| Case | Error code | What the message and hint give |
+| --- | --- | --- |
+| The patch is pending: the server has neither a patch nor the reason why there's none. That's so for a run that isn't over, and until the worker has delivered | `patch-pending` | The hint is `af agent wait ID` for a run that isn't over, and otherwise the same `diff` again |
+| The patch is missing: the launch has ended, and there's no whole one | `patch-missing` | The reason, such as the size limit or a broken transfer. While the workload exists, its disks still have the files |
+| The workspace started without a repository | `no-repository` | The hint is `af agent result ID --workspace-dir DIR` |
+| The server has no record of the ID | `launch-not-found` | As for `wait` |
 
-## Uncommitted edits at a time limit
+For an agent ID, a run that isn't over is pending also between two launches. The ID of an ended launch still gives that launch's patch.
+
+**After somebody deletes the workload,** a stored patch still prints, with the same options, for as long as the launch's output. A missing patch stays `patch-missing`, and the delete also takes the files. A delete doesn't lose a pending patch, because the [worker keeps it](../../../../../requirements/worker/patch-until-stored.yaml) until the server has it.
+
+Each of these cases leaves standard output empty. With `--json`, standard error gets one object:
+
+```json
+{"code":"patch-missing","message":"The launch agent_launch_01mb7f0000e008000000000001 has no patch, because it was over 8 MiB.","hint":"af agent result agent_launch_01mb7f0000e008000000000001","exit_code":1}
+```
+
+Exit statuses: `0` with a patch, also an empty one, `1` for each case above and for `server-unreachable`, `2` for an interrupt, and `4` for missing credentials.
+
+## The patch
+
+[The patch in the first part](../../engineering/architecture/workspaces/contents.md#the-patch-in-the-first-part) says who makes it and when. The guest agent makes it at the end of each instance that started from a commit. A stop or a deadline doesn't change that. Its limits are 8 MiB and one minute. On `main`, the guest can make one, and the supervisor doesn't ask for it yet.
+
+It goes from the start commit to the files on disk, by one rule:
+
+- **Every file that the agent committed is in it,** also one that it added by force although an ignore rule matches it.
+- **An uncommitted file is in it unless an ignore rule matches it.**
+
+Committed means in the commit that the workspace's `HEAD` names at the end (proposed). The code on `main` leaves out committed files that a rule matches, and [the steps of the patch](../../engineering/architecture/workspaces/contents.md#the-patch) add them.
+
+**The agent's commits are in it only as changed files, and not as commits.** Work that isn't in the files, such as a commit on another branch, isn't in it. Nested repositories stay out. Whoever applies a patch does so on their own copy of the start commit, and treats it as a change from a stranger.
+
+### Uncommitted edits at a time limit
 
 **The caller gets one patch with everything in the files, committed or not, and afakt doesn't add a commit of its own.** A time limit gives the same patch as any other end. Because a caller can't tell the committed part from the rest, it treats the whole patch as unfinished work.
-
-A patch over the limit, or one that doesn't arrive in time, disappears with the workload if somebody deletes it.

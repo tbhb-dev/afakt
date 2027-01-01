@@ -17,7 +17,7 @@ x-afakt-verification:
   same-files:
     method: test
     level: part
-    shows: Applied to that commit in another copy of the repository, the patch gives the files in `/workspace`, with the uncommitted ones. Ignored files and nested repositories aren't in it.
+    shows: Applied to that commit in another copy of the repository, the patch gives the files in `/workspace`, with the uncommitted ones and each committed file, also one that an ignore rule matches. Uncommitted files that a rule matches, and nested repositories, aren't in it.
   every-end:
     method: test
     level: part
