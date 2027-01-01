@@ -148,11 +148,6 @@ func (m *Module) Report(ctx context.Context, report workloads.Report) (workloads
 		return workloads.Answer{}, err
 	}
 
-	// The save above had the whole hold, so only the wait gets shorter.
-	if m.reportWait > 0 {
-		defer time.AfterFunc(m.reportWait, cancel).Stop()
-	}
-
 	if wait() {
 		return workloads.Answer{}, workloads.ErrRemoved
 	}
