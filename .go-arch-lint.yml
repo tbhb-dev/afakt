@@ -284,7 +284,6 @@ components:
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_installation: {in: internal/adapter/outbound/installation}
   out_releasetest: {in: internal/adapter/outbound/releasetest}
-  out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   # support, one each
   s_atomicfile: {in: internal/support/atomicfile}
   s_capture: {in: internal/support/capture}
@@ -724,9 +723,6 @@ deps:
     canUse: [oci_registry, xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
-  out_hcs_boot:
-    mayDependOn: [driver_windows_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload,
-                  s_guestconn, api_guest]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal], canUse: [term, pty, rapid]}
   s_cow: {mayDependOn: [s_cow, drv_files], canUse: [rapid]}  # Only a test can use rapid.

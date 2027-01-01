@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -336,12 +337,13 @@ type server struct {
 func newServer(t *testing.T) *server {
 	t.Helper()
 
-	path := sqlitetest.Path(t)
+	path := sqlitetest.FastPath(t)
+	file, _, _ := strings.Cut(path, "?")
 	now := noon()
 
 	held := new(lock)
 	made := &server{
-		path: path, db: open(t, path), domain: trustDomain, now: &now, log: new(bytes.Buffer),
+		path: file, db: open(t, path), domain: trustDomain, now: &now, log: new(bytes.Buffer),
 		records: new(records), keys: new(keys), lock: held,
 		pki: recorder{
 			PKI: pki.PKI{}, mutex: new(sync.Mutex), made: new([]secrets.Bytes), lock: held,

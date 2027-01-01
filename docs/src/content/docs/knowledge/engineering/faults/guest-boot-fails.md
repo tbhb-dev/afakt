@@ -118,7 +118,7 @@ On a Mac, afakt attaches each disk with the caching mode `cached`. The trials fo
 | `Windows refused to start the supervisor outside this program's job object` | A job object holds afakt and doesn't allow a breakaway. Start afakt from a program outside that job |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
-`afakt-next` doesn't have these texts. In a trial on a Mac, a VM image with guest programs from before the [check of the host by its ID](../security/controls/one-connection-per-boot.md) made `run` fail with `workload ended with outcome Failed (reason: BootFailed)`.
+`af-next` doesn't have these texts. In a trial on a Mac, a VM image with guest programs from before the [check of the host by its ID](../security/controls/one-connection-per-boot.md) made `run` fail with `workload ended with outcome Failed (reason: BootFailed)`.
 
 After 90 seconds without a ready supervisor, the error is `context deadline exceeded: its log is` and the path, without a reason.
 
