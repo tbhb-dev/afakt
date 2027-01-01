@@ -13,6 +13,7 @@ go_library(
         "errors.go",
         "rule.go",
         "rule_citations.go",
+        "rule_code.go",
         "rule_links.go",
         "rule_schema.go",
     ],
@@ -24,6 +25,7 @@ go_library(
 go_test(
     name = "lint_test",
     srcs = [
+        "rule_code_test.go",
         "rule_links_test.go",
         "rule_test.go",
     ],

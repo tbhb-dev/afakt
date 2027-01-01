@@ -114,6 +114,37 @@ func TestLevelOn(t *testing.T) {
 	}
 }
 
+// Code that's gone blocks on every page but an unfinished or retired one.
+//
+//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
+func TestLevelOnGone(t *testing.T) {
+	t.Parallel()
+
+	for status, over := range map[string]bool{
+		domain.WIP: true, "retired": true, "deprecated": true,
+		"": false, "draft": false, "approved": false, "stable": false,
+	} {
+		page := &domain.Page{
+			Kind: domain.Kind{StatusKey: "status"}, Data: map[string]any{"status": status},
+		}
+		gone, other := rule("page.gone"), rule("page.other")
+		gone.Gone = true
+
+		want := lint.Error
+		if over {
+			want = lint.Advice
+		}
+
+		if got := gone.LevelOn(page); got != want {
+			t.Errorf("%q: got %q, want %q", status, got, want)
+		}
+
+		if got := other.LevelOn(page); got != lint.Error {
+			t.Errorf("%q: another rule got %q", status, got)
+		}
+	}
+}
+
 //nolint:exhaustruct_v5 // Tests set only the fields under inspection.
 func finding(name lint.Name, page string, start int) lint.Finding {
 	f := lint.Finding{Rule: name}

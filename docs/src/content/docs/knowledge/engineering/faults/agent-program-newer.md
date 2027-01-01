@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestAgyTokenProxy"
+  - test: "internal/bootstrap/workload/workload_internal_test.go#TestAgyTokenProxy"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]

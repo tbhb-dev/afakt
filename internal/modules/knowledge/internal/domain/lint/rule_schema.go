@@ -41,7 +41,7 @@ func schemaRules() []Rule {
 
 func schemaRule(name Name, missing bool, summary, why, fix string) Rule {
 	return Rule{
-		Name: name, Level: Error, Missing: missing,
+		Name: name, Level: Error, Missing: missing, Gone: false,
 		Summary: summary, Why: why, Fix: fix, Check: SchemaCheck{},
 	}
 }

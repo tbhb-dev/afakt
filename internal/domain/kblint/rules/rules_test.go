@@ -185,9 +185,10 @@ const (
 func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) []kblint.Problem {
 	t.Helper()
 
-	return corpusProblems(
-		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil, Files: nil},
-	)
+	corpus := &kb.Corpus{Pages: append(peers, page), SitePages: nil, Files: nil}
+	corpus.Hold(kb.Files{Data: map[string][]byte{"code.go": nil}})
+
+	return corpusProblems(t, name, page, corpus)
 }
 
 func corpusProblems(
@@ -505,6 +506,25 @@ func TestReplacementLoop(t *testing.T) {
 	}
 }
 
+// Only the rules that find code that's gone are advice on a retired page.
+func TestGoneRules(t *testing.T) {
+	t.Parallel()
+
+	var gone []kblint.Name
+
+	for _, rule := range rules.All() {
+		if rule.Gone {
+			gone = append(gone, rule.Name)
+		}
+	}
+
+	slices.Sort(gone)
+
+	if want := []kblint.Name{nameMissing, "path.missing", testMissing}; !slices.Equal(gone, want) {
+		t.Errorf("got %q", gone)
+	}
+}
+
 // Each rule reports a page that breaks it, and not the page without that mistake.
 // kbcue has the examples of the schema rules, and app/kb those of page.unreadable.
 //
@@ -519,6 +539,10 @@ func TestEveryRuleHasExample(t *testing.T) {
 	}
 	examples := map[kblint.Name]func(page *kb.Page){
 		"id.duplicate":          func(page *kb.Page) { page.Data[idKey] = permanentID },
+		nameMissing: func(page *kb.Page) {
+			page.Data[codeKey] = []any{map[string]any{"file": "code.go", "names": []any{"gone"}}}
+		},
+		testMissing: func(page *kb.Page) { page.Data["test"] = "gone_test.go#TestA" },
 		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
 		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
 		"relation.broken":       relation("part-of", missingMarkdown),

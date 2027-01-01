@@ -23,9 +23,9 @@ const (
 
 // All returns the built-in error rules.
 //
-//nolint:exhaustruct_v5 // Unset Missing keeps these findings at error level.
+//nolint:exhaustruct_v5 // Unset Missing and Gone keep a finding at error level.
 func All() []Rule {
-	return append(schemaRules(), []Rule{
+	return append(append(schemaRules(), codeRules()...), []Rule{
 		{
 			Name: "page.unreadable", Level: Error,
 			Summary: "A page cannot be read.",
@@ -48,7 +48,7 @@ func All() []Rule {
 			Check:   CorpusCheck(checkLinks),
 		},
 		{
-			Name: "path.missing", Level: Error,
+			Name: "path.missing", Level: Error, Gone: true,
 			Summary: "A page names code that isn't there.",
 			Why:     "The code no longer leads to the page.",
 			Fix:     "Name the code's new path, or remove the entry.",

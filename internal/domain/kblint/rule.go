@@ -36,6 +36,7 @@ type Rule struct {
 	Name              Name
 	Level             Level
 	Missing           bool
+	Gone              bool // The rule finds code that left the file or repository.
 	Summary, Why, Fix string
 	Check             Check
 }
@@ -59,9 +60,10 @@ func (CorpusCheck) scope() Scope { return "corpus" }
 // Scope returns the kind of check.
 func (r Rule) Scope() Scope { return r.Check.scope() }
 
-// LevelOn accounts for unfinished pages when the rule detects missing content.
+// LevelOn makes advice of what an unfinished page misses, and of code that's gone
+// from under an unfinished or retired one.
 func (r Rule) LevelOn(p *kb.Page) Level {
-	if r.Missing && p.Status() == kb.WIP {
+	if (r.Missing || r.Gone) && p.Status() == kb.WIP || r.Gone && p.Retired() {
 		return Advice
 	}
 

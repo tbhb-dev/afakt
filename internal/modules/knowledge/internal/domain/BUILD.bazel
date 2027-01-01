@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "errors.go",
         "page.go",
+        "page_code.go",
         "page_place.go",
         "view.go",
     ],
@@ -22,6 +23,7 @@ go_library(
 go_test(
     name = "domain_test",
     srcs = [
+        "page_code_test.go",
         "page_rules_test.go",
         "page_test.go",
         "page_text_test.go",

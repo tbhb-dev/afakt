@@ -92,6 +92,7 @@ type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
 	Files     []string // The files that the reader listed, in order.
+	named     map[string][]byte
 }
 
 // HasFile reports whether the view has the file or, for a name that ends in a
