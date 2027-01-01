@@ -168,7 +168,7 @@ func TestBoot(t *testing.T) {
 	boottest.Run(t, boottest.System{Boot: setup, Hold: hold, Kernel: "vz-arm64"})
 }
 
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestTerminal(t *testing.T) {
 	guest := setup(t, "").Launch(t)
 	terminal, sleep := boottest.Command("stty", "size"), boottest.Command("sleep", "60")
@@ -199,7 +199,7 @@ func TestTerminal(t *testing.T) {
 
 // The second boot has the first one's workspace, and is held open.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestAttach(t *testing.T) {
 	boot := setup(t, "", "sh", "-c",
 		"touch started; head -c 3000000 /dev/zero | tr '\\0' x; exit 5")
@@ -248,7 +248,7 @@ func TestFourAtOnce(t *testing.T) {
 // itself, and stops before it formats a disk that has some. The console of this
 // failed start says why.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestScratchWithData(t *testing.T) {
 	boot := setup(t, "")
 	boot.Machine.CommandLine = strings.Replace(boot.Machine.CommandLine, newScratch, "", 1)
@@ -306,7 +306,7 @@ func vmProcess(t *testing.T, disk string) int {
 	ctx, cancel := context.WithTimeout(t.Context(), bootLimit)
 	defer cancel()
 
-	//nolint:gosec // A file in the test's own folder.
+	// A file in the test's own folder.
 	holders, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-t", "--", disk).Output()
 	if err != nil {
 		t.Fatalf("lsof: %v", err)
@@ -315,7 +315,7 @@ func vmProcess(t *testing.T, disk string) int {
 	var found []int
 
 	for _, field := range strings.Fields(string(holders)) {
-		//nolint:gosec // A PID from lsof.
+		// A PID from lsof.
 		name, err := exec.CommandContext(ctx, "/bin/ps", "-o", "comm=", "-p", field).Output()
 		if err != nil ||
 			!strings.Contains(string(name), "com.apple.Virtualization.VirtualMachine") {
@@ -340,7 +340,7 @@ func vmProcess(t *testing.T, disk string) int {
 
 // A VM fails when the process that macOS runs it in dies.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestFailedVM(t *testing.T) {
 	boot := setup(t, "")
 	guest := boot.Launch(t)
@@ -358,7 +358,7 @@ func TestFailedVM(t *testing.T) {
 
 // A program in the container dials the guest's port 200 times after the sign-in.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestStray(t *testing.T) {
 	helper, err := os.ReadFile(filepath.Join(inputs(t), "dial"))
 	if err != nil {
@@ -401,7 +401,7 @@ func (r *slowReader) Write(data []byte) (int, error) {
 // The first pause holds up the command, because the guest keeps at most 16 MiB of
 // its output. The command has ended long before the second one is over.
 //
-//nolint:paralleltest // One VM at a time keeps the times comparable.
+// One VM at a time keeps the times comparable.
 func TestSlowReader(t *testing.T) {
 	const size = 30<<20 + 8<<10
 
