@@ -58,9 +58,13 @@ try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await page.addInitScript(mode => localStorage.setItem("starlight-theme", mode), colorScheme)
     await page.clock.install()
-    const pause = async () => page.clock.pauseAt(await page.evaluate(() => Date.now()))
     await page.goto(base + path + "/")
     const card = page.locator(".term-card"), words = page.locator(uses), word = words.first()
+    const pause = async () => {
+      const open = await card.isVisible()
+      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 5000)
+      assert.equal(await card.isVisible(), open, "Pausing the clock doesn't open or close the card")
+    }
     const definition = await word.evaluate(node => document.getElementById(node.getAttribute("aria-describedby")).textContent)
     assert.ok(definition.endsWith("."), "A screen reader gets the definition as the word's description")
     assert.equal(await page.locator("[data-term]").count() > await page.locator("[data-term][tabindex]").count(),
