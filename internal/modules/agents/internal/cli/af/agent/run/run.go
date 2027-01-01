@@ -89,7 +89,7 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		"started, it says so.\n\n" +
 		"Exit status: 0 if the server accepted the launch, and on help. 1 on any failure. 2 on " +
 		"an interrupt."
-	cmd.Example = "  afakt agent run --harness claude --llm-profile claude-code:primary " +
+	cmd.Example = "  af agent run --harness claude --llm-profile claude-code:primary " +
 		"--image sha256:DIGEST --repo OWNER/NAME -p 'Review the last commit.'"
 	// The argument isn't repeated, because it can be a prompt or a secret.
 	cmd.Args = cli.WrapArgs(func(_ *cobra.Command, args []string) error {

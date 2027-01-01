@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	wire "go.tbhb.dev/afakt/sdk/go/agents"

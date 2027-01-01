@@ -27,6 +27,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/af-next",
     visibility = ["//visibility:private"],
     deps = [
+        "//internal/modules/agents/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",

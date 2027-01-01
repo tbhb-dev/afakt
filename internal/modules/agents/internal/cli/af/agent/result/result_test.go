@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/result"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/sdk/go/agents"
 )
@@ -16,7 +16,7 @@ const (
 	launchID   = "agent_launch_01kc000000e008000000000001"
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
-	view       = "afakt-next workload view " + workloadID
+	view       = "af-next workload view " + workloadID
 
 	failedCode, timedOutCode, maybe = "launch-failed", "launch-timed-out", "may be missing"
 )
@@ -149,7 +149,7 @@ func check(
 
 	err := result.Show(result.View{
 		Format: cli.ModePlain, Out: &out, ErrOut: &errOut, Screen: nil,
-		Invocation: func() string { return "afakt-next" },
+		Invocation: func() string { return "af-next" },
 	}, launch)
 	if err == nil {
 		t.Errorf("%s: no failure", name)

@@ -1,11 +1,10 @@
 ---
 type: CLI Reference
-title: afakt-next-agent-run(1)
+title: af-next-agent-run(1)
 description: Queue a run of an agent that nobody steers.
 sidebar:
-  label: afakt-next agent run
-  order: 6.17
-tags: [afakt, cli, agents]
+  label: af-next agent run
+tags: [af, cli, agents]
 status: draft
 generated:
   - role: generated
@@ -13,33 +12,33 @@ generated:
     model: anthropic:claude-sonnet-5-6
     at: "2026-12-31T13:10:32Z"
 x-afakt-paths:
-  - internal/modules/agents/internal/cli/afakt/agent/run/
+  - internal/modules/agents/internal/cli/af/agent/run/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# afakt-next-agent-run(1)
+# af-next-agent-run(1)
 
 ## Name
 
-afakt-next-agent-run - run an agent that nobody steers
+af-next-agent-run - run an agent that nobody steers
 
 ## Synopsis
 
 ```text
-afakt-next --socket PATH agent run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST (-p TEXT | -f FILE) [--model NAME] [--effort LEVEL] [--timeout TIME] [--repo REPO [--ref REF]]
+af-next --socket PATH agent run --harness NAME --llm-profile PROVIDER:NAME --image DIGEST (-p TEXT | -f FILE) [--model NAME] [--effort LEVEL] [--timeout TIME] [--repo REPO [--ref REF]]
 ```
 
 ## Description
 
-The command queues one launch of a coding agent in a new workload through the server's Unix socket, and prints the ID of the launch. The agent goes on after the command has ended. Read its result later with [`afakt-next agent result`](afakt-next-agent-result.1.md).
+The command queues one launch of a coding agent in a new workload through the server's Unix socket, and prints the ID of the launch. The agent goes on after the command has ended. Read its result later with [`af-next agent result`](af-next-agent-result.1.md).
 
 The prompt goes to the agent unchanged. Its limit is 256 KiB, or 184 KiB for `agy`. It has to be UTF-8 text with more than white space, and without a NUL byte.
 
 With `--repo`, the agent starts in a clone of a public repository. A run has no credentials for a forge, so the server can't give it a private one, and the agent can't push. Without `--repo`, it starts in an empty folder. For `agent run` to work with `--repo`, the worker's virtual machine image has to be one that can clone a repository.
 
-The command never sends the request twice. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`afakt-next agent result`](afakt-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `afakt-next workload list` shows the workload of a launch that has one.
+The command never sends the request twice. If nobody knows whether the launch started, it says that the agent may be running, with the ID of the launch if the server gave one. Don't run the command again before you've checked, because a second agent uses the account's limits again. `launch-unconfirmed` is the error with an ID, and [`af-next agent result`](af-next-agent-result.1.md) reads that launch. `launch-unknown` is the error without one, and `af-next workload list` shows the workload of a launch that has one.
 
 ## Options
 
@@ -101,6 +100,6 @@ The command never sends the request twice. If nobody knows whether the launch st
 Queue a review of a public repository, and read it later. This example uses `AFAKT_NEXT_SOCKET` and the image's digest in `DIGEST`:
 
 ```sh
-afakt-next agent run --harness claude --llm-profile claude-code:primary --image "$DIGEST" \
+af-next agent run --harness claude --llm-profile claude-code:primary --image "$DIGEST" \
   --repo tbhb-dev/vale-tbhb-dev -p 'Review the last commit.'
 ```

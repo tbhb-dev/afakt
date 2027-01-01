@@ -89,7 +89,7 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 		"object with the whole result.\n\n" +
 		"Exit status: 0 if the agent succeeded or on help, 1 if it didn't succeed, hasn't " +
 		"finished, or the server can't say, 2 on an interrupt."
-	cmd.Example = "  afakt agent result LAUNCH"
+	cmd.Example = "  af agent result LAUNCH"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		// The argument isn't repeated, because someone can have pasted a secret.

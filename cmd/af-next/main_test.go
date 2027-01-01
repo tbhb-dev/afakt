@@ -140,3 +140,27 @@ func TestWorkloadRequiresSocket(t *testing.T) {
 		}
 	}
 }
+
+// Inside a workload nothing names a socket, so agent run and agent result refuse with
+// socket-required before connecting anywhere when no variable is set.
+func TestAgentRequiresSocket(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range []string{
+		"agent run --harness claude --llm-profile claude-code:primary --image " + e2eDigest +
+			" -p hello",
+		"agent result " + e2eLaunchID,
+	} {
+		var out, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: strings.Fields(args), Stdin: strings.NewReader(""),
+			Stdout: &out, Stderr: &stderr, Version: e2eVersion,
+			LookupEnv: func(string) (string, bool) { return "", false },
+		})
+		if status != 1 || out.Len() != 0 ||
+			!strings.HasPrefix(stderr.String(), "error: socket-required: ") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", args, status, &out, &stderr)
+		}
+	}
+}

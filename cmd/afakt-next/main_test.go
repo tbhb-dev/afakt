@@ -69,6 +69,7 @@ func TestStart(t *testing.T) {
 		{"--wrong", 1, "", "error: usage: unknown flag: --wrong\n"},
 		{"wrong", 1, "", `error: usage: unknown command "wrong" for "afakt"` + "\n"},
 		{"workload list", 1, "", `error: usage: unknown command "workload" for "afakt"` + "\n"},
+		{"agent run", 1, "", `error: usage: unknown command "agent" for "afakt"` + "\n"},
 	} {
 		status, stdout, stderr := started(t, strings.Fields(test.args)...)
 		if status != test.status || stdout != test.stdout || stderr != test.stderr {

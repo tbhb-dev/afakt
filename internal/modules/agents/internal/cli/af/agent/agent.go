@@ -7,8 +7,8 @@ package agent
 import (
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/result"
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent/run"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/result"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent/run"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )

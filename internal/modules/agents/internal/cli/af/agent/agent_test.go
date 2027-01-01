@@ -19,7 +19,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/afakt/agent"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/cli/af/agent"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
@@ -31,7 +31,7 @@ const (
 	submitPath = "/api/v1/agent-launch-requests"
 	resultPath = "/api/v1/agent-launches/" + launchID + "/result"
 	digest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	invocation = "afakt-next --socket /run/s"
+	invocation = "af-next --socket /run/s"
 	readIt     = invocation + " agent result " + launchID
 
 	succeeded = `"outcome":"Succeeded","reason":"","exitCode":0`
@@ -167,7 +167,7 @@ type line struct {
 	env     map[string]string
 }
 
-// root builds the commands as afakt-next does.
+// root builds the commands as af-next does.
 func (l line) root(args []string) *cobra.Command {
 	process := cli.Process{
 		Args: args, Stdin: l.stdin, Stdout: l.out, Stderr: l.errOut, Version: "v1",
@@ -176,11 +176,11 @@ func (l line) root(args []string) *cobra.Command {
 
 			return value, set
 		},
-		Program: "afakt-next",
+		Program: "af-next",
 	}
 
 	root := new(cobra.Command)
-	root.Use = "afakt"
+	root.Use = "af"
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetFlagErrorFunc(cli.FlagErrorFunc)
 	root.SetArgs(args)
@@ -202,7 +202,7 @@ func (l line) root(args []string) *cobra.Command {
 	return root
 }
 
-// status runs a built command line as afakt-next does, and returns its status.
+// status runs a built command line as af-next does, and returns its status.
 func status(ctx context.Context, root *cobra.Command) int {
 	return cli.Exit(
 		root.ExecuteContext(ctx), root.ErrOrStderr(), cli.OutputMode{Format: "", Agent: false},

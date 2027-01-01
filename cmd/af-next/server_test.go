@@ -26,16 +26,18 @@ import (
 const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
+	e2eLaunchID     = "agent_launch_01kc000000e008000000000001"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eVersion      = "v1.2.3"
 	versionKey      = "version"
 	workloadWord    = "workload"
+	runWord         = "run"
 	socketOption    = "--" + serverclient.SocketFlag
 	shortName       = "af"
-	e2eImage        = "example.test/agent@sha256:" +
-		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eDigest       = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	e2eImage        = "example.test/agent@" + e2eDigest
 
 	oldVersion, newVersion = "v1.0.0", "v2.0.0"
 	olderAdvice            = "The running afakt server (v1.0.0) is older than this afakt " +
@@ -349,7 +351,7 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 	)
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "/bin/agent")
+		socketOption, socket, workloadWord, runWord, "--image", e2eImage, "--", "/bin/agent")
 	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
@@ -396,10 +398,71 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 	socket := serve(t, otherServer{oldVersion, unknownRoute})
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "agent")
+		socketOption, socket, workloadWord, runWord, "--image", e2eImage, "--", "agent")
 	want := "error: not-found: no such route. " + olderAdvice + "\n"
 
 	if status != 125 || stdout != "" || stderr != want {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
+}
+
+// serveAgent runs a stand-in server for agent launch submission and result reads.
+func serveAgent(t *testing.T) string {
+	t.Helper()
+
+	const (
+		submitPath   = "/api/v1/agent-launch-requests"
+		resultPath   = "/api/v1/agent-launches/" + e2eLaunchID + "/result"
+		launchHeader = `{"launchID":"` + e2eLaunchID + `"`
+	)
+
+	var reads int
+
+	return serve(t, http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodPost && req.URL.Path == submitPath:
+			writer.Header().Set("Location", resultPath)
+			writeJSONResp(writer, http.StatusAccepted, json.RawMessage(launchHeader+`}`))
+		case req.Method == http.MethodGet && req.URL.Path == resultPath:
+			reads++
+			if reads == 1 {
+				writeJSONResp(writer, http.StatusAccepted,
+					json.RawMessage(launchHeader+`,"outcome":"Running"}`))
+
+				return
+			}
+
+			writeJSONResp(writer, http.StatusOK, json.RawMessage(
+				launchHeader+`,"worker":"worker_01kc000000e008000000000003",`+
+					`"workloadID":"`+e2eWorkloadID+`","outcome":"Succeeded","reason":"",`+
+					`"exitCode":0,"stdout":"answer\n","stderr":""}`,
+			))
+		default:
+			http.Error(writer, "unexpected request", http.StatusNotFound)
+		}
+	}))
+}
+
+// TestAgentEndToEnd exercises agent run and agent result over a Unix socket stand-in server.
+func TestAgentEndToEnd(t *testing.T) {
+	t.Parallel()
+	skipWhileCallersAreRefused(t)
+
+	const agentWord, resultWord = "agent", "result"
+
+	socket := serveAgent(t)
+
+	mustInvoke(t, socket, e2eLaunchID+"\n", "",
+		agentWord, runWord, "--harness", "claude",
+		"--llm-profile", "claude-code:primary", "--image", e2eDigest, "--effort", "high",
+		"-p", "hello")
+
+	code, out, errOut := invoke(t, socketOption, socket, agentWord, resultWord, e2eLaunchID)
+	if code != 1 || out != "" ||
+		!strings.Contains(errOut, "af-next --socket ") ||
+		!strings.Contains(errOut, " agent result "+e2eLaunchID) {
+		t.Errorf("running: exit %d, out %q, err %q", code, out, errOut)
+	}
+
+	mustInvoke(t, socket, "answer\n", "", agentWord, resultWord, e2eLaunchID)
 }
