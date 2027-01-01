@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
@@ -125,7 +124,7 @@ func (world *fake) member() app.Membership {
 	return app.Membership{
 		Records:    world,
 		Key:        world,
-		NewRequest: workerkey.NewRequest,
+		NewRequest: spiffe.NewRequest,
 		Now:        world.now,
 		Random:     rand.Float64,
 		Connect: func(_ string, config *tls.Config) (app.Link, error) {
@@ -339,7 +338,8 @@ func TestCrowdWithTheServerAway(t *testing.T) {
 			second = append(second, tries[len(tries)-1])
 		}
 
-		if busiest(second) > 10 {
+		// Unspread sessions put all 100 in one second; 10 tripped by chance about once in 270 runs.
+		if busiest(second) > 20 {
 			t.Errorf("%d of the last tries are in one second", busiest(second))
 		}
 	})
