@@ -136,6 +136,7 @@ Show the request and its scope in the app.
 For [each approval](../0022-passkeys-and-oauth/sessions.md#approvals), open the server's page in the system browser. Require a fresh passkey response to a single-use challenge bound to the session, action, object, and revision. Neither a notification nor an API token can approve.
 
 Fetch the request again if its revision changed. If another person already answered, show that result.
+
 If the connection fails after submission, look up the receipt before offering another attempt. A stale copy never licenses an offline approval.
 
 ### Alarms during an outage
