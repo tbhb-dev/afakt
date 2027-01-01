@@ -96,7 +96,7 @@ Apple [documents the combinations](https://developer.apple.com/forums/thread/802
 | Sandboxed | Only sandboxed jobs |
 | Outside App Sandbox | Either kind, chosen separately for each job |
 
-For the direct download, keep the app, server, worker, and supervisor outside App Sandbox. Only the workload proxy runs under its own profile. See [the helper trial](findings.md) for the virtualization entitlement.
+For the direct download, keep the app, server, worker, and supervisor outside App Sandbox. Give the supervisor and workload proxy separate custom profiles, with stricter limits for the proxy. See [the helper trial](findings.md) for the virtualization entitlement.
 
 A job launched by `launchd` differs from a [child process](https://developer.apple.com/forums/thread/678819). Each worker passes its sandbox restrictions to the supervisor it starts, even if that supervisor starts a new process session to keep running when the worker stops. Creating a VM also requires Apple's [virtualization entitlement](https://developer.apple.com/documentation/virtualization/adding-the-virtualization-entitlement-to-your-project). Disk and socket access need separate checks.
 
