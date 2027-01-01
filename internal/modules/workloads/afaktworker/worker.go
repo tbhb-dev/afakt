@@ -7,6 +7,7 @@ package afaktworker
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -26,6 +27,9 @@ type Deps struct {
 	// a session.
 	Member app.Membership
 	Dial   app.Dial
+	// ReportInterval is [app.Reporter.Interval].
+	//exhaustruct:optional
+	ReportInterval time.Duration
 }
 
 // Module runs the worker: it starts without a server, joins while it runs, and
@@ -63,6 +67,7 @@ func New(deps Deps) *Module {
 			Ends:       relay,
 			Gate:       gate,
 			Busy:       nil,
+			Interval:   deps.ReportInterval,
 		},
 		log: deps.Log,
 	}

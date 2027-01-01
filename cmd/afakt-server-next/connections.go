@@ -15,7 +15,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
-	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 const telemetryStopLimit = 5 * time.Second
@@ -23,21 +22,19 @@ const telemetryStopLimit = 5 * time.Second
 // connections holds the shared resources opened before modules start and closed
 // after modules, the server's worker, and the event bus have stopped.
 type connections struct {
-	release       func()
-	hold          ownership.Hold
-	db            *database.DB
-	stopTelemetry func(limit time.Duration) // Nil without telemetry.
-	workflows     workflows
+	release   func()
+	hold      ownership.Hold
+	db        *database.DB
+	workflows workflows
 }
 
 // connect locks the data folder, opens the SQLite database with the given module
-// migrations, starts telemetry, and opens Temporal.
+// migrations, and opens Temporal.
 func connect(
 	ctx context.Context,
 	log *slog.Logger,
 	cfg serverConfig,
 	version string,
-	lookup func(string) (string, bool),
 	migrations []fs.FS,
 ) (connections, error) {
 	folder := sqlite.Folder{State: cfg.dataDir, Log: log}
@@ -57,23 +54,9 @@ func connect(
 		return connections{}, fmt.Errorf("open database: %w", err)
 	}
 
-	providers, err := telemetry.New(ctx, programName, version, lookup)
-	if err != nil {
-		closeErr := database.Close()
-
-		release()
-
-		return connections{}, errors.Join(fmt.Errorf("start telemetry: %w", err), closeErr)
-	}
-
 	var unopened workflows // Until the rest is here to close after a failure.
 
-	conn := connections{
-		release: release, hold: hold, db: database, stopTelemetry: nil, workflows: unopened,
-	}
-	if providers != nil {
-		conn.stopTelemetry = providers.Stop
-	}
+	conn := connections{release: release, hold: hold, db: database, workflows: unopened}
 
 	conn.workflows, err = openWorkflows(ctx, log, cfg, version)
 	if err != nil {
@@ -83,8 +66,7 @@ func connect(
 	return conn, nil
 }
 
-// close stops Temporal, shuts down the database, flushes telemetry, and releases the
-// folder lock last.
+// close stops Temporal, shuts down the database, and releases the folder lock last.
 func (c connections) close() error {
 	var err error
 
@@ -94,10 +76,6 @@ func (c connections) close() error {
 
 	if c.db != nil {
 		err = errors.Join(err, c.db.Close())
-	}
-
-	if c.stopTelemetry != nil {
-		c.stopTelemetry(telemetryStopLimit)
 	}
 
 	if c.release != nil {

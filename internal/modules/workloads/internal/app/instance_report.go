@@ -35,14 +35,20 @@ type Folders interface {
 	// Scan looks at each folder. A claim intent or receipt whose write is not
 	// known to be durable is no evidence. Scan is quick and changes nothing.
 	Scan(ctx context.Context) workloads.Folders
-	// Clean deletes what the supervisor of a dead instance has left. It can be slow.
+	// Clean deletes what the supervisor of a dead instance has left, and releases the
+	// room of its disk. It succeeds only once its virtual machine is proven gone, and
+	// it can be slow.
 	Clean(ctx context.Context, instance workloads.Folder) error
 	// Answered records the server's last word about an instance, so that it lasts.
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
-	// Stop ends a supervisor with the grace of the stored cause.
-	Stop(ctx context.Context, instance workloads.Folder) error
+	// Adopt has the instance's supervisor listen to the worker with this run, which
+	// refuses every lower run from then on. It fails without a supervisor that listens.
+	Adopt(ctx context.Context, instance workloads.Folder, run int64) error
+	// Stop ends a supervisor with the grace of the stored cause, in the name of the
+	// worker with this run.
+	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
 	OpenOutput(

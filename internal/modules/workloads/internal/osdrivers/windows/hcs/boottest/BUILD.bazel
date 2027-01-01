@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# Run by hand, on a Windows host with Hyper-V. The comment at the top of
+# boot_test.go says how.
+go_test(
+    name = "boottest_test",
+    size = "medium",
+    srcs = ["boot_test.go"],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/adapters/bootfiles",
+            "//internal/modules/workloads/internal/adapters/cow",
+            "//internal/modules/workloads/internal/adapters/guesttest",
+            "//internal/modules/workloads/internal/adapters/imagedisk",
+            "//internal/modules/workloads/internal/adapters/vmprovider",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/vmfiles",
+            "//internal/modules/workloads/internal/osdrivers/windows/hcs",
+        ],
+        "//conditions:default": [],
+    }),
+)

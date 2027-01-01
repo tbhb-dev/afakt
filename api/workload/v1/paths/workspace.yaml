@@ -9,8 +9,7 @@ post:
     The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance
     of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is
     one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the
-    guest's claim. On link.sock, until a supervisor has a token, there's none of that, and the body names the worker's
-    claim.
+    guest's claim.
   parameters:
     - {$ref: ../parameters/InstanceID.yaml}
   requestBody:

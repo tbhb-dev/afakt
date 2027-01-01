@@ -25,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
@@ -343,6 +342,23 @@ func awaitHealthAddress(t *testing.T, log *logged, done <-chan int) string {
 	return ""
 }
 
+// awaitLogged waits until the log of a running worker has line.
+func awaitLogged(t *testing.T, log *logged, done <-chan int, line string) {
+	t.Helper()
+
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(log.String(), line); {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log never had %q: %s", line, log)
+		}
+
+		select {
+		case code := <-done:
+			t.Fatalf("the worker ended with %d: %s", code, log)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 func doGet(ctx context.Context, client *http.Client, url string) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -483,6 +499,11 @@ func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, fir
 		checkOwnFolder(t, dataDir)
 	}
 
+	const waits = "the worker has no server, and waits for afakt worker join"
+
+	// A busy machine takes seconds to get there.
+	awaitLogged(t, log, done, waits)
+
 	// Long enough for two looks at a server, if there were one.
 	time.Sleep(time.Second)
 	cancel()
@@ -490,8 +511,6 @@ func runWithoutServer(t *testing.T, httpClient *http.Client, dataDir string, fir
 	if code := <-done; code != 0 {
 		t.Fatalf("worker exit = %d: %s", code, log)
 	}
-
-	const waits = "the worker has no server, and waits for afakt worker join"
 
 	text := log.String()
 	if strings.Count(text, waits) != 1 || strings.Contains(text, `"level":"WARN"`) ||
@@ -730,14 +749,14 @@ func TestModuleStopTimeout(t *testing.T) {
 
 	var logBuf bytes.Buffer
 
-	log := newLogger(&logBuf, 0, "json")
+	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	opts := runtimeOptions{token: fakeToken(false), stopLimit: 50 * time.Millisecond}
 	cfg := testConfig(workloadstest.Folder(t))
 
 	done := make(chan error, 1)
 
 	go func() {
-		done <- serve(ctx, log, cfg, "test", emptyEnv, mods, opts)
+		done <- serve(ctx, log, cfg, "test", mods, opts)
 	}()
 
 	time.Sleep(50 * time.Millisecond)
@@ -756,7 +775,7 @@ func TestElevatedRefused(t *testing.T) {
 
 	var cfg workerConfig
 
-	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+	cfg.dataDir = filepath.Join(workloadstest.Folder(t), "worker")
 
 	opts := defaultRuntimeOptions()
 	opts.token = fakeToken(true)
@@ -768,16 +787,18 @@ func TestElevatedRefused(t *testing.T) {
 
 		return wired{runners: nil, worker: nil}, nil
 	}
-	allowed := func(string) (string, bool) { return "1", true }
-	log := slog.New(slog.DiscardHandler)
 
-	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
-	if !errors.Is(err, process.ErrElevated) ||
-		!strings.Contains(err.Error(), "shell that isn't elevated") {
-		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	var stderr bytes.Buffer
+
+	proc := newTestProcess([]string{"--data-dir=" + cfg.dataDir},
+		map[string]string{"AFAKT_ALLOW_ELEVATED": "1"}, io.Discard, &stderr, "test")
+
+	status := runWith(t.Context(), proc, mods, opts)
+	if status == 0 || !strings.Contains(stderr.String(), "shell that isn't elevated") {
+		t.Errorf("status = %d, stderr = %q; want a failure and what to do", status, stderr.String())
 	}
 
-	_, err = os.Lstat(cfg.dataDir)
+	_, err := os.Lstat(cfg.dataDir)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the data folder: %v; want none", err)
 	}
@@ -801,7 +822,7 @@ func TestBuildPassesSettings(t *testing.T) {
 		},
 	}
 
-	_, err := build(t.Context(), cfg, "test", newLogger(io.Discard, 0, "json"), mods)
+	_, err := build(t.Context(), cfg, "test", slog.New(slog.DiscardHandler), mods)
 	if err != nil {
 		t.Fatalf("build() err = %v", err)
 	}
@@ -810,5 +831,3 @@ func TestBuildPassesSettings(t *testing.T) {
 		t.Fatalf("moduleDeps = %+v", got)
 	}
 }
-
-func emptyEnv(string) (string, bool) { return "", false }

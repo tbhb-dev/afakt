@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "claim_adopt.go",
         "claim_ends.go",
         "claim_input.go",
         "claim_output.go",
@@ -70,12 +71,14 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/audit",
+        "//internal/modules/identity",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/idbytes",
+        "//internal/platform/joinstring",
         "//internal/platform/spiffe",
         "//internal/platform/typeid",
     ],
@@ -84,6 +87,7 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "claim_adopt_internal_test.go",
         "claim_ends_internal_test.go",
         "claim_input_internal_test.go",
         "claim_loop_fixture_internal_test.go",
@@ -91,6 +95,7 @@ go_test(
         "claim_output_internal_test.go",
         "claim_output_live_internal_test.go",
         "claim_reissue_internal_test.go",
+        "claim_stop_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",
         "content_sweep_test.go",
@@ -109,6 +114,7 @@ go_test(
         "instance_reserve_test.go",
         "store_fake_test.go",
         "worker_change_test.go",
+        "worker_join_test.go",
         "worker_remove_test.go",
         "worker_remove_workloads_test.go",
         "worker_report_apply_test.go",

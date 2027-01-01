@@ -34,6 +34,14 @@ x-afakt-code:
     names: [Open]
   - file: internal/bootstrap/server/server.go
     names: [Run, runServer]
+  - file: internal/platform/database/postgres/lock.go
+    names: [Acquire, lockServer]
+  - file: internal/platform/database/postgres/store.go
+    names: [Connect]
+  - file: internal/platform/events/nats/bus.go
+    names: [Connect]
+  - file: internal/platform/temporalserver/running.go
+    names: [Open]
 ---
 
 # A service that the server needs is down when it starts

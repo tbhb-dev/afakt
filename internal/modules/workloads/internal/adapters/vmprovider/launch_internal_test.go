@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
@@ -104,6 +105,14 @@ func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
 	return provider, instance
 }
 
+// madeUpAccess gives a supervisor a document that's whole, which it waits for.
+func madeUpAccess(context.Context) (handover.Access, error) {
+	return handover.Access{
+		Token: handover.NewToken("made-up"), TrustDomain: "example.test",
+		TrustBundle: []byte("{}"), Origin: "https://127.0.0.1:1",
+	}, nil
+}
+
 // A managed launch gives the supervisor its boot record, its log, the folder's
 // lock and the worker's pipe in the way that this system takes them. So the
 // supervisor starts, finds its worker there, and gets to the VM's start.
@@ -134,7 +143,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 		}
 	})
 
-	err := provider.RunInstance(ctx, instance, 1, free, nil)
+	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
 		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
 	}
@@ -158,7 +167,7 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 	provider, instance := prepareLaunch(t)
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
 
-	err := provider.RunInstance(ctx, instance, 1, free, nil)
+	err := provider.RunInstance(ctx, instance, 1, free, madeUpAccess)
 	if forbidsBreakaway {
 		if err == nil || !errors.Is(err, os.ErrPermission) ||
 			!strings.Contains(err.Error(), "start afakt from outside it") {
