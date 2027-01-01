@@ -190,3 +190,44 @@ func (s *Store) SavePatch(ctx context.Context, instanceID string, content worklo
 
 	return nil
 }
+
+// StoredPatch returns the patch of an instance of the project's workload.
+func (s *Store) StoredPatch(
+	ctx context.Context, projectID, workloadID, instanceID string,
+) (workloads.StoredPatch, error) {
+	var none workloads.StoredPatch
+
+	project, projectErr := s.db.ID("project", projectID)
+	parent, parentErr := s.db.ID("workload", workloadID)
+	instance, instanceErr := s.db.ID("workload_instance", instanceID)
+
+	err := errors.Join(projectErr, parentErr, instanceErr)
+	if err != nil {
+		return none, err
+	}
+
+	var (
+		size               sql.NullInt64
+		digest, name, nuid sql.NullString
+	)
+
+	err = s.scan(ctx, []any{&size, &digest, &name, &nuid},
+		`SELECT p.size, p.digest, c.object_name, c.object_nuid
+		FROM workload_instances s
+		LEFT JOIN workload_patches p ON p.instance_id=s.id
+		LEFT JOIN workload_content c ON c.id=p.content_id
+		WHERE s.project_id=$1 AND s.workload_id=$2 AND s.id=$3`, project, parent, instance)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none, workloads.ErrWorkloadNotFound
+	case err != nil:
+		return none, fmt.Errorf("read patch: %w", err)
+	case !size.Valid:
+		return none, workloads.ErrNoPatch
+	}
+
+	return workloads.StoredPatch{
+		Size: size.Int64, Digest: digest.String, ObjectName: name.String, ObjectNUID: nuid.String,
+	}, nil
+}

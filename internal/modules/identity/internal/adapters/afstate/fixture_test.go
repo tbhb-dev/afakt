@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afstate_test
+
+import (
+	"crypto"
+	"crypto/x509"
+	"encoding/json/v2"
+	"encoding/pem"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+)
+
+const (
+	domain  = "prod.example.com"
+	address = "https://af-api.example.com:8444"
+	client  = "made-up-client"
+)
+
+// computer is one computer with a server's authority.
+type computer struct {
+	folder    string
+	state     *afstate.State
+	authority *spiffetest.Authority
+}
+
+func newComputer(t *testing.T) computer {
+	t.Helper()
+
+	folder := filepath.Join(t.TempDir(), "state", "af")
+
+	return computer{
+		folder: folder, state: afstate.New(folder),
+		authority: spiffetest.NewAuthority(t, domain),
+	}
+}
+
+func (c computer) path(name string) string { return filepath.Join(c.folder, name) }
+
+// signIn is what the server's answer for this key makes, with a bundle of this
+// sequence number.
+func (c computer) signIn(t *testing.T, key spiffe.Key, sequence uint64) identity.LocalSignIn {
+	t.Helper()
+
+	signer, signs := key.Reveal().(crypto.Signer)
+	if !signs {
+		t.Fatal("not a key that signs")
+	}
+
+	party, errID := spiffe.AFID(c.authority.Domain, client)
+	bundle, errBundle := spiffe.NewBundle(c.authority.Domain, sequence, c.authority.Certificate)
+
+	must(t, errID)
+	must(t, errBundle)
+
+	trust, err := bundle.Marshal()
+	must(t, err)
+
+	block := new(pem.Block)
+	block.Type = "CERTIFICATE"
+
+	block.Bytes = c.authority.IssueFor(t, signer.Public(), []string{party.String()}).Raw
+
+	return identity.LocalSignIn{
+		Address: address, TrustDomain: domain, TrustBundle: trust, ClientID: client,
+		Certificate: string(pem.EncodeToMemory(block)), KeyInFile: false,
+	}
+}
+
+// save writes the sign-in and its key as a finished sign-in leaves them.
+func (c computer) save(t *testing.T) (identity.LocalSignIn, []byte) {
+	t.Helper()
+
+	key, _ := spiffetest.NewKey(t)
+	der, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
+	must(t, err)
+
+	signIn := c.signIn(t, key, 1)
+	signIn.KeyInFile = true
+
+	c.write(t, "af.key", der)
+
+	data, err := json.Marshal(signIn)
+	must(t, err)
+	c.write(t, "signin.json", data)
+
+	return signIn, der
+}
+
+func (c computer) write(t *testing.T, name string, data []byte) {
+	t.Helper()
+
+	must(t, os.MkdirAll(c.folder, 0o700))
+	must(t, atomicfile.Replace(c.path(name), data))
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+door: "models.door.request\n(WithNewRoot + anchor link)\n[afakt-workload-proxy]"
+gw: "models.gateway.request\n[afakt-server]"
+refresh: "models.token.refresh\n(if due)\n[afakt-server]"
+upstream: "models.upstream.call\n(no traceparent outbound)\n[afakt-server]"
+
+door -> gw: "HTTP/2 traceparent"
+gw -> refresh
+gw -> upstream

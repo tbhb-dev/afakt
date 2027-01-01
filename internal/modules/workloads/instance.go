@@ -106,6 +106,12 @@ type Cause struct {
 	Grace time.Duration
 }
 
+// Limit says that the instance ends because its time is over, and not because
+// somebody asked. A nil cause is none.
+func (c *Cause) Limit() bool {
+	return c != nil && (c.Reason == DeadlineReason || c.Reason == ExpiredReason)
+}
+
 // KeptPatch is what the supervisor of an instance has left of the patch of its
 // workspace. The zero value means that it left no record.
 type KeptPatch struct {

@@ -31,7 +31,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 | The one signed-in connection of the boot | The sign-in, and answers to the supervisor's calls |
 | Requests for a connection | A destination, and then whatever the programs send and get, such as model requests |
 | Output of commands | Each command's output and exit status |
-| A patch of `/workspace`, although no supervisor requests it yet | Changes [up to a limit](../controls/guest-message-limits.md), with the names of folders |
+| A patch of `/workspace`, which the supervisor requests at the end of an instance that started from a commit | Changes [up to a limit](../controls/guest-message-limits.md), with the names of folders |
 
 A hostile guest can put anything into the patch and the names. For that reason, the host counts and hashes the patch and passes it on unread. Inside an honest guest, root makes it with the guest's own Git once the container has ended, without following a link out of the workspace or running a program from it.
 
