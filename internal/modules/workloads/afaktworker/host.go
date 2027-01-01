@@ -30,8 +30,8 @@ import (
 // data folder's lock for the lifetime of the module.
 type HostConfig struct {
 	Version, DataDir string
-	// LinkPath is the server's link.sock, over which credentials and model requests
-	// go. Without it, the worker joins and reports, and runs no workload.
+	// LinkPath is the server's link.sock, over which model requests go. Without it,
+	// the worker joins and reports, and runs no workload.
 	//exhaustruct:optional
 	LinkPath string
 	// VMImage is the path of a local VM image archive to boot in place of the
