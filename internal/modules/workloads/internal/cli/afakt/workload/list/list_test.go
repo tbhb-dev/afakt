@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -30,29 +31,30 @@ func TestList(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		name, body, want, note string
-		flags                  []string
-		status                 int
+		name, body, want, age, note string
+		flags                       []string
+		status                      int
 	}{
 		{
-			name: "text", body: page, want: "Active", note: "Showing 1 of 2 workloads. Use --after " + cursor,
+			name: "text", body: page, want: "Active", age: "12s",
+			note:  "Showing 1 of 2 workloads. Use --after " + cursor,
 			flags: []string{"--plain"}, status: 0,
 		},
 		{
-			name: "json", body: page, want: `"next_after":"` + cursor + `"`, note: "",
-			flags: []string{jsonFlag}, status: 0,
+			name: "json", body: page, want: `"next_after":"` + cursor + `"`, age: `"age":"12s"`,
+			note: "", flags: []string{jsonFlag}, status: 0,
 		},
 		{
-			name: "empty", body: `{"total":0,"workloads":[]}`, want: "", note: "No workloads.",
-			flags: []string{"--plain"}, status: 0,
+			name: "empty", body: `{"total":0,"workloads":[]}`, want: "", age: "",
+			note: "No workloads.", flags: []string{"--plain"}, status: 0,
 		},
 		{
 			name: "invalid timestamp", body: strings.Replace(page, "2026-12-30T00:00:00Z", "bad", 1),
-			want: "server-answer", note: "", flags: []string{jsonFlag}, status: 1,
+			want: "server-answer", age: "", note: "", flags: []string{jsonFlag}, status: 1,
 		},
 		{
 			name: "refusal", body: `{"code":"NotAllowed","detail":"forbidden","status":403}`,
-			want: "not-allowed", note: "", flags: []string{jsonFlag}, status: 1,
+			want: "not-allowed", age: "", note: "", flags: []string{jsonFlag}, status: 1,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -65,7 +67,7 @@ func TestList(t *testing.T) {
 			status, output := execute(t, server.URL, args...)
 
 			if status != test.status || !strings.Contains(output, test.want) ||
-				!strings.Contains(output, test.note) {
+				!strings.Contains(output, test.age) || !strings.Contains(output, test.note) {
 				t.Errorf("exit %d, output %q", status, output)
 			}
 		})
@@ -104,6 +106,10 @@ func TestListInvalidLimit(t *testing.T) {
 
 var errNoClient = errors.New("unexpected client construction")
 
+func fixedNow() time.Time {
+	return time.Date(2026, 12, 30, 0, 0, 12, 0, time.UTC)
+}
+
 func execute(t *testing.T, address string, args ...string) (int, string) {
 	t.Helper()
 
@@ -125,7 +131,7 @@ func execute(t *testing.T, address string, args ...string) (int, string) {
 				sdk.Config{Address: address, Socket: "", CheckPeer: nil, Timeout: 0, MaxAnswer: 0},
 			)
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"), Now: fixedNow,
 	}
 
 	var output strings.Builder

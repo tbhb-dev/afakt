@@ -42,7 +42,7 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, create.Run),
 		list.NewCmdList(list.Options{
-			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+			Client: opts.Client, Process: opts.Process, Output: opts.Output, Now: time.Now,
 		}, list.Run),
 		view.NewCmdView(view.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,

@@ -41,6 +41,7 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	Now     func() time.Time
 }
 
 // Request is one list request.
@@ -48,6 +49,7 @@ type Request struct {
 	Limit, Width  int
 	After, Format string
 	Out, Errors   io.Writer
+	Now           func() time.Time
 }
 
 // Runner reads and writes one page.
@@ -77,7 +79,7 @@ func NewCmdList(opts Options, run Runner) *cobra.Command {
 
 		request := Request{
 			Limit: *limit, Width: mode.Width, After: *after, Format: mode.Format,
-			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(),
+			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(), Now: opts.Now,
 		}
 
 		err = opts.send(command.Context(), run, request)
@@ -132,7 +134,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	now := time.Now()
+	now := request.Now()
 	rows := make([]row, 0, len(page.Workloads))
 
 	for _, item := range page.Workloads {
