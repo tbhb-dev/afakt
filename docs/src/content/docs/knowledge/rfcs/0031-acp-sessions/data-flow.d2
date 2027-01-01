@@ -62,7 +62,7 @@ host: Worker host {
   }
 
   worker -> supervisor: "claim, adopt, stop, JSON-RPC"
-  supervisor -> sandbox.proxy: "passed sockets and orders, pipe"
+  supervisor -> sandbox.proxy: "passed sockets, orders, and tokens, pipe"
   sandbox.proxy -> supervisor: "stderr and passed-on stdout count, pipe"
   supervisor -> worker: "stderr log, local file"
   sandbox.proxy -> guest.agent: "taskInput and endTaskInput, HTTP/2 over TLS/vsock"
@@ -72,5 +72,5 @@ host: Worker host {
 caller -> server.api: "send, view, attach actions, HTTPS"
 server.api -> caller: "message ID and transcript stream, HTTPS/WS"
 host.worker -> server.api: "stderr log, HTTPS"
-server.owner -> host.sandbox.proxy: "live stdin and end-of-input, HTTP/2 over TLS"
-host.sandbox.proxy -> server.owner: "stdout and exit events, HTTP/2 over TLS"
+server.owner -> host.sandbox.proxy: "live stdin and end-of-input, in the response to the proxy's request, HTTP/2 over TLS"
+host.sandbox.proxy -> server.owner: "stdout and exit events, in a request that the proxy opens, HTTP/2 over TLS"

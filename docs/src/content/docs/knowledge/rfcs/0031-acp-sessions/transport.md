@@ -20,7 +20,7 @@ sidebar: {label: Transport and adapters, order: 1}
 
 **The Agent Client Protocol (ACP) client runs inside `afakt-server`, as the [session owner](../../terms/session-owner.md).** `afakt-workload-proxy` and `afakt-guest-agent` copy bytes on the main process's task tunnels and never decode ACP. Meanwhile, `afakt-worker` starts and takes over supervisors without entering the byte path.
 
-![Callers send messages and attach through the REST API in afakt-server. Message text goes to the object store while metadata goes to the database. Inside the server, the session owner speaks ACP over HTTP/2 tunnels on the proxy-server connection to afakt-workload-proxy inside the proxy sandbox on the worker host. From there, frames move over HTTP/2 and Transport Layer Security (TLS) on vsock to afakt-guest-agent, which writes stdin to the ACP adapter and reads stdout and stderr through the guest task log. The proxy sends stdout back to the session owner, and passes stderr to afakt-workload, from which it goes through afakt-worker to output storage in the server. Otherwise, afakt-worker and afakt-workload only manage the lifecycle and stay outside the ACP byte path.](./data-flow.d2)
+![Callers send messages and attach through the REST API in afakt-server. Message text goes to the object store while metadata goes to the database. Inside the server, the session owner speaks ACP with afakt-workload-proxy inside the proxy sandbox on the worker host, over two HTTP/2 requests that the proxy opens on its proxy-server connection, one for standard input and one for standard output. From there, frames move over HTTP/2 and Transport Layer Security (TLS) on vsock to afakt-guest-agent, which writes stdin to the ACP adapter and reads stdout and stderr through the guest task log. The proxy sends stdout back to the session owner, and passes stderr to afakt-workload, from which it goes through afakt-worker to output storage in the server. Otherwise, afakt-worker and afakt-workload only manage the lifecycle and stay outside the ACP byte path.](./data-flow.d2)
 
 Running the client on the server brings four concrete advantages:
 
@@ -37,12 +37,27 @@ The adapter runs as process 1 (PID 1) of the workload's main container with `std
 
 | Direction | Path | Framing |
 | --- | --- | --- |
-| Server to adapter | Session owner -> proxy-server `serverlink` HTTP/2 stream -> `afakt-workload-proxy` -> guest HTTP/2 `POST /v1/tasks/{id}/input` (`taskInput`) -> `afakt-guest-agent` -> standard input pipe of the adapter | Raw UTF-8 JSON-RPC lines ending in `\n`. Ending the request body leaves standard input open. An explicit `POST /v1/tasks/{id}/input/end` (`endTaskInput`) closes standard input |
-| Adapter to server | Standard output and standard error pipes of the adapter -> `afakt-guest-agent` -> `tasklog` on guest system disk -> guest HTTP/2 `GET /v1/tasks/{id}/output` (`taskOutput`) -> `afakt-workload-proxy`. From there, `stdout` goes over the proxy-server `serverlink` HTTP/2 stream to the session owner, and `stderr` goes through `afakt-workload` and `afakt-worker` to output storage | Newline-delimited `TaskEvent` records (`stdout` holds ACP JSON-RPC chunks, `stderr` holds standard error diagnostics, `truncated` marks log gaps, and `exit` reports termination) |
+| Server to adapter | Session owner -> response of a `serverlink` HTTP/2 request that the proxy opened -> `afakt-workload-proxy` -> guest HTTP/2 `POST /v1/tasks/{id}/input` (`taskInput`) -> `afakt-guest-agent` -> standard input pipe of the adapter | Raw UTF-8 JSON-RPC lines ending in `\n`. Ending the request body leaves standard input open. An explicit `POST /v1/tasks/{id}/input/end` (`endTaskInput`) closes standard input |
+| Adapter to server | Standard output and standard error pipes of the adapter -> `afakt-guest-agent` -> `tasklog` on guest system disk -> guest HTTP/2 `GET /v1/tasks/{id}/output` (`taskOutput`) -> `afakt-workload-proxy`. From there, `stdout` goes to the session owner in the body of a second `serverlink` HTTP/2 request that the proxy opens, and `stderr` goes through `afakt-workload` and `afakt-worker` to output storage | Newline-delimited `TaskEvent` records (`stdout` holds ACP JSON-RPC chunks, `stderr` holds standard error diagnostics, `truncated` marks log gaps, and `exit` reports termination) |
 
 One stream chunk can split one ACP line across two or more reads or pack more than one short line into a chunk. The session owner reassembles complete lines on `\n` under a strict line cap ([Hostile input and limits](security-and-limits.md#limits)).
 
 **What `main` has today.** Inside the guest, `afakt-guest-agent` (`api/guest/v1/`, `internal/httpapi/guest/streams.go`, and `tasks.go`) and `internal/guestclient/streams.go` already support live streaming `taskInput`, explicit `endTaskInput`, and offset-based `taskOutput`. `afakt-server` on `main` can't pass live standard input into a workload yet. `afakt workload run` streams it from the command line (`internal/app/workload/attend.go`), but on the server's path `api/workloadproxy/v1/paths/input.yaml` and `afakt-workload-proxy` only expose single-shot `sendInput` (reading up to 8 MiB into memory and calling `endTaskInput` at once), `supervisor.go` only sets `stdin: true` when static `stdinContent` is present, and `serverlink` doesn't bridge live task streams to `afakt-server`. Because of that gap, the `send` trial used a stand-in wrapper as the workload's command to relay ACP between a vsock port and the adapter. [Step 2](steps.md#ordered-build-plan) adds live standard input generically in the `workloads` module before Step 5 adds the ACP session owner.
+
+## Who opens the streams
+
+**The proxy opens both, and the server only answers.** On `main`, `afakt-workload-proxy` is the client of its connection to the server ([`serverlink`](../../../../../../../internal/platform/serverlink/doc.go)), and the server can't send a request to a proxy. So once the main process has started, the proxy opens two requests on the workload API, one for each direction:
+
+- **Standard input.** The server keeps the request open and writes the lines into its response. The end of the input is an explicit part of that response, which the proxy turns into `endTaskInput`. A response that only ends or breaks leaves standard input open.
+- **Standard output.** The proxy sends the bytes in the body of its request.
+
+## The proxy's right to the streams
+
+**Proposed: the proxy gets a right of its own for the streams of its own instance's main process.** It's a token with an audience of its own, `streams`, apart from the token for models ([audiences](../0023-spiffe-identities/tokens-and-routes.md#audiences)). On `main`, the only token that the server [issues for a proxy](../../../../../../../internal/httpapi/workload/tokens.go) is the one for models. Both stream routes take only the new token. They refuse a model token, and the route for models refuses the new one. [Step `2b`](steps.md#ordered-build-plan) adds it.
+
+- **How the proxy gets it.** The supervisor gets the token together with its own and hands it to the proxy. The guest never sees it. The server takes the instance from the token alone.
+- **Who gets one.** The server issues it only for an instance that it started with a live input.
+- **What it proves.** Which instance writes, and nothing about what it writes. The output is still [hostile input](security-and-limits.md).
 
 ## Boundary with workload output and streaming
 
@@ -51,7 +66,7 @@ A separate proposal specifies how workload container output gets to the server a
 1. **Live two-way task streams with offset replay.** The workloads layer bridges `taskInput`, `endTaskInput`, and `taskOutput` between `afakt-guest-agent` and `afakt-server` through `afakt-workload-proxy` over `serverlink`. It also replays output from `tasklog` by `offset` after a guest-proxy break and confirms stored output so long ACP launches don't hit the 16 MiB guest log cap.
 2. **Disconnects never close standard input.** Only an explicit `endTaskInput` call closes the adapter's standard input. A dropped `taskInput` stream leaves the adapter running and its standard input open.
 3. **Always emit `exit` last.** `taskOutput` delivers the `exit` event (or `lost`) when the adapter terminates, matching `container.exited`.
-4. **Separate ACP stdout from container stderr.** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's subjects in the [transcript streams](storage.md#shared-streams). `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
+4. **Separate ACP stdout from container stderr.** For an ACP launch, the session owner reads `stdout` events from the proxy's request, over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's subjects in the [transcript streams](storage.md#shared-streams). `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
 
 What enters the ACP session transcript:
 
@@ -81,7 +96,7 @@ Startup runs six ordered steps once the workload's main container begins. If any
 
 | Step | Action | Deadline | Failure reason |
 | --- | --- | --- | --- |
-| 1. Attach streams | Open the main process's live `taskInput` and `taskOutput` streams over `serverlink` | 15 s after `Running` | `WorkloadNotStarted` |
+| 1. Attach streams | The proxy opens its two requests for the main process's `taskInput` and `taskOutput`, and the session owner takes them | 15 s after `Running` | `WorkloadNotStarted` |
 | 2. Handshake | Send `initialize` advertising **no** client `fs` and **no** client `terminal` capabilities | 15 s | `ProtocolError` or `AgentUnresponsive` |
 | 3. Open or load session | Send `session/new` (fresh session) or `session/load` (continuation with prior `acp_session_id`), with `cwd: "/workspace"` and harness Model Context Protocol (MCP) config | 30 s (`new`), 45 s (`load`) | `ProtocolError` or `AgentUnresponsive` |
 | 4. Persist session ID | Store `acp_session_id` in `agent_sessions` fenced by `owner_epoch` before any further call | 5 s | Retryable DB error, else end start |
@@ -101,7 +116,7 @@ When a task closes intake after its last turn, when a caller stops a launch, whe
 | Step | Action | Deadline | Next step on timeout |
 | --- | --- | --- | --- |
 | 1. Cancel active turn | If a prompted or unsolicited turn is running (for `stop` or `timeLimit`), send `session/cancel`, repeating once after 0.5 s if the turn hasn't settled, and [answer open permission requests](turns-and-messages.md#permission-requests) with `cancelled` | 45 s (or remaining termination grace) | Proceed to step 2 |
-| 2. Close standard input | Call `endTaskInput` to close the adapter's standard input pipe and wait for `exit` on `taskOutput` | 10 s | Proceed to step 3 |
+| 2. Close standard input | Send the end of the input, which the proxy turns into `endTaskInput`, and wait for `exit` on `taskOutput` | 10 s | Proceed to step 3 |
 | 3. Graceful signal | Send `SIGTERM` to container `main` through `signal` on the guest API | 10 s | Proceed to step 4 |
 | 4. Force stop | Send `SIGKILL` (or `container.stop` with 0 grace, ending the container's cgroup) | 5 s | Supervisor destroys the VM directly |
 

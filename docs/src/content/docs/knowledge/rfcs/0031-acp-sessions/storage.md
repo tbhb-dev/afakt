@@ -65,7 +65,7 @@ NATS limits the bytes of a whole stream. For one subject, it can only limit the 
 | `AFAKT_SESSION_OUTPUT` | 2 GiB | This RFC |
 | **Together, without `AFAKT_LOGS`** | **3,136 MiB** | |
 
-- **The built-in store's size is the sum of its parts,** and no longer 1 GiB. Without `AFAKT_LOGS`, they're 3,136 MiB together, and a limit of 4 GiB covers them. The part for logs follows draft RFC-0030, and the limit grows by it. Whichever of the two RFCs somebody builds second sets the limit for the sum.
+- **The built-in store's size is the sum of its parts,** and no longer 1 GiB. Without `AFAKT_LOGS`, they're 3,136 MiB together, and a limit of 4 GiB covers them. [Step `5a`](steps.md#ordered-build-plan) sets that limit and makes the two session streams, without waiting for draft RFC-0030. The step of that RFC that makes `AFAKT_LOGS` adds its part to the limit.
 - **The limit is a count, not disk space.** The server's disk needs room for what's stored, and not for the whole limit at once. A disk can also fill before NATS reaches its limit, which this RFC doesn't design.
 - **An outside NATS** needs an account with this room for each copy. With three copies, the two session streams take 6,912 MiB.
 - **Room for sessions.** 20 sessions at both limits of a session take 720 MiB. Below 90% of each stream, 57 such sessions fit. Smaller sessions take less room. Nobody has measured how large a usual transcript is.
