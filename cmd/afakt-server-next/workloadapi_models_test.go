@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -418,6 +419,24 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 		len(many.results)-refused)
 }
 
+// One line of the log at info or above ends a model request, also one that the gateway
+// refuses and answers with a trace ID. The test's server logs at debug.
+func TestWorkloadAPIModelOneRecord(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	token := rig.modelToken(rig.claims(primary))
+	rig.ask(token, harnessRequest(whole))
+	rig.ask(token, strings.NewReader("junk"))
+	rig.cancel()
+	rig.exit() // It waits for the handlers, so the log is whole.
+
+	ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)".*(model request|"/v1/llm/requests")`)
+	if found := ends.FindAllString(rig.log.String(), -1); len(found) != 2 {
+		t.Errorf("two model requests end in %q", found)
+	}
+}
+
 // A stop of the server waits for an open model request, as on link.sock.
 func TestWorkloadAPIModelServerStops(t *testing.T) {
 	t.Parallel()
@@ -474,8 +493,10 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	request.Header.Set("Afakt-Workload-Id", "workload-1")
 	request.Header.Set("Afakt-Profile", primary)
 
+	// The harness gets the provider's three headers, Content-Length, Content-Type and
+	// Date, and none of the server's own.
 	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
-	if got.status != http.StatusOK || string(got.body) != wholeAnswer {
+	if got.status != http.StatusOK || string(got.body) != wholeAnswer || len(got.header) != 3 {
 		t.Fatalf("on link.sock: %s %s", got, got.body)
 	}
 

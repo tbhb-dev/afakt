@@ -55,6 +55,10 @@ func hydrate(
 		return errNoCommit
 	}
 
+	if instance.Hydrated != nil {
+		instance.Hydrated(status.Commit)
+	}
+
 	return recordWorkspace(ctx, instance.Access, instance.InstanceID, status)
 }
 

@@ -99,6 +99,10 @@ type stand struct {
 	patches   worker.Patches
 	module    worker.Workloads
 
+	// limit is the server's time limit for a request and for its answer, or 0 for
+	// the one that the programs have.
+	limit time.Duration
+
 	logs   *logBuffer
 	seen   []string // Every answer: status line, headers and body.
 	secret []string // What no answer and no log may have.
@@ -583,6 +587,7 @@ func (s *stand) serve(join *worker.Join) *listener {
 		Join:      join,
 	})
 	options.BodyLimits = worker.Limits()
+	options.ReadTimeout, options.WriteTimeout = s.limit, s.limit
 
 	key := newKey()
 	template := new(x509.Certificate)
@@ -641,7 +646,7 @@ func run(
 		select {
 		case <-deadline:
 			t.Fatal("the server doesn't listen")
-		default:
+		case <-time.After(10 * time.Millisecond):
 			found = listening.FindStringSubmatch(logs.String())
 		}
 	}

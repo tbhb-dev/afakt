@@ -140,10 +140,14 @@ func TestReissueRecordsTheToken(t *testing.T) {
 }
 
 type patchWorkloads struct {
-	err    error
-	calls  int
-	upload workloads.PatchUpload
-	body   []byte
+	err, refused error
+	calls        int
+	upload       workloads.PatchUpload
+	body         []byte
+}
+
+func (p *patchWorkloads) AdmitPatch(context.Context, workloads.PatchUpload) error {
+	return p.refused
 }
 
 func (p *patchWorkloads) StorePatch(
@@ -173,6 +177,12 @@ func TestStorePatchRoute(t *testing.T) {
 	got := world.send(using, http.MethodPut, address, big)
 	if got.String() != "413 RequestTooLarge" || fake.calls != 0 {
 		t.Fatalf("over limit: got %s (calls=%d)", got, fake.calls)
+	}
+
+	// A run without changes sends an empty patch.
+	got = world.send(using, http.MethodPut, address, []byte{})
+	if got.String() != "200 " || len(fake.body) != 0 {
+		t.Errorf("an empty patch: got %s %s", got, got.body)
 	}
 
 	for err, want := range map[error]string{

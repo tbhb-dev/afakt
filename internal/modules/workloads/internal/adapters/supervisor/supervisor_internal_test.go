@@ -404,6 +404,9 @@ type world struct {
 	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
+	// tamper changes what the guest answers, as a hostile one could.
+	//exhaustruct:optional
+	tamper func(http.Handler) http.Handler
 	// noTokens is a server that refuses the supervisor's token at its route for tokens.
 	noTokens bool
 }
@@ -613,7 +616,12 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
+	var served http.Handler = mux
+	if fixture.tamper != nil {
+		served = fixture.tamper(mux)
+	}
+
+	go func() { _ = handler.Serve(ctx, peer, fixture.peer, served) }()
 }
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {

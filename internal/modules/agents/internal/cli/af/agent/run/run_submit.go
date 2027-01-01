@@ -24,6 +24,10 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 
 	response, err := server.SubmitAgentLaunch(limited, request.Launch)
 	if err != nil {
+		if launch := cutAcceptance(err); launch != "" {
+			return launch, nil
+		}
+
 		return "", submitFailure(ctx, request.Streams.Invocation, err)
 	}
 
@@ -36,6 +40,17 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 	}
 
 	return launch, nil
+}
+
+// cutAcceptance is the launch of an answer that says accepted and names it, whose body
+// broke off, or "".
+func cutAcceptance(err error) string {
+	cut, broken := errors.AsType[*sdk.CutAnswerError](err)
+	if !broken || cut.Status != http.StatusAccepted {
+		return ""
+	}
+
+	return locatedID(cut.Header)
 }
 
 // acceptedID is the ID that an answer to a submission names, in its body or else in its
@@ -77,6 +92,10 @@ func isLaunchID(text string) bool {
 func namedIn(err error) string {
 	if refused, answered := errors.AsType[*sdk.Error](err); answered {
 		return locatedID(refused.Header)
+	}
+
+	if cut, broken := errors.AsType[*sdk.CutAnswerError](err); broken {
+		return locatedID(cut.Header)
 	}
 
 	return ""
