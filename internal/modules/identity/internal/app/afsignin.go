@@ -12,18 +12,27 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity/actions"
 )
 
-// AFRecords keeps the records of af's sign-ins.
+// AFRecords keeps the records of af's sign-in tokens and sign-ins.
 type AFRecords interface {
 	// InTx runs work in a transaction that the context it gets carries.
 	InTx(ctx context.Context, work func(context.Context) error) error
+	AFTokenRecords
+
+	// UseAFToken writes what used a token. It fails with identity.ErrAFTokenUsed.
+	UseAFToken(ctx context.Context, token identity.AFToken) error
+	// LockAFSignIn reads a sign-in inside InTx and locks its row. It fails with
+	// identity.ErrAFSignInNotFound.
+	LockAFSignIn(ctx context.Context, afID string) (identity.AFSignIn, error)
+	// WriteAFSignIn writes a sign-in, over one with the same ID.
+	WriteAFSignIn(ctx context.Context, signIn identity.AFSignIn) error
 	ListAFSignIns(ctx context.Context) ([]identity.AFSignIn, error)
 	// DeleteAFSignIn returns the computer's name of the sign-in that it deleted. It
 	// fails with identity.ErrAFSignInNotFound.
 	DeleteAFSignIn(ctx context.Context, afID string) (string, error)
 }
 
-// AFSignIns lists and deletes the sign-ins of af. Each change and its audit record are one
-// transaction, so without the record neither happens.
+// AFSignIns creates, lists and deletes the sign-in tokens and the sign-ins of af. Each
+// change and its audit record are one transaction, so without the record neither happens.
 type AFSignIns struct {
 	records AFRecords
 	issuer  *Issuer
