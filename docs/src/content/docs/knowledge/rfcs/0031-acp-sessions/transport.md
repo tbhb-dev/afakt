@@ -33,27 +33,29 @@ Even with these gains, restarting `afakt-server` still interrupts any running AC
 
 ## Path of the bytes
 
-The adapter runs as process 1 (PID 1) of the workload's main container with `stdin: true` and `tty: false`. Bytes move as newline-delimited JSON-RPC 2.0 objects inside the framed HTTP/2 task tunnels of the [VM control API](../../engineering/architecture/workloads/vm-control-api.md#tunnels). Each direction gets its own stream.
+The adapter runs as process 1 (PID 1) of the workload's main container with `stdin: true` and `tty: false`. Bytes move as newline-delimited JSON-RPC 2.0 objects over HTTP/2 task streams between `afakt-server`, `afakt-workload-proxy`, and `afakt-guest-agent`. Each direction uses its own stream so a stalled adapter that stops reading standard input can't deadlock outbound output reading ([Data in both directions](../../engineering/architecture/workloads/vm-control-api.md#data-in-both-directions)).
 
 | Direction | Path | Framing |
 | --- | --- | --- |
-| Server to adapter | Session owner -> proxy-server `POST` tunnel (`tunnel.input_id`) -> `afakt-workload-proxy` -> guest-proxy `POST` tunnel (`tunnel.input_id`) -> `afakt-guest-agent` -> standard input pipe of the adapter | Channel `0` frames of up to 32 KiB contain raw UTF-8 JSON-RPC lines ending in `\n`. `[255, 0]` closes standard input |
-| Adapter to server | Standard output and standard error pipes of the adapter -> `afakt-guest-agent` -> `tasklog` on guest system disk -> guest-proxy `POST` tunnel (`tunnel.id`) -> `afakt-workload-proxy` -> proxy-server `POST` tunnel (`tunnel.id`) -> session owner | Channel `1` holds ACP JSON-RPC lines, channel `2` holds standard error diagnostics, and channel `3` holds JSON `truncated` or `exit` status |
+| Server to adapter | Session owner -> proxy-server `serverlink` HTTP/2 stream -> `afakt-workload-proxy` -> guest HTTP/2 `POST /v1/tasks/{id}/input` (`taskInput`) -> `afakt-guest-agent` -> standard input pipe of the adapter | Raw UTF-8 JSON-RPC lines ending in `\n`. Ending the request body leaves standard input open. An explicit `POST /v1/tasks/{id}/input/end` (`endTaskInput`) closes standard input |
+| Adapter to server | Standard output and standard error pipes of the adapter -> `afakt-guest-agent` -> `tasklog` on guest system disk -> guest HTTP/2 `GET /v1/tasks/{id}/output` (`taskOutput`) -> `afakt-workload-proxy` -> proxy-server `serverlink` HTTP/2 stream -> session owner | Newline-delimited `TaskEvent` records (`stdout` holds ACP JSON-RPC chunks, `stderr` holds standard error diagnostics, `truncated` marks log gaps, and `exit` reports termination) |
 
-Using two separate HTTP/2 `POST` streams (`tunnel.id` and `tunnel.input_id`) prevents bidirectional flow-control deadlock when a stalled adapter stops reading standard input ([Data in both directions](../../engineering/architecture/workloads/vm-control-api.md#data-in-both-directions)). A 32 KiB tunnel frame can split one ACP line across two or more frames or pack more than one short line into a frame. The session owner reassembles complete lines on `\n` under a strict line cap ([Hostile input and limits](security-and-limits.md#limits)).
+One stream chunk can split one ACP line across two or more reads or pack more than one short line into a chunk. The session owner reassembles complete lines on `\n` under a strict line cap ([Hostile input and limits](security-and-limits.md#limits)).
+
+**What `main` has today.** Inside the guest, `afakt-guest-agent` (`api/guest/v1/`, `internal/httpapi/guest/streams.go`, and `tasks.go`) and `internal/guestclient/streams.go` already support live streaming `taskInput`, explicit `endTaskInput`, and offset-based `taskOutput`. Above the guest, `main` can't pass live standard input into a workload yet: `api/workloadproxy/v1/paths/input.yaml` and `afakt-workload-proxy` only expose single-shot `sendInput` (reading up to 8 MiB into memory and calling `endTaskInput` at once), `supervisor.go` only sets `stdin: true` when static `stdinContent` is present, and `serverlink` doesn't bridge live task streams to `afakt-server`. Because of that gap, the `send` trial used a stand-in wrapper as the workload's command to relay ACP between a vsock port and the adapter. [Step 2](steps.md#ordered-build-plan) adds live standard input generically in the `workloads` module before Step 5 adds the ACP session owner.
 
 ## Boundary with workload output and streaming
 
-A separate proposal specifies how workload container output gets to the server and how afakt stores and streams it. This RFC specifies the ACP protocol, turns, messages, and session transcripts. Both share the same task tunnels. The boundary relies on these contracts:
+A separate proposal specifies how workload container output gets to the server and how afakt stores and streams it. This RFC specifies the ACP protocol, turns, messages, and session transcripts. Both share the same guest task streams. The boundary relies on these contracts:
 
-1. **Two-way task tunnels with offset replay.** The workloads layer bridges `tunnel.id` and `tunnel.input_id` between `afakt-guest-agent` and `afakt-server` through `afakt-workload-proxy`. It also replays output from `tasklog` on `attach` after a guest-proxy break and sends `confirmOutput` so long ACP launches don't hit the 16 MiB guest log cap.
-2. **Disconnects never close standard input.** Only an explicit `[255, 0]` frame on channel `255` closes the adapter's standard input. A dropped tunnel leaves the adapter running and its standard input open.
-3. **Always emit `exit` last.** Channel `3` delivers the `exit` status (or `lost`) when the adapter terminates, matching `container.exited`.
-4. **Separate ACP stdout from container stderr (proposed).** For an ACP launch, the session owner reads channel `1` directly. It checks incoming frames against the hostile-input limits and appends structured envelopes to the session's JetStream streams. Channel `1` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (channel `2`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
+1. **Live two-way task streams with offset replay.** The workloads layer bridges `taskInput`, `endTaskInput`, and `taskOutput` between `afakt-guest-agent` and `afakt-server` through `afakt-workload-proxy` over `serverlink`. It also replays output from `tasklog` by `offset` after a guest-proxy break and confirms stored output so long ACP launches don't hit the 16 MiB guest log cap.
+2. **Disconnects never close standard input.** Only an explicit `endTaskInput` call closes the adapter's standard input. A dropped `taskInput` stream leaves the adapter running and its standard input open.
+3. **Always emit `exit` last.** `taskOutput` delivers the `exit` event (or `lost`) when the adapter terminates, matching `container.exited`.
+4. **Separate ACP stdout from container stderr (proposed).** For an ACP launch, the session owner reads `stdout` events directly over `serverlink`. It checks incoming lines against the hostile-input limits and appends structured envelopes to the session's JetStream streams. `stdout` doesn't need a second raw copy in workload output storage, which would double storage cost and leave raw unvalidated bytes beside the transcript. Container standard error (`stderr`) still goes to workload output storage (with up to 16 KiB copied into the launch result for diagnostics), and `Headless` launches keep using workload output storage for both streams unchanged.
 
 What enters the ACP session transcript:
 
-- **Control stream:** `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`.
+- **Control stream:** `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `unsolicited_turn`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`.
 - **Output stream:** schema-checked, coalesced `update` payloads from `session/update` (tool calls, assistant text chunks, plans, and usage notifications). The envelopes preserve the adapter's shapes without translating fields.
 - **Excluded from the transcript:** raw invalid bytes and replayed `session/update` notifications from `session/load`, as well as attach cursor acknowledgements and live watermark frames.
 
@@ -65,9 +67,9 @@ On `main`, `images/workload-agents/agents.MODULE.bazel` pins Claude Code `2.1.35
 
 | Harness | ACP command (container PID 1) | Extra environment | Image additions needed |
 | --- | --- | --- | --- |
-| Claude Code | `/opt/claude-acp/claude-agent-acp` | `CLAUDE_CODE_EXECUTABLE=/opt/claude/claude`, `DISABLE_AUTOUPDATER=1` | Pin and package `claude-agent-acp` by SHA-256 (tried at `0.118.1`) under `/opt/claude-acp`, owned by root, mode `0755` |
-| Codex | `/opt/codex-acp/codex-acp` | `CODEX_PATH=/opt/codex/bin/codex` | Pin and package `codex-acp` by SHA-256 (tried at `2.16.1`) under `/opt/codex-acp`, and confirm `codex-code-mode-host` sits beside `codex` inside the Codex package |
-| `agy` | `/opt/agy/agy acp --stdio --dangerously-skip-permissions --sandbox=false` | `AGY_CLI_DISABLE_AUTO_UPDATE=true` | None beyond the built-in `agy` binary (tried at `1.6.0`, while `main` pins `1.6.4`). Keep the existing placeholder token and onboarding files |
+| Claude Code | `/opt/claude-acp/claude-agent-acp` | `CLAUDE_CODE_EXECUTABLE=/opt/claude/claude`, `DISABLE_AUTOUPDATER=1` | Pin and package `claude-agent-acp` by SHA-256 (tried at `0.120.1` and `0.118.1`) under `/opt/claude-acp`, owned by root, mode `0755` |
+| Codex | `/opt/codex-acp/codex-acp` | `CODEX_PATH=/opt/codex/bin/codex` | Pin and package `codex-acp` by SHA-256 (tried at `2.18.0` and `2.16.1`) under `/opt/codex-acp`, and confirm `codex-code-mode-host` sits beside `codex` inside the Codex package |
+| `agy` | `/opt/agy/agy acp --stdio --dangerously-skip-permissions --sandbox=false` | `AGY_CLI_DISABLE_AUTO_UPDATE=true` | None beyond the built-in `agy` binary (tried at `1.6.4` in the `send` trial). Keep the existing placeholder token and onboarding files |
 
 Commands run directly without a shell wrapper. Because the adapter is container PID 1, exiting the adapter ends the container and stops the workload.
 
@@ -79,7 +81,7 @@ Startup runs six ordered steps once the workload's main container begins. If any
 
 | Step | Action | Deadline | Failure reason |
 | --- | --- | --- | --- |
-| 1. Attach tunnels | Open the main process's writer tunnel (`tunnel.id` and `tunnel.input_id`) over the proxy-server connection | 15 s after `Running` | `WorkloadNotStarted` |
+| 1. Attach streams | Open the main process's live `taskInput` and `taskOutput` streams over `serverlink` | 15 s after `Running` | `WorkloadNotStarted` |
 | 2. Handshake | Send `initialize` advertising **no** client `fs` and **no** client `terminal` capabilities | 15 s | `ProtocolError` or `AgentUnresponsive` |
 | 3. Open or load session | Send `session/new` (fresh session) or `session/load` (continuation with prior `acp_session_id`), with `cwd: "/workspace"` and harness Model Context Protocol (MCP) config | 30 s (`new`), 45 s (`load`) | `ProtocolError` or `AgentUnresponsive` |
 | 4. Persist session ID | Store `acp_session_id` in `agent_sessions` fenced by `owner_epoch` before any further call | 5 s | Retryable DB error, else end start |
@@ -98,12 +100,12 @@ When a task closes intake after its last turn, when a caller stops a launch, whe
 
 | Step | Action | Deadline | Next step on timeout |
 | --- | --- | --- | --- |
-| 1. Cancel active turn | If a turn is running (for `stop` or `timeLimit`), send `session/cancel` | 30 s (or remaining termination grace) | Proceed to step 2 |
-| 2. Close standard input | Send `[255, 0]` on channel `255` and wait for `exit` on channel `3` | 10 s | Proceed to step 3 |
-| 3. Graceful signal | Send `SIGTERM` to container `main` through `signal` on the control stream | 10 s | Proceed to step 4 |
+| 1. Cancel active turn | If a prompted or unsolicited turn is running (for `stop` or `timeLimit`), send `session/cancel`, repeating once after 0.5 s if the turn hasn't settled | 45 s (or remaining termination grace) | Proceed to step 2 |
+| 2. Close standard input | Call `endTaskInput` to close the adapter's standard input pipe and wait for `exit` on `taskOutput` | 10 s | Proceed to step 3 |
+| 3. Graceful signal | Send `SIGTERM` to container `main` through `signal` on the guest API | 10 s | Proceed to step 4 |
 | 4. Force stop | Send `SIGKILL` (or `container.stop` with 0 grace, ending the container's cgroup) | 5 s | Supervisor destroys the VM directly |
 
-Steps 1 through 4 stop any wedged adapter from keeping a workload alive. Once the adapter exits, the supervisor collects container standard error, `/mnt/workload/output`, and the workspace patch or archive, sends `shutdown` to save the disks, and destroys the VM within 1 second of power-off ([Supervision](../../engineering/architecture/workloads/supervision.md#end)).
+Steps 1 through 4 stop any wedged adapter or surviving background process from keeping a workload alive. Because the adapter runs as container PID 1, exiting it (or ending the container's cgroup in step 4) terminates any `setsid` or background child processes before the supervisor collects container standard error, `/mnt/workload/output`, and the workspace patch or archive, sends `shutdown` to save the disks, and destroys the VM within 1 second of power-off ([Supervision](../../engineering/architecture/workloads/supervision.md#end)).
 
 For a fatal protocol error or `CancelIgnored`, the owner skips step 1 and starts at step 2 with a 2-second grace before `SIGKILL` so a hostile adapter can't delay cleanup.
 

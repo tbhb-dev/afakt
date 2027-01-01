@@ -34,20 +34,21 @@ Every limit below applies per ACP session or per turn unless marked otherwise. T
 | Inbound adapter methods | Only `session/request_permission` (request) and `session/update` (notification) | Reply `-32601` to unknown requests. After 8 unexpected methods in one turn, end adapter (`Failed`, `ProtocolError`) |
 | Output coalescing window | 100 ms or 64 KiB per contiguous message or tool chunk, whichever comes first | Flush one coalesced `update` envelope to the output stream |
 | Session output append rate | 256 coalesced events/s | Pause reading the adapter's output tunnel (back-pressure into guest `tasklog` and adapter) rather than dropping events |
-| Per-turn accepted ACP output | 16 MiB (matching the planned 16 MiB ceiling in [Rendering](../../engineering/architecture/agents/spec/rendering.md#a-stored-copy-and-its-limits)) | Append `detached` (`OutputBudgetExceeded`), end adapter (`Failed`, `OutputBudgetExceeded`) |
+| Per-turn accepted ACP output | 16 MiB (matching the planned 16 MiB ceiling in [Rendering](../../engineering/architecture/agents/spec/rendering.md#a-stored-copy-and-its-limits), including unsolicited turns) | Append `detached` (`OutputBudgetExceeded`), end adapter (`Failed`, `OutputBudgetExceeded`) |
 | Session output stream size cap | 32 MiB (proposed, up from the 8 MiB trial value) | With `discard: old`, oldest `update` envelopes evict while control events remain intact in the control stream |
 | Pending permission requests | 16 concurrent per session | Refuse the seventeenth with `cancelled`, record `permission_refused` |
 | Options per permission request | 1 to 8 entries, valid ACP `kind` enum, unique IDs, option name <= 256 bytes | Refuse with `cancelled`, record `permission_refused` |
 | `permission_refused` events per turn | 16 per turn | Further invalid requests end the adapter (`Failed`, `ProtocolError`) so a flood can't fill the control stream |
 | Control stream size cap | 4 MiB per session | Reserve headroom for terminal `ended` event. Reaching it ends the adapter (`Failed`, `TranscriptFull`) |
 | Silent turn (zero valid ACP frames) | 20 m | End adapter (`Failed`, `AgentStalled`) |
-| Ignored `session/cancel` | 30 s | End adapter (`Failed`, `CancelIgnored`) |
+| Repeated `session/cancel` (proposed) | 0.5 s after first cancel if `session/prompt` remains unanswered | Send one second `session/cancel` (covers 0 ms cancel drops observed in `agy`) |
+| Ignored `session/cancel` (proposed) | 45 s after first cancel (clearing `claude-agent-acp`'s 30 s forced-cancel timer) | End adapter (`Failed`, `CancelIgnored`) |
 | Queued messages per run | 16 waiting in `Queued` | `POST /messages` refuses with `409 too-many-messages` |
 | Attach reader unacknowledged window | 64 events for 1 s | Close slow reader with dedicated slow-reader close code without blocking writer or other readers |
 
 ## Parsing, matching, and panic safety
 
-Each line from channel `1` passes six ordered checks before the session owner acts on it:
+Each line from `stdout` on `taskOutput` passes six ordered checks before the session owner acts on it:
 
 1. **Bounded line scan.** Read bytes up to `\n` with a hard 768 KiB cap before allocating a full buffer. Never use an unbounded `bufio.Reader.ReadBytes` or a default 64 KiB scanner that panics or truncates without error.
 2. **Strict token scan.** Scan once with `encoding/json/jsontext` (the same discipline as [Checks on the host](../../engineering/architecture/workloads/vm-control-api.md#checks-on-the-host)) to reject invalid UTF-8, duplicate object keys, trailing garbage, and nesting deeper than 64 levels.
@@ -58,7 +59,7 @@ Each line from channel `1` passes six ordered checks before the session owner ac
 
 **Attach-path UTF-8 defense.** When streaming stored events to attached clients, the server verifies UTF-8 before writing each WebSocket frame and substitutes a safe placeholder envelope if a stored record fails validation. One bad record can never wedge a cursor permanently.
 
-**Non-blocking I/O.** Outbound writes to `tunnel.input_id` run with a 10-second write deadline and a bounded write queue decoupled from the reader goroutine. A stalled adapter that stops draining standard input while emitting hundreds of replies triggers `AgentUnresponsive` instead of deadlocking the owner.
+**Non-blocking I/O.** Outbound writes to `taskInput` run with a 10-second write deadline and a bounded write queue decoupled from the reader goroutine. A stalled adapter that stops draining standard input while emitting hundreds of replies triggers `AgentUnresponsive` instead of deadlocking the owner.
 
 ## Control events and output floods
 
@@ -68,7 +69,7 @@ JetStream applies `max_bytes` across an entire stream, not per subject inside on
 
 **Proposed solution: separate control and output streams.**
 
-- **Control stream** (low volume, never evicted by agent output): stores `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`. Capped at 4 MiB with reserved headroom for `ended`, protected against control-event floods by rate-limiting `permission_refused` to 16 per turn.
+- **Control stream** (low volume, never evicted by agent output): stores `created`, `attached`, `detached`, `claimed`, `released`, `prompt`, `unsolicited_turn`, `permission`, `answered`, `turn_end`, `interrupted`, `loaded`, `protocol_error`, `permission_refused`, and `ended`. Capped at 4 MiB with reserved headroom for `ended`, protected against control-event floods by rate-limiting `permission_refused` to 16 per turn.
 - **Output stream** (high volume, capped at 32 MiB with `discard: old`): stores coalesced `update` envelopes only, each tagged with the control sequence (`turn_seq`) of its turn so readers reconstruct exact order.
 - **Alternative (kept on record):** one stream per session with `discard: new` and reserved headroom so the owner stops reading at the cap and fails the turn with `TranscriptFull`. Splitting control and output streams is preferable because a verbose 32 MiB build log in a long conversation shouldn't end the session when evicting old output chunks is harmless as long as every prompt, approval, and turn boundary remains intact.
 
@@ -78,7 +79,7 @@ JetStream applies `max_bytes` across an entire stream, not per subject inside on
 
 Every `session/request_permission` must pass six checks on the session owner before reaching a writer or an unattended rule:
 
-1. A turn is `Running` (never accept a permission request after `turn_end` or before `session/prompt`).
+1. A **prompted** turn is `Running` (never accept a permission request after `turn_end`, before `session/prompt`, or during an unsolicited harness-started turn).
 2. `params.sessionId` equals the session's bound `acp_session_id`.
 3. `params.toolCallId` matches a `tool_call` announced in this turn that hasn't yet completed (blocks replayed tool call IDs that reuse an earlier completed call).
 4. `params.options` is an array of 1 to 8 objects, each with a unique `optionId`, a `kind` in `{allow_once, allow_always, reject_once, reject_always}`, and a UTF-8 `name` of at most 256 bytes.
@@ -96,9 +97,9 @@ In the hostile-input trial, an adapter exit, malformed JSON, and an oversize lin
 | `AdapterExited` | Adapter process exited before close (with its exit code) |
 | `ProtocolOversize` | Adapter sent a line above 768 KiB |
 | `ProtocolError` | Invalid UTF-8, bad JSON, depth > 64, duplicate keys, schema failure, unknown response ID, foreign `sessionId`, or repeated invalid permission requests |
-| `AgentStalled` | No valid ACP frame arrived for 20 minutes during a running turn |
+| `AgentStalled` | No valid ACP frame arrived for 20 minutes during a running turn (including a silent background command holding an `agy` turn open) |
 | `AgentUnresponsive` | Outbound write timed out (10 s) or `initialize` / `session/new` / `session/load` timed out |
-| `CancelIgnored` | Adapter didn't settle `session/prompt` within 30 s of `session/cancel` |
+| `CancelIgnored` | Adapter didn't settle `session/prompt` within 45 s of `session/cancel` (or updates didn't stop during an unsolicited-turn cancel) |
 | `OutputBudgetExceeded` | Turn exceeded 16 MiB of accepted ACP output |
 | `TranscriptFull` | Control stream reached its cap |
 | `RelayLost` | Proxy-server or guest-proxy tunnel broke with no prior protocol error or adapter exit |

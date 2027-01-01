@@ -20,19 +20,29 @@ A running agent task takes further messages with `af agent send`. This page defi
 
 ## Turn lifecycle
 
-One Agent Client Protocol (ACP) launch runs one turn at a time. Turn 1 of a task uses `spec.prompt`, while each later turn pulls the next stored message from the queue in arrival order.
+One Agent Client Protocol (ACP) launch runs one prompted turn at a time. Turn 1 of a task uses `spec.prompt`, while each later turn pulls the next stored message from the queue in arrival order.
+
+**Protocol rules for the session owner,** established by the `send` trial across Claude Code, Codex, and `agy`:
+
+1. **Never send `session/prompt` while another `session/prompt` is unanswered.** Concurrent prompts caused Claude Code and `agy` to mix the second prompt into the running turn or end the first turn ahead of time.
+2. **Never send `session/prompt` between `session/cancel` and the cancelled prompt's response.** `agy` dropped prompts sent in that gap 10 of 10 times. Always wait for the open `session/prompt` response (or for `CancelIgnored` teardown and a fresh launch) before writing the next prompt.
+3. **Never rely on one `session/cancel` sent right behind `session/prompt`.** In a workload, `agy` lost 5 of 20 and 4 of 20 cancels sent 0 ms behind `session/prompt`. The turn then ran to its end. With a second `session/cancel` sent after 0.5 s, 0 of 40 got lost. A `session/cancel` arriving with no active turn is harmless across all three harnesses.
 
 | Turn state | Meaning | Leaves to |
 | --- | --- | --- |
-| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first valid `session/update`, `session/request_permission`, or response), `DeliveryUnknown` (owner or tunnel lost before receipt) |
+| `Delivering` | The server committed the turn start and is writing `session/prompt` to the adapter | `Running` (first `agent_message_chunk` or `tool_call`, unless overlapping an unsolicited turn), `Cancelling` (`--interrupt` or stop before receipt), `Completed` or `Failed` (direct `session/prompt` response), `DeliveryUnknown` (owner or tunnel lost before receipt) |
 | `Running` | The adapter accepted the prompt and works on the turn | `Cancelling`, `Completed`, `Interrupted`, `Failed` |
-| `Cancelling` | The server sent `session/cancel` and waits up to 30 s for the adapter to finish the turn | `Cancelled`, `Failed` (`CancelIgnored` after 30 s), `Interrupted` (owner or VM lost) |
+| `Cancelling` | The server sent `session/cancel` (repeating once after 0.5 s if still open) and waits up to 45 s for the adapter to finish the turn | `Cancelled`, `Failed` (`CancelIgnored` after 45 s), `Interrupted` (owner or VM lost) |
 | `Completed` | The adapter answered `session/prompt` with `end_turn`, `max_tokens`, or `max_turn_requests` | Terminal |
 | `Cancelled` | The adapter answered `session/prompt` with `cancelled` | Terminal |
 | `Interrupted` | The owner, guest, or adapter died mid-turn. The agent may have acted, so afakt never resends the prompt | Terminal |
 | `Failed` | A protocol violation, stall timeout, ignored cancel, output budget limit, or adapter error ended the turn | Terminal |
 
-**When has the adapter taken a message?** ACP answers `session/prompt` only when the turn finishes, with no earlier acknowledgement. **Proposed:** the first valid `session/update`, `session/request_permission`, or `session/prompt` response with this session's `acp_session_id` transitions the turn from `Delivering` to `Running` and the message from `Delivering` to `Delivered`. The running `send` trial checks which `session/update` each adapter emits first.
+**When has the adapter taken a message?** ACP answers `session/prompt` only when the turn finishes, with no earlier acknowledgement, and `session/update` notifications have no prompt ID. The `send` trial showed that a first `session/update` doesn't prove receipt. Codex sends `session_info_update` and (on turn 1) `available_commands_update` before issuing the model request, and Claude Code's `session_info_update` can trail the previous turn.
+
+**Proposed delivery rule.** Only a `session/update` with `agent_message_chunk` or `tool_call`, or the `session/prompt` response itself, moves the turn to `Running` and the message to `Delivered`. Metadata updates (`session_info_update`, `available_commands_update`, mode, or config updates) leave the turn in `Delivering`. If an unsolicited Claude Code turn was already running when `session/prompt` went out (see [Background commands and unsolicited turns](#background-commands-and-unsolicited-turns)), the owner keeps the message in `Delivering` until `session/prompt` settles so a trailing chunk from the unsolicited turn doesn't confirm receipt falsely.
+
+**Effect on `DeliveryUnknown`.** Ignoring metadata updates widens the `Delivering` window to cover the whole wait before the first text chunk or tool call (including provider latency and pre-output thinking). If the server crashes or loses ownership during that window, the message ends in `DeliveryUnknown` rather than falsely recording `Delivered` and `Interrupted` from a pre-request or trailing `session_info_update`. Because the harness may still have received the prompt and started a model call during that wait, `DeliveryUnknown` still never auto-resends ([`interrupted-turn`](../../../../../requirements/server/interrupted-turn.yaml)), and callers recover the text through `GET .../messages/{messageID}`.
 
 ## Message states
 
@@ -73,7 +83,13 @@ af agent send ID (-p TEXT | -f FILE) [--interrupt]
 
 - **`ID`** names an agent, a task, a conversation, or one of its launches. The server resolves it to the run.
 - **Text.** `-p TEXT` or `-f FILE`, matching `run`, because [a shared flag keeps one meaning across commands](../../../../../rules/design/ux-cli-human.yaml). `-f -` reads standard input. A call takes one of the two and not both. The text arrives unchanged and follows the [prompt limits](../../engineering/architecture/agents/spec/fields.md#fields-of-the-agent-spec): non-empty valid UTF-8, no NUL byte, up to 256 KiB (184 KiB for `agy`).
-- **`--interrupt`** cancels the running turn before waiting messages run. See [Interrupts](#interrupts).
+- **`--interrupt`** cancels the running turn (including a harness-started turn) before waiting messages run. See [Interrupts](#interrupts).
+
+The `--help` entry for `--interrupt` states plainly what keeps running:
+
+```text
+--interrupt  Cancel the running turn before waiting messages run. Does not undo file edits or stop background or setsid processes; only stopping the task ends those.
+```
 
 `send` returns as soon as the server stores the message. It doesn't wait for delivery or completion and takes no `--wait` flag: `wait` reports the end. Standard output prints only the message ID, and standard error prints the `next:` hint. With `--json`, standard output receives one JSON object:
 
@@ -120,12 +136,18 @@ At most **16 messages** may sit in `Queued` for one run. A seventeenth gets `409
 **Proposed rule:**
 
 - `send --interrupt` stores the message at the **end of the queue** with the next `seq` number and records a cancel request against the running turn.
-- If a turn is running and not already `Cancelling`, the session owner sends ACP `session/cancel` for that turn.
-- Once that turn ends (as `Cancelled` or after the ignored-cancel stop), the session owner delivers waiting messages in strict `seq` order.
+- If a prompted turn is `Delivering` or `Running` (and not already `Cancelling`), the session owner enters `Cancelling` and sends ACP `session/cancel` at once. If `session/prompt` remains unanswered after **0.5 s**, it sends one second `session/cancel`.
+- Once that turn settles (as `Cancelled` or after the 45-second `CancelIgnored` stop and continuation launch), the session owner delivers waiting messages in strict `seq` order. It never writes the next `session/prompt` before the cancelled prompt's response arrives.
+- If an **unsolicited turn** (started by Claude Code when a background command finishes) runs while no prompted turn is open, the session owner sends `session/cancel` and repeats it once after 0.5 s if updates continue. Once updates stop for 1 s (bounded by the 45-second `CancelIgnored` deadline), it records `turn_end` (`cancelled`) and delivers waiting messages in strict `seq` order.
 - When no earlier message waits (the common case), the interrupting message runs next. When earlier messages do wait, they run first so a correction never arrives ahead of the instruction it changes.
-- A second `--interrupt` arriving while a turn is already `Cancelling` stores its message at the next `seq` and doesn't send a duplicate `session/cancel` for the same turn. Once the next turn starts, a later `--interrupt` can cancel that turn.
-- When no turn is running (for example while queued or between launches), the server stores the message and doesn't send a cancel.
-- Cancelling a turn doesn't revert file edits or side effects that the turn already performed.
+- A second `--interrupt` arriving while a turn is already `Cancelling` stores its message at the next `seq` without starting another cancel cycle. Once the next turn starts, a later `--interrupt` can cancel that turn.
+- When no turn (prompted or unsolicited) is running (for example while queued, between launches, or quiet idle), the server stores the message without sending a cancel. If an unsolicited turn finishes as `session/cancel` goes out, the extra cancel is harmless on all three harnesses.
+
+**Side effects and processes after a cancel:**
+
+- **File edits and side effects stay.** Cancelling a turn never reverts files or external actions the agent already changed.
+- **Background and `setsid` processes keep running.** In the `send` trial, a child process that called `setsid` kept running after `session/cancel` in Codex and `agy`, and also in Claude Code inside a workload, and any command left in the background earlier also kept running in all three harnesses. Those processes keep running in the container (and can keep editing `/workspace` or holding ports) until they exit on their own or the container ends (closing its cgroup).
+- **Cut-off answer text differs by harness.** After a cancel cuts off an answer, Claude Code keeps the cut-off text in its conversation context, while Codex and `agy` forget it. Follow-up prompts shouldn't assume Codex or `agy` remembers what it streamed before the cancel.
 
 ### Concurrent senders and authority
 
@@ -150,11 +172,28 @@ These independent timers bound every ACP run:
 | --- | --- | --- | --- |
 | Task `spec.timeLimit` (or conversation `spec.turnTimeLimit`) | Whole task running time (or one conversation turn) | 30 m (1 m to 2 h) | Send `session/cancel`, close intake, mark `Queued` messages `Refused`, end adapter, end task `TimedOut` (`TimeLimit`) |
 | Silent-turn deadline (proposed) | Time with zero valid ACP frames from the adapter during a running turn | 20 m | End adapter (`Failed`, reason `AgentStalled`) and mark turn `Failed`. A task continues if `interruptionLimit` allows |
-| Ignored-cancel deadline (proposed) | Time after `session/cancel` without a `session/prompt` response | 30 s | End adapter (`Failed`, reason `CancelIgnored`), mark turn `Interrupted` |
+| Ignored-cancel deadline (proposed) | Time after first `session/cancel` without a `session/prompt` response | 45 s | End adapter (`Failed`, reason `CancelIgnored`), mark turn `Interrupted` |
 
-**Why 20 minutes for silent turns?** Codex and `agy` allow up to 960 seconds (16 minutes) for one Model Context Protocol (MCP) tool call ([Tools from the gateway](../../engineering/architecture/agents/spec/rendering.md#tools-from-the-gateway)), and a long build or test command may run without printing output for more than 10 minutes. Setting the silent-turn deadline to 20 minutes avoids ending honest tool calls while catching wedged adapters well before a 2-hour task limit.
+**Why 20 minutes for silent turns?** Codex and `agy` allow up to 960 seconds (16 minutes) for one Model Context Protocol (MCP) tool call ([Tools from the gateway](../../engineering/architecture/agents/spec/rendering.md#tools-from-the-gateway)), and a long build or test command may run without printing output for more than 10 minutes. Setting the silent-turn deadline to 20 minutes avoids ending honest tool calls while catching wedged adapters well before a 2-hour task limit. A silent background command in `agy` also trips this limit because `agy` keeps its turn open until the background command ends.
 
-**Ignored cancel behavior.** If an adapter ignores `session/cancel` for 30 seconds (pending measurement of real tool-call cancel latency in the running trial), the session owner skips graceful waiting and ends the adapter. The launch finishes `Failed` with reason `CancelIgnored`. For a task, `CancelIgnored` counts against `interruptionLimit` (default `1`). If a retry remains, the task starts a new launch under its `continuationPolicy`. All `Queued` messages remain queued for delivery after the continuation prompt. If no retry remains, the task ends `Failed` (`Interrupted`) and every `Queued` message becomes `Refused`.
+**Why 45 seconds for ignored cancels?** Normal cancels settled in at most 0.068 s in the `send` trial. With the harness frozen (tried once outside a workload), `claude-agent-acp` hit its own internal 30-second forced-cancel timer (`dist/v1/acp-agent.js:121`) and returned `cancelled` at 30.004 s, whereas Codex and `agy` gave no answer within 60 s. Setting afakt's deadline to 45 s (proposed) leaves 15 s of headroom past `claude-agent-acp`'s forced cancel so afakt doesn't race it into `CancelIgnored`, while still bounding wedged Codex and `agy` adapters. When that 45-second timer expires after the 0.5-second repeat, the session owner skips graceful waiting and ends the adapter, finishing the launch `Failed` with reason `CancelIgnored`. For a task, `CancelIgnored` counts against `interruptionLimit` (default `1`). With a retry left, the task starts a new launch under its `continuationPolicy` and keeps all `Queued` messages behind the continuation prompt. Without one, the task ends `Failed` (`Interrupted`) and marks every `Queued` message `Refused`.
+
+## Background commands and unsolicited turns
+
+The `send` trial exposed three distinct harness behaviors when an agent leaves a command running in the background. Because ACP `session/update` notifications have no prompt ID, afakt can only tell them apart by time:
+
+| Harness | What happens when a background command runs or finishes | How afakt handles it (proposed) |
+| --- | --- | --- |
+| **Claude Code** | The prompted turn ends while the background command runs. When the background command later finishes, Claude Code starts a turn of its own with no `session/prompt`. A prompt sent meanwhile waits, and its turn output includes the tail of Claude's own turn. A `session/cancel` stops the self-started turn | Open an unsolicited turn record (`origin: "harness"`, `message_id: null`) and let `--interrupt` cancel it. Refuse permission requests inside it, and flag any non-interrupt prompt that overlaps it |
+| **Codex** | The prompted turn ends while the background command runs. When it finishes between turns, Codex sends a `tool_call_update` without opening a turn or taking a prompt | Check and append the `tool_call_update` to the output stream as an idle update, leaving earlier message results intact |
+| **`agy`** | The prompted turn remains open until the background command ends | Treat the turn as `Running` until `session/prompt` returns. Queued messages wait behind it, and a long or silent background command hits the 20-minute `AgentStalled` or `spec.timeLimit` deadline unless the caller runs `--interrupt` or `stop` |
+
+**Proposed rules for a Claude Code unsolicited turn:**
+
+1. **Recording.** When no prompted turn is open and an `agent_message_chunk` or `tool_call` update arrives, the session owner appends `unsolicited_turn` to the control stream (`origin: "harness"`, `message_id: null`) and tags later updates with its `turn_seq`. All hostile-input caps (768 KiB line cap, 256 events/s rate cap, and 16 MiB per-turn byte budget) apply to it. When updates stop for a 2-second quiet settle window, or when cancelled, superseded by a prompted turn, or ended by shutdown, the owner appends `turn_end` (`origin: "harness"`).
+2. **Interrupting it.** `af agent send --interrupt` sends `session/cancel` and repeats it once after 0.5 s if updates continue. Once updates stop for 1 s (up to 45 s `CancelIgnored`), the owner closes the unsolicited turn as `Cancelled` and delivers queued messages cleanly.
+3. **Permission requests inside it.** **Proposed:** refuse every `session/request_permission` outside a prompted `Running` turn with `cancelled` and record `permission_refused` (`no_prompted_turn`). Unattended tasks run Claude Code in `bypassPermissions` anyway, and refusing unprompted permission requests keeps the permission fence strict against rogue or unexpected background actions. (Alternative for operator review: route them to an attached writer lease holder in interactive conversations while still refusing unattended.)
+4. **A message sent meanwhile (without `--interrupt`).** Sending `session/prompt` without `--interrupt` lets Claude Code finish its background follow-up and then answer the new prompt rather than cancelling background work the caller didn't interrupt. Because updates have no prompt ID, updates before `session/prompt` belong to the unsolicited turn record. Updates after `session/prompt` belong to the prompted turn, with `overlapWithUnsolicitedTurn: true` on both the turn and its result. The server keeps the message in `Delivering` until `session/prompt` settles so trailing unsolicited chunks don't falsely confirm receipt, and callers know the turn's output may begin with the tail of Claude's own turn. Callers who want a clean separation pass `--interrupt`.
 
 ## The end of a task
 
@@ -166,7 +205,9 @@ Unlike a conversation, a task never idles between turns. When a turn ends with `
 
 Any concurrent `POST /messages` runs against the same row lock. Either it commits before `Closed` (so the task takes that message for the next turn) or after `Closed` (so `send` receives `409 run-closed`). This race never drops an accepted message.
 
-After closing intake, the owner ends the adapter cleanly (`[255, 0]`) and the dispatcher collects `/mnt/workload/output` and the workspace patch or archive. Because collection follows intake close, `view` can show `Running` or `Stopping` for a task whose `send` already returns `run-closed`.
+After closing intake, the owner ends the adapter cleanly (`endTaskInput`) and the dispatcher collects `/mnt/workload/output` and the workspace patch or archive. Because collection follows intake close, `view` can show `Running` or `Stopping` for a task whose `send` already returns `run-closed`.
+
+**Background commands at the end of a task (proposed).** A task doesn't wait for background commands after its last prompted turn ends and intake closes. Calling `endTaskInput` ends the adapter (container PID 1), and container teardown (sending `SIGTERM` and then `SIGKILL` on the container cgroup after the 10-second shutdown deadlines if a background child keeps the adapter open) kills every background and `setsid` process before workspace patch and output collection. Agents running in ACP tasks must wait for any background command whose result they need before ending their turn. On `agy`, where a background command keeps the turn open, the task can't close intake until the background command exits. An idle background server or watcher trips the 20-minute `AgentStalled` deadline or `spec.timeLimit` unless the agent stops it or a caller interrupts or stops the task.
 
 A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `ProtocolError`, `OutputBudgetExceeded`, or `HarnessRefusedSetting`) closes intake and marks all `Queued` messages `Refused` as it ends the task. A crash, `SessionOwnerLost`, `CancelIgnored`, or provider limit keeps `Queued` messages for the continuation launch while retries remain under `interruptionLimit`.
 
@@ -174,20 +215,20 @@ A `stop`, `spec.timeLimit`, or any non-recoverable turn failure (such as `Protoc
 
 When an adapter sends `session/request_permission`, the session owner handles it in four strict steps:
 
-1. **Fence and check.** Verify a turn is `Running`, `sessionId` matches the bound `acp_session_id`, `toolCallId` belongs to an open `tool_call` announced in this turn, `requestId` isn't already pending, pending count is below 16, and `options` has 1 to 8 valid entries ([Hostile input and limits](security-and-limits.md#permission-request-fencing)). Any failure records `permission_refused` and answers `cancelled`.
+1. **Fence and check.** Verify a **prompted** turn is `Running` (refusing requests between turns or during an unsolicited harness-started turn), `sessionId` matches the bound `acp_session_id`, `toolCallId` belongs to an open `tool_call` announced in this turn, `requestId` isn't already pending, pending count is below 16, and `options` has 1 to 8 valid entries ([Hostile input and limits](security-and-limits.md#permission-request-fencing)). Any failure records `permission_refused` and answers `cancelled`.
 2. **Apply launch policy.** Unattended tasks set the harness's unattended mode at startup so normal workspace tools don't prompt. If a request arrives anyway and no writer holds the lease, apply the launch's unattended rule.
 3. **Route to the writer.** If a client holds the [writer lease](../../terms/writer-lease.md) (conversations with an attached writer), append a `permission` control event and wait for an `answer` with the current `writer_epoch`, matching `requestId`, and valid `optionId`. On writer takeover, re-emit all pending requests under the new `writer_epoch`.
 4. **Fallback when nobody answers.** Without a writer lease holder, the session owner sends the launch default at once. When a writer disconnects, releases the lease, or lets the 5-minute lease expire without answering, the session owner sends the launch default for all pending requests so a turn never hangs.
 
-**Unattended defaults per harness:**
+**Unattended defaults per harness.** In the `send` trial, cancelling a turn with an open permission request ended the turn without running the tool across all three harnesses (20 of 20 each):
 
 | Harness | Startup mode | Default when no writer answers | Status |
 | --- | --- | --- | --- |
-| Claude Code | `bypassPermissions` | `cancelled` | Unattended mode suppressed prompts in trials. The `cancelled` reaction on real Claude Code is untried |
-| Codex | Full-access mode | `cancelled` | Unattended mode suppressed prompts in trials. The `cancelled` reaction on real Codex is untried |
-| `agy` | Open (`default`, `accept-edits`, `auto`, `plan`) | Open (see below) | In VM trials `agy` asked twice per task, and rejecting a write on an older version ended the run |
+| Claude Code | `bypassPermissions` | `cancelled` | Unattended mode suppressed prompts in trials. No trial has answered a mid-turn permission request with `cancelled` on real Claude Code |
+| Codex | Full-access mode | `cancelled` | Full-access mode suppressed prompts in trials. Answering a mid-turn permission request with `cancelled` on real Codex remains untried |
+| `agy` | Open (`default`, `accept-edits`, `auto`, `plan`) | Open (see below) | Asked twice per task in earlier VMs, and rejecting a write ended the run on an older version |
 
-**Proposed rule for `agy`.** First test `agy acp` with `session/set_mode` set to `auto` in the running trial. If `auto` suppresses permission requests in workloads, `agy` uses `cancelled` as its fallback like Claude Code and Codex. Should `agy` still emit `session/request_permission` during unattended tasks, add an explicit launch rule for `agy` that picks an `allow_once` option (and **never** an `allow_always` option) when no writer holds the lease, because the microVM, Landlock, and host egress policies enforce the actual security boundary and `agy` already refuses `allowedCommands`. Never answer any harness with `allow_always` where a single-use option was meant.
+**Proposed rule for `agy`.** Test `agy acp` with `session/set_mode` set to `auto` in the Step 10 conformance suite. If `auto` suppresses permission requests in workloads, `agy` uses `cancelled` as its fallback like Claude Code and Codex. Should `agy` still emit `session/request_permission` during unattended tasks, add an explicit launch rule for `agy` that picks an `allow_once` option (and **never** an `allow_always` option) when no writer holds the lease, because the microVM, Landlock, and host egress policies enforce the actual security boundary and `agy` already refuses `allowedCommands`. Never answer any harness with `allow_always` where a single-use option was meant.
 
 ## Differences between tasks and conversations
 
