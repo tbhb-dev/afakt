@@ -141,10 +141,6 @@ func (b broken) messages(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
-func (broken) access(writer http.ResponseWriter, _ *http.Request) {
-	writer.WriteHeader(http.StatusNoContent)
-}
-
 func (broken) save(writer http.ResponseWriter, _ *http.Request) {
 	writer.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(writer, `{"workspace":true}`)
@@ -233,11 +229,14 @@ func serveBroken(how string) error {
 
 	routes := http.NewServeMux()
 	routes.HandleFunc("/v1/messages", api.messages)
-	routes.HandleFunc("/v1/access", api.access)
 	routes.HandleFunc("/v1/container", api.create)
 	routes.HandleFunc("/v1/container/start", api.start)
 	routes.HandleFunc("/v1/health", api.health)
 	routes.HandleFunc("/v1/save", api.save)
+	// Each boot gets the server, and this proxy takes it and does nothing with it.
+	routes.HandleFunc("/v1/access", func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusNoContent)
+	})
 
 	serveOneUntilGone(conn, routes)
 
