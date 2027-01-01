@@ -295,6 +295,11 @@ type OutputRecords interface {
 type PatchRecords interface {
 	PatchRef(ctx context.Context, instanceID string) (*workloads.PatchRef, error)
 	SavePatch(ctx context.Context, instanceID string, content workloads.Content) error
+	// StoredPatch fails with [workloads.ErrWorkloadNotFound] without such an instance of
+	// the project's workload, and with [workloads.ErrNoPatch] without a stored patch.
+	StoredPatch(
+		ctx context.Context, projectID, workloadID, instanceID string,
+	) (workloads.StoredPatch, error)
 }
 
 // RecordStore reads workloads and their instances for the people and modules that ask.

@@ -138,6 +138,10 @@ func (f *fakeWorkloads) StopInstance(context.Context, string, string, time.Durat
 	return nil
 }
 
+func (*fakeWorkloads) ReadPatch(context.Context, string, string) ([]byte, error) {
+	return nil, workloads.ErrNoPatch
+}
+
 func (f *fakeWorkloads) release() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
