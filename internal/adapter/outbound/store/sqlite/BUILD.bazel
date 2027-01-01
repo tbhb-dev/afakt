@@ -75,6 +75,9 @@ go_library(
 
 go_test(
     name = "sqlite_test",
+    # Under --config=race, the contract tests of pure-Go SQLite take up to 140 s
+    # locally, and more than 180 s in CI.
+    timeout = "eternal",
     srcs = [
         "export_test.go",
         "migration_test.go",
