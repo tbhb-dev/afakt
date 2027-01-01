@@ -282,6 +282,24 @@ func runInShell(
 		strings.ReplaceAll(stderr.String(), "\r\n", "\n"), err
 }
 
+// shellEnv builds the child environment for shell under home.
+func shellEnv(base []string, shell, home string, extra ...string) []string {
+	// On Windows, Bazel starts a test without PATHEXT, which a person's shell has. PowerShell
+	// then sets it to .CPL alone, takes an .exe for a document, and doesn't run it as a
+	// program. The other shells don't read it.
+	env := append(slices.Clip(base), asProgram+"=1", "HOME="+home, "PATHEXT=.COM;.EXE;.BAT;.CMD")
+
+	// Bazel also strips PSModulePath and PSModuleAnalysisCachePath. Without a cache, Windows
+	// PowerShell 5.1 scans every installed module in Program Files before autoloading
+	// Microsoft.PowerShell.Utility for echo. A path without System32's Modules keeps it from
+	// prepending Program Files while built-in Utility commands still resolve.
+	if strings.EqualFold(filepath.Base(shell), "powershell.exe") {
+		env = append(env, "PSModulePath="+filepath.Join(home, "psmodules"))
+	}
+
+	return append(env, extra...)
+}
+
 // runShell runs line in shell under ctx, ending the shell and its child processes when
 // ctx ends, and writing stdout and stderr to out and errOut.
 func runShell(
@@ -293,12 +311,7 @@ func runShell(
 	cmd := exec.CommandContext(ctx, "")
 	cmd.Path = shell
 	cmd.Args = append(append([]string{shell}, flags...), line)
-
-	// On Windows, Bazel starts a test without PATHEXT, which a person's shell has. PowerShell
-	// then sets it to .CPL alone, takes an .exe for a document, and doesn't run it as a
-	// program. The other shells don't read it.
-	cmd.Env = append(os.Environ(), asProgram+"=1", "HOME="+home, "PATHEXT=.COM;.EXE;.BAT;.CMD")
-	cmd.Env = append(cmd.Env, extraEnv...)
+	cmd.Env = shellEnv(os.Environ(), shell, home, extraEnv...)
 	cmd.Stdout, cmd.Stderr = out, errOut
 	cmd.WaitDelay = pipeDelay
 	process.Group(cmd)
@@ -628,5 +641,24 @@ func TestInstalledDeduplicates(t *testing.T) {
 	shells := installed("", shell, alt, shell)
 	if len(shells) != 1 {
 		t.Errorf("installed(%q, %q) = %q; want 1 shell", shell, alt, shells)
+	}
+}
+
+// shellEnv scopes PSModulePath only for Windows PowerShell 5.1.
+func TestShellEnvPowerShell(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	want := "PSModulePath=" + filepath.Join(home, "psmodules")
+	psEnv := shellEnv(nil, filepath.Join("v1.0", "PowerShell.EXE"), home)
+
+	if !slices.Contains(psEnv, want) {
+		t.Errorf("powershell.exe env missing %q: %q", want, psEnv)
+	}
+
+	for _, other := range []string{"sh", "pwsh", "pwsh.exe"} {
+		if env := shellEnv(nil, other, home); slices.Contains(env, want) {
+			t.Errorf("%s env unexpectedly set %q", other, want)
+		}
 	}
 }
