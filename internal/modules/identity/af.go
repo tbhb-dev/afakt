@@ -5,6 +5,20 @@ package identity
 
 import "time"
 
+// AFToken is the server's record of one sign-in token of af, which works once. It has
+// neither the signed token nor a hash of it.
+type AFToken struct {
+	ID        string // From a random version 4 UUID, as the token's subject has it.
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	// The rest is empty until a sign-in has used the token, and stays when that
+	// sign-in is gone.
+	UsedAt    time.Time
+	AFID      string // The sign-in's ID.
+	KeySHA256 string // Of the sign-in's public key, as [ListedCertificate] has it.
+	Computer  string // The computer's name.
+}
+
 // AFSignIn is one current sign-in of af.
 type AFSignIn struct {
 	ID         string // The version 5 UUID that af derived, in its canonical form.
