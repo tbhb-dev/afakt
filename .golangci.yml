@@ -491,10 +491,6 @@ linters:
       - path: '(^|/)internal/modules/workloads/internal/adapters/bootfiles/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
-      # Reason: makes and reads a worker's lasting key, and makes the key of its certificate
-      - path: '(^|/)internal/modules/workloads/internal/adapters/workerkey/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes and reads a key that lasts
       - path: '(^|/)internal/platform/keystore/[^/]+\.go$'
         linters: [depguard]

@@ -13,8 +13,8 @@ go_library(
         "place_linux.go",
         "place_windows.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace",
-    visibility = ["//internal/modules/workloads:__subpackages__"],
+    importpath = "go.tbhb.dev/afakt/internal/platform/keystore/osdrivers/keyplace",
+    visibility = ["//:__subpackages__"],
 )
 
 go_test(
@@ -39,11 +39,6 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":keyplace",
-            "//internal/modules/secrets",
-            "//internal/modules/secrets/afaktworker",
-            "//internal/modules/workloads/internal/adapters/workerkey",
-            "//internal/modules/workloads/internal/adapters/workerrecord",
-            "//internal/platform/atomicfile",
         ],
         "//conditions:default": [],
     }),
