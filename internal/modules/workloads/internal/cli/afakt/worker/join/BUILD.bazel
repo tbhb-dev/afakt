@@ -14,7 +14,9 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/platform/cli",
+        "//internal/platform/cli/tokeninput",
         "//internal/platform/cliprompt",
+        "//internal/platform/joinstring",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -27,6 +29,8 @@ go_test(
         "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cliprompt",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
         "//vendor/github.com/spf13/cobra",
     ],
 )

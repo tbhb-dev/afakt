@@ -10,6 +10,7 @@ go_library(
     name = "vmprovider",
     srcs = [
         "access.go",
+        "adopt.go",
         "constants.go",
         "discover.go",
         "disks.go",
@@ -110,6 +111,7 @@ go_test(
         "//internal/modules/workloads/internal/osdrivers/vmfiles",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/files/filestest",
         "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/process",
         "//internal/platform/testutil/vmimagetest",

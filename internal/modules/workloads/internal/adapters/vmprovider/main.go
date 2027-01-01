@@ -90,6 +90,8 @@ func take(
 	switch opcode {
 	case control.CommandOp:
 		room.serve(stopping.stopped, conn)
+	case adoptOp:
+		takeAdoption(conn, records)
 	case graceOp:
 		takeGraceful(conn, attached, records, stopping)
 	default:

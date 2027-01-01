@@ -98,6 +98,41 @@ func TestInvocation(t *testing.T) {
 	}
 }
 
+// A program beside the running one is named by its path, and one that isn't there by its
+// bare name.
+func TestSiblingInvocation(t *testing.T) {
+	t.Parallel()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	self, err = filepath.EvalSymlinks(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	flags := pflag.NewFlagSet(testProgram, pflag.ContinueOnError)
+	serverclient.AddFlags(flags)
+	session := serverclient.New(process, flags)
+
+	// Find adds the suffix of a Windows program itself.
+	name := strings.TrimSuffix(filepath.Base(self), ".exe")
+	if got, want := session.SiblingInvocation(name), session.InvocationFor(self); got != want {
+		t.Errorf("beside: got %s, want %s", got, want)
+	}
+
+	const missing = "no-such-program"
+	if got := session.SiblingInvocation(missing); got != missing {
+		t.Errorf("missing: got %s", got)
+	}
+}
+
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()

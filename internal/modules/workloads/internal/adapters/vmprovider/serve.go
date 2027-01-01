@@ -261,7 +261,7 @@ func (plan boot) runGuest(
 		return err
 	}
 
-	claim, receipt, err := plan.records.claim()
+	instanceID, receipt, err := plan.records.claim()
 	if err != nil {
 		return fmt.Errorf("open the claimed instance: %w", err)
 	}
@@ -273,7 +273,7 @@ func (plan boot) runGuest(
 
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
-		Claim:        claim,
+		InstanceID:   instanceID,
 		Access:       attached.access,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,

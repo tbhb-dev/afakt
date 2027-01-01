@@ -96,6 +96,14 @@ third_party/** -pr-size
 # Remove this line once every schema is in its group's folder.
 /api/** -pr-size
 
+# Temporary: the first code of the Apple apps goes in as batches.
+# Remove these lines once it is on main, so that the limit holds again.
+/apple/BUILD.bazel -pr-size
+/apple/Sources/** -pr-size
+/apple/Tests/** -pr-size
+/apple/macOS/** -pr-size
+/apple/iOS/** -pr-size
+
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.
 internal/adapter/outbound/store/storetest/** -pr-coverage

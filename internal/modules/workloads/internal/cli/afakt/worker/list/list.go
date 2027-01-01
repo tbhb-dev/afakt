@@ -39,6 +39,7 @@ type Options struct {
 	Connect func() (Server, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	Now     func() time.Time
 }
 
 // Request is one request for a listing.
@@ -46,6 +47,7 @@ type Request struct {
 	Limit, Width int
 	Format       string
 	Out, Errors  io.Writer
+	Now          func() time.Time
 }
 
 // Runner lists workers.
@@ -76,7 +78,7 @@ func NewCmdList(opts Options, run Runner) *cobra.Command {
 
 		err = opts.send(command.Context(), run, Request{
 			Limit: *limit, Width: mode.Width, Format: mode.Format,
-			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(),
+			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(), Now: opts.Now,
 		})
 		if err != nil {
 			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
@@ -128,7 +130,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 // row is one worker in the table. Every text in it can come from a worker, so
 // none of it reaches the terminal as it is.
-func row(item workers.Worker) []string {
+func row(item workers.Worker, now time.Time) []string {
 	ready := "unknown"
 
 	for _, condition := range item.Status.Conditions {
@@ -156,7 +158,7 @@ func row(item workers.Worker) []string {
 
 	reported, err := time.Parse(time.RFC3339, item.Status.ReportedAt)
 	if err == nil {
-		last = cli.Age(time.Since(reported))
+		last = cli.Age(now.Sub(reported))
 	}
 
 	return []string{
@@ -176,11 +178,12 @@ func orDash(text string) string {
 func writeTable(request Request, found []workers.Worker) error {
 	const gap, labels, least, mark = 2, 5, 8, "..."
 
+	now := request.Now()
 	rows := make([][]string, 1, 1+len(found))
 	rows[0] = []string{"NAME", "READY", "SCHEDULING", "OS", "ARCH", "LABELS", "LAST REPORT"}
 
 	for _, item := range found {
-		rows = append(rows, row(item))
+		rows = append(rows, row(item, now))
 	}
 
 	// Shorten only the labels to fit a terminal.

@@ -155,7 +155,7 @@ func TestAskedStopOfARunningSupervisor(t *testing.T) {
 func (test askedCase) run(t *testing.T) {
 	folders := new(limitFolder)
 	folders.release = make(chan struct{})
-	folders.instance.Dir, folders.instance.InstanceID = "folder", "instance"
+	folders.instance.Dir, folders.instance.InstanceID = "limited", "instance"
 	folders.instance.Reservation, folders.instance.Held = 1, true
 	folders.instance.Answer = test.answer
 

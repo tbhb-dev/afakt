@@ -398,11 +398,12 @@ func (s *Session) certify(ctx context.Context) (*connection, error) {
 		return nil, timed(err, s.member.now())
 	}
 
-	certificate, err := workerCertificate(issued.Certificate, s.worker, key)
-	if err == nil {
-		err = s.trustNewer(issued.TrustBundle)
+	certificate, err := spiffe.ChainFor(issued.Certificate, s.worker, key)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errNotOurs, err)
 	}
 
+	err = s.trustNewer(issued.TrustBundle)
 	if err != nil {
 		return nil, err
 	}
