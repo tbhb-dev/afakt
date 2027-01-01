@@ -4,6 +4,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,6 +94,10 @@ type Reporter struct {
 	Instances Instances
 	//exhaustruct:optional
 	Gate *Gate
+	// Interval is the shortest time from one report to the next. Zero means ten
+	// seconds, and only a test sets another.
+	//exhaustruct:optional
+	Interval time.Duration
 
 	//exhaustruct:optional
 	taken *taken
@@ -222,7 +227,7 @@ func (r Reporter) send(
 			attached.Reached(err == nil)
 		}
 
-		next := last.next(ctx, log, began, err)
+		next := last.next(ctx, log, began, cmp.Or(r.Interval, interval), err)
 		claimAs(claim, report, err)
 
 		if errors.Is(err, workloads.ErrRunSuperseded) {
@@ -259,14 +264,14 @@ type answers struct {
 }
 
 // next returns when the report after one that began at began may start: after an
-// accepted one, ten seconds after it did at the soonest, and after a failed one ten
-// seconds after it ended. The log gets a line only when the outcome changes.
+// accepted one, pause after it did at the soonest, and after a failed one pause
+// after it ended. The log gets a line only when the outcome changes.
 func (a *answers) next(
-	ctx context.Context, log *slog.Logger, began time.Time, err error,
+	ctx context.Context, log *slog.Logger, began time.Time, pause time.Duration, err error,
 ) time.Time {
-	next, outcome := began.Add(interval), ""
+	next, outcome := began.Add(pause), ""
 	if err != nil {
-		next, outcome = time.Now().Add(interval), err.Error()
+		next, outcome = time.Now().Add(pause), err.Error()
 	}
 
 	if a.said == nil || *a.said != outcome {

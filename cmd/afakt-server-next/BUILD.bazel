@@ -164,6 +164,14 @@ go_test(
         "workloadapi_test.go",
         "workloads_test.go",
     ],
+    args = [
+        # Most tests run a whole server. With one for each core of a large machine,
+        # requests can outlast the server's 5 s. CI's runner has 4 cores.
+        "-test.parallel=4",
+        # The test binary fails by itself before Bazel's 300 s, while it still has
+        # time to write where each of its goroutines is.
+        "-test.timeout=270s",
+    ],
     data = [
         ":afakt-server-next_pure",
         "//cmd/afakt-next",

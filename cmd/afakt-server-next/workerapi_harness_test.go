@@ -58,6 +58,9 @@ const (
 	workersPath      = "/api/v1/workers"
 	csrBlockType     = "CERTIFICATE REQUEST"
 	startLimit       = 60 * time.Second
+	// quickCycle is how long a report waits for news, and a worker between two reports,
+	// where a test would only sit out the ten seconds of each.
+	quickCycle = time.Second
 )
 
 // testClock is the computer's clock, moved by as much as a test says.
@@ -125,6 +128,8 @@ type testServer struct {
 	vouched *testClock
 	log     *serverLog
 	args    []string // Beside the data folder and the health address.
+	// cycle is [quickCycle], or zero for the server's and the worker's own times.
+	cycle time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
 
@@ -203,13 +208,33 @@ func startWorkerAPI(t *testing.T) *testServer {
 	return server
 }
 
+// startQuickWorkerAPI starts one for a test that sends its own reports, and doesn't
+// look at how long they wait.
+func startQuickWorkerAPI(t *testing.T) *testServer {
+	t.Helper()
+
+	server := newTestServer(t)
+	server.cycle = quickCycle
+	server.start(server.workerAPIArgs()...)
+
+	return server
+}
+
+// moduleStandIn gives the module of workloads what the test has in place of its own.
+func (s *testServer) moduleStandIn(module *workloadsserver.Deps) {
+	module.ReportWait = s.cycle
+	if s.standIn != nil {
+		s.standIn(module)
+	}
+}
+
 // modules is the server's own wiring, with the test's clock, and keeps what the test
 // reaches.
 func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
 		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
-		deps.standIn = s.standIn
+		deps.standIn = s.moduleStandIn
 		deps.models = s.models
 
 		module, hooks, err := wireModules(deps)
