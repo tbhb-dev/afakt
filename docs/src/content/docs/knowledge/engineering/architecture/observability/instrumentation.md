@@ -66,7 +66,6 @@ A span and its line have these attributes, as far as the launch has them:
 | --- | --- |
 | `afakt.agent_launch.id` | The launch |
 | `afakt.agent_launch.harness` | `claude`, `codex`, or `agy` |
-| `gen_ai.request.model` | The model in the request |
 | `afakt.agent_launch.effort` | The effort in the request |
 | `afakt.repository.host` | The host of the repository, as [an address](#values-of-flags-and-arguments) allows, and never its path |
 | `afakt.workload.id` | The workload, at the end |

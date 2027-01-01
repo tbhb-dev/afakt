@@ -106,7 +106,7 @@ func drawModel(trial *rapid.T) drawn[string] {
 
 		return drawn[string]{name[:at] + bad + name[at:], false}
 	default:
-		return drawn[string]{name, length <= 64 && !strings.Contains(name, "//")}
+		return drawn[string]{name, length <= 64}
 	}
 }
 

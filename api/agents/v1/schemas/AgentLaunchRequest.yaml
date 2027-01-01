@@ -15,7 +15,7 @@ properties:
   imageDigest: {description: The digest of the private image., type: string, maxLength: 71}
   model:
     description: 'The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter
-      or digit, without //. Without it, the harness''s default.'
+      or digit. Without it, the harness''s default.'
     type: string
     maxLength: 256
   effort:

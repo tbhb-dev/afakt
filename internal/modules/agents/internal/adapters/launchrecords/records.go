@@ -103,7 +103,6 @@ func attributes(record agents.LaunchRecord) []attribute.KeyValue {
 	for _, field := range []struct{ key, value string }{
 		{"afakt.agent_launch.id", record.Launch.LaunchID},
 		{"afakt.agent_launch.harness", record.Launch.Harness},
-		{"gen_ai.request.model", record.Launch.Model},
 		{"afakt.agent_launch.effort", record.Launch.Effort},
 		{"afakt.repository.host", address.Hostname()},
 		{"afakt.workload.id", record.Result.WorkloadID},

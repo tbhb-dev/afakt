@@ -6,7 +6,6 @@ package agents
 import (
 	"regexp"
 	"slices"
-	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/models"
 )
@@ -17,8 +16,7 @@ const (
 	maxAgyPrompt = 184 << 10
 )
 
-// A model's name can be left out, and can't start like an option of a command. It can't
-// have //, so it isn't a URL, which the launch's records would keep.
+// A model's name can be left out, and can't start like an option of a command.
 var modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
 
 // ExecutionSettings are what a launch asks of its harness.
@@ -42,7 +40,7 @@ func ValidateExecutionSettings(settings ExecutionSettings) error {
 	return firstInvalid([]fieldCheck{
 		{provider != "", "harness"},
 		{profileErr == nil && profile.Provider == provider, "llmProfile"},
-		{modelName.MatchString(settings.Model) && !strings.Contains(settings.Model, "//"), "model"},
+		{modelName.MatchString(settings.Model), "model"},
 		{
 			slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, settings.Effort),
 			"effort",

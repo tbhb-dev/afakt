@@ -130,7 +130,7 @@ var (
 	errProfileValue = errors.New("--llm-profile takes PROVIDER:NAME of the harness's " +
 		"provider: claude-code for claude, codex for codex, and agy for agy")
 	errModelValue = errors.New("--model takes 1 to 64 letters, digits, and . _ : / [ ] -, " +
-		"starting with a letter or digit, without //")
+		"starting with a letter or digit")
 	errEffortValue = errors.New("--effort takes low, medium, high, xhigh, or max")
 	errImageValue  = errors.New("--image takes the image's digest, as sha256: and 64 " +
 		"hexadecimal digits, and not a tag or a name")

@@ -229,7 +229,7 @@ func launch() agents.Launch {
 	return agents.Launch{
 		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
-		Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Model: "hidden-model", Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
 			Repository: "https://example.test/hidden-owner/hidden-repo.git",
 			Ref:        "", Branch: "", CreateBranch: false,
 		}},
@@ -519,7 +519,7 @@ func (srv server) restarted(
 
 // A launch has its two spans and two log lines in one trace, also with a restart of the
 // server between them, and without a workload. None of them holds the prompt, the output,
-// why it failed, a URL, or the repository's path. The end of a failed launch has an error
+// why it failed, a URL, the model's name, or the repository's path. The end of a failed launch has an error
 // status and error.type, and the end of a successful one has neither. A refused workload
 // also gets a warning with its reason, which doesn't hold the value that was refused.
 func TestLaunchRecords(t *testing.T) {
@@ -562,7 +562,7 @@ func TestLaunchRecords(t *testing.T) {
 	for _, hidden := range []string{
 		prompt, "ready", result.Message, "harness-failed", "https:", "hunter2", "hidden-",
 	} {
-		if strings.Contains(kept, hidden) {
+		if strings.Contains(kept+warning, hidden) {
 			t.Errorf("a record holds %q: %s", hidden, kept)
 		}
 	}
