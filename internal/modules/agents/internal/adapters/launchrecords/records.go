@@ -42,8 +42,8 @@ type Records struct {
 // New records to providers and log. Without providers, it only writes the log lines.
 func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
 	var (
-		tracer trace.Tracer = notrace.Tracer{}
-		meter  metric.Meter = nometric.Meter{}
+		tracer = notrace.NewTracerProvider().Tracer(scope)
+		meter  = nometric.NewMeterProvider().Meter(scope)
 	)
 
 	if providers != nil {
@@ -75,8 +75,7 @@ func New(providers *telemetry.Providers, log *slog.Logger) (*Records, error) {
 // keep to save the launch with the traceparent of its span, which is empty without a
 // collector. A launch that keep fails to save isn't accepted, and gets no log line.
 func (r *Records) Accept(
-	ctx context.Context, record agents.LaunchRecord,
-	keep func(context.Context, string) error,
+	ctx context.Context, record agents.LaunchRecord, keep func(context.Context, string) error,
 ) error {
 	ctx, span := r.tracer.Start(ctx, "agent_launch.accept",
 		trace.WithAttributes(attributes(record)...))

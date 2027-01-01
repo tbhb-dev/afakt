@@ -529,10 +529,8 @@ func TestLaunchRecords(t *testing.T) {
 
 	var log bytes.Buffer
 
-	refusal := fmt.Errorf("%w: the password hunter2", workloads.ErrInvalidWorkload)
-
 	got, work := otlptest.Start(t), new(fakeWorkloads)
-	work.refusal = refusal
+	work.refusal = fmt.Errorf("%w: the password hunter2", workloads.ErrInvalidWorkload)
 	first := open(t, work)
 	srv, stop := first.restarted(t, work, got, &log)
 	refused := srv.submit(t)
