@@ -6,13 +6,13 @@ package keyplace_test
 import (
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace"
+	"go.tbhb.dev/afakt/internal/platform/keystore/osdrivers/keyplace"
 )
 
 func TestInFile(t *testing.T) {
 	t.Parallel()
 
 	if !keyplace.InFile() {
-		t.Error("a worker on Linux keeps its key in a file")
+		t.Error("a program on Linux keeps its key in a file")
 	}
 }
