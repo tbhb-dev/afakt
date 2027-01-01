@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,15 +24,19 @@ type recorder struct {
 	dir    string
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
+	worker string
 	now    func() time.Time
 
-	ran chan struct{} // Closes once startedAt is set.
-	// orphaned closes when the worker of the workload has gone. The exit status of
-	// an end after that is none of the command's own, and isn't recorded.
-	orphaned  <-chan struct{}
+	owner sync.Mutex // Guards run, and the write of its record.
+	// run is the highest one of the worker's program that the workload has heard
+	// of: at first that of the boot.
+	run        int64
+	unrecorded error // Why the record of run isn't on the disk.
+
+	ran       chan struct{} // Closes once startedAt is set.
 	once      sync.Once
 	startedAt time.Time
-	endedAt   atomic.Pointer[ending]
+	endedAt   atomic.Pointer[time.Time]
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
@@ -77,8 +82,8 @@ func openRecorder(dir string) (*recorder, error) {
 	}
 
 	r := new(recorder)
-	r.dir, r.now = dir, time.Now
-	r.ran, r.boot = make(chan struct{}), attempt.marked
+	r.dir, r.worker, r.now = dir, record.Worker, time.Now
+	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
 
 	return r, nil
 }
@@ -130,8 +135,53 @@ func (r *recorder) claim() (string, workloads.Receipt, error) {
 	return r.boot.Instance, receipt, nil
 }
 
-// fail stores why the instance can't run, before any command may have run. A
-// reason that's there already stays.
+// accept says whether the workload listens to the worker with this run, and keeps a
+// run that's higher than each one before. A nil recorder listens to no worker.
+func (r *recorder) accept(worker string, run int64) bool {
+	if r == nil {
+		return false
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	if worker == "" || worker != r.worker || run < r.run {
+		return false
+	}
+
+	if run > r.run {
+		r.run = run
+		// The supervisor's memory decides, so a full disk can't stop a stop. The
+		// failure shows when the supervisor ends.
+		r.unrecorded = r.writer.Replace(
+			filepath.Join(r.dir, runRecord), []byte(strconv.FormatInt(run, 10)),
+		)
+	}
+
+	return true
+}
+
+// runFailure is why the record of the newest run isn't on the disk, or nil.
+func (r *recorder) runFailure() error {
+	if r == nil {
+		return nil
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return errors.Join(r.unrecorded)
+}
+
+func (r *recorder) newestRun() int64 {
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return r.run
+}
+
+// fail stores why the host ends the instance. A reason that's there already
+// stays.
 func (r *recorder) fail(reason string) error {
 	if r == nil {
 		return nil
@@ -177,19 +227,6 @@ func (r *recorder) input(ref *workloads.ContentRef) ([]byte, error) {
 	return data, nil
 }
 
-// ending is when the main process ended, and whether its worker had gone by then.
-type ending struct {
-	at       time.Time
-	orphaned bool
-}
-
-// orphanedBy has the recorder keep no exit status that comes after gone has closed.
-func (r *recorder) orphanedBy(gone <-chan struct{}) {
-	if r != nil {
-		r.orphaned = gone
-	}
-}
-
 // watch has the session tell the recorder what happens to the main process.
 func (r *recorder) watch(config *Boot) {
 	if r == nil {
@@ -222,15 +259,7 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
-	end := ending{at: r.now().UTC().Round(0), orphaned: false}
-
-	select {
-	case <-r.orphaned:
-		end.orphaned = true // The instance is lost with its worker.
-	default:
-	}
-
-	r.endedAt.CompareAndSwap(nil, &end)
+	r.endedAt.CompareAndSwap(nil, new(r.now().UTC().Round(0)))
 }
 
 // saveStart writes the start time, if there's one that isn't on the disk yet.
@@ -270,10 +299,7 @@ func (r *recorder) recordExit(status int) error {
 
 	var record exitRecord
 
-	record.marked, record.At, record.Lost = r.boot, ended.at, ended.orphaned
-	if !ended.orphaned {
-		record.Code = &status
-	}
+	record.marked, record.At, record.Code = r.boot, *ended, &status
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }

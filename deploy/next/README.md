@@ -43,7 +43,9 @@ A new worker waits until you join it, once. Start the services as below. Then ru
 
 ## A restart of the worker
 
-A stop, a crash, or a restart of the worker still ends its running workloads, within about 10 seconds. No service setting prevents that, because the worker's own supervisors end them. [tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242) is to change the worker. Until a release has that, restart the worker only when no workload runs that you care about.
+A stop, a crash, a restart, or an update of the worker leaves its running workloads alone. Each one goes on until its command ends, or until its deadline or time to live. The worker takes it over when it starts again. On Linux, your account needs a user manager for that, because the worker has it start each supervisor in a scope of its own. [Without one](../../docs/src/content/docs/knowledge/engineering/faults/worker-without-user-manager.md), a stop of the worker's service ends them.
+
+A release from before this change ends its workloads with its worker, so update to a release with it while no workload runs that you care about.
 
 ## Linux
 

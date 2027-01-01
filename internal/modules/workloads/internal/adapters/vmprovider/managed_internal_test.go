@@ -203,8 +203,6 @@ func TestContradictingRecords(t *testing.T) {
 		"an impossible code": {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
 		"an exit of no time": {finishedRecord, instance + `"boot":"a","code":3}`, 1},
 		"an exit of nothing": {finishedRecord, instance + `"boot":"a",` + moment, 1},
-		"a lost exit":        {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
-		"a lost exit status": {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
 		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
 		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
 		"no boot record":     {bootRecord, "", 1},
@@ -250,13 +248,13 @@ func TestCause(t *testing.T) {
 	later := workloads.Cause{Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
 
 	if !errors.Is(provider.Cause(old, stopped), errOtherInstance) ||
-		!errors.Is(provider.Stop(t.Context(), old, 0), errOtherInstance) {
+		!errors.Is(provider.Stop(t.Context(), old, 1, 0), errOtherInstance) {
 		t.Error("another reservation got through")
 	}
 
 	instance := onlyInstance(t, provider)
 	err := errors.Join(provider.Cause(instance, stopped), provider.Cause(instance, later),
-		provider.Stop(t.Context(), instance, 0))
+		provider.Stop(t.Context(), instance, 1, 0))
 	got := onlyInstance(t, provider).Cause
 
 	if err != nil || got == nil || *got != stopped {
@@ -394,32 +392,6 @@ func TestRecorderNeedsItsInstance(t *testing.T) {
 
 		write(t, dir, instanceRecord, "")
 	}
-}
-
-func TestOrphanedExit(t *testing.T) {
-	t.Parallel()
-
-	provider := managedProvider(t)
-	dir := managedFolder(t, provider, profileOwner)
-	rec, gone := recorderOf(dir), make(chan struct{})
-	rec.orphanedBy(gone)
-	cfg := watched(rec)
-	err := cfg.Created()
-
-	close(gone)
-	rec.exitedNow()
-
-	var finished exitRecord
-
-	err = errors.Join(err, rec.recordExit(137))
-	_, readErr := readRecord(dir, finishedRecord, &finished)
-
-	if errors.Join(err, readErr) != nil || !finished.Lost || finished.Code != nil ||
-		finished.At.IsZero() || ranToEnd(dir) {
-		t.Errorf("%v, finished %+v", errors.Join(err, readErr), finished)
-	}
-
-	(*recorder)(nil).orphanedBy(gone)
 }
 
 func TestRecorderClaim(t *testing.T) {

@@ -85,7 +85,7 @@ func ranToEnd(dir string) bool {
 	boot, err := readBootRecords(dir)
 	attempt, attemptErr := readAttempt(dir, record.ManagedInstance)
 
-	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
+	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd &&
 		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt.marked
 }
 
@@ -156,9 +156,7 @@ func (b bootRecords) endsStart() bool {
 	const highest = 255 // The highest exit status.
 
 	code := b.finished.Code
-	// An exit status, or the word that there's none. A record without either is damaged.
-	said := b.finished.Lost && code == nil ||
-		!b.finished.Lost && code != nil && *code >= 0 && *code <= highest
+	said := code != nil && *code >= 0 && *code <= highest // A record without one is damaged.
 
 	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() && said
 }
@@ -289,17 +287,24 @@ func (p Provider) Answered(instance workloads.Folder, answer string) error {
 // instanceOf reads the instance that the folder of instance is for, and refuses another
 // one, such as after a later reservation has taken the folder.
 func instanceOf(instance workloads.Folder) (ManagedInstance, error) {
+	record, err := ownerOf(instance)
+
+	return record.ManagedInstance, err
+}
+
+// ownerOf is instanceOf with the whole record, which also names the worker.
+func ownerOf(instance workloads.Folder) (intent, error) {
 	var record intent
 
 	found, err := readRecord(instance.Dir, instanceRecord, &record)
 	if err != nil {
-		return record.ManagedInstance, err
+		return record, err
 	}
 
 	if !found || record.Instance != instance.InstanceID ||
 		record.Reservation != instance.Reservation {
-		return record.ManagedInstance, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
+		return record, fmt.Errorf("folder %s: %w", instance.Dir, errOtherInstance)
 	}
 
-	return record.ManagedInstance, nil
+	return record, nil
 }

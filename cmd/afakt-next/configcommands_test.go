@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 )
 
 // The config commands say what those of the present afakt say. They need no socket, and
@@ -33,7 +34,9 @@ func TestConfigCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output := []string{envPrefix + "OUTPUT", "AI_AGENT", "CLAUDECODE", "CODEX_THREAD_ID"}
+	output := []string{
+		serverclient.EnvPrefix + "OUTPUT", "AI_AGENT", "CLAUDECODE", "CODEX_THREAD_ID",
+	}
 
 	for _, test := range []struct {
 		args   string
@@ -58,7 +61,7 @@ func TestConfigCommands(t *testing.T) {
 				}
 
 				// A command that read the configuration would find this file.
-				if key == "AFAKT_CONFIG" || key == envPrefix+"CONFIG" {
+				if key == "AFAKT_CONFIG" || key == serverclient.EnvPrefix+"CONFIG" {
 					return broken, true
 				}
 
