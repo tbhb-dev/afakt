@@ -113,8 +113,7 @@ func serve(t *testing.T, stand *standIn, log *lines) string {
 	t.Helper()
 
 	handler, err := workload.New(workload.Deps{
-		Claims: nil,
-		Log:    slog.New(slog.NewTextHandler(log, nil)),
+		Log: slog.New(slog.NewTextHandler(log, nil)),
 		API: &workload.API{
 			Proofs: stand, Instances: stand, Authority: stand,
 			VouchClock: func() time.Time { return stand.now },
@@ -330,9 +329,7 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 		}
 		without(api)
 
-		_, err := workload.New(workload.Deps{
-			Claims: nil, Log: slog.New(slog.DiscardHandler), API: api,
-		})
+		_, err := workload.New(workload.Deps{Log: slog.New(slog.DiscardHandler), API: api})
 		if err == nil {
 			t.Errorf("a handler without %s", name)
 		}

@@ -285,7 +285,7 @@ func (world *restart) serveWorkloadAPI(ctx context.Context) {
 	stand := restartAuthority{workload: world.created.WorkloadID}
 
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: nil, Log: slog.New(slog.DiscardHandler),
+		Log: slog.New(slog.DiscardHandler),
 		API: &workloadapi.API{
 			Proofs: stand, Instances: world.claims, Authority: stand, VouchClock: time.Now,
 		},
