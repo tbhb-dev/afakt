@@ -4,6 +4,7 @@
 package spiffe_test
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/x509"
@@ -184,4 +185,84 @@ func TestIssuedRefuses(t *testing.T) {
 
 func inPEM(der []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: der}))
+}
+
+// A key that exists already gets a request of its own half, and no key gets none.
+func TestNewCertificateRequest(t *testing.T) {
+	t.Parallel()
+
+	held, public := spiffetest.NewKey(t)
+
+	request, err := spiffe.NewCertificateRequest(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parsed := parseRequest(t, request.Reveal())
+	made, isECDSA := public.(*ecdsa.PublicKey)
+
+	if parsed.CheckSignature() != nil || !isECDSA || !made.Equal(parsed.PublicKey) ||
+		parsed.Subject.String() != "" || len(parsed.URIs) != 0 {
+		t.Errorf("a request by %q with %v", parsed.Subject, parsed.URIs)
+	}
+
+	request, err = spiffe.NewCertificateRequest(spiffe.Key{})
+	if err == nil || request.Reveal() != "" {
+		t.Errorf("a request without a key: %v", err)
+	}
+}
+
+// A chain passes with the leaf of the ID and of the key first, whoever signed it.
+func TestChainFor(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, "prod.example.com")
+	answer, key := issue(t, authority, []string{issuedFor})
+	above, _ := issue(t, authority, []string{issuedFor})
+
+	shown, err := spiffe.ChainFor(answer+above, requested(t), key)
+	if err != nil || shown == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	if len(shown.Certificate) != 2 || inPEM(shown.Certificate[0]) != answer ||
+		shown.Leaf == nil || !bytes.Equal(shown.Leaf.Raw, shown.Certificate[0]) ||
+		shown.PrivateKey != key.Reveal() {
+		t.Error("not the chain with its key")
+	}
+}
+
+// Only a leaf with exactly the ID and the public half of the key passes.
+func TestChainForRefuses(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, "prod.example.com")
+	answer, key := issue(t, authority, []string{issuedFor})
+	second := "spiffe://prod.example.com/workload/workload_01other"
+	another, anotherKey := issue(t, authority, []string{second})
+	both, bothKey := issue(t, authority, []string{issuedFor, second})
+	other, _ := spiffetest.NewKey(t)
+
+	for name, given := range map[string]struct {
+		chain string
+		key   spiffe.Key
+		check spiffe.Check
+	}{
+		"nothing":                {"", key, spiffe.CheckForm},
+		"bytes that don't parse": {inPEM([]byte("made up")), key, spiffe.CheckCertificate},
+		"another ID":             {another, anotherKey, spiffe.CheckSubject},
+		"two IDs":                {both, bothKey, spiffe.CheckSubject},
+		"another key":            {answer, other, spiffe.CheckKey},
+		"no key":                 {answer, spiffe.Key{}, spiffe.CheckKey},
+		"the leaf is second":     {another + answer, key, spiffe.CheckSubject},
+	} {
+		shown, err := spiffe.ChainFor(given.chain, requested(t), given.key)
+
+		refusal, ok := errors.AsType[*spiffe.RefusalError](err)
+		if !ok || shown != nil || refusal.Check != given.check {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

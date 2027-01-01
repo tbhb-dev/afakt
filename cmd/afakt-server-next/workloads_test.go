@@ -601,6 +601,7 @@ func finishTestInstance(
 			Reservation:    claim.Reservation,
 			Result:         result,
 			CreationMarker: true,
+			PatchFailure:   nil,
 		},
 	)
 	if err != nil {
