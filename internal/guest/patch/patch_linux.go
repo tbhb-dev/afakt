@@ -65,7 +65,8 @@ type Left struct {
 //
 // The patch has each file of the commit that HEAD names, as it is on the disk, and
 // each other file that no ignore rule matches. A branch without a commit counts as
-// from. A committed file is still missing if Git refuses its name, if it's no
+// from. A submodule of from with nothing in its folder is as that commit has it,
+// also if it has it no more. A committed file is still missing if Git refuses its name, if it's no
 // longer a file or a link, if a link leads to it, or if it's in a folder with a
 // .git that from has no file in.
 //
@@ -259,7 +260,7 @@ func (r repository) stage(ctx context.Context, from, head string) (Left, error) 
 		return left, err
 	}
 
-	committed, err := r.committed(ctx, head)
+	committed, submodules, err := r.committed(ctx, head)
 	if err != nil {
 		return left, err
 	}
@@ -293,7 +294,7 @@ func (r repository) stage(ctx context.Context, from, head string) (Left, error) 
 		return left, err
 	}
 
-	err = r.restore(ctx, start.submodules)
+	err = r.restore(ctx, start.submodules, submodules)
 	if err != nil {
 		return left, err
 	}
@@ -382,30 +383,40 @@ func (c *capped) Write(output []byte) (int, error) {
 	return written, nil
 }
 
-// committed returns the names of the files and links of a commit. They're the
-// agent's word, and nothing of their contents gets into the patch.
-func (r repository) committed(ctx context.Context, head string) ([]string, error) {
+// committed returns the names of the files and links of a commit, and the entries
+// of its submodules by path. They're the agent's word, and nothing of the contents
+// of the files gets into the patch.
+func (r repository) committed(
+	ctx context.Context, head string,
+) ([]string, map[string]string, error) {
 	var listed capped
 
 	err := r.run(ctx, "", &listed, "ls-tree", "-r", "-z", head)
 
 	switch {
 	case err != nil && ctx.Err() != nil:
-		return nil, err
+		return nil, nil, err
 	case err != nil:
-		return nil, fmt.Errorf("%w: %w", ErrBadHead, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrBadHead, err)
 	}
 
 	var files []string
 
+	submodules := map[string]string{}
+
 	for entry := range strings.SplitSeq(listed.held.String(), "\x00") {
 		_, name, found := strings.Cut(entry, "\t")
-		if found && !strings.HasPrefix(entry, gitlink) {
+
+		switch {
+		case !found:
+		case strings.HasPrefix(entry, gitlink):
+			submodules[name] = entry
+		default:
 			files = append(files, name)
 		}
 	}
 
-	return files, nil
+	return files, submodules, nil
 }
 
 // own says whether name is a file or link of the workspace itself: no link leads
@@ -423,10 +434,14 @@ func (r repository) own(name string, folders map[string]bool) bool {
 	for _, part := range parts[:len(parts)-1] {
 		folder = path.Join(folder, part)
 
-		_, dotGit := os.Lstat(filepath.Join(r.Workspace, folder, ".git"))
-
 		info, err := os.Lstat(filepath.Join(r.Workspace, folder))
-		if err != nil || !info.IsDir() || !folders[folder] && dotGit == nil {
+		if err != nil || !info.IsDir() {
+			return false
+		}
+
+		// Only now, so that no link leads this look outside the workspace.
+		_, dotGit := os.Lstat(filepath.Join(r.Workspace, folder, ".git"))
+		if !folders[folder] && dotGit == nil {
 			return false
 		}
 	}
@@ -496,19 +511,19 @@ func (n *names) Write(output []byte) (int, error) {
 	return len(output), nil
 }
 
-// restore puts back each submodule whose folder has nothing in the index, such
-// as the empty one of a copy.
-func (r repository) restore(ctx context.Context, submodules map[string]string) error {
+// restore puts back each submodule that from and head both have, with the entry of
+// head, if its folder has nothing in the index, such as the empty one of a copy.
+func (r repository) restore(ctx context.Context, from, head map[string]string) error {
 	var entries strings.Builder
 
-	for name, entry := range submodules {
+	for name := range from {
 		staged, err := r.output(ctx, "ls-files", "-z", "--", ":(literal)"+name)
 		if err != nil {
 			return err
 		}
 
-		if staged == "" && realFolder(r.Workspace, name) {
-			entries.WriteString(entry + "\x00")
+		if head[name] != "" && staged == "" && realFolder(r.Workspace, name) {
+			entries.WriteString(head[name] + "\x00")
 		}
 	}
 

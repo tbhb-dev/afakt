@@ -510,7 +510,13 @@ func changes(module workspace, submodule string) map[string]change {
 
 // committedChanges is what the agent commits about the repositories inside.
 func committedChanges(submodule string) map[string]change {
+	next := strings.Repeat("1", 40) // a new revision, which no clone has to have
+
 	return map[string]change{
+		"committed revision of the empty submodule": {func(w workspace, _ string) {
+			w.git("update-index", "--cacheinfo", "160000,"+next+",sub")
+			w.git("commit", "-q", "-m", "update")
+		}, "160000 commit " + next + "\tsub\n", submodule, nil},
 		"committed files in place of the submodule": {func(w workspace, _ string) {
 			w.write(ignoreFile, "*.log\n")
 			w.write("sub/g.log", "g")
@@ -529,10 +535,10 @@ func committedChanges(submodule string) map[string]change {
 			must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, "sub")))
 			w.commit()
 		}, entryA, "sub\n", nil},
-		"submodule out of the commits": {func(w workspace, _ string) {
+		"committed removal of the empty submodule": {func(w workspace, _ string) {
 			w.git("rm", "-q", "--cached", "sub")
 			w.git("commit", "-q", "-m", "without")
-		}, submodule, "", nil},
+		}, entryA, "sub\n", nil},
 		"committed repository": {func(w workspace, p string) {
 			w.repositoryIn(nestedName, p)
 			w.git("-c", "core.fsmonitor=false", "add", nestedName)
