@@ -34,9 +34,9 @@ Put each link that has a meaning in `x-afakt-relations`, on one side only, as th
 
 Name under `describes` each requirement that an architecture page links in its text. Otherwise `af kb assemble` leaves it out.
 
-## Leave approved meaning alone
+## Leave approval to another agent
 
-Never change the meaning of a requirement or a rule whose status is `approved`. Only the operator does that, even where a linked page says how to change one. Say what you would change, and ask.
+Whoever changes a requirement's sentence sets its status to `draft`, as [Manage requirements](../../../docs/src/content/docs/knowledge/processes/requirements-management/manage-requirements.md#change-a-requirement) says, and never approves their own text.
 
 ## Check
 
