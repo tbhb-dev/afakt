@@ -20,7 +20,7 @@ const read = path => readFileSync(join("dist", path, "index.html"), "utf8")
 const all = (node, found) => [...(found(node) ? [node] : []), ...(node.childNodes ?? []).flatMap(child => all(child, found))]
 const attr = (node, name) => node.attrs?.find(attr => attr.name === name)?.value
 
-// No page has a mark in a diagram, in code, or in the words of a heading.
+// No page has a mark in a diagram, in code, in hidden HTML, or in the words of a heading.
 let diagrams = 0
 for (const file of globSync("**/index.html", { cwd: "dist" })) {
   const html = readFileSync(join("dist", file), "utf8")
@@ -28,8 +28,8 @@ for (const file of globSync("**/index.html", { cwd: "dist" })) {
   const tree = parse(html)
   if (html.includes("data-d2")) diagrams++
   for (const node of all(tree, node => ["svg", "picture", "pre", "code"].includes(node.tagName) ||
-    attr(node, "data-d2-links") !== undefined)) {
-    assert.equal(all(node, child => attr(child, "data-term") !== undefined && child !== node).length, 0, `${file}: ${node.tagName}`)
+    attr(node, "data-d2-links") !== undefined || attr(node, "hidden") !== undefined)) {
+    assert.equal(all(node, child => attr(child, "data-term") !== undefined).length, 0, `${file}: ${node.tagName}`)
   }
   for (const node of all(tree, node => /^h[1-6]$/.test(node.tagName))) {
     assert.equal(all(node, child => child.tagName === "span" && attr(child, "data-term") !== undefined).length, 0, file)
@@ -57,6 +57,8 @@ try {
   for (const path of [fromMarkdown, fromRecord]) for (const colorScheme of ["light", "dark"]) {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await page.addInitScript(mode => localStorage.setItem("starlight-theme", mode), colorScheme)
+    await page.clock.install()
+    const pause = async () => page.clock.pauseAt(await page.evaluate(() => Date.now()))
     await page.goto(base + path + "/")
     const card = page.locator(".term-card"), words = page.locator(uses), word = words.first()
     const definition = await word.evaluate(node => document.getElementById(node.getAttribute("aria-describedby")).textContent)
@@ -65,6 +67,7 @@ try {
       await page.locator("span[data-term]:not([data-term-first])").count() > 0, "Later uses take no focus")
     const at = async () => word.evaluate(node => getComputedStyle(node).textDecorationStyle)
     assert.equal(await at(), "dotted")
+    assert.equal(await word.evaluate(node => getComputedStyle(node).cursor), "help")
 
     // Focus and the keyboard, before the mouse has done anything.
     await word.focus()
@@ -73,10 +76,12 @@ try {
     await page.keyboard.press("Tab")
     assert.ok(await card.evaluate(node => node.contains(document.activeElement)), "Tab goes to the card's links")
     // Leaving with the mouse doesn't close a card that holds keyboard focus.
+    await pause()
     await card.hover()
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
+    await page.clock.runFor(300)
     assert.ok(await card.isVisible(), "Mouse leave keeps a keyboard-focused card open")
+    await page.clock.resume()
     await page.keyboard.press("Shift+Tab")
     assert.ok(await word.evaluate(node => node === document.activeElement))
     await page.keyboard.press("Escape")
@@ -89,14 +94,26 @@ try {
     await word.blur()
 
     // The mouse: after a short delay, until it has left the word and the card.
+    await pause()
     await word.hover()
+    await page.clock.runFor(200)
+    await page.mouse.move(0, 0)
+    await page.clock.runFor(200)
     assert.ok(await card.isHidden(), "A mouse that passes over opens nothing")
-    await card.waitFor()
+    await word.hover()
+    await page.clock.runFor(299)
+    assert.ok(await card.isHidden())
+    await page.clock.runFor(1)
+    assert.ok(await card.isVisible())
     await card.locator("a").last().hover()
-    await page.waitForTimeout(400)
+    await page.clock.runFor(400)
     assert.ok(await card.isVisible())
     await page.mouse.move(0, 0)
-    await card.waitFor({ state: "hidden" })
+    await page.clock.runFor(199)
+    assert.ok(await card.isVisible())
+    await page.clock.runFor(1)
+    assert.ok(await card.isHidden())
+    await page.clock.resume()
 
     // One card at a time.
     await word.click()
@@ -117,6 +134,8 @@ try {
     const page = await browser.newPage({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
     await page.goto(base + path + "/")
     const card = page.locator(".term-card")
+    assert.equal(await page.locator("span[data-term]:not([data-term-first])").first()
+      .evaluate(node => getComputedStyle(node).cursor), "pointer")
     for (const index of [0, 1, 2]) {
       await page.locator(uses).nth(index).tap()
       await card.waitFor()

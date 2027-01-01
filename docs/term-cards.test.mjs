@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict"
 import { parseFragment, serialize } from "parse5"
-import { marker, namesOf } from "./src/terms/match.ts"
+import { cardScript, marker, namesOf } from "./src/terms/match.ts"
 
 const page = (slug, data) => ({ href: `/knowledge/terms/${slug}/`, data })
 const term = (title, more = {}) => page(title.toLowerCase().replaceAll(" ", "-"), {
@@ -62,6 +62,10 @@ for (const [html, want, path] of [
   // The first use in each section.
   ["<p>agent agent</p><h2>agent</h2><p>agent</p><h4>x</h4><p>agent</p>",
     "<p>[agent*] [agent]</p><h2>agent</h2><p>[agent*]</p><h4>x</h4><p>[agent]</p>"],
+  // Hidden HTML gets no mark and doesn't take a section's first use.
+  ["<span hidden>agent</span> agent", '<span hidden="">agent</span> [agent*]'],
+  ['<div hidden><a href="/knowledge/terms/agent/">agent</a></div> agent',
+    '<div hidden=""><a href="/knowledge/terms/agent/">agent</a></div> [agent*]'],
   // A link by hand gets the card for every term, and counts as a use.
   ['<a href="/knowledge/terms/change/">changes</a> <a href="../knowledge/terms/park/#x">parks</a>',
     '<a change>changes</a> <a park>parks</a>'],
@@ -86,3 +90,10 @@ for (const html of [
   "<figure class=\"afakt-example not-content\"><p>agent</p></figure>", "<div class=\"expressive-code\">agent</div>",
   "<span class=\"sr-only\">agent</span>",
 ]) assert.ok(!marked(html).includes("data-term=") && !marked(html).includes("[agent") && !marked(html).includes("<a agent>"), html)
+
+// A definition with "<" can't end the script element.
+const tricky = { agent: ["agent", [], "Uses </script><img onerror=1> and <!-- x -->.", [], ""] }
+const scriptTree = parseFragment(cardScript(tricky))
+assert.equal(scriptTree.childNodes.length, 1)
+assert.equal(scriptTree.childNodes[0].tagName, "script")
+assert.deepEqual(JSON.parse(scriptTree.childNodes[0].childNodes[0].value), tricky)
