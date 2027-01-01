@@ -89,6 +89,7 @@ func (r *Records) Accept(
 // knows whether a worker took it, no duration counts. Call it once for each launch.
 func (r *Records) End(ctx context.Context, record agents.LaunchRecord, claimed time.Time) {
 	ctx = telemetry.Resume(context.WithoutCancel(ctx), record.TraceParent)
+
 	ctx, span := r.tracer.Start(ctx, "agent_launch.end",
 		trace.WithAttributes(attributes(record)...))
 	defer span.End()

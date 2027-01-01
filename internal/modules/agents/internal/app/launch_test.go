@@ -6,12 +6,13 @@ package app_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -140,20 +141,16 @@ func asked() agents.Launch {
 
 func service(store *memory, found *profiles, temporal *workflows) app.Service {
 	return app.Service{
-		ProjectID: project, Store: store, Profiles: found, Workflows: temporal, Records: unrecorded{},
+		ProjectID: project, Store: store, Profiles: found, Workflows: temporal, Records: records(),
 	}
 }
 
-// unrecorded only saves launches.
-type unrecorded struct{}
+// records writes only log lines, to nowhere.
+func records() *launchrecords.Records {
+	made, _ := launchrecords.New(nil, slog.New(slog.DiscardHandler))
 
-func (unrecorded) Accept(
-	ctx context.Context, _ agents.LaunchRecord, keep func(context.Context, string) error,
-) error {
-	return keep(ctx, "")
+	return made
 }
-
-func (unrecorded) End(context.Context, agents.LaunchRecord, time.Time) {}
 
 // refused submits a launch that the service has to refuse, and checks that nothing was
 // recorded or started.

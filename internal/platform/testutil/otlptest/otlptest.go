@@ -103,11 +103,8 @@ func Start(t *testing.T) Collector {
 	logs.RegisterLogsServiceServer(server, logged)
 	metrics.RegisterMetricsServiceServer(server, measured)
 
-	var traced traceService
-
-	traced.got = got.Traces
-
-	traces.RegisterTraceServiceServer(server, traced)
+	traces.RegisterTraceServiceServer(server,
+		traceService{traces.UnimplementedTraceServiceServer{}, got.Traces})
 
 	go func() { _ = server.Serve(listener) }()
 

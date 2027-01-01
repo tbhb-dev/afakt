@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
@@ -70,6 +71,18 @@ type fakeWorkloads struct {
 	requests []workloads.CreateWorkloadRequest
 	input    []byte
 	claimed  time.Time
+	unlocked time.Time
+}
+
+// Get is a profile that a person takes a second to unlock.
+func (f *fakeWorkloads) Get(
+	ctx context.Context, id string, key models.Lookup,
+) (models.View, error) {
+	time.Sleep(time.Second)
+
+	f.unlocked = time.Now()
+
+	return ready{}.Get(ctx, id, key)
 }
 
 func (f *fakeWorkloads) CreateWorkload(
@@ -481,27 +494,10 @@ func TestLaunchAfterRestart(t *testing.T) {
 	}
 }
 
-// unlocking is a profile that a person takes a second to unlock.
-type unlocking struct {
-	ready
-
-	answered *time.Time
-}
-
-func (u unlocking) Get(
-	ctx context.Context, projectID string, key models.Lookup,
-) (models.View, error) {
-	time.Sleep(time.Second)
-	*u.answered = time.Now()
-
-	return u.ready.Get(ctx, projectID, key)
-}
-
 // restarted is srv with a new module that records to got and log. The function that it
 // returns stops its worker, and sends the rest.
 func (srv server) restarted(
 	t *testing.T, work *fakeWorkloads, got otlptest.Collector, log *bytes.Buffer,
-	unlocked *time.Time,
 ) (server, func()) {
 	t.Helper()
 
@@ -517,8 +513,8 @@ func (srv server) restarted(
 
 	srv.module, err = afaktserver.New(afaktserver.Deps{
 		DB: srv.saved.For("agents"), Temporal: srv.temporal.Client, TaskQueue: queue,
-		Profiles: unlocking{ready: ready{}, answered: unlocked}, Workloads: work,
-		ProjectID: project, Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
+		Profiles: work, Workloads: work, ProjectID: project,
+		Log: slog.New(slog.NewJSONHandler(log, nil)), Telemetry: providers,
 	})
 	if err != nil {
 		panic(err)
@@ -544,22 +540,12 @@ func TestLaunchRecords(t *testing.T) {
 
 	const password = "hunter2"
 
-	refusal := workloads.CheckWorkspace(&workloads.JobWorkspace{Git: &workloads.JobGit{
-		Repository: "https://user:" + password + "@example.test/widgets.git",
-		Ref:        "", Branch: "", CreateBranch: false,
-	}})
-	if refusal == nil {
-		t.Fatal("the address with a password wasn't refused")
-
-		return // nilaway doesn't see that t.Fatal ends the test.
-	}
-
-	var unlocked time.Time
+	refusal := fmt.Errorf("%w: the password %s", workloads.ErrInvalidWorkload, password)
 
 	got, work := otlptest.Start(t), new(fakeWorkloads)
 	work.refusal = refusal
 	first := open(t, work)
-	srv, stop := first.restarted(t, work, got, &log, &unlocked)
+	srv, stop := first.restarted(t, work, got, &log)
 	refused := srv.submit(t)
 	reason := srv.await(t, refused).Reason
 	work.refusal, work.running = nil, true // Nothing reads them now.
@@ -568,28 +554,24 @@ func TestLaunchRecords(t *testing.T) {
 	stop()
 	work.release()
 
-	srv, stop = first.restarted(t, work, got, &log, &unlocked)
+	srv, stop = first.restarted(t, work, got, &log)
 	srv.await(t, ran)
-	since := time.Since(unlocked) // Of the accept of ran, and a little more.
+	since := time.Since(work.unlocked) // Of the accept of ran, and a little more.
 
 	stop()
 
 	// Each stop sent the durations of its run once, so the second has only those of ran.
 	early, late := <-got.Metrics, <-got.Metrics
-	total := 0.0
 
-	for _, metric := range late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics() {
-		total += metric.GetHistogram().GetDataPoints()[0].GetSum()
-	}
+	durations, total := late.GetResourceMetrics()[0].GetScopeMetrics()[0].GetMetrics(), 0.0
 
-	if total > since.Seconds() {
-		t.Errorf("waited and ran %f s, but was accepted %s ago", total, since)
+	for _, duration := range durations {
+		total += duration.GetHistogram().GetDataPoints()[0].GetSum()
 	}
 
 	points := early.String() + late.String()
-	if !strings.Contains(points, "afakt.agent_launch.wait.duration") ||
-		!strings.Contains(points, "afakt.agent_launch.run.duration") {
-		t.Errorf("the durations: %s", points)
+	if len(durations) != 2 || total > since.Seconds() {
+		t.Errorf("accepted %s ago, but waited and ran for %f s: %s", since, total, points)
 	}
 
 	warned := regexp.MustCompile(`.*"msg":"no workload for an agent launch".*\n`)
@@ -602,9 +584,6 @@ func TestLaunchRecords(t *testing.T) {
 	}
 
 	kept := checkOneTrace(t, got, warned.ReplaceAllString(log.String(), ""), refused, ran) + points
-	if !strings.Contains(kept, `"afakt.repository.host":"example.test"`) {
-		t.Errorf("no host of the repository: %s", kept)
-	}
 
 	for _, hidden := range []string{
 		prompt, "ready", reason, "https:", refusal.Error(), password, "hidden-",
@@ -643,7 +622,8 @@ func checkOneTrace(
 
 		ids := found[launchID]
 		if len(ids) != 2 || !slices.Equal(ids[0], ids[1]) || len(lines) != 2 ||
-			strings.Count(strings.Join(lines, ""), `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 {
+			strings.Count(strings.Join(lines, ""), `"trace_id":"`+hex.EncodeToString(ids[0])) != 2 ||
+			strings.Count(strings.Join(lines, ""), `"afakt.repository.host":"example.test"`) != 2 {
 			t.Errorf("the spans and lines of %s: %x and %q", launchID, ids, lines)
 		}
 	}

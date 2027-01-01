@@ -24,16 +24,13 @@ type Scope struct {
 
 // Scope returns those of the package name. Without providers, they record nothing.
 func (p *Providers) Scope(name string) Scope {
-	var (
-		tracers trace.TracerProvider = notrace.NewTracerProvider()
-		meters  metric.MeterProvider = nometric.NewMeterProvider()
-	)
-
-	if p != nil {
-		tracers, meters = p.Tracers, p.Meters
+	if p == nil {
+		return Scope{
+			notrace.NewTracerProvider().Tracer(name), nometric.NewMeterProvider().Meter(name),
+		}
 	}
 
-	return Scope{Tracer: tracers.Tracer(name), Meter: meters.Meter(name)}
+	return Scope{p.Tracers.Tracer(name), p.Meters.Meter(name)}
 }
 
 // TraceParent returns the W3C traceparent of the span of ctx, for [Resume]. It's empty without one.
@@ -46,8 +43,7 @@ func TraceParent(ctx context.Context) string {
 
 // Resume returns ctx in the trace of a saved traceparent, and of no span that ctx already has.
 func Resume(ctx context.Context, saved string) context.Context {
-	return propagation.TraceContext{}.Extract(
-		trace.ContextWithSpanContext(ctx, trace.SpanContext{}),
-		propagation.MapCarrier{traceParent: saved},
-	)
+	ctx = trace.ContextWithSpanContext(ctx, trace.SpanContext{})
+
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParent: saved})
 }

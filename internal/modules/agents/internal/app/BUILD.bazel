@@ -33,6 +33,7 @@ go_test(
     deps = [
         ":app",
         "//internal/modules/agents",
+        "//internal/modules/agents/internal/adapters/launchrecords",
         "//internal/modules/models",
         "//internal/modules/workloads",
     ],
