@@ -262,6 +262,8 @@ Names under `afakt.internal` belong to afakt. For these too, the guest gets a vi
 | `mcp.afakt.internal` | Refused until the server has a gateway for the Model Context Protocol (MCP) |
 | Any other | Refused |
 
+**The proxy-server connection opens when a request needs it.** The server ends it after 2 minutes without a request, and the next request opens a new one. This also applies to model requests once they move to this connection.
+
 Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config` and an empty configuration, so that it doesn't use any MCP server. Later, the gateway checks each call by the identity of the launch, and adds the credentials for other MCP servers itself. The same gateway serves afakt's own MCP server. Its operations use the server's API, so they fail as long as `api.afakt.internal` does.
 
 ### Supervisor-server connection
