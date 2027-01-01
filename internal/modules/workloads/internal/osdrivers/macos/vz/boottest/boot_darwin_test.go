@@ -270,24 +270,11 @@ func (s supervised) now(t *testing.T) workloads.Folder {
 	return found.Instances[0]
 }
 
-// credentialLink serves the credentials of an instance that has none, as the
-// server does on link.sock.
-func credentialLink(t *testing.T, path string) {
-	t.Helper()
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", path)
-	check(t, err)
-
-	server := &http.Server{Protocols: new(http.Protocols)}
-	server.Protocols.SetUnencryptedHTTP2(true)
-	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(writer, `{"credentials":[]}`)
-	})
-
-	go func() { _ = server.Serve(listener) }()
-
-	t.Cleanup(func() { _ = server.Close() })
+// noCredentials answers, as the workload API does, for the credentials of an
+// instance that has none.
+func noCredentials(writer http.ResponseWriter, _ *http.Request) {
+	writer.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(writer, `{"credentials":[]}`)
 }
 
 // sandbox installs the signed supervisor and its proxy in root, and returns the
@@ -342,8 +329,7 @@ func start(t *testing.T, script string) supervised {
 	}
 	s.provider.Binary, s.proxy = sandbox(t, root)
 
-	credentialLink(t, s.provider.Link)
-	check(t, errors.Join(os.Mkdir(s.provider.Assets, 0o700),
+	check(t,errors.Join(os.Mkdir(s.provider.Assets, 0o700),
 		vmprovider.PrepareDisks(s.provider.Assets)))
 
 	var intent workloads.Intent
@@ -359,7 +345,7 @@ func start(t *testing.T, script string) supervised {
 	receipt.Command = []string{"sh", "-c", script}
 	check(t, s.provider.Received(s.folder, workloads.ClaimAnswer{Receipt: receipt, Ended: nil}))
 
-	access := workloadapitest.Serve(t, http.NotFoundHandler())
+	access := workloadapitest.Serve(t, http.HandlerFunc(noCredentials))
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()
