@@ -16,9 +16,9 @@ sidebar: {label: The path, order: 1}
 
 # The path of harness telemetry
 
-![In the workload guest, Claude Code and Codex send logs, traces, and metrics over OTLP and HTTP to the guest agent. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
+![In the workload guest, two harnesses use OTLP over HTTP. Claude Code sends logs, traces, and metrics to the guest agent, and Codex sends logs and metrics. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
 
-Logs, traces, and metrics of Claude Code and Codex all take this path. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
+All telemetry of Claude Code and Codex takes this path. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
 
 ## The hops
 
@@ -31,7 +31,7 @@ Logs, traces, and metrics of Claude Code and Codex all take this path. The reque
 
 **afakt doesn't open a new port.** The workload API has its address already, and no program on the worker or in the server listens for a harness.
 
-**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use both connections. Telemetry doesn't need code in a driver. A worker on another computer sends telemetry once it runs workloads, which [it doesn't do yet on `main`](steps.md#what-rfc-0023-has-built).
+**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use the guest-proxy connection. Telemetry doesn't need code in a driver. A worker on another computer sends telemetry once it runs workloads, which [waits for the model route](steps.md) to leave `link.sock`.
 
 ## The token
 
@@ -50,7 +50,9 @@ Logs, traces, and metrics of Claude Code and Codex all take this path. The reque
 4. **Then it answers the harness at once.**
 5. Later, it sends each export, unread, to the server as `POST /v1/telemetry/{signal}` with its token for telemetry.
 
-The proxy doesn't parse OTLP, and doesn't add to what the workload says. A guest that takes it over can send false records for its own workload, as it can without taking it over.
+The proxy doesn't parse OTLP, and doesn't add to what the workload says. A proxy that a guest took over can change, drop, or invent its own workload's telemetry, so telemetry doesn't prove what a workload did.
+
+**The proxy's queue has raw prompts and tool content** until the server has filtered them, and the proxy doesn't write the queue to a file (proposed). A blocked network to the server keeps them in its memory, up to the [size of the queue](limits.md#limits). A stop gives it 5 seconds to send. The rest goes with the process.
 
 After the guest stops, the proxy gets up to 5 seconds to send what's in its queue. The supervisor waits for that before it ends, and the worker reports the instance's end only after the supervisor has ended. That way, the token still passes when the last exports arrive.
 
@@ -62,7 +64,7 @@ After the guest stops, the proxy gets up to 5 seconds to send what's in its queu
 4. Parsing discards the fields that the server's protobuf types don't know.
 5. [Filtering and stamping](identity-and-content.md) come next.
 6. The records go into a queue for the collector.
-7. Then it answers the proxy. A request never waits for the collector.
+7. Then it answers the proxy. A request never waits for the collector, so an answer doesn't show that the collector got anything.
 
 Without a collector's URL, the server discards the records and counts them.
 
@@ -72,10 +74,10 @@ Without a collector's URL, the server discards the records and counts them.
 | --- | --- |
 | An address on the worker, as [observability](../../engineering/architecture/observability/index.md#the-path-from-each-source) proposes today | In the [workload design](../0019-workload-trust-boundary/processes.md#who-does-what), a guest's data doesn't pass through the worker or the supervisor. The address would be a new listener on each host, which also has to learn which workload sends |
 | The proxy or the worker sends to the collector | A hostile guest attacks the proxy, which for that reason can't be the program that says which workload sent. Each worker would need the collector's address, and perhaps its token. The proxy would also parse OTLP and link more packages |
-| Through the supervisor-proxy pipe | The supervisor reads nothing from the guest, and [limits what the proxy can make it write](../../engineering/architecture/workloads/vm-hardening.md#supervisor). One export of Codex was over 200 KiB in a trial |
+| Through the supervisor-proxy pipe | The supervisor reads nothing from the guest, and [limits what the proxy can make it write](../../engineering/architecture/workloads/vm-hardening.md#supervisor). One export of Codex was about 150 KiB in a trial |
 | A first version without a token, over `link.sock`, where the proxy states the workload's ID | A proxy that a guest took over could name another workload |
 | A collector linked into the server, in the first version | [It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal](../../engineering/architecture/observability/index.md#choices-that-are-open). The identity and content rules would still be afakt's code. When a collector comes, it takes the place of the relay's sender, and the sender goes in the same change |
 
 ## Beside the model route
 
-A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. On `main`, model requests [still go over `link.sock`](steps.md#what-rfc-0023-has-built), which has neither TLS nor a token, so the two don't share that last connection yet. An export doesn't have a credential in it, and the model route doesn't change. afakt doesn't set `TRACEPARENT` for a harness, because [Codex would send afakt's trace ID to its provider](trials.md#model-requests).
+A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. On `main`, model requests still go over `link.sock`, which has neither TLS nor a token, so the two don't share that last connection yet. An export doesn't have a credential in it, and the model route doesn't change. afakt doesn't set `TRACEPARENT` for a harness, and the [settings](harness-settings.md#files) keep both harnesses from adding trace headers to a model request.

@@ -16,32 +16,23 @@ sidebar: {label: Pieces, order: 6}
 
 # Pieces of the work
 
-A new module, `harnesstelemetry`, has the server's part and the proxy's part (proposed). The pieces go into the [new tree](../0018-module-layout/index.md) only. Each one is at most about 400 added lines of code, without vendored code, and brings its own tests.
+A new module, `harnesstelemetry`, has the server's part and the proxy's part (proposed). The pieces go into the [new tree](../0018-module-layout/index.md) only. Each one is at most about 400 added lines of code, without vendored code, and brings its own test. The types of the OpenTelemetry Protocol (OTLP) for logs, traces, and metrics are already in `vendor/`.
 
-| # | Piece | Waits for |
+| # | Piece and its test | Waits for |
 | --- | --- | --- |
-| 1 | **Identity.** Vendor the types of the OpenTelemetry Protocol (OTLP) for logs. Count the records, attributes, and nesting of an export of logs or spans on the wire, and refuse over a limit. Then parse it, discard unknown fields, remove claims, set identity, and replace trace IDs and times | Nothing |
-| 2 | **Content.** The rules for both harnesses, cut strings, and redact secrets | 1 |
-| 3 | **Server.** The audience `telemetry` in `platform/spiffe`, and the route on the workload API. The instance from the token, the launch from the records, the limit of 4 MiB, the places for parsing, the queue with its [order of dropping](limits.md#what-goes-first), the sender to the collector, and the [counts by reason](limits.md#whats-counted). A made-up identity doesn't arrive, empty records don't fill the memory, and an ended instance's token fails | 2, so that nothing unfiltered ever leaves the server |
-| 4 | **Hand-over and proxy.** The supervisor gets the token for `telemetry` and passes it to the proxy with the one for `llm`. The proxy has the name, the limits, the queue, the answer at once, and the send at the end. A flood stops at the limits | 3 |
-| 5 | **Settings and content.** The files in the agents image, with a test of the image. Each harness of the image runs against a made-up provider, and the collector must not get a marked text in logs or spans. **Data arrives** | 4. A launch's identity also waits for agent launches in the new tree |
-| 6 | **Metrics.** The label lists, the totals, and the limit of series. Until then, the server counts metrics and drops them | 3 |
-| 7 | **Real harnesses.** With the programs of piece 5, check identity in logs and spans, and content and identity in metrics | 5 and 6 |
+| 1 | **Identity.** Count the records, attributes, and nesting of an export of logs or spans on the wire, and refuse over a limit. Then parse it, discard unknown fields, set identity, and replace trace IDs and times. Test: the count refuses empty records before parsing, and a claimed identity doesn't pass | Nothing |
+| 2 | **Lists.** The [list of each harness](identity-and-content.md#accepted-fields), and the filter that drops and counts the rest, also error text. Test: recorded exports keep what's listed and lose content and error text | 1 |
+| 3 | **Strings and secrets.** Cut strings, and redact secrets. Test: the filter redacts a fake key of a provider, in a value and in a map's key | 2 |
+| 4 | **Launch of an instance.** The agents module stores which instance a launch is bound to, but nothing on `main` finds a launch by its instance. Add that lookup, offer it to the new module, and have it find ended launches too. Test: the lookup finds an ended launch, and nothing for another instance | Nothing |
+| 5 | **Route.** The audience `telemetry` in `platform/spiffe`, and the route on the workload API: the instance from the token and the launch from the lookup. It also has the limits on a body, the places for parsing, and the [counts by reason](limits.md#whats-counted). For now, the server only counts what passes the filter. Test: a made-up identity doesn't arrive, and an ended instance's token fails. Empty records don't fill the memory | 3 and 4 |
+| 6 | **Sender.** The server's queue with its [order of dropping](limits.md#what-goes-first), and the send to the collector. Test: a slow or absent stand-in collector doesn't delay the route, and the queue drops each kind in order | 5 |
+| 7 | **Token hand-over.** The supervisor gets the token for `telemetry` and passes it to the proxy with the one for `llm`. Test: a harness's provider gets one, also after a renewal. Another provider doesn't | 5 |
+| 8 | **Proxy.** The name, the limits, the queue, the answer at once, the [handling of refusals](limits.md#refused-and-lost-exports), and the send at the end. Test: a flood stops at the limits | 5 and 7 |
+| 9 | **Settings and content.** The files in the agents image, with metrics off. Test: each harness of the image runs against a made-up provider. The collector doesn't get a marked text in logs or spans, and model requests don't have trace headers. **Data arrives** | 6 and 8 |
+| 10 | **Metric points.** The count on the wire, and the lists of names, keys, values, and bounds. The server still drops what gets through. Test: another value becomes `other`, and another key or bound doesn't pass | 5 |
+| 11 | **Totals.** The running totals, the check for deltas, the limit of series, and the metrics exporters in the image. Test: two runs share a series, and a run over the limit adds none | 9 and 10 |
+| 12 | **Real harnesses.** With the programs of piece 9, check identity in logs and spans, and content and identity in metrics | 11 |
+
+**Telemetry from a worker on another computer waits** until model requests leave `link.sock`. Until then, such a worker doesn't run workloads.
 
 Later, each with its own design: `include` once agent profiles have `telemetry_content`, a linked collector and a store, and `agy`.
-
-## What RFC 0023 has built
-
-This is `main` at [`0c99cc933`](https://github.com/tbhb-dev/afakt/tree/0c99cc933dea6cb6859341caa9c120d79e8be000), and the open pull requests, on 2027-01-01.
-
-| Part of the token link | State |
-| --- | --- |
-| The workload API, with one audience for each route | On `main`, if the server has an address for it |
-| Tokens for `llm`, and the model route that takes them | On `main` |
-| The supervisor passes the proxy its token for `llm` | On `main` |
-| The proxy sends model requests with that token | Not on `main`, and in no open pull request. The proxy still uses `link.sock` and states the workload's ID. A branch, `agent/build-afakt-models-over-link-r1`, has work on it |
-| The supervisor gets the credentials with its own token | Open as [tbhb-dev/afakt#3481](https://github.com/tbhb-dev/afakt/pull/3481) |
-| The audience `telemetry` | Nowhere. Piece 3 adds it |
-
-- **Pieces 3 and 4 don't wait for any of this to merge.** What they build on is on `main`. Piece 4 changes the supervisor, as tbhb-dev/afakt#3481 does.
-- **Telemetry from a worker on another computer waits** for the model requests and the credentials to leave `link.sock`. Until then, such a worker doesn't run workloads.

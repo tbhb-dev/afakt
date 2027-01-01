@@ -22,7 +22,7 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 
 | Where | Limit |
 | --- | --- |
-| Proxy: one export | 4 MiB, without compression, which Claude Code and Codex didn't use in the trials. A limit of 64 KiB would drop Codex's traces |
+| Proxy: one export | 4 MiB, without compression, which Claude Code and Codex didn't use in the trials. A limit of 64 KiB would drop Codex's metrics |
 | Proxy: connections to the name | 4 at once, apart from the [64 of the workload](../../engineering/architecture/workloads/network-egress.md#limits), so that telemetry can't take them all |
 | Proxy: time to read one request | 10 seconds |
 | Proxy: rate of each instance | 1 MiB and 50 requests a second, with 16 MiB at once |
@@ -38,7 +38,7 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 
 **A limit that's checked on parsed data is too late.** An empty record is about 2 bytes on the wire and about 200 bytes in Go's memory. One export of 4 MiB can have about 2 million of them, which is about 400 MiB in the server that everyone shares. These figures come from arithmetic, and no trial measured them.
 
-1. **The server takes one of the places for parsing before it reads the body.** Without a free one, it answers 429 at once. The proxy keeps the export in its queue and sends it again (proposed).
+1. **The server takes one of the places for parsing before it reads the body.** Without a free one, it answers 429 at once. The proxy keeps the export in its queue and sends it again (proposed). Because the server takes a place before the body arrives, for up to 10 seconds, four workloads that somebody has taken over can hold all 8 places with slow bodies. The others then get 429 and send again, an acceptable cost because it only delays telemetry unless it lasts until their queues fill.
 2. **It reads at most 4 MiB.** The proxy's limit doesn't count here, because a guest may have taken the proxy over.
 3. **It walks the wire format with [`protowire`](https://pkg.go.dev/google.golang.org/protobuf/encoding/protowire),** without building a record. It counts records, attributes, and nesting.
 4. **Over a limit, it refuses the whole export,** and parses nothing.
@@ -58,7 +58,7 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 | Other logs, also those without a severity | Three quarters |
 | Metrics | The whole queue |
 
-The proxy doesn't parse an export, so it can't tell a debug log from another one, and it goes by signal alone. The trials didn't record the severity of a harness's logs.
+The proxy doesn't parse an export, so it goes by signal alone. A trial showed the severities debug, info, and warn in Codex's logs, and none in Claude Code's.
 
 **The harness doesn't learn about a drop.** It gets success, or an error that the OpenTelemetry Protocol (OTLP) doesn't retry. Dropping never stops or slows the harness.
 
@@ -77,12 +77,27 @@ The reasons are those of the draft RFC on afakt's own telemetry. `invalid` isn't
 | `rate_limit` | An export over the proxy's rate |
 | `series_limit` | A metric point of a new series over the limit |
 | `untrusted_claim` | A claim that the server removed: an `afakt.` key, or a `service.name` other than the one that the server sets |
-| `unknown_field` | A field that the server's protobuf types don't know, or a metric label key that isn't on the list |
-| `invalid` | An export that isn't valid OTLP, or a metric point that isn't a delta |
+| `unknown_field` | A record, span, point, or attribute that isn't on the [harness's list](identity-and-content.md#accepted-fields), or a field that the server's protobuf types don't know |
+| `invalid` | An export that isn't valid OTLP, a metric point that isn't a delta, or one with other bucket bounds |
 
-**A removal that happens on a normal run isn't counted** (proposed). That covers the content that the [content rules](identity-and-content.md#content) leave out, Codex's exponential histograms, and the other [identity keys](identity-and-content.md#identity), which a harness may send by itself.
+**A normal run counts some too** (proposed), such as Codex's tool arguments, exponential histograms, and `host.name`. Only the [test with the real programs](trials.md#tests-that-the-pieces-bring) shows that a new version sends something new.
 
 The proxy doesn't have metrics of its own. It sends its counts with its next request to the server. Redacted secrets have their own count.
+
+## Refused and lost exports
+
+A harness doesn't keep an export that the proxy has taken. The proxy handles a refusal (proposed):
+
+| What happens | What the proxy does |
+| --- | --- |
+| It has no token for telemetry, such as when the server is away for longer than a token lasts | It keeps its queue, and asks the supervisor for a token |
+| The server answers 401 | It asks for a new token and sends the export again, which it still has |
+| The server answers 403 for an ended or quarantined instance | It drops its queue |
+| The server refuses the export for its size or content | It drops that export. The server counted it |
+| The server answers 429 or 503 | It keeps the export and sends it again |
+| A new export finds the queue full, or passes the rate limit | It drops the newest, and counts it |
+
+Over the limit of series, the server drops only the points of new series. A queue that's lost, with a proxy or a server that ends, takes its records and the proxy's unsent counts with it, and nothing counts them. The server can't count records that the proxy didn't send.
 
 ## A slow or absent collector
 
@@ -94,9 +109,9 @@ The server sends each batch with a limit of 10 seconds. At the first failure, it
 
 | When | Lost |
 | --- | --- |
-| Claude Code ends by itself, or Codex ends with success | Nothing, if the server takes the proxy's queue in [the 5 seconds after the guest stops](path.md#the-proxy). Each harness sends what's left as it ends |
-| A `codex exec` run that fails | Its log events and metrics. Codex [ends the process](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L1867-L1869) without sending them. In the trial, only traces arrived |
-| A run that's killed, such as at its time limit | What the harness hadn't sent. Claude Code sends logs every 5 seconds and metrics every 60 [by default](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables). If the supervisor destroys the machine, the proxy's queue too, because [it ends the proxy at once](../0019-workload-trust-boundary/processes.md#isolating-a-workload) |
+| Claude Code ends by itself, or Codex ends with success | Nothing on the way to the server, if it takes the proxy's queue in [the 5 seconds after the guest stops](path.md#the-proxy). Each harness sends what's left as it ends. That doesn't show that the collector got it, because the server answers before it exports |
+| A `codex exec` run that fails | What Codex hadn't sent. Codex [ends the process](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L1867-L1869) without sending it. In [trials](trials.md#settings-and-failure), a run that failed at once didn't send anything, and one that failed after 6 seconds sent its first log events only |
+| A harness ends before it sent, such as after a crash or at its time limit | What the harness hadn't sent. Claude Code sends logs every 5 seconds and metrics every 60 [by default](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables). If the supervisor destroys the machine, the proxy's queue too, because [it ends the proxy at once](../0019-workload-trust-boundary/processes.md#isolating-a-workload) |
 | The guest's session ends | What the harness hasn't sent. The proxy doesn't take anything new, and sends its queue before the supervisor ends |
 | afakt quarantines the workload | What the harness hasn't sent, and the proxy's queue. The supervisor ends the proxy, and the server refuses the instance's token |
 | The server records the instance's end first, such as when it takes a worker for lost | The proxy's queue, because the server refuses the token |
