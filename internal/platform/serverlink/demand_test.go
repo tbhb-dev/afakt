@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The link asks for a socket only for a request. Never: a request that waits with nobody having asked, or a socket
-// that nothing waits for.
+// The link asks for a socket only for a request. Never: a request that waits with nobody having asked, or an ask
+// without a request. A socket can still come after its request has given up. The link takes it as its connection,
+// and the server ends that after 10 seconds unless a request comes.
 
 package serverlink_test
 
@@ -173,6 +174,36 @@ func asksAfterABreak(made *world) <-chan answer {
 	return answered
 }
 
+// giveUp makes a request, which asks for a socket, gets none and gives up.
+func (w *world) giveUp() {
+	w.t.Helper()
+
+	answered := w.sendWaiting()
+	w.awaitAsk("for the request")
+
+	if got := w.settle(answered); !errors.Is(got.err, serverlink.ErrUnavailable) {
+		w.t.Fatalf("got %+v", got)
+	}
+}
+
+// An outage costs one connection at most: the socket that comes after its request has given up becomes the
+// connection, and the next request goes out over it without asking.
+func TestALateSocketBecomesTheConnection(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(t)
+	world.replace(world.access("token"))
+	world.giveUp()
+
+	world.pass(plain)
+	world.giveDead() // The link takes it only once it has the connection.
+
+	got, made := world.get(), world.server.Connected()
+	if got.err != nil || got.status != http.StatusOK || made != 1 || world.asked() {
+		t.Errorf("got %+v over connection %d", got, made)
+	}
+}
+
 // A workload without a request doesn't connect: not for a set, and not again after a socket that failed or a
 // connection that a new authority ends.
 func TestNoSocketWithoutARequest(t *testing.T) {
@@ -190,18 +221,12 @@ func TestNoSocketWithoutARequest(t *testing.T) {
 	world.replace(world.access("token"))
 	noAsk("the first set")
 
-	answered := world.sendWaiting()
-	world.awaitAsk("for the request")
-
-	if got := world.settle(answered); !errors.Is(got.err, serverlink.ErrUnavailable) {
-		t.Fatalf("got %+v", got)
-	}
-
+	world.giveUp()
 	world.giveDead()
 	world.giveDead()
 	noAsk("a socket that failed")
 
-	answered = world.sendWaiting()
+	answered := world.sendWaiting()
 	world.awaitAsk("for the next request")
 	world.pass(plain)
 
@@ -250,26 +275,26 @@ func TestARequestAfterAnIdleEndWorks(t *testing.T) {
 	}
 }
 
-// supervising passes a socket for each ask. While failing is above 0, the socket is a dead one.
-func (w *world) supervising(failing *atomic.Int64) {
-	for range w.link.Wanted() {
+// supervising passes a socket for each ask until the link ends. While failing is above 0, the socket is a dead one.
+func (w *world) supervising(address string, failing *atomic.Int64) {
+	for {
+		select {
+		case <-w.link.Wanted():
+		case <-w.sockets.closed:
+			return
+		}
+
 		var conn net.Conn
 
 		if failing.Add(-1) < 0 {
-			conn, _ = new(net.Dialer).DialContext(context.Background(), "tcp", w.server.Address)
+			conn, _ = new(net.Dialer).DialContext(context.Background(), "tcp", address)
 		}
 
 		if conn == nil {
 			conn = dead()
 		}
 
-		select {
-		case w.sockets.connected <- conn:
-		case <-w.sockets.closed:
-			_ = conn.Close()
-
-			return
-		}
+		w.hand(conn)
 	}
 }
 
@@ -284,7 +309,7 @@ func TestNoOrderOfEventsLeavesARequestWaiting(t *testing.T) {
 		made, failing := newWorld(t), new(atomic.Int64)
 		defer made.stop()
 
-		go made.supervising(failing)
+		go made.supervising(made.server.Address, failing)
 
 		var waiting []<-chan answer
 

@@ -7,7 +7,6 @@
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"io"
 	"net"
@@ -15,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -188,28 +186,6 @@ func TestWorkloadAPIWrongSettings(t *testing.T) {
 	}
 }
 
-// countDials returns how many connections the client has opened so far.
-func countDials(t *testing.T, client *http.Client) *atomic.Int32 {
-	t.Helper()
-
-	dials := new(atomic.Int32)
-
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatal("not an HTTP transport")
-
-		return dials
-	}
-
-	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		dials.Add(1)
-
-		return new(net.Dialer).DialContext(ctx, network, address)
-	}
-
-	return dials
-}
-
 // stays returns how long the server keeps a connection that sends no request, and so shows
 // no token: only the TLS handshake and the start of HTTP/2.
 func stays(t *testing.T, bundle spiffe.Bundle, address string) time.Duration {
@@ -255,8 +231,13 @@ func TestRemoteAPIIdleConnections(t *testing.T) {
 	member := server.newHolder("holder")
 	mine := member.claims("")
 	bearer := "Bearer " + mine.token()
-	worker, proven := member.held(), server.supervisor(member.token.bundle)
-	workerDials, provenDials := countDials(t, worker), countDials(t, proven)
+	worker, workerDials := counting(member.held())
+	proven, provenDials := counting(server.supervisor(member.token.bundle))
+
+	// The worker API keeps the server's own limit.
+	if server.workerAPI.idle != 0 || server.workloadAPI.idle != 2*time.Minute {
+		t.Errorf("idle limits: %s and %s", server.workerAPI.idle, server.workloadAPI.idle)
+	}
 
 	// A body over the limit passes the check of the caller first, and changes nothing.
 	ask := func() {
@@ -278,8 +259,8 @@ func TestRemoteAPIIdleConnections(t *testing.T) {
 
 	ask()
 
-	if workerDials.Load() != 2 || provenDials.Load() != 1 {
+	if workerDials() != 2 || provenDials() != 1 {
 		t.Errorf("after %s, the worker API has had %d connections, and the workload API %d",
-			stayed, workerDials.Load(), provenDials.Load())
+			stayed, workerDials(), provenDials())
 	}
 }

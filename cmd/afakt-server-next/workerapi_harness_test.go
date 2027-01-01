@@ -138,6 +138,8 @@ type testServer struct {
 	db     *database.DB
 	issuer authorityIssuer
 
+	workerAPI, workloadAPI *remoteAPI
+
 	address   string // Of the worker API, as https://host:port.
 	workloads string // Of the workload API, in the same form.
 	cancel    context.CancelFunc
@@ -256,6 +258,7 @@ func (s *testServer) modules() moduleSet {
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
+			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}
 
 		return hooks, nil

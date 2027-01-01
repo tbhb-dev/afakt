@@ -121,6 +121,11 @@ func (w *world) give() bool {
 		return true
 	}
 
+	return w.hand(conn)
+}
+
+// hand passes a socket on, unless the link has ended.
+func (w *world) hand(conn net.Conn) bool {
 	select {
 	case w.sockets.connected <- conn:
 		return true
