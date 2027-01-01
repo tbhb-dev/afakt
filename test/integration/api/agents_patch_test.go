@@ -227,7 +227,7 @@ func openPatchServer(
 	module := patchValue(agentserver.New(agentserver.Deps{
 		DB: database.For("agents"), Temporal: history.Client, TaskQueue: patchVersion,
 		Profiles: patchProfiles{}, Workloads: patchWorkloads{work},
-		ProjectID: projects.DefaultID, Log: log,
+		ProjectID: projects.DefaultID, Log: log, Telemetry: nil,
 	}))
 
 	var options temporalworker.Options
