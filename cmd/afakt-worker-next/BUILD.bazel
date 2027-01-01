@@ -70,7 +70,6 @@ go_test(
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/sockets",
-        "//internal/platform/telemetry",
         "//internal/platform/testutil/otlptest",
         "//sdk/go",
         "//sdk/go/admin",

@@ -5,38 +5,12 @@ package main
 
 import (
 	"context"
-	"net/http"
 	"path/filepath"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
-	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/testutil/otlptest"
 )
-
-// askStatus asks for the server's status, and returns the trace ID of the answer.
-func askStatus(t *testing.T, socket string) string {
-	t.Helper()
-
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		"http://afakt/api/v1/system/status", nil)
-	if err != nil || request == nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	response, err := unixClient(socket).Do(request)
-	if err != nil || response == nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	_ = response.Body.Close()
-
-	return response.Header.Get(telemetry.TraceHeader)
-}
 
 // The collector gets the server's log records, and one request's completion record and span
 // under one trace ID, with the durations.
@@ -60,7 +34,8 @@ func TestServerSendsTelemetry(t *testing.T) {
 		t.Errorf("the log record has %q, and its resource %q", record, resource)
 	}
 
-	traceID := askStatus(t, filepath.Join(dir, apiSocketFile))
+	traceID := otlptest.TraceID(t, unixClient(filepath.Join(dir, apiSocketFile)),
+		"http://afakt/api/v1/system/status")
 
 	_, ended := collector.LogRecord(t, "request ended")
 	if ended["trace_id"] != traceID || ended["http.route"] != "/api/v1/system/status" {

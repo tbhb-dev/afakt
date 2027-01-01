@@ -136,6 +136,34 @@ func Broken(t *testing.T) map[string]string {
 	}
 }
 
+// remote is an HTTP client.
+type remote interface {
+	Do(request *http.Request) (*http.Response, error)
+}
+
+// TraceID gets url, and returns the trace ID of the server's answer.
+func TraceID(t *testing.T, client remote, url string) string {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	response, err := client.Do(request)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	_ = response.Body.Close()
+
+	return response.Header.Get("Afakt-Trace-Id")
+}
+
 // LogRecord waits for the first log record with body, and returns the attributes of its resource and its own.
 func (c Collector) LogRecord(t *testing.T, body string) (map[string]string, map[string]string) {
 	t.Helper()

@@ -215,7 +215,6 @@ go_test(
         "//internal/platform/osdrivers/webapp/webapptest",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
-        "//internal/platform/telemetry",
         "//internal/platform/temporalserver",
         "//internal/platform/testutil",
         "//internal/platform/testutil/otlptest",

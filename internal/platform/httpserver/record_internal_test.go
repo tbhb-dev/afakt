@@ -211,18 +211,19 @@ func TestRecordEnd(t *testing.T) {
 	}{
 		"switch": {func(writer http.ResponseWriter, _ *http.Request) {
 			writer.WriteHeader(http.StatusSwitchingProtocols)
-		}, "Unset http.response.status_code=101"},
+		}, "Unset http.request.method=GET http.route=/ http.response.status_code=101"},
 		"hijack": {func(writer http.ResponseWriter, _ *http.Request) {
 			_, _, _ = http.NewResponseController(writer).Hijack()
-		}, "Unset http.response.status_code=101"},
+		}, "Unset http.request.method=GET http.route=/ http.response.status_code=101"},
 		"abort": {func(writer http.ResponseWriter, _ *http.Request) {
 			_, _ = writer.Write([]byte("a part"))
 
 			panic(http.ErrAbortHandler)
-		}, "Error error.type=aborted http.response.status_code=200"},
+		}, "Error http.request.method=GET http.route=/ http.response.status_code=200" +
+			" error.type=aborted"},
 		"silent": {func(http.ResponseWriter, *http.Request) {
 			panic(http.ErrAbortHandler)
-		}, "Error error.type=aborted"},
+		}, "Error http.request.method=GET http.route=/ error.type=aborted"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -246,16 +247,15 @@ func TestRecordEnd(t *testing.T) {
 					httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
 			}()
 
-			wantRecords(t, spans.Ended()[0], reader, row.want)
+			made := recorded{server: server, spans: spans, log: nil}
+			made.wantSpan(t, "GET / "+row.want)
+			wantDuration(t, spans.Ended()[0], reader)
 		})
 	}
 }
 
-// wantRecords checks the status and the attributes of the span, and that the one duration
-// has the same attributes.
-func wantRecords(
-	t *testing.T, span sdktrace.ReadOnlySpan, reader sdkmetric.Reader, want string,
-) {
+// wantDuration checks that the one duration has the same attributes as the span.
+func wantDuration(t *testing.T, span sdktrace.ReadOnlySpan, reader sdkmetric.Reader) {
 	t.Helper()
 
 	var got metricdata.ResourceMetrics
@@ -272,17 +272,5 @@ func wantRecords(
 	labels := attribute.NewSet(span.Attributes()...)
 	if !labels.Equals(&histogram.DataPoints[0].Attributes) {
 		t.Errorf("the labels are %v", histogram.DataPoints[0].Attributes.ToSlice())
-	}
-
-	said := []string{span.Status().Code.String()}
-
-	for _, one := range labels.ToSlice() { // Sorted by key.
-		if one.Key != "http.route" && one.Key != "http.request.method" {
-			said = append(said, string(one.Key)+"="+one.Value.String())
-		}
-	}
-
-	if line := strings.Join(said, " "); line != want {
-		t.Errorf("the span says %q, want %q", line, want)
 	}
 }

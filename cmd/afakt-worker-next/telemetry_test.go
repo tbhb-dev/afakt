@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
-	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/testutil/otlptest"
 )
 
@@ -68,35 +67,6 @@ func runWorker(t *testing.T, address string, use func(stderr *shared)) (int, str
 	return <-done, stderr.String()
 }
 
-// get asks the health listener of a worker that listens, and returns the answer's trace ID.
-func get(t *testing.T, stderr *shared) string {
-	t.Helper()
-
-	listening(t, stderr)
-
-	// Without a worker, only the health listener has an address.
-	address := regexp.MustCompile(`127\.0\.0\.1:[1-9][0-9]*`).FindString(stderr.String())
-
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		"http://"+address+"/nowhere", nil)
-	if err != nil || request == nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	response, err := http.DefaultClient.Do(request)
-	if err != nil || response == nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	_ = response.Body.Close()
-
-	return response.Header.Get(telemetry.TraceHeader)
-}
-
 // listening waits until the worker has logged that it listens.
 func listening(t *testing.T, stderr *shared) {
 	t.Helper()
@@ -126,7 +96,11 @@ func TestWorkerSendsTelemetry(t *testing.T) {
 			t.Errorf("the log's resource is %q", resource)
 		}
 
-		traceID = get(t, stderr)
+		listening(t, stderr)
+
+		// Without a worker, only the health listener has an address.
+		address := regexp.MustCompile(`127\.0\.0\.1:[1-9][0-9]*`).FindString(stderr.String())
+		traceID = otlptest.TraceID(t, http.DefaultClient, "http://"+address+"/nowhere")
 
 		_, ended := collector.LogRecord(t, "request ended")
 		if ended["trace_id"] != traceID {
