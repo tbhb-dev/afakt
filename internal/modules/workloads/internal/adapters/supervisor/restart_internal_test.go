@@ -5,8 +5,8 @@ package supervisor
 
 // A worker that starts again between its claim and its boot. The test goes the
 // whole way: the worker's records of the instance, the supervisor's program, the
-// server's check of the request for credentials on link.sock, the workload proxy,
-// and the command's exit. Only the machine and its guest are stand-ins.
+// server's check of the request for credentials on the workload API, the workload
+// proxy, and the command's exit. Only the machine and its guest are stand-ins.
 
 import (
 	"bytes"
@@ -214,17 +214,16 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
 	deps.CredentialTokens = fixtureTokens{}
 
-	// The folder of this socket leaves room for the names of the other sockets.
-	listener := localSocket(ctx, t, "link")
-
-	if listener == nil {
-		t.Fatal("the test socket is unavailable")
-
-		return new(restart)
+	// Keep the folder path short so that sockets inside it fit on macOS and Linux.
+	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	if err != nil {
+		t.Fatal(err)
 	}
 
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
 	world := new(restart)
-	world.t, world.dir = t, filepath.Dir(listener.Addr().String())
+	world.t, world.dir = t, dir
 	world.reports, world.claims = app.NewReportService(deps, "test"), app.NewClaims(deps)
 	world.content = app.NewContentService(deps, restartProject, time.Now)
 	world.worker = world.provider()
@@ -255,8 +254,7 @@ func (world *restart) provider() vmprovider.Provider {
 		"assets",
 	)
 	worker.Logs, worker.Sockets = filepath.Join(world.dir, "logs"), filepath.Join(world.dir, "s")
-	// The handover to the proxy still names link.sock, also without a model account.
-	worker.Link, worker.Managed = filepath.Join(world.dir, "link.sock"), true
+	worker.Managed = true
 
 	err = errors.Join(
 		os.Symlink(self, worker.Binary),

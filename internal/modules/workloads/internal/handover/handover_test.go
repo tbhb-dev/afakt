@@ -24,9 +24,8 @@ const (
 
 func document() handover.Document {
 	return handover.Document{
-		WorkloadID:   "wl_1",
-		LLMProfile:   "claude-code:main",
-		ServerSocket: "/run/link.sock",
+		WorkloadID: "wl_1",
+		LLMProfile: "claude-code:main",
 		HostCertificate: []byte(
 			"host",
 		),

@@ -37,7 +37,6 @@ const testHealthFlag = "--health-address=127.0.0.1:0"
 // through absolute.
 const (
 	envDir   = "/tmp/env-dir"
-	envLink  = "/tmp/env-dir/link.sock"
 	envImage = "/tmp/env-vm.tar"
 	envSet   = "true"
 
@@ -67,12 +66,9 @@ type cliCase struct {
 
 func cliCases() []cliCase {
 	dir := testDataDirFlag()
-	link := "--link-socket=" + absolute("/tmp/afw/link.sock")
-	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := "--link-socket=" + absolute("/tmp/"+strings.Repeat("a", 120)+"/link.sock")
 	tooLongDir := "--data-dir=" + absolute("/tmp/"+strings.Repeat("a", 120))
 
 	return []cliCase{
@@ -80,11 +76,14 @@ func cliCases() []cliCase {
 		{"default version", "", []string{"--version"}, nil, 0, "dev\n", ""},
 		{"unknown flag", "", []string{"--bad"}, nil, 1, "", "error: usage: unknown flag: --bad"},
 		{"no name anymore", "", []string{dir, "--name=w"}, nil, 1, "", "unknown flag: --name"},
-		{"missing data dir", "", []string{link}, nil, 1, "", "AFAKT_NEXT_STORAGE_ASSETS"},
+		{
+			"no link socket anymore", "",
+			[]string{dir, "--link-socket=" + absolute("/tmp/afw/sock")},
+			nil, 1, "", "unknown flag: --link-socket",
+		},
+		{"missing data dir", "", nil, nil, 1, "", "AFAKT_NEXT_STORAGE_ASSETS"},
 		{"relative data dir", "", []string{"--data-dir=rel"}, nil, 1, "", "absolute"},
 		{"too long data dir", "", []string{tooLongDir}, nil, 1, "", "--data-dir"},
-		{"relative link socket", "", []string{dir, relLink}, nil, 1, "", "absolute"},
-		{"too long link socket", "", []string{dir, tooLongLink}, nil, 1, "", "link-socket"},
 		{
 			"relative vm image", "",
 			[]string{dir, "--vm-image=next.tar"},
@@ -175,7 +174,6 @@ func TestConfigPrecedence(t *testing.T) {
 
 	env := map[string]string{
 		dataDirEnv:       absolute(envDir),
-		linkSocketEnv:    absolute(envLink),
 		keyInFileEnv:     envSet,
 		vmImageEnv:       absolute(envImage),
 		healthAddressEnv: envHealth,
@@ -185,7 +183,7 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loaded(t, env)
 
-	if cfg.dataDir != absolute(envDir) || cfg.linkSocket != absolute(envLink) || !cfg.keyInFile {
+	if cfg.dataDir != absolute(envDir) || !cfg.keyInFile {
 		t.Errorf("got %+v", cfg)
 	}
 
@@ -198,8 +196,7 @@ func TestConfigPrecedence(t *testing.T) {
 	}
 }
 
-// The key file and the link socket are off without a setting, and the flag for the
-// key file wins over its variable.
+// The key file is off without a setting, and its flag wins over its variable.
 func TestOptionalSettings(t *testing.T) {
 	t.Parallel()
 
@@ -209,8 +206,8 @@ func TestOptionalSettings(t *testing.T) {
 	}
 
 	alone := loaded(t, nil, testDataDirFlag())
-	if alone.linkSocket != "" || alone.keyInFile {
-		t.Errorf("without them, got %+v", alone)
+	if alone.keyInFile {
+		t.Errorf("without it, got %+v", alone)
 	}
 
 	if !loaded(t, nil, testDataDirFlag(), "--key-in-file").keyInFile {
@@ -224,7 +221,6 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 
 	old := map[string]string{
 		"AFAKT_STORAGE_ASSETS":     absolute(envDir),
-		"AFAKT_LINK_SOCKET":        absolute(envLink),
 		"AFAKT_WORKER_KEY_IN_FILE": envSet,
 		"AFAKT_VM_IMAGE":           absolute(envImage),
 		"AFAKT_HEALTH_ADDRESS":     envHealth,
@@ -233,7 +229,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	}
 
 	cfg := loaded(t, old, testDataDirFlag())
-	if cfg.linkSocket != "" || cfg.keyInFile || cfg.vmImage != "" ||
+	if cfg.keyInFile || cfg.vmImage != "" ||
 		cfg.healthAddress != defaultHealthAddress || cfg.logLevel != slog.LevelInfo ||
 		cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
@@ -700,7 +696,6 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 func testConfig(dataDir string) workerConfig {
 	return workerConfig{
 		dataDir:       dataDir,
-		linkSocket:    "",
 		vmImage:       "",
 		keyInFile:     true,
 		healthAddress: "127.0.0.1:0",
@@ -806,7 +801,7 @@ func TestBuildPassesSettings(t *testing.T) {
 		t.Fatalf("build() err = %v", err)
 	}
 
-	if got.vmImage != vmPath || !got.keyInFile || got.dataDir != cfg.dataDir || got.linkPath != "" {
+	if got.vmImage != vmPath || !got.keyInFile || got.dataDir != cfg.dataDir {
 		t.Fatalf("moduleDeps = %+v", got)
 	}
 }

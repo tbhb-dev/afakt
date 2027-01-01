@@ -30,8 +30,6 @@ type Document struct {
 	WorkloadID string
 	// LLMProfile is the model profile as PROVIDER:NAME, or empty without one.
 	LLMProfile string
-	// ServerSocket is the path of the server's socket, which takes model requests.
-	ServerSocket string
 
 	// What the host shows on this boot's link to the guest.
 	HostCertificate []byte // DER
@@ -49,7 +47,6 @@ type Document struct {
 type wire struct {
 	WorkloadID      string           `json:"workloadId"`
 	LLMProfile      string           `json:"llmProfile,omitzero"`
-	ServerSocket    string           `json:"serverSocket"`
 	HostCertificate []byte           `json:"hostCertificate"`
 	HostKey         []byte           `json:"hostKey"`
 	Credentials     []wireCredential `json:"credentials,omitempty"`
@@ -68,7 +65,6 @@ func (d Document) Encode(writer io.Writer) error {
 	out := wire{
 		WorkloadID:      d.WorkloadID,
 		LLMProfile:      d.LLMProfile,
-		ServerSocket:    d.ServerSocket,
 		HostCertificate: d.HostCertificate,
 		HostKey:         d.HostKey.Reveal(),
 		Credentials:     nil,
@@ -105,7 +101,6 @@ func Decode(from io.Reader) (Document, error) {
 	made := Document{
 		WorkloadID:      got.WorkloadID,
 		LLMProfile:      got.LLMProfile,
-		ServerSocket:    got.ServerSocket,
 		HostCertificate: got.HostCertificate,
 		HostKey:         NewKey(got.HostKey),
 		Credentials:     nil,
@@ -127,7 +122,7 @@ func Decode(from io.Reader) (Document, error) {
 
 	if !got.complete() {
 		return Document{}, fmt.Errorf(
-			"%w: the workload, the server's socket or a key",
+			"%w: the workload or a key",
 			errIncomplete,
 		)
 	}
@@ -136,6 +131,6 @@ func Decode(from io.Reader) (Document, error) {
 }
 
 func (w wire) complete() bool {
-	return w.WorkloadID != "" && w.ServerSocket != "" &&
+	return w.WorkloadID != "" &&
 		len(w.HostCertificate) != 0 && len(w.HostKey) != 0
 }

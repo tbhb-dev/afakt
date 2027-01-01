@@ -53,7 +53,6 @@ type boot struct {
 	Templates string `json:"-"`
 	Cache     string `json:"-"`
 	Socket    string `json:"socket,omitempty"`
-	Link      string `json:"link,omitempty"`
 	Log       string `json:"log,omitempty"`
 	Spec      workloads.WorkloadSpec
 	Key       []byte

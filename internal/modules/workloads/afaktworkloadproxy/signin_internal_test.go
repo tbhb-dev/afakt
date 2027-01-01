@@ -86,7 +86,6 @@ func newSigning(t *testing.T) signing {
 	t.Helper()
 
 	document, peer := linkKeys(t)
-	document.ServerSocket = "/unused"
 
 	var sent bytes.Buffer
 

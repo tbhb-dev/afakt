@@ -310,12 +310,12 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
 	plan := boot{
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
-		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Managed, plan.Piped = p.Managed, p.life != nil
 
 	if profile != "" {
-		plan.Model = &Model{Profile: profile, Socket: p.Link, Log: p.modelLog(dir)}
+		plan.Model = &Model{Profile: profile, Log: p.modelLog(dir)}
 	}
 
 	return plan

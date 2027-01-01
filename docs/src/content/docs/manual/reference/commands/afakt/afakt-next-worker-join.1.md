@@ -104,14 +104,11 @@ Give the string in one way only: `-`, `--token`, or `--token-file`.
 `afakt-worker-next` is the worker of the new programs. It starts without a server. It opens `worker.sock` in its data folder and waits for this command, and its log says so once. You don't set a server's address anywhere. After a join, it goes on without a restart.
 
 ```text
-afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
+afakt-worker-next --data-dir DIR [--key-in-file]
 ```
 
 `--data-dir DIR` or `AFAKT_NEXT_STORAGE_ASSETS`
 : The absolute data folder of the worker, which the worker makes private.
-
-`--link-socket PATH` or `AFAKT_NEXT_LINK_SOCKET`
-: The server's `link.sock`. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready, with the reason `TakesNoLaunchesYet`. The server doesn't give it a workload.
 
 `--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true`
 : Keep the lasting key that proves the worker in `lasting.key` in the data folder. That's what Linux always does. It's off by default. Without it, a worker on macOS and Windows keeps the key in the keychain, and never looks in another place. A logon over SSH on Windows has no Credential Manager, so start such a worker with it. If the store is missing, the error of a join and of a start mentions this setting. Keep the setting for as long as the worker lives, because it doesn't move a key from one place to the other.

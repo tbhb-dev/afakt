@@ -337,7 +337,6 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	return handover.Document{
 		WorkloadID:      instance.ID,
 		LLMProfile:      instance.Receipt.LLMProfile,
-		ServerSocket:    instance.ServerSocket,
 		HostCertificate: cert.Certificate[0],
 		HostKey:         handover.NewKey(key),
 		AllowPrivate:    nil,
