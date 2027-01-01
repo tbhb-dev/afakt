@@ -11,6 +11,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
+	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 	"go.tbhb.dev/afakt/internal/platform/program"
 )
@@ -49,7 +50,13 @@ func run(ctx context.Context, process cli.Process) int {
 		return cli.Exit(err, process.Stderr, mode)
 	}
 
-	ran, err := root.ExecuteContextC(ctx)
+	// Cobra answers these requests itself and can write to os.Stderr.
+	ran := root
+
+	err = service.RefuseCompletion(root, process.Args)
+	if err == nil {
+		ran, err = root.ExecuteContextC(ctx)
+	}
 
 	// A failed request can be from another version of the server.
 	err = server.ExplainVersion(ctx, err)
