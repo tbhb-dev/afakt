@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Evidence and pilots
-description: Explains what the earlier trials measured and how two pilots establish grading agreement and variation between runs.
+description: Describes the earlier trials, two pilots and how to choose later agent comparisons.
 x-afakt-id: 01mb9qg6kvfgfa7he6t8ng9j21
 x-afakt-relations: {part-of: [index.md]}
 generated:
@@ -33,16 +33,32 @@ An audit of question-answering benchmarks varied the evidence available to a fix
 
 ## Pilots
 
-**Proposed.** Run both on Linux, in this order. Use fresh sessions with the native coding harnesses. Fix the model, harness version, effort, working time, and task within each comparison. Change the tools and supplied context between setups without changing how the harness talks to its provider.
+**Proposed.** Run both pilots on Linux in this order. Use fresh sessions with the native coding harnesses. Fix the model, harness version, effort, working time, and task within each comparison. Change the tools and supplied context without changing how the harness talks to its provider.
 
 ### Grading agreement
 
-**Proposed.** Use two grader sessions in total, one per grader from different providers, and reuse existing artifacts. Give both graders 30 page judgments and eight finished reviews. Include faulty and clean changes, and mix pages from different finders with known examples of each grade. Keep the sources and setup labels hidden when shuffling the material. Withhold the other grader's answers. Grade a page as 0 for irrelevant, 1 for useful, or 2 for directly governing or answering the task. Check each review for the confirmed fault and an explanation of why it matters. Check whether it cites the right rule when one applies. For clean changes, record whether the review blocks the change without grounds.
+Use one session for each of two independent graders from different providers. Give both the same 30 pages to judge and about 30 finished reviews to assess. Split the reviews between faulty and clean changes as evenly as the material allows. Mix pages from different finders and include known examples of each grade. Shuffle the material and withhold setup labels, source identifiers, and the other grader's answers.
 
-Before opening the scores, require at least 80% exact agreement and a chance-adjusted agreement score of at least 0.60 for both exercises. Use weighted kappa for page grades and ordinary kappa for the binary review verdict. Report counts by grade and outcome, disagreements, and the results of a maintainer's check against known faults and a sample of agreed grades. If both exercises pass and the spot check supports the rubric, resolve disagreements before adding labels. Revise the instructions or examples if either exercise fails or the sample is too uniform to compute agreement. Then repeat the pilot. High agreement alone can reproduce a shared mistake.
+Grade pages as 0 for irrelevant, 1 for useful, and 2 for directly governing or answering the task. For faulty changes, check whether the review identifies the confirmed fault and explains why it matters. Also check its citation when a rule applies. Check for false blocks on clean changes. Compare disagreements and a sample of agreements with the known faults and pages. Agreement alone can reproduce a shared mistake.
+
+Report counts by grade and outcome, exact agreement, linear weighted kappa for page grades, and unweighted kappa for the binary review verdict. For page grades, agreement has weight 1 for equal grades, one half for grades one step apart, and 0 for grades two steps apart. The pilot shows whether the rubric works. Treat agreement rates as rough descriptions of the sample and use the disagreements to find where the rubric needs clearer examples. Revise the rubric and use the one allowed repeat if graders interpret it differently.
 
 ### Variation between runs
 
-**Proposed.** Take three changes with confirmed faults and three independently checked clean changes. Pair the harness's built-in search alone with the same tools plus current `af kb` on each case. Run each setup twice in a fresh workspace, in shuffled order. This takes 24 work sessions and two more sessions for blind grading. Keep work failures as failed outcomes. Report infrastructure failures and the resulting gaps in the pairs. If too few valid pairs remain, report the pilot as inconclusive.
+Take three changes with confirmed faults and three independently checked clean changes. Pair built-in file search alone with the same tools plus current `af kb` on each case. Run each setup twice in a fresh workspace, in shuffled order. This takes 24 work sessions and two more sessions for blind grading. Count work failures as failed outcomes. Record infrastructure failures and missing pairs.
 
-Compare the paired score differences within each case with the differences between case averages. More spread within a case calls for more repeats. More spread between cases calls for more cases. If the sample can't separate those sources, repeat a small pilot before proposing a larger run. Estimate uncertainty by drawing whole cases with replacement. To size any later comparison, use the observed spread and choose the smallest worthwhile difference before the run. Set the largest acceptable loss before claiming a setup breaks even. These pilots establish a method and rough sizing. Evidence of improvement requires a later comparison.
+A review scores one if it catches the confirmed fault or lets a clean change pass. Other outcomes score zero. Subtract the control score from the `af kb` score within each case and round. Pairing accounts for differences in task difficulty. Estimate run variation as the average variance of the two differences within each case. Estimate case variation as the variance of the case averages minus half the run variation to account for repeat noise in those averages. More variation between cases calls for more cases. More variation within cases calls for more repeats. Draw whole cases with replacement to compute a 95% interval for the difference between those two variance estimates. Call the pilot inconclusive if any case lacks two complete pairs or if the interval includes zero. Use the one allowed repeat if needed.
+
+### Replay workspaces
+
+Pin each case to the last commit before the original change. Give the agent the knowledge pages and task materials from that point, such as the patch under review. Keep later history, Git remotes, the original review, answers, and grades outside the workspace. Keep `af` and its instructions and skills out of the control so its only search is built-in file search.
+
+Give each work session an isolated guest. Deny guest network access, including from the shell, and allow model traffic only through the native harness's mediated provider connection. Before scoring a replay, check that the network policy blocks shell connections to the public repository and other destinations. Count a failed isolation check as an infrastructure failure.
+
+Grade finished work without setup labels or tool records that reveal the setup. Keep raw outputs and grading evidence private and publish the method and summary findings. Label grades from a model in the report.
+
+## Later comparisons
+
+Start with a question about finished work. Include a control that uses built-in file search alone. Before running, choose the smallest gain that would justify a change and the largest loss the comparison can accept. Use the pilot's spread to size the trial. Report paired differences, uncertainty, and the smallest gap the comparison could detect. A bad result keeps the change off by default.
+
+Compare a flat list with a view of the connections for the presentation question in RFC 0025. Hold the pages and task fixed and grade the finished work to see whether showing connections helps.
