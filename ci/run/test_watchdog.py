@@ -85,3 +85,16 @@ def test_binary_watchdog(spec: GuardedStep) -> None:
     assert limit == spec.limit
     assert minutes > spec.dump_interval
     assert 2 * minutes < limit < int(others)
+
+
+def test_test_afakt_gets_25_minutes_per_attempt() -> None:
+    """Test afakt gets 25 minutes per attempt even when a disk cache exists."""
+    steps = binary()["steps"]
+    [step] = [
+        s
+        for s in steps
+        if s["name"] == "Test afakt" and "hang-watchdog" in s.get("run", "")
+    ]
+    args = shlex.split(step["run"])
+    assert args[args.index("-Minutes") + 1] == "25"
+    assert step["timeout-minutes"] == 52
