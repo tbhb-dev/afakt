@@ -2,6 +2,26 @@
 type: Rules
 title: Releases and versioning
 description: Release from main, stamp builds from the commit, and tag modules.
+x-afakt-paths:
+  - .github/workflows/base-images.yml
+  - .github/workflows/prune-images.yml
+  - .github/workflows/prune.yml
+  - .github/workflows/release.yml
+  - ci/release/
+  - cmd/afakt-release/
+  - cmd/afakt/status.sh
+  - cmd/release-list/
+  - cmd/release-root/
+  - images/
+  - internal/adapter/outbound/releasebundle/
+  - internal/adapter/outbound/releasefeed/
+  - internal/adapter/outbound/releaselist/
+  - internal/app/update/
+  - internal/bootstrap/releasesigner/
+  - internal/cmd/release-list/
+  - internal/cmd/release-root/
+  - internal/domain/release/
+  - internal/modules/afaktdistrib/
 x-afakt-id: 01mamewh7jeshssy0835h677z0
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every release of a build, module, or asset from this repository, in any language. Rule IDs use the prefix `releases-and-versioning`.

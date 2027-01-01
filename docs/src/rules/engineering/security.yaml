@@ -2,6 +2,18 @@
 type: Rules
 title: Security
 description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, security debt, and the traffic of agent harnesses.
+x-afakt-paths:
+  - .github/
+  - api/
+  - ci/
+  - cmd/
+  - deploy/
+  - images/
+  - internal/
+  - rules/
+  - sdk/
+  - test/
+  - web/
 x-afakt-id: 01mamffka3e1fsscw6p5vb2gkc
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language. Language standards add rules for their own tools and don't replace these. Rule IDs use the prefix `security`.

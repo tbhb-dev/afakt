@@ -2,6 +2,14 @@
 type: Rules
 title: Efficiency
 description: Five language-neutral rules that stop repeated external calls, sleeps in item loops, and one-use lists in Python and Go.
+x-afakt-paths:
+  - ci/
+  - cmd/
+  - deploy/
+  - internal/
+  - rules/
+  - sdk/go/
+  - test/
 x-afakt-id: 01mamhr4zvfpsrnagebwx756gb
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to Python and Go source, including tests, in this repository.

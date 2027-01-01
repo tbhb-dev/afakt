@@ -2,6 +2,8 @@
 type: Rules
 title: Standards
 description: Specify how to write rules that authors can follow and reviewers can check.
+x-afakt-paths:
+  - docs/src/rules/
 x-afakt-id: 01makj05c3eek9kshrc4dn3v3x
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every rules file in `docs/src/rules/`.

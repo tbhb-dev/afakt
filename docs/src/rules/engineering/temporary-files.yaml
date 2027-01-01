@@ -2,6 +2,51 @@
 type: Rules
 title: Temporary files
 description: Templates for the paths of temporary files in scripts and workflows.
+x-afakt-paths:
+  - .afakt/
+  - .github/actions/
+  - .github/workflows/
+  - .vale/vale_rule_tests.sh
+  - ci/release/
+  - ci/renovate/
+  - ci/run/
+  - ci/select/
+  - ci/workflows/
+  - cmd/afakt-server-next/keychain_test.sh
+  - cmd/afakt-workload/sign.sh
+  - cmd/afakt/image_test.sh
+  - cmd/afakt/status.sh
+  - images/
+  - internal/adapter/outbound/secretprovider/agylogin/testdata/
+  - internal/adapter/outbound/secretprovider/claudecode/testdata/
+  - internal/adapter/outbound/secretprovider/codexlogin/testdata/
+  - internal/adapter/outbound/vendortool/testdata/
+  - internal/app/workload/repository.sh
+  - internal/app/workload/run-in-repository.sh
+  - internal/domain/gobco_packages_test.sh
+  - internal/driver/linux/vmsandbox/launcher_smoke.sh
+  - internal/guest/runtime/checkout-before.sh
+  - internal/guest/runtime/checkout-verify.sh
+  - internal/guest/runtime/repository.sh
+  - internal/modules/workloads/internal/app/repository.sh
+  - internal/modules/workloads/internal/app/run-in-repository.sh
+  - internal/modules/workloads/internal/osdrivers/linux/vmsandbox/launcher_smoke.sh
+  - rules/diagrams/
+  - rules/format/
+  - rules/go/
+  - rules/lint/
+  - rules/pins/
+  - rules/python/
+  - rules/quality/
+  - rules/repo/
+  - rules/runtime/
+  - rules/smoke/
+  - rules/testing/
+  - rules/tools/
+  - test/lint/
+  - test/rules/
+  - test/self-build/
+  - third_party/vendor.sh
 x-afakt-id: 01mamewha4ej3tkgjmyv65rv1p
 x-afakt-rules-status: approved
 x-afakt-scope: 'Shell scripts and workflow steps. A template for a script starts with `${TMPDIR:-/tmp}/`, one for a GitHub workflow with `${RUNNER_TEMP:-${TMPDIR:-/tmp}}/`, and one for a Bazel test can start with `${TEST_TMPDIR:-${TMPDIR:-/tmp}}/`.'

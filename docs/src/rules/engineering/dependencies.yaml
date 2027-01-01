@@ -2,6 +2,39 @@
 type: Rules
 title: Dependencies
 description: What a third-party dependency has to meet before afakt uses it, and how to add, pin, update, and scan it.
+x-afakt-paths:
+  - .github/actions/
+  - .github/workflows/
+  - MODULE.bazel
+  - MODULE.bazel.lock
+  - api/package.json
+  - ci/previews/package-lock.json
+  - ci/previews/package.json
+  - ci/renovate/
+  - deploy/compose/server/
+  - deploy/helm/
+  - design/agent-use/package.json
+  - design/package.json
+  - design/packages/
+  - docs/package.json
+  - go.mod
+  - go.sum
+  - images/
+  - mise.lock
+  - mise.toml
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - pyproject.toml
+  - renovate.json5
+  - rules/MODULE.bazel
+  - rules/pins/
+  - rules/pyproject.toml
+  - sdk/ts/
+  - third_party/
+  - uv.lock
+  - vendor.bzl
+  - web/package.json
 x-afakt-id: 01mamewh79f0n80hwe8tqmd9dj
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository. Language standards add rules for their own ecosystem, such as the [Go standard](go.yaml) for `go.mod` and `go.sum`. A tool that only builds or tests, and runs without secrets, needs to meet only `dependencies-011`, `dependencies-014`, `dependencies-017`, and `dependencies-018` of the rules from `dependencies-009` to `dependencies-021`. For code that handles secrets, cryptography, or hostile input, well-known users alone don't meet `dependencies-009`.

@@ -2,6 +2,8 @@
 type: Rules
 title: TypeScript service
 description: How a Cloudflare Worker serves a static site from its Wrangler configuration, without server code in TypeScript.
+x-afakt-paths:
+  - ci/previews/
 x-afakt-id: 01mamfr752fbrr2qe3wcb6zj07
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to each Wrangler configuration in this repository, such as those in `ci/previews/`. Go serves every request that needs code, including each backend for frontend, under the [Go service standard](../go/service.yaml). A static site has no server code, and the [web standard](../web.yaml) covers how a server sends its files. This file has no rules for a long-running Node server or for the script of a Worker.

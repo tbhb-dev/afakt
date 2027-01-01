@@ -2,6 +2,17 @@
 type: Rules
 title: Go
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
+x-afakt-paths:
+  - cmd/
+  - go.mod
+  - go.sum
+  - images/kernel/erofstest/
+  - images/vm-base/containerd_osv_test.go
+  - images/vm-base/limits/
+  - internal/
+  - rules/go/
+  - sdk/go/
+  - test/
 x-afakt-id: 01makvv54de0gbmmkgcskmbhep
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all Go modules and Go source, test, and build files in this repository.

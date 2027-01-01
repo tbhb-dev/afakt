@@ -2,6 +2,49 @@
 type: Rules
 title: Go service
 description: Lifecycle, readiness, shutdown, HTTP boundary, and settings rules for long-running Go services.
+x-afakt-paths:
+  - cmd/afakt-guest-next/
+  - cmd/afakt-guest/
+  - cmd/afakt-server-next/
+  - cmd/afakt-server/
+  - cmd/afakt-watchdog-next/
+  - cmd/afakt-watchdog/
+  - cmd/afakt-worker-next/
+  - cmd/afakt-worker/
+  - cmd/afakt-workload-next/
+  - cmd/afakt-workload-proxy-next/
+  - cmd/afakt-workload/
+  - internal/adapter/inbound/
+  - internal/adapter/supervisor/
+  - internal/bootstrap/
+  - internal/guest/
+  - internal/httpapi/
+  - internal/modules/agents/afaktserver/
+  - internal/modules/audit/afaktserver/
+  - internal/modules/forge/afaktserver/
+  - internal/modules/github/afaktserver/
+  - internal/modules/github/internal/adapters/webhook/
+  - internal/modules/github/internal/webhook/
+  - internal/modules/identity/afaktserver/
+  - internal/modules/models/afaktserver/
+  - internal/modules/models/afaktworkloadproxy/
+  - internal/modules/models/internal/adapters/llmproxy/
+  - internal/modules/projects/afaktserver/
+  - internal/modules/secrets/afaktserver/
+  - internal/modules/secrets/afaktworker/
+  - internal/modules/watchdog/afaktwatchdog/
+  - internal/modules/web/afaktserver/
+  - internal/modules/workloads/afaktguest/
+  - internal/modules/workloads/afaktserver/
+  - internal/modules/workloads/afaktworker/
+  - internal/modules/workloads/afaktworkload/
+  - internal/modules/workloads/afaktworkloadproxy/
+  - internal/modules/workloads/internal/adapters/workerapi/
+  - internal/modules/workloads/internal/adapters/workloadapi/
+  - internal/modules/workloads/internal/guest/
+  - internal/platform/apiroute/
+  - internal/platform/health/
+  - internal/platform/httpserver/
 x-afakt-id: 01makvv55zf7cvkxst8pp8h90d
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every Go binary in this repository that serves requests or runs background work until stopped. It doesn't apply to short-lived command-line tools. For logs, metrics, and traces, see the [observability standard](../observability.yaml), for secrets and authentication the [security standard](../security.yaml), and for payloads the [data formats standard](../data-formats.yaml).

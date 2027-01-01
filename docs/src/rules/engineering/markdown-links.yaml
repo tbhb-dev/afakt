@@ -2,6 +2,14 @@
 type: Rules
 title: Markdown links
 description: Links to paths and headings that exist, and links to GitHub at an exact commit.
+x-afakt-paths:
+  - AGENTS.md
+  - README.md
+  - SECURITY.md
+  - api/README.md
+  - docs/src/content/docs/
+  - rules/README.md
+  - web/README.md
 x-afakt-id: 01mamewh80f6svt9ybxb8gvw8h
 x-afakt-rules-status: approved
 x-afakt-scope: Relative links in tracked Markdown, and links to GitHub in the docs.

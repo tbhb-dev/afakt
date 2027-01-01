@@ -2,6 +2,23 @@
 type: Rules
 title: TypeScript testing
 description: Check TypeScript behavior at the smallest boundary that can expose a failure.
+x-afakt-paths:
+  - ci/previews/
+  - design/
+  - docs/astro.config.mjs
+  - docs/src/components/
+  - docs/src/pages/
+  - docs/src/records/
+  - docs/src/terms/
+  - rules/astro/
+  - rules/design/
+  - rules/diagrams/
+  - rules/playwright/
+  - rules/storybook/
+  - rules/tokens/
+  - rules/typescript/
+  - sdk/ts/
+  - web/
 x-afakt-id: 01mamfr757ef7r26jw1qtc30vs
 x-afakt-rules-status: approved
 x-afakt-scope: "This standard applies to tests in any TypeScript or web project in this repository: unit tests, end-to-end checks, and browser tests. The authorization tests of a backend for frontend belong in that backend's own tests."

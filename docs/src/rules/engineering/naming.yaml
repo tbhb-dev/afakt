@@ -2,6 +2,15 @@
 type: Rules
 title: Naming
 description: Language-neutral rules for package, field, run, and ref names, including bans on catch-all and coined names.
+x-afakt-paths:
+  - api/
+  - cmd/
+  - design/packages/
+  - docs/cue/
+  - internal/
+  - rules/
+  - sdk/
+  - web/
 x-afakt-id: 01mamhr50mf7aswd5dyt5ra9gy
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to package, module, library, and Bazel target names, to field names in JSON, TOML, YAML, and frontmatter, to agent run names, and to Git refs in this repository, whatever the language. Language standards add their own spelling rules on top of these.

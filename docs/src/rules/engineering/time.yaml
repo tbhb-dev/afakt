@@ -2,6 +2,12 @@
 type: Rules
 title: Time
 description: Store times in Coordinated Universal Time, measure durations with a monotonic clock, and show times in the operator's zone.
+x-afakt-paths:
+  - api/
+  - cmd/
+  - internal/
+  - sdk/
+  - web/
 x-afakt-id: 01mamhr513e53a5s7jfw51f2y8
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every language in this repository. It covers times in files, logs, records, messages, and network payloads, and the clocks that code reads to measure elapsed time.

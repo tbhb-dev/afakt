@@ -2,6 +2,16 @@
 type: Rules
 title: Go boundaries
 description: Layered, acyclic Go modules and packages with no leaked test helpers or transport dependencies.
+x-afakt-paths:
+  - .go-arch-lint.yml
+  - cmd/
+  - images/kernel/erofstest/
+  - images/vm-base/containerd_osv_test.go
+  - images/vm-base/limits/
+  - internal/
+  - rules/go/
+  - sdk/go/
+  - test/
 x-afakt-id: 01makvv54sfjer6grwnb2cysz3
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all Go modules, internal packages, shared support packages, and Go test helpers in this repository.

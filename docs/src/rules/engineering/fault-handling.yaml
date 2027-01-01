@@ -2,6 +2,22 @@
 type: Rules
 title: Fault handling
 description: How a subsystem of afakt handles a fault inside itself, when it gives up, and what it reports.
+x-afakt-paths:
+  - cmd/afakt-server-next/
+  - cmd/afakt-watchdog-next/
+  - cmd/afakt-worker-next/
+  - cmd/afakt-workload-next/
+  - cmd/afakt-workload-proxy-next/
+  - docs/src/content/docs/knowledge/engineering/faults/
+  - internal/adapter/
+  - internal/app/
+  - internal/bootstrap/
+  - internal/driver/
+  - internal/guest/
+  - internal/modules/
+  - internal/platform/
+  - internal/support/
+  - internal/workflow/
 x-afakt-id: 01mamffk70ety83mkxrtr07xjx
 x-afakt-rules-status: draft
 x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed. The [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/index.md) responds to a fault that affects more than one subsystem. The [fault management process](../../content/docs/knowledge/processes/fault-management/index.md) says how people and agents keep track of faults.
