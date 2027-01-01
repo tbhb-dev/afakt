@@ -13,8 +13,6 @@ import (
 
 // checkDeclared reports each requirement that an Architecture page links and
 // names in no relation, once. Assembly follows only relations.
-//
-//nolint:exhaustruct_v5 // Link evidence needs only a destination and location.
 func checkDeclared(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 	if page.Type() != "Architecture" {
 		return
@@ -35,9 +33,9 @@ func checkDeclared(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 			known = append(known, target)
 
 			emit(kblint.Problem{
-				At:      link.At,
-				Got:     link.Target,
+				Page: "", At: link.At, Key: "", Got: link.Target,
 				Message: "No relation names the linked requirement " + target + ".",
+				Allowed: nil, Related: nil,
 			})
 		}
 	}

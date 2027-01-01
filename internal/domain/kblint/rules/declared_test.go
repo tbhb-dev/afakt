@@ -27,20 +27,13 @@ func TestUndeclaredRequirement(t *testing.T) {
 		kind := rapid.SampledFrom([]string{architectureType, "Index"}).Draw(run, typeKey)
 		relation := rapid.SampledFrom([]string{"describes", "see-also"}).Draw(run, "relation")
 
-		//nolint:exhaustruct_v5 // The rule reads the type, links, and relations.
-		page := &kb.Page{Path: root + "page.md", Data: map[string]any{typeKey: kind}}
+		page := pageAt(root+"page.md", kind)
 		corpus := &kb.Corpus{Pages: []*kb.Page{page}, SitePages: nil, Files: nil}
 
-		//nolint:exhaustruct_v5 // A record needs only a path and a type.
-		corpus.Pages = append(corpus.Pages, &kb.Page{
-			Path: folder + "limit.yaml", Data: map[string]any{typeKey: "Constraint"},
-		})
+		corpus.Pages = append(corpus.Pages, pageAt(folder+"limit.yaml", "Constraint"))
 
 		for _, name := range requirements {
-			//nolint:exhaustruct_v5 // A requirement needs only a path and a type.
-			corpus.Pages = append(corpus.Pages, &kb.Page{
-				Path: folder + name + ".yaml", Data: map[string]any{typeKey: requirementType},
-			})
+			corpus.Pages = append(corpus.Pages, pageAt(folder+name+".yaml", requirementType))
 		}
 
 		declared := make([]any, 0, len(named))
@@ -71,4 +64,12 @@ func TestUndeclaredRequirement(t *testing.T) {
 			run.Fatalf("got %q, want %q", got, want)
 		}
 	})
+}
+
+// pageAt returns a page or record that has only a path and a type.
+func pageAt(name, kind string) *kb.Page {
+	page := new(kb.Page)
+	page.Path, page.Data = name, map[string]any{typeKey: kind}
+
+	return page
 }
