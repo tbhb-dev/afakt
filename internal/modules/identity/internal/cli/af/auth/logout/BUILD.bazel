@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "logout",
+    srcs = ["logout.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/logout",
+    visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/platform/cli",
+        "//internal/platform/spiffe",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "logout_test",
+    srcs = ["logout_test.go"],
+    deps = [
+        ":logout",
+        "//internal/modules/identity",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)

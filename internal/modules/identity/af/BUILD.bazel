@@ -17,6 +17,7 @@ go_library(
         "//internal/modules/identity/internal/adapters/afstate",
         "//internal/modules/identity/internal/cli/af/auth",
         "//internal/modules/identity/internal/cli/af/auth/login",
+        "//internal/modules/identity/internal/cli/af/auth/logout",
         "//internal/modules/identity/internal/cli/af/auth/status",
         "//internal/platform/agentdetect",
         "//internal/platform/cli",
@@ -24,6 +25,7 @@ go_library(
         "//internal/platform/osdrivers/machineid",
         "//internal/platform/osdrivers/secretstore/host",
         "//internal/platform/osdrivers/terminal",
+        "//internal/platform/spiffe",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -37,6 +39,7 @@ go_test(
         "//internal/modules/identity/internal/adapters/afstate",
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/spiffe",
         "//vendor/github.com/spf13/cobra",
     ],
 )

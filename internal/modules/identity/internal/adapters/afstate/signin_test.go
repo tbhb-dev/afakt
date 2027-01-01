@@ -96,7 +96,9 @@ func checkPrivate(t *testing.T, desk computer, inFile bool) {
 func checkSignOut(t *testing.T, desk computer) {
 	t.Helper()
 
-	must(t, errors.Join(desk.state.SignOut(t.Context()), desk.state.SignOut(t.Context())))
+	_, _, first := desk.state.SignOut(t.Context(), nil)
+	_, _, second := desk.state.SignOut(t.Context(), nil)
+	must(t, errors.Join(first, second))
 
 	_, _, err := desk.state.Load(t.Context())
 	if !errors.Is(err, identity.ErrNotSignedIn) || desk.has("signin.json") ||
@@ -227,7 +229,7 @@ func TestSignOutKeyStays(t *testing.T) {
 	desk.save(t, false)
 	desk.store.fails["delete"] = secret.ErrDenied
 
-	err := desk.state.SignOut(t.Context())
+	_, _, err := desk.state.SignOut(t.Context(), nil)
 	if err == nil || !errors.Is(err, identity.ErrKeychainDenied) ||
 		!strings.Contains(err.Error(), item) || desk.has("signin.json") {
 		t.Error(err)

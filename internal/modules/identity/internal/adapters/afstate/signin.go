@@ -63,27 +63,47 @@ func (s *State) SignIn(ctx context.Context, wantFile bool, exchange Exchange) er
 	return s.replace(before, signIn, key)
 }
 
-// SignOut deletes signin.json and then the key, under the lock. An error about the
-// key names the item or the file that stays.
-func (s *State) SignOut(ctx context.Context) error {
+// Revoke asks the server to end an active sign-in before its local key is deleted.
+type Revoke = func(context.Context, identity.LocalSignIn, spiffe.Key) error
+
+// SignOut tries revocation under the same lock that protects local cleanup.
+// It returns the earlier record, the revocation error, and the cleanup error.
+func (s *State) SignOut(ctx context.Context, revoke Revoke) (identity.LocalSignIn, error, error) {
+	var none identity.LocalSignIn
+
 	lock, err := s.lock(ctx)
 	if err != nil {
-		return err
+		return none, nil, err
 	}
 
 	defer func() { _ = lock.Unlock() }()
 
 	before, err := s.previous()
 	if err != nil {
-		return err
+		return none, nil, err
 	}
 
 	inFile, err := s.choose(ctx, before, false)
 	if err != nil {
-		return err
+		return before.LocalSignIn, nil, err
 	}
 
-	err = os.Remove(s.path(recordName))
+	var remote error
+
+	if revoke != nil && before.Address != "" {
+		key, err := s.lookKey(ctx, inFile, identity.ErrKeyUnreadable)
+		if err == nil {
+			err = revoke(ctx, before.LocalSignIn, key)
+		}
+
+		remote = err
+	}
+
+	return before.LocalSignIn, remote, s.remove(context.WithoutCancel(ctx), inFile)
+}
+
+func (s *State) remove(ctx context.Context, inFile bool) error {
+	err := os.Remove(s.path(recordName))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("delete the saved sign-in: %w", err)
 	}
@@ -100,7 +120,7 @@ func (s *State) SignOut(ctx context.Context) error {
 		return place, err
 	})
 	if err != nil {
-		return explain(inFile, name, err)
+		return fmt.Errorf("delete %s by hand: %w", name, explain(inFile, name, err))
 	}
 
 	return nil

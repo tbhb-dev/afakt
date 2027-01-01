@@ -126,7 +126,9 @@ func TestLockedKeychain(t *testing.T) {
 		t.Error(errLoad, errSignIn, made)
 	}
 
-	err = errors.Join(signIn(), state.SignOut(t.Context()))
+	signedIn := signIn()
+	_, _, signedOut := state.SignOut(t.Context(), nil)
+	err = errors.Join(signedIn, signedOut)
 	if err != nil || made != 1 {
 		t.Error(err, made)
 	}
