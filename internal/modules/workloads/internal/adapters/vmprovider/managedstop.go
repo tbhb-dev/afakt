@@ -9,9 +9,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -23,7 +25,41 @@ import (
 
 // stopSlack is how long after the grace period a supervisor that has taken a
 // stop may still save the exit, before the worker destroys its machine.
-const stopSlack = 5 * time.Second
+const (
+	stopSlack = 5 * time.Second
+	// maxCaller is more than a caller takes.
+	maxCaller = 1 << 10
+	// refusedCall answers a caller that the workload doesn't listen to.
+	refusedCall byte = 'R'
+)
+
+// caller is what a worker says of itself with a call that changes a workload.
+type caller struct {
+	Worker string `json:"worker"`
+	Run    int64  `json:"run"`
+	// Grace is that of a stop, in seconds.
+	Grace int64 `json:"grace,omitempty"`
+}
+
+// accept reads who calls on conn, and says whether the workload listens to them. One
+// that it doesn't listen to gets refusedCall, and one that it can't read nothing.
+func accept(conn net.Conn, records *recorder) (caller, bool) {
+	var sender caller
+
+	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
+
+	err := json.NewDecoder(io.LimitReader(conn, maxCaller)).Decode(&sender)
+	if err != nil {
+		return sender, false
+	}
+
+	accepted := records.accept(sender.Worker, sender.Run)
+	if !accepted {
+		_, _ = conn.Write([]byte{refusedCall})
+	}
+
+	return sender, accepted
+}
 
 // Cause stores why the host ends the instance, unless a reason is there already.
 func (p Provider) Cause(instance workloads.Folder, cause workloads.Cause) error {
@@ -79,12 +115,16 @@ func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 }
 
 // Stop ends the virtual machine of the instance, with grace between TERM and KILL
-// for its main process. A supervisor that doesn't acknowledge the stop within a
-// second, or isn't done a moment after the grace period, is ended with its
-// machine. Without a supervisor, there's nothing to do: a launch looks for the
-// stored reason before it starts one.
-func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace time.Duration) error {
-	_, err := instanceOf(instance)
+// for its main process, in the name of the folder's worker with this run. A
+// supervisor that doesn't acknowledge the stop within a second, or isn't done a
+// moment after the grace period, is ended with its machine. One that answers that it
+// refuses the stop, because a later run of the worker has taken it over, is left
+// alone. Without a supervisor, there's nothing to do: a launch looks for the stored
+// reason before it starts one.
+func (p Provider) Stop(
+	ctx context.Context, instance workloads.Folder, run int64, grace time.Duration,
+) error {
+	owner, err := ownerOf(instance)
 	if err != nil {
 		return err
 	}
@@ -94,13 +134,41 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 		return err
 	}
 
-	record, err := readBoot(instance.Dir)
+	handle, err := p.reach(instance)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil // No boot record, so no supervisor yet.
 	}
 
 	if err != nil {
 		return err
+	}
+
+	watching, unwatch := context.WithCancel(context.WithoutCancel(ctx))
+	defer unwatch()
+
+	go watchRelease(watching, instance.Dir, handle.done)
+
+	err = handle.askGraceful(ctx, caller{
+		Worker: owner.Worker, Run: run,
+		Grace: int64(min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second),
+	})
+
+	switch {
+	case errors.Is(err, errRefused):
+		return fmt.Errorf("stop the instance: %w", err)
+	case err == nil && handle.exited(grace+cmp.Or(p.slack, stopSlack)):
+		return nil
+	}
+
+	return handle.end(ctx)
+}
+
+// reach returns the way to the supervisor of the instance, from the records of its
+// folder: the key and the control socket.
+func (p Provider) reach(instance workloads.Folder) (*guest, error) {
+	record, err := readBoot(instance.Dir)
+	if err != nil {
+		return nil, err
 	}
 
 	handle := new(guest)
@@ -110,16 +178,7 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 		handle.socket = p.controlSocket(instance.Dir)
 	}
 
-	watching, unwatch := context.WithCancel(context.WithoutCancel(ctx))
-	defer unwatch()
-
-	go watchRelease(watching, instance.Dir, handle.done)
-
-	if handle.askGraceful(ctx, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
-		return nil
-	}
-
-	return handle.end(ctx)
+	return handle, nil
 }
 
 // watchRelease closes done once no supervisor holds the lock of dir.
@@ -132,27 +191,37 @@ func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
 	}
 }
 
-// askGraceful asks the supervisor for a stop with grace, and reports whether it
-// acknowledged that within a second.
-func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
+// askGraceful asks the supervisor for a stop, and returns nil once it has
+// acknowledged that. It has a second for it.
+func (handle *guest) askGraceful(ctx context.Context, sender caller) error {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
-	conn, err := g.connect(ctx, graceOp)
-	for errors.Is(err, errUnheard) && ctx.Err() == nil && !g.exited(retryDelay) {
-		conn, err = g.connect(ctx, graceOp)
+	err := handle.call(ctx, graceOp, sender)
+	for errors.Is(err, errUnheard) && ctx.Err() == nil && !handle.exited(retryDelay) {
+		err = handle.call(ctx, graceOp, sender)
 	}
 
-	if err != nil || conn == nil {
-		return false
+	return err
+}
+
+// call sends opcode with who calls, and waits for the supervisor to take it. It fails
+// with errRefused only if the supervisor answers with refusedCall.
+func (handle *guest) call(ctx context.Context, opcode byte, sender caller) error {
+	data, err := json.Marshal(sender)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	conn, err := handle.connect(ctx, opcode)
+	if err != nil {
+		return err
 	}
 
 	defer func() { _ = conn.Close() }()
 
 	_ = conn.SetDeadline(time.Now().Add(answerLimit))
-
-	seconds := min(max(grace, 0), workloads.MaxTerminationGrace) / time.Second
-	_, err = conn.Write([]byte{byte(seconds)})
+	_, err = conn.Write(data)
 
 	var ack [1]byte
 
@@ -160,5 +229,12 @@ func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
 		_, err = io.ReadFull(conn, ack[:])
 	}
 
-	return err == nil && ack[0] == graceOp
+	switch {
+	case err == nil && ack[0] == refusedCall:
+		return errRefused
+	case err == nil && ack[0] != opcode:
+		err = os.ErrInvalid
+	}
+
+	return errors.Join(err)
 }

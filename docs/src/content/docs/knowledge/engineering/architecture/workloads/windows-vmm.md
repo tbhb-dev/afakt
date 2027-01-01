@@ -139,7 +139,7 @@ Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `afakt-next` then warn on standard error:
+The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `af-next` then warn on standard error:
 
 ```text
 warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer

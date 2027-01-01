@@ -100,8 +100,8 @@ func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResp
 	}
 }
 
-// claimCredentials answers on link.sock, where the query names the worker's claim, until
-// a supervisor has its token.
+// claimCredentials answers on link.sock, where supervisors still ask, and the query
+// names the worker's claim.
 func (h *Handler) claimCredentials(
 	ctx context.Context, request GetInstanceCredentialsRequestObject,
 ) (GetInstanceCredentialsResponseObject, error) {
