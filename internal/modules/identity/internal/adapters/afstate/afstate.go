@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package afstate keeps what af has of its sign-in on a computer, as RFC 0027 has it:
-// signin.json in af's state folder, and one key that lasts, in a file beside it.
+// signin.json in af's state folder, and one key that lasts, in the system's store of
+// secrets or in a file beside it.
 package afstate
 
 import (
@@ -11,6 +12,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,26 +22,41 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/keystore"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 const (
 	recordName = "signin.json"
 	keyName    = "af.key"
+	// itemName is outside afakt/, where a server of the same user deletes what it
+	// has no record of.
+	itemName = "afakt-af/key"
 	// workloadMarker is there inside a workload only.
 	workloadMarker = "/.afakt"
 )
 
+// SystemStore is the system's store of secrets, as the host's driver is.
+type SystemStore interface {
+	keystore.Store
+	// ForbidPrompts makes a call that would open a window fail instead.
+	ForbidPrompts() error
+}
+
 // State is af's sign-in on this computer.
 type State struct {
 	folder string
+	store  SystemStore
 	marker string
 }
 
 // New returns the state in folder, which [Folder] names.
-func New(folder string) *State {
-	return &State{folder: folder, marker: workloadMarker}
+func New(folder string, store SystemStore) *State {
+	return &State{folder: folder, store: store, marker: workloadMarker}
 }
+
+// Format masks all of it. fmt follows a pointer into a store that holds keys.
+func (*State) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, "[secret]") }
 
 // Folder returns af's state folder: af's own folder in the state folder of afakt's
 // programs.
@@ -192,36 +209,66 @@ func (r record) fits(key spiffe.Key) error {
 	return nil
 }
 
+// place returns where a key is in this choice, and what a person calls it.
+func (s *State) place(inFile bool) (keystore.Place, string, error) {
+	var none keystore.Place
+
+	if inFile {
+		writer := atomicfile.Writer{Fail: nil}
+
+		return keystore.File(writer, s.folder, keyName), s.path(keyName), nil
+	}
+
+	const name = "the item " + itemName + " of the system's store"
+
+	// Before each use: a program that nobody watches must never open a window.
+	err := s.store.ForbidPrompts()
+	if err != nil {
+		return none, name, fmt.Errorf("turn off the windows of the system's store: %w", err)
+	}
+
+	return keystore.Item(s.store, itemName), name, nil
+}
+
 // lookKey returns the stored key. If there's none, it fails with missing, or makes
 // one and stores it if missing is nil.
 func (s *State) lookKey(ctx context.Context, inFile bool, missing error) (spiffe.Key, error) {
-	var keeper keystore.Keeper
+	var (
+		keeper keystore.Keeper
+		name   string
+	)
 
 	key, err := keeper.Key(ctx, func() (keystore.Place, error) {
-		var none keystore.Place
+		place, called, err := s.place(inFile)
+		name = called
 
-		// The system's store follows.
-		if !inFile {
-			return none, identity.ErrNoLocalKeyStore
-		}
-
-		writer := atomicfile.Writer{Fail: nil}
-
-		return keystore.File(writer, s.folder, keyName).MustHave(missing), nil
+		return place.MustHave(missing), err
 	})
 	if err != nil && !errors.Is(err, missing) {
-		return spiffe.Key{}, explain(s.path(keyName), err)
+		return spiffe.Key{}, explain(inFile, name, err)
 	}
 
 	return key, err
 }
 
 // explain names the key, and gives the failure its code.
-func explain(name string, err error) error {
+func explain(inFile bool, name string, err error) error {
+	var code error
+
 	failure, failed := errors.AsType[*keystore.Error](err)
-	if errors.Is(err, keystore.ErrBroken) || failed && failure.Doing == "read" {
-		return fmt.Errorf("%w: %s: %w", identity.ErrKeyUnreadable, name, err)
+
+	switch {
+	case errors.Is(err, secret.ErrLocked):
+		code = identity.ErrKeychainLocked
+	case errors.Is(err, secret.ErrDenied):
+		code = identity.ErrKeychainDenied
+	case errors.Is(err, secret.ErrNoStore):
+		code = identity.ErrNoLocalKeyStore
+	case errors.Is(err, keystore.ErrBroken), inFile && failed && failure.Doing == "read":
+		code = identity.ErrKeyUnreadable
+	default:
+		return fmt.Errorf("%s: %w", name, err)
 	}
 
-	return fmt.Errorf("%s: %w", name, err)
+	return fmt.Errorf("%w: %s: %w", code, name, err)
 }

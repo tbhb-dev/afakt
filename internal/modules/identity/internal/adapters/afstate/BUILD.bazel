@@ -17,6 +17,7 @@ go_library(
         "//internal/platform/joinstring",
         "//internal/platform/keystore",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/secretstore/secret",
         "//internal/platform/spiffe",
     ],
 )
@@ -33,6 +34,7 @@ go_test(
     deps = [
         "//internal/modules/identity",
         "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/secretstore/secret",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
     ],
