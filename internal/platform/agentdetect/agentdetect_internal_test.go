@@ -37,7 +37,7 @@ func holds(t *testing.T, cases map[string]values) {
 				"1.2.3", test.program,
 			}}}
 
-			got, found := detect(parents, func(key string) string { return test.env[key] })
+			got, found := detect(parents, func(key string) string { return test.env[key] }, soon())
 			if !found || got != test.want {
 				t.Errorf("detect = %+v, %t, want %+v", got, found, test.want)
 			}
@@ -49,23 +49,23 @@ func TestGiven(t *testing.T) {
 	t.Parallel()
 
 	holds(t, map[string]values{
-		"no variables": {ccName, nil, Agent{bare, "", "", "", ""}},
+		"no variables": {ccName, nil, Agent{bare, "", "", "", "", ""}},
 		"a version and an effort": {ccName, map[string]string{
 			"CLAUDE_EFFORT": "max", aiKey: "claude-code_2_agent",
-		}, Agent{bare + ":2", "", "", "max", ""}},
+		}, Agent{bare + ":2", "", "", "", "max", ""}},
 		"a thread below the session": {
 			cxName,
 			map[string]string{rootKey: one, threadKey: "two"},
-			Agent{cxName, one, "two", "", ""},
+			Agent{cxName, one, "two", "", "", ""},
 		},
 		"the thread is the session": {
 			cxName,
 			map[string]string{rootKey: one, threadKey: one},
-			Agent{cxName, one, "", "", ""},
+			Agent{cxName, one, "", "", "", ""},
 		},
 		"the conversation is the root": {"agy", map[string]string{
 			"ANTIGRAVITY_ROOT_CONVERSATION_ID": one, "ANTIGRAVITY_CONVERSATION_ID": one,
-		}, Agent{"antigravity", one, "", "", ""}},
+		}, Agent{"antigravity", one, "", "", "", ""}},
 	})
 }
 
@@ -78,34 +78,34 @@ func TestLeftOut(t *testing.T) {
 		"the limit": {
 			ccName,
 			map[string]string{"CLAUDE_CODE_SESSION_ID": long},
-			Agent{bare, long, "", "", ""},
+			Agent{bare, long, "", "", "", ""},
 		},
 		"past the limits": {ccName, map[string]string{
 			"CLAUDE_CODE_SESSION_ID": long + "v", "CLAUDE_CODE_ENTRYPOINT": "a;b",
 			"CLAUDE_EFFORT": "huge", aiKey: "claude-code_two_agent",
-		}, Agent{bare, "", "", "", ""}},
+		}, Agent{bare, "", "", "", "", ""}},
 		"another harness's AI_AGENT": {
 			ccName,
 			map[string]string{aiKey: "2-1-346_agent"},
-			Agent{bare, "", "", "", ""},
+			Agent{bare, "", "", "", "", ""},
 		},
 		"a comma and a space": {cxName, map[string]string{
 			"CODEX_VERSION": "1,2", rootKey: "a b",
-		}, Agent{cxName, "", "", "", ""}},
+		}, Agent{cxName, "", "", "", "", ""}},
 		"a thread outside ASCII": {
 			cxName,
 			map[string]string{rootKey: one, threadKey: "é"},
-			Agent{cxName, one, "", "", ""},
+			Agent{cxName, one, "", "", "", ""},
 		},
 		"a version that makes the harness too long": {
 			cxName,
 			map[string]string{"CODEX_VERSION": long},
-			Agent{cxName, "", "", "", ""},
+			Agent{cxName, "", "", "", "", ""},
 		},
 		"a thread without a session": {
 			cxName,
 			map[string]string{threadKey: one},
-			Agent{cxName, "", "", "", ""},
+			Agent{cxName, "", "", "", "", ""},
 		},
 	})
 }
@@ -120,7 +120,7 @@ func TestNoHarness(t *testing.T) {
 		// Only whole names count.
 		{{ID: 1, Names: []string{"claude-something", "codex-code-mode-host", "agy-egress"}}},
 	} {
-		if got, found := detect(parents, func(string) string { return one }); found {
+		if got, found := detect(parents, func(string) string { return one }, soon()); found {
 			t.Errorf("detect(%+v) = %+v, want no agent", parents, got)
 		}
 	}
