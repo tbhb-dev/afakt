@@ -209,3 +209,10 @@ func (m *Module) StoreOutput(
 ) (workloads.OutputAnswer, error) {
 	return m.content.StoreOutput(ctx, part, body)
 }
+
+// StorePatch stores the workspace patch of a claimed instance.
+func (m *Module) StorePatch(
+	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	return m.content.StorePatch(ctx, upload, body)
+}
