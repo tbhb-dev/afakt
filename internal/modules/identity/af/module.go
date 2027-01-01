@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/logout"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/status"
 	"go.tbhb.dev/afakt/internal/platform/agentdetect"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -26,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/machineid"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // Deps is what af gives its identity commands.
@@ -57,9 +59,17 @@ func New(deps Deps) *Module {
 
 // RegisterCLI adds the auth namespace to af.
 func (m *Module) RegisterCLI(root *cobra.Command) {
+	process := m.deps.Process
+	_, admin := m.programs()
+
 	root.AddCommand(auth.NewCmdAuth(auth.Options{
 		Login:  m.loginOptions(),
 		Status: m.statusOptions(),
+		Logout: logout.Options{
+			Process: process, Output: m.deps.Output, Admin: admin,
+			SignOut: m.end,
+			End:     endRemote,
+		},
 	}))
 }
 
@@ -151,4 +161,25 @@ func (m *Module) agent() *status.Agent {
 		Harness: found.Harness, Session: found.Session, Subagent: found.Subagent,
 		Model: found.Model, Effort: found.Effort, Surface: found.Surface,
 	}
+}
+
+func (m *Module) end(
+	ctx context.Context,
+	revoke logout.EndRemote,
+) (identity.LocalSignIn, error, error) {
+	err := afstate.OutsideWorkload(m.marker)
+	if err != nil {
+		return identity.LocalSignIn{}, nil, err
+	}
+
+	state, err := m.state()
+	if err != nil {
+		return identity.LocalSignIn{}, nil, err
+	}
+
+	return state.SignOut(ctx, revoke)
+}
+
+func endRemote(ctx context.Context, saved identity.LocalSignIn, key spiffe.Key) error {
+	return afremote.Revoke(ctx, saved, key, time.Now())
 }

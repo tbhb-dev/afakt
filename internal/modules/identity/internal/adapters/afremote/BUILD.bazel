@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "computer.go",
         "exchange.go",
+        "revoke.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afremote",
     visibility = ["//internal/modules/identity:__subpackages__"],
@@ -28,6 +29,7 @@ go_test(
     srcs = [
         "computer_test.go",
         "exchange_test.go",
+        "revoke_test.go",
     ],
     deps = [
         ":afremote",
