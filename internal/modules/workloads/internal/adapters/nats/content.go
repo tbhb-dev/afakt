@@ -16,7 +16,7 @@ import (
 
 const (
 	contentBucket = "AFAKT_CONTENT"
-	contentBytes  = 512 << 20
+	contentBytes  = busnats.ContentMaxBytes
 )
 
 // Open starts JetStream and sets up the workload content bucket. It returns a
