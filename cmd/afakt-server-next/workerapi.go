@@ -63,6 +63,7 @@ type remoteAPI struct {
 func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 	return httpserver.New(log, r.mux, httpserver.Options{
 		Addresses:   r.addresses,
+		LogAgent:    true,
 		PortAdvice:  "choose another with --" + r.portFlag,
 		TLS:         r.tls,
 		Caller:      r.caller,
