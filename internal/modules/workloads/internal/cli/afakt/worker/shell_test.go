@@ -39,6 +39,11 @@ const (
 	goneLimit = 10 * time.Second
 	// gonePoll is how often a test checks whether a killed child process has exited.
 	gonePoll = 10 * time.Millisecond
+	// firstStartLimit caps the first start of Windows PowerShell in TestShells. It's longer
+	// than limit, which stays the cap of each case, because a fresh CI runner can be slow to
+	// start a program that it hasn't loaded yet. It also leaves a case its limit within the
+	// test program's -test.timeout of 150s.
+	firstStartLimit = 90 * time.Second
 )
 
 func TestMain(m *testing.M) {
@@ -242,6 +247,11 @@ func TestShells(t *testing.T) {
 		for _, shell := range family.shells {
 			ran++
 
+			// This runs before the shell's cases, which wait for this function to return.
+			if isWindowsPowerShell(shell) {
+				startOnce(t, shell, family.flags)
+			}
+
 			if ran == 1 {
 				t.Run("placeholder/"+filepath.Base(shell), func(t *testing.T) {
 					t.Parallel()
@@ -264,6 +274,30 @@ func TestShells(t *testing.T) {
 	}
 }
 
+// startOnce starts shell with nothing to do, in the environment of the cases, and logs how
+// long that took. When a case later runs out of time, the log then tells a slow start on
+// the runner apart from a hang of the case's own line.
+func startOnce(t *testing.T, shell string, flags []string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), firstStartLimit)
+	defer cancel()
+
+	var out, stderr strings.Builder
+
+	begin := time.Now()
+	err := runShell(ctx, &out, &stderr, shell, flags, "exit", t.TempDir())
+	took := time.Since(begin)
+
+	if err != nil {
+		t.Fatalf("the first start of %s, with nothing to do, failed after %s (limit %s): "+
+			"%v, stdout %q, stderr %q",
+			filepath.Base(shell), took, firstStartLimit, err, out.String(), stderr.String())
+	}
+
+	t.Logf("the first start of %s, with nothing to do, took %s", filepath.Base(shell), took)
+}
+
 // runInShell runs line in shell with extraEnv within limit and returns stdout, stderr,
 // and any error.
 func runInShell(
@@ -282,6 +316,11 @@ func runInShell(
 		strings.ReplaceAll(stderr.String(), "\r\n", "\n"), err
 }
 
+// isWindowsPowerShell reports whether shell is Windows PowerShell, not pwsh.
+func isWindowsPowerShell(shell string) bool {
+	return strings.EqualFold(filepath.Base(shell), "powershell.exe")
+}
+
 // shellEnv builds the child environment for shell under home.
 func shellEnv(base []string, shell, home string, extra ...string) []string {
 	// On Windows, Bazel starts a test without PATHEXT, which a person's shell has. PowerShell
@@ -293,7 +332,7 @@ func shellEnv(base []string, shell, home string, extra ...string) []string {
 	// PowerShell 5.1 scans every installed module in Program Files before autoloading
 	// Microsoft.PowerShell.Utility for echo. A path without System32's Modules keeps it from
 	// prepending Program Files while built-in Utility commands still resolve.
-	if strings.EqualFold(filepath.Base(shell), "powershell.exe") {
+	if isWindowsPowerShell(shell) {
 		env = append(env, "PSModulePath="+filepath.Join(home, "psmodules"))
 	}
 
