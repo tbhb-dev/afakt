@@ -4,7 +4,6 @@
 package httpserver
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,14 +13,17 @@ import (
 	"strings"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
+
+var errBroke = errors.New("it broke")
 
 // recorded is a server whose records a test reads. Its routes fail, refuse, and stream.
 type recorded struct {
@@ -45,7 +47,7 @@ func newRecorded(t *testing.T, collected bool) recorded {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /things/{id}", func(writer http.ResponseWriter, request *http.Request) {
 		log.InfoContext(request.Context(), "looking")
-		problems.Response(writer, request, errors.New("it broke"))
+		problems.Response(writer, request, errBroke)
 	})
 	mux.HandleFunc("GET /stream", func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte("one"))
@@ -63,7 +65,8 @@ func newRecorded(t *testing.T, collected bool) recorded {
 	if collected {
 		opts.Record = telemetry.NewHTTP(
 			sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(made.spans)),
-			sdkmetric.NewMeterProvider(sdkmetric.WithReader(made.meters)))
+			sdkmetric.NewMeterProvider(sdkmetric.WithReader(made.meters)),
+		)
 	}
 
 	made.server = New(log, mux, opts)
@@ -83,16 +86,14 @@ func (r recorded) ask(
 		request.Header.Set("Tracestate", "a="+secret)
 	}
 
-	request.Header.Set("X-Request-Id", secret)
+	request.Header.Set("X-Request-ID", secret)
 
 	answered := httptest.NewRecorder()
 	r.server.serve(answered, request)
 
-	var body struct {
-		TraceID string `json:"traceID"`
-	}
-
+	body := map[string]any{}
 	_ = json.Unmarshal(answered.Body.Bytes(), &body) // Only a problem has one.
+	traceID, _ := body["traceID"].(string)
 
 	lines := []map[string]any{}
 
@@ -104,7 +105,7 @@ func (r recorded) ask(
 		lines = append(lines, line)
 	}
 
-	return answered.Header().Get(telemetry.TraceHeader), body.TraceID, lines
+	return answered.Header().Get(telemetry.TraceHeader), traceID, lines
 }
 
 // described is all that the one span says, besides its times and its IDs.
@@ -116,14 +117,17 @@ func (r recorded) described(t *testing.T) string {
 		t.Fatalf("%d spans", len(ended))
 	}
 
+	var text strings.Builder
+
 	span := ended[0]
-	text := span.Name() + " " + span.Status().Code.String() + span.SpanContext().TraceState().String()
+	text.WriteString(span.Name() + " " + span.Status().Code.String() +
+		span.SpanContext().TraceState().String())
 
 	for _, one := range span.Attributes() {
-		text += fmt.Sprintf(" %s=%s", one.Key, one.Value.String())
+		text.WriteString(" " + string(one.Key) + "=" + one.Value.String())
 	}
 
-	return text
+	return text.String()
 }
 
 // A failed request has one span and one log line with the IDs of its answer.
@@ -139,14 +143,14 @@ func TestRecordFailure(t *testing.T) {
 		t.Errorf("the span says %q", got)
 	}
 
-	context := made.spans.Ended()[0].SpanContext()
-	if header != context.TraceID().String() || body != header {
-		t.Errorf("header %s, body %s, span %s", header, body, context.TraceID())
+	ids := made.spans.Ended()[0].SpanContext()
+	if header != ids.TraceID().String() || body != header {
+		t.Errorf("header %s, body %s, span %s", header, body, ids.TraceID())
 	}
 
 	// The handler's line, the line of the failure, and the line at the end.
 	if len(lines) != 3 || lines[2]["msg"] != "request ended" ||
-		lines[2]["span_id"] != context.SpanID().String() {
+		lines[2]["span_id"] != ids.SpanID().String() {
 		t.Fatalf("the log has %v", lines)
 	}
 
@@ -156,9 +160,16 @@ func TestRecordFailure(t *testing.T) {
 		}
 	}
 
+	made.measured(t)
+}
+
+// measured checks the histogram of a failed request, and that no record quotes it.
+func (r recorded) measured(t *testing.T) {
+	t.Helper()
+
 	var all metricdata.ResourceMetrics
 
-	requireOK(t, made.meters.Collect(t.Context(), &all))
+	requireOK(t, r.meters.Collect(t.Context(), &all))
 
 	points := fmt.Sprint(all.ScopeMetrics)
 	for _, text := range []string{"http.server.request.duration", "/things/{id}", "500"} {
@@ -167,7 +178,7 @@ func TestRecordFailure(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(points+made.log.String(), secret) {
+	if strings.Contains(points+r.log.String(), secret) {
 		t.Error("a record quotes the request")
 	}
 }
@@ -190,13 +201,18 @@ func TestRecordCaller(t *testing.T) {
 	span := made.spans.Ended()[0]
 	if header != trace || body != trace || span.SpanContext().TraceID().String() != trace ||
 		span.Parent().SpanID().String() != parent {
-		t.Errorf("header %s, body %s, span %v of %v", header, body, span.SpanContext(), span.Parent())
+		t.Errorf(
+			"header %s, body %s, span %v of %v",
+			header,
+			body,
+			span.SpanContext(),
+			span.Parent(),
+		)
 	}
 }
 
-// Without a provider, a request still has one ID. A frequent route logs at debug, and the
-// line of a stream comes after its span has ended.
-func TestRecordLevels(t *testing.T) {
+// Without a provider, a request still has one ID, and a frequent route logs at debug.
+func TestRecordWithoutProvider(t *testing.T) {
 	t.Parallel()
 
 	const caller = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
@@ -215,15 +231,21 @@ func TestRecordLevels(t *testing.T) {
 		t.Errorf("header %s, log %v", header, lines[1])
 	}
 
-	streamed := newRecorded(t, true)
-
-	_, _, lines = streamed.ask(t, "/stream", "")
-	if lines[0]["level"] != slog.LevelInfo.String() ||
-		lines[0]["span_id"] != streamed.spans.Ended()[0].SpanContext().SpanID().String() {
-		t.Errorf("the log has %v", lines)
-	}
-
-	if telemetry.TraceID(context.Background()) == telemetry.TraceID(context.Background()) {
+	first, second := telemetry.TraceID(t.Context()), telemetry.TraceID(t.Context())
+	if first == second {
 		t.Error("two contexts of no request share an ID")
+	}
+}
+
+// The line of a stream comes after its span has ended, with its IDs.
+func TestRecordStream(t *testing.T) {
+	t.Parallel()
+
+	made := newRecorded(t, true)
+
+	_, _, lines := made.ask(t, "/stream", "")
+	if lines[0]["level"] != slog.LevelInfo.String() ||
+		lines[0]["span_id"] != made.spans.Ended()[0].SpanContext().SpanID().String() {
+		t.Errorf("the log has %v", lines)
 	}
 }

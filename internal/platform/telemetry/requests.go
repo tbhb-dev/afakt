@@ -18,11 +18,11 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
@@ -55,10 +55,11 @@ func NewHTTP(tracers trace.TracerProvider, meters metric.MeterProvider) *HTTP {
 		meters = metricnoop.NewMeterProvider()
 	}
 
+	// The ones of the semantic conventions, because the SDK's own are for milliseconds.
+	seconds := []float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10}
 	// It fails only for a name or a unit that isn't allowed, and both are fixed.
 	duration, _ := meters.Meter(scope).Float64Histogram("http.server.request.duration",
-		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(
-			0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10))
+		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(seconds...))
 
 	return &HTTP{tracer: tracers.Tracer(scope), duration: duration}
 }
@@ -96,7 +97,8 @@ func (h *HTTP) Start(
 	}
 
 	parent := trace.SpanContextFromContext(
-		propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(header)))
+		propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(header)),
+	)
 	if parent.IsValid() {
 		// The caller's choice not to sample doesn't switch off the server's record. The
 		// tracestate is a header of the request, so it stays out.
@@ -105,16 +107,14 @@ func (h *HTTP) Start(
 			WithTraceState(trace.TraceState{}))
 	}
 
+	method, began := bounded(method), time.Now()
+	ctx, span := h.tracer.Start(ctx, name, trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithAttributes(semconv.HTTPRequestMethodKey.String(method), semconv.HTTPRoute(route)))
+	made := span.SpanContext()
 	record := &Request{
-		http: h, span: nil, own: false, ended: false,
-		method: bounded(method), route: route, began: time.Now(),
+		http: h, span: span, own: made.IsValid() && made.SpanID() != parent.SpanID(),
+		ended: false, method: method, route: route, began: began,
 	}
-	ctx, record.span = h.tracer.Start(ctx, name, trace.WithSpanKind(trace.SpanKindServer),
-		trace.WithAttributes(
-			semconv.HTTPRequestMethodKey.String(record.method), semconv.HTTPRoute(route)))
-
-	made := record.span.SpanContext()
-	record.own = made.IsValid() && made.SpanID() != parent.SpanID()
 
 	if !made.HasTraceID() { // No provider, and no caller with a trace.
 		var config trace.SpanContextConfig
@@ -207,22 +207,22 @@ func bounded(method string) string {
 }
 
 func newTraceID() trace.TraceID {
-	var id trace.TraceID
+	var made trace.TraceID
 
-	_, _ = rand.Read(id[:]) // It never fails.
+	_, _ = rand.Read(made[:]) // It never fails.
 
-	return id
+	return made
 }
 
 // TraceID returns the ID of the trace of the request of ctx, as its answer and its log
 // lines have it. A context of no request gets a new one, so that an answer never lacks it.
 func TraceID(ctx context.Context) string {
-	id := trace.SpanContextFromContext(ctx).TraceID()
-	if !id.IsValid() {
-		id = newTraceID()
+	traceID := trace.SpanContextFromContext(ctx).TraceID()
+	if !traceID.IsValid() {
+		traceID = newTraceID()
 	}
 
-	return id.String()
+	return traceID.String()
 }
 
 // Traced returns a handler that gives each line of a request its trace_id.
@@ -231,7 +231,7 @@ func Traced(next slog.Handler) slog.Handler { return traced{next} }
 type traced struct{ slog.Handler }
 
 func (t traced) Handle(ctx context.Context, record slog.Record) error {
-	id := trace.SpanContextFromContext(ctx).TraceID()
+	traceID := trace.SpanContextFromContext(ctx).TraceID()
 	has := false
 
 	record.Attrs(func(attr slog.Attr) bool {
@@ -240,9 +240,9 @@ func (t traced) Handle(ctx context.Context, record slog.Record) error {
 		return !has
 	})
 
-	if id.IsValid() && !has {
+	if traceID.IsValid() && !has {
 		record = record.Clone()
-		record.AddAttrs(slog.String(traceKey, id.String()))
+		record.AddAttrs(slog.String(traceKey, traceID.String()))
 	}
 
 	return errors.Join(t.Handler.Handle(ctx, record))

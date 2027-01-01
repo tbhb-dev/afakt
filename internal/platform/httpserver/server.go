@@ -579,20 +579,6 @@ type answer struct {
 // Problem keeps the code of the problem that the answer is.
 func (a *answer) Problem(code string) { a.code = code }
 
-// start notes the status of an answer that starts.
-func (a *answer) start(status int) {
-	if a.status != 0 {
-		return
-	}
-
-	a.status = status
-	a.Header().Set(telemetry.TraceHeader, a.trace) // A handler can have copied another's.
-
-	if a.streamed != nil {
-		a.streamed(status, a.code)
-	}
-}
-
 // WriteHeader starts the answer, unless the status only informs.
 func (a *answer) WriteHeader(status int) {
 	if status >= http.StatusOK {
@@ -617,6 +603,20 @@ func (a *answer) Flush() {
 
 // Unwrap lets http.ResponseController reach net/http's writer.
 func (a *answer) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
+// start notes the status of an answer that starts.
+func (a *answer) start(status int) {
+	if a.status != 0 {
+		return
+	}
+
+	a.status = status
+	a.Header().Set(telemetry.TraceHeader, a.trace) // A handler can have copied another's.
+
+	if a.streamed != nil {
+		a.streamed(status, a.code)
+	}
+}
 
 // checkPatterns fails unless the mux has each pattern that the options name, and no pattern
 // is of two kinds that exclude each other.

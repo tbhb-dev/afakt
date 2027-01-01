@@ -34,16 +34,16 @@ One wrapper per boundary is enough. The same one also has the deadline, the trie
 
 ### Requests that a server receives
 
-The HTTP servers of `afakt-server-next` and `afakt-worker-next` record each request, also one that they refuse. The web UI's own listener doesn't yet.
+Each request to an HTTP server of `afakt-server-next` or `afakt-worker-next` gets a record, also a refused one. The web UI's own listener doesn't keep one yet. Without a collector, nothing leaves the computer.
 
-- **One ID.** A valid `traceparent` makes the caller's span the parent, also if the caller didn't sample it. The caller's `tracestate` and `X-Request-Id` are ignored. Without a `traceparent`, the request gets a new trace ID. The answer has it as `Afakt-Trace-Id`, and so do an error's `traceID` and the request's log lines, with or without a collector.
-- **One span,** named by the route's pattern, such as `GET /api/v1/system/health`, or `unmatched`. It fails only if the server failed the request, with the error's code or the status in `error.type`, or `panic` for a panic that cut the answer. A canceled request isn't a failure.
-- **One log line,** `request ended`, with the trace ID and, with a collector, the span ID. It's info. Routes that callers repeat every few seconds, such as health checks and a worker's reports, log at debug unless the status is 400 or above.
-- **The histogram** `http.server.request.duration`, in seconds, which also counts. Like the server's other metrics, it goes out when the server stops.
+- **One ID.** A valid `traceparent` makes the caller's span the parent, also if the caller didn't sample it. afakt ignores the caller's `tracestate` and `X-Request-Id`. Otherwise, the request gets a new trace ID. Its answer, problem document, and log lines have that ID, even if no collector exists.
+- **One span,** named by the route's pattern, such as `GET /api/v1/system/health`, or `unmatched`. It fails only if the server failed the request. `error.type` then has the error's code or the status, or `panic` for a panic that cut the answer. A canceled request isn't a failure.
+- **One log line,** `request ended`, with the trace ID and, with a collector, the span ID. Its level is info. Health checks, a worker's reports, and other routes that repeat every couple of seconds log at debug unless the status is 400 or above.
+- **The histogram** `http.server.request.duration`, in seconds, which also counts.
 
-The span and the histogram have only `http.request.method`, `http.route`, `http.response.status_code`, and `error.type`. The log line has the same, and `afakt.request.duration_ms`. No path values, query, headers, or bodies go into any of them.
+For the span and the histogram, the only attributes are `http.request.method`, `http.route`, `http.response.status_code`, and `error.type`. The log line has the same, and `afakt.request.duration_ms`. No path values, query, headers, or bodies go into any of them.
 
-A route that streams ends its span when the answer starts, so that no span stays open for hours. Its log line comes when the request ends, and the duration covers all of it.
+When a route streams, its span ends as the answer starts, because a collector gets a span only once it ends. Its log line comes when the request ends, and so does the histogram's measurement.
 
 ### Calls that leave the process
 
