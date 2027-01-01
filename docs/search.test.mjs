@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import { existsSync, globSync, readFileSync } from "node:fs"
 import { basename, resolve } from "node:path"
+import { fold } from "./src/records/filter.ts"
 import { pathToFileURL } from "node:url"
 import { text } from "./src/records/text.ts"
 import { folder, read } from "./terms.mjs"
@@ -129,6 +130,7 @@ for (const [name, page] of [
   ["needs", "/knowledge/product/needs/"],
   ["constraints", "/knowledge/engineering/constraints/"],
   ["requirements", "/knowledge/engineering/requirements/"],
+  ["systems", "/knowledge/engineering/systems/"],
   ["faults", "/knowledge/engineering/faults/"],
   ["rules", "/knowledge/engineering/rules/"],
   ["design rules", "/knowledge/design/rules/"],
@@ -162,5 +164,17 @@ for (const [label, pattern, prefix, titleOf] of [
     }
     console.log(`${label} by ${key}: ${items.length - lost.length} of ${items.length} first`)
     assert.deepEqual(lost, [], `A search for a ${label.toLowerCase()} ${key} lists its page first`)
+  }
+}
+
+// So does the page of each system but afakt, whose page is the list. Where a term has the same name, it comes right after.
+const parts = new Map(load("docs/src/systems/*.yaml").map(({ file, data }) => [basename(file, ".yaml"), data]))
+const up = id => parts.get(id)["x-afakt-relations"]?.["part-of"][0]
+const address = id => up(id) ? `${address(basename(up(id), ".yaml"))}${id}/` : "/knowledge/engineering/systems/"
+const taken = new Set(names.map(([name]) => fold(name)))
+for (const [id, { title }] of [...parts].filter(([id]) => up(id))) {
+  for (const name of new Set([id, title])) {
+    const want = taken.has(fold(name)) ? 2 : 1
+    assert.equal(await place(name, [address(id)]), want, `A search for "${name}" lists the page of the system in place ${want}`)
   }
 }

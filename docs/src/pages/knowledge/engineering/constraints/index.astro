@@ -5,11 +5,11 @@
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Catalog from "../../../../components/Catalog.astro"
 import { phrases } from "../../../../records/inline"
-import { capital, constraints, CONSTRAINTS_DESCRIPTION, plain, requirementCount } from "../../../../records/model"
+import { constraints, CONSTRAINTS_DESCRIPTION, plain, requirementCount } from "../../../../records/model"
 
 const all = await constraints()
 const groups = [
-  { name: "imposed-by", label: "Imposed by", text: capital },
+  { name: "imposed-by", label: "Imposed by", text: (name: string) => name },
   { name: "platform", label: "Applies to", text: (platform: string) => platform },
   { name: "status", label: "Status", text: (state: string) => all.find(constraint => constraint.state === state)!.badge.label },
 ]
