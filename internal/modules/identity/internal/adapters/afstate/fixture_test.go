@@ -4,30 +4,122 @@
 package afstate_test
 
 import (
+	"bytes"
+	"context"
 	"crypto"
 	"crypto/x509"
 	"encoding/json/v2"
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 const (
+	item    = "afakt-af/key"
 	domain  = "prod.example.com"
 	address = "https://af-api.example.com:8444"
 	client  = "made-up-client"
 )
 
+// memory is a system's store, which notes each call and can fail one kind of call.
+type memory struct {
+	mu    sync.Mutex
+	items map[string][]byte
+	calls []string
+	fails map[string]error
+}
+
+func newMemory() *memory {
+	return &memory{
+		mu: sync.Mutex{}, items: map[string][]byte{}, calls: nil, fails: map[string]error{},
+	}
+}
+
+func (m *memory) ForbidPrompts() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.call("forbid")
+}
+
+func (m *memory) Put(_ context.Context, name string, value []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	err := m.call("put")
+	if _, there := m.items[name]; there && err == nil {
+		err = secret.ErrExists
+	}
+
+	if err == nil {
+		m.items[name] = bytes.Clone(value)
+	}
+
+	return err
+}
+
+func (m *memory) Get(_ context.Context, name string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	err := m.call("get")
+	value, there := m.items[name]
+
+	if !there && err == nil {
+		err = secret.ErrNotFound
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return bytes.Clone(value), nil
+}
+
+func (m *memory) Delete(_ context.Context, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	err := m.call("delete")
+	if _, there := m.items[name]; !there && err == nil {
+		err = secret.ErrNotFound
+	}
+
+	if err == nil {
+		delete(m.items, name)
+	}
+
+	return err
+}
+
+// called returns the calls so far.
+func (m *memory) called() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return slices.Clone(m.calls)
+}
+
+func (m *memory) call(name string) error {
+	m.calls = append(m.calls, name)
+
+	return m.fails[name]
+}
+
 // computer is one computer with a server's authority.
 type computer struct {
 	folder    string
+	store     *memory
 	state     *afstate.State
 	authority *spiffetest.Authority
 }
@@ -37,8 +129,10 @@ func newComputer(t *testing.T) computer {
 
 	folder := filepath.Join(t.TempDir(), "state", "af")
 
+	store := newMemory()
+
 	return computer{
-		folder: folder, state: afstate.New(folder),
+		folder: folder, store: store, state: afstate.New(folder, store),
 		authority: spiffetest.NewAuthority(t, domain),
 	}
 }
@@ -76,7 +170,7 @@ func (c computer) signIn(t *testing.T, key spiffe.Key, sequence uint64) identity
 }
 
 // save writes the sign-in and its key as a finished sign-in leaves them.
-func (c computer) save(t *testing.T) (identity.LocalSignIn, []byte) {
+func (c computer) save(t *testing.T, inFile bool) (identity.LocalSignIn, []byte) {
 	t.Helper()
 
 	key, _ := spiffetest.NewKey(t)
@@ -84,9 +178,13 @@ func (c computer) save(t *testing.T) (identity.LocalSignIn, []byte) {
 	must(t, err)
 
 	signIn := c.signIn(t, key, 1)
-	signIn.KeyInFile = true
+	signIn.KeyInFile = inFile
 
-	c.write(t, "af.key", der)
+	if inFile {
+		c.write(t, "af.key", der)
+	} else {
+		c.store.items[item] = der
+	}
 
 	data, err := json.Marshal(signIn)
 	must(t, err)
