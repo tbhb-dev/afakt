@@ -22,7 +22,7 @@ sidebar: {order: 2}
 
 | Constraint | Background |
 | --- | --- |
-| Go | Every afakt process is Go, in the one module `go.tbhb.dev/afakt`. Every binary builds with cgo off except `afakt-workload` on macOS, which links Virtualization.framework. |
+| Languages | The Apple client apps use Swift. The other afakt programs use Go in the module `go.tbhb.dev/afakt`. On macOS, programs that call native frameworks can use cgo. |
 | Linux guests on three hosts | Workload guests always run Linux. The VM providers are vz on macOS arm64, `cloud-hypervisor` on Linux amd64 for now, and the Host Compute Service on Windows amd64. afakt provides a guest kernel for the targets its CI can boot, and no others. |
 | Privilege on worker hosts | Linux workers run without a root helper. Windows worker hosts install a small privileged VM service. |
 | No network device in a guest | A guest has no Network Interface Card (NIC). Every byte leaves over the guest-proxy connection (until the proxy exists, the [guest-supervisor connection](../../terms/guest-supervisor-connection.md)). |

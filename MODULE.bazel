@@ -6,6 +6,8 @@ module(
     bazel_compatibility = [">=9.0.0"],
 )
 
+# Both rules_apple 5.5.0 and rules_swift 4.5.0 require apple_support 2.13.0.
+# Its C toolchain also links the macOS Go programs that use cgo.
 bazel_dep(name = "apple_support", version = "2.13.0")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_apple", version = "5.5.0")

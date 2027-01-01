@@ -6,24 +6,32 @@ import WebKit
 
 /// A memory-only preview with no server session or local file URL.
 public struct LocalWebPreview: NSViewRepresentable {
-    private let html: String
-
-    public init(html: String) {
-        self.html = html
-    }
+    public init() {}
 
     public func makeCoordinator() -> Coordinator {
         Coordinator()
     }
 
     public func makeNSView(context: Context) -> WKWebView {
+        makeWebView(coordinator: context.coordinator)
+    }
+
+    func makeWebView(coordinator: Coordinator) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.navigationDelegate = context.coordinator
-        webView.loadHTMLString(html, baseURL: nil)
+        webView.navigationDelegate = coordinator
+        webView.loadHTMLString("""
+            <!doctype html>
+            <html lang="en">
+            <meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'">
+            <title>afakt</title>
+            <body>afakt</body>
+            </html>
+            """, baseURL: nil)
         return webView
     }
 
@@ -44,7 +52,7 @@ public struct LocalWebPreview: NSViewRepresentable {
         public func webView(
             _ webView: WKWebView,
             decidePolicyFor action: WKNavigationAction,
-            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
         ) {
             let allowed = allowsNavigation(
                 to: action.request.url,

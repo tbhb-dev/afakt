@@ -6,8 +6,10 @@ load("@rules_apple//apple:ios.bzl", "ios_application")
 load("@rules_swift//swift:swift_library.bzl", "swift_library")
 
 package(features = [
+    "swift.enable_v6",
     "swift.layering_check_swift",
     "swift.layering_check_unused_deps",
+    "swift.treat_warnings_as_errors",
 ])
 
 repo_files()
@@ -22,10 +24,6 @@ APPLE_OS = select({
 swift_library(
     name = "mobile_sources",
     srcs = ["AfaktMobileApp.swift"],
-    copts = [
-        "-swift-version",
-        "6",
-    ],
     module_name = "AfaktMobile",
     tags = ["manual"],
     target_compatible_with = APPLE_OS,
@@ -33,13 +31,14 @@ swift_library(
 
 ios_application(
     name = "AfaktMobile",
-    bundle_id = "dev.tbhb.afakt.ios",
+    bundle_id = "dev.tbhb.afakt-mobile",
+    bundle_name = "afakt",
     families = [
         "iphone",
         "ipad",
     ],
     infoplists = ["Info.plist"],
-    minimum_os_version = "18.0",
+    minimum_os_version = "27.0",
     tags = ["manual"],
     target_compatible_with = APPLE_OS,
     deps = [":mobile_sources"],
