@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -28,9 +27,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
-
-// isWindows skips these tests there. Nobody has run them on Windows.
-const isWindows = runtime.GOOS == "windows"
 
 // listed is what this test reads of a worker in the list.
 type listed struct {
@@ -342,10 +338,6 @@ func reported(found listed) bool {
 func TestWorkerList(t *testing.T) {
 	t.Parallel()
 
-	if isWindows {
-		t.Skip("Nobody has run these on Windows.")
-	}
-
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel) // Ends the programs first.
 
@@ -376,10 +368,6 @@ func TestWorkerList(t *testing.T) {
 // worker.
 func TestWorkerLabel(t *testing.T) {
 	t.Parallel()
-
-	if isWindows {
-		t.Skip("Nobody has run these on Windows.")
-	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel) // Ends the programs first.
@@ -430,10 +418,6 @@ func (s workerSetup) wantCordoned(t *testing.T) {
 // its name, with another ID. --dry-run changes nothing before that.
 func TestWorkerRemove(t *testing.T) {
 	t.Parallel()
-
-	if isWindows {
-		t.Skip("Nobody has run these on Windows.")
-	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel) // Ends the programs first.
