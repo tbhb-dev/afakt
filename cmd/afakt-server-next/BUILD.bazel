@@ -78,6 +78,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
         "//internal/httpapi/agents",
+        "//internal/httpapi/auth",
         "//internal/httpapi/models",
         "//internal/httpapi/secrets",
         "//internal/httpapi/system",
@@ -145,6 +146,7 @@ go_test(
     srcs = [
         "agentheader_test.go",
         "agents_test.go",
+        "auth_test.go",
         "events_test.go",
         "main_test.go",
         "modules_test.go",
@@ -208,8 +210,11 @@ go_test(
     deps = [
         "//api",
         "//internal/httpapi/admin",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/audit/audittest",
         "//internal/modules/github",
         "//internal/modules/identity",
+        "//internal/modules/identity/afaktserver",
         "//internal/modules/models/afaktserver",
         "//internal/modules/projects",
         "//internal/modules/secrets",
@@ -232,6 +237,7 @@ go_test(
         "//internal/platform/osdrivers/shortfolder/shortfoldertest",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/osdrivers/webapp/webapptest",
+        "//internal/platform/ownership",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
         "//internal/platform/temporalserver",
@@ -242,6 +248,7 @@ go_test(
         "//sdk/go",
         "//sdk/go/admin",
         "//sdk/go/agents",
+        "//sdk/go/auth",
         "//sdk/go/common",
         "//sdk/go/models",
         "//sdk/go/secrets",
