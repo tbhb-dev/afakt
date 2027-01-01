@@ -16,7 +16,7 @@ func TestRetired(t *testing.T) {
 		"retired": true, "deprecated": true, "wip": false, "approved": false, "": false,
 	} {
 		page := new(kb.Page)
-		page.Data, page.Kind.StatusKey = map[string]any{"status": status}, "status"
+		page.Data, page.Kind.StatusKey = map[string]any{"x-status": status}, "x-status"
 
 		if got := page.Retired(); got != want {
 			t.Errorf("%q: got %t", status, got)

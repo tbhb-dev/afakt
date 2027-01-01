@@ -43,14 +43,14 @@ func codeNames(p *kb.Page) []reference {
 	var found []reference
 
 	entries, _ := p.Data["x-afakt-code"].([]any)
-	for i, entry := range entries {
+	for index, entry := range entries {
 		fields, _ := entry.(map[string]any)
 		file, _ := fields["file"].(string)
 		names, _ := fields["names"].([]any)
 
 		for j, value := range names {
 			if name, ok := value.(string); ok {
-				key := fmt.Sprintf("x-afakt-code[%d].names[%d]", i, j)
+				key := fmt.Sprintf("x-afakt-code[%d].names[%d]", index, j)
 				found = append(found, reference{key: key, file: file, name: name})
 			}
 		}

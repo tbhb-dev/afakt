@@ -115,8 +115,6 @@ func TestLevelOn(t *testing.T) {
 }
 
 // Code that's gone blocks on every page but an unfinished or retired one.
-//
-//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
 func TestLevelOnGone(t *testing.T) {
 	t.Parallel()
 
@@ -124,9 +122,8 @@ func TestLevelOnGone(t *testing.T) {
 		domain.WIP: true, "retired": true, "deprecated": true,
 		"": false, "draft": false, "approved": false, "stable": false,
 	} {
-		page := &domain.Page{
-			Kind: domain.Kind{StatusKey: "status"}, Data: map[string]any{"status": status},
-		}
+		page := new(domain.Page)
+		page.Kind.StatusKey, page.Data = "x-status", map[string]any{"x-status": status}
 		gone, other := rule("page.gone"), rule("page.other")
 		gone.Gone = true
 

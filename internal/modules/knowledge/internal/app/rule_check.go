@@ -48,18 +48,13 @@ func (r *Reader) Load(
 		return none, nil, err
 	}
 
-	err = readNamed(ctx, view, now.corpus)
-	if err != nil {
-		return none, nil, err
-	}
-
 	for _, name := range pages {
 		if now.corpus.At(name) == nil {
 			return none, nil, fmt.Errorf("%w: %q", errMissingPage, name)
 		}
 	}
 
-	findings, err := now.check()
+	findings, err := now.checkNamed(ctx, view)
 	if err != nil {
 		return none, nil, err
 	}

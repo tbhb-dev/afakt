@@ -450,7 +450,7 @@ func TestMissingPath(t *testing.T) {
 	page := new(kb.Page)
 	page.Data = map[string]any{
 		"x-afakt-paths": []any{"here/", file, "moved/", "here/b.go"},
-		"x-afakt-code":  []any{map[string]any{"file": file}, map[string]any{"file": gone}},
+		"x-afakt-code":  []any{map[string]any{fileKey: file}, map[string]any{fileKey: gone}},
 	}
 	corpus := &kb.Corpus{Pages: nil, SitePages: nil, Files: []string{file}}
 
@@ -538,11 +538,11 @@ func TestEveryRuleHasExample(t *testing.T) {
 		}
 	}
 	examples := map[kblint.Name]func(page *kb.Page){
-		"id.duplicate":          func(page *kb.Page) { page.Data[idKey] = permanentID },
+		"id.duplicate": func(page *kb.Page) { page.Data[idKey] = permanentID },
 		nameMissing: func(page *kb.Page) {
-			page.Data[codeKey] = []any{map[string]any{"file": "code.go", "names": []any{"gone"}}}
+			page.Data[codeKey] = []any{map[string]any{fileKey: "code.go", namesKey: []any{"gone"}}}
 		},
-		testMissing: func(page *kb.Page) { page.Data["test"] = "gone_test.go#TestA" },
+		testMissing:             func(page *kb.Page) { page.Data["test"] = "gone_test.go#TestA" },
 		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
 		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
 		"relation.broken":       relation("part-of", missingMarkdown),

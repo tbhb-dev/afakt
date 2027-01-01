@@ -7,19 +7,19 @@ import (
 	"context"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/domain/kb"
+	"go.tbhb.dev/afakt/internal/domain/kblint"
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
-// readNamed reads the files in which pages expect a name, all in one call,
-// because each call for a commit starts Git.
-func readNamed(ctx context.Context, view View, corpus *kb.Corpus) error {
-	files, err := view.Read(ctx, rules.NamedFiles(corpus))
+// checkNamed reads the files in which pages expect a name, and then checks the
+// pages. It reads them all in one call, because each call for a commit starts Git.
+func (l loaded) checkNamed(ctx context.Context, view View) ([]kblint.Finding, error) {
+	files, err := view.Read(ctx, rules.NamedFiles(l.corpus))
 	if err != nil {
-		return fmt.Errorf("read the files that pages name: %w", err)
+		return nil, fmt.Errorf("read the files that pages name: %w", err)
 	}
 
-	corpus.Hold(files)
+	l.corpus.Hold(files)
 
-	return nil
+	return l.check()
 }

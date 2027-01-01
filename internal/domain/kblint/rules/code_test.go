@@ -21,6 +21,8 @@ const (
 	nameMissing = "name.missing"
 	testMissing = "test.missing"
 	codeKey     = "x-afakt-code"
+	fileKey     = "file"
+	namesKey    = "names"
 )
 
 // held has one page, and the contents of the files that it names.
@@ -39,15 +41,21 @@ func held(page *kb.Page, files map[string]string) *kb.Corpus {
 	return corpus
 }
 
-func reported(t *testing.T, rule kblint.Name, data map[string]any, files map[string]string) []string {
+func reported(
+	t *testing.T,
+	rule kblint.Name,
+	data map[string]any,
+	files map[string]string,
+) []string {
 	t.Helper()
 
 	page := new(kb.Page)
 	page.Data = data
 
-	var found []string
+	problems := corpusProblems(t, rule, page, held(page, files))
+	found := make([]string, 0, len(problems))
 
-	for _, problem := range corpusProblems(t, rule, page, held(page, files)) {
+	for _, problem := range problems {
 		found = append(found, problem.Key+" "+problem.Got+": "+problem.Message)
 	}
 
@@ -63,13 +71,13 @@ func TestMissingName(t *testing.T) {
 		file: "func (s *Server) Close() {}\nfunc recordExit_old() {}\nStop2", "folder/b.go": "",
 	}
 	data := map[string]any{codeKey: []any{
-		map[string]any{"file": file, "names": []any{
+		map[string]any{fileKey: file, namesKey: []any{
 			"Close", "Server.Close", "recordExit_old", "Server.Shut", "recordExit", "Stop", 7,
 		}},
-		map[string]any{"file": "gone.go", "names": []any{"keepExit"}}, // path.missing's.
-		map[string]any{"file": file},
+		map[string]any{fileKey: "gone.go", namesKey: []any{"keepExit"}}, // path.missing's.
+		map[string]any{fileKey: file},
 		"not an entry",
-		map[string]any{"file": "folder/", "names": []any{"unread"}},
+		map[string]any{fileKey: "folder/", namesKey: []any{"unread"}},
 	}}
 
 	want := []string{
@@ -92,11 +100,11 @@ func TestMissingNameWholeWord(t *testing.T) {
 		name := rapid.StringMatching(`[ab_1]{0,3}`).Draw(run, "name")
 		text := rapid.StringMatching(`[ab_1 .(é-]{0,12}`).Draw(run, "text")
 		data := map[string]any{codeKey: []any{
-			map[string]any{"file": "a.py", "names": []any{name}},
+			map[string]any{fileKey: "a.py", namesKey: []any{name}},
 		}}
 
 		got := reported(t, nameMissing, data, map[string]string{"a.py": text})
-		if want := slices.Contains(strings.FieldsFunc(text, part), name); want != (got == nil) {
+		if want := slices.Contains(strings.FieldsFunc(text, part), name); want != (len(got) == 0) {
 			run.Fatalf("%q in %q: got %q, want it found: %t", name, text, got, want)
 		}
 	})
@@ -112,7 +120,8 @@ func TestMissingTest(t *testing.T) {
 	data := map[string]any{
 		"x-afakt-tests": []any{
 			test(file + "#TestA"), test(file + "#TestA/some part"), test(file + "#TestAgy"),
-			test("gone_test.go#TestA"), test("no name"), map[string]any{"test": 7},
+			test("gone_test.go#TestA"), test("no name"),
+			map[string]any{"test": 7},
 		},
 		"x-afakt-requirements": []any{map[string]any{
 			"evidence": []any{test(file + "#TestB/TestA")},

@@ -80,7 +80,7 @@ All rules give errors, with two exceptions. On a page whose status is `wip`, `pa
 : A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
 
 `name.missing`
-: A name under `x-afakt-code` isn't in its file as a whole word. For a name with dots, such as `Server.Close`, the command looks for the last part. It searches the text and doesn't parse it, so a name in a comment counts too. Name the file that has it now, or remove the name.
+: A name under `x-afakt-code` isn't in its file as a whole word. For a name with dots, such as `Server.Close`, a search of the file's text for the last part is enough, so a name that only a comment has counts too. Change the entry to the file that has the name now, or remove the name.
 
 `page.bad-outline`
 : A heading or block is in the wrong place, or pages with this `type` don't have that section. The finding shows the right order. If more than one section is in the wrong order, only the first gets a finding.
@@ -121,7 +121,7 @@ All rules give errors, with two exceptions. On a page whose status is `wip`, `pa
 : The page lacks a section that its type needs. The finding says where the section belongs. Add it there.
 
 `test.missing`
-: A `test` of the form `FILE#NAME`, such as in `x-afakt-tests` or the evidence of a security control, names a file that's gone, or a file that doesn't have the name as a whole word. For a subtest such as `TestA/part`, the command looks for `TestA`. Name the test's file and name, or remove the entry.
+: A `test` of the form `FILE#NAME`, such as in `x-afakt-tests` or the evidence of a security control, names a file that's gone, or a file that doesn't have the name as a whole word. For `TestA/part`, a part of `TestA`, the command looks for `TestA`. Correct the file and the name, or remove the entry.
 
 `threat.wrong-risk`
 : The risk of a threat doesn't follow from its severity and likelihood. Correct it, or one of the other two.
