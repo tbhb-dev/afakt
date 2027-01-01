@@ -631,6 +631,7 @@ CONTROL_CODE = [
     "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
     "//internal/modules/workloads/internal/guest/agent:repo_files",
     "//internal/platform/spiffe/guestcheck:repo_files",
+    "//internal/platform/telemetry:repo_files",
 ]
 
 js_test(

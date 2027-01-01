@@ -15,6 +15,9 @@ generated:
       at: "2026-12-24T01:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
+x-afakt-paths:
+  - internal/adapter/outbound/secretstore/
+  - internal/modules/secrets/internal/adapters/secretstore/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
