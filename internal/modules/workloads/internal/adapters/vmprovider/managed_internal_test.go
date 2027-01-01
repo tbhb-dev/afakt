@@ -203,8 +203,6 @@ func TestContradictingRecords(t *testing.T) {
 		"an impossible code": {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
 		"an exit of no time": {finishedRecord, instance + `"boot":"a","code":3}`, 1},
 		"an exit of nothing": {finishedRecord, instance + `"boot":"a",` + moment, 1},
-		"a lost exit":        {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
-		"a lost exit status": {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
 		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
 		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
 		"no boot record":     {bootRecord, "", 1},
@@ -394,32 +392,6 @@ func TestRecorderNeedsItsInstance(t *testing.T) {
 
 		write(t, dir, instanceRecord, "")
 	}
-}
-
-func TestOrphanedExit(t *testing.T) {
-	t.Parallel()
-
-	provider := managedProvider(t)
-	dir := managedFolder(t, provider, profileOwner)
-	rec, gone := recorderOf(dir), make(chan struct{})
-	rec.orphanedBy(gone)
-	cfg := watched(rec)
-	err := cfg.Created()
-
-	close(gone)
-	rec.exitedNow()
-
-	var finished exitRecord
-
-	err = errors.Join(err, rec.recordExit(137))
-	_, readErr := readRecord(dir, finishedRecord, &finished)
-
-	if errors.Join(err, readErr) != nil || !finished.Lost || finished.Code != nil ||
-		finished.At.IsZero() || ranToEnd(dir) {
-		t.Errorf("%v, finished %+v", errors.Join(err, readErr), finished)
-	}
-
-	(*recorder)(nil).orphanedBy(gone)
 }
 
 func TestRecorderClaim(t *testing.T) {

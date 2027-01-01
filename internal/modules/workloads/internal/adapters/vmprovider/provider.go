@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
@@ -73,9 +75,7 @@ type Provider struct {
 	Link string // The server's link.sock, for a workload with a profile.
 
 	//exhaustruct:optional
-	client *Client // Set for a worker that waits for the main process.
-	//exhaustruct:optional
-	life *os.File // That worker's pipe, which the supervisor reads.
+	life *os.File // The end of the worker's pipe that the supervisor reads.
 	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
@@ -106,8 +106,10 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	managed   bool        // It's from the server, so its folder always stays.
-	// life is the pipe of such a supervisor, which ends with this program.
+	// life is where the worker writes what such a supervisor boots with.
 	life *os.File
+	// unit names the supervisor's own unit on a system that has those.
+	unit string
 	// ungiven is why that supervisor didn't get what the worker writes into the pipe.
 	ungiven error
 }
@@ -189,10 +191,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	if handle.life != nil {
-		_ = handle.life.Close()
-	}
-
 	_ = lock.Unlock()
 
 	close(handle.done)
@@ -237,7 +235,14 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	process.Detach(cmd)
 
-	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
+	// Also a worker that's stopping starts the supervisor outside its service.
+	stays := osdrivers.LeaveService(context.WithoutCancel(ctx), cmd, handle.unit)
+	if stays != nil {
+		slog.WarnContext(ctx, "the supervisor stays in this program's service, "+
+			"so a stop of the service will end its workload", "reason", stays)
+	}
+
+	err = p.startSupervisor(cmd, lock)
 	if err != nil {
 		_ = output.Close()
 

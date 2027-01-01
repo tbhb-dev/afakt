@@ -167,7 +167,7 @@ Between turns, a conversation that nobody writes to [gives up its machine in sta
 
 ## Restarts
 
-On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
+On `main`, `afakt-worker-next` keeps each workload from the server running while it's stopped, and [takes it over](workloads/supervision.md#adoption) when it starts again. The released `afakt worker` doesn't adopt a supervisor, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
 
 1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
 2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.

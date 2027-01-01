@@ -299,9 +299,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 
 			return errors.Join(handle.failed(workloads.ErrStopped), handle.ungiven)
 		case <-ctx.Done():
-			_ = handle.Kill(context.WithoutCancel(ctx))
-
-			return errors.Join(ctx.Err())
+			return errors.Join(ctx.Err()) // The worker stops, and the boot goes on.
 		case <-timeout.C:
 			_ = handle.Kill(context.WithoutCancel(ctx))
 

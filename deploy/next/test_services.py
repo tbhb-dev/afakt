@@ -57,10 +57,3 @@ def test_the_program_has_each_flag(role: str) -> None:
         )
 
         assert ran.returncode == 0, f"afakt-{role}-next refuses: {ran.stderr}"
-
-
-def test_a_restart_of_the_worker_leaves_its_supervisors() -> None:
-    assert unit("worker").get("KillMode") == "process", (
-        "afakt-worker-next.service needs KillMode=process: without it, systemd ends "
-        "the supervisors of all workloads with the worker"
-    )

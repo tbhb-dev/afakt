@@ -85,7 +85,7 @@ func ranToEnd(dir string) bool {
 	boot, err := readBootRecords(dir)
 	attempt, attemptErr := readAttempt(dir, record.ManagedInstance)
 
-	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
+	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd &&
 		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt.marked
 }
 
@@ -156,9 +156,7 @@ func (b bootRecords) endsStart() bool {
 	const highest = 255 // The highest exit status.
 
 	code := b.finished.Code
-	// An exit status, or the word that there's none. A record without either is damaged.
-	said := b.finished.Lost && code == nil ||
-		!b.finished.Lost && code != nil && *code >= 0 && *code <= highest
+	said := code != nil && *code >= 0 && *code <= highest // A record without one is damaged.
 
 	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() && said
 }

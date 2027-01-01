@@ -7,6 +7,7 @@
 package osdrivers
 
 import (
+	"context"
 	"os"
 	"os/exec"
 )
@@ -14,7 +15,7 @@ import (
 // CheckWorkloads returns the reason why this system can't run workloads, or nil.
 func CheckWorkloads() error { return checkWorkloads() }
 
-// ShareLife passes life, the pipe that ends with a worker, to command. Call it
+// ShareLife passes life, the pipe that a worker writes into, to command. Call it
 // before the start, and after what else command inherits in order.
 func ShareLife(command *exec.Cmd, life *os.File) { shareLife(command, life) }
 
@@ -29,3 +30,11 @@ func StartError(err error) error { return startError(err) }
 // VMImageName returns the name of the VM image that this system boots on a
 // processor of the architecture arch.
 func VMImageName(arch string) string { return vmImageName(arch) }
+
+// LeaveService makes command, which isn't started yet, run outside the service of
+// this program, so that a stop of the service doesn't end it. On Linux, it starts in
+// a systemd scope of its own with the name unit. Elsewhere, a detached program has
+// left already. An error says why command stays, and leaves it as it was.
+func LeaveService(ctx context.Context, command *exec.Cmd, unit string) error {
+	return leaveService(ctx, command, unit)
+}
