@@ -59,8 +59,9 @@ type Options struct {
 	Output  *cli.OutputFlags
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
-	// WorkloadInvocation is the start of an af command line that reaches the same server.
-	WorkloadInvocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 }
 
 // View is where and how a launch's result shows.
@@ -69,8 +70,9 @@ type View struct {
 	Out, ErrOut io.Writer
 	// Invocation is the start of a command line that reaches the same server.
 	Invocation func() string
-	// WorkloadInvocation is the start of an af command line that reaches the same server.
-	WorkloadInvocation func() string
+	// SecretInvocation is the start of a command line that reaches the same server with
+	// the program that has the secret commands.
+	SecretInvocation func() string
 	// Screen makes a stream safe to show, and returns what writes its held end. Nil
 	// screens a terminal and leaves a file or a pipe alone.
 	Screen func(io.Writer) (io.Writer, func() error)
@@ -97,7 +99,7 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 		"object with the whole result.\n\n" +
 		"Exit status: 0 if the agent succeeded or on help, 1 if it didn't succeed, hasn't " +
 		"finished, or the server can't say, 2 on an interrupt."
-	cmd.Example = "  afakt agent result LAUNCH"
+	cmd.Example = "  af agent result LAUNCH"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		// The argument isn't repeated, because someone can have pasted a secret.
@@ -115,7 +117,7 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 			LaunchID: args[0],
 			View: View{
 				Format: mode.Format, Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-				Invocation: opts.Invocation, WorkloadInvocation: opts.WorkloadInvocation,
+				Invocation: opts.Invocation, SecretInvocation: opts.SecretInvocation,
 				Screen: nil,
 			},
 		})
@@ -229,7 +231,7 @@ func Show(view View, launch agents.AgentLaunchResult) error {
 	failure := failureOf(view, launch)
 	// For JSON, which has the server's message as it is.
 	if launch.Message != nil {
-		launch.Message = new(reaching(view.Invocation, *launch.Message))
+		launch.Message = new(reaching(view.SecretInvocation, *launch.Message))
 	}
 
 	err := write(view, launch, failure != nil)
@@ -313,11 +315,11 @@ func failureOf(view View, launch agents.AgentLaunchResult) error {
 
 	message := fmt.Sprintf("The agent launch %s ended as %s, with the reason %s and %s.%s %s",
 		cli.Escape(launch.LaunchID), ended, cli.Escape(launch.Reason), status,
-		detailSentence(view.Invocation, launch.Message), aboutOutput(launch))
+		detailSentence(view.SecretInvocation, launch.Message), aboutOutput(launch))
 
-	workload, next := aboutWorkload(view.WorkloadInvocation, launch)
+	workload, next := aboutWorkload(view.Invocation, launch)
 	if next == "" && (launch.Reason == imageTokenMissing || launch.Reason == imageTokenRefused) {
-		next = view.Invocation() + " secret create github-packages-token NAME"
+		next = view.SecretInvocation() + " secret create github-packages-token NAME"
 	}
 
 	return &hintedError{err: cli.NewCodeError(code, message+workload), hint: next}

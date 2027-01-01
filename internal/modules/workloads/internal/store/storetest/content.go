@@ -169,6 +169,7 @@ func (fixture *contentFixture) empty(t *testing.T) {
 
 	execute(t, fixture.database, "DELETE FROM workload_output_parts")
 	execute(t, fixture.database, "DELETE FROM workload_outputs")
+	execute(t, fixture.database, "DELETE FROM workload_patches")
 	execute(t, fixture.database, "DELETE FROM workload_content")
 
 	fixture.connect()
