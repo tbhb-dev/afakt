@@ -28,7 +28,11 @@ go_library(
 
 go_test(
     name = "host_test",
-    srcs = ["host_test.go"],
+    srcs = [
+        "host_darwin_test.go",
+        "host_other_test.go",
+        "host_test.go",
+    ],
     # keep
     pure = select({
         "@platforms//os:macos": "off",
@@ -36,5 +40,15 @@ go_test(
     }),
     # no-go-lint-macos: the linter can't type-check the calls of the Keychain.
     tags = ["no-go-lint-macos"],
-    deps = [":host"],
+    deps = [
+        ":host",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/ebitengine/purego",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/ebitengine/purego",
+        ],
+        "//conditions:default": [],
+    }),
 )
