@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afstate",
+    srcs = ["afstate.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate",
+    visibility = ["//internal/modules/identity:__subpackages__"],
+    deps = ["//internal/platform/osdrivers/folders"],
+)
+
+go_test(
+    name = "afstate_test",
+    srcs = ["folder_test.go"],
+    deps = [":afstate"],
+)
