@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "host",
+    srcs = [
+        "doc.go",
+        "new_darwin.go",
+        "new_other.go",
+        "new_windows.go",
+        "store.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/host",
+    visibility = ["//:__subpackages__"],
+    # keep: the secret driver contract is used on every platform.
+    deps = ["//internal/platform/osdrivers/secretstore/secret"] + select({
+        "@rules_go//go/platform:darwin": ["//internal/platform/osdrivers/secretstore/macos"],
+        "@rules_go//go/platform:ios": ["//internal/platform/osdrivers/secretstore/macos"],
+        "@rules_go//go/platform:windows": ["//internal/platform/osdrivers/secretstore/windows"],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "host_test",
+    srcs = ["host_test.go"],
+    # keep
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "auto",
+    }),
+    # no-go-lint-macos: the linter can't type-check the calls of the Keychain.
+    tags = ["no-go-lint-macos"],
+    deps = [":host"],
+)

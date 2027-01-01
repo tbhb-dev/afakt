@@ -10,7 +10,7 @@ import (
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/host"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/host"
 )
 
 // Module is the module of secrets in the worker. It writes, reads and deletes the
