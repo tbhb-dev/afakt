@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -15,6 +15,19 @@ go_library(
         "//internal/modules/identity/internal/cli/afakt/auth/token",
         "//internal/modules/identity/internal/cli/afakt/auth/token/create",
         "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "auth_test",
+    srcs = ["auth_test.go"],
+    deps = [
+        ":auth",
+        "//internal/modules/identity/internal/cli/afakt/auth/client",
+        "//internal/modules/identity/internal/cli/afakt/auth/token/create",
+        "//internal/platform/cli",
+        "//sdk/go",
         "//vendor/github.com/spf13/cobra",
     ],
 )

@@ -33,7 +33,7 @@ afakt-next auth token [--help]
 
 ## Description
 
-Use [`afakt-next auth token create`](afakt-next-auth-token-create.1.md) to issue a one-time sign-in token.
+Use [`afakt-next auth token create`](afakt-next-auth-token-create.1.md) to issue a one-time sign-in token. Use [`afakt-next auth token list`](afakt-next-auth-token-list.1.md) to see tokens and [`afakt-next auth token delete`](afakt-next-auth-token-delete.1.md) to end an unused token.
 
 Run the command on the server's computer. Use `--socket PATH` or `AFAKT_NEXT_SOCKET` to name the server's Unix socket.
 

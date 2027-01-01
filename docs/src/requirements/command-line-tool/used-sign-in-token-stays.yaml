@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [credentials]
+x-afakt-id: 01mb7mge0qe4eb9yd34x0xpyfc
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  when: an operator attempts to delete a used sign-in token
+  system: command-line tool
+  shall: report the refusal and identify the sign-in to end when its ID is available
+x-afakt-reason: The used token records which sign-in resulted from it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  used-token:
+    method: test
+    level: part
+    shows: The server refuses deletion and the diagnostic includes the command to delete the corresponding sign-in.
