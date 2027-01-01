@@ -27,6 +27,7 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//internal/modules/knowledge/af",
+        "//internal/modules/workflows/af",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
