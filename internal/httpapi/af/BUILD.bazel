@@ -26,8 +26,10 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/httpapi/af",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api",
         "//internal/httpapi/apiwire",
         "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//internal/platform/spiffe",
@@ -44,6 +46,7 @@ go_test(
         "ending_test.go",
         "fixture_test.go",
         "listener_test.go",
+        "login_test.go",
         "proof_test.go",
     ],
     deps = [

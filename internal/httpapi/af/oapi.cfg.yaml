@@ -9,8 +9,6 @@ generate:
 additional-imports:
   - {alias: ., package: go.tbhb.dev/afakt/sdk/go/af}
 output-options:
-  # Remove this exclusion in the pull request that adds the login handler.
-  exclude-operation-ids: [login]
   skip-prune: true
   # The formatter runs the go command, which a Bazel action doesn't have. apigen -generated does its work.
   skip-fmt: true
