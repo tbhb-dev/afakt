@@ -23,7 +23,7 @@ func TestReleaseListsAgree(t *testing.T) {
 		"macos-sign.sh":      {"BUNDLE_SIGNING", `\nprograms=\((.*?)\)`},
 	} {
 		content := read(t, runfile(t, os.Getenv(list.file)))
-		word := regexp.MustCompile(`afakt[a-z-]*`)
+		word := regexp.MustCompile(`(?:af-next|afakt[a-z-]*)`)
 
 		got := make([]string, 0, len(programs()))
 		for _, match := range regexp.MustCompile(list.pattern).FindAllStringSubmatch(string(content), -1) {

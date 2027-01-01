@@ -43,7 +43,7 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 	// No request follows, over more than the pause between two reports.
 	asked := server.requests()
 
-	time.Sleep(12 * time.Second)
+	time.Sleep(server.cycle + 2*time.Second)
 
 	if now := server.requests(); len(now) != len(asked) {
 		t.Errorf("the removed worker still asks: %q", now[len(asked):])

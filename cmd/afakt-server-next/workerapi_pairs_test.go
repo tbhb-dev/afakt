@@ -58,14 +58,14 @@ func TestWorkerAPIEachPair(t *testing.T) {
 	pairs.certificateBesideJoin()
 }
 
-// Never: a proof that works on another route. This is each cell of the column of the
-// workload API, where only a token for it works.
+// Never: a proof that works on another route. These are the columns of the workload
+// API and of its route for models. On each, only a token for it works.
 func TestWorkloadAPIEachPair(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
 	member := server.newHolder("old")
-	mine := member.claims("")
+	mine := member.claims("claude-code:primary")
 	pairs := new(pairs)
 	pairs.server, pairs.old, pairs.workload = server, member.joiner, mine.workload
 
@@ -102,6 +102,19 @@ func (p *pairs) atWorkloadAPI(row pairRow) {
 
 	judge(t, row.name+" at the workload API", want, got, err)
 
+	// Past the check of the caller, this request is refused for its form, with 400.
+	got, err = server.call(client, http.MethodPost, modelPath, nil, header...)
+
+	wantStatus, wantCode := http.StatusUnauthorized, tokenInvalid
+	if row.models {
+		wantStatus, wantCode = http.StatusBadRequest, ""
+	}
+
+	if err != nil || got.status != wantStatus || got.header.Get(gatewayCode) != wantCode {
+		t.Errorf("%s at the route for models: %s %v, want %d %q", row.name, got, err,
+			wantStatus, wantCode)
+	}
+
 	if requested != 0 {
 		t.Errorf("%s: the workload API asked for a certificate", row.name)
 	}
@@ -134,6 +147,9 @@ type pairRow struct {
 	// atWorkload is what the workload API answers, or empty for a refused proof.
 	//exhaustruct:optional
 	atWorkload string
+	// models says whether the route for models takes it.
+	//exhaustruct:optional
+	models bool
 	// oldKey has the join register the lasting key of the worker that has joined, so
 	// that the signature of its statement fits, and only the subject doesn't.
 	//exhaustruct:optional
@@ -210,7 +226,7 @@ func (p *pairs) proofRows() []pairRow {
 		{
 			name:  "a token for the models",
 			proof: p.workloadToken(identity.AudienceModels),
-			want:  refused,
+			want:  refused, models: true,
 		},
 		{name: "a token for the API", proof: p.workloadToken(identity.AudienceAPI), want: refused},
 		{name: "a token with two audiences", proof: p.twoAudiences, want: refused},
