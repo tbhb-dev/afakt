@@ -16,7 +16,7 @@ sidebar: {label: The path, order: 1}
 
 # The path of harness telemetry
 
-![In the workload guest, Claude Code and Codex send logs, traces, and metrics over OTLP and HTTP to the guest agent. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. With the instance and launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
+![In the workload guest, Claude Code and Codex send logs, traces, and metrics over OTLP and HTTP to the guest agent. From there, the guest-proxy connection takes them to the workload proxy on the worker's computer, which sends each export over the proxy-server connection to the afakt server. The proxy sends each export with a token for telemetry, which the server issues to the supervisor, and the supervisor passes to the proxy over a pipe. With the instance from the token and the launch from its database, the server filters the records and sends them with the OpenTelemetry Protocol (OTLP) over gRPC to the operator's collector. Model requests take the same first two hops, and go from the server to the Internet.](./path.d2)
 
 Logs, traces, and metrics of Claude Code and Codex all take this path. The request's address ends in `/v1/logs`, `/v1/traces`, or `/v1/metrics`.
 
@@ -26,12 +26,21 @@ Logs, traces, and metrics of Claude Code and Codex all take this path. The reque
 | --- | --- | --- | --- |
 | Harness to guest agent | The guest agent, which [captures](../../engineering/architecture/workloads/network-egress.md#capture-in-the-guest) the connection to `otel.afakt.internal:443` | Inside the virtual machine. The harness's Transport Layer Security (TLS) ends at the proxy, with a certificate of the workload's own authority | Nothing. Any program in the workload can send |
 | Guest agent to proxy | `afakt-workload-proxy` | The guest-proxy connection, HTTP/2 over TLS 1.3 on a virtual socket | The keys of this boot. One proxy serves one instance |
-| Proxy to server | `afakt-server` | The [proxy-server connection](../../terms/proxy-server-connection.md) | First version: only the server's user can open its Unix socket. The proxy states the workload's ID, as it does for a model request. Later: a token for the audience `telemetry` |
+| Proxy to server | The server's [workload API](../0023-spiffe-identities/tokens-and-routes.md#workload-api) | The [proxy-server connection](../../terms/proxy-server-connection.md), which the model route uses under RFC 0023 | A token for the audience `telemetry`, as [below](#the-token) |
 | Server to collector | The operator's collector | OTLP over gRPC, to the URL in `OTEL_EXPORTER_OTLP_ENDPOINT` of the server. `https` encrypts it | The headers in `OTEL_EXPORTER_OTLP_HEADERS`, as for the server's own telemetry |
 
-**afakt doesn't open a new port.** A program on the worker or in the server never listens for a harness.
+**afakt doesn't open a new port.** The workload API has its address already, and no program on the worker or in the server listens for a harness.
 
-**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use both connections. Telemetry doesn't need code in a driver. A worker on another computer sends telemetry as soon as it can send model requests.
+**Linux, macOS, and Windows are the same here.** The guest runs Linux on each, and model requests already use both connections. Telemetry doesn't need code in a driver. A worker on another computer sends telemetry once it runs workloads, which [it doesn't do yet on `main`](steps.md#what-rfc-0023-has-built).
+
+## The token
+
+**The route has a token from its first build.** It's a token of RFC 0023 for the audience `telemetry`, with the same [claims and lifetime](../0023-spiffe-identities/tokens-and-routes.md#claims) as the one for `llm`.
+
+- **It gets to the proxy the same way as the one for `llm`.** The supervisor requests both from the server, and passes them on together. Both stay outside the guest.
+- **An instance gets one if the provider of its LLM profile is `claude-code` or `codex`** (proposed), because only those [send telemetry](harness-settings.md#files).
+- **The server takes the identity from the token, and the proxy states none.** A proxy that a guest took over must not be able to name another workload. As on every route, that also [relies on the proxy's sandbox](../0023-spiffe-identities/changes-and-plan.md#steps).
+- **The server refuses the token of an ended or quarantined instance,** by [check 6 of RFC 0023](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token). This route has no exception.
 
 ## The proxy
 
@@ -39,19 +48,21 @@ Logs, traces, and metrics of Claude Code and Codex all take this path. The reque
 2. It accepts `POST /v1/logs`, `/v1/traces`, and `/v1/metrics` with a protobuf body. Other requests get a refusal.
 3. It reads the body under the [limits](limits.md) and puts it in a queue in memory.
 4. **Then it answers the harness at once.**
-5. Later, it sends each export to the server as `POST /v1/telemetry/{signal}`, without reading it.
+5. Later, it sends each export, unread, to the server as `POST /v1/telemetry/{signal}` with its token for telemetry.
 
-The proxy doesn't parse OTLP, and doesn't add to what the workload says. A guest that takes it over can send false records for its own workload, as it can without taking it over. In the first version it can also state another workload's ID, as it can for a model request today.
+The proxy doesn't parse OTLP, and doesn't add to what the workload says. A guest that takes it over can send false records for its own workload, as it can without taking it over.
 
-After the guest stops, the proxy gets up to 5 seconds to send what's in its queue. The supervisor waits for that.
+After the guest stops, the proxy gets up to 5 seconds to send what's in its queue. The supervisor waits for that before it ends, and the worker reports the instance's end only after the supervisor has ended. That way, the token still passes when the last exports arrive.
 
 ## The server
 
-1. It finds the instance and its launch in its own records, as the gateway does for a model request. A launch that has ended still counts, for what arrives late.
-2. It parses the export and discards fields that its protobuf types don't know.
-3. It [filters and stamps](identity-and-content.md) the records.
-4. It puts them in a queue for the collector.
-5. Then it answers the proxy. A request never waits for the collector.
+1. It [checks the token](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token), which identifies the workload and its instance.
+2. In its own records, the server finds the launch that's bound to that instance. A harness's last exports arrive after its launch has ended, so this route doesn't need a running one. Agent identity already [accepts telemetry](../../engineering/architecture/agents/identity.md#attribution-of-a-request) without a launch.
+3. Of the body, it reads at most 4 MiB, and [counts what's in the export before it parses it](limits.md#counting-before-parsing).
+4. Parsing discards the fields that the server's protobuf types don't know.
+5. [Filtering and stamping](identity-and-content.md) come next.
+6. The records go into a queue for the collector.
+7. Then it answers the proxy. A request never waits for the collector.
 
 Without a collector's URL, the server discards the records and counts them.
 
@@ -62,8 +73,9 @@ Without a collector's URL, the server discards the records and counts them.
 | An address on the worker, as [observability](../../engineering/architecture/observability/index.md#the-path-from-each-source) proposes today | In the [workload design](../0019-workload-trust-boundary/processes.md#who-does-what), a guest's data doesn't pass through the worker or the supervisor. The address would be a new listener on each host, which also has to learn which workload sends |
 | The proxy or the worker sends to the collector | A hostile guest attacks the proxy, which for that reason can't be the program that says which workload sent. Each worker would need the collector's address, and perhaps its token. The proxy would also parse OTLP and link more packages |
 | Through the supervisor-proxy pipe | The supervisor reads nothing from the guest, and [limits what the proxy can make it write](../../engineering/architecture/workloads/vm-hardening.md#supervisor). One export of Codex was over 200 KiB in a trial |
+| A first version without a token, over `link.sock`, where the proxy states the workload's ID | A proxy that a guest took over could name another workload |
 | A collector linked into the server, in the first version | [It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal](../../engineering/architecture/observability/index.md#choices-that-are-open). The identity and content rules would still be afakt's code. When a collector comes, it takes the place of the relay's sender, and the sender goes in the same change |
 
 ## Beside the model route
 
-A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. An export doesn't have a credential in it, and the model route doesn't change. afakt doesn't set `TRACEPARENT` for a harness, because [Codex would send afakt's trace ID to its provider](trials.md#model-requests).
+A model request and an export share the guest's capture, the guest-proxy connection, the proxy's TLS, and the proxy-server connection. Their names, routes, audiences, and limits differ. On `main`, model requests [still go over `link.sock`](steps.md#what-rfc-0023-has-built), which has neither TLS nor a token, so the two don't share that last connection yet. An export doesn't have a credential in it, and the model route doesn't change. afakt doesn't set `TRACEPARENT` for a harness, because [Codex would send afakt's trace ID to its provider](trials.md#model-requests).

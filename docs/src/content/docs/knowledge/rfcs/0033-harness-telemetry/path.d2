@@ -25,6 +25,8 @@ guest: Workload guest {
 
 worker: Worker's computer {
   class: trust-boundary
+  label.near: bottom-left
+  supervisor: Supervisor {class: process}
   proxy: Workload proxy {class: process}
 }
 
@@ -40,7 +42,9 @@ internet: Internet {class: external-entity}
 guest.claude -> guest.agent: "telemetry\nHTTPS"
 guest.codex -> guest.agent: "telemetry\nHTTPS"
 guest.agent -> worker.proxy: "exports and model requests\nHTTP/2 over TLS"
-worker.proxy -> control.server: "one POST for each\nHTTP"
+control.server -> worker.supervisor: "token for telemetry\nHTTPS"
+worker.supervisor -> worker.proxy: "token for telemetry\nHTTP over a pipe"
+worker.proxy -> control.server: "exports, with the token\nHTTPS"
 control.records -> control.server: "instance and launch\nSQL"
-control.server -> collector: "filtered records\nOTLP over gRPC"
-control.server -> internet: "model requests\nHTTPS"
+control.server -> collector: "filtered\nrecords\nOTLP over\ngRPC"
+control.server -> internet: "model\nrequests\nHTTPS"

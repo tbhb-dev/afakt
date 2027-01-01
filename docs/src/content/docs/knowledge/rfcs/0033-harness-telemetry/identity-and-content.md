@@ -18,14 +18,14 @@ sidebar: {label: Identity and content, order: 3}
 
 ## Identity
 
-The server sets the identity, whatever the workload claims.
+The server sets the identity, whatever the workload claims. It starts from the instance that the [token](path.md#the-token) names.
 
 | Attribute | Where | From |
 | --- | --- | --- |
 | `service.name` | Resource | The provider of the instance's LLM profile: `claude-code` or `codex_exec` |
 | `deployment.environment.name` | Resource | The server's |
-| `afakt.workload.id`, `afakt.workload.instance.id` | Each record and span | The instance |
-| `afakt.agent.id`, `afakt.agent_launch.id` | Each record and span | The launch, if there is one |
+| `afakt.workload.id`, `afakt.workload.instance.id` | Each record and span | The instance that the token names, in the server's records |
+| `afakt.agent.id`, `afakt.agent_launch.id` | Each record and span | The launch that's bound to the instance, if there is one |
 | `afakt.harness` | Each record, span, and metric point | `claude` or `codex`, from the profile |
 
 - **Removed from the resource, scope, record, span, event, link, and metric point:** each key that starts with `afakt.`, `deployment.`, `host.`, or `service.`. `service.version` stays, as the harness's claim.

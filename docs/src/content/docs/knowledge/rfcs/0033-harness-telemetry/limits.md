@@ -27,10 +27,25 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 | Proxy: time to read one request | 10 seconds |
 | Proxy: rate of each instance | 1 MiB and 50 requests a second, with 16 MiB at once |
 | Proxy: queue | 16 MiB in memory |
-| Server: one export | 10,000 records, spans, or points, 128 attributes on each, 4 levels of nesting, and keys of 128 bytes |
+| Server: one export | 4 MiB, which the server checks itself, and 10 seconds for its body to arrive |
+| Server: content of one export | 10,000 records, spans, or points, 128 attributes on each, 100,000 attributes in all, 4 levels of nesting, and keys of 128 bytes |
+| Server: exports parsed at once | 2 of one instance, and 8 in all |
 | Server: strings | 1 KiB, or 64 KiB with `include` |
 | Server: queue to the collector | 64 MiB, and 8 MiB of one instance, without a file on disk |
 | Server: metric series | [3,000, and 500 new ones of one instance](identity-and-content.md#labels-and-series) |
+
+## Counting before parsing
+
+**A limit that's checked on parsed data is too late.** An empty record is about 2 bytes on the wire and about 200 bytes in Go's memory. One export of 4 MiB can have about 2 million of them, which is about 400 MiB in the server that everyone shares. These figures come from arithmetic, and no trial measured them.
+
+1. **The server takes one of the places for parsing before it reads the body.** Without a free one, it answers 429 at once. The proxy keeps the export in its queue and sends it again (proposed).
+2. **It reads at most 4 MiB.** The proxy's limit doesn't count here, because a guest may have taken the proxy over.
+3. **It walks the wire format with [`protowire`](https://pkg.go.dev/google.golang.org/protobuf/encoding/protowire),** without building a record. It counts records, attributes, and nesting.
+4. **Over a limit, it refuses the whole export,** and parses nothing.
+
+**Whatever costs memory counts** (proposed). A resource, scope, event, or link counts as a record. An element of an array or a map counts as an attribute.
+
+## What goes first
 
 **Spans go first, then logs, and metrics last.** A queue takes spans only while it's less than half full, and logs while it's less than three quarters full. Harness telemetry has queues of its own, so it never takes the place of afakt's telemetry.
 
@@ -55,10 +70,12 @@ The server sends each batch with a limit of 10 seconds. At the first failure, it
 
 | When | Lost |
 | --- | --- |
-| Claude Code ends by itself, or Codex ends with success | Nothing. Each sends what's left as it ends, and the proxy keeps it on the host until it's sent |
+| Claude Code ends by itself, or Codex ends with success | Nothing, if the server takes the proxy's queue in [the 5 seconds after the guest stops](path.md#the-proxy). Each harness sends what's left as it ends |
 | A `codex exec` run that fails | Its log events and metrics. Codex [ends the process](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/lib.rs#L1867-L1869) without sending them. In the trial, only traces arrived |
-| A run that's killed, such as at its time limit | What the harness hadn't sent. Claude Code sends logs every 5 seconds and metrics every 60 [by default](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables) |
-| The guest's session ends, or afakt quarantines the workload | What the harness hasn't sent. The proxy doesn't take anything new, and sends its queue |
+| A run that's killed, such as at its time limit | What the harness hadn't sent. Claude Code sends logs every 5 seconds and metrics every 60 [by default](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables). If the supervisor destroys the machine, the proxy's queue too, because [it ends the proxy at once](../0019-workload-trust-boundary/processes.md#isolating-a-workload) |
+| The guest's session ends | What the harness hasn't sent. The proxy doesn't take anything new, and sends its queue before the supervisor ends |
+| afakt quarantines the workload | What the harness hasn't sent, and the proxy's queue. The supervisor ends the proxy, and the server refuses the instance's token |
+| The server records the instance's end first, such as when it takes a worker for lost | The proxy's queue, because the server refuses the token |
 | The server is away | Nothing until the proxy's queue is full. Then the newest |
 | The server restarts | What's in its queue, and the running totals of the metrics |
 | The collector is away | What doesn't fit the server's queue |
