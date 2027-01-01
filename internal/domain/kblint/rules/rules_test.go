@@ -523,6 +523,9 @@ func TestEveryRuleHasExample(t *testing.T) {
 		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
 		"relation.broken":       relation("part-of", missingMarkdown),
 		"relation.loop":         relation("superseded-by", "page.md"),
+		"relation.undeclared": func(page *kb.Page) {
+			page.Data[typeKey], page.Links = "Architecture", []kb.Link{{Target: "first.md"}}
+		},
 		"rule.invalid-citation": func(page *kb.Page) { page.Citations = []kb.Citation{{ID: "topic-001"}} },
 	}
 
@@ -541,7 +544,9 @@ func TestEveryRuleHasExample(t *testing.T) {
 		delete(examples, rule.Name)
 
 		page := &kb.Page{Path: root + "page.md", Data: map[string]any{idKey: "own"}}
-		first := &kb.Page{Path: root + "first.md", Data: map[string]any{idKey: permanentID}}
+		first := &kb.Page{Path: root + "first.md", Data: map[string]any{
+			idKey: permanentID, typeKey: "Requirement",
+		}}
 
 		before := problems(t, rule.Name, page, first)
 		change(page)
