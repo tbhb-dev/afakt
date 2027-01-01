@@ -31,7 +31,7 @@ The numbers are proposals. They start from the [sizes of a short run](harness-se
 | Server: one export | 4 MiB, which the server checks itself, and 10 seconds for its body to arrive |
 | Server: content of one export | 10,000 records, spans, or points, 128 attributes on each, 100,000 attributes in all, 4 levels of nesting, and keys of 128 bytes |
 | Server: exports parsed at once | 2 of one instance, and 8 in all |
-| Server: strings | 1 KiB, and 64 KiB for a prompt or tool content with `include` |
+| Server: strings | 1 KiB |
 | Server: queue to the collector | 64 MiB, and 8 MiB of one instance, without a file on disk |
 | Server: metric series | [3,000, and 500 new ones of one instance](identity-and-content.md#labels-and-series) |
 | Server: new names in its log | [500 of each harness, and 50 that one instance brought first](identity-and-content.md#new-names) |
@@ -86,6 +86,8 @@ The first five reasons are those of the draft RFC on afakt's own telemetry. `inv
 | `content_omitted` | A [prompt, tool content](identity-and-content.md#prompts-and-tool-content), or [body](identity-and-content.md#request-and-response-bodies) that the server removed |
 | `unknown_field` | A metric, a metric point's key, or a resource attribute that isn't on a list, an exponential histogram, and a field that the server's protobuf types don't know |
 | `invalid` | An export that isn't valid OTLP, a metric point that isn't a delta, or one with other bucket bounds |
+
+**`redacted` isn't a count of leaks,** because it counts matches. A match can be harmless text or the same secret again, and a secret that the filter misses isn't in the count.
 
 **A normal run counts some too** (proposed), such as Codex's tool arguments, exponential histograms, and `host.name`.
 

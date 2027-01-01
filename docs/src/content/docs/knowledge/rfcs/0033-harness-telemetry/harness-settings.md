@@ -41,7 +41,6 @@ Each file below is part of the [agents image](https://github.com/tbhb-dev/afakt/
   "env": {
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
-    "CLAUDE_CODE_PROPAGATE_TRACEPARENT": "0",
     "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
     "OTEL_LOGS_EXPORTER": "otlp",
     "OTEL_TRACES_EXPORTER": "otlp",
@@ -73,18 +72,26 @@ The exporter lines also go into `/etc/codex/requirements.toml`, which [pins them
 - **Both harnesses trust the proxy's certificate** through variables that a workload with their profile has today: `NODE_EXTRA_CA_CERTS` and `CODEX_CA_CERTIFICATE`. In a trial, Codex didn't send telemetry without the second.
 - **The launcher that starts runs today** (`tbhbdev`, outside this repository, so not checked here) doesn't turn on Claude Code's traces or Codex's log exporter. This RFC turns both on.
 
-**Nothing that a harness sends to the model may change:**
+**Nothing that a harness sends to the model may change.** Codex's trace exporter is off, and pinned off, because it [adds `traceparent` and `tracestate`](trials.md#model-requests) to model requests. Codex sends logs and metrics.
 
-- **Codex's trace exporter is off, and pinned off,** because it [adds `traceparent` and `tracestate`](trials.md#model-requests) to model requests. Codex sends logs and metrics.
-- **The managed settings hold back Claude Code's `traceparent`,** with `CLAUDE_CODE_PROPAGATE_TRACEPARENT=0`.
+## `traceparent`
 
-**Why the `0` stays** (proposed). [`observability-015`](../../../../../rules/engineering/observability.yaml#observability-015) says that afakt's trace never goes to a service that afakt doesn't run, and an earlier ruling keeps `traceparent` off requests to model providers.
+**afakt doesn't set `CLAUDE_CODE_PROPAGATE_TRACEPARENT`.** Without it, Claude Code [doesn't add `traceparent`](https://code.claude.com/docs/en/monitoring-usage#traces-beta) to model requests for a base URL that isn't Anthropic's, and in a workload that URL is `llm.afakt.internal`. By default, then, no `traceparent` goes to the provider.
 
-- **A user's `1` is overridden.** With it, Claude Code [added the header](trials.md#model-requests) to requests to the made-up provider, and the managed `0` stopped that.
-- **Claude Code sent the header only with telemetry on.** With telemetry off, the same `1` didn't add it. The telemetry is the one that afakt's settings take over, so the header would have the ID of a span in a trace that afakt gets.
-- **Without the variable,** Claude Code didn't add the header for an address that isn't Anthropic's. The `0` matters only against a `1`.
+**A user who sets `1` in their own workload gets what Claude Code does with it.** Claude Code adds the header to its model requests, and the gateway passes it on like the harness's other headers. By Claude Code's documentation, the header then also goes to Model Context Protocol (MCP) servers that it reaches over HTTP, and the commands that it starts get `TRACEPARENT`. In [trials](trials.md#model-requests), these were the IDs in the header:
 
-One could read this as a change to a request that the user had asked for. The operator rules on it with [choice 4](index.md#decisions-to-make).
+| `TRACEPARENT` in the harness's environment | Trace ID in the header |
+| --- | --- |
+| Unset | The one of Claude Code's own spans |
+| Set | The one in the variable, which `claude -p` continues |
+
+**For that reason, afakt keeps its trace context out of the harness's environment.** [`observability-015`](../../../../../rules/engineering/observability.yaml#observability-015) says that afakt's trace never goes to a service that afakt doesn't run.
+
+- **afakt sets neither `TRACEPARENT` nor `TRACESTATE` for a harness,** and no code on `main` does. The [`traceparent` of a call to the guest](../../engineering/architecture/workloads/vm-control-api.md) stays with the call, and never becomes a variable of a command (proposed).
+- **The proxy's own `traceparent` doesn't reach the provider.** It's on the [outer request](../../engineering/architecture/workloads/network-credentials.md) to the server, and the gateway sends the harness's inner request.
+- **The ID that Claude Code makes isn't afakt's** (proposed reading of the rule). The server gets the spans of that trace, and passes its ID on only [as a hash](identity-and-content.md#identity).
+
+A `TRACEPARENT` that the user sets themselves is theirs, and Claude Code continues it. [Piece 13](steps.md) tests that afakt sets neither variable.
 
 ## Changes by a task
 
@@ -94,7 +101,7 @@ Since a task is untrusted, the trials tried what it can do to these settings.
 | --- | --- | --- |
 | A repository's `.claude/settings.json` or `.codex/config.toml` | Ignored: address and content | Ignored, with a warning |
 | The user's settings, `--settings`, or `-c` | The address stays. Content switches take effect | The pinned exporters stay. `log_user_prompt` takes effect |
-| A setting that adds trace headers to model requests | The managed `0` holds against the user's settings and the environment | The pin holds against `-c` and the user's config, and Codex warns |
+| A setting that adds trace headers to model requests | Claude Code [adds `traceparent`](#traceparent), and afakt doesn't stop it | The pin holds against `-c` and the user's config, and Codex warns |
 | A forged `OTEL_RESOURCE_ATTRIBUTES` in the user's settings | Arrives as resource and metric attributes. The server removes the [claims](identity-and-content.md#claims-of-identity-or-owner) and resource attributes that aren't listed. Another key that Claude Code [copies to its events](https://code.claude.com/docs/en/monitoring-usage#standard-attributes) passes on records | Not tried |
 | `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` | The managed `delta` holds | It takes effect, and the server refuses the run's points |
 | A program that sends to `otel.afakt.internal` itself | Possible. The server treats it like the harness | Same |

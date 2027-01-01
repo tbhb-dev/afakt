@@ -26,6 +26,7 @@ sidebar: {label: Trials, order: 5}
 - **Content:** marked texts stood for the content. The trial put them in the prompt and the command, in a file that the command reads, and in the provider's answer and error.
 - **A second round,** on 2027-01-01, ran the same versions, with the digests of the image, in a network namespace with loopback only. Its stand-in provider didn't take WebSockets, so Codex fell back to HTTPS.
 - **A third round,** on 2027-01-01, ran the same versions, with the digests of the image, on Linux on x86-64, in a network namespace with loopback only. It had its own stand-in provider and collector, over plain HTTP with JSON bodies. Its made-up sign-in tokens had 105 characters for Claude Code and 196 for Codex. The commands were `claude -p` and `codex exec` without the other options of a launch, and the provider again didn't take WebSockets.
+- **A fourth round,** on 2027-01-01, ran Claude Code only, at the same version and digest, on x86-64, in a network namespace with loopback only. It looked at `traceparent`: `claude -p` with one text answer and no tool, against a stand-in provider, with the traces exporter alone, over plain HTTP with JSON bodies. The variables were in the program's environment.
 
 ## Content
 
@@ -57,8 +58,12 @@ Each harness's requests to the provider, with telemetry as the settings page has
 | Claude Code, `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1` in the user's settings or the environment, with telemetry on | A `traceparent` header |
 | The same, with `0` in the managed settings | None |
 | Codex, `trace_exporter = "none"` in `requirements.toml`, with `-c` or a user's config that turns it on, and a forged `TRACEPARENT` | None |
+| Claude Code, `1`, telemetry on, no `TRACEPARENT`, fourth round | `traceparent` with the trace ID of Claude Code's own span |
+| The same, with `TRACEPARENT` in the environment | `traceparent` with the trace ID of that variable, which the span had too |
+| Claude Code, variable unset, telemetry on, with `TRACEPARENT`, fourth round | No `traceparent`. The span still had the variable's trace ID |
+| Claude Code, `1`, telemetry off, with or without `TRACEPARENT`, fourth round | No `traceparent` |
 
-The third round looked only for `traceparent` and `tracestate`. Values of headers and of the body weren't compared. The [settings](harness-settings.md#files) keep Codex's trace exporter off and set Claude Code's variable to `0`.
+The third round looked only for `traceparent` and `tracestate`, and didn't compare values of headers or of the body. The fourth looked at those two headers, and no request had `tracestate`. The [settings](harness-settings.md#files) keep Codex's trace exporter off and don't set Claude Code's variable.
 
 ## Settings and failure
 
@@ -90,6 +95,8 @@ The third round looked only for `traceparent` and `tracestate`. Values of header
 - A long run, subagents, Model Context Protocol (MCP) servers, or a repository with its own plugins.
 - A collector in front of Loki, Tempo, or Mimir.
 - A real provider's error. Only the stand-in repeated a request.
+- `user.email`, because no trial signed in.
+- `traceparent` on requests to MCP servers, and in an interactive session.
 - The filter, the lists, and the server's check for the token. Their code doesn't exist yet.
 
 ## Tests that the pieces bring
@@ -102,6 +109,8 @@ The third round looked only for `traceparent` and `tracestate`. Values of header
 
 **A repeated request doesn't leak the token.** For each harness, at the image's versions, the stand-in provider repeats the whole request with its headers in an error, with a made-up token that the server put in. The harness's telemetry goes through the server's filter. The error's text arrives at the collector's stand-in, which doesn't get any part of that token of 12 characters or more. For Codex, the error is a failed stream with an answer after it, so that the events go out.
 
-**Content doesn't get out of the real programs by name.** Claude Code and Codex run against the made-up provider through the server's filter, with marked texts for the prompt, the command, the output, and the answer. Runs with an API error and a failing tool are among them. Without `include`, the collector must not get a mark anywhere except in error text, which passes. With `include`, the collector gets prompts and tool content, and still no body. The model requests must not have trace headers, also when a user's settings ask for them. A run with a cumulative preference for Codex's metrics gets its points refused.
+**A restart doesn't lose the check.** The server restarts. Before any model request, a stand-in proxy sends an export from before, with the instance's current token in an error text. Nothing of the token arrives.
+
+**Content doesn't get out of the real programs by name.** Claude Code and Codex run against the made-up provider through the server's filter, with marked texts for the prompt, the command, the output, and the answer. Runs with an API error and a failing tool are among them. Without `include`, the collector must not get a mark anywhere except in error text, which passes. With `include`, a content field arrives only as `[present]` or as a word count, so a mark there fails the test too. Bodies still don't arrive. At the defaults, the model requests must not have trace headers. With a user's `CLAUDE_CODE_PROPAGATE_TRACEPARENT=1`, the header's trace ID must be the one of Claude Code's own spans. A run with a cumulative preference for Codex's metrics gets its points refused.
 
 **Each run of the real programs lists the new names,** and fails if a marked text is in a field that it doesn't expect to have it, such as one under a new name. It runs before the image takes a new version. [The pieces](steps.md) bring it for logs and spans first, because it's what catches a new content field.
