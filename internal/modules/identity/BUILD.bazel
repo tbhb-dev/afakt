@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "identity",
     srcs = [
+        "af.go",
         "authority.go",
         "certificate.go",
         "config.go",
