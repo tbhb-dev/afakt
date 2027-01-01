@@ -379,6 +379,28 @@ js_test(
     entry_point = "search.test.mjs",
 )
 
+js_test(
+    name = "term_cards_test",
+    size = "small",
+    data = [
+        "src/terms/match.ts",
+        ":node_modules/parse5",
+    ],
+    entry_point = "term-cards.test.mjs",
+)
+
+playwright_js_test(
+    name = "term_cards_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/parse5",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "term-cards-page.test.mjs",
+)
+
 playwright_js_test(
     name = "terms_page_test",
     data = glob([
@@ -475,6 +497,7 @@ playwright_js_test(
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([
+        "src/constraints/*.yaml",
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",
@@ -604,6 +627,11 @@ CONTROL_CODE = [
     "//internal/support/guestconn:repo_files",
     "//internal/support/health:repo_files",
     "//internal/support/telemetry:repo_files",
+    "//internal/modules/workloads/afaktworkloadproxy:repo_files",
+    "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
+    "//internal/modules/workloads/internal/guest/agent:repo_files",
+    "//internal/platform/spiffe/guestcheck:repo_files",
+    "//internal/platform/telemetry:repo_files",
 ]
 
 js_test(

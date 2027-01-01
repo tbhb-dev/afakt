@@ -5,8 +5,11 @@
 package guesttest
 
 import (
+	"context"
 	"crypto/tls"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"slices"
@@ -15,8 +18,15 @@ import (
 	"syscall"
 	"testing"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guestclient"
 )
+
+// Session is the host's end of a guest's link.
+type Session = guestclient.Session
+
+// ErrHandshake is a sign-in that the TLS handshake ended.
+var ErrHandshake = guestclient.ErrHandshake
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
@@ -24,16 +34,12 @@ var _ error = syscall.Errno(0)
 // Drive exercises the guest API up through shutdown. Captured returns the
 // program endpoint after the guest configures its network.
 func Drive(
-	t *testing.T, conn net.Conn, host tls.Certificate, guest []byte, model string,
+	t *testing.T, conn net.Conn, host tls.Certificate, model string,
 	captured func() string, dial func(*testing.T, string) *net.TCPConn,
 ) {
 	t.Helper()
 
-	session, err := guestclient.Connect(
-		t.Context(),
-		conn,
-		guestclient.Identity{Certificate: host, Guest: guest},
-	)
+	session, err := SignIn(t.Context(), conn, host)
 	if err != nil || session == nil {
 		t.Fatal(err)
 
@@ -47,41 +53,44 @@ func Drive(
 	echoes(t, session)
 	cancels(t, session)
 	connections(t, session, captured(), model, dial)
-	shutsDown(t, session)
+	Save(t, session)
 }
 
-// makeContainer creates and starts a container that's held open for commands.
-func makeContainer(t *testing.T, session *guestclient.Session, model string) {
+// SignIn signs in the guest on conn, as the host that has this certificate. It closes conn if that fails.
+func SignIn(
+	ctx context.Context, conn net.Conn, host tls.Certificate,
+) (*guestclient.Session, error) {
+	session, err := guestclient.Connect(ctx, conn, guestclient.Identity{Certificate: host})
+	if err != nil {
+		return nil, fmt.Errorf("guest: %w", err)
+	}
+
+	return session, nil
+}
+
+// Hold creates the container that params describes, held open for commands, and starts it.
+func Hold(t *testing.T, session *guestclient.Session, params guestv1.ContainerCreateParams) {
 	t.Helper()
 
-	const digestBytes = 32
+	var create guestclient.ContainerCreate
 
-	names := []string{model}
-	rules := guestclient.TaskSecurity{Landlock: guestclient.LandlockRulesNone}
+	data, err := json.Marshal(params)
+	if err == nil {
+		err = json.Unmarshal(data, &create)
+	}
 
-	created, err := session.CreateContainerWithResponse(t.Context(), guestclient.ContainerCreate{
-		Name:          "main",
-		Disk:          "image",
-		Digest:        "sha256:" + strings.Repeat("ab", digestBytes),
-		User:          "0",
-		Hold:          true,
-		Names:         &names,
-		Security:      guestclient.Security{Exec: rules, Main: nil},
-		Args:          nil,
-		CaCertificate: nil,
-		Env:           nil,
-		ImageEnv:      nil,
-		Stdin:         false,
-		Tty:           false,
-		WorkingDir:    nil,
-	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := session.CreateContainerWithResponse(t.Context(), create)
 	if err != nil || created == nil || created.JSON200 == nil {
 		t.Fatal(err)
 	}
 
 	started, err := session.StartContainerWithResponse(
 		t.Context(),
-		"main",
+		create.Name,
 		guestclient.ContainerStart{
 			TaskId: nil, TtySize: nil,
 		},
@@ -91,11 +100,56 @@ func makeContainer(t *testing.T, session *guestclient.Session, model string) {
 	}
 }
 
-func execute(t *testing.T, session *guestclient.Session, commandID string, args ...string) {
+// makeContainer creates and starts a container that's held open for commands.
+func makeContainer(t *testing.T, session *guestclient.Session, model string) {
+	t.Helper()
+
+	const digestBytes = 32
+
+	var params guestv1.ContainerCreateParams
+
+	params.Name, params.Disk, params.User, params.Hold = "main", "image", "0", true
+	params.Digest = "sha256:" + strings.Repeat("ab", digestBytes)
+	params.Names = &[]string{model}
+	params.Security.Exec.Landlock = guestv1.LandlockRulesNone
+
+	Hold(t, session, params)
+}
+
+// Command is a command with its whole input, which the guest runs in the container of [Hold].
+type Command struct {
+	ID, Dir string // An empty Dir is the container's.
+	Input   string // An empty Input leaves the command's input alone.
+	Args    []string
+}
+
+// Run runs command to its end, and returns its output, its error output and its exit status, quoted.
+func Run(t *testing.T, session *guestclient.Session, command Command) string {
+	t.Helper()
+
+	var dir *string
+	if command.Dir != "" {
+		dir = &command.Dir
+	}
+
+	execute(t, session, command.ID, dir, command.Args...)
+
+	if command.Input != "" {
+		feed(t, session, command.ID, command.Input)
+	}
+
+	out, errs, code := output(t, session, command.ID)
+
+	return fmt.Sprintf("%q %q %d", out, errs, code)
+}
+
+func execute(
+	t *testing.T, session *guestclient.Session, commandID string, dir *string, args ...string,
+) {
 	t.Helper()
 
 	answer, err := session.ExecWithResponse(t.Context(), guestclient.Exec{
-		Id: commandID, Command: guestclient.Command{Args: args, Dir: nil, Env: nil},
+		Id: commandID, Command: guestclient.Command{Args: args, Dir: dir, Env: nil},
 		Container: nil, Tty: nil, TtySize: nil,
 	})
 	if err != nil || answer == nil || answer.JSON200 == nil || !answer.JSON200.Started {
@@ -103,34 +157,60 @@ func execute(t *testing.T, session *guestclient.Session, commandID string, args 
 	}
 }
 
-// output reads a command's output to its end, and its exit status.
-func output(t *testing.T, session *guestclient.Session, commandID string) (string, int) {
+// feed gives a command its whole input, and then the input's end.
+func feed(t *testing.T, session *guestclient.Session, commandID, data string) {
+	t.Helper()
+
+	input, err := session.Input(t.Context(), commandID)
+	if err != nil || input == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	_, err = input.Write([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = input.CloseWrite(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// output reads a command's output and error output to their ends, and its exit status.
+func output(t *testing.T, session *guestclient.Session, commandID string) (string, string, int) {
 	t.Helper()
 
 	stream, err := session.Output(t.Context(), commandID, 0)
 	if err != nil || stream == nil {
 		t.Fatal(err)
 
-		return "", 0
+		return "", "", 0
 	}
 
 	defer func() { _ = stream.Close() }()
 
-	var text strings.Builder
+	var out, errs strings.Builder
 
 	code := -1
 
 	for {
 		event, err := stream.Next()
 		if errors.Is(err, io.EOF) {
-			return text.String(), code
+			return out.String(), errs.String(), code
 		}
 
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		_, _ = text.Write(event.Data)
+		if event.Type == guestclient.TaskEventTypeStderr {
+			_, _ = errs.Write(event.Data)
+		} else {
+			_, _ = out.Write(event.Data)
+		}
 
 		if event.Code != nil {
 			code = *event.Code
@@ -142,28 +222,12 @@ func output(t *testing.T, session *guestclient.Session, commandID string) (strin
 func echoes(t *testing.T, session *guestclient.Session) {
 	t.Helper()
 
-	execute(t, session, "one", "/bin/sh", "-c", "read line; echo got $line; echo oops >&2; exit 3")
-
-	input, err := session.Input(t.Context(), "one")
-	if err != nil || input == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	_, err = input.Write([]byte("typed\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = input.CloseWrite(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	text, code := output(t, session, "one")
-	if !strings.Contains(text, "got typed\n") || !strings.Contains(text, "oops\n") || code != 3 {
-		t.Errorf("got %q with %d", text, code)
+	got := Run(t, session, Command{
+		ID: "one", Dir: "/", Input: "typed\n",
+		Args: []string{"/bin/sh", "-c", "read line; echo got $line; echo oops >&2; exit 3"},
+	})
+	if want := `"got typed\n" "oops\n" 3`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
@@ -171,14 +235,14 @@ func echoes(t *testing.T, session *guestclient.Session) {
 func cancels(t *testing.T, session *guestclient.Session) {
 	t.Helper()
 
-	execute(t, session, "two", "sleep", "600")
+	execute(t, session, "two", nil, "sleep", "600")
 
 	canceled, err := session.CancelCallWithResponse(t.Context(), "two")
 	if err != nil || canceled == nil {
 		t.Fatal(err)
 	}
 
-	_, code := output(t, session, "two")
+	_, _, code := output(t, session, "two")
 	if code != 128+int(syscall.SIGKILL) {
 		t.Errorf("want the canceled command killed, got %d", code)
 	}
@@ -362,8 +426,8 @@ func asks(t *testing.T, session *guestclient.Session) {
 	}
 }
 
-// shutsDown saves the guest's disks, after which the guest ends without an error.
-func shutsDown(t *testing.T, session *guestclient.Session) {
+// Save saves the guest's disks, after which the guest ends without an error.
+func Save(t *testing.T, session *guestclient.Session) {
 	t.Helper()
 
 	down, err := session.ShutdownWithResponse(t.Context(), guestclient.Shutdown{GraceMs: nil})

@@ -17,7 +17,7 @@ x-afakt-verification:
   clipboard:
     method: test
     level: part
-    shows: A sequence that writes to the clipboard appears as text, from both output streams, with `exec --wait` and with `result`.
+    shows: A sequence that writes to the clipboard appears as text, from both output streams, with `run --wait` and with `result`.
   turned-text:
     method: test
     level: part

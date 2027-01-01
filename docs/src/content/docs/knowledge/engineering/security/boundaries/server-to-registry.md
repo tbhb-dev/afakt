@@ -30,7 +30,7 @@ From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 | Sign-in to the registry | The GitHub packages token |
 | Answers of the registry | The private image and its signatures |
 
-This happens each time `afakt workload create` or `run` with `--local` uses the private image. The command sends `POST /api/v1/image-pulls` to the server's Unix socket. Any other program of the user can send that request too.
+This happens each time `afakt workload create` or `run` with `--local` uses the private image, and each time a named worker of the new programs prepares an instance of it. `afakt-server-next` also signs in when somebody creates a workload from the image, to read its index or manifest and configuration. It checks no signature then, and uses nothing from the answer but the processors. The command sends `POST /api/v1/image-pulls` to the server's Unix socket. Any other program of the user can send that request too.
 
 ## What protects it
 

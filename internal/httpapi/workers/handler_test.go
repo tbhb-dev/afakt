@@ -5,6 +5,9 @@ package workers_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -18,8 +21,9 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
-	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -384,24 +388,18 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 	}
 }
 
-// noGrants stands in for the secrets module, which no route here calls.
-type noGrants struct{}
+// noSignatures is a check that no route here reaches.
+type noSignatures struct{}
 
-func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]secrets.Data, error) {
-	return nil, secrets.ErrNotFound
+func (noSignatures) VerifyImage(context.Context, string, [][]byte, string) error {
+	return afaktdistrib.ErrSignature
 }
-
-func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
-	return secrets.ErrNotAllowed
-}
-
-func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
 
 // noContent stands in for the store of output, which no route here calls.
 type noContent struct{ afaktserver.ContentStore }
 
 // stored returns a client of the routes on the real module, with a worker that has
-// reported and the labels network and floor, at revision 2.
+// joined and the labels network and floor, at revision 2.
 func stored(t *testing.T) (*sdk.Client, string) {
 	t.Helper()
 
@@ -413,25 +411,45 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: noContent{nil}, Project: project, Version: version,
-		Audit: new(audittest.Logger), Log: slog.New(slog.DiscardHandler),
+		DB: opened.For(
+			"workloads",
+		),
+		DeploymentID: opened.DeploymentID,
+		Secrets:      secretstest.NewWorkloadGrants(),
+		Content:      noContent{nil},
+		Signatures:   noSignatures{},
+		CacheDir:     t.TempDir(),
+		Registry:     nil,
+		Project:      project,
+		Version:      version,
+		Audit:        new(audittest.Logger),
+		Log:          slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	var report workloads.Report
+	joins := module.Joins()
 
-	report.ID, report.Name, report.Version = fixtureWorker, fixtureName, version
-	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
-
-	_, err = module.Reports().Report(t.Context(), report)
+	token, err := joins.CreateToken(t.Context(), "uid:test")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = module.Directory().Label(t.Context(), fixtureName, fixtureWorker, 1,
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined, err := joins.Join(t.Context(), workloads.Join{
+		TokenID: token.ID, LastingKey: key.Public(), Name: fixtureName, Version: version,
+		OS: "linux", Architecture: "amd64", Hypervisor: "",
+	}, "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = module.Directory().Label(t.Context(), fixtureName, joined.ID, 1,
 		[]workloads.LabelChange{
 			{Op: workloads.LabelAdd, Key: "network", Value: "home"},
 			{Op: workloads.LabelAdd, Key: "floor", Value: "1"},
@@ -440,7 +458,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 		t.Fatal(err)
 	}
 
-	return owner(t, module.Directory()), `"` + fixtureWorker + `:2"`
+	return owner(t, module.Directory()), `"` + joined.ID + `:2"`
 }
 
 // operations returns a patch that adds this many labels.
@@ -518,7 +536,7 @@ func TestWorkerLabelChanges(t *testing.T) {
 		through, tag := stored(t)
 
 		got := send(t, through, http.MethodPatch, fixtureRoute, body, tag)
-		if got.status != http.StatusOK || got.tag != `"`+fixtureWorker+`:3"` ||
+		if got.status != http.StatusOK || got.tag != strings.Replace(tag, `:2"`, `:3"`, 1) ||
 			!strings.Contains(got.body, says) {
 			t.Errorf("%.80s: %d %q %s", body, got.status, got.tag, got.body)
 		}

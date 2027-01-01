@@ -43,7 +43,7 @@ build_targets() {
 case "$(uname -s)" in
 Linux)
   commands=(//cmd/afakt //cmd/afakt-server //cmd/afakt-worker //cmd/afakt-workload //cmd/afaktup
-    //cmd/afakt-next //cmd/afakt-server-next //cmd/afakt-worker-next
+    //cmd/af-next //cmd/afakt-next //cmd/afakt-server-next //cmd/afakt-worker-next
     //cmd/afakt-workload-next //cmd/afakt-workload-proxy-next //cmd/afaktup-next)
   build_targets linux_amd64 "${commands[@]}"
   build_targets linux_amd64 //cmd/afakt-guest-init:guest_amd64
@@ -60,6 +60,7 @@ Darwin)
   build_targets darwin_arm64 //cmd/afakt-worker
   build_targets darwin_arm64 //cmd/afakt-workload
   build_targets darwin_arm64 //cmd/afaktup
+  build_targets darwin_arm64 //cmd/af-next
   build_targets darwin_arm64 //cmd/afakt-next
   build_targets darwin_arm64 //cmd/afakt-server-next
   build_targets darwin_arm64 //cmd/afakt-worker-next

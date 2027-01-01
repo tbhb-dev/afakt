@@ -14,9 +14,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -30,6 +32,7 @@ import (
 
 var errIncomplete = errors.New(
 	"workloads needs a database and its ID, the grants of secrets, a content store, " +
+		"a check of image signatures, a folder for the image cache, " +
 		"the server's project and version, an audit log, and a log",
 )
 
@@ -46,6 +49,11 @@ type Deps struct {
 	Secrets secrets.WorkloadGrants
 	// Content holds the bytes of the inputs and the output of instances.
 	Content ContentStore
+	// Signatures checks who signed afakt's private image, which CacheDir keeps.
+	Signatures afaktdistrib.ImageSignatures
+	CacheDir   string
+	// Registry reaches the registry of that image. Nil is the default one.
+	Registry http.RoundTripper
 	// Project is the ID of the server's project.
 	Project string
 	// Version is the server's.
@@ -56,6 +64,10 @@ type Deps struct {
 	//exhaustruct:optional
 	Now func() time.Time
 	Log *slog.Logger
+	// ReportWait, which only a test sets, ends a report's wait for news this long
+	// after its save, and so before the hold does. Zero leaves the hold.
+	//exhaustruct:optional
+	ReportWait time.Duration
 }
 
 // Module is the module of workloads in the server.
@@ -66,6 +78,7 @@ type Module struct {
 	records app.WorkloadReader
 	lister  app.WorkloadLister
 	content *app.ContentService
+	images  *app.SignedImages
 	workers *app.Directory
 	joins   *app.AuditedJoins
 	project string
@@ -75,18 +88,25 @@ type Module struct {
 	// stopped closes when [Module.Run] ends, and stop closes it.
 	stopped chan struct{}
 	stop    func()
+	// reportWait is [Deps.ReportWait].
+	reportWait time.Duration
 }
 
 type deployments func(context.Context) (string, error)
 
 func (d deployments) DeploymentID(ctx context.Context) (string, error) { return d(ctx) }
 
+// complete says whether the server has given everything that the module needs.
+func (d Deps) complete() bool {
+	return d.DB != nil && d.DeploymentID != nil && d.Secrets != nil && d.Content != nil &&
+		d.Signatures != nil && d.CacheDir != "" &&
+		d.Project != "" && d.Version != "" && d.Audit != nil && d.Log != nil
+}
+
 // New returns the module. The server makes the tables of [Migrations] before it calls
 // the module.
 func New(server Deps) (*Module, error) {
-	if server.DB == nil || server.DeploymentID == nil || server.Secrets == nil ||
-		server.Content == nil || server.Project == "" || server.Version == "" ||
-		server.Audit == nil || server.Log == nil {
+	if !server.complete() {
 		return nil, errIncomplete
 	}
 
@@ -116,11 +136,14 @@ func New(server Deps) (*Module, error) {
 		records:  app.NewWorkloadReader(deps),
 		lister:   saved,
 		content:  app.NewContentService(deps, server.Project, time.Now),
+		images:   signedImages(server, server.Log),
 		project:  server.Project,
 		log:      server.Log,
 		requests: requests,
 		stopped:  stopped,
 		stop:     sync.OnceFunc(func() { close(stopped) }),
+
+		reportWait: server.ReportWait,
 	}, nil
 }
 
@@ -164,10 +187,12 @@ func (m *Module) RemoveWorker(
 }
 
 // Run takes back reservations of silent workers and deletes content that nothing
-// refers to, until ctx ends. It then ends the wait of every open report.
+// refers to, until ctx ends. It then ends the wait of every open report, and every
+// pull of the private image.
 func (m *Module) Run(ctx context.Context) error {
 	watched := app.Watch(ctx, m.log, m.deps)
 	defer watched()
+	defer m.images.Close()
 
 	// The server holds the lock of its database, so it alone sweeps.
 	swept := m.content.Start(ctx, m.log, true)

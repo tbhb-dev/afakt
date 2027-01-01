@@ -28,7 +28,7 @@ import (
 const testWebhookKey = "a-webhook-key-for-this-test-only"
 
 func TestServerReceivesGitHubWebhook(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	config := writeEventFixture(t, dir, "config.toml", `
@@ -74,7 +74,7 @@ webhook_port = 0
 
 // The error about a key file names the variable that this program reads.
 func TestServerNamesItsWebhookKeyVariable(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	config := writeEventFixture(t, dir, "config.toml", `
@@ -100,7 +100,7 @@ webhook_address = "127.0.0.1"
 }
 
 func TestServerRelaysOutbox(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dir := shortfoldertest.Data(t)
 	reader, bus := startEventServer(t, dir, emptyEnv)

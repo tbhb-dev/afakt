@@ -14,6 +14,26 @@ generated:
       at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
+x-afakt-paths:
+  - api/guest/v1/
+  - internal/guest/agent/
+  - internal/guest/hostconn/
+  - internal/guest/patch/
+  - internal/adapter/inbound/guestconn/
+  - internal/adapter/supervisor/attach.go
+  - internal/adapter/supervisor/commands.go
+  - internal/adapter/supervisor/failures.go
+  - internal/adapter/supervisor/guest.go
+  - internal/adapter/supervisor/port.go
+  - internal/adapter/supervisor/save.go
+  - internal/support/guestconn/
+  - internal/support/wire/
+  - internal/support/wirecheck/
+  - internal/httpapi/guest/
+  - internal/modules/workloads/internal/adapters/supervisor/port.go
+  - internal/modules/workloads/internal/adapters/supervisor/session.go
+  - internal/modules/workloads/internal/guest/agent/
+  - internal/modules/workloads/internal/guest/patch/
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
@@ -73,17 +93,15 @@ A local workload on `main` has no proxy yet. There, the connection ends at the s
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s default. At startup the call sets `timeout_ms` to 5,000 and the host waits 6 s, within the 20 s boot budget |
 
 - **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
-- **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It doesn't show a certificate or need a secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection).
+- **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection. The host answers one handshake at a time, and the first one that completes is the only one of the boot.
+- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It doesn't show a certificate or need a secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection). It takes one sign-in from that machine for each boot.
+- **Without the right certificate, the guest's HTTP/2 server never starts.** A handshake that breaks off closes this socket. One that stalls delays the next one until its time limit.
 - **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
 
-**On `main`, each end still shows a certificate,** until the [step that replaces both](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps). Each boot has one for the host and one for the guest, which sign themselves, and each end trusts only the other's. The host's has the fixed name `guestconn.afakt.internal`. [Workload identity](identity.md#from-the-guest-to-the-host) has the details.
-
-- **The host refuses a guest without the right certificate,** and nothing of it gets to the HTTP/2 parser. A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
-- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
+**The present `afakt` programs differ,** until the new ones [replace them](../../../rfcs/0018-module-layout/index.md). Each end shows a certificate, as [workload identity](identity.md#from-the-guest-to-the-host) describes.
 
 ### Hello
 

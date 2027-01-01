@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,8 +29,6 @@ import (
 const (
 	guestMemory   = "8GiB"
 	mainContainer = "main"
-	guestArch     = "amd64"
-	guestOS       = "linux"
 	noStore       = "no-store"
 	audiencesKey  = "audiences"
 	csrKey        = "certificateRequest"
@@ -54,8 +51,8 @@ func instancePath(instanceID, what string) string {
 	return "/v1/workload-instances/" + instanceID + "/" + what
 }
 
-// holder is a worker that has joined, and also reports and claims on link.sock, where
-// those routes still are.
+// holder is a worker that has joined, and also reports and claims on the worker API,
+// with its certificate.
 type holder struct {
 	*joiner
 
@@ -71,23 +68,6 @@ func (s *testServer) newHolder(name string) *holder {
 	return &holder{joiner: s.joined(name), run: 1, sequence: 0, instances: nil}
 }
 
-// linkClient reaches the routes of link.sock.
-func (s *testServer) linkClient() *worker.ClientWithResponses {
-	s.t.Helper()
-
-	using := unixClient(filepath.Join(s.dir, linkSocketFile))
-	using.Timeout = startLimit // A report waits for up to 10 seconds.
-
-	client, err := worker.NewClientWithResponses("http://unix", worker.WithHTTPClient(using))
-	if err != nil || client == nil {
-		s.t.Fatal(err)
-
-		return new(worker.ClientWithResponses) // For the nil analyzer.
-	}
-
-	return client
-}
-
 // report sends a report of the worker, which says that it has room, and returns the
 // reservations for it.
 func (h *holder) report() []worker.WorkerReservation {
@@ -100,13 +80,12 @@ func (h *holder) report() []worker.WorkerReservation {
 
 	var report worker.WorkerReport
 
-	report.Id, report.Name, report.Version = h.id, h.name, testVersion
-	report.Run, report.Sequence = h.run, h.sequence
+	report.Run, report.Sequence, report.Version = h.run, h.sequence, testVersion
 	report.Labels = worker.WorkerReportLabels{
-		Os: guestOS, Architecture: guestArch, Hypervisor: "cloud-hypervisor",
+		Os: testOS, Architecture: testArch, Hypervisor: testHypervisor,
 	}
 	report.Capacity, report.Allocatable = size, size
-	report.WorkloadOverhead = worker.WorkerOverhead{Memory: "512MiB"}
+	report.WorkloadOverhead = worker.WorkerOverhead{Memory: testOverhead}
 	report.Conditions = []worker.WorkerReportCondition{{
 		Type:   worker.WorkerReportConditionTypeReady,
 		Status: worker.WorkerReportConditionStatusTrue, Reason: "",
@@ -115,7 +94,7 @@ func (h *holder) report() []worker.WorkerReservation {
 	report.Instances = new(append([]worker.WorkerReportInstance{}, h.instances...))
 	report.Complete = new(true)
 
-	got, err := h.server.linkClient().ReportWorkerWithResponse(t.Context(), report)
+	got, err := h.wire().ReportWorkerWithResponse(t.Context(), report)
 	if err != nil || got.JSON200 == nil {
 		t.Fatalf("report: %v", err)
 
@@ -140,6 +119,15 @@ type claimed struct {
 func (s *testServer) create(profile string) workloads.Workload {
 	s.t.Helper()
 
+	return s.createWith(profile, nil)
+}
+
+// createWith makes a workload with these credentials in its spec.
+func (s *testServer) createWith(
+	profile string, credentials []workloads.WorkloadCredential,
+) workloads.Workload {
+	s.t.Helper()
+
 	var spec workloads.WorkloadSpec
 
 	spec.Type = workloads.WorkloadSpecTypeJob
@@ -151,6 +139,10 @@ func (s *testServer) create(profile string) workloads.Workload {
 
 	if profile != "" {
 		spec.LlmProfile = &profile
+	}
+
+	if credentials != nil {
+		spec.Credentials = &credentials
 	}
 
 	content, err := json.Marshal(spec)
@@ -172,10 +164,16 @@ func (s *testServer) create(profile string) workloads.Workload {
 
 // claims creates a workload that the worker claims.
 func (h *holder) claims(profile string) claimed {
+	h.server.t.Helper()
+
+	return h.takes(h.server.create(profile))
+}
+
+// takes claims the first instance of a workload.
+func (h *holder) takes(created workloads.Workload) claimed {
 	t := h.server.t
 	t.Helper()
 
-	created := h.server.create(profile)
 	reservation := 0
 
 	for deadline := time.Now().Add(startLimit); reservation == 0; {
@@ -190,9 +188,8 @@ func (h *holder) claims(profile string) claimed {
 		}
 	}
 
-	got, err := h.server.linkClient().ClaimInstanceWithResponse(t.Context(),
-		created.FirstInstanceID,
-		worker.InstanceClaimRequest{Id: h.id, Run: h.run, Reservation: reservation})
+	got, err := h.wire().ClaimInstanceWithResponse(t.Context(),
+		created.FirstInstanceID, claimBody(h.run, reservation))
 	if err != nil || got.JSON200 == nil || got.JSON200.Receipt == nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -220,10 +217,9 @@ func (c claimed) end() {
 		Stdout: stream, Stderr: stream,
 	}
 
-	_, err := c.holder.server.linkClient().ConfirmInstanceEndWithResponse(t.Context(), c.instance,
+	_, err := c.holder.wire().ConfirmInstanceEndWithResponse(t.Context(), c.instance,
 		worker.InstanceEndReport{
-			Id: c.holder.id, Run: c.holder.run, Reservation: c.reservation,
-			Result: result, CreationMarker: true,
+			Run: c.holder.run, Reservation: c.reservation, Result: result, CreationMarker: true,
 		})
 	if err != nil {
 		t.Fatalf("end: %v", err)
@@ -321,6 +317,21 @@ func (s *testServer) call(
 	}
 
 	return got, err
+}
+
+// credentials asks the workload API for the credentials of an instance.
+func (s *testServer) credentials(
+	client *http.Client, instanceID string, authorization ...string,
+) answer {
+	s.t.Helper()
+
+	got, err := s.call(client, http.MethodGet, instancePath(instanceID, "credentials"), nil,
+		authorization...)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+
+	return got
 }
 
 // renew asks for these audiences with a token.

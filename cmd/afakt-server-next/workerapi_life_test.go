@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Never: a removed worker that goes on, work that gets lost over a renewal, a
+// restart that ends workloads, a worker without a server that breaks, and a secret in
+// a record.
+
+package main
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
+	"go.tbhb.dev/afakt/sdk/go/admin"
+	people "go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+// Never: a removed worker that goes on.
+func TestWorkerAPIRemovedProgramStops(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	worker := server.workerProgram()
+	first := worker.join()
+	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
+
+	server.forceRemove(first)
+	checkRemoval(t, worker, workload)
+
+	// No request follows, over more than the pause between two reports.
+	asked := server.requests()
+
+	time.Sleep(server.cycle + 2*time.Second)
+
+	if now := server.requests(); len(now) != len(asked) {
+		t.Errorf("the removed worker still asks: %q", now[len(asked):])
+	}
+
+	if !strings.Contains(worker.log.String(), "somebody removed this worker on the server") {
+		t.Error("the log doesn't say what happened")
+	}
+
+	// It joins again with a new token, and the same lasting key, as a new worker.
+	second := worker.join()
+	if second == first {
+		t.Error("a removed worker came back with its ID")
+	}
+
+	worker.ready()
+
+	// The same after a removal while the worker was away.
+	next := server.createWorkload()
+	worker.running(next.FirstInstanceID)
+	worker.stop()
+	server.forceRemove(second)
+	worker.start()
+	checkRemoval(t, worker, next)
+	// Two starts of the program, and nothing else counts.
+	checkRun(t, worker, 2)
+}
+
+// checkRun wants the number of the worker's run, which only a start of its program
+// raises, and no join or removal sets back.
+func checkRun(t *testing.T, worker *workerProgram, want int) {
+	t.Helper()
+
+	root, err := os.OpenRoot(worker.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	got, err := root.ReadFile("worker.json")
+	if err != nil || string(got) != `{"run":`+strconv.Itoa(want)+`}` {
+		t.Errorf("worker.json has %s, want run %d: %v", got, want, err)
+	}
+}
+
+// checkRemoval wants the machine gone, its disk kept, and no server.
+func checkRemoval(t *testing.T, worker *workerProgram, workload people.Workload) {
+	t.Helper()
+
+	instance := workload.FirstInstanceID
+
+	eventually(t, "the machines of a removed worker end", func() bool {
+		return len(worker.machines.Running()) == 0
+	})
+	eventually(t, "a removed worker forgets its server", func() bool {
+		return worker.joinedServer() == nil
+	})
+
+	if !slices.Contains(worker.machines.Disks(), instance) {
+		t.Errorf("the disk of %s is gone: %v", instance, worker.machines.Disks())
+	}
+
+	_, err := os.Stat(filepath.Join(worker.dir, "lasting.key"))
+	if err != nil {
+		t.Errorf("the lasting key: %v", err)
+	}
+}
+
+// Never: work that gets lost over a renewal.
+func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	worker := server.workerProgram()
+	worker.join()
+	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
+
+	before := server.count("audit", "SELECT count(*) FROM audit_events")
+	renewals := server.renewalsAsked()
+
+	var written strings.Builder
+
+	// Each step is past the next renewal of the certificate, while a report is open
+	// and output is on its way.
+	for step := range 6 {
+		worker.clock.set(30*time.Minute + time.Duration(step)*2*time.Minute)
+
+		line := "line " + strconv.Itoa(step) + "\n"
+		written.WriteString(line)
+		worker.machines.Write(workload.FirstInstanceID, line)
+
+		eventually(t, "the server has "+line, func() bool {
+			return server.output(workload) == written.String()
+		})
+		time.Sleep(time.Second)
+	}
+
+	if got := server.renewalsAsked() - renewals; got < 3 {
+		t.Errorf("%d renewals, after %d records", got, before)
+	}
+
+	// A reservation that comes during the renewals isn't missed.
+	next := server.createWorkload()
+
+	worker.clock.set(45 * time.Minute)
+	worker.machines.Exit(workload.FirstInstanceID, 0)
+	server.succeeded(workload)
+
+	if got := server.output(workload); got != written.String() {
+		t.Errorf("the output is %q, want %q", got, written.String())
+	}
+
+	worker.running(next.FirstInstanceID)
+	worker.machines.Exit(next.FirstInstanceID, 0)
+	server.succeeded(next)
+}
+
+// Never: a restart that ends workloads.
+func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	worker := server.workerProgram()
+	workerID := worker.join()
+	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
+
+	var written strings.Builder
+
+	for name, restart := range map[string]func(){
+		"the worker": func() {
+			worker.stop()
+			worker.start()
+		},
+		"the server": server.restart,
+		"both": func() {
+			worker.stop()
+			server.stop()
+			// The worker waits for the server.
+			worker.start()
+			time.Sleep(time.Second)
+			server.start(server.args...)
+		},
+	} {
+		restart()
+
+		line := name + "\n"
+		written.WriteString(line)
+		worker.machines.Write(workload.FirstInstanceID, line)
+
+		eventually(t, "after a restart of "+name+", the server has the output", func() bool {
+			return server.output(workload) == written.String()
+		})
+
+		if got := server.instance(workload); got.State != people.WorkloadInstanceStateClaimed {
+			t.Errorf("after a restart of %s, the instance is %s", name, got.State)
+		}
+
+		if !slices.Contains(worker.machines.Running(), workload.FirstInstanceID) {
+			t.Errorf("a restart of %s ended the machine", name)
+		}
+	}
+
+	if got := worker.joinedServer(); got == nil || got.WorkerID == nil ||
+		*got.WorkerID != workerID {
+		t.Errorf("after the restarts, the server is %+v", got)
+	}
+
+	worker.machines.Exit(workload.FirstInstanceID, 0)
+	server.succeeded(workload)
+}
+
+// Never: a worker without a server that breaks.
+func TestWorkerAPIWithoutAServer(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	worker := server.workerProgram()
+
+	for range 2 {
+		if got := worker.joinedServer(); got != nil || worker.worker.Ready() {
+			t.Fatalf("a new worker has the server %+v", got)
+		}
+
+		worker.stop()
+		worker.start()
+	}
+
+	// The one program joins, reports and takes work.
+	worker.join()
+	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
+	worker.machines.Exit(workload.FirstInstanceID, 0)
+	server.succeeded(workload)
+	// The first start and two more, whatever the worker did in them.
+	checkRun(t, worker, 3)
+}
+
+// Never: a secret in a record.
+func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	worker := server.workerProgram()
+
+	// The join as a person does it, with the string kept for the search.
+	join := func() {
+		pasted := workloadstest.Token(t, server.apiSocket())
+		server.secrets = append(server.secrets, pasted, strings.TrimPrefix(pasted, "afakt_wt_"))
+
+		answer, err := workloadstest.Own(t, worker.socket()).JoinServerWithResponse(t.Context(),
+			admin.JoinRequest{JoinString: pasted, Name: "studio"})
+		if err != nil || answer == nil || answer.JSON200 == nil {
+			t.Fatal("join: ", err)
+
+			return
+		}
+
+		server.answers = append(server.answers, string(answer.Body))
+	}
+
+	join()
+	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
+	// A renewal, a removal, and a join with a used key.
+	renewals := server.renewalsAsked()
+
+	// Past the latest moment of a renewal, which is 32 minutes after the issue.
+	worker.clock.set(35 * time.Minute)
+	// A request has the certificate renewed. Without one, the session looks at the
+	// clock only once a minute, and a report that waits for news sends nothing.
+	worker.machines.Write(workload.FirstInstanceID, "a line\n")
+	eventually(t, "a renewal", func() bool { return server.renewalsAsked() > renewals })
+	worker.clock.set(0)
+
+	joined := worker.joinedServer()
+	if joined == nil || joined.WorkerID == nil {
+		t.Fatal("the worker has no server")
+
+		return
+	}
+
+	server.forceRemove(*joined.WorkerID)
+	eventually(t, "the removal", func() bool { return worker.joinedServer() == nil })
+	join()
+	worker.ready()
+
+	got := server.admin(http.MethodGet, workersPath)
+	server.answers = append(server.answers, string(got.body))
+
+	key, err := os.ReadFile(filepath.Join(worker.dir, "lasting.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.secrets = append(server.secrets,
+		base64.StdEncoding.EncodeToString(key)[:64], hex.EncodeToString(key)[:64])
+	server.secrets = append(server.secrets, worker.bootTokens()...)
+	searchSecrets(t, server, worker.log.String(), kept(t, worker.dir))
+}
+
+// bootTokens are the ones that boots got for their supervisors, which no record has.
+func (p *workerProgram) bootTokens() []string {
+	p.t.Helper()
+
+	tokens := p.machines.Tokens()
+	if len(tokens) == 0 {
+		p.t.Fatal("no boot asked for a token")
+	}
+
+	return tokens
+}
+
+// kept is each record that the worker's folder has, apart from its lasting key.
+func kept(t *testing.T, dir string) string {
+	t.Helper()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	var all strings.Builder
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || path == "lasting.key" {
+			return err
+		}
+
+		data, err := root.ReadFile(path)
+		all.Write(data)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return all.String()
+}
+
+// searchSecrets looks for each proof that went over the wire, and for what any
+// token, certificate request or key looks like, in all that both programs wrote.
+func searchSecrets(t *testing.T, server *testServer, workerLog, workerFolder string) {
+	t.Helper()
+
+	proofs := server.proofs()
+	if len(proofs) < 5 {
+		t.Fatalf("only %d proofs went over the wire", len(proofs))
+	}
+
+	checkNoSecrets(t, server)
+
+	for place, text := range map[string]string{
+		"the worker's log": workerLog, "the server's log": server.log.String(),
+		"an answer": strings.Join(server.answers, "\n"), "the worker's folder": workerFolder,
+	} {
+		for _, shape := range []string{
+			"afakt_wt_", "eyJ", "CERTIFICATE REQUEST", "PRIVATE KEY",
+		} {
+			if strings.Contains(text, shape) {
+				t.Errorf("%s has what starts with %q", place, shape)
+			}
+		}
+
+		for _, secret := range slices.Concat(proofs, server.secrets) {
+			if strings.Contains(text, secret) {
+				t.Errorf("%s has a secret of %d bytes", place, len(secret))
+			}
+		}
+	}
+}

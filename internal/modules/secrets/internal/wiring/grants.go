@@ -113,6 +113,23 @@ func (g *WorkloadGrants) GrantWorkload(
 	return granted, nil
 }
 
+// GrantImagePull grants what [secrets.WorkloadGrants] says.
+func (g *WorkloadGrants) GrantImagePull(
+	ctx context.Context, projectID string,
+) (secrets.Grant, error) {
+	service, _, err := g.services.Get()
+	if err != nil {
+		return secrets.Grant{}, err
+	}
+
+	grant, err := service.GrantImagePull(ctx, projectID)
+	if err != nil {
+		return secrets.Grant{}, fmt.Errorf("grant an image pull: %w", err)
+	}
+
+	return grant, nil
+}
+
 // CheckWorkloadPlaceholder returns what [secrets.WorkloadGrants] says.
 func (g *WorkloadGrants) CheckWorkloadPlaceholder(
 	ctx context.Context, projectID, name string,

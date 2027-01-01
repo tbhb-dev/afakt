@@ -39,7 +39,9 @@ func (o Options) dialLocal(dataDir string) (local, error) {
 			"with --data-dir or "+o.FolderVariable+". It's the folder that the worker runs with.")
 	case !filepath.IsAbs(folder):
 		return none, cli.NewCodeError("worker-folder-not-absolute",
-			"--data-dir and "+o.FolderVariable+" take an absolute path.")
+			"--data-dir and "+o.FolderVariable+" take the absolute path of the folder that the "+
+				"worker runs with. Replace a placeholder such as FOLDER or a relative path "+
+				"with that folder, and run the command again.")
 	}
 
 	folder = filepath.Clean(folder)
@@ -159,6 +161,7 @@ func plain() map[string]error {
 		"NameInUse":           workloads.ErrNameInUse,
 		"InvalidJoinString":   workloads.ErrInvalidJoinString,
 		"KeychainUnavailable": workloads.ErrWorkerKeychain,
+		"NoKeyStore":          workloads.ErrWorkerNoKeyStore,
 		"ServerUnavailable":   workloads.ErrWorkerServerAway,
 	}
 }

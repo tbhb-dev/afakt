@@ -15,15 +15,17 @@ interface Props {
   /** The title is a sentence, which needs smaller text than a name does. */
   sentence?: boolean
   id: string
+  /** Names that find this page first in site search. */
+  names?: string[]
   /** What the record belongs to or comes from. Each value of a label has a line of its own. */
   facts: { label: string; values: InlinePart[][] }[]
   /** Each section has its content in the slot with the name of its slug. */
   sections: { slug: string; title: string }[]
 }
-const { frontmatter, sentence = false, id, facts, sections } = Astro.props
+const { frontmatter, sentence = false, id, names, facts, sections } = Astro.props
 ---
 <StarlightPage {frontmatter} headings={sections.map(({ slug, title }) => ({ depth: 2, slug, text: title }))}>
-  <dl class:list={["record-facts", { sentence }]}>
+  <dl class:list={["record-facts", { sentence }]} data-pagefind-meta={names ? "names[data-names]" : undefined} data-names={names && JSON.stringify(names)}>
     <dt>ID</dt>
     {/* Without a weight, Pagefind joins the ID with the text beside it, and no search finds it. */}
     <dd><code data-pagefind-weight="10">{id}</code></dd>

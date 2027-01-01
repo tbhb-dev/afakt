@@ -184,12 +184,12 @@ func senderRefusals() []refused {
 		{
 			"another worker",
 			func(_ *memory, c *workloads.Claim) { c.WorkerID = "x" },
-			workloads.ErrClaimRefused,
+			workloads.ErrWorkloadNotFound,
 		},
 		{
 			"an older run",
 			func(_ *memory, c *workloads.Claim) { c.Run = 1 },
-			workloads.ErrClaimRefused,
+			workloads.ErrRunSuperseded,
 		},
 		{
 			"an unsaved run",
@@ -380,7 +380,7 @@ func TestPreparation(t *testing.T) {
 	other.WorkerID = "x"
 
 	got, err = claims(store).Preparation(t.Context(), other)
-	if !errors.Is(err, workloads.ErrClaimRefused) || got != none {
+	if !errors.Is(err, workloads.ErrWorkloadNotFound) || got != none {
 		t.Errorf("another worker got %+v, %v", got, err)
 	}
 
@@ -432,7 +432,9 @@ func (l *lifecycle) send(run *rapid.T, message func(workloads.Claim) error) {
 		run.Fatalf("%+v changed the instance: %v", claim, err)
 	}
 
-	if err != nil && !errors.Is(err, workloads.ErrClaimRefused) {
+	if err != nil && !errors.Is(err, workloads.ErrClaimRefused) &&
+		!errors.Is(err, workloads.ErrWorkloadNotFound) &&
+		!errors.Is(err, workloads.ErrRunSuperseded) {
 		run.Fatal(err)
 	}
 }

@@ -20,6 +20,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
     names: [Compare, ErrTooNew]
+  - file: internal/platform/database/migrate.go
+    names: [Compare, ErrTooNew]
   - file: deploy/compose/server/update.py
 ---
 

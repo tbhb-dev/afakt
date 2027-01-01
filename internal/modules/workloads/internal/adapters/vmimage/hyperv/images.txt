@@ -8,5 +8,5 @@
 # digest come from ci/release/vm-images.sh newest-next-hyperv, which takes the
 # newest next-VERSION build up to the tag next and verifies its signature. CI
 # checks the pin with ci/release/vm-images.sh check-hyperv.
-# version: next-v0.1.0-dev.10115_0ad280d
-ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@sha256:45495f6182088c443ab81bd7fb02e8e5c8f10e4a18815911763e92abd26d548e
+# version: next-v0.1.0-dev.11057_1cc643d
+ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@sha256:4df3bef3ea7a83383808ce071a29d47efd2e48c37fb0efbc95ef4a374790ea53

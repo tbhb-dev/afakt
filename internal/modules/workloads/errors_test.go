@@ -75,6 +75,8 @@ func comparableSentinels() []sentinel {
 		{workloads.ErrImageRefused, "image-token-refused"},
 		{workloads.ErrImageUnsigned, "image-not-signed"},
 		{workloads.ErrImagePull, "image-pull-failed"},
+		{workloads.ErrImageUnreachable, "image-registry-unreachable"},
+		{workloads.ErrImageProcessor, "image-for-other-processor"},
 		{
 			workloads.ErrPrivateTarget,
 			"needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, or " +
@@ -102,6 +104,7 @@ func valueSentinels() []sentinel {
 		{workloads.ErrWorkerNotFound, "worker not found"},
 		{workloads.ErrStale, "worker changed"},
 		{workloads.ErrRemoved, "worker removed"},
+		{workloads.ErrRunSuperseded, "a newer run of the worker has reported"},
 		{workloads.ErrInvalidLabel, "invalid label change"},
 		{workloads.ErrNoLabel, "no such label"},
 		{workloads.ErrTooManyLabels, "too many labels"},

@@ -5,7 +5,6 @@ package proxyproc
 
 import (
 	"errors"
-	"net"
 	"os"
 	"os/exec"
 	"syscall"
@@ -29,12 +28,6 @@ func KillWithParent(cmd *exec.Cmd) {
 
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 }
-
-// SocketPair is unavailable on Windows.
-func SocketPair() (net.Conn, *os.File, error) { return nil, nil, errors.ErrUnsupported }
-
-// SocketFile is unavailable on Windows.
-func SocketFile(net.Conn) (*os.File, error) { return nil, errors.ErrUnsupported }
 
 // Limit is the job object of a started proxy.
 type Limit struct {

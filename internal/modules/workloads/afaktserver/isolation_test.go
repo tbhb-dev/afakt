@@ -4,10 +4,11 @@
 package afaktserver_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,13 +18,14 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
-	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworker"
+	workloadsaf "go.tbhb.dev/afakt/internal/modules/workloads/af"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -58,32 +60,80 @@ type silentFaults struct{}
 
 func (silentFaults) WorkerIdentity(context.Context, *slog.Logger, app.IdentityFault) {}
 
-// overTCP serves the module's routes without a check of the caller, so that this
-// runs on every system.
-func overTCP(t *testing.T) string {
+// lines passes on each line of a log.
+type lines chan []byte
+
+func (l lines) Write(line []byte) (int, error) {
+	l <- bytes.Clone(line)
+
+	return len(line), nil
+}
+
+// overTCP serves the module's routes over TCP, so that this runs on every system.
+// Its server names the one joined worker as the caller, whose ID it also returns.
+func overTCP(t *testing.T) (string, string) {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	module, _ := run(t, log)
+	module, _ := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
+	workerID := join(t, module.Joins(), "studio")
 
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
+	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
 	if err != nil {
 		panic(err) // nilaway doesn't see that check ends the test
 	}
 
-	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
-
 	mux := http.NewServeMux()
-	forWorkers.RegisterHTTP(mux)
+	workerRoutes(module, log).RegisterHTTP(mux)
 	forPeople.RegisterHTTP(mux)
 
-	served := httptest.NewServer(mux)
-	t.Cleanup(served.Close)
+	logged := make(lines, 64)
+	served := httpserver.New(slog.New(slog.NewJSONHandler(logged, nil)), mux, httpserver.Options{
+		Addresses: []string{"127.0.0.1:0"},
+		Streams:   []string{workerhttp.ReportRoute},
+		Uncounted: []string{workerhttp.ReportRoute},
+		Caller: func(*http.Request) (httpserver.Caller, error) {
+			var caller httpserver.Caller
 
-	return served.URL
+			caller.ID = workerID
+
+			return caller, nil
+		},
+	})
+	check(t, served.Start(t.Context()))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+
+	go func() { ended <- served.Run(ctx) }()
+
+	t.Cleanup(func() {
+		cancel()
+		check(t, <-ended)
+	})
+
+	return "http://" + listening(t, logged), workerID
+}
+
+// listening returns the address that a server logs once it listens.
+func listening(t *testing.T, logged lines) string {
+	t.Helper()
+
+	var entry struct {
+		Msg     string `json:"msg"`
+		Address string `json:"address"`
+	}
+
+	for entry.Msg != "listening" {
+		select {
+		case line := <-logged:
+			check(t, json.Unmarshal(line, &entry))
+		case <-time.After(time.Minute):
+			t.Fatal("the server doesn't listen")
+		}
+	}
+
+	return entry.Address
 }
 
 // configOf is the configuration of a client of the server at address.
@@ -95,8 +145,9 @@ func configOf(address string) sdk.Config {
 	return config
 }
 
-// report runs a worker with a stand-in VM until the server has saved its report.
-func report(t *testing.T, address, level string) {
+// report runs the reports of the joined worker with a stand-in VM, until the server
+// has saved one.
+func report(t *testing.T, address, workerID, level string) {
 	t.Helper()
 
 	client, err := worker.New(configOf(address))
@@ -104,36 +155,43 @@ func report(t *testing.T, address, level string) {
 
 	state := t.TempDir()
 	computer := &measured{reports: atomic.Int32{}, answered: make(chan struct{})}
+	log := slog.New(slog.DiscardHandler)
+	server := workerapi.New(client, "")
+	machines := local.Server{Folders: func(context.Context) (folders.Folders, error) {
+		var own folders.Folders
+
+		own.State = state
+
+		return own, nil
+	}}
 
 	var reserve workloads.WorkerResources
 
-	module := afaktworker.New(afaktworker.Deps{
-		Name: "studio", Version: testVersion, Platform: "windows_amd64",
-		Reserve: reserve, Log: slog.New(slog.DiscardHandler),
+	reporter := app.Reporter{
+		Version: testVersion, Platform: "windows_amd64", Reserve: reserve,
 		Open: func(context.Context) (*app.Identity, error) {
-			return &app.Identity{
-				ID: workerID, Run: 1, Renew: nil, Close: func() error { return nil },
-			}, nil
+			return &app.Identity{Run: 1, Close: func() error { return nil }}, nil
 		},
 		Computer: computer, Hypervisor: standInVM{level}, Faults: silentFaults{},
-		Folders: local.Server{Folders: func(context.Context) (folders.Folders, error) {
-			var own folders.Folders
-
-			own.State = state
-
-			return own, nil
-		}},
-		Server: workerapi.New(client),
-	})
+		Serve: func(ctx context.Context, send func(context.Context, app.Attachment)) {
+			send(ctx, app.Attachment{WorkerID: workerID, Renewed: nil, Reached: nil})
+		},
+		Sender: server, Folders: machines, Ends: server, Instances: server, Busy: nil,
+		Gate: app.NewGate(app.Slots{}, app.FolderSlot{Folders: machines}, "windows_amd64", log),
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
+	done := make(chan struct{})
 
-	go func() { done <- module.Run(ctx) }()
+	go func() {
+		defer close(done)
+
+		reporter.Run(ctx, log)
+	}()
 
 	t.Cleanup(func() {
 		cancel()
-		check(t, <-done)
+		<-done
 	})
 
 	select {
@@ -143,8 +201,8 @@ func report(t *testing.T, address, level string) {
 	}
 }
 
-// afakt runs one command line of the workload commands against the server.
-func afakt(
+// af runs one command line of the workload commands against the server.
+func af(
 	ctx context.Context, t *testing.T, address string, stderr *notify, args ...string,
 ) (string, error) {
 	t.Helper()
@@ -158,11 +216,9 @@ func afakt(
 
 	process.LookupEnv = func(string) (string, bool) { return "", false }
 
-	module, err := workloadsafakt.New(workloadsafakt.Deps{
+	module, err := workloadsaf.New(workloadsaf.Deps{
 		Client:  func() (*sdk.Client, error) { return sdk.New(configOf(address)) },
 		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
-		Worker: nil, WorkerFolderVariable: "", Terminal: nil,
-		ServerFlags: func() string { return "" },
 	})
 	if err != nil {
 		panic(err)
@@ -213,19 +269,19 @@ func TestWeakerIsolationStated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			address := overTCP(t)
+			address, workerID := overTCP(t)
 			create := []string{"workload", "create", "--image", image}
 			before := keep(func() {})
 
 			// The server knows the level only from a report.
-			_, err := afakt(t.Context(), t, address, before, create...)
+			_, err := af(t.Context(), t, address, before, create...)
 			check(t, err)
 
-			report(t, address, test.level)
+			report(t, address, workerID, test.level)
 
 			after := keep(func() {})
 
-			printed, err := afakt(t.Context(), t, address, after, create...)
+			printed, err := af(t.Context(), t, address, after, create...)
 			check(t, err)
 
 			if before.String() != "" || after.String() != test.want ||
@@ -245,7 +301,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 				stderr.then = func() {}
 			}
 
-			_, err = afakt(ctx, t, address, stderr, "workload", "run", "--image", image)
+			_, err = af(ctx, t, address, stderr, "workload", "run", "--image", image)
 			if err == nil || stderr.String() != test.want {
 				t.Errorf("run: %v, stderr %q, want %q", err, stderr.String(), test.want)
 			}

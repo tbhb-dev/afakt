@@ -155,6 +155,8 @@ def api_group(uses = [], server = True):
         env = _REDOCLY_ENV,
         silent_on_success = False,
         tool = "//api:redocly",
+        # Otherwise the tool also gets built for the target, and Windows has no C++ toolchain here for its launcher.
+        use_execroot_entry_point = False,
     )
 
     native.genrule(

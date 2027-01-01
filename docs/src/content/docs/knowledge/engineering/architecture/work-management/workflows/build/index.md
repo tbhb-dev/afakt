@@ -11,6 +11,9 @@ tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: Overview, order: 0}
 x-afakt-relations:
   describes:
+    - ../../../../../../../../requirements/server/work-service/build-branch-moved.yaml
+    - ../../../../../../../../requirements/server/work-service/build-strangers-pull.yaml
+    - ../../../../../../../../requirements/server/work-service/build-too-big.yaml
     - ../../../../../../../../requirements/server/work-service/build-without-an-item.yaml
     - ../../../../../../../../requirements/server/work-service/no-unasked-build.yaml
 ---

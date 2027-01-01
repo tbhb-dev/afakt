@@ -35,6 +35,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
+  can-cause: [last-save-fails.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [supervise]

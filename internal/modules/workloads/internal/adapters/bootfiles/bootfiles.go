@@ -5,8 +5,6 @@ package bootfiles
 
 import (
 	"bytes"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -14,17 +12,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // BootFolder is the folder of the boot files in the initramfs.
 const BootFolder = "guestconn"
-
-// The boot files in BootFolder.
-const (
-	hostFile   = "host.der"
-	clientFile = "client.pem"
-	keyFile    = "client.key"
-)
 
 // The modes in the archive, with the type of the file, and of the new file.
 const (
@@ -34,8 +27,7 @@ const (
 )
 
 // WriteInitrd copies the initramfs at source to a new file at target, which
-// only its user can read, and appends g's files. The target holds the guest's
-// key, so end it with [DiscardInitrd].
+// only its user can read, and appends g's files. End it with [DiscardInitrd].
 func (g Guest) WriteInitrd(source, target string) (err error) {
 	original, err := os.Open(filepath.Clean(source))
 	if err != nil {
@@ -82,9 +74,8 @@ func (g Guest) archive() []byte {
 	}
 
 	add(BootFolder, folderMode, nil)
-	add(path.Join(BootFolder, hostFile), fileMode, g.HostCertificate)
-	add(path.Join(BootFolder, clientFile), fileMode, g.ClientCertificate)
-	add(path.Join(BootFolder, keyFile), fileMode, g.ClientKey)
+	add(path.Join(BootFolder, guestcheck.AuthoritiesFile), fileMode, g.Authorities)
+	add(path.Join(BootFolder, guestcheck.WorkloadIDFile), fileMode, g.WorkloadID)
 	add("TRAILER!!!", 0, nil)
 
 	return out.Bytes()
@@ -99,9 +90,8 @@ func padding(size int64) []byte {
 
 // DiscardInitrd empties the file and deletes it. A missing file is no error.
 //
-// Emptying also ends the content under the file's other names, such as a hard
-// link. Neither step erases the data from the storage. A caller records an
-// error, without the file's content, and calls again at teardown.
+// Emptying also frees the space under the file's other names, such as the hard
+// link in a VM's folder.
 func DiscardInitrd(path string) error {
 	err := errors.Join(unlessMissing(os.Truncate(path, 0)), unlessMissing(os.Remove(path)))
 	if err != nil {
@@ -109,48 +99,6 @@ func DiscardInitrd(path string) error {
 	}
 
 	return nil
-}
-
-// ReadGuest reads the files in folder and deletes them, also after an error. An
-// error names the file and holds no byte of the key.
-func ReadGuest(folder string) (Guest, error) {
-	host := filepath.Join(folder, hostFile)
-	client := filepath.Join(folder, clientFile)
-	key := filepath.Join(folder, keyFile)
-
-	guest, err := readGuest(host, client, key)
-
-	err = errors.Join(err, unlessMissing(os.Remove(host)),
-		unlessMissing(os.Remove(client)), unlessMissing(os.Remove(key)))
-	if err != nil {
-		return Guest{}, fmt.Errorf("boot files: %w", err)
-	}
-
-	return guest, nil
-}
-
-func readGuest(host, client, key string) (Guest, error) {
-	hostData, errHost := os.ReadFile(filepath.Clean(host))
-	clientData, errClient := os.ReadFile(filepath.Clean(client))
-	keyData, errOfKey := os.ReadFile(filepath.Clean(key))
-	guest := Guest{hostData, clientData, keyData}
-
-	err := errors.Join(errHost, errClient, errOfKey)
-	if err != nil {
-		return guest, err
-	}
-
-	_, err = x509.ParseCertificate(guest.HostCertificate)
-	if err != nil {
-		return guest, fmt.Errorf("%s: %w", host, err)
-	}
-
-	_, err = tls.X509KeyPair(guest.ClientCertificate, guest.ClientKey)
-	if err != nil {
-		return guest, fmt.Errorf("%s with %s: %w", client, key, err)
-	}
-
-	return guest, nil
 }
 
 // unlessMissing drops the error of a file that isn't there.

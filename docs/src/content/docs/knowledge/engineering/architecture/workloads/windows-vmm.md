@@ -17,6 +17,7 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 x-afakt-paths:
   - internal/driver/windows/hcs/
+  - internal/modules/workloads/internal/osdrivers/windows/hcs/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
@@ -89,7 +90,7 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open.
 
-Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets two pipes without a name from the supervisor, so it inherits neither. Each connection of the guest goes over one of them with `WSADuplicateSocket`, and the supervisor's orders go over the other. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets three pipes without a name from the supervisor, so it inherits none of them. With `WSADuplicateSocket`, each connection of the guest goes over one pipe, and each socket that's connected to the server over another. The supervisor's orders go over the third. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
 
 With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
@@ -139,7 +140,7 @@ Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `afakt-next` then warn on standard error:
+The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `af-next` then warn on standard error:
 
 ```text
 warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
@@ -341,13 +342,13 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 
 Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
 
-The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the present driver's package writes to a raw disk, and only that boot test calls it. As on macOS, the guest signs in with the certificates from its `initrd`.
+The driver has a boot test that a person runs by hand, in `osdrivers/windows/hcs/boottest`. It makes the files of each virtual machine with `vmfiles`, and signs the guest in with the certificates from its `initrd`, as on macOS. An earlier form of this test ran on Windows 11 with the present driver, as an account in the group. Nobody has run this one on Windows yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
-- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end.
 
 ## Open questions
 

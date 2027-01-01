@@ -74,10 +74,7 @@ func (s Supervisor) Supervise(
 
 		if booted.proxy != nil {
 			err = booted.proxy.why(err)
-
-			if booted.servers != nil {
-				_ = booted.servers.Close()
-			}
+			_ = booted.servers.Close()
 		}
 
 		return nil, err
@@ -102,6 +99,12 @@ func (s Supervisor) Supervise(
 	return session, nil
 }
 
+// limitBackstop is what the session gets past the receipt's limit. The provider
+// ends the workload at the limit: TERM, the grace period, KILL, and the save. The
+// session is cut off only if that didn't happen.
+const limitBackstop = workloads.DefaultTerminationGrace + vmprovider.SaveLimit +
+	10*time.Second
+
 func lifetime(
 	ctx context.Context,
 	receipt workloads.Receipt,
@@ -113,7 +116,7 @@ func lifetime(
 	}
 
 	if !deadline.IsZero() {
-		return context.WithDeadline(ctx, deadline)
+		return context.WithDeadline(ctx, deadline.Add(limitBackstop))
 	}
 
 	return context.WithCancel(ctx)
@@ -132,10 +135,8 @@ type booted struct {
 
 // serve gives the proxy of a boot the server, until the boot or the proxy ends.
 func (s Supervisor) serve(ctx context.Context, proxy booted) {
-	if s.Server == nil || proxy.servers == nil {
-		if proxy.servers != nil {
-			_ = proxy.servers.Close() // The proxy gets no socket.
-		}
+	if s.Server == nil {
+		_ = proxy.servers.Close() // The proxy gets no socket.
 
 		return
 	}
@@ -298,7 +299,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	cert := instance.Identity.Certificate
-	if len(cert.Certificate) == 0 || len(instance.Identity.Guest) == 0 {
+	if len(cert.Certificate) == 0 {
 		return none, errGuestIdentity
 	}
 
@@ -310,15 +311,14 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID:       instance.ID,
-		LLMProfile:       instance.Receipt.LLMProfile,
-		ServerSocket:     instance.ServerSocket,
-		HostCertificate:  cert.Certificate[0],
-		HostKey:          handover.NewKey(key),
-		GuestCertificate: instance.Identity.Guest,
-		AllowPrivate:     nil,
-		Credentials:      nil,
-		Inherited:        nil,
+		WorkloadID:      instance.ID,
+		LLMProfile:      instance.Receipt.LLMProfile,
+		ServerSocket:    instance.ServerSocket,
+		HostCertificate: cert.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		AllowPrivate:    nil,
+		Credentials:     nil,
+		Inherited:       nil,
 	}, nil
 }
 

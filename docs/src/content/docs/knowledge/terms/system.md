@@ -4,6 +4,7 @@ title: system
 x-afakt-id: 01maynqej7fzqafm3k6f0v0vcj
 description: One part of how a product is built, such as a service or a command.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [work]
 generated:
   by: claude-code/claude-opus-5-6

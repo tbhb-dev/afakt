@@ -6,7 +6,7 @@ sidebar:
 description: "The key that a guest signs in with, once for each boot."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-31"
 x-afakt-id: 01mand2t4zerktewxevaww1dge
 x-afakt-label: AF7
 x-afakt-asset-class: confidential
@@ -20,6 +20,8 @@ x-afakt-relations:
 # Key of a boot (AF7)
 
 The private key that the guest shows its certificate with when it signs in to its supervisor. It works only for its own boot, and only until the guest has signed in.
+
+Only the present programs have this key. In the new ones, `afakt-next` and the programs that go with it, the guest doesn't have a key or show a certificate. It [checks its host](../controls/one-connection-per-boot.md) instead, so this asset goes when they replace the present ones.
 
 | Class | Crosses |
 | --- | --- |

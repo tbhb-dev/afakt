@@ -17,7 +17,13 @@ sidebar: {label: Types, order: 2}
 x-afakt-paths:
   - internal/app/secrets/
   - internal/domain/secret/
+  - internal/modules/secrets/internal/domain/
+  - internal/modules/secrets/internal/app/
+  - api/server/secrets/v1/
+  - api/secrets/v1/
 x-afakt-relations:
+  derived-from:
+    - ../../../rfcs/0010-secret-types/index.md
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/server/secrets-stay-inside.yaml
@@ -90,7 +96,7 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 | `agy-login` | `signIn`, the file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey`, one key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images), until `http-basic` replaces it |
-| `github-token` | `token`, a fine-grained or classic personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `afakt-next` starts with `--github-token`, only in its requests to `api.github.com`. Planned: entries of the kinds `githubPersonalAccessToken`, `http`, and `gitPush` |
+| `github-token` | `token`, a fine-grained or classic personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `af-next` starts with `--github-token`, only in its requests to `api.github.com`. Planned: entries of the kinds `githubPersonalAccessToken`, `http`, and `gitPush` |
 | `github-app` | `appID` (public), a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet. Planned: the server alone, which makes tokens for `githubAppInstallationToken` and `gitPush` entries and for tools |
 | `http-basic` | `password`, with `username` and `hosts` (public) | `unknown` | No | Unknown | Planned: entries of the kinds `http` and `gitPush`, and image registries |
 | `http-token` | `token`, with `hosts` (public) | `unknown` | No | Unknown | Planned: entries of the kind `http` |

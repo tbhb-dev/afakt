@@ -259,7 +259,7 @@ func TestServerRoundTrip(t *testing.T) {
 
 	instance = server.Scan(t.Context()).Instances[0]
 
-	mustOK(t, server.Stop(t.Context(), instance))
+	mustOK(t, server.Stop(t.Context(), instance, 1))
 	mustOK(t, server.Clean(t.Context(), instance))
 	mustOK(t, server.Answered(t.Context(), instance, domain.EndedAnswer))
 
@@ -286,14 +286,14 @@ func refuses(t *testing.T, server local.Server, dir string) {
 	for name, err := range map[string]error{
 		"clean":    server.Clean(t.Context(), instance),
 		"answered": server.Answered(t.Context(), instance, domain.EndedAnswer),
-		"prepare":  server.Prepare(t.Context(), needs, func(int64) {}),
+		"prepare":  server.Prepare(t.Context(), needs, nil, func(int64) {}),
 		"intend":   server.Intend(t.Context(), intent),
 		"received": server.Received(t.Context(), instance, answer),
 		"cause":    server.Cause(t.Context(), instance, cause),
 		"input":    server.Input(t.Context(), instance, nil),
 		"drop":     server.DropInput(t.Context(), instance),
-		"boot":     server.Boot(t.Context(), instance, 1, nil),
-		"stop":     server.Stop(t.Context(), instance),
+		"boot":     server.Boot(t.Context(), instance, 1, nil, nil),
+		"stop":     server.Stop(t.Context(), instance, 1),
 	} {
 		if err == nil {
 			t.Errorf("%s: no error", name)

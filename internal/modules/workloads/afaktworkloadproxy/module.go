@@ -126,7 +126,7 @@ func New(deps Deps) (*Module, error) {
 		log: deps.Log, guests: deps.Guests, control: deps.Control,
 		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
 		document: document,
-		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
+		identity: guestclient.Identity{Certificate: certificate},
 		brokered: map[string]http.Handler{}, models: nil, programs: nil,
 		containers: newContainers(), supervisor: nil,
 	}

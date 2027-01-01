@@ -247,28 +247,11 @@ func (m *memory) GetWorkloadsByIDs(
 	return found, nil
 }
 
-func (m *memory) LockOrRegisterWorker(
-	ctx context.Context, report workloads.Report,
-) (domain.WorkerRow, bool, error) {
-	err := m.call(ctx, "LockOrRegisterWorker", workerRank)
-
-	row, found := m.rows[report.ID]
-	if err == nil && !found {
-		row = domain.WorkerRow{
-			ID: report.ID, Name: report.Name, Run: report.Run, Sequence: int64(report.Sequence),
-			Control: 0, Removed: false, ReportedAt: time.Now(),
-		}
-		m.rows[report.ID] = row
-	}
-
-	return row, !found, err
-}
-
 func (m *memory) SaveWorker(ctx context.Context, report workloads.Report) error {
 	err := m.call(ctx, "SaveWorker", 0)
 	if err == nil {
 		row := m.rows[report.ID]
-		row.Name, row.Run, row.Sequence = report.Name, report.Run, int64(report.Sequence)
+		row.Run, row.Sequence = report.Run, int64(report.Sequence)
 		row.ReportedAt = time.Now()
 		m.rows[report.ID] = row
 	}

@@ -36,7 +36,7 @@ func TestWorkerAPIListener(t *testing.T) {
 		},
 		"no HTTP/1.1 and no TLS 1.2": func(t *testing.T) {
 			t.Helper()
-			checkProtocols(t, member, address)
+			checkOnlyHTTP2(t, member, address)
 		},
 		"no resumed session": func(t *testing.T) {
 			t.Helper()
@@ -58,14 +58,29 @@ func TestWorkerAPIListener(t *testing.T) {
 	checkUnproven(t, member, address)
 }
 
+// Each route refuses a body over its limit before a handler reads it: 128 KiB for a
+// part of the output, and 64 KiB for a JSON message.
 func checkBodyLimit(t *testing.T, member *joiner) {
 	t.Helper()
 
-	body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", remoteAPIBody)}
+	for _, route := range provenRoutes() {
+		method, address := target(route, testInstance, 1)
+		// A join reads its body only behind its token, which another test has.
+		if method != http.MethodPost || strings.HasSuffix(route, joinPath) {
+			continue
+		}
 
-	got := member.server.must(member.held(), http.MethodPost, renewPath, body)
-	if got.status != http.StatusRequestEntityTooLarge {
-		t.Errorf("a long body: %s", got)
+		limit := 64 << 10
+		if strings.HasSuffix(route, "/output") {
+			limit = 128 << 10
+		}
+
+		body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", limit)}
+
+		got := member.server.must(member.held(), method, address, body)
+		if got.status != http.StatusRequestEntityTooLarge {
+			t.Errorf("a long body for %s: %s", route, got)
+		}
 	}
 }
 
@@ -125,37 +140,6 @@ func dialAndAsk(t *testing.T, address string, config *tls.Config) error {
 	return nil
 }
 
-func checkProtocols(t *testing.T, member *joiner, address string) {
-	t.Helper()
-
-	config := func() *tls.Config {
-		return spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
-	}
-
-	old := config()
-	old.MinVersion, old.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
-
-	// The client's own check of the protocol would stop it first.
-	first := config()
-	first.NextProtos, first.VerifyConnection = []string{"http/1.1"}, nil
-
-	none := config()
-	none.NextProtos, none.VerifyConnection = nil, nil
-
-	// These two end in the handshake, with an alert that the client reads.
-	for name, config := range map[string]*tls.Config{"TLS 1.2": old, "HTTP/1.1": first} {
-		err := dialAndAsk(t, address, config)
-		if err == nil || !strings.Contains(err.Error(), "tls: ") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-
-	err := dialAndAsk(t, address, none)
-	if err == nil {
-		t.Error("an answer without an agreed protocol")
-	}
-}
-
 func checkNoResumption(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
@@ -195,7 +179,8 @@ func checkNoResumption(t *testing.T, member *joiner, address string) {
 	}
 }
 
-// Each caller has one way at any time.
+// Each caller has one way at any time: a worker the worker API, and supervisors and
+// proxies link.sock, which has no route of a worker anymore.
 func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 
@@ -205,8 +190,6 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 		"a worker": member.held(), "a stranger": server.client(member.token.bundle, nil),
 	} {
 		for _, route := range []string{
-			"POST /v1/worker-reports",
-			"POST /v1/workload-instances/" + testInstance + "/claim",
 			"POST /v1/llm/requests",
 			"GET " + grantsPath,
 			"GET /api/v1/system/health",
@@ -223,7 +206,11 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 
 	link := unixClient(filepath.Join(server.dir, linkSocketFile))
 
-	for _, route := range []string{"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath} {
+	for _, route := range []string{
+		"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath, "POST " + reportRoute,
+		"POST /v1/workload-instances/" + testInstance + "/claim",
+		"POST /v1/workload-instances/" + testInstance + "/reissue",
+	} {
 		method, path, _ := strings.Cut(route, " ")
 
 		status, body := doRequest(t, link, method, "http://unix"+path)

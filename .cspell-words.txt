@@ -895,3 +895,6 @@ Sparkline
 uncordon
 Uncordoned
 Konva
+cloudhypervisor
+guestclient
+osdrivers

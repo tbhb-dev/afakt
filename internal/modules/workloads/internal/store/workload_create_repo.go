@@ -6,7 +6,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
@@ -53,6 +55,20 @@ func (s *Store) CreateWorkload(
 	}
 }
 
+// EarlierWorkload returns the workload that an earlier request with the key of instance
+// made, or otherwise if there's none. It fails with [workloads.ErrWorkloadRequestConflict]
+// if that request had other values.
+func (s *Store) EarlierWorkload(
+	ctx context.Context, projectID string, instance workloads.Instance, otherwise error,
+) (workloads.CreatedWorkload, error) {
+	project, err := s.db.ID("project", projectID)
+	if err != nil {
+		return workloads.CreatedWorkload{}, errors.Join(err)
+	}
+
+	return s.createdWorkload(ctx, project, instance, otherwise)
+}
+
 // CreateInstance writes a waiting instance of a workload, with the workload locked,
 // and gives it the workload's next number. It fails while the workload has an
 // instance that hasn't ended.
@@ -83,15 +99,42 @@ func (s *Store) insertInstance(
 		return err
 	}
 
+	profile, err := s.profileOf(ctx, parent)
+	if err != nil {
+		return err
+	}
+
 	return s.writeOne(ctx, workloads.ErrWorkloadRequestConflict, `INSERT INTO workload_instances
 		(id, workload_id, project_id, request_namespace, request_key, request_digest,
-		 created_at, queued_at, command, image_digest, is_exclusive, state, revision, number)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'waiting',1,
+		 created_at, queued_at, command, image_digest, llm_profile, is_exclusive, state, revision,
+		 number)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'waiting',1,
 		 (SELECT coalesce(max(number),0)+1 FROM workload_instances WHERE workload_id=$2))
 		ON CONFLICT (project_id,request_namespace,request_key) DO NOTHING RETURNING id`,
 		key, parent, project, instance.RequestNamespace, instance.RequestKey,
 		instance.RequestDigest, s.db.TimeValue(instance.CreatedAt),
-		s.db.TimeValue(instance.Age), instance.Command, imageDigest)
+		s.db.TimeValue(instance.Age), instance.Command, imageDigest, database.Optional(profile))
+}
+
+// profileOf is the profile for model requests that the workload's spec names now,
+// or empty. A new instance keeps it.
+func (s *Store) profileOf(ctx context.Context, workloadKey string) (string, error) {
+	var (
+		spec  string
+		asked workloads.JobSpec
+	)
+
+	err := s.scan(ctx, []any{&spec}, "SELECT spec FROM workloads WHERE id=$1", workloadKey)
+	if err != nil {
+		return "", fmt.Errorf("read the workload's model profile: %w", err)
+	}
+
+	// The spec holds private commands, so no error here quotes it.
+	if json.Unmarshal([]byte(spec), &asked) != nil {
+		return "", errUnreadableSpec
+	}
+
+	return asked.LLMProfile, nil
 }
 
 // insertWorkload writes the row of a new workload, with its reference to its input.

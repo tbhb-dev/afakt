@@ -4,6 +4,7 @@ title: release destination
 x-afakt-id: 01mayqgbweeg386mx2q4gfwzat
 description: A place where people or environments get the releases of a product, such as a package registry or a store.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment]
 x-afakt-synonyms:
   - label: destination

@@ -22,7 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
+	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -33,55 +33,47 @@ import (
 const (
 	fixtureValue   = "ghp_workload_integration_fixture" // Made up.
 	fixtureSecret  = "smoke-github"
-	fixtureWorker  = "worker_01kc000000e008000000000004"
 	fixtureOutput  = "hello world\n"
 	fixtureProfile = "claude-code:primary"
 )
 
-// Store the fixture over the same Unix listener through a test route that skips no
-// part of the real secrets module.
-func workloadTestModules() moduleSet {
-	mods := defaultModules()
-	mods.register = func(deps moduleDeps) (moduleHooks, error) {
-		module, hooks, err := wireModules(deps)
-		if err != nil {
-			return moduleHooks{}, err
-		}
+// storedTokens adds a route that stores the fixture token over the same Unix
+// listener, and skips no part of the real secrets module. A name in the query stores
+// the token of the request under that name.
+func storedTokens(module *secretsserver.Module, deps moduleDeps) {
+	deps.apiMux.HandleFunc(
+		"POST /fixture/github-token",
+		func(response http.ResponseWriter, request *http.Request) {
+			value, err := io.ReadAll(request.Body)
+			if err != nil {
+				response.WriteHeader(http.StatusBadRequest)
 
-		deps.apiMux.HandleFunc(
-			"POST /fixture/github-token",
-			func(response http.ResponseWriter, request *http.Request) {
-				value, err := io.ReadAll(request.Body)
-				if err != nil {
-					response.WriteHeader(http.StatusBadRequest)
+				return
+			}
 
-					return
-				}
+			var record secrets.Secret
 
-				var record secrets.Secret
+			record.ProjectID, record.Name = projects.DefaultID, fixtureSecret
+			if name := request.URL.Query().Get("name"); name != "" {
+				record.Name = name
+			}
 
-				record.ProjectID, record.Name = projects.DefaultID, fixtureSecret
-				record.Type = secrets.GitHubToken
-				token := secrets.TextData(secrets.GitHubToken.Field(), string(value))
+			record.Type = secrets.GitHubToken
+			token := secrets.TextData(secrets.GitHubToken.Field(), string(value))
 
-				_, err = module.Facade().Create(request.Context(), secrets.NewSecret{
-					Record: record, Data: token, SkipCheck: false, Actor: "uid:fixture",
-				})
-				if err != nil {
-					deps.log.ErrorContext(request.Context(), "store fixture token", "error", err)
-					response.WriteHeader(http.StatusInternalServerError)
+			_, err = module.Facade().Create(request.Context(), secrets.NewSecret{
+				Record: record, Data: token, SkipCheck: false, Actor: "uid:fixture",
+			})
+			if err != nil {
+				deps.log.ErrorContext(request.Context(), "store fixture token", "error", err)
+				response.WriteHeader(http.StatusInternalServerError)
 
-					return
-				}
+				return
+			}
 
-				response.WriteHeader(http.StatusCreated)
-			},
-		)
-
-		return hooks, nil
-	}
-
-	return mods
+			response.WriteHeader(http.StatusCreated)
+		},
+	)
 }
 
 func workloadSocket(path string) sdk.Config {
@@ -143,17 +135,14 @@ func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 
 func TestWorkloadsWholeProgram(t *testing.T) {
 	skipWhileCallersAreRefused(t)
+	t.Parallel()
 
-	t.Setenv("TMPDIR", "/tmp")
+	server := newTestServer(t)
+	server.fixtures = storedTokens
+	server.start(server.workerAPIArgs()...)
 
-	dir := shortfoldertest.Data(t)
-	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
-	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	logs, done := startServerWithLogs(ctx, t, args, workloadTestModules())
+	dir := server.dir
+	apiSocket, linkSocket := server.apiSocket(), filepath.Join(dir, linkSocketFile)
 	assertPrivatePaths(t, dir, apiSocket, linkSocket)
 	assertWorkloadSocketPeers(t, apiSocket, linkSocket)
 	assertLinkHTTP2(t, linkSocket)
@@ -174,12 +163,8 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 		return
 	}
 
-	work, err := worker.New(workloadSocket(linkSocket))
-	if err != nil {
-		t.Fatal(workloadError(err))
-
-		return
-	}
+	member := server.joined("studio")
+	work := member.wire()
 
 	supervisor, err := workload.NewFromConfig(workloadSocket(linkSocket))
 	if err != nil {
@@ -189,33 +174,16 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	}
 
 	record := createTestWorkload(t, people)
-	runTestInstance(t, work, supervisor, record.FirstInstanceID)
+	claim := claimTestInstance(t, work, record.FirstInstanceID)
+	checkInstanceToken(t, supervisor, record.FirstInstanceID, member.id, claim)
+	finishTestInstance(t, work, record.FirstInstanceID, claim, fixtureOutput)
 	checkFinishedWorkload(t, people, record)
-	cancel()
-	checkWorkloadShutdown(t, done, logs, dir)
+	checkWorkloadShutdown(t, server)
 
-	restart, stop := context.WithCancel(t.Context())
-	defer stop()
-
-	logs, done = startServerWithLogs(restart, t, args, defaultModules())
+	server.fixtures = nil
+	server.start(server.args...)
 	checkFinishedWorkload(t, people, record)
-	stop()
-	checkWorkloadShutdown(t, done, logs, dir)
-}
-
-// runTestInstance claims a workload's instance as its worker, reads its token as its
-// supervisor, and finishes it.
-func runTestInstance(
-	t *testing.T,
-	work *worker.ClientWithResponses,
-	supervisor *workload.ClientWithResponses,
-	instanceID string,
-) {
-	t.Helper()
-
-	claim := claimTestInstance(t, work, instanceID)
-	checkInstanceToken(t, supervisor, instanceID, claim)
-	finishTestInstance(t, work, instanceID, claim, fixtureOutput)
+	checkWorkloadShutdown(t, server)
 }
 
 func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
@@ -333,7 +301,7 @@ func checkInstanceInput(
 	t.Helper()
 
 	params := &worker.ReadWorkloadInstanceInputParams{
-		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+		Run: claim.Run, Reservation: claim.Reservation,
 	}
 
 	answer, err := client.ReadWorkloadInstanceInputWithResponse(t.Context(), instanceID, params)
@@ -414,19 +382,17 @@ func offerTestInstance(
 
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	report := worker.WorkerReport{
-		Id:       fixtureWorker,
-		Name:     "stand-in",
 		Run:      1,
 		Sequence: 1,
 		Version:  "test", IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
-			Os:           guestOS,
-			Architecture: guestArch,
-			Hypervisor:   "cloud-hypervisor",
+			Os:           testOS,
+			Architecture: testArch,
+			Hypervisor:   testHypervisor,
 		},
 		Capacity:         size,
 		Allocatable:      size,
-		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		WorkloadOverhead: worker.WorkerOverhead{Memory: testOverhead},
 		Conditions: []worker.WorkerReportCondition{
 			{
 				Type:   worker.WorkerReportConditionTypeReady,
@@ -460,7 +426,6 @@ func offerTestInstance(
 	}
 
 	return worker.InstanceClaimRequest{
-		Id:          report.Id,
 		Run:         report.Run,
 		Reservation: (*offers)[0].Reservation,
 	}
@@ -506,13 +471,13 @@ func claimTestInstance(
 func checkStaleReservation(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	instanceID string,
+	instanceID, workerID string,
 	claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
 	params := workload.GetInstanceCredentialsParams{
-		Id:          claim.Id,
+		Id:          workerID,
 		Run:         claim.Run,
 		Reservation: claim.Reservation + 1,
 	}
@@ -531,15 +496,15 @@ func checkStaleReservation(
 func checkInstanceToken(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	instanceID string,
+	instanceID, workerID string,
 	claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	checkStaleReservation(t, client, instanceID, claim)
+	checkStaleReservation(t, client, instanceID, workerID, claim)
 
 	params := workload.GetInstanceCredentialsParams{
-		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+		Id: workerID, Run: claim.Run, Reservation: claim.Reservation,
 	}
 
 	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
@@ -577,7 +542,7 @@ func sendTestOutput(
 	for _, part := range []string{output[:len(output)/2], output[len(output)/2:]} {
 		uploaded, err := client.AppendInstanceOutputWithBodyWithResponse(t.Context(), instanceID,
 			&worker.AppendInstanceOutputParams{
-				Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+				Run: claim.Run, Reservation: claim.Reservation,
 				Stream: worker.AppendInstanceOutputParamsStreamStdout, Offset: offset,
 				Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(part))),
 			}, "application/octet-stream", strings.NewReader(part))
@@ -621,7 +586,7 @@ func finishTestInstance(
 		t.Context(),
 		instanceID,
 		worker.InstanceOutcomeReport{
-			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result,
+			Run: claim.Run, Reservation: claim.Reservation, Result: result,
 		},
 	)
 	if err != nil {
@@ -636,7 +601,6 @@ func finishTestInstance(
 		t.Context(),
 		instanceID,
 		worker.InstanceEndReport{
-			Id:             claim.Id,
 			Run:            claim.Run,
 			Reservation:    claim.Reservation,
 			Result:         result,
@@ -697,23 +661,20 @@ func checkFinishedWorkload(
 	}
 }
 
-func checkWorkloadShutdown(t *testing.T, done <-chan int, logs func() string, dir string) {
+func checkWorkloadShutdown(t *testing.T, server *testServer) {
 	t.Helper()
 
-	select {
-	case code := <-done:
-		if code != 0 {
-			t.Fatalf("server exit %d", code)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("server did not stop")
+	server.stop()
+
+	if code := server.exit(); code != 0 {
+		t.Fatalf("server exit %d", code)
 	}
 
-	if strings.Contains(logs(), fixtureValue) {
+	if strings.Contains(server.log.String(), fixtureValue) {
 		t.Error("server log contains the token")
 	}
 
-	data, err := os.OpenRoot(dir)
+	data, err := os.OpenRoot(server.dir)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
