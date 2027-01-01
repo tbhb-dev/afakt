@@ -4,6 +4,7 @@
 ---
 name: id
 in: query
-required: true
+required: false
+x-go-type-skip-optional-pointer: true
 description: The worker's ID.
 schema: {type: string, maxLength: 33, pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
