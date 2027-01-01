@@ -21,6 +21,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/cli",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/platform/agentdetect",
         "//internal/platform/errs",
         "//vendor/github.com/spf13/cobra",
         "//vendor/github.com/spf13/pflag",

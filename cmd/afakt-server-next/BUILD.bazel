@@ -141,6 +141,7 @@ go_test(
     name = "afakt-server-next_test",
     size = "large",
     srcs = [
+        "agentheader_test.go",
         "agents_test.go",
         "events_test.go",
         "main_test.go",
@@ -213,6 +214,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktserver",
         "//internal/modules/workloads/workloadstest",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
