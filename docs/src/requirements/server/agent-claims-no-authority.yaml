@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - security
+x-afakt-id: 01mb995vrmfqy914gnya2pcez8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a request contains agent claims
+  system: server
+  shall: determine the request's actor and rights from the same evidence it would use without those claims
+x-afakt-reason: Any caller can invent the contents of the header.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/index.md
+x-afakt-verification:
+  same-rights:
+    method: test
+    level: part
+    shows: A request with no header, with valid claims, or with hostile claims has the same actor, status, and effects.
