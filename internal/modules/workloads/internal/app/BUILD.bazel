@@ -92,6 +92,7 @@ go_test(
         "claim_output_live_internal_test.go",
         "claim_patch_internal_test.go",
         "claim_reissue_internal_test.go",
+        "claim_stop_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",
         "content_sweep_test.go",

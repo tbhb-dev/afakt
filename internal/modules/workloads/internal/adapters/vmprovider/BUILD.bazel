@@ -72,6 +72,7 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
+        "access_internal_test.go",
         "access_retry_internal_test.go",
         "disks_test.go",
         "images_internal_test.go",
@@ -82,6 +83,7 @@ go_test(
         "limit_internal_test.go",
         "managed_internal_test.go",
         "managedpatch_internal_test.go",
+        "managedstop_internal_test.go",
         "slot_internal_test.go",
         "supervise_test.go",
         "workspace_internal_test.go",

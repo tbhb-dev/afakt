@@ -159,7 +159,7 @@ These look at the design, and work before any code exists:
 Each record has its own ID, and it never changes. This prints a new one:
 
 ```sh
-bazelisk run //cmd/af -- kb generate-id
+bazelisk run //cmd/af-next -- kb generate-id
 ```
 
 ## Add a part of afakt

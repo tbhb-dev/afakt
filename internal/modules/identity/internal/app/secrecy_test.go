@@ -27,7 +27,8 @@ import (
 )
 
 // databaseFiles are the bytes of the database, with what waits beside it to be written.
-func databaseFiles(t *testing.T, path string) [][]byte {
+// At least one file has to contain written, so a search over the result isn't empty.
+func databaseFiles(t *testing.T, path string, written []byte) [][]byte {
 	t.Helper()
 
 	names, err := filepath.Glob(path + "*")
@@ -36,6 +37,7 @@ func databaseFiles(t *testing.T, path string) [][]byte {
 	}
 
 	files := make([][]byte, 0, len(names))
+	found := false
 
 	for _, name := range names {
 		content, err := os.ReadFile(filepath.Clean(name))
@@ -43,7 +45,12 @@ func databaseFiles(t *testing.T, path string) [][]byte {
 			t.Fatal(err)
 		}
 
+		found = found || contains(content, written)
 		files = append(files, content)
+	}
+
+	if !found {
+		t.Fatal("the database files have none of the written bytes")
 	}
 
 	return files
@@ -347,7 +354,7 @@ func TestSecretsStayOutOfText(t *testing.T) {
 		}
 	}
 
-	for _, file := range databaseFiles(t, server.path) {
+	for _, file := range databaseFiles(t, server.path, server.authority(t).Raw) {
 		search(t, "the database", file, secretValues)
 	}
 

@@ -22,8 +22,8 @@ import (
 )
 
 // Driver starts VMs. Each VM gets the right to change its files, so they must be
-// its own copies, the kernel and the initrd too. Each disk must be a fixed VHD,
-// which [AddFooter] makes from a raw disk, in a file whose name ends in .vhd.
+// its own copies, the kernel and the initrd too. Each disk must be a fixed VHD in
+// a file whose name ends in .vhd.
 type Driver struct {
 	Console io.Writer // Gets the guest's console. It must limit what it keeps.
 }

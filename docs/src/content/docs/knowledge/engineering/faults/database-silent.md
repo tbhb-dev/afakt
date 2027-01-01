@@ -24,6 +24,12 @@ x-afakt-code:
     names: [Connect, Open]
   - file: internal/adapter/outbound/store/records/store.go
     names: [Open]
+  - file: internal/platform/database/postgres/lock.go
+    names: [Acquire, lockServer]
+  - file: internal/platform/database/postgres/store.go
+    names: [Connect, Open]
+  - file: internal/platform/database/database.go
+    names: [Open]
 ---
 
 # The database accepts a connection but doesn't answer

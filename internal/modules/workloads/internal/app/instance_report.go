@@ -41,8 +41,9 @@ type Folders interface {
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
-	// Stop ends a supervisor with the grace of the stored cause.
-	Stop(ctx context.Context, instance workloads.Folder) error
+	// Stop ends a supervisor with the grace of the stored cause, in the name of the
+	// worker with this run.
+	Stop(ctx context.Context, instance workloads.Folder, run int64) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
 	// instance's supervisor runs.
 	OpenOutput(

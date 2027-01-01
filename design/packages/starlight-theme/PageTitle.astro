@@ -84,7 +84,8 @@ const schema = crumbs && {
     )}
   </dl>
 )}
-{lead && <p class="page-lead">{lead}</p>}
+{/* The band is outside <main>, so a page with no other words, such as a catalog, would drop out of the search. */}
+{lead && <p class="page-lead" data-pagefind-body={route.entry.data.pagefind !== false ? "" : undefined}>{lead}</p>}
 {tabs && (
   <nav class="page-sections" aria-label="Page sections">
     <ul>
