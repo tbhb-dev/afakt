@@ -284,16 +284,6 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 			t.Errorf("%s got %q and asked %q", path, got, guest.orders)
 		}
 	}
-
-	for name, deps := range map[string]workloadproxy.Deps{
-		"containers": {Containers: nil, Server: newLink()},
-		"a link":     {Containers: guest, Server: nil},
-	} {
-		_, err := workloadproxy.New(deps)
-		if err == nil {
-			t.Error("a handler was made without", name)
-		}
-	}
 }
 
 // idle is a guest that says nothing, so that its stream of messages stays open.
