@@ -37,6 +37,9 @@ type delivery struct {
 	work attempts
 	// told has the folders whose outcome the server has taken in this run.
 	told marks
+	// turned has the instances whose supervisor has refused this run, and the log
+	// says so.
+	turned marks
 	// sent has how far the output of each stream is sent.
 	sent progresses
 }
