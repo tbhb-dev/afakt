@@ -153,6 +153,9 @@ func killedWorker(ctx context.Context, t *testing.T) Provider {
 	later := managedProvider(t)
 	later.State, later.Sockets = said[1], said[2]
 
+	// The killed worker can't remove its folder for the sockets.
+	t.Cleanup(func() { _ = os.RemoveAll(later.Sockets) })
+
 	return later
 }
 
