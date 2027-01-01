@@ -40,6 +40,9 @@ genrule(
 
 go_test(
     name = "bundle_test",
+    # Packing and unpacking the 441 MB Linux bundle under --config=race takes
+    # 100-155 s locally and exceeds 180 s on a busy runner.
+    timeout = "long",
     srcs = [
         "activation_test.go",
         "bundle_test.go",
