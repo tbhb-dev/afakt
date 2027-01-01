@@ -89,8 +89,9 @@ func TestWorkerBootsOnlyWithTheWholeInput(t *testing.T) {
 	want := loopClaim()
 	want.Run = sender.Run
 
-	if disk.boots != 1 || claim != want || disk.bootRun != sender.Run {
-		t.Fatalf("got %d boots, one by run %d, and the claim %+v", disk.boots, disk.bootRun, claim)
+	if disk.boots != 1 || claim != want || len(server.reissued) != 1 || server.reissued[0] != want {
+		t.Fatalf("got %d boots, a token for %+v, and the claim %+v",
+			disk.boots, server.reissued, claim)
 	}
 }
 

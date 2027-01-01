@@ -47,22 +47,13 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
-// InstanceWorkspace What the workspace of a claimed instance's workload started with, and who holds the claim.
+// InstanceWorkspace What the workspace of a claimed instance's workload started with.
 type InstanceWorkspace struct {
 	// Branch The branch that the workspace is on. It's missing with a detached HEAD.
 	Branch *string `json:"branch,omitempty"`
 
 	// Commit The whole ID of the commit in the workspace.
 	Commit string `json:"commit"`
-
-	// Id The worker's permanent ID.
-	Id string `json:"id"`
-
-	// Reservation The number of the claimed reservation.
-	Reservation int `json:"reservation"`
-
-	// Run The run of the worker's program that claimed.
-	Run int `json:"run"`
 }
 
 // IssuedPlaceholder The generated substitute and the names that the supervisor sets in the main container.
@@ -88,9 +79,6 @@ type IssuedToken struct {
 
 // PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
 type PlaceholderEnvNames = common.PlaceholderEnvNames
-
-// ServerStopping The server refused the request before dispatching it because it is stopping.
-type ServerStopping = common.ServerStopping
 
 // SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
 type SignedToken = common.SignedToken
@@ -253,7 +241,7 @@ type ClientInterface interface {
 
 	// RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -262,7 +250,7 @@ type ClientInterface interface {
 
 	// RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -327,7 +315,7 @@ func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, para
 
 // RecordInstanceWorkspaceWithBody Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type.
 //
@@ -346,7 +334,7 @@ func (c *Client) RecordInstanceWorkspaceWithBody(ctx context.Context, id Instanc
 
 // RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -596,7 +584,7 @@ type ClientWithResponsesInterface interface {
 
 	// RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -605,7 +593,7 @@ type ClientWithResponsesInterface interface {
 
 	// RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 	//
-	// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -791,12 +779,16 @@ type RecordInstanceWorkspaceResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON503 *Problem
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
@@ -804,6 +796,16 @@ type RecordInstanceWorkspaceResponse struct {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -817,7 +819,7 @@ func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON409() *Problem
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON503() *Error {
+func (r RecordInstanceWorkspaceResponse) GetApplicationproblemJSON503() *Problem {
 	return r.ApplicationproblemJSON503
 }
 
@@ -902,7 +904,7 @@ func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Con
 
 // RecordInstanceWorkspaceWithBodyWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -917,7 +919,7 @@ func (c *ClientWithResponses) RecordInstanceWorkspaceWithBodyWithResponse(ctx co
 
 // RecordInstanceWorkspaceWithResponse Record what the workspace of a claimed instance's workload started with.
 //
-// The supervisor of a claimed instance says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Its supervisor says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later instance changes nothing. The values are the guest's claim.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1109,6 +1111,20 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -1124,7 +1140,7 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
+		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -1136,9 +1152,6 @@ func ParseRecordInstanceWorkspaceResponse(rsp *http.Response) (*RecordInstanceWo
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
-
-	case rsp.StatusCode == 503:
-		// Content-type (text/plain) unsupported
 
 	}
 

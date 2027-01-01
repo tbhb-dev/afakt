@@ -40,11 +40,6 @@ var (
 type Claims interface {
 	// ClaimCredentials returns the credentials of the claimed instance's workload.
 	ClaimCredentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
-	// RecordWorkspace keeps what the workspace of the claimed instance's workload
-	// started with. The first answer stays.
-	RecordWorkspace(
-		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
-	) error
 }
 
 // Deps is what the handler calls.
@@ -78,6 +73,10 @@ func New(deps Deps) (*Handler, error) {
 		renewRoute: {
 			Schema: "workload/v1/schemas/TokenRequest.yaml", Limit: bodyLimit, Refusal: nil,
 		},
+		workspaceRoute: {
+			Schema: "workload/v1/schemas/InstanceWorkspace.yaml", Limit: bodyLimit,
+			Refusal: nil,
+		},
 	}, problems)
 	if err != nil {
 		return nil, fmt.Errorf("set up the workload API: %w", err)
@@ -89,11 +88,10 @@ func New(deps Deps) (*Handler, error) {
 }
 
 // RegisterHTTP adds the routes to mux: with an [API] those of [Routes], and
-// otherwise the two about a claimed instance, for its credentials and its
-// workspace. The server of a mux with the routes of the workload API has to ask
-// [Handler.Caller] about each request. The two about a claimed instance check no
-// caller, so the server of their mux has to refuse every caller but a workload's
-// supervisor or proxy.
+// otherwise the one for a claimed instance's credentials. The server of a mux with
+// the routes of the workload API has to ask [Handler.Caller] about each request. The
+// one for a claimed instance checks no caller, so the server of its mux has to refuse
+// every caller but a workload's supervisor or proxy.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	// Each error of the generated code can quote the request or the answer, so none of
 	// them goes into an answer or the log.
@@ -119,7 +117,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 // keeps says whether this handler's mux takes a route.
 func (h *Handler) keeps(pattern string) bool {
 	if h.api == nil {
-		return pattern == credentialsRoute || pattern == workspaceRoute
+		return pattern == credentialsRoute
 	}
 
 	_, listed := Routes()[pattern]

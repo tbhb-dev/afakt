@@ -31,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
@@ -408,17 +409,15 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		return absent
 	}
 
-	fixture.serveLink(server, status)
+	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
+	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI(status))
+
 	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			InstanceID:  "instance-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
+		ID:           "wl_1",
+		InstanceID:   "instance-1",
+		Access:       api,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -464,7 +463,23 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-func (fixture *world) serveLink(server net.Listener, status int) {
+// workloadAPI is the server's routes for the supervisor of an instance, which answer
+// only its own token.
+func (fixture *world) workloadAPI(status int) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	})
+}
+
+// serveLink serves link.sock, which has the route for models.
+func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
 	var protocols http.Protocols
@@ -475,10 +490,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/credentials":
-			refuseOrSendCredentials(writer, request, status)
-		case "/v1/workload-instances/instance-1/workspace":
-			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
