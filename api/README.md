@@ -19,7 +19,6 @@ To add a group:
 2. Copy `oapi.cfg.yaml` and `BUILD.bazel` from the `workers` folders into `sdk/go/<group>` and `internal/httpapi/<group>`, and change the group's name in them. Gazelle writes the `go_library` again. Write each folder's package comment in its own `doc.go`.
 3. Add `<group>/v1` to `_FOLDERS` and `<group>` to `_GROUPS` in [`BUILD.bazel`](BUILD.bazel).
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
-5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
 
 The pages of `worker` and `workload` come from their folders here, each with a `README.md` and a label in [the sidebar](../docs/src/content/docs/manual/reference/api/_sidebar.yaml).
 
