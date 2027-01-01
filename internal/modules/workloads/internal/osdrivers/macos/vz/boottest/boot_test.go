@@ -163,7 +163,7 @@ func hold(t *testing.T, _ int, scratch string) func(limit time.Duration) {
 	}
 }
 
-//nolint:paralleltest // It logs times, so it runs alone.
+// It logs times, so it runs alone.
 func TestBoot(t *testing.T) {
 	boottest.Run(t, boottest.System{Boot: setup, Hold: hold, Kernel: "vz-arm64"})
 }
@@ -229,7 +229,7 @@ func TestAttach(t *testing.T) {
 // Four VMs start at the same moment, because the guest's kernel once crashed only
 // then. Parallel subtests wait for the end of this function, and then all go on.
 //
-//nolint:paralleltest // Only its own VMs run beside each other.
+// Only its own VMs run beside each other.
 func TestFourAtOnce(t *testing.T) {
 	for number := range 4 {
 		boot := setup(t, "")
