@@ -254,8 +254,7 @@ func startListeners(
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
-			Record:        prog.record,
-			Frequent:      []string{"GET /api/v1/system/health"},
+			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),
@@ -269,8 +268,7 @@ func startListeners(
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
-			Record:     prog.record,
-			Frequent:   []string{"GET /healthz", "GET /readyz"},
+			Record:     prog.record, Frequent: []string{"GET /healthz", "GET /readyz"},
 		}),
 		web: webUI, worker: nil, workload: nil,
 	}
@@ -286,13 +284,11 @@ func startListeners(
 // server has them.
 func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(
-			log.With("listener", workerAPIListener), prog.record)
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener), prog.record)
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(
-			log.With("listener", workloadAPIListener), prog.record)
+		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener), prog.record)
 	}
 }
 

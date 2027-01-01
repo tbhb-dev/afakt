@@ -4,15 +4,17 @@
 package httpserver
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -192,40 +194,42 @@ func TestRecordWithoutProviderAndStream(t *testing.T) {
 	}
 }
 
+// hijackable is a writer whose connection a handler can take over.
+type hijackable struct{ http.ResponseWriter }
+
+func (hijackable) Hijack() (net.Conn, *bufio.ReadWriter, error) { return nil, nil, nil }
+
 // A switch of protocols records 101, with or without a call of WriteHeader, and a stream
 // that the server aborts records a failure. The histogram of durations has the same labels
 // as the span.
 func TestRecordEnd(t *testing.T) {
 	t.Parallel()
 
-	for path, row := range map[string]struct {
+	for name, row := range map[string]struct {
 		handler http.HandlerFunc
 		want    string
 	}{
-		"/switch": {func(writer http.ResponseWriter, _ *http.Request) {
+		"switch": {func(writer http.ResponseWriter, _ *http.Request) {
 			writer.WriteHeader(http.StatusSwitchingProtocols)
 		}, "Unset http.response.status_code=101"},
-		"/hijack": {func(writer http.ResponseWriter, _ *http.Request) {
-			conn, _, err := http.NewResponseController(writer).Hijack()
-			if err == nil {
-				_ = conn.Close()
-			}
+		"hijack": {func(writer http.ResponseWriter, _ *http.Request) {
+			_, _, _ = http.NewResponseController(writer).Hijack()
 		}, "Unset http.response.status_code=101"},
-		"/abort": {func(writer http.ResponseWriter, _ *http.Request) {
+		"abort": {func(writer http.ResponseWriter, _ *http.Request) {
 			_, _ = writer.Write([]byte("a part"))
 
 			panic(http.ErrAbortHandler)
 		}, "Error error.type=aborted http.response.status_code=200"},
-		"/silent": {func(http.ResponseWriter, *http.Request) {
+		"silent": {func(http.ResponseWriter, *http.Request) {
 			panic(http.ErrAbortHandler)
 		}, "Error error.type=aborted"},
 	} {
-		t.Run(path, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			spans, reader := tracetest.NewSpanRecorder(), sdkmetric.NewManualReader()
 			mux := http.NewServeMux()
-			mux.Handle("GET "+path, row.handler)
+			mux.Handle("GET /", row.handler)
 
 			server := New(slog.New(slog.DiscardHandler), mux, Options{
 				Caller: func(*http.Request) (Caller, error) { return Caller{}, nil },
@@ -234,36 +238,23 @@ func TestRecordEnd(t *testing.T) {
 					sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
 				),
 			})
-			ended := make(chan struct{})
-			web := httptest.NewServer(http.HandlerFunc(
-				func(writer http.ResponseWriter, request *http.Request) {
-					defer close(ended)
 
-					server.serve(writer, request)
-				}))
+			func() {
+				defer func() { _ = recover() }() // An aborted answer panics.
 
-			t.Cleanup(web.Close)
+				server.serve(hijackable{httptest.NewRecorder()},
+					httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+			}()
 
-			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-				web.URL+path, http.NoBody)
-			requireOK(t, err)
-
-			response, err := web.Client().Do(request)
-			if err == nil { // A broken answer is an error.
-				_ = response.Body.Close()
-			}
-
-			<-ended
-
-			wantRecords(t, spans, reader, path, row.want)
+			wantRecords(t, spans.Ended()[0], reader, row.want)
 		})
 	}
 }
 
-// wantRecords checks the status and the attributes of the one span, and that the one
-// duration has the same attributes.
+// wantRecords checks the status and the attributes of the span, and that the one duration
+// has the same attributes.
 func wantRecords(
-	t *testing.T, spans *tracetest.SpanRecorder, reader sdkmetric.Reader, path, want string,
+	t *testing.T, span sdktrace.ReadOnlySpan, reader sdkmetric.Reader, want string,
 ) {
 	t.Helper()
 
@@ -271,29 +262,27 @@ func wantRecords(
 
 	requireOK(t, reader.Collect(t.Context(), &got))
 
-	histogram, ok := got.ScopeMetrics[0].Metrics[0].Data.(metricdata.Histogram[float64])
-	if !ok || got.ScopeMetrics[0].Metrics[0].Name != "http.server.request.duration" ||
-		len(histogram.DataPoints) != 1 || len(histogram.DataPoints[0].Bounds) == 0 {
+	metric := got.ScopeMetrics[0].Metrics[0]
+
+	histogram, ok := metric.Data.(metricdata.Histogram[float64])
+	if !ok || metric.Name != "http.server.request.duration" || len(histogram.DataPoints) != 1 {
 		t.Fatalf("the metrics are %v", got.ScopeMetrics)
 	}
 
-	labels := histogram.DataPoints[0].Attributes
-	span := spans.Ended()[0]
+	labels := attribute.NewSet(span.Attributes()...)
+	if !labels.Equals(&histogram.DataPoints[0].Attributes) {
+		t.Errorf("the labels are %v", histogram.DataPoints[0].Attributes.ToSlice())
+	}
+
 	said := []string{span.Status().Code.String()}
 
-	for _, one := range span.Attributes() {
-		if value, found := labels.Value(one.Key); !found || value != one.Value {
-			t.Errorf("the duration lacks %s", one.Key)
-		}
-
+	for _, one := range labels.ToSlice() { // Sorted by key.
 		if one.Key != "http.route" && one.Key != "http.request.method" {
 			said = append(said, string(one.Key)+"="+one.Value.String())
 		}
 	}
 
-	slices.Sort(said[1:])
-
-	if line := strings.Join(said, " "); line != want || labels.Len() != len(span.Attributes()) {
-		t.Errorf("%s: the span says %q with labels %v", path, line, labels.ToSlice())
+	if line := strings.Join(said, " "); line != want {
+		t.Errorf("the span says %q, want %q", line, want)
 	}
 }

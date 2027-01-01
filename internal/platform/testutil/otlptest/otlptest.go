@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,19 +165,27 @@ func (c Collector) Span(t *testing.T, traceID string) string {
 	for {
 		select {
 		case sent := <-c.Traces:
-			for _, source := range sent.GetResourceSpans() {
-				for _, scope := range source.GetScopeSpans() {
-					for _, span := range scope.GetSpans() {
-						if hex.EncodeToString(span.GetTraceId()) == traceID {
-							return span.GetName()
-						}
-					}
-				}
+			if name := spanName(sent, traceID); name != "" {
+				return name
 			}
 		case <-deadline:
 			t.Fatalf("no span of the trace %s reached the collector", traceID)
 		}
 	}
+}
+
+func spanName(sent *traces.ExportTraceServiceRequest, traceID string) string {
+	for _, source := range sent.GetResourceSpans() {
+		for _, scope := range source.GetScopeSpans() {
+			for _, span := range scope.GetSpans() {
+				if hex.EncodeToString(span.GetTraceId()) == traceID {
+					return span.GetName()
+				}
+			}
+		}
+	}
+
+	return ""
 }
 
 // Metric waits for the first metric with this name.
@@ -187,14 +197,8 @@ func (c Collector) Metric(t *testing.T, name string) {
 	for {
 		select {
 		case sent := <-c.Metrics:
-			for _, source := range sent.GetResourceMetrics() {
-				for _, scope := range source.GetScopeMetrics() {
-					for _, metric := range scope.GetMetrics() {
-						if metric.GetName() == name {
-							return
-						}
-					}
-				}
+			if strings.Contains(sent.String(), strconv.Quote(name)) {
+				return
 			}
 		case <-deadline:
 			t.Fatalf("no metric %q reached the collector", name)

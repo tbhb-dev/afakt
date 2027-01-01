@@ -6,9 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -74,14 +74,8 @@ func get(t *testing.T, stderr *shared) string {
 
 	listening(t, stderr)
 
-	var address string
-
-	for line := range strings.Lines(stderr.String()) {
-		var entry struct{ Msg, Address string }
-		if json.Unmarshal([]byte(line), &entry) == nil && entry.Msg == "listening" {
-			address = entry.Address
-		}
-	}
+	// Without a worker, only the health listener has an address.
+	address := regexp.MustCompile(`127\.0\.0\.1:[1-9][0-9]*`).FindString(stderr.String())
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
 		"http://"+address+"/nowhere", nil)

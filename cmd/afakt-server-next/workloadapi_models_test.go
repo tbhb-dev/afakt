@@ -441,8 +441,8 @@ func TestWorkloadAPIModelOneRecord(t *testing.T) {
 	rig.exit() // It waits for the handlers, so the log is whole.
 
 	for _, trace := range traces {
-		ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)","msg":"(model request|request ended)".*` +
-			`"trace_id":"` + trace + `"`)
+		ends := regexp.MustCompile(`"level":"(INFO|WARN|ERROR)",` +
+			`"msg":"(model request|request ended)".*"trace_id":"` + trace + `"`)
 		if found := ends.FindAllString(rig.log.String(), -1); len(found) != 1 {
 			t.Errorf("the model request of %s ends in %q", trace, found)
 		}

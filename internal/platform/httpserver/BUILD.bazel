@@ -50,6 +50,7 @@ go_test(
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/problemdetails",
         "//internal/platform/telemetry",
+        "//vendor/go.opentelemetry.io/otel/attribute",
         "//vendor/go.opentelemetry.io/otel/sdk/metric",
         "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
         "//vendor/go.opentelemetry.io/otel/sdk/trace",

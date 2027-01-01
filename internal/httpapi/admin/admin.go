@@ -87,7 +87,9 @@ func body(server workloads.WorkerServer) sdk.WorkerServer {
 
 // refusal is the answer to a join that the worker or its server refused. No text of it
 // comes from the error.
-func refusal(ctx context.Context, err error) (JoinServer409ApplicationProblemPlusJSONResponse, bool) {
+func refusal(
+	ctx context.Context, err error,
+) (JoinServer409ApplicationProblemPlusJSONResponse, bool) {
 	var answer JoinServer409ApplicationProblemPlusJSONResponse
 
 	switch {
