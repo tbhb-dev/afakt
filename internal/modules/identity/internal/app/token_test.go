@@ -165,10 +165,16 @@ func TestTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	afToken, err := issuer.AFToken(t.Context(), "af-token-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	subject := "/workload/" + workload
 
 	for _, want := range []expected{
 		{join, "/worker-token/token-1", "worker-api", 5 * time.Minute, 0, 0},
+		{afToken, "/af-token/af-token-1", "af-api", 5 * time.Minute, 0, 0},
 		{
 			issued(identity.AudienceWorkloadAPI, vouched), subject, "workload-api",
 			24 * time.Hour, 7, vouched,
@@ -189,6 +195,7 @@ func TestRefusedTokens(t *testing.T) {
 	for name, refused := range map[string]identity.WorkloadToken{
 		"no instance":         wanted(workload, 0, identity.AudienceAPI, noZeroTime),
 		"the join's":          wanted(workload, 1, "worker-api", noZeroTime),
+		"the af API's":        wanted(workload, 1, "af-api", noZeroTime),
 		"no audience":         wanted(workload, 1, "", noZeroTime),
 		"nobody vouched":      wanted(workload, 1, identity.AudienceWorkloadAPI, noZeroTime),
 		"vouched for the API": wanted(workload, 1, identity.AudienceAPI, when),
