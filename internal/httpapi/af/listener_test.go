@@ -37,7 +37,23 @@ const (
 type running struct {
 	*stand
 
-	url string
+	url    string
+	routes []string // Each pattern on the mux.
+}
+
+// recorder keeps the patterns of the routes that a mux gets.
+type recorder struct {
+	*http.ServeMux
+
+	routes []string
+}
+
+// HandleFunc adds a route.
+func (r *recorder) HandleFunc(
+	pattern string, handle func(http.ResponseWriter, *http.Request),
+) {
+	r.routes = append(r.routes, pattern)
+	r.ServeMux.HandleFunc(pattern, handle)
 }
 
 // listen starts the af API of a new stand.
@@ -45,9 +61,9 @@ func listen(t *testing.T) *running {
 	t.Helper()
 
 	server, handler := newStand(t)
-	made := &running{stand: server, url: ""}
+	made := &running{stand: server, url: "", routes: nil}
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
-	mux := http.NewServeMux()
+	mux := &recorder{ServeMux: http.NewServeMux(), routes: nil}
 	handler.RegisterHTTP(mux)
 	// A route that's added later has the check of the mux too.
 	mux.HandleFunc(later, func(writer http.ResponseWriter, request *http.Request) {
@@ -61,7 +77,8 @@ func listen(t *testing.T) *running {
 	options := handler.Options()
 	options.Addresses = []string{"127.0.0.1:0"}
 	options.TLS = spiffe.AFAPIConfig(made.ca.Trust(t), spiffetest.Source(made.ca.Server(t)))
-	made.url = made.serve(httpserver.New(log, mux, options))
+	made.url = made.serve(httpserver.New(log, mux.ServeMux, options))
+	made.routes = mux.routes
 
 	return made
 }
