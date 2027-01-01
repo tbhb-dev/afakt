@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 1.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+guest: Workload guest {
+  class: trust-boundary
+  claude: Claude Code {class: process}
+  codex: Codex {class: process}
+  agent: Guest agent {class: process}
+}
+
+worker: Worker's computer {
+  class: trust-boundary
+  proxy: Workload proxy {class: process}
+}
+
+control: Server's computer {
+  class: trust-boundary
+  server: afakt server {class: process}
+  records: Database {class: data-store}
+}
+
+collector: Operator's collector {class: external-entity}
+internet: Internet {class: external-entity}
+
+guest.claude -> guest.agent: "telemetry\nHTTPS"
+guest.codex -> guest.agent: "telemetry\nHTTPS"
+guest.agent -> worker.proxy: "exports and model requests\nHTTP/2 over TLS"
+worker.proxy -> control.server: "one POST for each\nHTTP"
+control.records -> control.server: "instance and launch\nSQL"
+control.server -> collector: "filtered records\nOTLP over gRPC"
+control.server -> internet: "model requests\nHTTPS"
