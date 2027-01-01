@@ -1,7 +1,7 @@
 ---
 type: RFC
 title: Code and knowledge search
-description: Proposes search, tracing and a code graph for the knowledge base, with per-file index fragments, answers that match the worktree, and a standing evaluation harness.
+description: Proposes search, tracing and a code graph for the knowledge base, with per-file index fragments, answers that match the worktree, and an evaluation harness that starts with small pilots.
 x-afakt-id: 01mb75ergdfversmt9bhk7p3ex
 x-afakt-label: RFC-0025
 x-afakt-rfc-status: draft
@@ -59,7 +59,7 @@ The replay shows that search recovers pages that today's list leaves out. No tri
 3. **Run `afakt-kb` in the `knowledge` module (decided in part).** The [daemon](deployment.md) indexes pushes to `main`. Its embedding model runs in a virtual machine within 8 GB of RAM.
 4. **Trace requirements (proposed).** [Tracing](tracing.md) answers with a chain that shows each gap, and a tagged test says which requirement it checks.
 5. **Build the code graph only after agent runs show a gain (proposed).** [Code indexing](code.md) uses afakt's own parser layer.
-6. **Measure each change (decided in part).** A [harness](evals.md) with a model-free test and scheduled agent runs, which always include a control with built-in search only, is there to tell a change that helps an agent finish its work from one that only returns more pages for it to read.
+6. **Measure each change (decided in part).** A [harness](evals.md) with a model-free test and agent runs, which start as [small pilots](evals.md#pilots-first), which always include a control with built-in search only, is there to tell a change that helps an agent finish its work from one that only returns more pages for it to read.
 
 No system and no requirement stand for the knowledge base today. For that reason [the requirements page](requirements.md) proposes a system for it and a draft of each thing that it has to do. These drafts are text in this RFC until somebody writes the records.
 
@@ -77,6 +77,9 @@ Settled by the operator:
 8. Gains in design and planning, or in review, count as a win even when finished code only breaks even.
 9. The knowledge base gets a standing evaluation harness, and each agent comparison includes a control with built-in search only and no `af`.
 10. This RFC proposes test tags now. Only stored results wait for the server.
+11. The real evaluation uses the models that afakt's work really uses, and runs them through their coding harnesses, not through a provider's raw API, because a harness's own system prompt and tools are part of what gets measured.
+12. For now there are only small [pilots](evals.md#pilots-first), to get the method right. Nothing broader runs until the operator says so.
+13. [Checks of the links between pages and code](retrieval.md#maintaining-relations), and suggestions for links from pages that a reviewer used and the brief didn't have.
 
 ## Awaiting approval
 
@@ -89,8 +92,8 @@ The operator favored these, and this RFC puts them up:
 
 ## Proposed order of building
 
-1. **Better links in the pages.** Pages and rules point to their code, and each link in the text that has a meaning becomes a relation. The [link checker](retrieval.md#maintaining-relations) finds candidates.
-2. **The harness with its control.**
+1. **Better links in the pages.** This step has begun, because the operator asked for it. Pages and rules point to their code, and each link in the text that has a meaning becomes a relation, where [one fits](retrieval.md#links-that-no-relation-can-say). The [link checker](retrieval.md#maintaining-relations) finds candidates.
+2. **The harness with its control**, which starts with the [pilots](evals.md#pilots-first).
 3. **Text search beside today's list**, the first change that the harness judges.
 4. **Semantic search**, when the harness shows that it finds what better links and text search don't. The first agent trial's report put it last, because only 16 of its 77 misses had no link leading to them. That reasoning is an untested inference.
 5. **The code graph**, as [code indexing](code.md) says.
@@ -104,6 +107,7 @@ Test tags and their check don't depend on search or the code graph, which lets t
 | Choice | Recommendation | Settled by |
 | --- | --- | --- |
 | Order of building | Links, then the harness, text search, semantic search, and the code graph | Operator, with this RFC |
+| How a [link between two architecture pages](retrieval.md#links-that-no-relation-can-say) gets into an answer | A `depends-on` relation between them | Operator, with this RFC |
 | Which [use of the graph](retrieval.md#3-the-graph-can-help-rank-those-places) to rank search results | None at first. Try the boost first | Harness |
 | Which [form of the graph](retrieval.md#showing-the-graph-to-the-agent) agents see | Keep today's form until a tree proves better on finished work | Harness |
 | How [tags get into existing tests](tracing.md#tests-that-exist-already) | With the changes that edit them | Operator, with this RFC |
@@ -160,7 +164,8 @@ This draft changes only files inside this RFC folder. On approval, its content m
 | [Runtime view](../../engineering/architecture/06-runtime-view.md) | Adds index updates after a push, fragment fetch, and local search |
 | [Deployment view](../../engineering/architecture/07-deployment-view.md) | Places `afakt-kb` in both modes, and the embedding virtual machine |
 | [GitHub webhooks](../../engineering/architecture/github-webhooks/index.md) | Adds push events, which the receiver doesn't publish today, with `afakt-kb` as their reader |
-| [Knowledge management](../../processes/knowledge-management/index.md) | Adds the link check, search in assembly, and the evaluation process |
+| [Knowledge management](../../processes/knowledge-management/index.md) | Adds the link checks, search in assembly, and the evaluation process |
+| `docs/cue/relations.cue` | Lets `depends-on` go between `Architecture` pages, if the operator agrees |
 | [Manage requirements](../../processes/requirements-management/manage-requirements.md) | Adds the tag in tests |
 | `docs/src/systems/` and `docs/src/requirements/` | Adds the knowledge base system and its draft requirements |
 | `docs/src/rules/engineering/` | Adds the rule on comparing changes |
