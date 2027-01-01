@@ -90,6 +90,7 @@ go_test(
         "claim_loop_internal_test.go",
         "claim_output_internal_test.go",
         "claim_output_live_internal_test.go",
+        "claim_patch_internal_test.go",
         "claim_reissue_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",

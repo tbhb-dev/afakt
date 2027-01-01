@@ -351,6 +351,10 @@ func (s *workerServer) AppendOutput(
 	return s.output(part, body)
 }
 
+func (*workerServer) StorePatch(context.Context, workloads.PatchUpload, io.Reader) error {
+	return errWorkerFixture
+}
+
 func (*workerServer) Image(
 	context.Context, workloads.Claim, string,
 ) (workloads.ImagePull, error) {
