@@ -207,6 +207,32 @@ const options = {
 }
 assert.throws(() => convert("<Example><Missing /></Example>", options), /Unregistered MDX component: Missing/)
 
+assert.throws(() => convert('See <Cite source="missing" />.', options), /Unknown citation source: missing/)
+const references = convert(`See <Cite source="rfc6901" />.
+
+<CitationList>
+  <Citation source="rfc6901" />
+  <Citation source="workflow-patterns" />
+</CitationList>`, options)
+assert.ok(references.includes("[(Internet Engineering Task Force, 2013)](https://example.org/docs/#ref-rfc6901)"))
+assert.equal(references.match(/^- <a id="ref-/gm).length, 2)
+
+for (const slug of ["abstract-syntax", "control-flow"]) {
+  const copy = copies.get(`/knowledge/engineering/architecture/workflow-engine/${slug}/index.md`)
+  const html = nodes(copy.html)
+  const list = html.find(hasClass("citations"))
+  const target = "#" + attribute(nodes(list).find(node => node.nodeName === "li"), "id")
+  const inlineLink = html.find(node => attribute(node, "href") === target)
+  assert.match(content(inlineLink), /, (section 6|pattern 4)\)$/)
+  assert.equal(toString(nodes(copy.tree).find(node => node.url === target)), content(inlineLink))
+  assert.equal(list.nodeName, "ul")
+  const citation = nodes(list).find(node => node.nodeName === "cite")
+  const link = nodes(citation).find(node => node.nodeName === "a")
+  const entry = nodes(copy.tree).find(node => node.type === "listItem" && toString(node).includes(content(link)))
+  assert.equal(toString(entry, { includeHtml: false }), content(list).trim())
+  assert.equal(nodes(entry).find(node => node.type === "link").url, attribute(link, "href"))
+}
+
 const result = convert(`import primary from "@afakt/ui/Button/ButtonPrimary.example.tsx?raw"
 import ButtonPrimary from "@afakt/ui/Button/ButtonPrimary.example.tsx"
 import source from "@afakt/ui/Button/Button.tsx?raw"

@@ -6,7 +6,7 @@ x-afakt-id: 01mb6m2kjmefztgqgtdbsgw83r
 x-afakt-process-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T03:39:00Z"
+  at: "2027-01-01T04:48:12Z"
 sidebar: {label: Overview, order: 0}
 ---
 
@@ -41,5 +41,5 @@ End the discussion with any open question and the consequence of each choice. Ke
 Use this order for supporting material. Omit sections that have no entries.
 
 1. **Related pages** links to internal pages. Explain what each page adds.
-2. **References** lists the external works cited on the page in alphabetical order. Follow the American Psychological Association (APA) style for citations. Cite the author and year in the text. Include a section or pattern number when it helps readers locate the claim. Give the author or issuing body, year, linked title, edition or report number, and publisher when applicable. Prefer a stable link to the original source.
+2. **References** lists the external works cited on the page in alphabetical order. Follow the American Psychological Association (APA) style for citations. Cite the author and year in the text. Include a section or pattern number when it helps readers locate the claim. Define each work once in `docs/src/citations.mjs`. In a `.mdx` file, cite it inline with `<Cite source="rfc6901" locator="section 6" />`. Omit `locator` for the whole work. Under **References**, put one `<Citation source="rfc6901" />` per cited work inside `<CitationList>`. Prefer a stable link to the original source.
 3. **Footnotes** clarify a detail that readers can skip without losing the argument. Use Markdown footnotes and put their definitions last. Keep the rule and its assumptions in the main text.

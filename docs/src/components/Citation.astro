@@ -1,0 +1,22 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { citation } from "../citations.mjs"
+
+interface Props {
+  source: string
+}
+
+const { id, prefix, title, href, suffix } = citation(Astro.props.source)
+---
+
+<li id={id}>{prefix}<cite><a href={href}>{title}</a></cite>{suffix}</li>
+
+<style>
+  li {
+    padding-inline-start: var(--afakt-space-16);
+    text-indent: calc(-1 * var(--afakt-space-16));
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -6,11 +6,14 @@ x-afakt-id: 01mb6k6zabefdbw9g7xvmdfn5t
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2027-01-01T03:38:55Z"
+  at: "2027-01-01T04:48:12Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Abstract syntax, order: 3}
 ---
 
+import Cite from "../../../../../../components/Cite.astro"
+import CitationList from "../../../../../../components/CitationList.astro"
+import Citation from "../../../../../../components/Citation.astro"
 import WorkedExample from "../../../../../../components/WorkedExample.astro"
 
 # Abstract syntax
@@ -69,7 +72,7 @@ The graph contains one `verify` step. If the first check rejects the patch and t
 
 ## Compose a definition
 
-A static reference supplies part of the tree before execution. In the example, `$ref` uses the URI fragment form of JSON Pointer to identify a value (Internet Engineering Task Force, 2013, section 6).[^pointer] The workflow language determines what to do with that value.
+A static reference supplies part of the tree before execution. In the example, `$ref` uses the URI fragment form of JSON Pointer to identify a value <Cite source="rfc6901" locator="section 6" />.[^pointer] The workflow language determines what to do with that value.
 
 Inlining the builder at each use should preserve the [routes and visit counts](/knowledge/engineering/architecture/workflow-engine/control-flow/). The limit belongs to `fix`. Editing the shared profile changes both calls. Keep the locations of the reference and its target so a diagnostic can show which uses an edit affects.
 
@@ -93,7 +96,9 @@ Should the top level and every nested body accept the same fields?
 
 ## References
 
-Internet Engineering Task Force. (2013). *[JavaScript Object Notation (JSON) Pointer](https://www.rfc-editor.org/rfc/rfc6901.html#section-6)* (RFC 6901). RFC Editor.
+<CitationList>
+  <Citation source="rfc6901" />
+</CitationList>
 
 ---
 
