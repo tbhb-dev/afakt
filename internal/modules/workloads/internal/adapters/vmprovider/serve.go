@@ -86,7 +86,6 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	defer removeBoot(".")
 
-	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Piped {
 		plan.access, err = fromWorker()
 		if err != nil {
