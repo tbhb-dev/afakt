@@ -120,7 +120,7 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 		func() error {
 			err := d.Folders.Boot(ctx, instance, claim.Run, d.free, d.reissue(claim))
 			if err == nil {
-				d.adopted.add(listens(instance, claim)) // It knows the run already.
+				d.adopted.add(instance.Dir) // It knows the run already.
 			}
 
 			return err

@@ -85,12 +85,6 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
-func nobody() workloads.Claim {
-	var none workloads.Claim
-
-	return none
-}
-
 // outputInstance is the instance of the tests of output.
 const outputInstance = "workload_instance_01kc000000e008000000000001"
 
@@ -299,7 +293,7 @@ func refuses(t *testing.T, server local.Server, dir string) {
 		"input":    server.Input(t.Context(), instance, nil),
 		"drop":     server.DropInput(t.Context(), instance),
 		"boot":     server.Boot(t.Context(), instance, 1, nil, nil),
-		"adopt":    server.Adopt(t.Context(), instance, nobody()),
+		"adopt":    server.Adopt(t.Context(), instance, 1),
 		"stop":     server.Stop(t.Context(), instance, 1),
 	} {
 		if err == nil {

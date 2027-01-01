@@ -27,7 +27,8 @@ type supervisedFolder struct {
 
 	mu     sync.Mutex
 	calls  []string
-	silent int // How many adoptions still fail.
+	silent int           // How many adoptions still fail.
+	takes  time.Duration // How long an adoption takes.
 }
 
 func (f *supervisedFolder) Scan(context.Context) workloads.Folders {
@@ -47,10 +48,10 @@ func (f *supervisedFolder) Scan(context.Context) workloads.Folders {
 	return found
 }
 
-func (f *supervisedFolder) Adopt(
-	_ context.Context, _ workloads.Folder, worker workloads.Claim,
-) error {
-	f.note(fmt.Sprintf("adopt %s %d", worker.WorkerID, worker.Run))
+func (f *supervisedFolder) Adopt(_ context.Context, _ workloads.Folder, run int64) error {
+	f.note(fmt.Sprintf("adopt %d", run))
+	time.Sleep(f.takes)
+	f.note("adopted")
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -85,6 +86,32 @@ func (f *supervisedFolder) note(call string) {
 	f.calls = append(f.calls, call)
 }
 
+// Safety: a new worker has taken over a running supervisor, once, before it asks
+// anything else of it, also while no server has answered.
+func TestNewWorkerAdoptsBeforeItsWorkStarts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		folders := new(supervisedFolder)
+		folders.takes = 3 * time.Second
+		reporter := serving().reporter()
+		reporter.Folders = folders
+		reporter.Serve = func(ctx context.Context, _ func(context.Context, Attachment)) {
+			<-ctx.Done()
+		}
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+
+		reporter.Run(ctx, slog.New(slog.DiscardHandler))
+
+		want := []string{"adopt 7", "adopted", "stop 7"}
+		if len(folders.calls) < len(want) || !slices.Equal(folders.calls[:len(want)], want) ||
+			slices.Contains(folders.calls[1:], "adopt 7") {
+			t.Errorf("calls = %v, want one adoption and then the stops", folders.calls)
+		}
+	})
+}
+
 // Safety: a new worker says its run to a supervisor before the server knows the
 // run, and counts the instance. Liveness: it takes over a supervisor that didn't
 // answer at first, once, and its stops name its run.
@@ -109,7 +136,7 @@ func TestNewWorkerAdoptsBeforeItReports(t *testing.T) {
 
 				reporter.Run(ctx, slog.New(slog.DiscardHandler))
 
-				calls, adopt := folders.calls, "adopt "+workerID+" 7"
+				calls, adopt := folders.calls, "adopt 7"
 				adoptions := len(slices.DeleteFunc(slices.Clone(calls), func(call string) bool {
 					return call != adopt
 				}))

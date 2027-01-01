@@ -28,14 +28,6 @@ import (
 // socketsFolder is a relative folder of control sockets.
 const socketsFolder = "sockets"
 
-func aWorker(run int64) workloads.Claim {
-	var worker workloads.Claim
-
-	worker.WorkerID, worker.Run = anIntent().WorkerID, run
-
-	return worker
-}
-
 // supervised is an instance whose supervisor listens, as one that the worker's
 // run 3 booted.
 type supervised struct {
@@ -171,8 +163,8 @@ func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
 	}
 
 	err := errors.Join(
-		later.Adopt(t.Context(), instance, aWorker(4)),
-		later.Adopt(t.Context(), instance, aWorker(4)),
+		later.Adopt(t.Context(), instance, 4),
+		later.Adopt(t.Context(), instance, 4),
 	)
 	data, readErr := os.ReadFile(filepath.Join(instance.Dir, runRecord))
 	claim, _, claimErr := running.records.claim()
@@ -190,19 +182,30 @@ func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
 func refusedAdoptions(t *testing.T, later Provider, instance workloads.Folder) {
 	t.Helper()
 
-	other := aWorker(9)
-	other.WorkerID = strings.Replace(other.WorkerID, "01kc", "01kd", 1)
+	err := later.Adopt(t.Context(), instance, 3)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("Adopt() of an earlier run = %v, want %v", err, errRefused)
+	}
 
-	for _, sender := range []workloads.Claim{aWorker(3), other} {
-		err := later.Adopt(t.Context(), instance, sender)
-		if !errors.Is(err, errRefused) {
-			t.Errorf("Adopt() of %+v = %v, want %v", sender, err, errRefused)
-		}
+	handle, err := later.reach(instance)
+	if err != nil || handle == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	other := caller{
+		Worker: strings.Replace(anIntent().WorkerID, "01kc", "01kd", 1), Run: 9, Grace: 0,
+	}
+
+	err = handle.call(t.Context(), adoptOp, other)
+	if !errors.Is(err, errRefused) {
+		t.Errorf("a take-over by another worker = %v, want %v", err, errRefused)
 	}
 
 	instance.Reservation++
 
-	err := later.Adopt(t.Context(), instance, aWorker(4))
+	err = later.Adopt(t.Context(), instance, 4)
 	if !errors.Is(err, errOtherInstance) {
 		t.Errorf("Adopt() of another reservation = %v", err)
 	}

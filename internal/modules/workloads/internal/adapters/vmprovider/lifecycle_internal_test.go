@@ -105,7 +105,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	remove(t, instance.Dir, processRecord)
 
 	// A later run of the worker takes the supervisor over, and then only it stops it.
-	err = provider.Adopt(ctx, instance, aWorker(2))
+	err = provider.Adopt(ctx, instance, 2)
 	if err != nil {
 		t.Fatalf("Adopt() = %v", err)
 	}

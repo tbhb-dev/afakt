@@ -144,9 +144,7 @@ func (m *Machines) Cause(
 }
 
 // Adopt takes over the virtual machine of an instance.
-func (m *Machines) Adopt(
-	_ context.Context, instance workloads.Folder, _ workloads.Claim,
-) error {
+func (m *Machines) Adopt(_ context.Context, instance workloads.Folder, _ int64) error {
 	return m.change(instance, func(*machine) {})
 }
 
