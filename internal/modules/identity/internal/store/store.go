@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package store keeps the authority's certificate, the public halves of the token keys, the
-// list of issued certificates, and the sign-ins of af in the server's database, SQLite or
-// PostgreSQL. It never gets a private key.
+// list of issued certificates, and the sign-in tokens and sign-ins of af in the server's
+// database, SQLite or PostgreSQL. It never gets a private key or a signed token.
 package store
 
 import (

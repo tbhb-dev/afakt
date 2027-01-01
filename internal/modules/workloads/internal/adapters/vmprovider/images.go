@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/errs"
@@ -57,8 +58,6 @@ type boot struct {
 	Spec      workloads.WorkloadSpec
 	Key       []byte
 	//exhaustruct:optional
-	Client *Client `json:"client,omitempty"`
-	//exhaustruct:optional
 	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
 	//exhaustruct:optional
 	Managed bool `json:"managed,omitempty"` // A workload from the server.
@@ -67,16 +66,11 @@ type boot struct {
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 	//exhaustruct:optional
-	files vmfiles.Shape // What the hypervisor takes, as the supervisor's system has it.
-}
-
-// Client says what a supervisor owes the worker that started it.
-type Client struct {
-	Remove bool
-
-	// Worker is the name used to lock the supervisor slot.
+	Piped bool `json:"piped,omitempty"` // The worker writes a document into a pipe.
 	//exhaustruct:optional
-	Worker string `json:"-"`
+	access handover.Access // From that pipe.
+	//exhaustruct:optional
+	files vmfiles.Shape // What the hypervisor takes, as the supervisor's system has it.
 }
 
 func writeBoot(dir string, plan boot) error {
@@ -261,7 +255,7 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 
 	if reference, private := domain.PrivateReference(plan.Spec.ImageRef); private {
 		fetch := from.fetchPrivate
-		if plan.Managed || plan.Client != nil && plan.Client.Worker != "" {
+		if plan.Managed {
 			fetch = from.fetchCached
 		}
 

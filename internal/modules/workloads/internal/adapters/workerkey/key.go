@@ -8,24 +8,26 @@ package workerkey
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
-	"sync"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
+	"go.tbhb.dev/afakt/internal/platform/keystore"
+	"go.tbhb.dev/afakt/internal/platform/keystore/osdrivers/keyplace"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
-// itemPrefix starts the key's name in the store. A server of the same user deletes
-// its items below afakt/ that it has no record of, so the name is elsewhere.
-const itemPrefix = "afakt-worker/"
+const (
+	// itemPrefix starts the key's name in the store. A server of the same user
+	// deletes its items below afakt/ that it has no record of, so the name is
+	// elsewhere.
+	itemPrefix = "afakt-worker/"
+	// fileName is the key's name in the worker's folder.
+	fileName = "lasting.key"
+)
 
 var (
 	// ErrKeyLost means that the worker has joined, and its key is gone.
@@ -50,19 +52,14 @@ type Keeper struct {
 	store  Store
 	inFile bool
 
-	mu  sync.Mutex
-	key spiffe.Key // The zero value until it's read.
-	// fresh is a new key that isn't stored yet. A write without an answer can
-	// still finish later, so each try writes the same key.
-	fresh secrets.Bytes
+	kept keystore.Keeper
 }
 
 // New returns the keeper of the worker with this folder. A worker on Linux doesn't
 // use the store.
 func New(folder workerrecord.Folder, store Store) *Keeper {
 	return &Keeper{
-		folder: folder, store: store, inFile: keyplace.InFile(),
-		mu: sync.Mutex{}, key: spiffe.Key{}, fresh: secrets.Bytes{},
+		folder: folder, store: store, inFile: keyplace.InFile(), kept: keystore.Keeper{},
 	}
 }
 
@@ -84,124 +81,88 @@ func (*Keeper) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, ma
 // joined: after a join, a missing key is [ErrKeyLost]. A key that can't be read or
 // stored is an error, and no other key or place takes over.
 func (k *Keeper) Key(ctx context.Context) (spiffe.Key, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	key, err := k.kept.Key(ctx, func() (keystore.Place, error) {
+		var none keystore.Place
 
-	var none spiffe.Key
+		server, err := k.folder.Read()
+		if err != nil && !errors.Is(err, workerrecord.ErrNoServer) {
+			return none, err
+		}
 
-	if k.key.Reveal() != nil {
-		return k.key, nil
-	}
+		where, err := k.place()
+		if err == nil && server.WorkerID != "" {
+			where = where.MustHave(ErrKeyLost)
+		}
 
-	server, err := k.folder.Read()
-	if err != nil && !errors.Is(err, workerrecord.ErrNoServer) {
-		return none, err
-	}
-
-	where, err := k.place()
+		return where, err
+	})
 	if err != nil {
-		return none, err
+		return spiffe.Key{}, explain(err)
 	}
 
-	stored, err := where.read(ctx)
-
-	switch {
-	case err == nil:
-		k.key, err = parse(stored)
-	case !errors.Is(err, errNoKey):
-		err = failed("read", err)
-	case server.WorkerID != "":
-		err = ErrKeyLost
-	default:
-		k.key, err = k.create(ctx, where)
-	}
-
-	if err != nil {
-		return none, err
-	}
-
-	k.fresh = secrets.Bytes{}
-
-	return k.key, nil
+	return key, nil
 }
 
 // Delete deletes the key, so that [Keeper.Key] makes another one. Deleting a
 // missing key succeeds.
 func (k *Keeper) Delete(ctx context.Context) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-
-	where, err := k.place()
+	err := k.kept.Delete(ctx, k.place)
 	if err != nil {
-		return err
+		return explain(err)
 	}
-
-	err = where.remove(ctx)
-	if err != nil {
-		return failed("delete", err)
-	}
-
-	k.key, k.fresh = spiffe.Key{}, secrets.Bytes{}
 
 	return nil
 }
 
-// create returns a new key once it's stored.
-func (k *Keeper) create(ctx context.Context, where place) (spiffe.Key, error) {
-	var none spiffe.Key
-
-	der := k.fresh.Reveal()
-	if der == nil {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err == nil {
-			der, err = x509.MarshalPKCS8PrivateKey(key)
-		}
-
-		if err != nil {
-			return none, fmt.Errorf("make the worker's lasting key: %w", err)
-		}
-
-		k.fresh = secrets.NewBytes(der)
-	}
-
-	err := where.write(ctx, der)
-	if err != nil {
-		return none, failed("store", err)
-	}
-
-	return parse(der)
-}
-
-func (k *Keeper) place() (place, error) {
+func (k *Keeper) place() (keystore.Place, error) {
 	if k.inFile {
-		file := keyFile{k.folder}
-
-		return place{file.read, file.write, file.remove}, nil
+		return keystore.File(k.folder.Writer, k.folder.Path, fileName), nil
 	}
 
-	var none place
+	var none keystore.Place
 
 	id, err := k.folder.KeyID()
 	if err != nil {
 		return none, fmt.Errorf("name the worker's lasting key: %w", err)
 	}
 
-	named := item{k.store, itemPrefix + id}
-
-	return place{named.read, named.write, named.remove}, nil
+	return keystore.Item(items{k.store}, itemPrefix+id), nil
 }
 
-// parse reads a stored key. The errors of the decoders could tell of its content,
-// so none of them goes on.
-func parse(der []byte) (spiffe.Key, error) {
-	decoded, err := x509.ParsePKCS8PrivateKey(der)
+// items gives the keystore the worker's store, with the drivers' error for a
+// missing item.
+type items struct{ store Store }
 
-	key, isECDSA := decoded.(*ecdsa.PrivateKey)
-	if err != nil || !isECDSA || key.Curve != elliptic.P256() {
-		return spiffe.Key{}, fmt.Errorf("%w: it isn't a P-256 key in PKCS #8", ErrKeyBroken)
+// Put writes a new item.
+func (i items) Put(ctx context.Context, name string, value []byte) error {
+	return i.store.Write(ctx, name, value)
+}
+
+// Get returns the item.
+func (i items) Get(ctx context.Context, name string) ([]byte, error) {
+	value, err := i.store.Read(ctx, name)
+	if errors.Is(err, secrets.ErrSecretNotFound) {
+		return nil, secret.ErrNotFound
 	}
 
-	return spiffe.NewKey(key), nil
+	return value, err
+}
+
+// Delete deletes the item.
+func (i items) Delete(ctx context.Context, name string) error { return i.store.Delete(ctx, name) }
+
+// explain gives an error of the keystore the worker's words.
+func explain(err error) error {
+	if errors.Is(err, keystore.ErrBroken) {
+		return fmt.Errorf("%w: it isn't a P-256 key in PKCS #8", ErrKeyBroken)
+	}
+
+	failure, ok := errors.AsType[*keystore.Error](err)
+	if !ok {
+		return err
+	}
+
+	return failed(failure.Doing, failure.Unwrap())
 }
 
 // failed says what didn't work, and what a person can do about it.

@@ -35,6 +35,7 @@ type supervised struct {
 	instance workloads.Folder
 	records  *recorder
 	stopping *halt
+	gate     *mainGate
 	drops    *atomic.Bool // From here on, it closes each connection without a word.
 	ends     func()       // As the supervisor that exits: it lets go of the folder.
 }
@@ -81,16 +82,13 @@ func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised
 		t.Fatal(err)
 	}
 
-	stopping := newHalt()
+	stopping, gate := newHalt(), new(mainGate)
 
-	var (
-		attached attachment
-		drops    atomic.Bool
-	)
+	var drops atomic.Bool
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		if !drops.Load() && !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, newReception(), attached, records, stopping)
+			take(conn, opcode, newReception(), gate, records, stopping)
 		}
 	})
 	if err != nil {
@@ -105,7 +103,7 @@ func superviseUntil(t *testing.T, deadline time.Time, sockets string) supervised
 	t.Cleanup(ends)
 
 	return supervised{
-		provider: provider, instance: instance, records: records, stopping: stopping,
+		provider: provider, instance: instance, records: records, stopping: stopping, gate: gate,
 		drops: &drops, ends: ends,
 	}
 }
@@ -231,9 +229,7 @@ func TestStopEndsASupervisorThatDrops(t *testing.T) {
 	theirs, ours := net.Pipe()
 
 	go func() {
-		var attached attachment
-
-		takeGraceful(theirs, attached, running.records, running.stopping)
+		takeGraceful(theirs, new(mainGate), running.records, running.stopping)
 
 		_ = theirs.Close()
 	}()

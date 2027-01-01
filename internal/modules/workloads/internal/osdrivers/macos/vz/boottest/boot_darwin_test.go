@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build darwin
+
+// These tests boot this build's pinned guest on a Mac: through the vz driver, and
+// under a signed supervisor of this commit.
+
+package boottest_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor/boottest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
+)
+
+const (
+	// fetchedImages tells the process that a case kills where the images are.
+	fetchedImages = "AFAKT_TEST_IMAGES"
+	limit         = 3 * time.Minute // For a fetch of the images and a boot.
+)
+
+// fetch gets this build's pinned guest and the default workload image into a
+// folder of their own, and makes that the inputs of setup for the rest of the test.
+func fetch(t *testing.T) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+
+	dir := os.Getenv(fetchedImages)
+	if dir == "" {
+		dir = t.TempDir()
+
+		fetcher := vmimage.Fetcher{Cache: filepath.Join(dir, "cache"), Published: true}
+		pin, err := vmimage.Pinned("arm64")
+		_, _, errVM := fetcher.Archive(ctx, pin, "arm64", dir)
+		image := "ghcr.io/tbhb-dev/afakt-base-alpine:latest"
+		_, errImage := fetcher.Image(ctx, image, "arm64", filepath.Join(dir, "oci"))
+
+		check(t, errors.Join(err, errVM, errImage))
+	}
+
+	t.Setenv(fetchedImages, dir)
+	t.Setenv("AFAKT_VZ_TEST", dir)
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// eventually fails unless done says yes within wait.
+func eventually(t *testing.T, wait time.Duration, what string, done func() bool) {
+	t.Helper()
+
+	for began := time.Now(); !done(); time.Sleep(time.Millisecond) {
+		if time.Since(began) > wait {
+			t.Fatalf("after %v, %s", wait, what)
+		}
+	}
+}
+
+func ended(pid int) bool { return errors.Is(unix.Kill(pid, 0), unix.ESRCH) }
+
+// TestPinnedGuest has the shared cases, and what a guest on a Mac has: only block,
+// entropy and socket devices, and commands that end when their input does.
+//
+// One VM at a time keeps the times comparable.
+func TestPinnedGuest(t *testing.T) {
+	fetch(t)
+	boottest.Run(t, boottest.System{Boot: setup, Hold: hold, Kernel: "vz-arm64"})
+
+	t.Run("DevicesAndEmptyInput", func(t *testing.T) {
+		boot := setup(t, "")
+		boot.Driver = vz.Driver{} // As the supervisor starts it, without a console.
+		guest := boot.Launch(t)
+		guest.Expect(`"0x0002\n0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" "" 0 <nil>`, "",
+			boottest.Command("sh", "-c", "cat /sys/bus/virtio/devices/*/device | sort"))
+
+		for range 100 {
+			guest.Expect(`"" "" 0 <nil>`, "", boottest.Command("cat"))
+		}
+
+		guest.Stop()
+	})
+}
+
+// supervised is an instance under a supervisor of this commit.
+type supervised struct {
+	provider vmprovider.Provider
+	folder   workloads.Folder
+	proxy    string
+}
+
+func (s supervised) file(name string) string { return filepath.Join(s.folder.Dir, name) }
+
+// now is what the worker reads of the instance's folder.
+func (s supervised) now(t *testing.T) workloads.Folder {
+	t.Helper()
+
+	found := s.provider.Instances(t.Context())
+	if len(found.Instances) != 1 {
+		t.Fatalf("instances: %+v", found)
+	}
+
+	return found.Instances[0]
+}
+
+// noCredentials answers, as the workload API does, for the credentials of an
+// instance that has none.
+func noCredentials(writer http.ResponseWriter, _ *http.Request) {
+	writer.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(writer, `{"credentials":[]}`)
+}
+
+// sandbox installs the signed supervisor and its proxy in root, and returns the
+// program that runs the supervisor under a profile that lets it execute only
+// itself and the proxy. The proxy's path comes second.
+func sandbox(t *testing.T, root string) (string, string) {
+	t.Helper()
+
+	programs := []string{
+		filepath.Join(root, "afakt-workload-next"),
+		filepath.Join(root, "afakt-workload-proxy-next"),
+	}
+
+	for i, source := range []string{os.Getenv("AFAKT_SUPERVISOR"), os.Getenv("AFAKT_PROXY")} {
+		program, err := os.ReadFile(source)
+		check(t, errors.Join(err, os.WriteFile(programs[i], program, 0o700)))
+	}
+
+	profile := fmt.Sprintf("(version 1)(allow default)(deny process-exec*)"+
+		"(allow process-exec (literal %q) (literal %q))", programs[0], programs[1])
+
+	// The profile is in force: a shell under it can't even be executed.
+	err := exec.CommandContext(t.Context(), "/usr/bin/sandbox-exec", "-p", profile,
+		"/bin/sh", "-c", ":").Run()
+	if err == nil {
+		t.Fatal("the profile allowed another program")
+	}
+
+	// sandbox-exec execs the supervisor, which keeps its process and descriptors.
+	wrapper := filepath.Join(root, "sandboxed")
+	script := "#!/bin/sh\nexec /usr/bin/sandbox-exec -p '" + profile + "' " + programs[0] + "\n"
+	check(t, os.WriteFile(wrapper, []byte(script), 0o700))
+
+	return wrapper, programs[1]
+}
+
+// start boots an instance whose main process runs script, as a worker does.
+func start(t *testing.T, script string) supervised {
+	t.Helper()
+
+	// Unix socket paths are short, and the sandbox profile names real ones.
+	root, err := os.MkdirTemp("/private/tmp", "vz") // t.TempDir is too long.
+	check(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+
+	var s supervised
+
+	s.provider = vmprovider.Provider{
+		Assets: filepath.Join(root, "assets"), State: filepath.Join(root, "state"),
+		Cache: filepath.Join(root, "cache"), Logs: filepath.Join(root, "logs"),
+		Sockets: filepath.Join(root, "run"), Link: filepath.Join(root, "link"), Managed: true,
+	}
+	s.provider.Binary, s.proxy = sandbox(t, root)
+
+	check(t, errors.Join(os.Mkdir(s.provider.Assets, 0o700),
+		vmprovider.PrepareDisks(s.provider.Assets)))
+
+	var intent workloads.Intent
+
+	intent.InstanceID, intent.Run, intent.Reservation = "workload_instance_01kc000000e008000000000001", 1, 1
+	intent.WorkerID, intent.WorkloadID = "worker_01kc000000e0080000000000", "boottest"
+	intent.Image, intent.Memory, intent.VCPUs = "alpine", "1GiB", 2
+	intent.WorkspaceBytes, intent.ScratchBytes = workloads.MinDiskSize, workloads.MinDiskSize
+	check(t, s.provider.Intend(intent))
+	s.folder = s.now(t)
+
+	receipt := workloads.Receipt{Control: 1, Run: 1, ClaimedAt: time.Now()}
+	receipt.Command = []string{"sh", "-c", script}
+	check(t, s.provider.Received(s.folder, workloads.ClaimAnswer{Receipt: receipt, Ended: nil}))
+
+	access := workloadapitest.Serve(t, http.HandlerFunc(noCredentials))
+
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+
+	t.Cleanup(func() { _ = s.provider.Stop(context.Background(), s.folder, 1, 0) })
+
+	err = s.provider.RunInstance(ctx, s.folder, 1, func(context.Context) bool { return true },
+		func(context.Context) (handover.Access, error) { return access, nil })
+	if err != nil {
+		t.Fatal("boot: ", err)
+	}
+
+	return s
+}
+
+// A P-256 private key in PKCS#8, as the host makes the keys of a boot, has these
+// bytes after its first three.
+const keyStart = "\x02\x01\x00\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01" +
+	"\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07"
+
+// noKeys fails if a file of the host for the instance, or a disk that the guest
+// writes to, has a private key, as bytes or in the base64 of PEM or JSON. The same
+// search finds the marker that the main process wrote to both disks.
+func (s supervised) noKeys(t *testing.T) {
+	t.Helper()
+
+	identity, _, err := bootfiles.New("workload_01boottest")
+	check(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
+	check(t, err)
+
+	keys := []string{keyStart, base64.StdEncoding.EncodeToString([]byte(keyStart))}
+	if !strings.Contains(string(der), keys[0]) ||
+		!strings.Contains(base64.StdEncoding.EncodeToString(der), keys[1]) {
+		t.Fatal("the search doesn't find the host's own kind of key")
+	}
+
+	var marked []string
+
+	search := func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+
+		data, err := os.ReadFile(path)
+		for _, key := range keys {
+			if bytes.Contains(data, []byte(key)) {
+				t.Errorf("a private key is in %s", path)
+			}
+		}
+
+		if bytes.Contains(data, []byte("marker-of-the-guest")) {
+			marked = append(marked, path)
+		}
+
+		return err
+	}
+	check(t, errors.Join(filepath.WalkDir(s.provider.State, search),
+		filepath.WalkDir(s.provider.Logs, search)))
+
+	for _, disk := range []string{s.file("work"), s.file("scratch")} {
+		if !slices.Contains(marked, disk) {
+			t.Errorf("the search didn't find the marker on %s: %v", disk, marked)
+		}
+	}
+}
+
+// mark writes the marker to the workspace and to the scratch disk, and says so.
+const mark = "echo marker-of-the-guest >/workspace/m; echo marker-of-the-guest >/tmp/m; " +
+	"sync; echo written; exec sleep 60"
+
+func (s supervised) awaitMark(t *testing.T) {
+	t.Helper()
+
+	eventually(t, time.Minute, "the main process wrote nothing", func() bool {
+		data, _ := os.ReadFile(s.file("stdout"))
+
+		return string(data) == "written\n"
+	})
+}
+
+// A signed and sandboxed supervisor boots. Its boot files are gone after the
+// sign-in, it refuses a stop without its key, and no private key of the boot is
+// on the host's disks or on the guest's.
+//
+// Requirement 01mb5g7rrjfxnay8mda9m4xajn: the guest gets no private key.
+//
+// One VM at a time keeps the times comparable.
+func TestSandboxedSupervisor(t *testing.T) {
+	s := start(t, mark)
+	s.awaitMark(t)
+
+	_, err := os.Stat(s.file("boot/initrd.signed"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the host's initramfs after the sign-in: %v", err)
+	}
+
+	socket := filepath.Join(s.provider.Sockets, filepath.Base(s.folder.Dir), "control")
+	// A whole stop, which only the key keeps the supervisor from taking.
+	stop := `T{"worker":"worker_01kc000000e0080000000000","run":1}`
+	for _, request := range []string{stop, strings.Repeat("x", 32) + stop} {
+		conn, err := new(net.Dialer).DialContext(t.Context(), "unix", socket)
+		if err != nil || conn == nil {
+			panic(fmt.Sprint("dial the supervisor: ", err))
+		}
+
+		_, err = io.WriteString(conn, request)
+		check(t, errors.Join(err, conn.SetDeadline(time.Now().Add(3*time.Second))))
+
+		// Closing with unread bytes can reset the connection instead of ending it.
+		reply, err := io.ReadAll(conn)
+		if len(reply) != 0 || err != nil && !errors.Is(err, unix.ECONNRESET) {
+			t.Errorf("a stop with %d bytes got %q, %v", len(request), reply, err)
+		}
+
+		check(t, conn.Close())
+	}
+
+	if !s.now(t).Held {
+		t.Fatal("the supervisor ended without its key")
+	}
+
+	check(t, s.provider.Stop(t.Context(), s.folder, 1, 0))
+	eventually(t, time.Minute, "the supervisor runs", func() bool { return s.now(t).Gone })
+	s.noKeys(t)
+}
+
+// A killed supervisor takes its VM and its proxy along. The worker then sees the
+// instance as gone, without boot files and without an exit code that nobody saw.
+//
+// Requirement 01map5ckk4e5vr6h86maqdzkr2, killed, while a command runs.
+//
+// One VM at a time keeps the times comparable.
+func TestSupervisorCrash(t *testing.T) {
+	s := start(t, mark)
+	s.awaitMark(t)
+
+	data, errRead := os.ReadFile(s.file("pid"))
+	pid, err := strconv.Atoi(string(data))
+	check(t, errors.Join(errRead, err))
+
+	proxies := func() bool { return exec.Command("/usr/bin/pgrep", "-f", s.proxy).Run() == nil }
+	if !proxies() {
+		t.Fatal("no proxy runs")
+	}
+
+	vm := vmProcess(t, s.file("scratch"))
+
+	check(t, unix.Kill(pid, unix.SIGKILL))
+	eventually(t, time.Second, "the VM's process runs", func() bool { return ended(vm) })
+	eventually(t, 5*time.Second, "the proxy runs", func() bool { return !proxies() })
+	eventually(t, 5*time.Second, "the instance isn't gone", func() bool { return s.now(t).Gone })
+
+	folder := s.now(t)
+	_, err = os.Stat(s.file("boot"))
+
+	if folder.Held || folder.ExitCode != nil || !folder.Marker || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("after the crash: %+v, boot files: %v", folder, err)
+	}
+
+	s.noKeys(t)
+}

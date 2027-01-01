@@ -236,8 +236,8 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 }
 
 // launchInstance starts the supervisor of an instance that's due, and returns once it
-// has taken over. The pipe to it stays open for as long as this program runs, so
-// that the workload ends with its worker.
+// has taken over. The workload goes on while this program is stopped, and a later run
+// takes it over.
 func (p Provider) launchInstance(
 	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
@@ -258,16 +258,16 @@ func (p Provider) launchInstance(
 	if err != nil {
 		return errors.Join(err, lock.Unlock())
 	}
-	// Only the supervisor may hold this end.
-	defer func() { _ = life.Close() }()
+	// Only the supervisor may read. The writer's end closes once the document is in.
+	defer func() { _, _ = life.Close(), lifeEnd.Close() }()
 
-	client := Client{Remove: false}
-	p.client, p.life = &client, life
+	p.life = life
 
 	handle := new(guest)
 	handle.dir, handle.done = instance.Dir, make(chan struct{})
 	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
 	handle.managed, handle.life = true, lifeEnd
+	handle.unit = "afakt-instance-" + ready.intent.Instance
 
 	if p.reissue != nil {
 		p.vouch = func(ctx context.Context) (handover.Access, error) {
@@ -277,7 +277,7 @@ func (p Provider) launchInstance(
 
 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
 	if err != nil {
-		return errors.Join(err, lifeEnd.Close())
+		return err
 	}
 
 	return handle.ready(ctx, cmp.Or(p.launch, launchLimit)+cloneTime(ready.claim.Workspace))
@@ -312,7 +312,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
 	}
-	plan.Client, plan.Managed = p.client, p.Managed
+	plan.Managed, plan.Piped = p.Managed, p.life != nil
 
 	if profile != "" {
 		plan.Model = &Model{Profile: profile, Socket: p.Link, Log: p.modelLog(dir)}

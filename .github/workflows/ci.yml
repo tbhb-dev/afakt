@@ -550,6 +550,7 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
+          //internal/modules/agents/internal/adapters/shellguard:shellguard_test
           //test/e2e/bundle:bundle_test
       # Room for two 25-minute attempts and two minutes for diagnostics, waiting
       # for killed processes, and restart. A disk cache after a wide change can
@@ -588,10 +589,12 @@ jobs:
           ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
+          //internal/platform/agentdetect:agentdetect_test
           //internal/platform/cli/serverclient:serverclient_test
           //cmd/af-next:af-next_test
           ${{ runner.os == 'macOS' && '//cmd/af-next:deps_test' || '' }}
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
+          //internal/modules/agents/internal/adapters/shellguard:shellguard_test
           //internal/modules/agents/internal/cli/...
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
@@ -667,6 +670,7 @@ jobs:
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/workloads/internal/adapters/workerkey/...
+          //internal/platform/keystore/...
           //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
           //internal/modules/workloads/internal/adapters/workerapi:workerapi_test
           //sdk/go:go_test

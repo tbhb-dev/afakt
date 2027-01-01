@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
@@ -37,6 +38,9 @@ const (
 	// [workerapi.Limits]. RFC 0023, "Limits".
 	remoteAPIUnproven = 64
 	remoteAPIBody     = 64 << 10
+	// workloadAPIIdle is how long the workload API keeps a connection without a
+	// request, so that a proxy doesn't connect anew between an agent's requests.
+	workloadAPIIdle = 2 * time.Minute
 )
 
 var errNoWorkerLock = errors.New(
@@ -58,6 +62,9 @@ type remoteAPI struct {
 	// uncounted those of them that don't delay the end.
 	streams   []string //exhaustruct:optional
 	uncounted []string //exhaustruct:optional
+	// idle is how long a connection stays without a request, or zero for the
+	// server's own limit.
+	idle time.Duration //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
@@ -71,6 +78,7 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		BodyLimits:  r.limits,
 		Streams:     r.streams,
 		Uncounted:   r.uncounted,
+		IdleTimeout: r.idle,
 	})
 }
 
@@ -286,5 +294,6 @@ func newWorkloadAPI(
 		portFlag:  workloadAPIPortFlag,
 		limits:    limits,
 		streams:   []string{workloadapi.ModelRoute},
+		idle:      workloadAPIIdle,
 	}, nil
 }

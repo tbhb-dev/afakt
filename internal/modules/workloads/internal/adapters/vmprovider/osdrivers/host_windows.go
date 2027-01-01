@@ -67,6 +67,10 @@ func life() *os.File {
 	return os.NewFile(uintptr(handle), "life")
 }
 
+// GroupAsService leaves command as it is: a job for it would forbid a program in it
+// to leave.
+func GroupAsService(*exec.Cmd) {}
+
 func startError(err error) error {
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		return fmt.Errorf("%w: %w", errBreakaway, err)
