@@ -22,16 +22,16 @@ go_library(
         ],
         "//conditions:default": [],
     }),
-    importpath = "go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos",
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/macos",
     # Every file needs macOS.
     target_compatible_with = ["@platforms//os:macos"],
-    visibility = ["//internal/modules/secrets:__subpackages__"],
+    visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
         ],
         "//conditions:default": [],
     }),
@@ -56,10 +56,10 @@ go_test(
     target_compatible_with = ["@platforms//os:macos"],
     deps = select({
         "@rules_go//go/platform:darwin": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret",
+            "//internal/platform/osdrivers/secretstore/secret",
         ],
         "//conditions:default": [],
     }),

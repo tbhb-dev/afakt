@@ -24,10 +24,10 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/macos"
 )
 
 const (
