@@ -398,6 +398,16 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		switch body.(type) {
 		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
 			ReissueWorkloadInstanceTokenRequestObject:
+		case StoreInstancePatchRequestObject:
+			// Refused by its length before anything reads it, so that a client that
+			// waits for "100 Continue" sends nothing.
+			if request.ContentLength > patchLimit {
+				return nil, tooLarge()
+			}
+
+			ctx = context.WithValue(ctx, patchControlKey{}, http.NewResponseController(writer))
+
+			return h.whileProven(ctx, next, writer, request, body)
 		default:
 			return h.whileProven(ctx, next, writer, request, body)
 		}
