@@ -44,6 +44,7 @@ go_test(
         "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//internal/platform/serverlink",
+        "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
         "//sdk/go",
         "//sdk/go/admin",
