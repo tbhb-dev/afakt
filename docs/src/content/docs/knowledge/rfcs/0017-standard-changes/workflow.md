@@ -57,7 +57,7 @@ Its names and numbers are examples.
 
 As for [any attempt](../../engineering/architecture/change-management/permission.md#access-for-one-attempt), the access comes from the actions of the steps, and the block doesn't repeat it. afakt refuses an empty selection of targets, and one that means each target there is.
 
-Since the checks of the docs refuse an unknown frontmatter key, the first build adds this one with a schema for it. CI then checks that the workflow that a page names exists, and that both have the same inputs.
+The docs schema checks the block. CI checks that the workflow a page names exists and that both declare the same inputs.
 
 ## The workflow
 
@@ -97,36 +97,13 @@ Some steps alter the server that runs them. A mistake there can break the means 
 - **The rules in force before a change judge it.** A change can't lower the bar for itself.
 - **A setting that the way back depends on can't be in a pre-approved standard change.**
 
-For a file, the server first goes back to the value that it loaded before. The pull that corrects the file follows with its verdict, once agents can start again. The attempt isn't over before that.
+For a file, the server first restores the value it loaded before. The attempt can finish once agents can start again and the pull request to correct the file gets its verdict.
 
 ## Faults
 
 | Fault | What happens | What prevents it, or shows it |
 | --- | --- | --- |
 | The server doesn't have the revision that the page names | The change waits | The change shows the reason. CI compares page and code |
-| The workflow writes steps that the block doesn't allow | They need a review | The check of the version compares it with the block |
 | The workflow fails, or can't read a target | The change waits without a new version | As for an agent, after the third failure in a row, the operator gets a question |
-| The inputs aren't valid, or a change goes over a limit | The workflow refuses to write a version | The change says which input or which limit |
-| Somebody edits the block while a change waits | The change goes back to preparing | The digest in the version no longer fits |
-| The head of the pull differs from the diff in the version | The step fails | A program compares them before the merge |
-| A new value isn't valid | The step fails, and the old value stays | The server checks it before it loads it |
 | A new value is valid, and breaks the server | The check fails, and the old value comes back | The health check after the step |
 | The old value doesn't come back | The attempt is `Halfway` | The operator gets a question. The design of runtime settings has to give them a way to set a value by hand |
-| The checks pass, and the change still causes an incident | The standard change loses its pre-approval | The incident links to the change |
-
-## Draft records
-
-These requirements come with this design:
-
-- [The workflow of a standard change alters nothing](../../../../../requirements/server/work-service/standard-workflow-alters-nothing.yaml)
-- [A wider standard change needs a new yes](../../../../../requirements/server/work-service/widened-standard-change.yaml)
-- [A change to reviews, checks, limits, or loops needs the operator](../../../../../requirements/server/work-service/judging-change.yaml)
-- [After a failed setting step, a program restores the value](../../../../../requirements/server/work-service/setting-restored.yaml)
-- [A change from a loop needs the yes for the loop](../../../../../requirements/server/work-service/loop-change-needs-a-yes.yaml)
-
-The other kinds of records don't change:
-
-- **Needs:** there isn't a new one. The operator already needs agents that work unattended without risk, and questions only where they're the one to decide.
-- **Constraints:** there isn't a new one, because the design doesn't depend on a new system outside afakt.
-- **Systems:** the work service covers it.
-- **Alarms:** there isn't a new one. A change that can't go on says why on its record, and a failed step goes back by itself.
