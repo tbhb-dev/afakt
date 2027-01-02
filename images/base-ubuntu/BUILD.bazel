@@ -20,7 +20,7 @@ genrule(
         name = arch,
         base = "@ubuntu_linux_" + arch,
         labels = ":labels",
-        tars = ["//cmd/af:layer_" + arch],
+        tars = ["//cmd/af-next:layer_" + arch],
     )
     for arch in [
         "amd64",

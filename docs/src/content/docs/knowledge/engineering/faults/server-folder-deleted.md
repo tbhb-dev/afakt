@@ -15,8 +15,6 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
-    shows: real-service
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestOwnFilesFollowPath"
     shows: stand-in
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
@@ -39,7 +37,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 On a Mac and Linux, the server's database, its lock file, `link.sock`, and the history of the built-in Temporal are in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
@@ -55,7 +53,7 @@ Severity is 4, because people lose the work of those launches. If a cleanup tool
 
 ## Cause
 
-Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. On a Mac, a test in the repository moves each file away and back, but nobody has tried a failed write there. Probability is 2, a guess.
+Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. The server in the new tree has no readiness checks for the database file, lock file, or either socket. Probability is 2, a guess.
 
 ## Prevention
 

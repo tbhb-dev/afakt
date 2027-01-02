@@ -89,6 +89,7 @@ jobs:
             //internal/modules/watchdog/internal/app:app_test \
             //internal/bootstrap/watchdog:watchdog_test \
             //internal/modules/watchdog/afaktwatchdog:afaktwatchdog_test \
+            //internal/modules/identity/internal/cli/af/auth/login:login_test \
             //internal/bootstrap/localworkload:localworkload_test \
             //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \

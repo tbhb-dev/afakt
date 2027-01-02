@@ -37,6 +37,7 @@ go_test(
     name = "app_test",
     srcs = [
         "aflogin_test.go",
+        "afrequests_test.go",
         "afsignin_test.go",
         "aftoken_test.go",
         "authority_test.go",
