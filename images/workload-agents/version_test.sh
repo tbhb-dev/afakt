@@ -5,7 +5,7 @@
 # them start, the C library, the library that Node needs, the certificates, the
 # home folder, the settings for each agent's first start, that Codex's
 # background server starts and doesn't update itself, and that the image names
-# no source repository:
+# no source repository. Also start each ACP endpoint and check its version:
 # version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST AGY_TOKEN_TEST.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8} codex_auth_test=$4 agy_token_test=$5
@@ -42,7 +42,7 @@ tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.j
 docker load -i "$TEST_TMPDIR/image.tar"
 trap 'docker image rm "$tag" >/dev/null' EXIT
 
-run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch" "$tag" "$@"; }
+run() { docker run --rm -i --network none --user 1000:1000 --platform "linux/$arch" "$tag" "$@"; }
 
 run cat /home/ubuntu/.claude.json >"$TEST_TMPDIR/claude.json"
 "$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
@@ -108,3 +108,47 @@ grep -qx 'Logged in using ChatGPT' "$TEST_TMPDIR/versions"
 # An interactive codex starts its background server from the image's package.
 # The brackets keep pgrep from finding this shell.
 run bash -c 'codex app-server daemon start && ! pgrep -f "daemon pid-update-loo[p]"'
+
+# Requirement 01mba0kmq2eyz85hk5aqwd0jg5, initialize-over-stdio.
+check_acp() {
+  run timeout --kill-after=5s 30s python3 - "$@" <<'PY'
+import json
+import subprocess
+import sys
+
+version, *command = sys.argv[1:]
+print(f"Initializing {' '.join(command)}", flush=True)
+request = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": 1, "clientCapabilities": {}},
+}
+with subprocess.Popen(
+    command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+) as process:
+    try:
+        print(json.dumps(request), file=process.stdin, flush=True)
+        for line in process.stdout:
+            reply = json.loads(line)
+            if reply.get("id") == request["id"]:
+                break
+        else:
+            sys.exit(f"{command[0]} closed stdout before replying to initialize")
+
+        result = reply.get("result", {})
+        if (
+            reply.get("jsonrpc") != "2.0"
+            or "error" in reply
+            or result.get("protocolVersion") != 1
+            or result.get("agentInfo", {}).get("version") != version
+        ):
+            sys.exit(f"{command[0]} returned an unexpected initialize reply: {reply}")
+    finally:
+        process.kill()
+PY
+}
+
+check_acp 0.120.1 claude-agent-acp
+check_acp 2.18.0 codex-acp
+check_acp 1.6.4 agy acp --stdio
