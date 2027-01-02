@@ -18,7 +18,7 @@ x-afakt-verification:
   full-stream-append:
     method: test
     level: part
-    shows: An output stream with a small byte limit refuses a new event, keeps the events it holds, and leaves room for a control event in the other stream.
+    shows: When an output stream with a small byte limit refuses a write, its earlier events remain readable and the control stream still accepts an event.
   full-stream:
     method: test
     level: part

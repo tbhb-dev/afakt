@@ -17,7 +17,7 @@ x-afakt-verification:
   purge-one-subject:
     method: test
     level: part
-    shows: A subject purge removes the events of one session, leaves the events of another session, and makes room for a new event.
+    shows: Purging one session's subject frees space for a new event while the other session's events remain readable.
   delete-with-restart:
     method: test
     level: part
