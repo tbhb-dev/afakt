@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/strictjson"
 )
@@ -16,10 +17,15 @@ func TestDecodeSchema(t *testing.T) {
 	t.Parallel()
 
 	files := fstest.MapFS{
-		"message.json": {Data: []byte(`{
-			"$id": "https://example.invalid/message.json",
-			"$defs": {"Message": {"type": "object", "required": ["value"]}}
-		}`)},
+		"message.json": {
+			Data: []byte(`{
+				"$id": "https://example.invalid/message.json",
+				"$defs": {"Message": {"type": "object", "required": ["value"]}}
+			}`),
+			Mode:    0,
+			ModTime: time.Time{},
+			Sys:     nil,
+		},
 	}
 
 	checker, err := strictjson.New(files, strictjson.Limits{Bytes: 1024, Depth: 64})

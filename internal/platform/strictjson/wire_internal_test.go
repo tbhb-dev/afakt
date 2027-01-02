@@ -93,10 +93,12 @@ func TestErrorTextStaysShort(t *testing.T) {
 
 	for _, message := range []string{`{"` + name + `":1}`, `{"` + name + `":1,"` + name + `":2}`} {
 		data := []byte(message)
+
 		err := Scan(data, Limits{Bytes: 64 << 10, Depth: 64})
 		if err == nil {
 			err = decodeInto(new(params), data)
 		}
+
 		if err == nil || len(err.Error()) > 300 {
 			t.Errorf("Decode = %v", err)
 		}

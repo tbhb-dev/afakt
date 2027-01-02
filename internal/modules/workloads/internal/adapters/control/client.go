@@ -58,9 +58,7 @@ var results = map[string]string{
 // schemas resolves the guest's schemas once, when the first answer needs them.
 //
 //nolint:gochecknoglobals // a value that nothing changes
-var schemas = sync.OnceValues(func() (*strictjson.Checker, error) {
-	return controlwire.NewChecker()
-})
+var schemas = sync.OnceValues(controlwire.NewChecker)
 
 // TunnelIDs fills the tunnel of exec and attach, which the schema requires. The
 // supervisor puts its own IDs in their place.
