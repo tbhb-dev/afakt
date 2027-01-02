@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb82fgqtehhbe8rkp2kcrvrd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an Agent Client Protocol (ACP) adapter doesn't end its running turn within 45 seconds of the first `session/cancel`
+  system: server
+  shall: end the adapter and record the launch failure with reason `CancelIgnored`
+x-afakt-reason: A harness that ignores cancellation can't hold a task or its queued messages open forever, while 45 seconds clears `claude-agent-acp`'s internal 30-second forced-cancel timer.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  ignored-cancel:
+    method: test
+    level: part
+    shows: A stand-in adapter ignores both the initial `session/cancel` and its 0.5-second repeat. After 45 seconds, the server ends the adapter and marks the launch `Failed` with `CancelIgnored`, while waiting messages remain queued for continuation.

@@ -381,7 +381,7 @@ Rulings settle these points, and the rest waits for its own design:
 
 - **A session is the conversation.** It has a transcript and a state, and the harness has an ID of its own for it. Headless launches have sessions too.
 - **One launch can work in more than one session,** such as after a `/resume`. One session can span more than one launch, such as after `exec --resume`. A table records when each launch attached to each session, and when it detached.
-- **The transcript is a JetStream stream for each session,** with a size limit. The database keeps the session's metadata. Archives belong to the session, and not to a launch.
+- **The transcripts of all sessions share two JetStream streams,** one for control events and one for output, with a subject for each session in both ([RFC-0031](../../../rfcs/0031-acp-sessions/storage.md#shared-streams)). For now, no cap applies to a transcript's output, which the server measures. The database keeps the session's metadata. Archives belong to the session, and not to a launch.
 - **A session has one program at a time.** The next one is a new launch, in a new instance of the same workload. It starts only after the old one's `exit`. It has the same disks, and loads the session from the files on them.
 - **A session stays with its harness.** After a change of harness, the new one [starts a session of its own](tasks-and-conversations.md#between-two-harnesses).
 - **A position in a log isn't a position in the session.** The server's transcript counts for itself, and goes on across programs, workers, and instances.
@@ -390,7 +390,7 @@ Rulings settle these points, and the rest waits for its own design:
 The planned steps of a session:
 
 1. `af agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md).
-2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
+2. The session owner is the one ACP client, and it appends each accepted update to the session's subject in the capped output stream, fenced by its owner epoch and the subject's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `af agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.
 
@@ -399,7 +399,7 @@ The planned steps of a session:
 The adapter runs in the workload, so it goes on when the server with the session owner stops. After its restart, that server takes over the lapsed lease with the next owner epoch. In hosted mode, another server can do it:
 
 1. With the new epoch, the old owner can't write to the transcript or to the adapter's input anymore.
-2. It marks the running turn as `Interrupted`, and [never runs it again](../../../../../../requirements/server/interrupted-turn.yaml).
+2. It marks the running turn as `Interrupted`, and [never sends its message again](../../../../../../requirements/server/interrupted-turn.yaml), apart from a task's `spec.prompt` where the new conversation doesn't hold the task.
 3. Then it stops the instance and waits for the end of the old program. The launch ends as `Failed` with the reason `SessionOwnerLost` (proposed).
 4. A conversation then [waits](tasks-and-conversations.md#after-a-crash). With the next message, a new launch starts and loads the conversation. If one was already waiting, that happens at once. A task goes on by itself, and may get one new message about the turn.
 

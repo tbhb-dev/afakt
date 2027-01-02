@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - agents
+  - sessions
+x-afakt-id: 01mb82fgraep2ta14653dtjbg2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`af agent send` loses the server's answer after sending a message"
+  system: agent commands
+  shall: retry with the same `Idempotency-Key` so the server neither stores a second message nor cancels a second turn
+x-afakt-reason: A broken network response must not duplicate a prompt or cancel a follow-up turn.
+x-afakt-relations:
+  derived-from:
+    - "../../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  dropped-answer:
+    method: test
+    level: part
+    shows: A proxy drops the first `202` response to `af agent send --interrupt`. The retry returns the same message ID, and the server stores one message and sends one cancel.

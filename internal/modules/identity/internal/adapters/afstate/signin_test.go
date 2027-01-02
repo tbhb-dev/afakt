@@ -56,7 +56,7 @@ func (c computer) has(name string) bool {
 func TestSignInAndOut(t *testing.T) {
 	t.Parallel()
 
-	for name, inFile := range map[string]bool{"in a file": true, "in the store": false} {
+	for name, inFile := range places() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			checkSignInAndOut(t, inFile)

@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb82fgqqfvtvbgqhm9e6bbkq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: another server claims a session's owner lease at a higher owner epoch
+  system: server
+  shall: refuse every database write, transcript append, and adapter input write from the stale owner
+x-afakt-reason: Concurrent servers writing to one session would interleave events and send conflicting prompts.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  fenced-takeover:
+    method: test
+    level: part
+    shows: After a second owner claims the session at epoch 2 on SQLite and PostgreSQL, every state update and stream append from epoch 1 fails.

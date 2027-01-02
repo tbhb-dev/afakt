@@ -37,6 +37,6 @@ go_test(
         ":llmlink",
         "//internal/modules/faults",
         "//internal/modules/models",
-        "//vendor/pgregory.net/rapid",
+        "//internal/platform/serverlink",
     ],
 )
