@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb8h1rs0e028gbj1qqdqp6jq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person deletes a task or a conversation
+  system: server
+  shall: remove the transcripts and message texts of its sessions, and nothing of another one
+x-afakt-reason: Deleting is how a person frees room, and removes a record that mustn't stay.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  delete-with-restart:
+    method: test
+    level: part
+    shows: The server ends in the middle of a delete. After its restart, neither subject of a deleted session has a message, the server can't serve its texts, and another session's transcript doesn't change.
