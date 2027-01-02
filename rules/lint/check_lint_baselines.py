@@ -56,6 +56,9 @@ NEW_TREE = re.compile(
     r"^(?:internal/(?:modules|platform|httpapi|guestclient)|sdk"
     r"|cmd/(?:[^/]+-next|afakt-entrypoint)|test/e2e/[^/]+-next)/"
 )
+# The PDK and docs package copies share the one-copy allowance. Remove each
+# added path here with the pull request that deletes its original packages.
+PACKAGE_COPIES = re.compile(r"^(?:pdk/go|docs/packages)/")
 # The name that a Go file gives an imported package: an alias, or the path's end.
 GO_IMPORT = re.compile(
     r'^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"(?:[\w.~-]+/)*?([\w-]+)(?:[./]v\d+)?"'
@@ -625,7 +628,7 @@ def _take(
 
 
 def _without_copies(
-    base: list[Suppression], head: list[Suppression]
+    base: list[Suppression], head: list[Suppression], destinations: re.Pattern[str]
 ) -> tuple[list[Suppression], list[Suppression]]:
     """Leave the copies in the new tree out of both sides, so that they don't count.
 
@@ -635,10 +638,10 @@ def _without_copies(
     line of code changes. So the switch can delete the old code, and a copy that
     goes again makes no room for another comment. An old comment that the change
     takes out may have moved, so it takes a copy of its key away.
-    Remove this with tbhb-dev/afakt#3013.
+    Remove this when the last copy allowance ends.
     """
     old_base, new_base, old_head, new_head = (
-        [s for s in items if bool(NEW_TREE.match(s.path)) is new]
+        [s for s in items if bool(destinations.match(s.path)) is new]
         for items, new in ((base, False), (base, True), (head, False), (head, True))
     )
     before, after = Counter(map(_key, old_base)), Counter(map(_key, old_head))
@@ -669,6 +672,26 @@ def _without_copies(
     )
 
 
+def _package_sources(
+    items: list[Suppression], kept: list[Suppression]
+) -> list[Suppression]:
+    """Count an RFC copy and its matching original as one package source.
+
+    The package moves also copy code that is already in the RFC tree. A copied
+    suppression in that tree covers one package copy, even if it and its own
+    original both exist.
+    """
+    sources = kept.copy()
+    legacy = Counter((_key(s), s.code) for s in kept if not NEW_TREE.match(s.path))
+    for s in (Counter(items) - Counter(kept)).elements():
+        line = (_key(s), s.code)
+        if legacy[line] > 0:
+            legacy[line] -= 1
+        else:
+            sources.append(s)
+    return sources
+
+
 def _slot(path: str, code: str) -> tuple[str, str]:
     """Say which files of the old code count for a line of code in `path`.
 
@@ -692,7 +715,9 @@ def _old_lines(
         for raw in tree.split(b"\0")
         if raw
         and PurePosixPath(path := os.fsdecode(raw)).suffix in suffixes
-        and not (NEW_TREE.match(path) or is_excluded(path))
+        and not (
+            NEW_TREE.match(path) or PACKAGE_COPIES.match(path) or is_excluded(path)
+        )
     ]
     return Counter(
         _slot(path, line)
@@ -812,9 +837,24 @@ def _check_new(
 
 def check_suppressions(root: Path, base: str, head: str) -> list[str]:
     scanned = scan_suppressions(root, base), scan_suppressions(root, head)
-    kept = _without_copies(*scanned)
-    in_new_tree = [s for items in kept for s in items if NEW_TREE.match(s.path)]
-    moved = _moved(_old_lines(root, base, in_new_tree), scanned, kept)
+    rfc_base, rfc_head = (
+        [s for s in items if not PACKAGE_COPIES.match(s.path)] for items in scanned
+    )
+    rfc = rfc_base, rfc_head
+    rfc_kept = _without_copies(rfc_base, rfc_head, NEW_TREE)
+    in_new_tree = [s for items in rfc_kept for s in items if NEW_TREE.match(s.path)]
+    moved = _moved(_old_lines(root, base, in_new_tree), rfc, rfc_kept)
+    package_base, package_head = (
+        _package_sources(items, kept)
+        + [s for s in all_items if PACKAGE_COPIES.match(s.path)]
+        for items, kept, all_items in zip(rfc, rfc_kept, scanned, strict=True)
+    )
+    packages = _without_copies(package_base, package_head, PACKAGE_COPIES)
+    kept_base, kept_head = (
+        rfc_items + [s for s in package_items if PACKAGE_COPIES.match(s.path)]
+        for rfc_items, package_items in zip(rfc_kept, packages, strict=True)
+    )
+    kept = kept_base, kept_head
     counted_base, counted_head = (
         list((Counter(items) - out).elements())
         for items, out in zip(kept, moved, strict=True)
