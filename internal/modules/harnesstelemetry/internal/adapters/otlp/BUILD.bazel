@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "otlp",
+    srcs = ["otlp.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/harnesstelemetry/internal/adapters/otlp",
+    visibility = ["//internal/modules/harnesstelemetry:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/proto/otlp/common/v1:common",
+        "//vendor/go.opentelemetry.io/proto/otlp/logs/v1:logs",
+        "//vendor/go.opentelemetry.io/proto/otlp/resource/v1:resource",
+        "//vendor/go.opentelemetry.io/proto/otlp/trace/v1:trace",
+        "//vendor/google.golang.org/protobuf/encoding/protowire",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+    ],
+)
+
+go_test(
+    name = "otlp_test",
+    srcs = ["otlp_test.go"],
+    deps = [
+        ":otlp",
+        "//vendor/github.com/stretchr/testify/require",
+        "//vendor/google.golang.org/protobuf/encoding/protowire",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
