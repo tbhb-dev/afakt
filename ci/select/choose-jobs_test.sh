@@ -50,7 +50,7 @@ bazel() {
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
   *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
-  *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
+  *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af-next:main.go //images/af:version_test.sh ;;
   *hostile_test*)
     echo //internal/driver/linux/vmsandbox:launcher.go
     [[ $* != *osdrivers/linux/vmsandbox/hostile:hostile_test* ]] ||
@@ -150,7 +150,7 @@ change internal/adapter/outbound/vmimage/hyperv/images.txt boot
 change internal/modules/workloads/internal/adapters/vmimage/images.txt boot
 change design/a.tsx
 # The af program in the image with the agents.
-change cmd/af/main.go binary agents
+change cmd/af-next/main.go binary agents
 # A file outside the listed folders picks everything, also one in a folder that is new.
 for path in .github/workflows/ci.yml .github/actions/remote-cache/action.yml .bazelrc .gitattributes \
   cmd/afakt/status.sh ci/select/choose-jobs.sh ci/release/macos-sign.sh go.mod files.bzl \
@@ -362,7 +362,7 @@ export OWN_FILES_ONLY=true FAIL_QUERY=1
 change internal/app/app.go
 change internal/guest/hostconn/session.go
 change internal/driver/files/files.go
-change cmd/af/main.go
+change cmd/af-next/main.go
 change go.mod
 change internal/platform/osdrivers/job/job_linux.go
 change internal/platform/osdrivers/job/job_linux_test.go

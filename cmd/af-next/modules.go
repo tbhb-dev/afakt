@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	agentsaf "go.tbhb.dev/afakt/internal/modules/agents/af"
+	forgeaf "go.tbhb.dev/afakt/internal/modules/forge/af"
 	knowledgeaf "go.tbhb.dev/afakt/internal/modules/knowledge/af"
 	workloadsaf "go.tbhb.dev/afakt/internal/modules/workloads/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -28,6 +29,7 @@ func registerModules(
 	}
 
 	knowledge.RegisterCLI(root)
+	forgeaf.New(forgeaf.Deps{Process: process, Mode: mode}).RegisterCLI(root)
 
 	workloads, err := workloadsaf.New(workloadsaf.Deps{
 		Client: server.Client, Process: process, Output: output,

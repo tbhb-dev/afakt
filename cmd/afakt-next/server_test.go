@@ -174,6 +174,7 @@ func TestOtherServerVersion(t *testing.T) {
 		want   string
 	}{
 		{old, workers, unknown},
+		{old, []string{"auth", "list"}, unknown},
 		{old, profile, unknown},
 		{old, secret, unknown},
 		{

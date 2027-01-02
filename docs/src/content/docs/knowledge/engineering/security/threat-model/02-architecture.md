@@ -37,7 +37,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | NATS | Built into the server, or a server of its own | Keeps the events from webhooks |
 | GitHub's webhooks | GitHub | Tell the server about changes in a repository |
 | Servers on the internet | Anyone | Answer the programs in the guest |
-| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry, and the log records of the new server and worker |
+| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry. Also gets the log records of the new server and worker, and spans from the new server |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, or display. On a Mac, the guest has no console. On Linux, it has a serial console that only takes its output. Guest connections to the internet start in the supervisor.
 
@@ -64,7 +64,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | `afakt-server` to NATS | The server publishes each event from a webhook to the stream `AFAKT_EXTERNAL_EVENTS`. The built-in NATS has no port. With `--nats-url`, the server connects to that address, and uses the file in `AFAKT_NATS_CREDENTIALS_FILE` if there is one |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
-| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Today's workers download repositories and send reports there. In the new programs, `link.sock` has no route of a worker. It has the models, which a later step of RFC-0023 moves. Supervisors request credentials on the workload API, at an address of its own, with TLS 1.3 and a token of their instance |
+| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Today's workers download repositories and send reports there. In the new programs, supervisors request credentials and proxies send model requests on the workload API, at an address of its own, with TLS 1.3 and tokens of their instance |
 | `afakt-worker-next` to `afakt-server-next` | The worker API, at an address of its own, with TLS 1.3 and HTTP/2. The worker accepts only the server's SPIFFE ID, and shows its certificate on each request, which the server checks each time with the worker's record. A join shows a worker token, and a renewal after the certificate's end a statement that the worker's lasting key signed. The server takes the worker's ID from these proofs alone |
 | `afakt worker join` to `afakt-worker-next` | HTTP over `worker.sock` in the worker's folder, which only the worker's account can open |
 | `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
@@ -87,6 +87,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 7. **Stop.** `afakt` → supervisor → the virtual machine process.
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
 9. **Webhook.** GitHub → a proxy or tunnel → `afakt-server`, which checks the signature and keeps only identifiers and times → NATS.
+
+For a managed workload on Linux, `afakt-worker-next` finds `systemd-run` through its `PATH` and uses it to start `afakt-workload-next` in its own scope. The launcher inherits the supervisor's files, including the workload's owner lock and the read end of the workload API token pipe. The selected executable is part of the trusted launch path.
 
 ## Resume from saved memory
 

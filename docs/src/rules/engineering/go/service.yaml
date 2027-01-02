@@ -33,8 +33,8 @@ x-afakt-rules:
     reason: An orchestrator reads a clean stop as success and doesn't report a rollout as a crash.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: Started as the server and as the worker, the built `afakt` exits with status 0 after SIGTERM.
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: In `TestWorkerList`, the built `afakt-server-next` and `afakt-worker-next` exit with status 0 after SIGTERM on Linux and macOS.
       - method: inspection
         shows: An invalid setting, a port that's taken, an error while serving, and a shutdown that runs out of time each reach the exit function as an error, and the status isn't 0.
   go-service-005:

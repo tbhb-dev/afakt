@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+type: object
+additionalProperties: true
+maxProperties: 8
