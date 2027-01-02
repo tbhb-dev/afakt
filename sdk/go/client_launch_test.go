@@ -38,7 +38,13 @@ func launches(t *testing.T, config sdk.Config) *agents.ClientWithResponses {
 // unconfirmed answers as for a launch that the server recorded and couldn't confirm. Its
 // body comes whole, or breaks off.
 func unconfirmed(whole bool) http.HandlerFunc {
-	return func(writer http.ResponseWriter, _ *http.Request) {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		// Closing with unread request bytes can reset the connection.
+		_, err := io.Copy(io.Discard, request.Body)
+		if err != nil {
+			panic(err)
+		}
+
 		writer.Header().Set("Location", resultPath)
 		writer.Header().Set("Content-Type", "application/problem+json")
 
