@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "launchrecords",
+    srcs = ["records.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords",
+    visibility = ["//internal/modules/agents:__subpackages__"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/platform/telemetry",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/codes",
+        "//vendor/go.opentelemetry.io/otel/trace",
+        "//vendor/go.opentelemetry.io/otel/trace/noop",
+    ],
+)

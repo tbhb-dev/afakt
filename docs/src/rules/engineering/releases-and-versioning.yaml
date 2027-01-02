@@ -26,8 +26,8 @@ x-afakt-rules:
     reason: A local build can't claim a release identity.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: In a build without a release label, `afakt version` prints `dev`.
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: In a build without a release label, `afakt-next version` and `--version` of `afakt-server-next` and `afakt-worker-next` print `dev`.
       - method: inspection
         shows: In each other program with a version, the variable for it starts as `dev`, and a variable for the commit starts as `unknown`.
   releases-and-versioning-004:

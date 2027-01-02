@@ -593,6 +593,21 @@ func TestExitShutdownWait(t *testing.T) {
 	})
 }
 
+func TestStoppedWorkloadNeverStartsMain(t *testing.T) {
+	t.Parallel()
+
+	gate, stopping := new(mainGate), newHalt()
+	gate.endMain(stopping, 0)
+
+	if stopping.stopped.Err() == nil {
+		t.Error("endMain did not stop the workload")
+	}
+
+	if gate.start() {
+		t.Error("a stopped workload can still start its main process")
+	}
+}
+
 func TestTakeGraceful(t *testing.T) {
 	t.Parallel()
 

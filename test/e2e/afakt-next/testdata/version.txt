@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt-next version
+stdout '\A\S+\n\z'
+! stderr .
+cmp stdout label
+
+env AFAKT_NEXT_CONFIG=$WORK/broken.toml
+afakt-next --version
+cmp stdout label
+! stderr .
+
+! afakt-next --version extra
+! stdout .
+stderr '^error: usage:'
+
+afakt-server-next --version
+cmp stdout label
+! stderr .
+
+afakt-worker-next --version
+cmp stdout label
+! stderr .
+
+-- broken.toml --
+port=

@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -78,20 +80,40 @@ func listening(t *testing.T, stderr *shared) {
 	}
 }
 
-func TestWorkerSendsLogs(t *testing.T) {
+// The collector gets the worker's log records, and one request's completion record and span
+// under one trace ID.
+func TestWorkerSendsTelemetry(t *testing.T) {
 	t.Parallel()
 
 	collector := otlptest.Start(t)
 
-	status, stderr := runWorker(t, collector.URL, func(*shared) {
+	var traceID string
+
+	status, stderr := runWorker(t, collector.URL, func(stderr *shared) {
 		resource, _ := collector.LogRecord(t, "listening")
 		if resource["service.name"] != programName ||
 			resource["deployment.environment.name"] == "" {
 			t.Errorf("the log's resource is %q", resource)
 		}
+
+		listening(t, stderr)
+
+		// Without a worker, only the health listener has an address.
+		address := regexp.MustCompile(`127\.0\.0\.1:[1-9][0-9]*`).FindString(stderr.String())
+		traceID = otlptest.TraceID(t, http.DefaultClient, "http://"+address+"/nowhere")
+
+		_, ended := collector.LogRecord(t, "request ended")
+		if ended["trace_id"] != traceID {
+			t.Errorf("the completion record of %s has %q", traceID, ended)
+		}
 	})
 	if status != 0 || strings.Contains(stderr, `"level":"WARN"`) {
 		t.Errorf("status %d with %s", status, stderr)
+	}
+
+	// The stop sends what's left.
+	if name := collector.Span(t, traceID); name != "unmatched" {
+		t.Errorf("the span is %q", name)
 	}
 }
 

@@ -7,6 +7,7 @@ package agentdetect
 
 import (
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
@@ -21,26 +22,31 @@ type Agent struct {
 	Harness string
 	// Session is the root session, and Subagent the agent's own ID, if that differs.
 	Session, Subagent string
+	Model             string
 	Effort, Surface   string
 }
 
 // Detect finds the nearest parent of this process whose program is a harness, and reads
 // the variables of that harness only, because everything below a harness inherits them.
-// Without such a parent, it finds no agent.
+// Without such a parent, it finds no agent. Codex and agy give the model and the effort
+// in a file of the session only, which it reads too.
 func Detect(getenv func(string) string) (Agent, bool) {
-	return detect(process.Parents(), getenv)
+	deadline := time.Now().Add(patience)
+
+	return detect(process.Parents(), getenv, deadline)
 }
 
-func detect(parents []process.Parent, getenv func(string) string) (Agent, bool) {
+// detect reads session files until the deadline.
+func detect(parents []process.Parent, getenv func(string) string, until time.Time) (Agent, bool) {
 	for _, parent := range parents {
 		for _, name := range parent.Names {
 			switch name {
 			case "claude":
 				return claude(getenv), true
 			case "codex":
-				return codex(getenv), true
+				return inTime(codex(getenv), until, getenv, codexUsed), true
 			case "agy":
-				return antigravity(getenv), true
+				return inTime(antigravity(getenv), until, getenv, agyUsed), true
 			}
 		}
 	}
@@ -65,13 +71,19 @@ func claude(getenv func(string) string) Agent {
 	found.Session = value(getenv("CLAUDE_CODE_SESSION_ID"))
 	found.Surface = value(getenv("CLAUDE_CODE_ENTRYPOINT"))
 
-	// The words of the commit trailers.
-	switch effort := getenv("CLAUDE_EFFORT"); effort {
-	case "none", "minimal", "low", "medium", "high", "xhigh", "max":
-		found.Effort = effort
-	}
+	found.Effort = effortWord(getenv("CLAUDE_EFFORT"))
 
 	return found
+}
+
+// effortWord returns text if it's an effort of the commit trailers, and else nothing.
+func effortWord(text string) string {
+	switch text {
+	case "none", "minimal", "low", "medium", "high", "xhigh", "max":
+		return text
+	}
+
+	return ""
 }
 
 func codex(getenv func(string) string) Agent {

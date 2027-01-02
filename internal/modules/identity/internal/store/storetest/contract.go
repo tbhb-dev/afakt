@@ -41,6 +41,9 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"keeps af sign-ins":              checkAFSignIns,
 		"uses an af token once":          checkAFTokenOnce,
 		"keeps a used af token used":     checkAFTokenStaysUsed,
+		"signs af in as a model does":    checkAFLogins,
+		"signs af in once per token":     checkAFLoginOnce,
+		"makes an af deletion wait":      checkAFDeletionWaits,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -309,7 +312,7 @@ const (
 	longer  = 3 * time.Hour
 )
 
-func (checked world) issuer(records *store.Store, now *time.Time) *app.Issuer {
+func (checked world) issuer(records app.Records, now *time.Time) *app.Issuer {
 	return app.New(app.Deps{
 		Records: records, Keys: checked.keys, PKI: checked.pki, Lock: held{},
 		DeploymentID: func(context.Context) (string, error) {

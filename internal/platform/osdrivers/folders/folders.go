@@ -23,6 +23,9 @@ type Assets struct {
 	Env  string // From the environment.
 }
 
+// Home returns the user's home folder as getenv says it, or nothing without one.
+func Home(getenv func(string) string) string { return getenv(homeVariable) }
+
 // Resolver finds the folders of this system.
 type Resolver struct{}
 
