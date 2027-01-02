@@ -41,7 +41,7 @@ func runCases() []runCase {
 
 	return []runCase{
 		{"version flag", []string{"--version"}, nil, "test-build\n", "", 0},
-		{"version command", []string{versionWord, "--json"}, nil, versionJSON, "", 0},
+		{"version command", []string{versionWord, testJSONFlag}, nil, versionJSON, "", 0},
 		{
 			"agent output",
 			[]string{versionWord},
@@ -50,7 +50,7 @@ func runCases() []runCase {
 		},
 		{
 			"wrong flag",
-			[]string{"kb", "check", "--bad", "--json"},
+			[]string{"kb", "check", "--bad", testJSONFlag},
 			nil, "",
 			usageJSON + "\"hint\":\"af kb check --help\",\"message\":\"unknown flag: --bad\"," +
 				"\"schema_version\":\"v1\"}\n", 1,
@@ -112,7 +112,7 @@ func TestBlockedHookDiagnostic(t *testing.T) {
 
 		start := time.Now()
 		status := run(ctx, cli.Process{
-			Args: []string{"agent", "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
+			Args: []string{agentWord, "check-command", "--bad"}, Stdin: reader, Stdout: io.Discard,
 			Stderr: writer, Version: e2eVersion,
 			LookupEnv: func(string) (string, bool) { return "", false },
 		})
