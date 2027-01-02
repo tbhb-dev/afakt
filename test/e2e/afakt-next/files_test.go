@@ -5,7 +5,6 @@ package afaktnext_test
 
 import (
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
+
+const fileTestLog = "server.log"
 
 func TestServerMissesFiles(t *testing.T) {
 	t.Parallel()
@@ -28,7 +29,11 @@ func TestServerMissesFiles(t *testing.T) {
 	address := port.Addr().String()
 	requireFileOK(t, port.Close())
 
-	log, err := os.CreateTemp(t.TempDir(), "server-log")
+	logs, err := os.OpenRoot(t.TempDir())
+	requireFileOK(t, err)
+	t.Cleanup(func() { _ = logs.Close() })
+
+	log, err := logs.Create(fileTestLog)
 	requireFileOK(t, err)
 	t.Cleanup(func() { _ = log.Close() })
 	cmd := serverCommand(ctx, binary, folder, address)
@@ -40,7 +45,7 @@ func TestServerMissesFiles(t *testing.T) {
 		cancel()
 		_ = cmd.Wait()
 		if t.Failed() {
-			t.Logf("server log:\n%s", readFileTestLog(t, log))
+			t.Logf("server log:\n%s", readFileTestLog(t, logs))
 		}
 	})
 
@@ -55,7 +60,7 @@ func TestServerMissesFiles(t *testing.T) {
 	for _, name := range files {
 		path := filepath.Join(folder, name)
 		requireFileOK(t, os.Rename(path, path+".away"))
-		awaitFileFault(t, ctx, log, name)
+		awaitFileFault(t, ctx, logs, name)
 		expectDatabase(t, ctx, address, false, 5*time.Second)
 
 		requireFileOK(t, os.WriteFile(path, nil, 0o600))
@@ -69,7 +74,7 @@ func TestServerMissesFiles(t *testing.T) {
 	}
 }
 
-func awaitFileFault(t *testing.T, ctx context.Context, log *os.File, name string) {
+func awaitFileFault(t *testing.T, ctx context.Context, logs *os.Root, name string) {
 	t.Helper()
 
 	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -77,7 +82,7 @@ func awaitFileFault(t *testing.T, ctx context.Context, log *os.File, name string
 
 	const advice = "someone deleted or replaced this file, so stop the server and start it again"
 	for wait.Err() == nil {
-		for line := range strings.SplitSeq(readFileTestLog(t, log), "\n") {
+		for line := range strings.SplitSeq(readFileTestLog(t, logs), "\n") {
 			if strings.Contains(line, `"fault":"server-folder-deleted"`) &&
 				strings.Contains(line, `"subject":"`+name+`"`) &&
 				strings.Contains(line, `"state":"unresolved"`) && strings.Contains(line, advice) {
@@ -113,12 +118,10 @@ func expectDatabase(t *testing.T, ctx context.Context, address string, ready boo
 	t.Fatalf("want database ready = %t, got %q, %v", ready, body, err)
 }
 
-func readFileTestLog(t *testing.T, log *os.File) string {
+func readFileTestLog(t *testing.T, logs *os.Root) string {
 	t.Helper()
 
-	const logLimit = 1 << 20
-
-	data, err := io.ReadAll(io.NewSectionReader(log, 0, logLimit))
+	data, err := logs.ReadFile(fileTestLog)
 	requireFileOK(t, err)
 
 	return string(data)

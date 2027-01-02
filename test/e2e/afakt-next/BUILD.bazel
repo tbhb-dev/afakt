@@ -19,7 +19,7 @@ go_test(
     ],
     # On Windows, run the test that moves the SQLite lock file.
     args = select({
-        "@platforms//os:windows": ["-test.run=^TestServerMissesFiles$"],
+        "@platforms//os:windows": ["-test.run=^TestServerMissesFiles$$"],
         "//conditions:default": [],
     }),
     # keep: the tests run them
