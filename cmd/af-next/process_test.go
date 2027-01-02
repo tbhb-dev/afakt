@@ -43,7 +43,7 @@ func startBuilt(
 	cmd := new(exec.Cmd)
 	cmd.Path = binary
 	cmd.Args = []string{
-		binary, socketOption, socket, workloadWord, verb, "--image", e2eImage, "--", "/agent",
+		binary, socketOption, socket, workloadWord, verb, imageOption, e2eImage, "--", "/agent",
 	}
 	cmd.Env = []string{"HOME=" + filepath.Dir(socket)}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

@@ -143,7 +143,8 @@ func (c patchCase) checkResult(t *testing.T, id, worker string, got agents.Agent
 	want := agents.AgentLaunchResult{
 		LaunchID: id, Worker: worker, WorkloadID: got.WorkloadID,
 		Outcome: c.outcome, Reason: c.reason,
-		ExitCode: new(0), Stdout: patchAnswer, Stderr: "", Message: nil, Patch: nil,
+		ExitCode: new(0), Stdout: patchAnswer, Stderr: "",
+		Message: nil, Patch: nil, ContinuedBy: nil,
 	}
 	if c.patch != nil {
 		size, hash := len(*c.patch), patchHash(*c.patch)

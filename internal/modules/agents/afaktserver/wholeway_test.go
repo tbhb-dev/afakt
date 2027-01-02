@@ -255,12 +255,12 @@ func launch() agents.Launch {
 func (srv server) submit(t *testing.T) string {
 	t.Helper()
 
-	launchID, err := srv.module.Submit(t.Context(), launch())
+	ids, err := srv.module.Submit(t.Context(), launch())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return launchID
+	return ids.LaunchID
 }
 
 // await reads the launch's result until it has one.

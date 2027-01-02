@@ -311,7 +311,8 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client, imageDigest string
 	_, rest, found := strings.Cut(body, `"launchID":"`)
 	launchID, _, ended := strings.Cut(rest, `"`)
 
-	if status != http.StatusAccepted || !found || !ended {
+	if status != http.StatusAccepted || !found || !ended ||
+		!strings.Contains(body, `"agentID":"agent_`) {
 		t.Fatalf("submit: %d %s", status, body)
 	}
 
@@ -363,7 +364,8 @@ func checkLaunchResult(
 		LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
 		Outcome: agents.AgentLaunchResultOutcomeSucceeded, Reason: "",
 		ExitCode: new(0), Stdout: launchAnswer, Stderr: "", Message: nil,
-		Patch: &agents.AgentLaunchPatch{Size: len(launchPatch), Sha256: launchPatchDigest()},
+		Patch:       &agents.AgentLaunchPatch{Size: len(launchPatch), Sha256: launchPatchDigest()},
+		ContinuedBy: nil,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result: %+v", got)

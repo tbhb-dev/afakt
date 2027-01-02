@@ -27,9 +27,11 @@ const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eLaunchID     = "agent_launch_01kc000000e008000000000001"
+	e2eAgentID      = "agent_01kc000000e008000000000002"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
+	imageOption     = "--image"
 	e2eVersion      = "v1.2.3"
 	versionKey      = "version"
 	workloadWord    = "workload"
@@ -300,7 +302,7 @@ func TestWorkloadEndToEnd(t *testing.T) {
 	standIn, socket := startStandIn(t)
 
 	mustInvoke(t, socket, e2eWorkloadID+"\n", "",
-		workloadWord, "create", "--image", e2eImage,
+		workloadWord, "create", imageOption, e2eImage,
 		"--llm-profile", "claude-code:primary", "--github-token", "work", "--", "/bin/agent")
 
 	code, listOut, listErr := invoke(t, socketOption, socket, workloadWord, "list", "--plain")
@@ -350,7 +352,7 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 	)
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "/bin/agent")
+		socketOption, socket, workloadWord, "run", imageOption, e2eImage, "--", "/bin/agent")
 	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
@@ -364,7 +366,7 @@ func TestOtherServerVersion(t *testing.T) {
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
+	create := []string{workloadWord, "create", imageOption, e2eImage}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
 
 	for _, test := range []struct {
@@ -397,7 +399,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 	socket := serve(t, otherServer{oldVersion, unknownRoute})
 
 	status, stdout, stderr := invoke(t,
-		socketOption, socket, workloadWord, "run", "--image", e2eImage, "--", "agent")
+		socketOption, socket, workloadWord, "run", imageOption, e2eImage, "--", "agent")
 	want := "error: not-found: no such route. " + olderAdvice + "\n"
 
 	if status != 125 || stdout != "" || stderr != want {
