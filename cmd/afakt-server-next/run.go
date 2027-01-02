@@ -241,11 +241,6 @@ func startListeners(
 	healthMux.Handle("GET /healthz", healthHandler)
 	healthMux.Handle("GET /readyz", healthHandler)
 
-	linkLimits := make(map[string]int64, len(prog.linkStreams))
-	for _, pattern := range prog.linkStreams {
-		linkLimits[pattern] = httpserver.NoLimit
-	}
-
 	srv := listeners{
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
@@ -258,12 +253,9 @@ func startListeners(
 			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
-			Socket:           cfg.linkSocket(),
-			Runtime:          cfg.dataDir,
-			UnencryptedHTTP2: true,
-			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
-			Record:           prog.record,
+			Socket:  cfg.linkSocket(),
+			Runtime: cfg.dataDir,
+			Record:  prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
