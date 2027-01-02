@@ -35,8 +35,8 @@ importers:
         specifier: 2.0.0
         version: 2.0.0
       '@iconify-icons/material-icon-theme':
-        specifier: 2.0.10
-        version: 2.0.10
+        specifier: 2.0.11
+        version: 2.0.11
       '@observablehq/plot':
         specifier: 0.6.19
         version: 0.6.19
@@ -253,8 +253,8 @@ importers:
         specifier: 1.8.1
         version: 1.8.1(@headless-tree/core@1.8.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@iconify-icons/material-icon-theme':
-        specifier: 2.0.10
-        version: 2.0.10
+        specifier: 2.0.11
+        version: 2.0.11
       '@observablehq/plot':
         specifier: 0.6.19
         version: 0.6.19
@@ -1018,8 +1018,8 @@ packages:
     resolution: {integrity: sha512-tNgmk2k8loNDTnPInlu7yMP9YOCr9UMwSnXN7SCEsGIV8xHfTawhXlDnp1PV0Lbv+2GoLQKSgkShlJeGPi4jTg==}
     hasBin: true
 
-  '@iconify-icons/material-icon-theme@2.0.10':
-    resolution: {integrity: sha512-BA5f4iDRfp8tIdJTEdMqEpyw9Kdq8ax9V2hn1iKCyETvq79ajc6+ycbGxkM5xwreTSJmBrLgyY/5DSqZYupctg==}
+  '@iconify-icons/material-icon-theme@2.0.11':
+    resolution: {integrity: sha512-5o2UUWAJpQdIPSkvlVenQmWdf0+0N4dJ9nCmSqgbcDCAGmKKtz3h5PePTvEHPpnRLBZsGwuI5rpfayZWpwARGw==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -5164,7 +5164,7 @@ snapshots:
 
   '@ibm/telemetry-js@1.12.0': {}
 
-  '@iconify-icons/material-icon-theme@2.0.10':
+  '@iconify-icons/material-icon-theme@2.0.11':
     dependencies:
       '@iconify/types': 2.0.0
 
