@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
@@ -116,6 +117,9 @@ func (m *memory) call(name string) error {
 	return m.fails[name]
 }
 
+// places are the two choices of where a key is.
+func places() map[string]bool { return map[string]bool{"in a file": true, "in the store": false} }
+
 // computer is one computer with a server's authority.
 type computer struct {
 	folder    string
@@ -196,7 +200,8 @@ func (c computer) save(t *testing.T, inFile bool) (identity.LocalSignIn, []byte)
 func (c computer) write(t *testing.T, name string, data []byte) {
 	t.Helper()
 
-	must(t, os.MkdirAll(c.folder, 0o700))
+	must(t, os.MkdirAll(filepath.Dir(c.folder), 0o700))
+	must(t, folders.PrepareDirectory(c.folder))
 	must(t, atomicfile.Replace(c.path(name), data))
 }
 
