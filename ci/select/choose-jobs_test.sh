@@ -42,7 +42,7 @@ bazel() {
     fi
     [[ $* != *//internal/adapter/outbound/imagedisk:imagedisk_test* ]] ||
       echo //internal/adapter/outbound/imagedisk:disk_test.go
-    [[ $* != *//test/e2e/af:af_test* ]] || echo //internal/app/kb:query.go
+    [[ $* != *//test/e2e/af:af_test* ]] || echo //internal/modules/knowledge/internal/cli/af/kb/query:query.go
     printf '%s\n' "$*" >"$RUNNER_TEMP/binary-query"
     ;;
   *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
@@ -121,7 +121,7 @@ while IFS= read -r test; do
 done <<<"$tests"
 grep -Fq -- '//internal/platform/osdrivers/...' "$scratch/binary-query"
 change internal/adapter/outbound/imagedisk/disk_test.go binary
-change internal/app/kb/query.go binary
+change internal/modules/knowledge/internal/cli/af/kb/query/query.go binary
 change internal/leaf/leaf.go
 # The Mac runs Apple's Git, which the tests of this package meet there.
 change internal/adapter/outbound/gitbundle/git.go binary mac
