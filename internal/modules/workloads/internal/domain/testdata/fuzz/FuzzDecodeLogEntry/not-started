@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"End\",\"offset\":0,\"reason\":\"NotStarted\",\"leftRunning\":false}\n")

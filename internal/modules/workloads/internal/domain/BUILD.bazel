@@ -25,6 +25,8 @@ go_library(
         "instance_stop.go",
         "instance_vouch.go",
         "log.go",
+        "log_entry.go",
+        "log_jsonl.go",
         "output_live.go",
         "output_missing.go",
         "output_place.go",
@@ -58,6 +60,7 @@ go_test(
         "instance_reserve_test.go",
         "instance_rules_test.go",
         "instance_vouch_test.go",
+        "log_jsonl_test.go",
         "output_live_test.go",
         "output_missing_test.go",
         "worker_labels_test.go",
@@ -68,6 +71,7 @@ go_test(
         "workload_worker_test.go",
     ],
     data = glob(["testdata/**"]),
+    embedsrcs = ["testdata/log-invalid.txt"],
     deps = [
         ":domain",
         "//internal/modules/workloads",
@@ -79,7 +83,7 @@ go_test(
 gobco_test(
     name = "gobco_test",
     # Go reads vendored packages only beside this list.
-    data = ["//vendor:modules.txt"],
+    data = ["//vendor:modules.txt"] + glob(["testdata/**"]),
     go_mod = "//:go.mod",
     tests = [":domain_test"],
 )

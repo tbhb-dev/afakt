@@ -9,6 +9,12 @@ components:
   schemas:
     Error: {$ref: ./schemas/Error.yaml}
     FieldError: {$ref: ./schemas/FieldError.yaml}
+    LogEnd: {$ref: ./schemas/LogEnd.yaml}
+    LogGap: {$ref: ./schemas/LogGap.yaml}
+    LogOffset: {$ref: ./schemas/LogOffset.yaml}
+    LogOutput: {$ref: ./schemas/LogOutput.yaml}
+    LogState: {$ref: ./schemas/LogState.yaml}
+    LogStream: {$ref: ./schemas/LogStream.yaml}
     PlaceholderEnvNames: {$ref: ./schemas/PlaceholderEnvNames.yaml}
     ServerStopping: {$ref: ./schemas/ServerStopping.yaml}
     SignedToken: {$ref: ./schemas/SignedToken.yaml}

@@ -1,0 +1,22 @@
+negative	{"type":"Output","offset":-1,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"AP8K"}
+duplicate	{"type":"Output","offset":0,"offset":1,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"AP8K"}
+missing offset	{"type":"Output","stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"AP8K"}
+null data	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":null}
+bad data	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"!!!"}
+bad time	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-02-30T00:00:00Z","data":"AP8K"}
+extra field	{"type":"End","offset":0,"reason":"Exited","leftRunning":false,"data":"AP8K"}
+bad stream	{"type":"Output","offset":0,"stream":"stdin","time":"2027-01-01T00:00:00Z","data":"AP8K"}
+no leftRunning	{"type":"End","offset":4294967300,"reason":"Exited"}
+bad end	{"type":"End","offset":4294967300,"reason":"Stopped","leftRunning":false}
+bad gap	{"type":"Gap","offset":4,"reason":"Other","size":4294967296,"stderrSize":2,"midLine":["Stdout"]}
+start with bytes	{"type":"End","offset":4294967300,"reason":"NotStarted","leftRunning":false}
+bad stderr	{"type":"Gap","offset":4,"reason":"Dropped","size":4294967296,"stderrSize":4294967297,"midLine":["Stdout"]}
+bad PassedOn	{"type":"Gap","offset":4,"reason":"PassedOn","size":4294967296,"stderrSize":2,"midLine":["Stdout"]}
+duplicate midLine	{"type":"Gap","offset":4,"reason":"Dropped","size":4294967296,"stderrSize":2,"midLine":["Stdout","Stdout"]}
+empty data	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":""}
+wrong type	{"type":false,"offset":4294967300,"reason":"Exited","leftRunning":false}
+unknown type	{"type":"Other","offset":4294967300,"reason":"Exited","leftRunning":false}
+left running without start	{"type":"End","offset":0,"reason":"NotStarted","leftRunning":true}
+empty gap	{"type":"Gap","offset":4,"reason":"Dropped","size":0,"stderrSize":2,"midLine":["Stdout"]}
+negative stderr	{"type":"Gap","offset":4,"reason":"Dropped","size":4294967296,"stderrSize":-1,"midLine":["Stdout"]}
+bad first stream	{"type":"Gap","offset":4,"reason":"Dropped","size":4294967296,"stderrSize":2,"midLine":["stdin","Stderr"]}

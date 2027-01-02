@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"Output\",\"offset\":0,\"stream\":\"Stdout\",\"time\":\"2027-01-01T00:00:00Z\",\"data\":\"AP8K\"}\n")

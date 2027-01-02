@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A byte position counting both streams of a process log from zero.
+type: integer
+minimum: 0
+# The OpenAPI bundler rounds MaxInt64 up. The Go codec keeps the full range.
+maximum: 9223372036854775000
