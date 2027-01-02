@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+internet: Internet {
+  class: external-entity
+}
+
+edge: "Proxy or tunnel" {
+  class: process
+}
+
+gateway_zone: "Gateway process (afakt-gateway)" {
+  class: trust-boundary
+
+  guard: "Go HTTP guard\n(limits, HMAC, rate, refusal log)" {
+    class: process
+  }
+
+  pipeline: "Bento pipeline\n(translate, validate, publish)" {
+    class: process
+  }
+
+  guard -> pipeline: "verified raw body and headers, in-process"
+}
+
+server_zone: "NATS and afakt-server" {
+  class: trust-boundary
+
+  stream: "AFAKT_EXTERNAL_EVENTS\n(NATS JetStream)" {
+    class: data-store
+  }
+
+  integration: "afakt-server\n(integration service)" {
+    class: process
+  }
+
+  stream -> integration: "external CloudEvents, JetStream"
+}
+
+internet -> edge: "GitHub webhook POST, HTTPS"
+edge -> gateway_zone.guard: "POST /webhooks/github, HTTP"
+gateway_zone.pipeline -> server_zone.stream: "CloudEvent with body hash ID, NATS JetStream"
