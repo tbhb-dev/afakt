@@ -214,11 +214,24 @@ func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
 	return nil
 }
 
-// end records a launch's result. A refused workload has its code in refusal.
+// end records a launch's result, and what that means for its task, in one transaction. So
+// no reader sees an ended launch beside an open task. A refused workload has its code in
+// refusal.
 func (r Runner) end(
 	ctx context.Context, record agents.LaunchRecord, result agents.Result, refusal string,
 ) error {
-	ended, err := r.Store.EndLaunch(ctx, result)
+	var ended bool
+
+	err := r.Store.InTx(ctx, func(ctx context.Context) error {
+		var err error
+
+		ended, err = r.Store.EndLaunch(ctx, result)
+		if err != nil || !ended {
+			return err
+		}
+
+		return r.afterLaunch(ctx, result)
+	})
 	if err != nil {
 		return fmt.Errorf("record the launch's result: %w", err)
 	}
@@ -227,6 +240,21 @@ func (r Runner) end(
 	if ended {
 		record.Result = result
 		r.Records.End(ctx, record, refusal)
+	}
+
+	return nil
+}
+
+// afterLaunch decides what the end of a launch means for its task, in the transaction
+// that ends the launch. This is the one place that decides whether a task gets a further
+// launch after an interruption. So far, none does: the task ends as its launch did.
+func (r Runner) afterLaunch(ctx context.Context, result agents.Result) error {
+	_, err := r.Store.EndTask(ctx, agents.TaskEnd{
+		LaunchID: result.LaunchID, Outcome: result.Outcome, Reason: result.Reason,
+		ExitCode: result.ExitCode,
+	})
+	if err != nil {
+		return fmt.Errorf("end the launch's task: %w", err)
 	}
 
 	return nil

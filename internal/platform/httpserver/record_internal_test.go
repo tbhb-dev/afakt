@@ -235,8 +235,8 @@ func TestRecordEnd(t *testing.T) {
 
 			log := new(logs)
 			server := New(slog.New(slog.NewJSONHandler(log, nil)), mux, Options{
-				Caller:   func(*http.Request) (Caller, error) { return Caller{}, nil },
-				LogAgent: true,
+				Caller:      func(*http.Request) (Caller, error) { return Caller{}, nil },
+				AgentSource: agentheader.Client,
 				Record: telemetry.NewHTTP(
 					sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
 					sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),

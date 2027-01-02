@@ -6,6 +6,8 @@ package audit
 import (
 	"context"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 )
 
 // Record is what a module logs. It never holds the value of a secret. Fields that don't
@@ -15,6 +17,9 @@ type Record struct {
 	SecretID string
 	Version  uint64
 	Actor    string // Who asked for a change.
+
+	// Claims are what the request said about the agent that sent it.
+	Claims []agentheader.Claim //exhaustruct:optional
 
 	// A grant.
 	GrantID, Part, Purpose, LaunchID string

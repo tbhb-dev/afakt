@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestAFLogout(t *testing.T) {
 	want.Action, want.Actor = actions.AFSignInEnded(), superuser
 	want.AFID, want.Computer = signInA, computer
 
-	if records := world.log.Records(); records[len(records)-1] != want {
+	if records := world.log.Records(); !reflect.DeepEqual(records[len(records)-1], want) {
 		t.Errorf("the record %+v", records[len(records)-1])
 	}
 }

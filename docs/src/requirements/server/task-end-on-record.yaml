@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb8ywwytfb3beqzjgwg8dq39
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server accepts a new task
+  system: server
+  shall: keep a record of the task that says, also after a restart, whether the task is over and how it ended
+x-afakt-reason: A task can run for long after the command and the session that started it have ended.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: part
+    shows: "`TestSQLiteTaskOfALaunch` and `TestPostgreSQLTaskOfALaunch` of `internal/modules/agents/internal/store` submit a task, end its launch, and read the same end of both from a server that starts again on the same database."
+  ends-with-its-launch:
+    method: test
+    level: part
+    shows: "The same two tests find that a launch doesn't end while its task can't end, so nobody sees an ended launch beside an open task."

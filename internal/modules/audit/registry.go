@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	"go.tbhb.dev/afakt/internal/platform/agentheader"
 )
 
 var (
@@ -75,6 +77,8 @@ func (l *ActionLogger) Log(ctx context.Context, record Record) error {
 	if !slices.Contains(l.actions, action) {
 		return fmt.Errorf("%w: %s of kind %s", errNotClaimed, action.Name, action.Kind)
 	}
+
+	record.Claims = agentheader.RequestFields(ctx)
 
 	err := l.writer.Write(ctx, record)
 	if err != nil {
