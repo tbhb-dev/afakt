@@ -19,10 +19,15 @@ const ClusterCopies = 3
 // NATS's own text: "replicas > 1 not supported in non-clustered mode".
 const replicasNotSupported jetstream.ErrorCode = 10074
 
-// What JetStream may use in the embedded server.
+// File limits of the streams and buckets that share the embedded JetStream budget.
 const (
-	embeddedDisk   = 1 << 30
-	embeddedMemory = 32 << 20
+	EventsMaxBytes               = 256 << 20
+	ExternalEventsMaxBytes       = 64 << 20
+	ContentMaxBytes              = 512 << 20
+	DefaultLogsTotal       int64 = 1 << 40
+
+	nonLogStoreBytes = EventsMaxBytes + ExternalEventsMaxBytes + ContentMaxBytes
+	embeddedMemory   = 32 << 20
 )
 
 var _ error = (*jetstream.APIError)(nil) // errortype: NATS returns it as a pointer.
@@ -110,10 +115,10 @@ func StreamError(action string, err error) error {
 
 // enableJetStream isn't part of the options of the start: NATS would only log a
 // fault in the folder.
-func enableJetStream(srv *server.Server, folder string) error {
+func enableJetStream(srv *server.Server, folder string, logsTotal int64) error {
 	var cfg server.JetStreamConfig
 
-	cfg.StoreDir, cfg.MaxStore, cfg.MaxMemory = folder, embeddedDisk, embeddedMemory
+	cfg.StoreDir, cfg.MaxStore, cfg.MaxMemory = folder, nonLogStoreBytes+logsTotal, embeddedMemory
 	cfg.SyncAlways = true
 
 	err := srv.EnableJetStream(&cfg)

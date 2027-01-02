@@ -34,7 +34,7 @@ const (
 	streamName     = "AFAKT_EVENTS"
 	streamSubjects = "afakt.events.>"
 	streamAge      = 24 * time.Hour
-	streamBytes    = 256 << 20
+	streamBytes    = nats.EventsMaxBytes
 	// 8 KiB for the event, and the rest for NATS headers.
 	streamMessage    = 9 << 10
 	streamDuplicates = 2 * time.Minute
