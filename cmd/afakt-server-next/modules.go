@@ -420,7 +420,9 @@ func build(
 	linkMux := http.NewServeMux()
 	checks := new(health.Checklist)
 
-	checks.Ready("database", conn.db.Connected)
+	checks.Ready("database", func(ctx context.Context) bool {
+		return conn.files.Present(ctx) && conn.db.Connected(ctx)
+	})
 	checks.Ready("nats", bus.Connected)
 
 	home, _ := os.UserHomeDir() // The server also works without one.

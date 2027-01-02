@@ -13,10 +13,12 @@ go_library(
         "doc.go",
         "lock.go",
         "store.go",
+        "watch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/database/sqlite",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/faults",
         "//internal/platform/atomicfile",
         "//internal/platform/database",
         "//internal/platform/osdrivers/files",
@@ -29,7 +31,10 @@ go_library(
 
 go_test(
     name = "sqlite_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "store_test.go",
+        "watch_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":sqlite",
@@ -39,5 +44,6 @@ go_test(
         "//internal/platform/osdrivers/files",
         "//internal/platform/ownership",
         "//internal/platform/testutil/sqlitetest",
+        "//vendor/pgregory.net/rapid",
     ],
 )

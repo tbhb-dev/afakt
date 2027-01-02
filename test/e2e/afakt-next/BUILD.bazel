@@ -11,15 +11,15 @@ repo_files()
 go_test(
     name = "afakt-next_test",
     srcs = [
+        "files_test.go",
         "killed_test.go",
         "port_test.go",
         "scripts_test.go",
         "workers_test.go",
     ],
-    # Nobody has run these on Windows. The test builds there and skips every test,
-    # because go_targets takes only one system in target_compatible_with.
+    # On Windows, run the test that moves the SQLite lock file.
     args = select({
-        "@platforms//os:windows": ["-test.skip=."],
+        "@platforms//os:windows": ["-test.run=^TestServerMissesFiles$$"],
         "//conditions:default": [],
     }),
     # keep: the tests run them
@@ -42,6 +42,7 @@ go_test(
         "AFAKT_WORKER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-worker-next)",
     } | select({
         "@platforms//os:macos": {"AFAKT_WORKLOAD_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-workload-next)"},
+        "@platforms//os:windows": {"AFAKT_TEST_SQLITE_LOCK_ONLY": "1"},
         "//conditions:default": {},
     }),
     rundir = ".",
