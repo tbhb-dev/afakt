@@ -81,7 +81,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 
 ## Not on these pages
 
-- **How a release gets onto each computer of an environment,** and in which order the environments of customers follow. That belongs to deployment management, a later design. For an attempt, a deployment is a step like any other.
+- **How a release gets onto each computer of an environment,** and in which order the environments of customers follow. For an attempt, a deployment is a step like any other. [RFC 0007](../../../../rfcs/0007-deployments/index.md) proposes that the program that deploys has the order of the computers, and the channels have the order of the environments. Deployments then don't get an area of their own.
 - **Operations for [containment](../permission.md#containment).** The server does them at once, without a change. Their review belongs to the workflow for incidents.
 
 ## Open questions

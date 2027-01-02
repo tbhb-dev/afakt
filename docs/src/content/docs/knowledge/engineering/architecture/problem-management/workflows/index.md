@@ -83,7 +83,7 @@ The workflows for incidents are a design of their own. This side expects the fol
 ## Not on these pages
 
 - **A loop that looks for improvements.** Here, a failure has to happen first, or somebody has to suspect one. A loop that searches by itself is another [origin](../../work-management/origins.md), and its items go through the same work item workflow.
-- **How a fix gets to its users.** Merges, releases, and changes do that. This side only reads whether it's there. Whether builds, checks, and deployments get a design of their own isn't decided.
+- **How a fix gets to its users.** Merges, releases, and changes do that. This side only reads whether it's there. [RFC 0007](../../../../rfcs/0007-deployments/index.md) proposes that builds, checks, and deployments don't get an area of their own.
 - **Objectives and their budgets.** They [have their own pages](../../service-levels/budgets.md), and only call `AddCase`.
 
 ## Open questions
