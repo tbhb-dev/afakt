@@ -24,26 +24,33 @@ func TestWatchFilesFollowIdentity(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		db, lock := databaseFiles(t, t.TempDir())
-		watch, err := sqlite.WatchFiles(t.Context(), slog.New(slog.DiscardHandler), db, lock)
+		database, lock := databaseFiles(t, t.TempDir())
+		watch, err := sqlite.WatchFiles(t.Context(), slog.New(slog.DiscardHandler), database, lock)
 		mustWatch(t, err)
+
 		defer watch.Stop()
 
 		type state int
+
 		const (
 			original state = iota
 			missing
 			replaced
 		)
-		files := [2]string{db, lock}
+
+		files := [2]string{database, lock}
 		states := [2]state{original, original}
+
 		for _, next := range rapid.SliceOfN(rapid.IntRange(0, 5), 1, 16).Draw(trial, "changes") {
 			file, target := next/3, state(next%3)
 			path := files[file]
-			if states[file] == original {
+
+			switch states[file] {
+			case original:
 				mustWatch(t, os.Rename(path, path+".saved"))
-			} else if states[file] == replaced {
+			case replaced:
 				mustWatch(t, os.Remove(path))
+			case missing:
 			}
 
 			switch target {
@@ -55,6 +62,7 @@ func TestWatchFilesFollowIdentity(t *testing.T) {
 			}
 
 			states[file] = target
+
 			want := states == [2]state{original, original}
 			if got := watch.Present(t.Context()); got != want {
 				trial.Fatalf("files in states %v: present = %v, want %v", states, got, want)
@@ -66,13 +74,15 @@ func TestWatchFilesFollowIdentity(t *testing.T) {
 func TestWatchFilesLogsWhileIdle(t *testing.T) {
 	t.Parallel()
 
-	db, lock := databaseFiles(t, t.TempDir())
+	database, lock := databaseFiles(t, t.TempDir())
 
 	synctest.Test(t, func(t *testing.T) {
 		var log bytes.Buffer
 
-		watch, err := sqlite.WatchFiles(t.Context(), slog.New(slog.NewTextHandler(&log, nil)), db, lock)
+		logger := slog.New(slog.NewTextHandler(&log, nil))
+		watch, err := sqlite.WatchFiles(t.Context(), logger, database, lock)
 		mustWatch(t, err)
+
 		defer watch.Stop()
 
 		mustWatch(t, os.Rename(lock, lock+".saved"))
@@ -97,9 +107,10 @@ func TestWatchFilesLogsWhileIdle(t *testing.T) {
 func TestWatchFilesRequiresBothPaths(t *testing.T) {
 	t.Parallel()
 
-	db, lock := databaseFiles(t, t.TempDir())
+	database, lock := databaseFiles(t, t.TempDir())
 	mustWatch(t, os.Remove(lock))
-	_, err := sqlite.WatchFiles(t.Context(), slog.New(slog.DiscardHandler), db, lock)
+
+	_, err := sqlite.WatchFiles(t.Context(), slog.New(slog.DiscardHandler), database, lock)
 	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), filepath.Dir(lock)) {
 		t.Fatalf("want missing file error without the path, got %v", err)
 	}

@@ -20,7 +20,9 @@ import (
 const fileCheckInterval = 5 * time.Second
 
 var (
-	errFileGone    = errors.New("someone deleted or replaced this file, so stop the server and start it again")
+	errFileGone = errors.New(
+		"someone deleted or replaced this file, so stop the server and start it again",
+	)
 	errUnknownFile = errors.New("the system doesn't say which file this is")
 )
 
@@ -46,13 +48,13 @@ type FileWatch struct {
 // is called. The caller must have opened the database and taken the lock.
 func WatchFiles(ctx context.Context, log *slog.Logger, dbPath, lockPath string) (*FileWatch, error) {
 	var files [2]watchedFile
-	for i, path := range [2]string{dbPath, lockPath} {
+	for index, path := range [2]string{dbPath, lockPath} {
 		info, err := identify(path)
 		if err != nil {
 			return nil, fmt.Errorf("watch database files: check %s: %w", filepath.Base(path), err)
 		}
 
-		files[i] = watchedFile{path: path, own: info}
+		files[index] = watchedFile{path: path, own: info}
 	}
 
 	ctx, stop := context.WithCancel(ctx)
@@ -69,6 +71,27 @@ func (w *FileWatch) Stop() {
 	<-w.done
 }
 
+// Present checks that both paths still lead to the original files and logs changes.
+func (w *FileWatch) Present(ctx context.Context) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	all := true
+
+	for i := range w.files {
+		if ctx.Err() != nil {
+			return false
+		}
+
+		file := &w.files[i]
+		err := file.look()
+		w.note(ctx, file, err)
+		all = all && err == nil
+	}
+
+	return all
+}
+
 func (w *FileWatch) run(ctx context.Context) {
 	defer close(w.done)
 
@@ -83,26 +106,6 @@ func (w *FileWatch) run(ctx context.Context) {
 			w.Present(ctx)
 		}
 	}
-}
-
-// Present checks that both paths still lead to the original files and logs changes.
-func (w *FileWatch) Present(ctx context.Context) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	all := true
-	for i := range w.files {
-		if ctx.Err() != nil {
-			return false
-		}
-
-		file := &w.files[i]
-		err := file.look()
-		w.note(ctx, file, err)
-		all = all && err == nil
-	}
-
-	return all
 }
 
 func (f *watchedFile) look() error {

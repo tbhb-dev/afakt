@@ -22,6 +22,7 @@ func TestServerMissesFiles(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BINARY"))
 	folder := workloadstest.Folder(t)
+
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -36,6 +37,7 @@ func TestServerMissesFiles(t *testing.T) {
 	log, err := logs.Create(fileTestLog)
 	requireFileOK(t, err)
 	t.Cleanup(func() { _ = log.Close() })
+
 	cmd := serverCommand(ctx, binary, folder, address)
 	cmd.Env = append(cmd.Env, "USERPROFILE="+folder)
 
@@ -43,13 +45,15 @@ func TestServerMissesFiles(t *testing.T) {
 	requireFileOK(t, cmd.Start())
 	t.Cleanup(func() {
 		cancel()
+
 		_ = cmd.Wait()
+
 		if t.Failed() {
 			t.Logf("server log:\n%s", readFileTestLog(t, logs))
 		}
 	})
 
-	expectDatabase(t, ctx, address, true, time.Minute)
+	expectDatabase(ctx, t, address, true, time.Minute)
 
 	files := []string{"server.db.lock"}
 	// Windows allows the lock to move, but holds the database open without delete sharing.
@@ -60,27 +64,28 @@ func TestServerMissesFiles(t *testing.T) {
 	for _, name := range files {
 		path := filepath.Join(folder, name)
 		requireFileOK(t, os.Rename(path, path+".away"))
-		awaitFileFault(t, ctx, logs, name)
-		expectDatabase(t, ctx, address, false, 5*time.Second)
+		awaitFileFault(ctx, t, logs, name)
+		expectDatabase(ctx, t, address, false, 5*time.Second)
 
 		requireFileOK(t, os.WriteFile(path, nil, 0o600))
 		// Let the last readiness answer expire before probing the replacement.
 		time.Sleep(time.Second)
-		expectDatabase(t, ctx, address, false, 5*time.Second)
+		expectDatabase(ctx, t, address, false, 5*time.Second)
 
 		requireFileOK(t, os.Remove(path))
 		requireFileOK(t, os.Rename(path+".away", path))
-		expectDatabase(t, ctx, address, true, 5*time.Second)
+		expectDatabase(ctx, t, address, true, 5*time.Second)
 	}
 }
 
-func awaitFileFault(t *testing.T, ctx context.Context, logs *os.Root, name string) {
+func awaitFileFault(ctx context.Context, t *testing.T, logs *os.Root, name string) {
 	t.Helper()
 
 	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	const advice = "someone deleted or replaced this file, so stop the server and start it again"
+
 	for wait.Err() == nil {
 		for line := range strings.SplitSeq(readFileTestLog(t, logs), "\n") {
 			if strings.Contains(line, `"fault":"server-folder-deleted"`) &&
@@ -96,14 +101,17 @@ func awaitFileFault(t *testing.T, ctx context.Context, logs *os.Root, name strin
 	t.Fatalf("no idle fault report for %s within 15 seconds", name)
 }
 
-func expectDatabase(t *testing.T, ctx context.Context, address string, ready bool, limit time.Duration) {
+func expectDatabase(ctx context.Context, t *testing.T, address string, ready bool, limit time.Duration) {
 	t.Helper()
 
 	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
-	var body string
-	var err error
+	var (
+		body string
+		err  error
+	)
+
 	for wait.Err() == nil {
 		body, err = testutil.Get(wait, address, "/readyz")
 		if ready && err == nil && strings.Contains(body, `"database":true`) ||
