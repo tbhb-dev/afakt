@@ -138,14 +138,7 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	container := request.Spec.Containers[0]
-	if container.Stdin && container.StdinContent != nil {
-		return "", &workloads.FieldError{
-			Field: "containers[0].stdin", Detail: "excludes stdinContent",
-		}
-	}
-
-	digest, pinned := workloads.ImageDigest(container.Image)
+	digest, pinned := workloads.ImageDigest(request.Spec.Containers[0].Image)
 	if !pinned {
 		return "", workloads.ErrImageNotResolved
 	}
@@ -231,9 +224,16 @@ func waitingWorkload(
 		instance workloads.Instance
 	)
 
+	container := request.Spec.Containers[0]
+	if container.Stdin && container.StdinContent != nil {
+		return record, instance, &workloads.FieldError{
+			Field: "containers[0].stdin", Detail: "excludes stdinContent",
+		}
+	}
+
 	spec, specErr := json.Marshal(request.Spec)
 	asked, askedErr := json.Marshal(asRequested(request.Spec))
-	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
+	command, commandErr := json.Marshal(container.Command)
 
 	envelope, envelopeErr := json.Marshal(struct {
 		Name string
@@ -247,7 +247,7 @@ func waitingWorkload(
 
 	record.ID = typeid.New("workload", now, idbytes.New())
 	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
-	record.StdinContent = request.Spec.Containers[0].StdinContent
+	record.StdinContent = container.StdinContent
 	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
 		spec,
 	), now, workloads.WorkloadWaiting, 1

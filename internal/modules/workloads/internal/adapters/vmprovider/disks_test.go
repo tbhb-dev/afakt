@@ -476,18 +476,11 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	ready, err := readDue(onlyInstance(t, provider))
 	if err != nil || !ready.claim.Deadline.Equal(deadline) ||
 		!slices.Equal(ready.claim.Command, answer.Receipt.Command) ||
-		ready.claim.LLMProfile != answer.Receipt.LLMProfile || !ready.claim.Stdin {
+		ready.claim.LLMProfile != answer.Receipt.LLMProfile {
 		t.Fatalf("receipt after repeated claims: %+v, %v", ready.claim, err)
 	}
 
 	checkClaimPlan(t, provider, instance.Dir, ready, answer.Receipt)
-
-	records := new(recorder)
-	records.dir, records.boot.ManagedInstance = instance.Dir, ready.claim.ManagedInstance
-	_, receipt, err := records.claim()
-	if err != nil || !receipt.Stdin || receipt.StdinContent != nil {
-		t.Errorf("boot receipt after reading the record again: %+v, %v", receipt, err)
-	}
 }
 
 func checkClaimPlan(
@@ -509,6 +502,14 @@ func checkClaimPlan(
 	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
 		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
 		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
+	}
+
+	records := new(recorder)
+	records.dir, records.boot.ManagedInstance = dir, ready.claim.ManagedInstance
+
+	_, bootReceipt, err := records.claim()
+	if err != nil || !bootReceipt.Stdin || bootReceipt.StdinContent != nil {
+		t.Errorf("boot receipt after reading the record again: %+v, %v", bootReceipt, err)
 	}
 }
 

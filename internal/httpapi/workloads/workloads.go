@@ -42,7 +42,8 @@ func (h *Handler) CreateWorkload(
 	for index, container := range request.Body.Containers {
 		if container.Stdin != nil {
 			return nil, badField(&workloads.FieldError{
-				Field: "containers[" + strconv.Itoa(index) + "].stdin", Detail: "only the server can set it",
+				Field:  "containers[" + strconv.Itoa(index) + "].stdin",
+				Detail: "only the server can set it",
 			})
 		}
 	}

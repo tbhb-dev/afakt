@@ -239,6 +239,7 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Name:         mainContainer,
 			Image:        request.Image,
 			Command:      command,
+			Stdin:        nil,
 			StdinContent: request.StdinContent,
 		}},
 		LlmProfile:  nil,

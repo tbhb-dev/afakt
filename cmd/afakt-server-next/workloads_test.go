@@ -286,6 +286,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 		Containers: []workloads.WorkloadContainer{{
 			Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
 			Command:      []string{"printf", fixtureOutput},
+			Stdin:        nil,
 			StdinContent: &input,
 		}},
 		LlmProfile: new(fixtureProfile),

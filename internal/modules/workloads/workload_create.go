@@ -45,7 +45,7 @@ type JobContainer struct {
 	Image   string   `json:"image"`
 	Command []string `json:"command"`
 	// Stdin keeps the main process's standard input open. It excludes StdinContent.
-	Stdin bool `json:"stdin,omitempty"`
+	Stdin bool `json:"stdin,omitzero"`
 	// StdinContent is the stored input that the main process gets as its whole
 	// standard input.
 	StdinContent *ContentRef `json:"stdinContent,omitempty"`

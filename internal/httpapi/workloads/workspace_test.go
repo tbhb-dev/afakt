@@ -105,9 +105,16 @@ func TestCreateRefusesLiveInput(t *testing.T) {
 
 	for _, flag := range []string{`true`, `false`} {
 		answer, created := createSpec(t, `,"stdin":`+flag, "")
+		body := answer.Body.String()
 		if answer.Code != http.StatusBadRequest ||
-			!strings.Contains(answer.Body.String(), `"field":"containers[0].stdin"`) || len(created) != 0 {
-			t.Errorf("stdin %s: status %d, body %s, created %d", flag, answer.Code, answer.Body, len(created))
+			!strings.Contains(body, `"field":"containers[0].stdin"`) || len(created) != 0 {
+			t.Errorf(
+				"stdin %s: status %d, body %s, created %d",
+				flag,
+				answer.Code,
+				body,
+				len(created),
+			)
 		}
 	}
 }

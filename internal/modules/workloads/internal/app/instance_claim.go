@@ -112,7 +112,9 @@ func standingAnswer(
 // mainContainer returns the job's main container, if it has one.
 func mainContainer(spec workloads.JobSpec) workloads.JobContainer {
 	if len(spec.Containers) == 0 {
-		return workloads.JobContainer{}
+		var empty workloads.JobContainer
+
+		return empty
 	}
 
 	return spec.Containers[0]

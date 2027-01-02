@@ -31,7 +31,9 @@ func reissuePath(instanceID string) string {
 
 type claimWorkloads struct{ worker.Workloads }
 
-func (claimWorkloads) Claim(_ context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
+func (claimWorkloads) Claim(
+	_ context.Context, claim workloads.Claim,
+) (workloads.ClaimAnswer, error) {
 	var answer workloads.ClaimAnswer
 
 	answer.Receipt.Control, answer.Receipt.Run = 1, claim.Run

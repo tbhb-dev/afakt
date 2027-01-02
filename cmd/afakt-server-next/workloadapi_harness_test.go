@@ -139,7 +139,7 @@ func (s *testServer) createWith(
 	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: guestMemory}
 	spec.Containers = []workloads.WorkloadContainer{{
 		Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
-		Command: []string{"sleep"}, StdinContent: nil,
+		Command: []string{"sleep"}, Stdin: nil, StdinContent: nil,
 	}}
 
 	if profile != "" {
