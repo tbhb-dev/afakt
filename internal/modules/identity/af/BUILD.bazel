@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "af",
+    srcs = ["module.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/identity/af",
+    visibility = ["//cmd/af-next:__pkg__"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/modules/identity/internal/adapters/afremote",
+        "//internal/modules/identity/internal/adapters/afstate",
+        "//internal/modules/identity/internal/cli/af/auth",
+        "//internal/modules/identity/internal/cli/af/auth/status",
+        "//internal/platform/agentdetect",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "af_test",
+    srcs = ["module_internal_test.go"],
+    embed = [":af"],
+    deps = [
+        "//internal/modules/identity",
+        "//internal/platform/osdrivers/folders",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)

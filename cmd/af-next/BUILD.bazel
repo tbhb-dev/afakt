@@ -11,8 +11,15 @@ repo_files()
 go_binary(
     name = "af-next",
     embed = [":af-next_lib"],
-    pure = "on",
-    static = "on",
+    # The macOS build calls Security.framework for the login keychain.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    static = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     tags = ["go-lint"],
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
@@ -44,6 +51,7 @@ go_library(
     deps = [
         "//internal/modules/agents/af",
         "//internal/modules/forge/af",
+        "//internal/modules/identity/af",
         "//internal/modules/knowledge/af",
         "//internal/modules/workloads/af",
         "//internal/platform/cli",
@@ -105,8 +113,10 @@ linked_test(
         "go.tbhb.dev/afakt/internal/support/",
         "go.temporal.io/",
         "modernc.org/",
-        "runtime/cgo",
-    ],
+    ] + select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["runtime/cgo"],
+    }),
 )
 
 [
