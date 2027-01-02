@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package controlwire
+// Package strictjson checks bounded JSON objects and validates them against
+// compiled schemas.
+package strictjson
 
 import (
 	"bytes"
@@ -14,13 +16,16 @@ import (
 	"strings"
 )
 
-const (
-	// MaxDepth is the most objects and arrays of a message inside each other.
-	MaxDepth = 32
-	// maxDetail bounds an error's text about a message, which can quote the
-	// sender and so must stay small in a log.
-	maxDetail = 256
-)
+// Limits bounds the input size and the number of nested objects and arrays,
+// counting the root object as depth one.
+type Limits struct {
+	Bytes int
+	Depth int
+}
+
+// maxDetail bounds an error's text about a message, which can quote the
+// sender and so must stay small in a log.
+const maxDetail = 256
 
 var (
 	// ErrMalformed reports a message that is too large or too deep, or that
@@ -39,15 +44,15 @@ var (
 	errTrailing = errors.New("data after the object")
 )
 
-// Scan checks that data is one JSON object of at most [MaxMessage] bytes and [MaxDepth],
+// Scan checks that data is one JSON object within the byte and depth limits,
 // in UTF-8, and without a duplicate member. A message with a duplicate member
 // and another fault is ErrMalformed.
-func Scan(data []byte) error {
-	if len(data) > MaxMessage {
+func Scan(data []byte, limits Limits) error {
+	if len(data) > limits.Bytes {
 		return refuse(ErrMalformed, errSize)
 	}
 
-	err := scan(data)
+	err := scan(data, limits.Depth)
 	if err == nil {
 		return nil
 	}
@@ -57,7 +62,7 @@ func Scan(data []byte) error {
 	}
 
 	// The first pass stopped at the duplicate, so read the rest too.
-	rest := scan(data, jsontext.AllowDuplicateNames(true))
+	rest := scan(data, limits.Depth, jsontext.AllowDuplicateNames(true))
 	if rest != nil {
 		return refuse(ErrMalformed, rest)
 	}
@@ -65,18 +70,13 @@ func Scan(data []byte) error {
 	return refuse(ErrDuplicate, err)
 }
 
-// decodeInto scans a message and decodes it into value, which stays as it was
+// decodeInto decodes a scanned message into value, which stays as it was
 // after an error. Member names match exactly, and an unknown one is refused. It
 // checks no limit of a field and no missing field.
 func decodeInto[T any](value *T, data []byte) error {
 	var decoded T
 
-	err := Scan(data)
-	if err != nil {
-		return err
-	}
-
-	err = json.Unmarshal(data, &decoded, json.RejectUnknownMembers(true))
+	err := json.Unmarshal(data, &decoded, json.RejectUnknownMembers(true))
 	if err != nil {
 		return Invalid(err)
 	}
@@ -91,7 +91,7 @@ func Invalid(err error) error {
 	return refuse(ErrInvalid, err)
 }
 
-func scan(data []byte, options ...jsontext.Options) error {
+func scan(data []byte, maxDepth int, options ...jsontext.Options) error {
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), options...)
 	if decoder.PeekKind() != jsontext.KindBeginObject {
 		return errObject
@@ -103,7 +103,7 @@ func scan(data []byte, options ...jsontext.Options) error {
 			return fmt.Errorf("scan: %w", err)
 		}
 
-		if decoder.StackDepth() > MaxDepth {
+		if decoder.StackDepth() > maxDepth {
 			return errDepth
 		}
 

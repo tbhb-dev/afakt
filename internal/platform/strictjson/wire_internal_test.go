@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package controlwire
+package strictjson
 
 import (
 	"errors"
@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 )
+
+type params struct {
+	Sequence int `json:"sequence"`
+}
 
 // nested returns an object that is depth levels deep.
 func nested(depth int) string {
@@ -26,15 +28,17 @@ func sized(length int) string {
 func TestScan(t *testing.T) {
 	t.Parallel()
 
+	const maxBytes, maxDepth = 64 << 10, 64
+
 	tests := map[string]struct {
 		message string
 		want    error
 	}{
 		"object":                 {`{"a":{"b":[1,null,true,"é"]}} `, nil},
-		"at the size limit":      {sized(MaxMessage), nil},
-		"over the size limit":    {sized(MaxMessage + 1), ErrMalformed},
-		"at the depth limit":     {nested(MaxDepth), nil},
-		"over the depth limit":   {nested(MaxDepth + 1), ErrMalformed},
+		"at the size limit":      {sized(maxBytes), nil},
+		"over the size limit":    {sized(maxBytes + 1), ErrMalformed},
+		"at the depth limit":     {nested(maxDepth), nil},
+		"over the depth limit":   {nested(maxDepth + 1), ErrMalformed},
 		"nothing":                {"", ErrMalformed},
 		"null":                   {`null`, ErrMalformed},
 		"cut short":              {`{"a":1`, ErrMalformed},
@@ -43,14 +47,14 @@ func TestScan(t *testing.T) {
 		"duplicate":              {`{"a":1,"a":2}`, ErrDuplicate},
 		"case differs":           {`{"a":1,"A":2}`, nil},
 		"duplicate, then broken": {`{"a":1,"a":2`, ErrMalformed},
-		"duplicate, then deep":   {`{"b":1,"b":` + nested(MaxDepth) + `}`, ErrMalformed},
+		"duplicate, then deep":   {`{"b":1,"b":` + nested(maxDepth) + `}`, ErrMalformed},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := Scan([]byte(test.message))
+			err := Scan([]byte(test.message), Limits{Bytes: maxBytes, Depth: maxDepth})
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Scan = %v, want %v", err, test.want)
 			}
@@ -61,21 +65,22 @@ func TestScan(t *testing.T) {
 func TestDecode(t *testing.T) {
 	t.Parallel()
 
-	var params guestv1.HelloParams
+	var decoded params
 
-	err := decodeInto(&params, []byte(`{"session_seq":3}`))
-	if err != nil || params.SessionSeq != 3 {
-		t.Fatalf("Decode = %+v, %v", params, err)
+	err := decodeInto(&decoded, []byte(`{"sequence":3}`))
+	if err != nil || decoded.Sequence != 3 {
+		t.Fatalf("Decode = %+v, %v", decoded, err)
 	}
 
 	for _, message := range []string{
-		`{"session_seq":3,"more":1}`,
-		`{"session_seq":"3"}`,
+		`{"sequence":3,"more":1}`,
+		`{"sequence":"3"}`,
+		`{"Sequence":3}`,
 	} {
-		var refused guestv1.HelloParams
+		var refused params
 
 		err = decodeInto(&refused, []byte(message))
-		if !errors.Is(err, ErrInvalid) || refused.SessionSeq != 0 {
+		if !errors.Is(err, ErrInvalid) || refused.Sequence != 0 {
 			t.Errorf("Decode(%s) = %+v, %v", message, refused, err)
 		}
 	}
@@ -87,7 +92,13 @@ func TestErrorTextStaysShort(t *testing.T) {
 	name := strings.Repeat("é", 1000)
 
 	for _, message := range []string{`{"` + name + `":1}`, `{"` + name + `":1,"` + name + `":2}`} {
-		err := decodeInto(new(guestv1.HelloParams), []byte(message))
+		data := []byte(message)
+
+		err := Scan(data, Limits{Bytes: 64 << 10, Depth: 64})
+		if err == nil {
+			err = decodeInto(new(params), data)
+		}
+
 		if err == nil || len(err.Error()) > 300 {
 			t.Errorf("Decode = %v", err)
 		}
@@ -118,7 +129,7 @@ func TestErrorTextIsEscaped(t *testing.T) {
 	t.Parallel()
 
 	// The decoder's own error quotes the unknown member's name.
-	decoded := decodeInto(new(guestv1.HelloParams),
+	decoded := decodeInto(new(params),
 		[]byte(`{"a\nlevel=ERROR\r\u001b[2J\u2028\u202e":1}`),
 	)
 
@@ -131,13 +142,15 @@ func TestErrorTextIsEscaped(t *testing.T) {
 }
 
 func FuzzScan(f *testing.F) {
+	const maxBytes, maxDepth = 64 << 10, 64
+
 	f.Add([]byte(`{"a":{"b":[1,null,true,"é"]}}`))
 	f.Add([]byte(`{"a":1,"a":2}`))
-	f.Add([]byte(nested(MaxDepth + 1)))
+	f.Add([]byte(nested(maxDepth + 1)))
 	f.Add([]byte("{\"a\":\"\xff\"}"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		err := Scan(data)
+		err := Scan(data, Limits{Bytes: maxBytes, Depth: maxDepth})
 		if err != nil {
 			if !errors.Is(err, ErrMalformed) && !errors.Is(err, ErrDuplicate) {
 				t.Fatalf("Scan = %v", err)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package controlwire
+package strictjson
 
 import (
 	"encoding/json/v2"
@@ -21,11 +21,12 @@ var ErrDefinition = errors.New("unknown schema definition")
 type Checker struct {
 	definitions *jsonschema.Resolved // Has a property for each definition, with its name.
 	names       map[string]bool
+	limits      Limits
 }
 
-// New resolves every definition in the *.json files. A $ref can reach only
-// those files. Their names are unique in a folder, which apigen checks.
-func New(files fs.FS) (*Checker, error) {
+// New resolves every definition in the *.json files and sets the limits for
+// Decode. A $ref can reach only those files. Definition names must be unique.
+func New(files fs.FS, limits Limits) (*Checker, error) {
 	paths, err := fs.Glob(files, "*.json")
 	if err != nil {
 		return nil, fmt.Errorf("list schemas: %w", err)
@@ -75,7 +76,7 @@ func New(files fs.FS) (*Checker, error) {
 		return nil, fmt.Errorf("resolve schemas: %w", err)
 	}
 
-	return &Checker{definitions: definitions, names: names}, nil
+	return &Checker{definitions: definitions, names: names, limits: limits}, nil
 }
 
 // Decode scans data, checks it against the named definition and decodes it into
@@ -129,7 +130,7 @@ func (c *Checker) check(definition string, data []byte) error {
 		return fmt.Errorf("%w: %s", ErrDefinition, definition)
 	}
 
-	err := Scan(data)
+	err := Scan(data, c.limits)
 	if err != nil {
 		return fmt.Errorf("%s: %w", definition, err)
 	}

@@ -15,14 +15,15 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
+	"go.tbhb.dev/afakt/internal/platform/strictjson"
 )
 
 var errChanged = errors.New("the generated type changed the message")
 
-func checker(t *testing.T) *controlwire.Checker {
+func checker(t *testing.T) *strictjson.Checker {
 	t.Helper()
 
-	loaded, err := controlwire.New(guestv1.Schemas)
+	loaded, err := controlwire.NewChecker()
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
@@ -37,11 +38,11 @@ func TestLimit(t *testing.T) {
 	loaded := checker(t)
 
 	for size, want := range map[int]error{
-		controlwire.MaxMessage: nil, controlwire.MaxMessage + 1: controlwire.ErrMalformed,
+		controlwire.MaxMessage: nil, controlwire.MaxMessage + 1: strictjson.ErrMalformed,
 	} {
 		message := "{}" + strings.Repeat(" ", size-len("{}"))
 
-		_, err := controlwire.Decode[guestv1.HealthParams](
+		_, err := strictjson.Decode[guestv1.HealthParams](
 			loaded, "HealthParams", []byte(message),
 		)
 		if !errors.Is(err, want) {
@@ -58,9 +59,9 @@ func TestGolden(t *testing.T) {
 
 	wants := map[string]error{
 		"good":      nil,
-		"invalid":   controlwire.ErrInvalid,
-		"duplicate": controlwire.ErrDuplicate,
-		"malformed": controlwire.ErrMalformed,
+		"invalid":   strictjson.ErrInvalid,
+		"duplicate": strictjson.ErrDuplicate,
+		"malformed": strictjson.ErrMalformed,
 	}
 	decoders := golden()
 	loaded := checker(t)
@@ -92,19 +93,24 @@ func TestGolden(t *testing.T) {
 	}
 }
 
-// A name that no schema has is an error of its own, also for data that isn't JSON.
-func TestUnknownDefinition(t *testing.T) {
+func TestDepthLimit(t *testing.T) {
 	t.Parallel()
 
-	_, err := controlwire.Decode[guestv1.HelloParams](checker(t), "Nobody", []byte("{"))
-	if !errors.Is(err, controlwire.ErrDefinition) {
-		t.Errorf("got %v, want %v", err, controlwire.ErrDefinition)
+	loaded := checker(t)
+
+	for depth, want := range map[int]error{32: strictjson.ErrInvalid, 33: strictjson.ErrMalformed} {
+		message := `{"extra":` + strings.Repeat("[", depth-1) + strings.Repeat("]", depth-1) + "}"
+
+		_, err := strictjson.Decode[guestv1.HealthParams](loaded, "HealthParams", []byte(message))
+		if !errors.Is(err, want) {
+			t.Errorf("depth %d: %v, want %v", depth, err, want)
+		}
 	}
 }
 
 // golden has a decoder for each definition with golden messages.
-func golden() map[string]func(*controlwire.Checker, []byte) error {
-	return map[string]func(*controlwire.Checker, []byte) error{
+func golden() map[string]func(*strictjson.Checker, []byte) error {
+	return map[string]func(*strictjson.Checker, []byte) error{
 		"HelloParams":    decoder[guestv1.HelloParams]("HelloParams"),
 		"HealthParams":   decoder[guestv1.HealthParams]("HealthParams"),
 		"HealthResult":   decoder[guestv1.HealthResult]("HealthResult"),
@@ -121,9 +127,9 @@ func golden() map[string]func(*controlwire.Checker, []byte) error {
 	}
 }
 
-func decoder[T any](definition string) func(*controlwire.Checker, []byte) error {
-	return func(loaded *controlwire.Checker, data []byte) error {
-		value, err := controlwire.Decode[T](loaded, definition, data)
+func decoder[T any](definition string) func(*strictjson.Checker, []byte) error {
+	return func(loaded *strictjson.Checker, data []byte) error {
+		value, err := strictjson.Decode[T](loaded, definition, data)
 		if err != nil {
 			return err
 		}

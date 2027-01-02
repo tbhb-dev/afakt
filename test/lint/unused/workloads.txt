@@ -178,23 +178,11 @@ internal/modules/workloads/internal/controlwire/rules.go CheckAttach
 internal/modules/workloads/internal/controlwire/rules.go CheckExecStatus
 internal/modules/workloads/internal/controlwire/rules.go tunnel
 internal/modules/workloads/internal/controlwire/rules.go noNUL
-internal/modules/workloads/internal/controlwire/rules.go invalid
 internal/modules/workloads/internal/controlwire/rules.go value
-internal/modules/workloads/internal/controlwire/schema.go New
-internal/modules/workloads/internal/controlwire/schema.go Decode
-internal/modules/workloads/internal/controlwire/schema.go Checker.Validate
-internal/modules/workloads/internal/controlwire/schema.go Checker.check
-internal/modules/workloads/internal/controlwire/schema.go read
 internal/modules/workloads/internal/controlwire/tunnel.go ReadInput
 internal/modules/workloads/internal/controlwire/tunnel.go ReadOutput
 internal/modules/workloads/internal/controlwire/tunnel.go WriteFrame
 internal/modules/workloads/internal/controlwire/tunnel.go readFrame
-internal/modules/workloads/internal/controlwire/wire.go Scan
-internal/modules/workloads/internal/controlwire/wire.go decodeInto
-internal/modules/workloads/internal/controlwire/wire.go Invalid
-internal/modules/workloads/internal/controlwire/wire.go scan
-internal/modules/workloads/internal/controlwire/wire.go refuse
-internal/modules/workloads/internal/controlwire/wire.go Quote
 
 # The workloads VM provider and server will call the VM image adapter and
 # register its failure modes at the RFC 0018 switch (tbhb-dev/afakt#3008).

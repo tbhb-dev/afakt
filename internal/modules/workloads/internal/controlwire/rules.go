@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/platform/strictjson"
 )
 
 var (
@@ -21,10 +22,10 @@ var (
 )
 
 // CheckSignal checks that params names one thing to signal. It returns
-// ErrInvalid otherwise, as all the rules of this package do.
+// [strictjson.ErrInvalid] otherwise, as all the rules of this package do.
 func CheckSignal(params guestv1.SignalParams) error {
 	if (params.Container == nil) == (params.TaskId == nil) {
-		return invalid(errTarget)
+		return strictjson.Invalid(errTarget)
 	}
 
 	return nil
@@ -53,18 +54,18 @@ func CheckAttach(params guestv1.AttachParams) error {
 func CheckExecStatus(status guestv1.ExecStatus) error {
 	if status.Type == guestv1.ExecStatusTypeTruncated {
 		if status.MissedBytes == nil || status.Code != nil || status.Lost != nil {
-			return invalid(errStatus)
+			return strictjson.Invalid(errStatus)
 		}
 
 		return nil
 	}
 
 	if status.MissedBytes != nil {
-		return invalid(errNoMiss)
+		return strictjson.Invalid(errNoMiss)
 	}
 
 	if value(status.Lost) != (status.Code == nil) {
-		return invalid(errCode)
+		return strictjson.Invalid(errCode)
 	}
 
 	return nil
@@ -72,7 +73,7 @@ func CheckExecStatus(status guestv1.ExecStatus) error {
 
 func tunnel(streams *guestv1.ExecTunnel) error {
 	if streams != nil && streams.Id == streams.InputId {
-		return invalid(errTunnel)
+		return strictjson.Invalid(errTunnel)
 	}
 
 	return nil
@@ -81,14 +82,10 @@ func tunnel(streams *guestv1.ExecTunnel) error {
 func noNUL(lists ...[]string) error {
 	nul := func(text string) bool { return strings.ContainsRune(text, 0) }
 	if slices.ContainsFunc(slices.Concat(lists...), nul) {
-		return invalid(errNUL)
+		return strictjson.Invalid(errNUL)
 	}
 
 	return nil
-}
-
-func invalid(err error) error {
-	return Invalid(err)
 }
 
 //nolint:ireturn // The field's own type.
