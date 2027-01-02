@@ -119,12 +119,8 @@ func checkBinding(t *testing.T, store app.Store, record agents.LaunchRecord) {
 	must(t, err)
 
 	if got.AgentID != record.AgentID || got.LaunchID != record.Launch.LaunchID {
-		t.Errorf(
-			"read %+v, want agent %q and launch %q",
-			got,
-			record.AgentID,
-			record.Launch.LaunchID,
-		)
+		t.Errorf("read %+v, want agent %q and launch %q",
+			got, record.AgentID, record.Launch.LaunchID)
 	}
 }
 
@@ -139,6 +135,11 @@ func checkOtherBindings(t *testing.T, store, reader app.Store, ended agents.Laun
 	noBinding(t, reader, project, earlier)
 	noBinding(t, reader, project, later)
 	noBinding(t, reader, otherProject, instanceID)
+
+	_, err := reader.LaunchForInstance(t.Context(), project, "not-an-instance")
+	if err == nil || errors.Is(err, agents.ErrLaunchNotFound) {
+		t.Errorf("malformed instance lookup: %v", err)
+	}
 
 	next := record("agent_launch_01kc000000e008000000000007")
 	must(t, insert(t.Context(), store, next))
