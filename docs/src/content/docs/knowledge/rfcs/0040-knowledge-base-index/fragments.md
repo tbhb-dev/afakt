@@ -34,25 +34,27 @@ On a format or recipe change, rebuild from source and remove retired rows and lo
 
 **Proposed.** Before touching any index or vector storage, the server authenticates each caller on its API listener and checks repository read access with Cedar. An unknown repository and a denied read receive the same refusal. The status, manifest, fragment, and vector queries all use the authorized repository ID. Only the daemon can publish central entries. A fragment's blob ID confers no access by itself.
 
-`af` normalizes the worktree's upstream fetch URL and matches it to an authorized repository's forge address on the server to get its ID, using local indexing alone if the match is missing or ambiguous.
+`af` uses the Git remote configured for the worktree's `main`, or `origin` if none is set. It normalizes that remote's fetch URL and matches it to an authorized repository's forge address on the server to get its ID. If the match is missing or ambiguous, index locally.
 
 | Route | Purpose | Access check |
 | --- | --- | --- |
 | `GET /api/v1/knowledge/repositories/{repositoryID}/index-status` | Get the newest published text commit, active format and embedding recipe, and vector lag. | Repository read before reading status. |
 | `GET /api/v1/knowledge/repositories/{repositoryID}/files` | Read the manifest in path order for the commit named in the request. The response returns a cursor bound to that commit and the last path when more entries remain. Each later request sends the same commit and the cursor. Success is HTTP 200 with a required, non-null JSON `files` array, including `[]` for an empty result. | Repository read before opening the manifest. |
 | `POST /api/v1/knowledge/repositories/{repositoryID}/fragments/fetch` | Fetch bounded batches of text fragments and matching vectors. A final record identifies missing entries and confirms the batch completed. | Repository read before looking up any key in the batch. |
-| `POST /api/v1/embeddings` | Embed a query or sections through the model API for the knowledge base. The JSON body requires `repositoryID`. | Check read access to `repositoryID` and permission to call the model API before inference. |
+| `POST /api/v1/embeddings` | Recommended route for embedding a query or sections on `afakt-server`. The JSON body requires `repositoryID`. | Check read access to `repositoryID` and permission to call the model API before inference. |
 
-Keep the index routes in `api/knowledge/v1`. If a pinned manifest expires, restart from fresh status. Bound batch size, decompressed bytes, and request time. Check returned keys and recipes, and on a sample compare the canonical fragment data byte for byte with a fresh parse of the matching Git blob. On a mismatch, report the affected keys, discard the batch, and parse locally. The worker verifies reported entries against Git and rebuilds any that differ. Keep CI's knowledge checks independent of shared fragments.
+Keep the index routes in `api/knowledge/v1`. If a pinned manifest expires, restart from fresh status. Bound batch size, decompressed bytes, and request time. Check returned keys and recipes, and on a sample compare the canonical fragment data byte for byte with a fresh parse of the matching Git blob. On a mismatch, discard the batch and parse locally. Keep CI's knowledge checks independent of shared fragments.
 
 ## Local worktree updates
 
-**Proposed.** Both commands start by fetching index status and the newest published manifest. Use Git's index to list tracked paths and read them from disk, along with untracked paths that Git includes. Reuse matching fragments from this worktree's index. Ask the server for the rest and parse misses locally. Once all paths have fragments, resolve links and publish the view.
+**Proposed.** Both commands start by fetching index status and the newest published manifest. Fetch the manifest's indexed commit by ID from the worktree's Git remote. Fetch Git objects without updating refs, branches, or worktree files. Keep that commit and its manifest for comparisons when offline.
+
+Use Git's index to list tracked paths and read them from disk, along with untracked paths that Git includes. Parse files with uncommitted changes and untracked files locally. For clean tracked files, reuse matching fragments from this worktree's index or ask the server for eligible blobs as described in [Uncommitted text](publishing.md#uncommitted-text). Parse misses locally. Once all paths have fragments, resolve links and publish the view.
 
 | Command | Update |
 | --- | --- |
 | `af kb index` | Reconcile all paths in one pass and exit. |
-| `af kb watch` | Run the same startup pass, reconcile file and Git ref changes, and refresh central status on a timer. Scan all paths after missed notifications. |
+| `af kb watch` | Run the same startup pass, reconcile file and Git ref changes, and refresh central status and its comparison commit on a timer. Scan all paths after missed notifications. |
 
 Both commands remove path rows and their links and section references when files leave the worktree. A rename removes the old path and attaches the new one in the same transaction. Each worktree has its own SQLite index with one writer at a time and consistent snapshots for readers. Remove indexes for missing worktrees after checking for a live writer.
 
@@ -60,9 +62,11 @@ Store vectors for exact scans in Go.
 
 ### Index status
 
-Find the Git merge base of the branch head and the last known `main`, the latest indexed commit known to the worktree. Compare the base with that commit. `af kb index status` lists every added and changed page with its path and title from the manifest, and every removed page with its path and title from the base.
+Find the Git merge base of the branch head and the indexed `main` commit. Without a network, use the last indexed commit fetched. Compare the base with that commit. For a page the branch renamed, match by permanent ID where present, or by its old path from Git's rename comparison with the base. `af kb index status` lists every added and changed page with its path and title from the manifest, and every removed page with its path and title from the base.
 
-Each search answer uses the same comparison. Mark each result whose page `main` changed or removed since the branch split. Include one line with the number of pages `main` added, even when zero, and the command `af kb index status` to list them. Identify the last known `main` commit used. If the commits or merge base are unavailable, say that the comparison is unavailable in both the search answer and index status.
+Each search answer uses the same comparison. Mark each result whose page `main` changed or removed since the branch split. From the manifest, give the title and path of up to three added pages whose titles share a whole word with the query, ignoring case and taking matches in path order. Count the other added pages, even when zero, and name `af kb index status` to list them all. Identify the indexed `main` commit used. If the commits or merge base are unavailable, say that the comparison is unavailable in both the search answer and index status.
+
+The comparison commit is for search and index status. Context assembly and its replay use the worktree inputs defined in RFC 0025.
 
 ## Why fragments
 

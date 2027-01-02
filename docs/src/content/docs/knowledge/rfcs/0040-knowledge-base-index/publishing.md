@@ -17,11 +17,13 @@ sidebar: {order: 2}
 
 **Decided.** Cap the embedding VM at 8 GB of RAM. GPU use has no limit.
 
-**Proposed.** Hosted mode runs a separate Linux daemon with NATS JetStream and PostgreSQL. It calls the authenticated model API on `afakt-server`. Embedded mode runs the worker inside the server with built-in NATS and SQLite. It calls the same model API in process.
+**Proposed.** Hosted mode runs a separate Linux daemon with NATS JetStream and PostgreSQL. In the recommended design it calls the authenticated model API on `afakt-server`. Embedded mode runs the worker inside the server with built-in NATS and SQLite. It calls the same model API in process.
 
-Both modes expose the same REST routes. Only afakt's server contacts inference over gRPC. It applies model policy and rate limits first. To read Git over HTTPS, the hosted worker uses a short-lived GitHub App installation token scoped to that repository with read-only `Contents` permission.
+Both modes expose the same REST routes. Only afakt's server contacts inference over gRPC. It applies model policy and rate limits first.
 
-![GitHub sends push webhooks to the server. The worker consumes events from NATS and reads GitHub over HTTPS. The worker writes the index, and the server returns fragments and vectors to the client. The server requests embeddings from inference over gRPC.](./deployment.d2)
+The hosted worker reads Git over HTTPS with a short-lived installation token scoped to the repository with read-only `Contents` permission. The token issuer is open. On `main`, afakt accepts GitHub App secrets but has yet to request an installation token for a repository. The embedded worker reads the server's configured local Git repository.
+
+![GitHub sends push webhooks to the server. The worker consumes events from NATS and reads GitHub over HTTPS in hosted mode. The worker writes the index, and the server returns fragments and vectors to the client. The client fetches the comparison commit from its Git remote. The server requests embeddings from inference over gRPC.](./deployment.d2)
 
 ## Publication and repair
 
@@ -34,6 +36,8 @@ Reconcile each tracked repository every ten minutes to cover lost deliveries and
 ## Uncommitted text
 
 **Proposed.** afakt's server checks repository and model permissions before sending worktree sections or queries for embedding. Only the request handler and local inference service process these inputs, with a request deadline of 30 seconds. Sections from trusted `main` alone enter the daemon's persistent queue.
+
+`af` sends fragment requests only for blob IDs in the indexed manifest or the Git history of `main`. It parses untracked files and files with staged or unstaged changes locally. The Git blob IDs of those files stay on the computer, even when `af` sends sections for embedding.
 
 Return vectors to the caller alone. The caller can keep a copy in its worktree index. At completion or cancellation, discard text, content hashes, and vectors throughout the service, down to any cached state that inference derived from the request. Bypass the model API cache. Keep an audit record with the caller, repository, model, request time, section count, and outcome. Exclude request text, its hashes, and vectors from the audit record, logs, traces, and metrics. Repository readers can fetch published vectors derived from trusted `main`.
 
