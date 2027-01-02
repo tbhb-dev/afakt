@@ -2,5 +2,6 @@
 # Copyright Tony Burns
 
 ---
+description: A process output stream.
 type: string
 enum: [Stdout, Stderr]

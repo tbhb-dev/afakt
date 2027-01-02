@@ -10,7 +10,6 @@ components:
     Error: {$ref: ./schemas/Error.yaml}
     FieldError: {$ref: ./schemas/FieldError.yaml}
     LogEnd: {$ref: ./schemas/LogEnd.yaml}
-    LogEntry: {$ref: ./schemas/LogEntry.yaml}
     LogGap: {$ref: ./schemas/LogGap.yaml}
     LogOffset: {$ref: ./schemas/LogOffset.yaml}
     LogOutput: {$ref: ./schemas/LogOutput.yaml}

@@ -9,10 +9,11 @@ import (
 	"errors"
 	"io"
 	"math"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
@@ -24,17 +25,26 @@ const (
 	logEnd    = `{"type":"End","offset":4294967300,"reason":"Exited","leftRunning":false}` + "\n"
 )
 
+//go:embed testdata/log-invalid.txt
+var invalidLogLines string
+
 func TestReadLogEntries(t *testing.T) {
 	t.Parallel()
 
 	const fullOffset, fullSize = 4294967300, 32768
+
+	const fullEnd = fullOffset + fullSize
+
 	data := bytes.Repeat([]byte{0, 255}, fullSize/2)
 	full := domain.LogOutput{Stream: domain.LogStdout, Time: time.Unix(0, 0).UTC(), Data: data}
+
 	line, err := domain.EncodeLogEntry(domain.LogEntry{Offset: fullOffset, Body: full})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	end := strings.Replace(logEnd, "4294967300", "4295000068", 1)
+
 	reader := bufio.NewReaderSize(
 		strings.NewReader(logStdout+logStderr+logGap+string(line)+end),
 		domain.MaxLogEntryLineBytes,
@@ -43,7 +53,7 @@ func TestReadLogEntries(t *testing.T) {
 		line string
 		next int64
 	}{
-		{logStdout, 3}, {logStderr, 4}, {logGap, fullOffset}, {string(line), fullOffset + fullSize}, {end, fullOffset + fullSize},
+		{logStdout, 3}, {logStderr, 4}, {logGap, fullOffset}, {string(line), fullEnd}, {end, fullEnd},
 	} {
 		entry, err := domain.ReadLogEntry(reader)
 		if err != nil {
@@ -65,22 +75,20 @@ func TestReadLogEntries(t *testing.T) {
 func TestLogEntryRejectsInvalidLines(t *testing.T) {
 	t.Parallel()
 
-	fixture, err := os.ReadFile("testdata/log-invalid.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	tooMuchData := strings.Repeat("AAAA", domain.MaxLogOutputBytes/3+1)
-	cases := append(strings.Split(strings.TrimSuffix(string(fixture), "\n"), "\n"),
+
+	cases := append(strings.Split(strings.TrimSuffix(invalidLogLines, "\n"), "\n"),
 		"two entries\t"+logStdout+logStderr,
 		"oversized data\t"+strings.Replace(logStdout, "AP8K", tooMuchData, 1),
 		"overlong\t"+strings.Repeat(" ", domain.MaxLogEntryLineBytes)+logEnd,
 	)
+
 	for _, example := range cases {
 		name, line, ok := strings.Cut(example, "\t")
 		if !ok {
 			t.Fatalf("missing case name in %q", example)
 		}
+
 		_, err := domain.DecodeLogEntry([]byte(strings.TrimSuffix(line, "\n") + "\n"))
 		if !errors.Is(err, domain.ErrInvalidLogEntry) &&
 			!errors.Is(err, domain.ErrLogEntryTooLong) {

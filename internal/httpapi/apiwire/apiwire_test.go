@@ -65,8 +65,10 @@ func TestGuardLoadsLogSchemas(t *testing.T) {
 	t.Parallel()
 
 	_, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
-		"POST /entries": {Schema: "common/v1/schemas/LogEntry.yaml", Limit: 0, Refusal: nil},
-		"POST /state":   {Schema: "common/v1/schemas/LogState.yaml", Limit: 0, Refusal: nil},
+		"POST /output": {Schema: "common/v1/schemas/LogOutput.yaml", Limit: 0, Refusal: nil},
+		"POST /gap":    {Schema: "common/v1/schemas/LogGap.yaml", Limit: 0, Refusal: nil},
+		"POST /end":    {Schema: "common/v1/schemas/LogEnd.yaml", Limit: 0, Refusal: nil},
+		"POST /state":  {Schema: "common/v1/schemas/LogState.yaml", Limit: 0, Refusal: nil},
 	}, problemdetails.Errors{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)

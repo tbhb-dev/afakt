@@ -3,6 +3,8 @@ duplicate	{"type":"Output","offset":0,"offset":1,"stream":"Stdout","time":"2027-
 missing offset	{"type":"Output","stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"AP8K"}
 null data	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":null}
 bad data	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-01-01T00:00:00Z","data":"!!!"}
+bad time	{"type":"Output","offset":0,"stream":"Stdout","time":"2027-02-30T00:00:00Z","data":"AP8K"}
+extra field	{"type":"End","offset":0,"reason":"Exited","leftRunning":false,"data":"AP8K"}
 bad stream	{"type":"Output","offset":0,"stream":"stdin","time":"2027-01-01T00:00:00Z","data":"AP8K"}
 no leftRunning	{"type":"End","offset":4294967300,"reason":"Exited"}
 bad end	{"type":"End","offset":4294967300,"reason":"Stopped","leftRunning":false}

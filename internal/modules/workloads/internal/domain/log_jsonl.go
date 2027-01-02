@@ -108,7 +108,7 @@ func decodeLogRecord[T LogEntryBody](
 ) (LogEntry, error) {
 	var record logRecord[T]
 
-	err := json.Unmarshal(body, &record)
+	err := json.Unmarshal(body, &record, json.RejectUnknownMembers(true))
 	if err != nil || !hasLogFields(fields, required...) {
 		return LogEntry{}, ErrInvalidLogEntry
 	}

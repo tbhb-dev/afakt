@@ -2,21 +2,19 @@
 # Copyright Tony Burns
 
 ---
+description: The end of a process log at its last known byte position.
 type: object
+additionalProperties: false
 required: [type, offset, reason, leftRunning]
 properties:
-  type: {const: End}
-  offset: {$ref: ./LogOffset.yaml}
+  type: {description: The entry marks the end of the log., type: string, enum: [End]}
+  offset:
+    description: The position after the last known byte. It is zero for NotStarted.
+    $ref: ./LogOffset.yaml
   reason:
+    description: Why the log ended.
     type: string
     enum: [NotStarted, Exited, GuestLost, SupervisorLost, WorkerLost]
   leftRunning:
-    description: The command left other processes running when its log ended.
+    description: Whether the command left other processes running. It is false for NotStarted.
     type: boolean
-if:
-  properties:
-    reason: {const: NotStarted}
-then:
-  properties:
-    offset: {const: 0}
-    leftRunning: {const: false}

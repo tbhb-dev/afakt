@@ -70,6 +70,7 @@ go_test(
         "workload_worker_test.go",
     ],
     data = glob(["testdata/**"]),
+    embedsrcs = ["testdata/log-invalid.txt"],
     deps = [
         ":domain",
         "//internal/modules/workloads",

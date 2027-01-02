@@ -5,6 +5,144 @@
 
 package common
 
+// Defines values for LogEndReason.
+const (
+	LogEndReasonExited         LogEndReason = "Exited"
+	LogEndReasonGuestLost      LogEndReason = "GuestLost"
+	LogEndReasonNotStarted     LogEndReason = "NotStarted"
+	LogEndReasonSupervisorLost LogEndReason = "SupervisorLost"
+	LogEndReasonWorkerLost     LogEndReason = "WorkerLost"
+)
+
+// Valid indicates whether the value is a known member of the LogEndReason enum.
+func (e LogEndReason) Valid() bool {
+	switch e {
+	case LogEndReasonExited:
+		return true
+	case LogEndReasonGuestLost:
+		return true
+	case LogEndReasonNotStarted:
+		return true
+	case LogEndReasonSupervisorLost:
+		return true
+	case LogEndReasonWorkerLost:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogEndType.
+const (
+	LogEndTypeEnd LogEndType = "End"
+)
+
+// Valid indicates whether the value is a known member of the LogEndType enum.
+func (e LogEndType) Valid() bool {
+	switch e {
+	case LogEndTypeEnd:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogGapReason.
+const (
+	LogGapReasonDeleted    LogGapReason = "Deleted"
+	LogGapReasonDropped    LogGapReason = "Dropped"
+	LogGapReasonNotWritten LogGapReason = "NotWritten"
+	LogGapReasonPassedOn   LogGapReason = "PassedOn"
+	LogGapReasonRemoved    LogGapReason = "Removed"
+)
+
+// Valid indicates whether the value is a known member of the LogGapReason enum.
+func (e LogGapReason) Valid() bool {
+	switch e {
+	case LogGapReasonDeleted:
+		return true
+	case LogGapReasonDropped:
+		return true
+	case LogGapReasonNotWritten:
+		return true
+	case LogGapReasonPassedOn:
+		return true
+	case LogGapReasonRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogGapType.
+const (
+	LogGapTypeGap LogGapType = "Gap"
+)
+
+// Valid indicates whether the value is a known member of the LogGapType enum.
+func (e LogGapType) Valid() bool {
+	switch e {
+	case LogGapTypeGap:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogOutputType.
+const (
+	LogOutputTypeOutput LogOutputType = "Output"
+)
+
+// Valid indicates whether the value is a known member of the LogOutputType enum.
+func (e LogOutputType) Valid() bool {
+	switch e {
+	case LogOutputTypeOutput:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogState.
+const (
+	LogStateComplete   LogState = "Complete"
+	LogStateIncomplete LogState = "Incomplete"
+	LogStateOpen       LogState = "Open"
+)
+
+// Valid indicates whether the value is a known member of the LogState enum.
+func (e LogState) Valid() bool {
+	switch e {
+	case LogStateComplete:
+		return true
+	case LogStateIncomplete:
+		return true
+	case LogStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogStream.
+const (
+	LogStreamStderr LogStream = "Stderr"
+	LogStreamStdout LogStream = "Stdout"
+)
+
+// Valid indicates whether the value is a known member of the LogStream enum.
+func (e LogStream) Valid() bool {
+	switch e {
+	case LogStreamStderr:
+		return true
+	case LogStreamStdout:
+		return true
+	default:
+		return false
+	}
+}
+
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error struct {
 	// Code A stable name for the cause, which a caller may act on.
@@ -34,6 +172,84 @@ type FieldError struct {
 	// Field The name of the field.
 	Field string `json:"field"`
 }
+
+// LogEnd The end of a process log at its last known byte position.
+type LogEnd struct {
+	// LeftRunning Whether the command left other processes running. It is false for NotStarted.
+	LeftRunning bool `json:"leftRunning"`
+
+	// Offset The position after the last known byte. It is zero for NotStarted.
+	Offset LogOffset `json:"offset"`
+
+	// Reason Why the log ended.
+	Reason LogEndReason `json:"reason"`
+
+	// Type The entry marks the end of the log.
+	Type LogEndType `json:"type"`
+}
+
+// LogEndReason Why the log ended.
+type LogEndReason string
+
+// LogEndType The entry marks the end of the log.
+type LogEndType string
+
+// LogGap A range of bytes absent from a process log.
+type LogGap struct {
+	// MidLine Streams whose next byte is inside a line.
+	MidLine []LogStream `json:"midLine"`
+
+	// Offset The position of the first absent byte.
+	Offset LogOffset `json:"offset"`
+
+	// Reason Why the byte range is absent.
+	Reason LogGapReason `json:"reason"`
+
+	// Size Total absent bytes on both streams.
+	Size int `json:"size"`
+
+	// StderrSize The part of size from stderr. It is zero for PassedOn gaps.
+	StderrSize LogOffset `json:"stderrSize"`
+
+	// Type The entry marks a gap in the log.
+	Type LogGapType `json:"type"`
+}
+
+// LogGapReason Why the byte range is absent.
+type LogGapReason string
+
+// LogGapType The entry marks a gap in the log.
+type LogGapType string
+
+// LogOffset A byte position counting both streams of a process log from zero.
+type LogOffset = int
+
+// LogOutput A piece of process output from one stream.
+type LogOutput struct {
+	// Data One to 32,768 bytes of process output before Base64 encoding.
+	Data string `json:"data"`
+
+	// Offset The position of the first byte of this piece.
+	Offset LogOffset `json:"offset"`
+
+	// Stream The stream that produced these bytes.
+	Stream LogStream `json:"stream"`
+
+	// Time When the host received the bytes, in RFC 3339.
+	Time string `json:"time"`
+
+	// Type The entry carries process output.
+	Type LogOutputType `json:"type"`
+}
+
+// LogOutputType The entry carries process output.
+type LogOutputType string
+
+// LogState Whether the log is open or has ended, and whether all bytes arrived.
+type LogState string
+
+// LogStream A process output stream.
+type LogStream string
 
 // PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
 type PlaceholderEnvNames = []string
