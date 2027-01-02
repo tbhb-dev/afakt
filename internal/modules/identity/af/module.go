@@ -60,15 +60,16 @@ func New(deps Deps) *Module {
 // RegisterCLI adds the auth namespace to af.
 func (m *Module) RegisterCLI(root *cobra.Command) {
 	process := m.deps.Process
-	_, admin := m.programs()
+	program, admin := m.programs()
 
 	root.AddCommand(auth.NewCmdAuth(auth.Options{
 		Login:  m.loginOptions(),
 		Status: m.statusOptions(),
 		Logout: logout.Options{
-			Process: process, Output: m.deps.Output, Admin: admin,
+			Process: process, Output: m.deps.Output, Program: program, Admin: admin,
 			SignOut: m.end,
 			End:     endRemote,
+			Now:     time.Now,
 		},
 	}))
 }

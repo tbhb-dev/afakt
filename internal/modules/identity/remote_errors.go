@@ -16,6 +16,7 @@ var (
 	ErrAFRemoteRefused   = errors.New("the server refused the sign-in")
 	ErrAFRemoteToken     = errors.New("the sign-in token is invalid or expired")
 	ErrAFRemoteTokenUsed = errors.New("another sign-in has used this token")
+	ErrAFExpired         = errors.New("the saved sign-in certificate has expired")
 )
 
 // AFUsedTokenError reports the public ID of a one-time token the server already used.

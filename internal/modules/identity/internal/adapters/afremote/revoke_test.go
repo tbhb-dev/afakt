@@ -53,6 +53,11 @@ func TestRevoke(t *testing.T) {
 		t.Errorf("the server's refusal returned %v", err)
 	}
 
+	err = afremote.Revoke(t.Context(), saved, key, proof.Leaf.NotAfter)
+	if !errors.Is(err, identity.ErrAFExpired) {
+		t.Errorf("sign-out after certificate expiry returned %v", err)
+	}
+
 	server.Close()
 
 	err = afremote.Revoke(t.Context(), saved, key, now)

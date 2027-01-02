@@ -32,8 +32,12 @@ func Revoke(ctx context.Context, saved identity.LocalSignIn, key spiffe.Key, now
 	}
 
 	certificate, err := spiffe.ChainFor(saved.Certificate, wanted, key)
-	if err != nil || !now.Before(certificate.Leaf.NotAfter) {
+	if err != nil {
 		return identity.ErrBrokenSignIn
+	}
+
+	if !now.Before(certificate.Leaf.NotAfter) {
+		return identity.ErrAFExpired
 	}
 
 	client, closeClient, err := connect(saved.Address, trust, certificate)
