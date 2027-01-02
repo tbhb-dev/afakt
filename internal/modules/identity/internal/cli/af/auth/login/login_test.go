@@ -23,9 +23,12 @@ import (
 )
 
 const (
-	fixtureProof = "made-up-login-token"
-	program      = "af-next"
-	yesFlag      = "--yes"
+	fixtureProof        = "made-up-login-token"
+	program             = "af-next"
+	yesFlag             = "--yes"
+	interactiveRequired = "interactive-required"
+	hiddenAgent         = "hidden-agent"
+	hiddenCI            = "hidden-ci"
 )
 
 type unreadable struct{ t *testing.T }
@@ -72,11 +75,11 @@ func TestLogin(t *testing.T) {
 	for _, trial := range []loginCase{
 		{"pipe", []string{"-", yesFlag}, "Signed in", false, false, true},
 		{"file", []string{"--token-file", file, yesFlag}, "Signed in", false, false, true},
-		{"no-terminal", []string{"-"}, "interactive-required", false, false, false},
-		{"agent", []string{"-"}, "interactive-required", false, false, false},
-		{"hidden-agent", nil, "interactive-required", false, false, false},
-		{"hidden-ci", nil, "interactive-required", false, false, false},
-		{"hidden-no-terminal", nil, "interactive-required", false, false, false},
+		{"no-terminal", []string{"-"}, interactiveRequired, false, false, false},
+		{"agent", []string{"-"}, interactiveRequired, false, false, false},
+		{hiddenAgent, nil, interactiveRequired, false, false, false},
+		{hiddenCI, nil, interactiveRequired, false, false, false},
+		{"hidden-no-terminal", nil, interactiveRequired, false, false, false},
 		{"no-answer", []string{"-"}, "not-confirmed", true, false, false},
 		{"workload", []string{"-", yesFlag}, "in-workload", false, true, false},
 		{"argument", []string{text}, "the only argument is -", false, false, false},
@@ -126,8 +129,21 @@ func checkLogin(t *testing.T, trial loginCase, paste joinstring.JoinString, text
 		return
 	}
 
+	checkLoginOutput(t, trial, text, &out, called, err)
+}
+
+func checkLoginOutput(
+	t *testing.T,
+	trial loginCase,
+	text string,
+	out *bytes.Buffer,
+	called bool,
+	err error,
+) {
+	t.Helper()
+
 	if err != nil {
-		cli.Exit(err, &out, cli.OutputMode{Format: cli.ModePlain, Agent: false})
+		cli.Exit(err, out, cli.OutputMode{Format: cli.ModePlain, Agent: false})
 	}
 
 	shown := out.String()
@@ -172,7 +188,7 @@ func loginOptions(
 		Process: cli.Process{
 			Args: nil, Stdin: input, Stdout: out, Stderr: out, Version: "test",
 			LookupEnv: func(key string) (string, bool) {
-				if trial.name == "hidden-ci" && key == "CI" {
+				if trial.name == hiddenCI && key == "CI" {
 					return "true", true
 				}
 
@@ -182,7 +198,7 @@ func loginOptions(
 		Output:      flags,
 		Program:     program,
 		Admin:       "afakt-next",
-		DetectAgent: func() bool { return trial.name == "agent" || trial.name == "hidden-agent" },
+		DetectAgent: func() bool { return trial.name == "agent" || trial.name == hiddenAgent },
 		OutsideWorkload: func() error {
 			if trial.inside {
 				return identity.ErrInWorkload
@@ -191,17 +207,7 @@ func loginOptions(
 			return nil
 		},
 		Terminal: func() (*os.File, *os.File, error) {
-			if trial.name == "hidden-agent" || trial.name == "hidden-ci" {
-				t.Fatal("login tried to open a terminal")
-			}
-
-			if !trial.terminal {
-				return nil, nil, os.ErrNotExist
-			}
-
-			handle, err := os.Open(filepath.Clean(file))
-
-			return handle, handle, err
+			return loginTerminal(t, trial, file)
 		},
 		Ask: func(context.Context, cli.OutputMode, string, string) (bool, error) {
 			return false, nil
@@ -226,6 +232,22 @@ func loginOptions(
 			return empty, nil
 		},
 	}
+}
+
+func loginTerminal(t *testing.T, trial loginCase, file string) (*os.File, *os.File, error) {
+	t.Helper()
+
+	if trial.name == hiddenAgent || trial.name == hiddenCI {
+		t.Fatal("login tried to open a terminal")
+	}
+
+	if !trial.terminal {
+		return nil, nil, os.ErrNotExist
+	}
+
+	handle, err := os.Open(filepath.Clean(file))
+
+	return handle, handle, err
 }
 
 func inputFor(t *testing.T, trial loginCase, paste joinstring.JoinString, text string) io.Reader {

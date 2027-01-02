@@ -38,6 +38,7 @@ func TestTerminalPaste(t *testing.T) {
 
 		return false, nil
 	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
@@ -70,6 +71,7 @@ func TestTerminalInterrupt(t *testing.T) {
 	}
 
 	opts, request := promptLogin(screen)
+
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
@@ -122,8 +124,8 @@ func typeAtPrompt(
 
 	select {
 	case <-waiting:
-	case <-done:
-		t.Fatal("login left the terminal before prompting")
+	case err := <-done:
+		t.Fatalf("login left the terminal before prompting: %v", err)
 	case <-ctx.Done():
 		t.Fatal("no prompt")
 	}
