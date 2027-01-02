@@ -61,6 +61,7 @@ go_library(
     name = "afakt-server-next_lib",
     srcs = [
         "afapi.go",
+        "afroutes.go",
         "config.go",
         "connections.go",
         "main.go",
@@ -149,6 +150,8 @@ go_test(
     srcs = [
         "afapi_listener_test.go",
         "afapi_signin_test.go",
+        "afapi_stream_test.go",
+        "afroutes_test.go",
         "agentheader_test.go",
         "agents_test.go",
         "auth_test.go",
@@ -215,6 +218,8 @@ go_test(
     deps = [
         "//api",
         "//internal/httpapi/admin",
+        "//internal/httpapi/agents",
+        "//internal/httpapi/workloads",
         "//internal/modules/audit/afaktserver",
         "//internal/modules/audit/audittest",
         "//internal/modules/github",

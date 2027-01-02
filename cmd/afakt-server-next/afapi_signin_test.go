@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -76,6 +77,27 @@ func (s *testServer) loginAF(
 	return bundle, certificate
 }
 
+// client keeps one connection to a remote API, and accepts only the server's own
+// certificate. It shows certificate, if it isn't nil.
+func (s *testServer) client(bundle spiffe.Bundle, certificate *tls.Certificate) *http.Client {
+	s.t.Helper()
+
+	var source spiffe.CertificateSource
+	if certificate != nil {
+		source = func() (*tls.Certificate, error) { return certificate, nil }
+	}
+
+	transport := new(http.Transport)
+	transport.TLSClientConfig = spiffe.ClientConfig(func() spiffe.Bundle { return bundle }, source)
+	transport.ForceAttemptHTTP2 = true
+	s.t.Cleanup(transport.CloseIdleConnections)
+
+	client := new(http.Client)
+	client.Transport, client.Timeout = transport, 30*time.Second
+
+	return client
+}
+
 func (s *testServer) askAF(
 	client *http.Client, method, target string, body any, authorization ...string,
 ) answer {
@@ -101,6 +123,11 @@ func TestAFBuiltServerSignIn(t *testing.T) {
 	if who.status != http.StatusOK ||
 		!containsAll(string(who.body), []string{studioAF, afTestComputer}) {
 		t.Errorf("whoami: %s", who)
+	}
+
+	list := server.askAF(client, http.MethodGet, origin+workloadsPath, nil)
+	if list.status != http.StatusOK || !containsAll(string(list.body), []string{`"workloads":[]`}) {
+		t.Errorf("list workloads: %s %s", list, list.body)
 	}
 
 	checkAFVersion(t, server, client, origin)
@@ -190,7 +217,7 @@ func checkAFEnded(
 	trace.GotConn = func(info httptrace.GotConnInfo) { reused.Store(info.Reused) }
 	ctx := httptrace.WithClientTrace(t.Context(), trace)
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+afWhoamiPath, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+workloadsPath, nil)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
@@ -205,7 +232,7 @@ func checkAFEnded(
 	got = server.askAF(
 		server.client(bundle, certificate),
 		http.MethodGet,
-		origin+afWhoamiPath,
+		origin+workloadsPath,
 		nil,
 	)
 	if got.status != http.StatusUnauthorized {
