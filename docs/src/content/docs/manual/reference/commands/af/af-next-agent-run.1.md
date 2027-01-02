@@ -78,7 +78,7 @@ The command uses the saved sign-in from `af auth login`. On the server's compute
 : Give the absolute path of the server's Unix socket. You can also set `AFAKT_NEXT_SOCKET`.
 
 `--json`
-: Print the ID as JSON, and errors as JSON.
+: Print one object with `schema_version` `v1` and `launch`, which has `launchID` and the `agentID` of the run's agent. If only the launch ID came through, `agentID` is empty. Errors are JSON too.
 
 `--format FORMAT`
 : Select `human`, `plain`, or `json`.

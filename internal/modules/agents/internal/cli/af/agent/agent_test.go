@@ -26,6 +26,7 @@ import (
 
 const (
 	launchID   = "agent_launch_01kc000000e008000000000001"
+	agentID    = "agent_01kc000000e008000000000002"
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
 	submitPath = "/api/v1/agent-launch-requests"
@@ -119,7 +120,7 @@ func respond(writer http.ResponseWriter, status int, body string) {
 
 func accept(writer http.ResponseWriter, _ *http.Request) {
 	writer.Header().Set("Location", resultPath)
-	respond(writer, http.StatusAccepted, `{"launchID":"`+launchID+`"}`)
+	respond(writer, http.StatusAccepted, `{"agentID":"`+agentID+`","launchID":"`+launchID+`"}`)
 }
 
 func problem(writer http.ResponseWriter, status int, code string) {
@@ -261,7 +262,8 @@ func TestRunPrintsTheID(t *testing.T) {
 		"plain": {nil, launchID + "\n"},
 		"json": {
 			[]string{"--json"},
-			`{"launch":{"launchID":"` + launchID + `"},"schema_version":"v1"}` + "\n",
+			`{"launch":{"agentID":"` + agentID + `","launchID":"` + launchID +
+				`"},"schema_version":"v1"}` + "\n",
 		},
 	} {
 		server := new(standIn)
@@ -682,17 +684,38 @@ func TestRunUnsure(t *testing.T) {
 	}
 }
 
-// An answer that says accepted and names the launch needs no body.
+// The Location header still gives the launch ID if the acceptance body is unusable.
 func TestRunCutAcceptance(t *testing.T) {
 	t.Parallel()
 
-	server := new(standIn)
-	server.submit = cut(202, resultPath)
+	const partial = `{"launch":{"agentID":"","launchID":"` + launchID + `"},"schema_version":"v1"}` + "\n"
 
-	status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x")...)
+	for name, test := range map[string]struct {
+		submit http.HandlerFunc
+		args   []string
+		output string
+	}{
+		"cut plain": {cut(202, resultPath), launch("-p", "x"), launchID + "\n"},
+		"cut JSON":  {cut(202, resultPath), launch("--json", "-p", "x"), partial},
+		"wrong IDs": {
+			located(202, `{"agentID":"`+workloadID+`","launchID":"`+agentID+`"}`),
+			launch("--json", "-p", "x"), partial,
+		},
+	} {
+		server := new(standIn)
+		server.submit = test.submit
 
-	if submitted, _ := server.counts(); status != 0 || out != launchID+"\n" || submitted != 1 {
-		t.Errorf("status %d, out %q, err %q", status, out, errOut)
+		status, out, errOut := invoke(t, serve(t, server), "", test.args...)
+		if submitted, _ := server.counts(); status != 0 || out != test.output || submitted != 1 {
+			t.Errorf(
+				"%s: exit %d, out %q, err %q, submits %d",
+				name,
+				status,
+				out,
+				errOut,
+				submitted,
+			)
+		}
 	}
 }
 

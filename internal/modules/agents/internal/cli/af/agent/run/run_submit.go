@@ -17,29 +17,35 @@ import (
 	wire "go.tbhb.dev/afakt/sdk/go/agents"
 )
 
-// submit sends the request that starts the launch, once, and returns its ID.
-func submit(ctx context.Context, server Server, request Request) (string, error) {
+// submit sends the request that starts the launch, once, and returns its IDs.
+func submit(
+	ctx context.Context, server Server, request Request,
+) (wire.AgentLaunchAccepted, error) {
+	var none wire.AgentLaunchAccepted
+
 	limited, cancel := context.WithTimeout(ctx, submitLimit)
 	defer cancel()
 
 	response, err := server.SubmitAgentLaunch(limited, request.Launch)
 	if err != nil {
 		if launch := cutAcceptance(err); launch != "" {
-			return launch, nil
+			none.LaunchID = launch
+
+			return none, nil
 		}
 
-		return "", submitFailure(ctx, request.Streams.Invocation, err)
+		return none, submitFailure(ctx, request.Streams.Invocation, err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
 
-	launch := acceptedID(response)
+	accepted := acceptedIDs(response)
 
-	if response.StatusCode != http.StatusAccepted || launch == "" {
-		return "", unsure(ctx, request.Streams.Invocation, launch)
+	if response.StatusCode != http.StatusAccepted || accepted.LaunchID == "" {
+		return none, unsure(ctx, request.Streams.Invocation, accepted.LaunchID)
 	}
 
-	return launch, nil
+	return accepted, nil
 }
 
 // cutAcceptance is the launch of an answer that says accepted and names it, whose body
@@ -53,19 +59,23 @@ func cutAcceptance(err error) string {
 	return locatedID(cut.Header)
 }
 
-// acceptedID is the ID that an answer to a submission names, in its body or else in its
-// Location header, or "" without a whole ID in either.
-func acceptedID(response *http.Response) string {
+// acceptedIDs are the IDs that an answer to a submission names in its body, or for the
+// launch else in its Location header. An ID without a whole one in either is "".
+func acceptedIDs(response *http.Response) wire.AgentLaunchAccepted {
 	var accepted wire.AgentLaunchAccepted
 
 	// A body that doesn't decode leaves the header.
 	_ = json.NewDecoder(response.Body).Decode(&accepted)
 
-	if isLaunchID(accepted.LaunchID) {
-		return accepted.LaunchID
+	if !isID(agentPrefix, accepted.AgentID) {
+		accepted.AgentID = ""
 	}
 
-	return locatedID(response.Header)
+	if !isID(idPrefix, accepted.LaunchID) {
+		accepted.LaunchID = locatedID(response.Header)
+	}
+
+	return accepted
 }
 
 // locatedID is the ID of the launch whose result the Location header names, or "".
@@ -73,17 +83,17 @@ func locatedID(header http.Header) string {
 	rest, prefixed := strings.CutPrefix(header.Get("Location"), location)
 	launch, suffixed := strings.CutSuffix(rest, resultPath)
 
-	if !prefixed || !suffixed || !isLaunchID(launch) {
+	if !prefixed || !suffixed || !isID(idPrefix, launch) {
 		return ""
 	}
 
 	return launch
 }
 
-// isLaunchID says whether text is the ID of a launch, so that a server's answer can't
-// put other text on a terminal or into a command.
-func isLaunchID(text string) bool {
-	parsed, err := typeid.Parse(idPrefix, text)
+// isID says whether text is an ID with prefix, so that a server's answer can't put other
+// text on a terminal or into a command.
+func isID(prefix, text string) bool {
+	parsed, err := typeid.Parse(prefix, text)
 
 	return err == nil && parsed == text
 }

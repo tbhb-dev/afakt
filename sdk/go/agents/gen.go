@@ -72,8 +72,11 @@ type AgentHarnessSettings struct {
 	AllowedCommands *[]AgentAllowedCommand `json:"allowedCommands,omitempty"`
 }
 
-// AgentLaunchAccepted The launch that the server recorded and started.
+// AgentLaunchAccepted The agent task that the server recorded, and its first launch, which it started.
 type AgentLaunchAccepted struct {
+	// AgentID The ID of the task's agent.
+	AgentID string `json:"agentID"`
+
 	// LaunchID The ID of the launch.
 	LaunchID string `json:"launchID"`
 }
@@ -131,6 +134,9 @@ type AgentLaunchRequest struct {
 
 // AgentLaunchResult How a launch ended.
 type AgentLaunchResult struct {
+	// ContinuedBy The ID of the launch that continues this one's work. It's left out without one.
+	ContinuedBy *string `json:"continuedBy,omitempty"`
+
 	// ExitCode The agent's exit status. It's null if nobody knows it.
 	ExitCode *int `json:"exitCode"`
 

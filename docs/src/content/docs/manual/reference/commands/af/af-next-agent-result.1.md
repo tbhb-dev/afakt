@@ -44,7 +44,7 @@ After a launch has ended, the agent's standard output goes to standard output an
 
 With `--json` or `--format json`, standard output gets one object instead, with `schema_version` `v1` and `launch`. That's also the default when a coding agent runs the command.
 
-`launch` has `launchID`, `worker`, `workloadID`, `outcome`, `exitCode`, `stdout`, `stderr`, and `reason`. `outcome` is `Succeeded`, `Failed`, `TimedOut`, or `Lost`.
+`launch` has `launchID`, `worker`, `workloadID`, `outcome`, `exitCode`, `stdout`, `stderr`, and `reason`. `outcome` is `Succeeded`, `Failed`, `TimedOut`, or `Lost`. A launch that another one continues also has `continuedBy`, with that one's ID.
 
 After any outcome but success, the command also writes one error line, after the agent's standard error. Its code is `launch-failed`, `launch-timed-out`, or `launch-lost`. The line has the outcome, the reason, the agent's exit status, whether output is missing, and whether the workload may still run. Where the workload may still run, the line ends with the command that shows it.
 
