@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
@@ -32,6 +33,11 @@ var (
 // SignIns is what the module of identity does for the af API. The methods are those
 // of its use cases of af's sign-ins.
 type SignIns interface {
+	// EnterRequest returns a context that ends when the sign-in ends or gets another
+	// key than the certificate's.
+	EnterRequest(
+		ctx context.Context, afID string, presented *x509.Certificate,
+	) (context.Context, func())
 	// CheckRequest fails with [identity.ErrAFNotSignedIn] unless the certificate is
 	// listed and has the key of a current sign-in.
 	CheckRequest(
@@ -138,7 +144,11 @@ func (h *Handler) DeleteSession(
 		return DeleteSession204Response{}, nil
 	}
 
-	if errors.Is(err, identity.ErrAFNotSignedIn) {
+	// An end of the sign-in or of the certificate meanwhile ends this request too.
+	cause := context.Cause(ctx)
+	if errors.Is(err, identity.ErrAFNotSignedIn) ||
+		errors.Is(cause, identity.ErrAFSignInEnded) ||
+		errors.Is(cause, apiwire.ErrCertificateEnded) {
 		return nil, notSignedIn()
 	}
 

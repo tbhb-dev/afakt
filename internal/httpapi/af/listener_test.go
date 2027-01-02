@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -48,6 +49,14 @@ func listen(t *testing.T) *running {
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
+	// A route that's added later has the check of the mux too.
+	mux.HandleFunc(later, func(writer http.ResponseWriter, request *http.Request) {
+		_ = http.NewResponseController(writer).Flush()
+
+		<-request.Context().Done()
+
+		_, _ = io.WriteString(writer, context.Cause(request.Context()).Error())
+	})
 
 	options := handler.Options()
 	options.Addresses = []string{"127.0.0.1:0"}
@@ -58,11 +67,17 @@ func listen(t *testing.T) *running {
 }
 
 // Logout implements af.SignIns.
-func (s *stand) Logout(_ context.Context, afID string, presented *x509.Certificate) error {
+func (s *stand) Logout(
+	ctx context.Context, afID string, presented *x509.Certificate,
+) error {
+	s.beforeLogout()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	switch {
+	case ctx.Err() != nil: // As the transaction of a cut request fails.
+		return fmt.Errorf("begin: %w", ctx.Err())
 	case s.database != nil:
 		return s.database
 	case s.keys[afID] != string(presented.RawSubjectPublicKeyInfo):
@@ -70,6 +85,7 @@ func (s *stand) Logout(_ context.Context, afID string, presented *x509.Certifica
 	}
 
 	delete(s.keys, afID)
+	s.requests.End(afID, "")
 
 	return nil
 }

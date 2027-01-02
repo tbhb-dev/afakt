@@ -48,6 +48,12 @@ type stand struct {
 	refusals  []af.Refusal
 	database  error // What the database fails with.
 	noRecords error // What an audit record fails with.
+
+	// The open requests, as the module keeps them, and what a test does between
+	// the steps of a request.
+	requests     identity.AFRequests
+	afterCheck   func()
+	beforeLogout func()
 }
 
 type logBuffer struct {
@@ -79,6 +85,7 @@ func newStand(t *testing.T) (*stand, *af.Handler) {
 		t: t, ca: spiffetest.NewAuthority(t, domain), logs: new(logBuffer),
 		mu: sync.Mutex{}, keys: map[string]string{}, listed: map[string]bool{},
 		refusals: nil, database: nil, noRecords: nil,
+		requests: identity.AFRequests{}, afterCheck: func() {}, beforeLogout: func() {},
 	}
 	log := slog.New(slog.NewTextHandler(made.logs, nil))
 
@@ -102,10 +109,19 @@ func (s *stand) Bundle() (identity.Bundle, error) {
 	}, nil
 }
 
+// EnterRequest implements af.SignIns.
+func (s *stand) EnterRequest(
+	ctx context.Context, afID string, presented *x509.Certificate,
+) (context.Context, func()) {
+	return s.requests.Enter(ctx, afID, string(presented.RawSubjectPublicKeyInfo))
+}
+
 // CheckRequest implements af.SignIns.
 func (s *stand) CheckRequest(
 	_ context.Context, afID string, presented *x509.Certificate,
 ) (identity.AFCaller, error) {
+	defer s.afterCheck()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -136,18 +152,33 @@ func (s *stand) Refused(_ context.Context, refusal af.Refusal) error {
 	return s.noRecords
 }
 
-// issue signs the certificate of the sign-in with this ID, and records it and its key
-// as the current ones of the sign-in.
+// issue signs a certificate for the sign-in with this ID, and lists it.
 func (s *stand) issue(afID string) *tls.Certificate {
 	certificate := s.ca.AF(s.t, afID)
+	s.list(afID, certificate.Leaf)
 
+	return certificate
+}
+
+// list records a certificate and its key as the current ones of a sign-in, which
+// ends the open requests with another key, as a login does.
+func (s *stand) list(afID string, certificate *x509.Certificate) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.keys[afID] = string(certificate.Leaf.RawSubjectPublicKeyInfo)
-	s.listed[certificate.Leaf.SerialNumber.String()] = true
+	key := string(certificate.RawSubjectPublicKeyInfo)
+	s.keys[afID] = key
+	s.listed[certificate.SerialNumber.String()] = true
+	s.requests.End(afID, key)
+}
 
-	return certificate
+// delete ends a sign-in, as the server's own user does.
+func (s *stand) delete(afID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.keys, afID)
+	s.requests.End(afID, "")
 }
 
 func (s *stand) records() []af.Refusal {
