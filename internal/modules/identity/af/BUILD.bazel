@@ -39,6 +39,7 @@ go_test(
         "//internal/modules/identity/internal/adapters/afstate",
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/spiffe",
         "//vendor/github.com/spf13/cobra",
     ],
 )

@@ -64,6 +64,21 @@ func TestSignInAdvice(t *testing.T) {
 			)
 		}
 	}
+}
+
+func TestUsedTokenIDAndInterruption(t *testing.T) {
+	t.Parallel()
+
+	const spent = "af_token_01kc000000e008000000000001"
+
+	opts := advice{
+		program: "af-next", admin: "afakt-next", getenv: func(string) string { return "" },
+	}
+
+	used := exchangeError(t.Context(), opts, &identity.AFUsedTokenError{ID: spent})
+	if !strings.Contains(used.Error(), "Another sign-in used token "+spent) {
+		t.Errorf("public token ID missing from %v", used)
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
