@@ -31,6 +31,7 @@ go_test(
     srcs = [
         "failure_internal_test.go",
         "login_test.go",
+        "terminal_test.go",
     ],
     embed = [":login"],
     deps = [
@@ -38,6 +39,8 @@ go_test(
         "//internal/platform/cli",
         "//internal/platform/joinstring",
         "//internal/platform/spiffe",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/golang.org/x/term",
     ],
 )
