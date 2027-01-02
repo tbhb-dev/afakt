@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "otlp",
-    srcs = [
-        "identity.go",
-        "wire.go",
-    ],
+    srcs = ["otlp.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/harnesstelemetry/internal/adapters/otlp",
     visibility = ["//internal/modules/harnesstelemetry:__subpackages__"],
     deps = [
@@ -27,12 +24,10 @@ go_library(
 
 go_test(
     name = "otlp_test",
-    srcs = [
-        "identity_test.go",
-        "wire_test.go",
-    ],
+    srcs = ["otlp_test.go"],
     deps = [
         ":otlp",
+        "//vendor/github.com/stretchr/testify/require",
         "//vendor/google.golang.org/protobuf/encoding/protowire",
         "//vendor/pgregory.net/rapid",
     ],
