@@ -364,7 +364,7 @@ func registerAgents(
 	log := deps.log.With("module", "agents")
 
 	module, err := agentsserver.New(agentsserver.Deps{
-		DB: deps.db.For("agents"), Bus: deps.bus, Temporal: deps.temporal, TaskQueue: serverQueue,
+		DB: deps.db.For("agents"), Temporal: deps.temporal, TaskQueue: serverQueue,
 		Profiles: profiles, Workloads: work, ProjectID: projects.DefaultID, Log: log,
 		Telemetry: deps.telemetry,
 	})
@@ -385,7 +385,10 @@ func registerAgents(
 	}
 
 	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
-	hooks.starts = append(hooks.starts, moduleStarter{start: module.Start, stop: nil})
+	hooks.starts = append(hooks.starts, moduleStarter{
+		start: func(ctx context.Context) error { return agentsserver.SetUpTranscripts(ctx, deps.bus) },
+		stop:  nil,
+	})
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return nil

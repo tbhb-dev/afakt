@@ -39,8 +39,16 @@ func Open(ctx context.Context, bus busnats.Bus) (Transcripts, error) {
 	}
 
 	streams := Transcripts{
-		Control: TranscriptStream{client: client, name: "AFAKT_SESSION_CONTROL", prefix: "afakt.sessions.control."},
-		Output:  TranscriptStream{client: client, name: "AFAKT_SESSION_OUTPUT", prefix: "afakt.sessions.output."},
+		Control: TranscriptStream{
+			client: client,
+			name:   "AFAKT_SESSION_CONTROL",
+			prefix: "afakt.sessions.control.",
+		},
+		Output: TranscriptStream{
+			client: client,
+			name:   "AFAKT_SESSION_OUTPUT",
+			prefix: "afakt.sessions.output.",
+		},
 	}
 
 	err = errors.Join(
@@ -51,20 +59,14 @@ func Open(ctx context.Context, bus busnats.Bus) (Transcripts, error) {
 	return streams, err
 }
 
-func (s TranscriptStream) ensure(ctx context.Context, maxBytes int64) error {
-	var cfg jetstream.StreamConfig
-
-	cfg.Name, cfg.Subjects = s.name, []string{s.prefix + "*"}
-	cfg.MaxBytes, cfg.Storage = maxBytes, jetstream.FileStorage
-	cfg.Retention, cfg.Discard = jetstream.LimitsPolicy, jetstream.DiscardNew
-	cfg.DenyDelete = true
-
-	return busnats.EnsureStream(ctx, s.client, cfg)
-}
-
 // Append stores an event if previous is still the last sequence of this session's
 // subject. Use zero for its first event. It returns the new stream sequence.
-func (s TranscriptStream) Append(ctx context.Context, session string, previous uint64, payload []byte) (uint64, error) {
+func (s TranscriptStream) Append(
+	ctx context.Context,
+	session string,
+	previous uint64,
+	payload []byte,
+) (uint64, error) {
 	subject, err := s.subject(session)
 	if err != nil {
 		return 0, err
@@ -97,6 +99,17 @@ func (s TranscriptStream) Purge(ctx context.Context, session string) error {
 	}
 
 	return nil
+}
+
+func (s TranscriptStream) ensure(ctx context.Context, maxBytes int64) error {
+	var cfg jetstream.StreamConfig
+
+	cfg.Name, cfg.Subjects = s.name, []string{s.prefix + "*"}
+	cfg.MaxBytes, cfg.Storage = maxBytes, jetstream.FileStorage
+	cfg.Retention, cfg.Discard = jetstream.LimitsPolicy, jetstream.DiscardNew
+	cfg.DenyDelete = true
+
+	return busnats.EnsureStream(ctx, s.client, cfg)
 }
 
 var errSessionID = errors.New("session ID must be a single literal NATS subject token")

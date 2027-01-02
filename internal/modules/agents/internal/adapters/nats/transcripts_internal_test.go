@@ -16,54 +16,66 @@ import (
 
 var _ error = (*jetstream.APIError)(nil)
 
-// 01mb8h1nehf6xvf3sk16jm7zsm shared-stream-appends
+// 01mb8h1nehf6xvf3sk16jm7zsm shared-stream-appends.
 func TestTwentySessionsShareTranscriptStreams(t *testing.T) {
 	t.Parallel()
 
-	streams := openTestTranscripts(t)
 	const sessions = 20
+
+	streams := openTestTranscripts(t)
 
 	for _, stream := range []TranscriptStream{streams.Control, streams.Output} {
 		t.Run(stream.name, func(t *testing.T) {
-			for i := range sessions {
-				id := strconv.Itoa(i)
-				t.Run(id, func(t *testing.T) {
-					t.Parallel()
+			t.Parallel()
 
-					seq := appendEvent(t, stream, id, 0, []byte("created"))
-					appendEvent(t, stream, id, seq, []byte(id))
-				})
-			}
+			t.Run("append", func(t *testing.T) {
+				for i := range sessions {
+					session := strconv.Itoa(i)
+					t.Run(session, func(t *testing.T) {
+						t.Parallel()
+
+						seq := appendEvent(t, stream, session, 0, []byte("created"))
+						appendEvent(t, stream, session, seq, []byte(session))
+					})
+				}
+			})
+
+			checkSessionEvents(t, stream, sessions)
 		})
+	}
+}
 
-		stored, err := stream.client.Stream(t.Context(), stream.name)
-		if err != nil || stored == nil {
-			t.Fatalf("open %s: %v", stream.name, err)
+func checkSessionEvents(t *testing.T, stream TranscriptStream, sessions uint64) {
+	t.Helper()
+
+	stored, err := stream.client.Stream(t.Context(), stream.name)
+	if err != nil || stored == nil {
+		t.Fatalf("open %s: %v", stream.name, err)
+
+		return
+	}
+
+	if count := stored.CachedInfo().State.Msgs; count != 2*sessions {
+		t.Fatalf("%s has %d events, want %d", stream.name, count, 2*sessions)
+	}
+
+	for i := range sessions {
+		session := strconv.FormatUint(i, 10)
+
+		msg, err := stored.GetLastMsgForSubject(t.Context(), stream.prefix+session)
+		if err != nil || msg == nil {
+			t.Fatalf("read event for session %s: %v", session, err)
 
 			return
 		}
 
-		if count := stored.CachedInfo().State.Msgs; count != 2*sessions {
-			t.Fatalf("%s has %d events, want %d", stream.name, count, 2*sessions)
-		}
-
-		for i := range sessions {
-			id := strconv.Itoa(i)
-			msg, err := stored.GetLastMsgForSubject(t.Context(), stream.prefix+id)
-			if err != nil || msg == nil {
-				t.Fatalf("read event for session %s: %v", id, err)
-
-				return
-			}
-
-			if string(msg.Data) != id {
-				t.Errorf("%s event for session %s = %q", stream.name, id, msg.Data)
-			}
+		if string(msg.Data) != session {
+			t.Errorf("%s event for session %s = %q", stream.name, session, msg.Data)
 		}
 	}
 }
 
-// 01mb82fgqqfvtvbgqhm9e6bbkq stale-subject-sequence
+// 01mb82fgqqfvtvbgqhm9e6bbkq stale-subject-sequence.
 func TestFencedTranscriptAppend(t *testing.T) {
 	t.Parallel()
 
@@ -72,7 +84,7 @@ func TestFencedTranscriptAppend(t *testing.T) {
 	other := appendEvent(t, stream, "another", 0, []byte("created"))
 	next := appendEvent(t, stream, "mine", first, []byte("claimed"))
 
-	if !(first < other && other < next) {
+	if first >= other || other >= next {
 		t.Fatalf("stream sequences are %d, %d, %d", first, other, next)
 	}
 
@@ -84,10 +96,12 @@ func TestFencedTranscriptAppend(t *testing.T) {
 	appendEvent(t, stream, "mine", next, []byte("prompt"))
 }
 
-// 01mb8h1qjyfc8tyjce1684fezz full-stream-append
-// 01mb8h1rs0e028gbj1qqdqp6jq purge-one-subject
+// 01mb8h1qjyfc8tyjce1684fezz full-stream-append.
+// 01mb8h1rs0e028gbj1qqdqp6jq purge-one-subject.
 func TestFullTranscriptStreamKeepsEventsUntilPurge(t *testing.T) {
 	t.Parallel()
+
+	const streamStoreFailed = 10077 // JSStreamStoreFailedF, maximum bytes exceeded.
 
 	streams := openTestTranscripts(t)
 	stream := streams.Output
@@ -101,29 +115,33 @@ func TestFullTranscriptStreamKeepsEventsUntilPurge(t *testing.T) {
 
 	_, err := stream.Append(ctx, "one", seq, first)
 	api, ok := errors.AsType[*jetstream.APIError](err)
-	const streamStoreFailed = 10077 // JSStreamStoreFailedF, maximum bytes exceeded.
+
 	if !ok || api.ErrorCode != streamStoreFailed {
 		t.Fatalf("append to full stream: %v", err)
 	}
 
 	appendEvent(t, streams.Control, "one", 0, []byte("ended"))
+
 	stored, err := stream.client.Stream(ctx, stream.name)
 	if err != nil || stored == nil {
 		t.Fatalf("open %s: %v", stream.name, err)
 
 		return
 	}
+
 	checkEvent(t, stored, seq, first)
 	checkEvent(t, stored, other, second)
 
-	if err := stream.Purge(ctx, "*"); !errors.Is(err, errSessionID) {
+	err = stream.Purge(ctx, "*")
+	if !errors.Is(err, errSessionID) {
 		t.Fatalf("purge with wildcard session ID: %v", err)
 	}
 
 	requireOK(t, stream.Purge(ctx, "one"))
 	requireOK(t, stream.Purge(ctx, "one"))
 
-	if _, err := stored.GetMsg(ctx, seq); !errors.Is(err, jetstream.ErrMsgNotFound) {
+	_, err = stored.GetMsg(ctx, seq)
+	if !errors.Is(err, jetstream.ErrMsgNotFound) {
 		t.Fatalf("read purged event: %v", err)
 	}
 
@@ -146,7 +164,13 @@ func checkEvent(t *testing.T, stored jetstream.Stream, sequence uint64, data []b
 	}
 }
 
-func appendEvent(t *testing.T, stream TranscriptStream, id string, previous uint64, data []byte) uint64 {
+func appendEvent(
+	t *testing.T,
+	stream TranscriptStream,
+	id string,
+	previous uint64,
+	data []byte,
+) uint64 {
 	t.Helper()
 
 	seq, err := stream.Append(t.Context(), id, previous, data)

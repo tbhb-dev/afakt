@@ -49,12 +49,22 @@ func TestServerCreatesTranscriptStreams(t *testing.T) {
 		}
 
 		cfg := stream.CachedInfo().Config
-		if len(cfg.Subjects) != 1 || cfg.Subjects[0] != want.subject || cfg.MaxBytes != want.maxBytes ||
-			cfg.Storage != jetstream.FileStorage || cfg.Retention != jetstream.LimitsPolicy ||
-			cfg.Discard != jetstream.DiscardNew || cfg.MaxAge != 0 || cfg.MaxMsgs != -1 ||
-			cfg.MaxMsgsPerSubject != -1 || cfg.DenyPurge || !cfg.DenyDelete {
-			t.Errorf("unexpected configuration for %s: %+v", want.name, cfg)
+		if len(cfg.Subjects) != 1 || cfg.Subjects[0] != want.subject || cfg.MaxBytes != want.maxBytes {
+			t.Errorf("unexpected subjects or size for %s: %+v", want.name, cfg)
 		}
+
+		checkTranscriptRetention(t, cfg)
+	}
+}
+
+func checkTranscriptRetention(t *testing.T, cfg jetstream.StreamConfig) {
+	t.Helper()
+
+	if cfg.Storage != jetstream.FileStorage || cfg.Retention != jetstream.LimitsPolicy ||
+		cfg.Discard != jetstream.DiscardNew || cfg.MaxAge != 0 || cfg.MaxMsgs != -1 ||
+		cfg.MaxMsgsPerSubject != -1 || cfg.DenyPurge ||
+		!cfg.DenyDelete {
+		t.Errorf("unexpected retention for %s: %+v", cfg.Name, cfg)
 	}
 }
 
