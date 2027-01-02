@@ -98,6 +98,12 @@ type LaunchRecord struct {
 // Ended says whether the launch has its result.
 func (r LaunchRecord) Ended() bool { return r.Result.Outcome != "" }
 
+// LaunchIdentity identifies the agent and launch bound to a workload instance.
+type LaunchIdentity struct {
+	AgentID  string
+	LaunchID string
+}
+
 // Result is how a [Launch] ended.
 type Result struct {
 	LaunchID string

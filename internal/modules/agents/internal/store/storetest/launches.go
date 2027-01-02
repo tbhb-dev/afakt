@@ -61,6 +61,7 @@ func Launches(t *testing.T, store, writer app.Store) {
 
 	older.WorkloadID, older.InstanceID = workloadID, instanceID
 	check(t, writer, older)
+	checkBinding(t, writer, older)
 
 	older.Result = end(t, store, writer, older)
 	check(t, writer, older)
@@ -76,6 +77,7 @@ func Launches(t *testing.T, store, writer app.Store) {
 	newer.Result = lost
 	check(t, writer, newer)
 	unended(t, writer, project)
+	checkOtherBindings(t, store, writer, older)
 }
 
 // insert records a launch with a task of its own, as a submission does.
@@ -107,6 +109,59 @@ func record(launchID string) agents.LaunchRecord {
 		AgentID:   strings.Replace(launchID, "agent_launch_", "agent_", 1),
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", InstanceID: "",
 		TraceParent: "", Result: result(""),
+	}
+}
+
+func checkBinding(t *testing.T, store app.Store, record agents.LaunchRecord) {
+	t.Helper()
+
+	got, err := store.LaunchForInstance(t.Context(), record.ProjectID, record.InstanceID)
+	must(t, err)
+
+	if got.AgentID != record.AgentID || got.LaunchID != record.Launch.LaunchID {
+		t.Errorf("read %+v, want agent %q and launch %q",
+			got, record.AgentID, record.Launch.LaunchID)
+	}
+}
+
+func checkOtherBindings(t *testing.T, store, reader app.Store, ended agents.LaunchRecord) {
+	t.Helper()
+
+	const (
+		earlier = "workload_instance_01kc000000e008000000000003"
+		later   = "workload_instance_01kc000000e008000000000005"
+	)
+
+	noBinding(t, reader, project, earlier)
+	noBinding(t, reader, project, later)
+	noBinding(t, reader, otherProject, instanceID)
+
+	_, err := reader.LaunchForInstance(t.Context(), project, "not-an-instance")
+	if err == nil || errors.Is(err, agents.ErrLaunchNotFound) {
+		t.Errorf("malformed instance lookup: %v", err)
+	}
+
+	next := record("agent_launch_01kc000000e008000000000007")
+	must(t, insert(t.Context(), store, next))
+
+	if store.SetLaunchWorkload(t.Context(), next.Launch.LaunchID, workloadID, instanceID) == nil {
+		t.Error("a second launch claimed the same instance")
+	}
+
+	must(t, store.SetLaunchWorkload(t.Context(), next.Launch.LaunchID, workloadID, later))
+	next.WorkloadID, next.InstanceID = workloadID, later
+	checkBinding(t, reader, next)
+	checkBinding(t, reader, ended)
+}
+
+func noBinding(t *testing.T, store app.Store, projectID, instance string) {
+	t.Helper()
+
+	var none agents.LaunchIdentity
+
+	got, err := store.LaunchForInstance(t.Context(), projectID, instance)
+	if got != none || !errors.Is(err, agents.ErrLaunchNotFound) {
+		t.Errorf("lookup for %s in %s: %+v, %v", instance, projectID, got, err)
 	}
 }
 

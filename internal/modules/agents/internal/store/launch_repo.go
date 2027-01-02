@@ -73,6 +73,49 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	return nil
 }
 
+// LaunchForInstance reads only the two IDs of a launch bound to this exact instance. A
+// launch from before tasks has no task ID and isn't found.
+func (s Store) LaunchForInstance(
+	ctx context.Context, projectID, instanceID string,
+) (agents.LaunchIdentity, error) {
+	var none agents.LaunchIdentity
+
+	instance, instanceErr := s.db.ID(instancePrefix, instanceID)
+	project, projectErr := s.db.ID(projectPrefix, projectID)
+
+	err := errors.Join(instanceErr, projectErr)
+	if err != nil {
+		return none, fmt.Errorf("read launch of instance: %w", err)
+	}
+
+	querier, err := s.db.Querier(ctx)
+	if err != nil {
+		return none, fmt.Errorf("read launch of instance: %w", err)
+	}
+
+	var task, launch string
+
+	err = querier.QueryRowContext(ctx, `SELECT agent_task_id, id FROM agent_launches
+		WHERE workload_instance_id=$1 AND project_id=$2 AND agent_task_id IS NOT NULL`,
+		instance, project).Scan(&task, &launch)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none, agents.ErrLaunchNotFound
+	case err != nil:
+		return none, fmt.Errorf("read launch of instance: %w", err)
+	}
+
+	agentID, agentErr := s.db.PublicID(agentPrefix, task)
+	launchID, launchErr := s.db.PublicID(launchPrefix, launch)
+
+	err = errors.Join(agentErr, launchErr)
+	if err != nil {
+		return none, fmt.Errorf("read launch of instance: %w", err)
+	}
+
+	return agents.LaunchIdentity{AgentID: agentID, LaunchID: launchID}, nil
+}
+
 func (s Store) exec(ctx context.Context, what, statement string, args ...any) error {
 	querier, err := s.db.Querier(ctx)
 	if err != nil {

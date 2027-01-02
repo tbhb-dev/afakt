@@ -42,6 +42,10 @@ type Store interface {
 	EndTask(ctx context.Context, end agents.TaskEnd) (bool, error)
 	// GetLaunch fails with [agents.ErrLaunchNotFound] without such a launch.
 	GetLaunch(ctx context.Context, projectID, launchID string) (agents.LaunchRecord, error)
+	LaunchForInstance(
+		ctx context.Context,
+		projectID, instanceID string,
+	) (agents.LaunchIdentity, error)
 	// SetLaunchWorkload records the workload of a launch that hasn't ended.
 	SetLaunchWorkload(ctx context.Context, launchID, workloadID, instanceID string) error
 	// EndLaunch records the result of a launch. The first result stays. It says whether
@@ -135,6 +139,14 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submi
 	}
 
 	return ids, nil
+}
+
+// LaunchForInstance reads the binding of an authenticated instance in the service's project.
+func (s Service) LaunchForInstance(
+	ctx context.Context,
+	instanceID string,
+) (agents.LaunchIdentity, error) {
+	return s.Store.LaunchForInstance(ctx, s.ProjectID, instanceID)
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and
