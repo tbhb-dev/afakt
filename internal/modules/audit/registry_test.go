@@ -6,7 +6,7 @@ package audit_test
 import (
 	"context"
 	"errors"
-	"slices"
+	"reflect"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/audit"
@@ -138,7 +138,7 @@ func TestLogPassesOn(t *testing.T) {
 	record.GrantID, record.Part, record.Purpose, record.LaunchID = "grant", "part", "purpose", "launch"
 
 	err = logger.Log(ctx, record)
-	if err != nil || !slices.Equal(written.records, []audit.Record{record}) ||
+	if err != nil || !reflect.DeepEqual(written.records, []audit.Record{record}) ||
 		written.contexts[0] != ctx {
 		t.Errorf("Log = %v, and the writer got %+v", err, written.records)
 	}

@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +201,7 @@ func (w world) read(t *testing.T, query audit.Query, want ...audit.Record) []aud
 		got = append(got, entry.Record)
 	}
 
-	if !slices.Equal(got, want) {
+	if !sameRecords(got, want) {
 		t.Errorf("%+v: got %+v, want %+v", query, got, want)
 	}
 
@@ -313,6 +312,7 @@ func checkIdentities(t *testing.T, env world) {
 	created.Action = audit.Action{Name: "auth-tokens.create", Kind: audit.Change}
 	created.AFTokenID, created.Actor = newID("af_token"), "uid:501"
 	created.ExpiresAt = time.Date(2027, 1, 2, 12, 5, 0, 0, time.UTC)
+	created.Claims = clientClaims()
 	ended.Action = audit.Action{Name: "auth.delete", Kind: audit.After}
 	ended.AFID, ended.Computer = "0b6f0a57-6a2d-5c4e-9d3b-1f2a3c4d5e6a", "2-studio.local"
 

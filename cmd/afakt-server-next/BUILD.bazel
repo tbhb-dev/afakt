@@ -109,6 +109,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/actions",
         "//internal/modules/workloads/afaktserver",
+        "//internal/platform/agentheader",
         "//internal/platform/cli",
         "//internal/platform/cli/service",
         "//internal/platform/config",
