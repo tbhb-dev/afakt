@@ -39,13 +39,14 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	project, projectErr := s.db.ID(projectPrefix, record.ProjectID)
 	task, taskErr := s.db.ID(agentPrefix, record.AgentID)
 	request, requestErr := json.Marshal(record.Launch)
+	claims, claimsErr := json.Marshal(record.RequesterClaims, json.FormatNilSliceAsNull(true))
 
 	err := errors.Join(keyErr, projectErr, taskErr)
 	if err != nil {
 		return fmt.Errorf("insert agent launch: %w", err)
 	}
 
-	if requestErr != nil {
+	if requestErr != nil || claimsErr != nil {
 		return errRecord
 	}
 
@@ -55,10 +56,10 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	}
 
 	_, err = transaction.ExecContext(ctx, `INSERT INTO agent_launches
-		(id, project_id, agent_task_id, request, created_at, state, traceparent)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		(id, project_id, agent_task_id, request, created_at, state, traceparent, requester, requester_claims)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		key, project, task, string(request), s.db.TimeValue(record.CreatedAt), running,
-		database.Optional(record.TraceParent))
+		database.Optional(record.TraceParent), record.Launch.Requester, string(claims))
 	if err != nil {
 		return fmt.Errorf("insert agent launch: %w", err)
 	}
@@ -89,7 +90,7 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	request, state                              string
+	request, state, requester, requesterClaims  string
 	workload, instance, worker, reason, message sql.NullString
 	traceParent, task, continuedBy              sql.NullString
 	created                                     database.Time
@@ -122,13 +123,13 @@ func (s Store) GetLaunch(
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
 		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest, traceparent,
-		agent_task_id, continued_by_agent_launch_id
+		agent_task_id, continued_by_agent_launch_id, requester, requester_claims
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
 		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
 		&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest, &row.traceParent,
-		&row.task, &row.continuedBy)
+		&row.task, &row.continuedBy, &row.requester, &row.requesterClaims)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -145,12 +146,14 @@ func (s Store) record(
 ) (agents.LaunchRecord, error) {
 	var record agents.LaunchRecord
 
-	if json.Unmarshal([]byte(row.request), &record.Launch) != nil {
+	if json.Unmarshal([]byte(row.request), &record.Launch) != nil ||
+		json.Unmarshal([]byte(row.requesterClaims), &record.RequesterClaims) != nil {
 		return agents.LaunchRecord{}, errRecord
 	}
 
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
 	record.CreatedAt, record.TraceParent = row.created.Time, row.traceParent.String
+	record.Launch.Requester = row.requester
 
 	var workloadErr, instanceErr, workerErr, taskErr, continuedErr error
 

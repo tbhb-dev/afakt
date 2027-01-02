@@ -110,7 +110,7 @@ func TestAgentLaunchPatch(t *testing.T) {
 			launchID := accepted.JSON202.LaunchID
 			got := awaitPatchResult(t, client, launchID)
 
-			test.checkResult(t, launchID, workerID, got)
+			test.checkResult(t, accepted.JSON202, workerID, got)
 
 			checkDownload(t, client, test, launchID)
 
@@ -137,20 +137,23 @@ func TestAgentLaunchPatch(t *testing.T) {
 	})
 }
 
-func (c patchCase) checkResult(t *testing.T, id, worker string, got agents.AgentLaunchResult) {
+func (c patchCase) checkResult(
+	t *testing.T, accepted *agents.AgentLaunchAccepted, worker string, got agents.AgentLaunchResult,
+) {
 	t.Helper()
 
 	want := agents.AgentLaunchResult{
-		LaunchID: id, Worker: worker, WorkloadID: got.WorkloadID,
+		LaunchID: accepted.LaunchID, Worker: worker, WorkloadID: got.WorkloadID,
 		Outcome: c.outcome, Reason: c.reason,
 		ExitCode: new(0), Stdout: patchAnswer, Stderr: "", Message: nil, Patch: nil,
+		Requester: accepted.Requester, RequesterClaims: nil,
 	}
 	if c.patch != nil {
 		size, hash := len(*c.patch), patchHash(*c.patch)
 		want.Patch = &agents.AgentLaunchPatch{Size: size, Sha256: hash}
 	}
 
-	if got.WorkloadID == "" || !reflect.DeepEqual(got, want) {
+	if got.WorkloadID == "" || accepted.Requester == nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("result %+v, patch %+v, want %+v", got, got.Patch, want)
 	}
 }
