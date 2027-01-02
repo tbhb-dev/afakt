@@ -14,6 +14,20 @@ import (
 
 const harness = "codex"
 
+func TestHashID(t *testing.T) {
+	t.Parallel()
+
+	for agentID, want := range map[string]string{
+		"":                                     "",
+		"0199c1a2-7b3e-7c11-9a4f-2f6d1e8b5c40": "sha-256-64:e1f0928cbe964ec6",
+		"child":                                "sha-256-64:ddc9e669194254ce",
+	} {
+		if got := agentheader.HashID(agentID); got != want {
+			t.Errorf("HashID(%q) = %q, want %q", agentID, got, want)
+		}
+	}
+}
+
 // The header has the form of the example of RFC 0027.
 func TestFormatAndParse(t *testing.T) {
 	t.Parallel()

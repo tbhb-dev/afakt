@@ -50,7 +50,7 @@ func TestAgentHeaderChangesNoAnswer(t *testing.T) {
 		calls atomic.Int32
 	)
 
-	opts.LogAgent = true
+	opts.AgentSource = agentheader.Client
 	opts.Caller = func(request *http.Request) (Caller, error) {
 		if request.Header.Get("X-Proof") != "yes" {
 			return Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no proof")
@@ -124,7 +124,7 @@ func serveOne(t *testing.T, log *slog.Logger, opts Options, values ...string) {
 func logging() Options {
 	var opts Options
 
-	opts.LogAgent = true
+	opts.AgentSource = agentheader.Client
 
 	return opts
 }

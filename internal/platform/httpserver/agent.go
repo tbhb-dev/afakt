@@ -4,10 +4,7 @@
 package httpserver
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
-	"net/http"
 	"regexp"
 
 	"go.tbhb.dev/afakt/internal/platform/agentheader"
@@ -30,17 +27,6 @@ func (c claimed) MarshalText() ([]byte, error) { return []byte(c.value), nil }
 // Exported is what the collector gets.
 func (c claimed) Exported() string { return c.exported }
 
-// claimedBy reads what a request's header says about its agent, as fields of the log
-// line, on a listener that asks for them. Nothing else reads the claims, so they change
-// nothing about the request.
-func (s *Server) claimedBy(request *http.Request) []slog.Attr {
-	if !s.opts.LogAgent {
-		return nil
-	}
-
-	return agentAttrs(agentheader.Parse(request.Header.Get(agentheader.Name)))
-}
-
 // agentAttrs returns the fields of the log line for claims, with no field for an empty
 // one. The collector gets the values that are of a fixed list or a version, and the
 // hashes. Of other text, which somebody chose, it only gets that it's there.
@@ -59,7 +45,7 @@ func agentAttrs(claims agentheader.Claims) []slog.Attr {
 	}
 
 	add("harness", claims.Harness, harness)
-	session, subagent := hashed(claims.Session), hashed(claims.Subagent)
+	session, subagent := agentheader.HashID(claims.Session), agentheader.HashID(claims.Subagent)
 	add("session", claims.Session, presence)
 	add("session_hash", session, session)
 	add("subagent", claims.Subagent, presence)
@@ -69,15 +55,4 @@ func agentAttrs(claims agentheader.Claims) []slog.Attr {
 	add("surface", claims.Surface, presence)
 
 	return attrs
-}
-
-// hashed returns the hash of an ID in the form of a commit trailer, or nothing for none.
-func hashed(id string) string {
-	if id == "" {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(id))
-
-	return "sha-256-64:" + hex.EncodeToString(sum[:8])
 }

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -132,7 +133,7 @@ func TestAFLoginRecords(t *testing.T) {
 		want[index].KeySHA256 = signIns[0].KeySHA256
 	}
 
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("records = %+v, want %+v", got, want)
 	}
 }
@@ -264,7 +265,7 @@ func TestAFLoginMalformed(t *testing.T) {
 		records := world.log.Records()
 		login.AFID, login.Computer = "", ""
 
-		if records[len(records)-1] != loginRecord(login, "request-malformed") {
+		if !reflect.DeepEqual(records[len(records)-1], loginRecord(login, "request-malformed")) {
 			t.Errorf("%s: the record %+v", name, records[len(records)-1])
 		}
 
