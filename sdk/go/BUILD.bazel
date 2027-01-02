@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "go",
-    srcs = ["client.go"],
+    srcs = [
+        "client.go",
+        "credentials.go",
+    ],
     importpath = "go.tbhb.dev/afakt/sdk/go",
     visibility = ["//visibility:public"],
     deps = ["//sdk/go/common"],

@@ -53,10 +53,11 @@ func SameUser(conn *net.UnixConn) error {
 
 // Session holds the server connection wiring for one command-line invocation.
 type Session struct {
-	process cli.Process
-	flags   *pflag.FlagSet
-	server  *sdk.Client                // The one that the command used, if it made one.
-	remote  func() (sdk.Config, error) // Reads the saved sign-in once, if necessary.
+	process       cli.Process
+	flags         *pflag.FlagSet
+	server        *sdk.Client                // The one that the command used, if it made one.
+	remoteAddress string                     // The address of the saved sign-in, when used.
+	remote        func() (sdk.Config, error) // Reads the saved sign-in once, if necessary.
 	// agent returns the value of the Afakt-Agent header. It detects once.
 	agent func() string
 }
@@ -72,7 +73,14 @@ type detector func(getenv func(string) string) (agentdetect.Agent, bool)
 func newSession(process cli.Process, flags *pflag.FlagSet, detect detector) *Session {
 	agent := sync.OnceValue(func() string { return agentHeader(process.Getenv, detect) })
 
-	return &Session{process: process, flags: flags, server: nil, remote: nil, agent: agent}
+	return &Session{
+		process:       process,
+		flags:         flags,
+		server:        nil,
+		remoteAddress: "",
+		remote:        nil,
+		agent:         agent,
+	}
 }
 
 // agentHeader says which agent runs the program, or nothing without one. A detection
@@ -125,6 +133,7 @@ func (s *Session) Client() (*sdk.Client, error) {
 
 	if errors.Is(err, errSocketRequired) && !s.flags.Changed(SocketFlag) && s.remote != nil {
 		config, err = s.remote()
+		s.remoteAddress = config.Address
 	}
 
 	if err != nil {
@@ -192,6 +201,11 @@ func (s *Session) SiblingInvocation(name string) string {
 func (s *Session) ExplainVersion(ctx context.Context, err error) error {
 	if err == nil || s.server == nil {
 		return err
+	}
+
+	failure := s.connectionFailure(err)
+	if failure != nil {
+		return failure
 	}
 
 	return serverfailure.ExplainVersion(ctx, s.server, s.process.Version, err)
