@@ -1,0 +1,9 @@
+---
+type: System
+title: Apple client
+description: The app an operator uses to supervise a factory from a Mac, iPhone, or iPad.
+x-afakt-id: 01mb8akt6neq1rhg9f1mvppcw5
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - afakt.yaml

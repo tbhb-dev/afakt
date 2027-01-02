@@ -1,0 +1,17 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1cte0qacxdm98sem82p
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator follows a link from a notice to a request
+  system: Apple client
+  shall: fetch the current request before offering an answer
+x-afakt-reason: Someone else may have answered since the notification arrived.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  current-request:
+    method: test
+    level: whole
+    shows: Open an old notice on iPhone after answering on iPad. The phone shows the receipt and doesn't let the operator answer again.

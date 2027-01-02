@@ -1,0 +1,76 @@
+---
+type: Rules
+title: Apple clients
+description: Swift module boundaries, the web view, native controls, and the evidence for a client change.
+x-afakt-id: 01mb8am1c9fm8bbzgzrszcs3te
+x-afakt-rules-status: draft
+x-afakt-scope: The Mac app, the app for iPhone and iPad, and the Swift libraries and tests they share.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/rfcs/0018-module-layout/index.md
+    - ../../content/docs/knowledge/rfcs/0022-passkeys-and-oauth/index.md
+x-afakt-rules:
+  apple-001:
+    level: must
+    rule: Group each product area in a Swift target with its own tests. Expose the entry view and its inputs. Connect areas in the app.
+    reason: A change to the way Inbox presents an answer can stay in one folder even when the answer concerns two server modules.
+    verification:
+      - method: inspection
+        shows: Each feature target limits its visibility to its callers and keeps its state transitions internal.
+  apple-002:
+    level: must
+    rule: Enable `swift.layering_check_swift` and `swift.layering_check_unused_deps` in the Bazel configuration for each package of Swift code.
+    reason: An import through an indirect dependency can break when an unrelated target drops that dependency.
+    verification:
+      - method: test
+        program: bazel build
+        shows: An explicit build of the changed targets rejects both an import through an indirect dependency and a declared Swift dependency with no import.
+  apple-003:
+    level: must
+    rule: Keep decisions about access and approvals on the server. Translate API responses into the values a feature needs at its boundary.
+    reason: The server can revoke a grant or change a request while the app displays an old copy.
+    verification:
+      - method: inspection
+        shows: The view reads feature values and waits for a server receipt before reporting success.
+  apple-004:
+    level: must
+    rule: Keep WebKit in the Mac adapter. Give a page no bridge to local service controls, native tokens, or files.
+    reason: Choosing a server to visit gives it no authority over this Mac.
+    verification:
+      - method: inspection
+        shows: The web view has no message handler, injected script, or custom URL that grants a page any of those capabilities.
+  apple-005:
+    level: must
+    rule: Let the system draw native navigation and toolbars. Keep requests, evidence, alarms, and receipts on solid afakt surfaces.
+    reason: Liquid Glass can pick up the color behind a control, while alarm levels and selection marks have fixed meanings.
+    verification:
+      - method: inspection
+        shows: With a log scrolling behind the toolbar, the operator can read the selected factory and distinguish alarm levels by symbol and text in both appearances with Reduce Transparency and Increase Contrast.
+  apple-006:
+    level: must
+    rule: Exercise a changed interaction with repeatable sample data. Save the result and screenshots for each affected layout.
+    reason: A screenshot alone can't show whether the app still accepts an answer to an old request.
+    verification:
+      - method: inspection
+        shows: The test report includes the source revision, command, runtime, device, images, and assertions before and after the action.
+  apple-007:
+    level: must
+    rule: Keep local tests independent of publishing credentials, real factory data, and TestFlight uploads.
+    reason: An agent can verify a change on a simulator without authority to distribute it.
+    verification:
+      - method: inspection
+        shows: A clean run of the client tests uses fixtures and doesn't require a distribution certificate or App Store Connect account.
+  apple-008:
+    level: must
+    rule: Compile each first-party Swift target and its tests in Swift 6 language mode. Keep changes to visible state on the main actor.
+    reason: A task that fetches evidence can finish while the operator is selecting another request.
+    verification:
+      - method: inspection
+        shows: All Swift compile actions select Swift 6 and the main actor isolates the state each view reads.
+  apple-009:
+    level: must
+    rule: Before building a new screen, describe the operator's task in an experience and propose a runnable mockup in an RFC.
+    reason: An operator can try navigation and recovery before the layout becomes a product commitment.
+    verification:
+      - method: inspection
+        shows: The approved proposal links the experience and gives a command to try the mockup with sample data.

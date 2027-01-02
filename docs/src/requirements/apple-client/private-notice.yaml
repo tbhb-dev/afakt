@@ -1,0 +1,17 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1e5e3qv0xc253d08j37
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while: [the device shows its lock screen]
+  system: Apple client
+  shall: omit request text and evidence from notifications
+x-afakt-reason: Anyone near the device can read its lock screen.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  private-notice:
+    method: test
+    level: whole
+    shows: Use a distinct phrase in the question and the log. On a locked Mac, iPhone, and iPad with notification previews on, neither phrase appears.

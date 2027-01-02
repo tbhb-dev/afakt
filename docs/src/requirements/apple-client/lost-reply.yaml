@@ -1,0 +1,17 @@
+---
+type: Requirement
+x-afakt-id: 01mb8am1dgeshrgjptq1yygjym
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the connection fails after the operator submits an answer
+  system: Apple client
+  shall: check the server for a receipt before offering another attempt
+x-afakt-reason: The server may have recorded the answer even if the app never got the reply.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/trust-finished-work.yaml
+x-afakt-verification:
+  lost-reply:
+    method: test
+    level: whole
+    shows: Drop the reply after the server records the answer. On reconnect the app shows the receipt for that revision without sending the answer again.
