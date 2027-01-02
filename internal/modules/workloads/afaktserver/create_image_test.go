@@ -366,6 +366,7 @@ func TestCreateRepeated(t *testing.T) {
 			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: private(server.index.Digest.String()), Command: []string{},
+				Stdin:        false,
 				StdinContent: nil,
 			}},
 			LLMProfile: "", Credentials: nil, Workspace: nil,

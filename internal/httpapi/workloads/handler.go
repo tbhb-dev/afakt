@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	workloadapi "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
 var (
@@ -101,6 +102,19 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
 		ErrorHandlerFunc: h.problems.Request,
 	})
+}
+
+func refuseLiveInput(containers []workloadapi.WorkloadContainer) error {
+	for index, container := range containers {
+		if container.Stdin != nil {
+			return badField(&workloads.FieldError{
+				Field:  "containers[" + strconv.Itoa(index) + "].stdin",
+				Detail: "only the server can set it",
+			})
+		}
+	}
+
+	return nil
 }
 
 // refusedSpec names what's wrong with a spec that fails its schema.

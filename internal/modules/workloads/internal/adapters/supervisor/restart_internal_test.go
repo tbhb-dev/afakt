@@ -542,7 +542,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 			Type: "job", Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: containerCreate().Name, Image: "alpine@" + world.image(),
-				Command: []string{"agent"}, StdinContent: &input,
+				Command: []string{"agent"}, Stdin: false, StdinContent: &input,
 			}},
 			LLMProfile: "", Credentials: nil, Workspace: nil,
 		},

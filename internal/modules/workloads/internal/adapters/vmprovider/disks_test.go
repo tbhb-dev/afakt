@@ -447,6 +447,7 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	instance := onlyInstance(t, provider)
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = "claude-code:primary"
+	answer.Receipt.Stdin = true
 
 	err = errors.Join(err, provider.Received(instance, answer), provider.Received(instance, answer))
 	if err != nil {
@@ -462,8 +463,11 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	other = answer
 	other.Receipt.Command = []string{"false"}
 	afterCommand := provider.Received(instance, other)
+	other = answer
+	other.Receipt.Stdin = false
+	afterStdin := provider.Received(instance, other)
 
-	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand} {
+	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand, afterStdin} {
 		if !errors.Is(rejection, errOtherReceipt) {
 			t.Errorf("the driver took changed launch fields: %v", rejection)
 		}
@@ -498,6 +502,14 @@ func checkClaimPlan(
 	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
 		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
 		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
+	}
+
+	records := new(recorder)
+	records.dir, records.boot.ManagedInstance = dir, ready.claim.ManagedInstance
+
+	_, bootReceipt, err := records.claim()
+	if err != nil || !bootReceipt.Stdin || bootReceipt.StdinContent != nil {
+		t.Errorf("boot receipt after reading the record again: %+v, %v", bootReceipt, err)
 	}
 }
 

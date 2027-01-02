@@ -224,9 +224,16 @@ func waitingWorkload(
 		instance workloads.Instance
 	)
 
+	container := request.Spec.Containers[0]
+	if container.Stdin && container.StdinContent != nil {
+		return record, instance, &workloads.FieldError{
+			Field: "containers[0].stdin", Detail: "excludes stdinContent",
+		}
+	}
+
 	spec, specErr := json.Marshal(request.Spec)
 	asked, askedErr := json.Marshal(asRequested(request.Spec))
-	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
+	command, commandErr := json.Marshal(container.Command)
 
 	envelope, envelopeErr := json.Marshal(struct {
 		Name string
@@ -240,7 +247,7 @@ func waitingWorkload(
 
 	record.ID = typeid.New("workload", now, idbytes.New())
 	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
-	record.StdinContent = request.Spec.Containers[0].StdinContent
+	record.StdinContent = container.StdinContent
 	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
 		spec,
 	), now, workloads.WorkloadWaiting, 1

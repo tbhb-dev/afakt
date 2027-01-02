@@ -99,6 +99,7 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 				Name:    "main",
 				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,
 				Command: domain.Command(launch),
+				Stdin:   false,
 				// The server stores the input, and sets this to it.
 				StdinContent: nil,
 			}},

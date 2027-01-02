@@ -158,6 +158,7 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "tools@sha256:" + strings.Repeat("a", 64), Command: nil,
+				Stdin:        false,
 				StdinContent: nil,
 			}},
 			LLMProfile: "",

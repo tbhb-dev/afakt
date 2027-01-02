@@ -25,6 +25,7 @@ var (
 	errDiskSize    = errors.New("invalid disk size")
 	errDisk        = errors.New("unexpected disk")
 	errClaimAnswer = errors.New("claim answer needs a receipt or an ended instance")
+	errClaimStdin  = errors.New("claim receipt has both live and stored input")
 	errStream      = errors.New("unknown output stream")
 )
 
@@ -140,6 +141,11 @@ func readClaim(reply worker.InstanceClaimAnswer) (workloads.ClaimAnswer, error) 
 }
 
 func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
+	stdin := wire.Stdin != nil && *wire.Stdin
+	if stdin && wire.StdinContent != nil {
+		return workloads.Receipt{}, errClaimStdin
+	}
+
 	claimed, claimedErr := time.Parse(time.RFC3339, wire.ClaimedAt)
 	deadline, deadlineErr := readTime(wire.Deadline)
 	expires, expiresErr := readTime(wire.ExpiresAt)
@@ -154,6 +160,7 @@ func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
 		Workspace:    readWorkspace(wire.Workspace),
+		Stdin:        stdin,
 		StdinContent: readContent(wire.StdinContent),
 	}, nil
 }

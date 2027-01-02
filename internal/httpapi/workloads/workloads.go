@@ -39,6 +39,11 @@ var errRecord = errors.New("a stored workload record can't be read")
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
+	err := refuseLiveInput(request.Body.Containers)
+	if err != nil {
+		return nil, err
+	}
+
 	record, weaker, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
 		// The API has no request key yet, so each request is a new one.
@@ -358,7 +363,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 	for _, container := range spec.Containers {
 		made := workloads.JobContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
-			StdinContent: nil,
+			Stdin: false, StdinContent: nil,
 		}
 		if ref := container.StdinContent; ref != nil {
 			made.StdinContent = &workloads.ContentRef{
@@ -399,8 +404,12 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	for _, container := range job.Containers {
 		shown := api.WorkloadContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
-			StdinContent: nil,
+			Stdin: nil, StdinContent: nil,
 		}
+		if container.Stdin {
+			shown.Stdin = new(true)
+		}
+
 		if container.StdinContent != nil {
 			shown.StdinContent = new(contentRef(*container.StdinContent))
 		}

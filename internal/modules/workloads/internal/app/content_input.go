@@ -136,7 +136,7 @@ func (s *ContentService) claimedInput(
 		return nil, errClaimSpec
 	}
 
-	ref := stdinContent(spec)
+	ref := mainContainer(spec).StdinContent
 	if ref == nil {
 		return nil, workloads.ErrNoInput
 	}

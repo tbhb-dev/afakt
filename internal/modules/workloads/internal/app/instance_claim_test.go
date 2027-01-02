@@ -78,6 +78,7 @@ func TestClaim(t *testing.T) {
 			LLMProfile: "claude-code:primary",
 			Workspace:  nil,
 
+			Stdin:        false,
 			StdinContent: nil,
 		}
 		wantReceipt(t, store, want)

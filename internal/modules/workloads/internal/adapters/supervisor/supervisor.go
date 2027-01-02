@@ -105,7 +105,7 @@ func (s Supervisor) Supervise(
 		reported: false, drain: nil,
 	})
 
-	if instance.Receipt.StdinContent != nil {
+	if !instance.Receipt.Stdin && instance.Receipt.StdinContent != nil {
 		go session.feed(ctx, instance.Input, s.Stderr)
 	}
 
@@ -405,7 +405,8 @@ func container(
 	instance vmprovider.Boot, environment containerEnvironment,
 ) workloads.GuestContainer {
 	create := instance.Create
-	create.Hold, create.TTY, create.Stdin = false, false, instance.Receipt.StdinContent != nil
+	create.Hold, create.TTY = false, false
+	create.Stdin = instance.Receipt.Stdin || instance.Receipt.StdinContent != nil
 	environment.apply(&create, instance.Receipt.LLMProfile)
 
 	return create

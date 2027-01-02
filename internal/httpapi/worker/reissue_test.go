@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/worker"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -26,6 +27,38 @@ const (
 
 func reissuePath(instanceID string) string {
 	return "/v1/workload-instances/" + instanceID + "/reissue"
+}
+
+type claimWorkloads struct{ worker.Workloads }
+
+func (claimWorkloads) Claim(
+	_ context.Context, claim workloads.Claim,
+) (workloads.ClaimAnswer, error) {
+	var answer workloads.ClaimAnswer
+
+	answer.Receipt.Control, answer.Receipt.Run = 1, claim.Run
+	answer.Receipt.ClaimedAt, answer.Receipt.Command = time.Now(), []string{"agent"}
+	answer.Receipt.Stdin = true
+
+	return answer, nil
+}
+
+func TestClaimAnswersWithLiveInput(t *testing.T) {
+	t.Parallel()
+
+	world := newStand(t)
+	world.module = claimWorkloads{Workloads: nil}
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	using := client(t, server, world.identity("/worker/"+oldWorker))
+	path := "/v1/workload-instances/" + heldInstance + "/claim"
+	got := world.send(using, http.MethodPost, server.URL+path,
+		api.InstanceClaimRequest{Run: 2, Reservation: 3})
+
+	if got.status != http.StatusOK || !bytes.Contains(got.body, []byte(`"stdin":true`)) ||
+		bytes.Contains(got.body, []byte(`"stdinContent"`)) {
+		t.Errorf("live input claim: %s %s", got, got.body)
+	}
 }
 
 // Each refusal of the records has its answer, a failure of them is a 503, and none

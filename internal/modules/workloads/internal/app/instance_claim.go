@@ -97,7 +97,8 @@ func standingAnswer(
 	}
 
 	receipt.LLMProfile, receipt.Workspace = spec.LLMProfile, spec.Workspace
-	receipt.StdinContent = stdinContent(spec)
+	container := mainContainer(spec)
+	receipt.Stdin, receipt.StdinContent = container.Stdin, container.StdinContent
 
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
@@ -108,13 +109,15 @@ func standingAnswer(
 	return answer, nil
 }
 
-// stdinContent is the stored input of the main container, or nil.
-func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
+// mainContainer returns the job's main container, if it has one.
+func mainContainer(spec workloads.JobSpec) workloads.JobContainer {
 	if len(spec.Containers) == 0 {
-		return nil
+		var empty workloads.JobContainer
+
+		return empty
 	}
 
-	return spec.Containers[0].StdinContent
+	return spec.Containers[0]
 }
 
 var errClaimSpec = errors.New("the stored workload command or spec is invalid")

@@ -237,7 +237,7 @@ func fakeCreate(
 		Containers: []workloads.WorkloadContainer{
 			{
 				Name: "main", Image: spec.Image, Command: spec.Command,
-				StdinContent: spec.StdinContent,
+				Stdin: nil, StdinContent: spec.StdinContent,
 			},
 		},
 		LlmProfile:  nil,

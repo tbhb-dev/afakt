@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [workloads]
+x-afakt-id: 01mba00t5cemkadtygxr0vs5n2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server starts a workload with live standard input
+  system: supervisor
+  shall: start the main process with its standard input open for the session
+x-afakt-reason: Closing standard input after the first message prevents the harness from receiving another.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+x-afakt-verification:
+  live-input-at-start:
+    method: test
+    level: part
+    shows: TestSuperviseKeepsLiveInputOpen sees the main container start with standard input enabled and no order to send and end the whole input.

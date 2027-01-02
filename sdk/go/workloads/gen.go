@@ -274,7 +274,10 @@ type WorkloadContainer struct {
 	// Name The container's name.
 	Name string `json:"name"`
 
-	// StdinContent A stored input that the main process gets as its whole standard input, complete before it starts. Without it, the main process has no standard input.
+	// Stdin Whether the main process starts with live standard input. Only the server can set this field. It excludes stdinContent.
+	Stdin *bool `json:"stdin,omitempty"`
+
+	// StdinContent A stored input that the main process gets as its whole standard input, complete before it starts.
 	StdinContent *WorkloadContentRef `json:"stdinContent,omitempty"`
 }
 

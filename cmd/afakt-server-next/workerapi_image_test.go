@@ -137,7 +137,7 @@ func createImageWorkload(t *testing.T, server *testServer, index string) string 
 	spec.Resources = people.WorkloadResources{Vcpus: 2, Memory: guestMemory}
 	spec.Containers = []people.WorkloadContainer{{
 		Name: mainContainer, Image: workloads.PrivateImage + "@" + index,
-		Command: []string{"claude"}, StdinContent: nil,
+		Command: []string{"claude"}, Stdin: nil, StdinContent: nil,
 	}}
 
 	created, err := workloadsClient(t, server.apiSocket()).CreateWorkloadWithResponse(
