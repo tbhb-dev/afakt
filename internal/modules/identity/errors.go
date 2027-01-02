@@ -26,6 +26,8 @@ var (
 	ErrAFTokenRefused = errors.New("the af token has ended, or there's no such token")
 	ErrAFRequest      = errors.New("the login of af is malformed")
 	ErrAFNotSignedIn  = errors.New("not signed in")
+	// ErrAFSignInEnded is the cause of a context that ended with its request's sign-in.
+	ErrAFSignInEnded = errors.New("the request's sign-in has ended")
 
 	ErrNoAuthority     = errors.New("the database has no authority")
 	ErrAuthorityExists = errors.New("the database already has an authority")

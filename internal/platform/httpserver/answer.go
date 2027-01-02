@@ -19,7 +19,11 @@ import (
 
 // ended records how a request of the route with pattern ended.
 func (s *Server) ended(
-	ctx context.Context, record *telemetry.Request, response *answer, pattern string,
+	ctx context.Context,
+	record *telemetry.Request,
+	response *answer,
+	pattern string,
+	claims []slog.Attr,
 ) {
 	if response.status == 0 && !response.cut {
 		response.status = http.StatusOK // net/http sends it for a handler that wrote nothing.
@@ -30,7 +34,7 @@ func (s *Server) ended(
 		level = slog.LevelDebug
 	}
 
-	record.End(ctx, s.log, level, response.status, response.code)
+	record.End(ctx, s.log, level, response.status, response.code, claims...)
 }
 
 // answer knows whether an answer has started, and with what.

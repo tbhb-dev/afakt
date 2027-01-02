@@ -659,6 +659,14 @@ func TestWorkerAPICannotStart(t *testing.T) {
 			append(first.workerAPIArgs(), "--secrets-key-file="+other.key),
 			[]string{"server.worker_api_origin", "the key file that the server had before"},
 		},
+		"another key, for af alone": {
+			[]string{"--secrets-key-file=" + other.key, afOriginFlag},
+			[]string{"for af (server.af_api_origin)", "unset server.af_api_origin to start"},
+		},
+		"another key, for both": {
+			append(first.workerAPIArgs(), "--secrets-key-file="+other.key, afOriginFlag),
+			[]string{"server.af_api_origin to start without the authority"},
+		},
 		"another trust domain": {
 			append(first.workerAPIArgs(), "--trust-domain=other.example.com"),
 			[]string{"server.trust_domain", "server.worker_api_origin"},

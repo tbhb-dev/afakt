@@ -15,8 +15,8 @@ x-afakt-relations:
 x-afakt-verification:
   taken:
     method: test
-    level: part
-    shows: A program listens on port 8080. `afakt server start` ends with status 1, and the error has `127.0.0.1:8080` and `--port`. The other program still answers.
+    level: whole
+    shows: In `TestPortTaken`, a program listens on a loopback port. `afakt-server-next` ends with status 1, and the error has the address and `--health-address`. The other program still answers. The same server starts after the port is free.
   chosen-port:
     method: test
     level: part

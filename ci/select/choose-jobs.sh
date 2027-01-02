@@ -257,7 +257,7 @@ needs() {
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.
   agents)
-    feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
+    feeds '//cmd/af-next:layer_amd64 + //cmd/af-next:layer_arm64_v8 +
       //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
       //images/base-ubuntu:af_arm64_v8_test'
     ;;

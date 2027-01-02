@@ -5,7 +5,7 @@ set -euo pipefail
 
 case "$IMAGE" in
 base-*)
-  set -- "images/$IMAGE" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
+  set -- "images/$IMAGE" cmd/af-next internal/modules internal/platform \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
   ;;
