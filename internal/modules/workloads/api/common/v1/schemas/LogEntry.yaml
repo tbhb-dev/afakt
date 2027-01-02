@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One entry in a process log's JSON Lines stream.
+oneOf:
+  - $ref: ./LogOutput.yaml
+  - $ref: ./LogGap.yaml
+  - $ref: ./LogEnd.yaml

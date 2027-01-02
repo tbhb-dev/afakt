@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: object
+required: [type, offset, reason, size, stderrSize, midLine]
+properties:
+  type: {const: Gap}
+  offset: {$ref: ./LogOffset.yaml}
+  reason:
+    type: string
+    enum: [Dropped, NotWritten, Removed, Deleted, PassedOn]
+  size:
+    description: Total absent bytes on both streams.
+    type: integer
+    format: int64
+    minimum: 1
+    maximum: 9223372036854775807
+  stderrSize:
+    description: The part of size from stderr. It is zero for PassedOn gaps.
+    $ref: ./LogOffset.yaml
+  midLine:
+    description: Streams whose next byte is inside a line.
+    type: array
+    items: {$ref: ./LogStream.yaml}
+    maxItems: 2
+    uniqueItems: true
+if:
+  properties:
+    reason: {const: PassedOn}
+then:
+  properties:
+    stderrSize: {const: 0}
