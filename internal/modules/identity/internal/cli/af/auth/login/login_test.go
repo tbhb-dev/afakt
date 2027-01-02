@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/spf13/cobra"
 
@@ -29,7 +30,18 @@ const (
 	interactiveRequired = "interactive-required"
 	hiddenAgent         = "hidden-agent"
 	hiddenCI            = "hidden-ci"
+	jsonCase            = "json"
+	yesAnswer           = "yes-answer"
+	tokenFileFlag       = "--token-file"
+	invalidFlag         = "invalid flag"
+	noMachineIDCase     = "no-machine-id"
+	testServer          = "https://af.example.test:8444"
+	testDomain          = "example.test"
+	signedInText        = "Signed in"
+	agentCase           = "agent"
 )
+
+var errMachineID = errors.New(`read C:\Windows\System32 failed`)
 
 type unreadable struct{ t *testing.T }
 
@@ -52,8 +64,8 @@ func TestLogin(t *testing.T) {
 	t.Parallel()
 
 	paste := joinstring.JoinString{
-		Address:     "https://af.example.test:8444",
-		TrustDomain: "example.test",
+		Address:     testServer,
+		TrustDomain: testDomain,
 		TrustBundle: []byte(
 			`{"spiffe_sequence":1,"keys":[]}`,
 		),
@@ -72,26 +84,59 @@ func TestLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, trial := range []loginCase{
-		{"pipe", []string{"-", yesFlag}, "Signed in", false, false, true},
-		{"file", []string{"--token-file", file, yesFlag}, "Signed in", false, false, true},
+	cases := append([]loginCase{
+		{"pipe", []string{"-", yesFlag}, signedInText, false, false, true},
+		{"file", []string{tokenFileFlag, file, yesFlag}, signedInText, false, false, true},
 		{"no-terminal", []string{"-"}, interactiveRequired, false, false, false},
-		{"agent", []string{"-"}, interactiveRequired, false, false, false},
-		{hiddenAgent, nil, interactiveRequired, false, false, false},
+		{agentCase, []string{"-"}, interactiveRequired, true, false, false},
+		{hiddenAgent, nil, interactiveRequired, true, false, false},
 		{hiddenCI, nil, interactiveRequired, false, false, false},
 		{"hidden-no-terminal", nil, interactiveRequired, false, false, false},
 		{"no-answer", []string{"-"}, "not-confirmed", true, false, false},
 		{"workload", []string{"-", yesFlag}, "in-workload", false, true, false},
 		{"argument", []string{text}, "the only argument is -", false, false, false},
-		{"flag", []string{"--" + text}, "invalid flag", false, false, false},
+		{"flag", []string{"--" + text}, invalidFlag, false, false, false},
 		{"worker", []string{"-", yesFlag}, "invalid-sign-in-string", false, false, false},
-		{"json", []string{"-", yesFlag, "--json"}, `"address":"https://af.example.test:8444"`, false, false, true},
-	} {
+		{jsonCase, []string{"-", yesFlag, "--json"}, `"schema_version":"v1"`, false, false, true},
+	}, extraLoginCases(t, text, file)...)
+
+	for _, trial := range cases {
 		t.Run(trial.name, func(t *testing.T) {
 			t.Parallel()
 
 			checkLogin(t, trial, paste, text, file)
 		})
+	}
+}
+
+func extraLoginCases(t *testing.T, text, file string) []loginCase {
+	t.Helper()
+
+	dir, fileFlag := t.TempDir(), tokenFileFlag
+	badU, badT, miss := filepath.Join(dir, "u"), filepath.Join(dir, "b"), filepath.Join(dir, "m")
+
+	for path, content := range map[string]string{badU: "\xff\xfeA", badT: "not-valid"} {
+		err := os.WriteFile(path, []byte(content), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return []loginCase{
+		{"file-no-tty", []string{fileFlag, file}, "--token-file PATH --yes", false, false, false},
+		{yesAnswer, []string{"-"}, signedInText, true, false, true},
+		{"short-secret", []string{"-" + text}, invalidFlag, false, false, false},
+		{"bad-syntax", []string{"--=" + text}, invalidFlag, false, false, false},
+		{"mistyped-flag", []string{"--yess"}, "unknown flag: --yess", false, false, false},
+		{"mistyped-short", []string{"-y"}, "unknown shorthand flag: 'y'", false, false, false},
+		{"missing-arg", []string{fileFlag}, "needs an argument: --token-file", false, false, false},
+		{"bad-yes-val", []string{"--yes=" + text}, "invalid value for --yes", false, false, false},
+		{"pipe-utf16", []string{"-", yesFlag}, "invalid-utf16", false, false, false},
+		{"file-utf16", []string{fileFlag, badU, yesFlag}, fileFlag, false, false, false},
+		{"pipe-unreadable", []string{"-", yesFlag}, "stdin-unreadable", false, false, false},
+		{"no-f", []string{fileFlag, miss, yesFlag}, "token-file-unreadable", false, false, false},
+		{"file-invalid", []string{fileFlag, badT, yesFlag}, fileFlag, false, false, false},
+		{noMachineIDCase, []string{"-", yesFlag}, `C:\Windows\System32`, false, false, false},
 	}
 }
 
@@ -160,11 +205,27 @@ func checkLoginOutput(
 		t.Error(errors.Join(err))
 	}
 
-	if err == nil && trial.name != "json" {
+	if trial.name == jsonCase {
+		checkJSONLogin(t, shown)
+	} else if err == nil {
 		checkOutputWidth(t, shown)
 	}
 
 	t.Log(shown)
+}
+
+func checkJSONLogin(t *testing.T, shown string) {
+	t.Helper()
+
+	want := []string{
+		`"schema_version":"v1"`, `"address":"` + testServer + `"`,
+		`"trust_domain":"` + testDomain + `"`, `"new_key":true`,
+	}
+	for _, field := range want {
+		if !strings.Contains(shown, field) {
+			t.Errorf("json output missing %s: %q", field, shown)
+		}
+	}
 }
 
 func checkOutputWidth(t *testing.T, shown string) {
@@ -198,7 +259,7 @@ func loginOptions(
 		Output:      flags,
 		Program:     program,
 		Admin:       "afakt-next",
-		DetectAgent: func() bool { return trial.name == "agent" || trial.name == hiddenAgent },
+		DetectAgent: func() bool { return trial.name == agentCase || trial.name == hiddenAgent },
 		OutsideWorkload: func() error {
 			if trial.inside {
 				return identity.ErrInWorkload
@@ -206,13 +267,19 @@ func loginOptions(
 
 			return nil
 		},
-		Terminal: func() (*os.File, *os.File, error) {
-			return loginTerminal(t, trial, file)
+		Terminal: func() (*os.File, *os.File, error) { return loginTerminal(t, trial, file) },
+		Ask: func(_ context.Context, _ cli.OutputMode, prompt, question string) (bool, error) {
+			checkAskPrompt(t, prompt, question)
+
+			return trial.name == yesAnswer, nil
 		},
-		Ask: func(context.Context, cli.OutputMode, string, string) (bool, error) {
-			return false, nil
+		AFID: func() (string, error) {
+			if trial.name == noMachineIDCase {
+				return "", errMachineID
+			}
+
+			return "fake-machine", nil
 		},
-		AFID:     func() (string, error) { return "fake-machine", nil },
 		Hostname: func() (string, error) { return "test-computer", nil },
 		SignIn: func(ctx context.Context, _ bool, exchange login.Exchange) error {
 			*called = true
@@ -220,24 +287,50 @@ func loginOptions(
 
 			return err
 		},
-		Exchange: func(
-			_ context.Context, join joinstring.JoinString, _, _ string, _ spiffe.Key,
-		) (identity.LocalSignIn, error) {
-			if join.JoinToken.Reveal() != fixtureProof {
-				t.Error("exchange did not receive the token")
-			}
+		Exchange: checkExchangeToken(t),
+	}
+}
 
-			var empty identity.LocalSignIn
+func checkExchangeToken(
+	t *testing.T,
+) func(context.Context, joinstring.JoinString, string, string, spiffe.Key) (identity.LocalSignIn, error) {
+	t.Helper()
 
-			return empty, nil
-		},
+	return func(
+		_ context.Context, join joinstring.JoinString, _, _ string, _ spiffe.Key,
+	) (identity.LocalSignIn, error) {
+		if join.JoinToken.Reveal() != fixtureProof {
+			t.Error("exchange did not receive the token")
+		}
+
+		var empty identity.LocalSignIn
+
+		return empty, nil
+	}
+}
+
+func checkAskPrompt(t *testing.T, prompt, question string) {
+	t.Helper()
+
+	if question != "Sign in?" {
+		t.Errorf("question = %q, want Sign in?", question)
+	}
+
+	for _, want := range []string{
+		testServer,
+		testDomain,
+		"start, read, and stop runs and workloads",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("Ask text missing %q: %q", want, prompt)
+		}
 	}
 }
 
 func loginTerminal(t *testing.T, trial loginCase, file string) (*os.File, *os.File, error) {
 	t.Helper()
 
-	if trial.name == hiddenAgent || trial.name == hiddenCI {
+	if trial.name == agentCase || trial.name == hiddenAgent || trial.name == hiddenCI {
 		t.Fatal("login tried to open a terminal")
 	}
 
@@ -253,19 +346,25 @@ func loginTerminal(t *testing.T, trial loginCase, file string) (*os.File, *os.Fi
 func inputFor(t *testing.T, trial loginCase, paste joinstring.JoinString, text string) io.Reader {
 	t.Helper()
 
-	input := io.Reader(unreadable{t})
-	if trial.signIn || trial.terminal {
-		input = strings.NewReader(text)
-	}
-
-	if trial.name == "worker" {
+	switch trial.name {
+	case "pipe-utf16":
+		return strings.NewReader("\xff\xfeA")
+	case "pipe-unreadable":
+		return iotest.ErrReader(io.ErrUnexpectedEOF)
+	case "worker":
 		worker, err := paste.Encode("afakt_wt_")
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		input = strings.NewReader(worker)
+		return strings.NewReader(worker)
+	case noMachineIDCase:
+		return strings.NewReader(text)
 	}
 
-	return input
+	if trial.signIn || trial.terminal {
+		return strings.NewReader(text)
+	}
+
+	return unreadable{t}
 }

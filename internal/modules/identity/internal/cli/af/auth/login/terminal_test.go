@@ -32,9 +32,7 @@ func TestTerminalPaste(t *testing.T) {
 	opts, request := promptLogin(screen)
 
 	opts.Ask = func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
-		if !strings.Contains(text, "https://af.example.test:8444") || question != "Sign in?" {
-			t.Error("the long paste did not decode to the expected server")
-		}
+		checkAskPrompt(t, text, question)
 
 		return false, nil
 	}
@@ -45,7 +43,16 @@ func TestTerminalPaste(t *testing.T) {
 	pipe := request
 	pipe.Pipe = true
 
-	wantCode(t, login.Run(ctx, opts, pipe), "terminal-stdin")
+	termErr := login.Run(ctx, opts, pipe)
+	wantCode(t, termErr, "terminal-stdin")
+
+	if cli.Hint(termErr) != program+" auth login" {
+		t.Errorf("terminal-stdin hint = %q", cli.Hint(termErr))
+	}
+
+	agentOpts := opts
+	agentOpts.DetectAgent = func() bool { return true }
+	wantCode(t, login.Run(ctx, agentOpts, request), interactiveRequired)
 
 	waiting, saw := terminalOutput(person)
 	done := typeAtPrompt(ctx, t, opts, request, person, waiting, "\x1b[200~"+paste+"\x1b[201~\r")
@@ -160,7 +167,7 @@ func terminalOutput(person *os.File) (<-chan struct{}, <-chan string) {
 			n, err := person.Read(buf)
 			shown.Write(buf[:n])
 
-			if !ready && strings.Contains(shown.String(), "Ctrl+D.") {
+			if !ready && strings.Contains(shown.String(), "Ctrl+D when done: ") {
 				close(waiting)
 
 				ready = true
@@ -184,6 +191,12 @@ func assertHidden(ctx context.Context, t *testing.T, saw <-chan string, paste st
 	case shown := <-saw:
 		if strings.Contains(shown, paste) || strings.Contains(shown, paste[:32]) {
 			t.Fatal("the terminal echoed the paste")
+		}
+
+		for _, want := range []string{"it stays hidden", "Enter", "Ctrl+D"} {
+			if !strings.Contains(shown, want) {
+				t.Errorf("prompt missing %q: %q", want, shown)
+			}
 		}
 	case <-ctx.Done():
 		t.Fatal("the terminal did not close")
@@ -217,7 +230,7 @@ func longPaste(t *testing.T) string {
 	const repeats = 2100
 
 	paste, err := (joinstring.JoinString{
-		Address: "https://af.example.test:8444", TrustDomain: "example.test",
+		Address: testServer, TrustDomain: testDomain,
 		TrustBundle: []byte(`{"padding":"` + strings.Repeat("p", repeats) + `"}`),
 		JoinToken:   spiffe.NewSecret(fixtureProof),
 	}).Encode("afakt_af_")

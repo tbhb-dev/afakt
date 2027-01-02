@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/authfailure"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/confirm"
 	"go.tbhb.dev/afakt/internal/platform/cli/tokeninput"
@@ -26,6 +28,10 @@ const (
 )
 
 var (
+	_ error = (*pflag.InvalidValueError)(nil)
+	_ error = (*pflag.NotExistError)(nil)
+	_ error = (*pflag.ValueRequiredError)(nil)
+
 	errArgument = errors.New("the only argument is -, which reads standard input")
 	errSource   = errors.New("give either - or --token-file")
 	errFlag     = errors.New("invalid flag or flag value")
@@ -74,8 +80,8 @@ func NewCmdLogin(opts Options, run Runner) *cobra.Command {
 	cmd.Example = "  " + opts.Program + " auth login\n  " +
 		opts.Program + " auth login - --yes < signin.txt"
 	cmd.Args = cli.WrapArgs(arguments)
-	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, _ error) error {
-		return cli.FlagErrorFunc(cmd, errFlag)
+	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return cli.FlagErrorFunc(cmd, safeFlagError(err))
 	})
 
 	flags := cmd.Flags()
@@ -86,6 +92,52 @@ func NewCmdLogin(opts Options, run Runner) *cobra.Command {
 	cmd.RunE = bind(opts, run, &request)
 
 	return cmd
+}
+
+func safeFlagError(err error) error {
+	if _, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
+		return err
+	}
+
+	if required, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+		if short := required.GetSpecifiedShortnames(); short == "" || len(short) == 1 {
+			return err
+		}
+
+		return errFlag
+	}
+
+	if missing, ok := errors.AsType[*pflag.NotExistError](err); ok {
+		if short := missing.GetSpecifiedShortnames(); short != "" {
+			if len(short) == 1 {
+				return err
+			}
+
+			return errFlag
+		}
+
+		if isOptionName(missing.GetSpecifiedName()) {
+			return err
+		}
+	}
+
+	return errFlag
+}
+
+func isOptionName(name string) bool {
+	const maxFlagLen = 24
+	if len(name) == 0 || len(name) > maxFlagLen {
+		return false
+	}
+
+	for i := range len(name) {
+		char := name[i]
+		if (char < 'a' || char > 'z') && char != '-' {
+			return false
+		}
+	}
+
+	return true
 }
 
 func arguments(_ *cobra.Command, args []string) error {
@@ -147,8 +199,7 @@ func Run(ctx context.Context, opts Options, request Request) error {
 
 	join, ok := decode(text)
 	if !ok {
-		return cli.NewCodeError("invalid-sign-in-string",
-			"Copy the whole sign-in string from "+opts.Admin+" auth token create.")
+		return invalidSignInString(opts, request)
 	}
 
 	err = agree(ctx, opts, request, join)
@@ -158,8 +209,9 @@ func Run(ctx context.Context, opts Options, request Request) error {
 
 	clientID, err := opts.AFID()
 	if err != nil {
-		return cli.NewCodeError("no-machine-id", cli.Escape(err.Error())+
-			". Initialize the machine ID, for example with systemd-machine-id-setup on Linux.")
+		return authfailure.Hinted("no-machine-id", authfailure.CleanText(err.Error())+
+			". Initialize the machine ID, for example with systemd-machine-id-setup on Linux.",
+			"systemd-machine-id-setup")
 	}
 
 	host, _ := opts.Hostname()
@@ -195,7 +247,10 @@ func decode(text string) (joinstring.JoinString, bool) {
 func writeResult(request Request, join joinstring.JoinString, made bool) error {
 	if request.Mode.Format == cli.ModeJSON {
 		return cli.WriteJSON(request.Out, map[string]any{
-			"address": join.Address, "trustDomain": join.TrustDomain, "newKey": made,
+			"schema_version": "v1",
+			"address":        join.Address,
+			"trust_domain":   join.TrustDomain,
+			"new_key":        made,
 		})
 	}
 
@@ -211,8 +266,10 @@ func writeResult(request Request, join joinstring.JoinString, made bool) error {
 
 func read(ctx context.Context, opts Options, request *Request) (string, error) {
 	if request.Pipe && cli.IsTerminal(opts.Process.Stdin) {
-		return "", cli.NewCodeError("terminal-stdin",
-			"Run "+opts.Program+" auth login to paste the string without showing it.")
+		command := opts.Program + " auth login"
+
+		return "", authfailure.Hinted("terminal-stdin",
+			"Run "+command+" to paste the string without showing it.", command)
 	}
 
 	hidden := !request.Pipe && request.File == ""
@@ -231,12 +288,12 @@ func readAtTerminal(
 ) (string, error) {
 	if request.Mode.Agent || request.Mode.Format != cli.ModeHuman ||
 		opts.Process.Getenv("CI") != "" {
-		return "", interactive(opts)
+		return "", interactive(opts, *request)
 	}
 
 	keyboard, screen, err := opts.Terminal()
 	if err != nil {
-		return "", interactive(opts)
+		return "", interactive(opts, *request)
 	}
 
 	defer func() { _, _ = keyboard.Close(), screen.Close() }()
@@ -246,33 +303,98 @@ func readAtTerminal(
 	}
 
 	if hidden {
-		return secret(ctx, keyboard, screen)
+		return secret(ctx, opts, keyboard, screen)
 	}
 
 	return readSource(opts, request)
 }
 
 func readSource(opts Options, request *Request) (string, error) {
+	var (
+		text string
+		err  error
+	)
+
 	if request.Pipe {
-		return tokeninput.ReadStdin(opts.Process.Stdin)
+		text, err = tokeninput.ReadStdin(opts.Process.Stdin)
+	} else {
+		text, err = tokeninput.ReadFile(request.File)
 	}
 
-	return tokeninput.ReadFile(request.File)
+	if err == nil {
+		return text, nil
+	}
+
+	return "", sourceError(opts, *request, err)
 }
 
-func secret(ctx context.Context, keyboard, screen *os.File) (string, error) {
+func sourceError(opts Options, request Request, err error) error {
+	create := opts.Admin + " auth token create"
+
+	if errors.Is(err, tokeninput.ErrInvalidUTF16) {
+		source := "The piped sign-in string"
+		if request.File != "" {
+			source = "The file of --token-file"
+		}
+
+		return authfailure.Hinted("invalid-utf16",
+			source+" starts as UTF-16 and isn't valid UTF-16. "+
+				"Copy the whole sign-in string from "+create+".", create)
+	}
+
+	if request.Pipe {
+		retry := opts.Program + " auth login - --yes"
+
+		return authfailure.Hinted("stdin-unreadable",
+			"Can't read the piped sign-in string from standard input. Run "+retry+" again.",
+			retry)
+	}
+
+	retry := opts.Program + " auth login --token-file PATH"
+
+	return authfailure.Hinted("token-file-unreadable",
+		authfailure.CleanText(err.Error())+" Check the file and run "+retry+".", retry)
+}
+
+func invalidSignInString(opts Options, request Request) error {
+	create := opts.Admin + " auth token create"
+	prefix := ""
+
+	switch {
+	case request.File != "":
+		prefix = "The file of --token-file doesn't hold a valid sign-in string. "
+	case request.Pipe:
+		prefix = "The piped input doesn't hold a valid sign-in string. "
+	}
+
+	return authfailure.Hinted("invalid-sign-in-string",
+		prefix+"Copy the whole sign-in string from "+create+".", create)
+}
+
+func secret(ctx context.Context, opts Options, keyboard, screen *os.File) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
 	session := cliprompt.New(keyboard, screen, func() { cancel(new(cli.CancelError)) })
 	defer session.Close()
 
-	value, err := session.Secret(ctx, "Paste the sign-in string, then press Ctrl+D.")
-	if errors.Is(err, cliprompt.ErrCanceled) {
-		return "", new(cli.CancelError)
-	}
+	const prompt = "Paste the sign-in string (it stays hidden).\n" +
+		"Press Enter after pasting, or Ctrl+D when done: "
 
-	return string(value), err
+	value, err := session.Secret(ctx, prompt)
+
+	switch {
+	case errors.Is(err, cliprompt.ErrCanceled):
+		return "", new(cli.CancelError)
+	case errors.Is(err, cliprompt.ErrTooLong):
+		create := opts.Admin + " auth token create"
+
+		return "", authfailure.Hinted("sign-in-string-too-long",
+			"The pasted sign-in string is too long. "+
+				"Copy the whole sign-in string from "+create+".", create)
+	default:
+		return string(value), err
+	}
 }
 
 func agree(ctx context.Context, opts Options, request Request, join joinstring.JoinString) error {
@@ -294,7 +416,7 @@ func agree(ctx context.Context, opts Options, request Request, join joinstring.J
 		"Sign in?")
 	switch {
 	case errors.Is(err, cliprompt.ErrInteractiveRequired):
-		return interactive(opts)
+		return interactive(opts, request)
 	case err != nil:
 		return err
 	case !yes:
@@ -304,7 +426,18 @@ func agree(ctx context.Context, opts Options, request Request, join joinstring.J
 	}
 }
 
-func interactive(opts Options) error {
-	return cli.NewCodeError("interactive-required",
-		"Run "+opts.Program+" auth login at a terminal, or pipe the string with - --yes.")
+func interactive(opts Options, request Request) error {
+	if request.File != "" {
+		command := opts.Program + " auth login --token-file PATH --yes"
+
+		return authfailure.Hinted("interactive-required",
+			"Run "+opts.Program+" auth login at a terminal, or pass --token-file PATH --yes.",
+			command)
+	}
+
+	command := opts.Program + " auth login - --yes"
+
+	return authfailure.Hinted("interactive-required",
+		"Run "+opts.Program+" auth login at a terminal, or pipe the string with - --yes.",
+		command)
 }

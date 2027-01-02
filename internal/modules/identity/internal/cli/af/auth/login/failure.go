@@ -30,10 +30,10 @@ func exchangeError(ctx context.Context, opts advice, err error) error {
 		message := "The sign-in may have worked. Run " + login +
 			" with the same string within five minutes, or get a new one with " + create + "."
 		if ctx.Err() != nil {
-			return &interrupted{message}
+			return &interrupted{message: message, hint: login}
 		}
 
-		return cli.NewCodeError("sign-in-unconfirmed", message)
+		return authfailure.Hinted("sign-in-unconfirmed", message, login)
 	case ctx.Err() != nil:
 		return new(cli.CancelError)
 	default:
@@ -46,28 +46,31 @@ func remoteFailure(opts advice, err error) error {
 
 	switch {
 	case errors.Is(err, identity.ErrAFUntrusted):
-		return cli.NewCodeError("server-untrusted",
-			"The server failed the trust check. Get a fresh string with "+create+".")
+		return authfailure.Hinted("server-untrusted",
+			"The server failed the trust check. Get a fresh string with "+create+".", create)
 	case errors.Is(err, identity.ErrAFBundle):
-		return cli.NewCodeError("invalid-sign-in-string", "Get a new string with "+create+".")
+		return authfailure.Hinted("invalid-sign-in-string",
+			"Get a new string with "+create+".", create)
 	case errors.Is(err, identity.ErrAFRemoteToken):
-		return cli.NewCodeError("invalid-token", "The token is invalid or expired. Run "+create+".")
+		return authfailure.Hinted("invalid-token",
+			"The token is invalid or expired. Run "+create+".", create)
 	case errors.Is(err, identity.ErrAFRemoteTokenUsed):
 		message := "Another sign-in used this token."
 		if used, ok := errors.AsType[*identity.AFUsedTokenError](err); ok {
 			message = "Another sign-in used token " + used.ID + "."
 		}
 
-		return cli.NewCodeError("token-used", message+
-			" Check "+opts.admin+" auth token list, then run "+create+".")
+		list := opts.admin + " auth token list"
+
+		return authfailure.Hinted("token-used",
+			message+" Check "+list+", then run "+create+".", list)
 	case errors.Is(err, identity.ErrAFWhoami), errors.Is(err, identity.ErrAFAnswer):
-		return cli.NewCodeError("invalid-sign-in-answer",
-			"The server did not confirm a usable certificate. Get a fresh string with "+create+".")
+		return authfailure.Hinted("invalid-sign-in-answer",
+			"The server did not confirm a usable certificate. Get a fresh string with "+create+".",
+			create)
 	case errors.Is(err, identity.ErrAFRemoteRefused):
-		return cli.NewCodeError(
-			"sign-in-refused",
-			"The server refused the sign-in. Run "+create+".",
-		)
+		return authfailure.Hinted("sign-in-refused",
+			"The server refused the sign-in. Run "+create+".", create)
 	case errors.Is(err, identity.ErrAFNoAnswer):
 		return unavailable(opts)
 	default:
@@ -83,47 +86,46 @@ func unavailable(opts advice) error {
 		advice = "Run " + login + " outside the Codex sandbox."
 	}
 
-	return cli.NewCodeError("server-unavailable", advice)
+	return authfailure.Hinted("server-unavailable", advice, login)
 }
 
-type interrupted struct{ message string }
+type interrupted struct{ message, hint string }
 
 func (e *interrupted) Error() string { return e.message }
+func (e *interrupted) Hint() string  { return e.hint }
 func (*interrupted) Unwrap() error   { return new(cli.CancelError) }
 
 func explain(opts advice, err error) error {
 	logout := opts.program + " auth logout"
-	file := logout + ", then " + opts.program + " auth login --key-in-file."
+	keyInFile := opts.program + " auth login --key-in-file"
+	file := logout + ", then " + keyInFile + "."
 
 	switch {
 	case errors.Is(err, identity.ErrInWorkload):
 		return cli.NewCodeError("in-workload", "A workload uses its own identity from the host.")
 	case errors.Is(err, identity.ErrKeychainLocked):
-		return cli.NewCodeError("keychain-locked", "Run security unlock-keychain, or "+file)
+		return authfailure.Hinted("keychain-locked",
+			"Run security unlock-keychain, or "+file, "security unlock-keychain")
 	case errors.Is(err, identity.ErrKeychainDenied):
-		return cli.NewCodeError("keychain-denied", "Use a signed release of af, or run "+file)
+		return authfailure.Hinted("keychain-denied",
+			"Use a signed release of af, or run "+file, logout)
 	case errors.Is(err, identity.ErrNoLocalKeyStore):
-		return cli.NewCodeError(
-			"no-key-store",
+		return authfailure.Hinted("no-key-store",
 			"Sign in with --key-in-file or "+keyInFileEnv+"=true. Run "+logout+" first if needed.",
-		)
+			keyInFile)
 	case errors.Is(err, identity.ErrKeyInSystemStore):
-		return cli.NewCodeError(
-			"key-in-system-store",
-			"The key is in the system store. Run "+logout+" first.",
-		)
+		return authfailure.Hinted("key-in-system-store",
+			"The key is in the system store. Run "+logout+" first.", logout)
 	case errors.Is(err, identity.ErrKeyUnreadable):
 		name := strings.TrimPrefix(err.Error(), identity.ErrKeyUnreadable.Error()+": ")
 
-		return cli.NewCodeError(
-			"key-unreadable",
-			cli.Escape(name)+". Run "+logout+" and sign in again.",
-		)
+		return authfailure.Hinted("key-unreadable",
+			authfailure.CleanText(name)+". Run "+logout+" and sign in again.", logout)
 	case errors.Is(err, identity.ErrNotSignedIn):
-		return cli.NewCodeError(
-			"not-signed-in",
-			"Get a new string with "+opts.admin+" auth token create.",
-		)
+		create := opts.admin + " auth token create"
+
+		return authfailure.Hinted("not-signed-in",
+			"Get a new string with "+create+".", create)
 	case errors.Is(err, identity.ErrBrokenSignIn):
 		return authfailure.BrokenSignIn(opts.program)
 	default:

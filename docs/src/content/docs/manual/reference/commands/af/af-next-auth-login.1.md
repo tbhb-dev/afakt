@@ -28,7 +28,7 @@ af-next auth login [- | --token-file PATH] [--yes] [--key-in-file]
 
 ## Description
 
-Run `afakt-next auth token create` on the server. The string expires in five minutes. At a terminal, run `af-next auth login`, paste the string at the hidden prompt, and press Ctrl+D.
+Run `afakt-next auth token create` on the server. The string expires in five minutes. At a terminal, run `af-next auth login`, paste the string at the hidden prompt, and press Enter after pasting or Ctrl+D when done.
 
 Check the server address and trust domain at the prompt, then enter `y` to let `af-next` start, read, and stop runs and workloads there. In scripts, pipe the string into `af-next auth login - --yes`.
 
@@ -49,6 +49,19 @@ Workloads already have an identity from the host, so sign in from outside the wo
 
 `--key-in-file`
 : Store the private key in a file. Set `AFAKT_AF_KEY_IN_FILE=true` to select it in a script. Sign out before changing the store of an existing key.
+
+`--json`
+: Write the sign-in result as JSON.
+
+## JSON output
+
+The result is one object. `schema_version` is `v1`.
+
+| Field | What it contains |
+| --- | --- |
+| `address` | The server address. |
+| `trust_domain` | The server's trust domain. |
+| `new_key` | Whether `af-next` created a new private key. |
 
 ## Exit status
 
