@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/logout"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/status"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
@@ -15,6 +16,7 @@ import (
 // Options supplies the three auth commands.
 type Options struct {
 	Login  login.Options
+	Logout logout.Options
 	Status status.Options
 }
 
@@ -27,6 +29,7 @@ func NewCmdAuth(opts Options) *cobra.Command {
 	cmd.AddCommand(
 		login.NewCmdLogin(opts.Login, login.Run),
 		status.NewCmdStatus(opts.Status, status.Run),
+		logout.NewCmdLogout(opts.Logout, logout.Run),
 	)
 
 	return cmd
