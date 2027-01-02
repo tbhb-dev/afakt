@@ -194,9 +194,12 @@ try {
   await accessible()
   await page.locator("main").getByRole("link", { name: "afakt", exact: true }).click()
   await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
-  assert.equal(await page.locator("main li li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
+  assert.equal(await page.locator("h1").textContent(), "Systems")
   await accessible()
-  await page.locator("main").getByRole("link", { name: `${total} requirements`, exact: true }).click()
+  await page.getByRole("link", { name: "all faults", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/faults\/$/)
+  await page.goBack()
+  await page.getByRole("link", { name: "all requirements", exact: true }).click()
   await page.waitForURL(list)
   await page.getByRole("link", { name: "About afakt", exact: true }).click()
   await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
@@ -309,7 +312,7 @@ try {
   await accessible()
 
   for (const file of systems.keys()) assert.deepEqual(rowsOf(copied(address(file))), listed(inside(file)), file)
-  for (const name of ["afakt", "supervisor"]) {
+  for (const name of ["command-line-tool", "supervisor"]) {
     const file = `src/systems/${name}.yaml`
     await page.goto(new URL(address(file), list).href)
     assert.deepEqual((await shown()).find(({ title }) => title === "Faults").faults, listed(inside(file)), name)
@@ -317,6 +320,29 @@ try {
   const idle = [...systems.keys()].find(file => !inside(file).length)
   await page.goto(new URL(address(idle), list).href)
   assert.ok(await page.getByText("This system has no known faults yet.", { exact: true }).isVisible(), idle)
+
+  // Each system but afakt is a row under the system that it's a part of, with its requirements counted.
+  const systemList = new URL("/knowledge/engineering/systems/", list).href
+  await page.goto(systemList)
+  assert.equal(await page.locator(".catalog li").count(), systems.size - 1)
+  for (const file of systems.keys()) {
+    const up = lineage(file).at(-2)
+    if (!up) continue
+    const row = page.locator(`.catalog li:has(a[href="${address(file)}"])`)
+    assert.equal(await row.getAttribute("data-path"), address(up).replace("/knowledge/engineering/systems/", ""), file)
+    const own = globSync(`src/requirements/${address(file).replace("/knowledge/engineering/systems/", "")}**/*.yaml`).length
+    const count = own ? `${own} requirement${own === 1 ? "" : "s"}` : "No requirements yet"
+    assert.equal(await row.getByText(count, { exact: true }).count(), 1, file)
+    const status = systems.get(file)["x-afakt-system-status"]
+    const badges = await row.locator(".page-status-badge").allTextContents()
+    assert.deepEqual(badges.map(badge => badge.toLowerCase()), status === "approved" ? [] : [status], file)
+  }
+
+  // The constraints' filter shows each name as the records write it.
+  await page.goto(new URL("/knowledge/engineering/constraints/", list).href)
+  const imposers = globSync("src/constraints/*.yaml").map(file => record(file)["x-afakt-constraint"]["imposed-by"].replaceAll("`", ""))
+  const labels = await page.locator('.catalog input[name="imposed-by"]').evaluateAll(boxes => boxes.map(box => box.nextSibling.textContent.trim()))
+  assert.deepEqual(labels.sort(), [...new Set(imposers)].sort())
 
   // Without scripts the whole list shows, and the filter doesn't.
   const plain = await browser.newPage({ javaScriptEnabled: false })

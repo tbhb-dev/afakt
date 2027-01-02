@@ -1,0 +1,46 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { status } from "@afakt/starlight-theme/status.mjs"
+import Catalog from "../../../../components/Catalog.astro"
+import { phrases } from "../../../../records/inline"
+import { capital, index, plain, requirementCount, systems } from "../../../../records/model"
+
+const all = await systems()
+// afakt contains every other system, so it has this list as its page and isn't a row.
+const [afakt, ...others] = all
+const row = async (system: (typeof all)[number]) => {
+  const { id, title, description, state, page, part } = system
+  return {
+    href: page,
+    title: capital(title),
+    names: [id],
+    search: id,
+    text: [phrases(description)],
+    facts: [requirementCount((await index(system)).flatMap(({ rows }) => rows))],
+    badge: status("System", state),
+    // The parts between afakt and the system itself.
+    values: { part: part.slice(1, -1).map(({ id }) => id), status: [state] },
+  }
+}
+// Each system with parts has a section. The one for afakt has no heading.
+const sections = (await Promise.all(all.map(async ({ path, part, title, page }) => ({
+  path,
+  level: part.length,
+  title: capital(title),
+  href: page,
+  rows: await Promise.all(others.filter(other => other.part.at(-2)!.page === page).map(row)),
+})))).filter(({ rows }) => rows.length)
+const titles = new Map(others.map(({ id, title }) => [id, capital(title)]))
+const groups = [
+  { name: "part", label: "Part", text: (id: string) => titles.get(id)!, inOrder: true },
+  { name: "status", label: "Status", text: (state: string) => status("System", state).label },
+]
+const lead = plain(afakt!.description)
+---
+<StarlightPage frontmatter={{ type: "System List", title: "Systems", description: lead, header: { note: `${others.length} systems`, lead }, tableOfContents: false }}>
+  <p>See <a href={afakt!.href}>all requirements</a> and <a href="/knowledge/engineering/faults/">all faults</a>.</p>
+  <Catalog things="systems" {groups} {sections} />
+</StarlightPage>

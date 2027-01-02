@@ -376,6 +376,7 @@ js_test(
     name = "search_test",
     size = "medium",
     data = PAGES + RECORDS + [
+        "src/records/filter.ts",
         "src/records/text.ts",
         "src/records/texts.json",
         "terms.mjs",

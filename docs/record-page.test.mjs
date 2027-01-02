@@ -39,6 +39,12 @@ const records = [
     labels: ["ID", "Defined as"],
     sections: ["relationships", "calls-to-action", "attributes", "expiry-values", "state-values", "type-values", "never-shown"],
   },
+  {
+    path: "knowledge/engineering/systems/command-line-tool/",
+    id: "command-line-tool",
+    labels: ["ID", "Part of"],
+    sections: ["contains", "requirements", "faults"],
+  },
 ]
 
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
@@ -79,12 +85,14 @@ try {
       seen.push({ looks: await looks(), title: await page.locator("h1").evaluate(title => parseFloat(getComputedStyle(title).fontSize)) })
       await accessible()
     }
-    const [requirement, constraint, need, object] = seen
+    const [requirement, constraint, need, object, system] = seen
     for (const other of seen.slice(1)) assert.deepEqual(other.looks, requirement.looks, `${width}px`)
     assert.equal(constraint.title, requirement.title, `Both sentence titles have the same size at ${width}px`)
     assert.equal(need.title, object.title, `Both name titles have the same size at ${width}px`)
+    assert.equal(system.title, object.title, `A system's name has that size too at ${width}px`)
     assert.ok(requirement.title < object.title, `A sentence as the title has smaller text at ${width}px`)
   }
+  await page.goto(new URL(records[3].path, server.resolvedUrls.local[0]).href)
   assert.ok(await page.locator(".sl-markdown-content table").evaluateAll(tables => tables.some(table => table.scrollWidth > table.clientWidth)),
     "A table of the object is wider than a phone")
   assert.deepEqual(errors, [])

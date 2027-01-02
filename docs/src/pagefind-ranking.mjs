@@ -31,8 +31,12 @@ export const options = ({ ranking, ...others } = {}) =>
 export async function search(term, options) {
   const found = await find(term, options)
   if (options?.sort) return found
-  const exact = names.get(fold(term ?? ""))
-  const score = result => result.id === exact ? Infinity : result.score * (factors.get(result.id) ?? 1)
+  const exact = names.get(fold(term ?? "")) ?? []
+  // The pages with that name come first, in their order.
+  const score = result => {
+    const at = exact.indexOf(result.id)
+    return at < 0 ? result.score * (factors.get(result.id) ?? 1) : Number.MAX_VALUE / (at + 1)
+  }
   found?.results.sort((a, b) => score(b) - score(a))
   return found
 }
@@ -43,7 +47,7 @@ export default function rank(files) {
   for (const name of ["pagefind.js", "pagefind-entry.json"]) {
     if (!files.some(({ path }) => path === name)) throw new Error(`Pagefind index has no ${name}.`)
   }
-  const names = []
+  const names = new Map()
   const factors = []
   let fragments = 0
   for (const { path, content } of files) {
@@ -51,13 +55,17 @@ export default function rank(files) {
     if (!id) continue
     fragments++
     const { url, meta } = JSON.parse(gunzipSync(content).toString().replace(/^pagefind_dcd/, ""))
-    for (const name of JSON.parse(meta.names ?? "[]")) names.push([fold(name), id])
+    for (const name of JSON.parse(meta.names ?? "[]").map(fold)) {
+      const others = names.get(name) ?? []
+      // A term explains its word, so it comes before a record with the same name.
+      names.set(name, url.startsWith("/knowledge/terms/") ? [id, ...others] : [...others, id])
+    }
     const start = Object.keys(FACTORS).find(start => url.startsWith(start))
     if (start) factors.push([id, FACTORS[start]])
   }
   if (fragments === 0) throw new Error("Pagefind index has no fragments.")
   return [
     ...files.map(({ path, content }) => ({ path: path === "pagefind.js" ? "pagefind-engine.js" : path, content })),
-    { path: "pagefind.js", content: script(names, factors) },
+    { path: "pagefind.js", content: script([...names], factors) },
   ]
 }
