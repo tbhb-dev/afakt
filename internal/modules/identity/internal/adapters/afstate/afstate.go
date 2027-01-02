@@ -36,8 +36,8 @@ const (
 	// itemName is outside afakt/, where a server of the same user deletes what it
 	// has no record of.
 	itemName = "afakt-af/key"
-	// workloadMarker is there inside a workload only.
-	workloadMarker = "/.afakt"
+	// WorkloadMarker is there inside a workload only.
+	WorkloadMarker = "/.afakt"
 )
 
 // SystemStore is the system's store of secrets, as the host's driver is.
@@ -57,7 +57,7 @@ type State struct {
 
 // New returns the state in folder, which [Folder] names.
 func New(folder string, store SystemStore) *State {
-	return &State{folder: folder, store: store, marker: workloadMarker, inFile: keyplace.InFile()}
+	return &State{folder: folder, store: store, marker: WorkloadMarker, inFile: keyplace.InFile()}
 }
 
 // Format masks all of it. fmt follows a pointer into a store that holds keys.
@@ -137,14 +137,15 @@ func (s *State) Inspect() (identity.LocalSignIn, string, error) {
 	return record.LocalSignIn, location, nil
 }
 
+// Inside sets the marker that identifies a workload.
+func (s *State) Inside(path string) { s.marker = path }
+
 func (s *State) path(name string) string { return filepath.Join(s.folder, name) }
 
-// OutsideWorkload fails before the command reads credentials inside a workload.
-func OutsideWorkload() error { return outsideWorkload(workloadMarker) }
+func (s *State) outsideWorkload() error { return OutsideWorkload(s.marker) }
 
-func (s *State) outsideWorkload() error { return outsideWorkload(s.marker) }
-
-func outsideWorkload(marker string) error {
+// OutsideWorkload fails when marker identifies a workload.
+func OutsideWorkload(marker string) error {
 	_, err := os.Lstat(marker)
 
 	switch {
