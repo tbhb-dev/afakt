@@ -8,10 +8,10 @@
 package main
 
 import (
+	"context"
 	"io"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -502,6 +503,7 @@ func TestWorkloadAPIModelServerStops(t *testing.T) {
 	}
 }
 
+// The old model headers grant no access on any server listener.
 func TestWorkloadAPIModelRefusesOldHeadersWithoutToken(t *testing.T) {
 	t.Parallel()
 
@@ -509,37 +511,29 @@ func TestWorkloadAPIModelRefusesOldHeadersWithoutToken(t *testing.T) {
 	mine := rig.claims(primary)
 	calls, asked := rig.provider.calls.Load(), rig.store.asked.Load()
 
-	oldHeaders := func(request *http.Request) {
-		request.Header.Set("Content-Type", "message/http")
-		request.Header.Set("X-Forwarded-Host", "llm.afakt.internal")
-		request.Header.Set("Afakt-Workload-Id", mine.workload)
-		request.Header.Set("Afakt-Profile", primary)
+	got := rig.do(rig.client, requestWithOldModelHeaders(t, rig.workloads, mine.workload))
+	if got.status != http.StatusUnauthorized || got.header.Get(gatewayCode) != tokenInvalid {
+		t.Errorf("workload API: %s %s", got, got.body)
 	}
 
-	got := rig.ask("", harnessRequest(whole), oldHeaders)
-	if !got.is(http.StatusUnauthorized, tokenInvalid) {
-		t.Errorf("workload API: %s", got)
-	}
+	check := func(name string, client *http.Client, address string, want int) {
+		t.Helper()
 
-	if callerstest.Named {
-		for _, path := range []string{filepath.Join(rig.dir, linkSocketFile), rig.apiSocket()} {
-			request, err := http.NewRequestWithContext(
-				t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
-			)
-			if err != nil || request == nil {
-				t.Fatal(err)
-
-				return
-			}
-
-			oldHeaders(request)
-
-			got := rig.do(unixClient(path), request)
-			if got.status != http.StatusNotFound {
-				t.Errorf("%s: %s %s", filepath.Base(path), got, got.body)
-			}
+		answer := rig.do(client, requestWithOldModelHeaders(t, address, mine.workload))
+		if answer.status != want {
+			t.Errorf("%s: %s %s, want %d", name, answer, answer.body, want)
 		}
 	}
+
+	check("worker API (joined)", rig.member.held(), rig.address, http.StatusNotFound)
+	check("worker API (stranger)", rig.client, rig.address, http.StatusNotFound)
+	check("health listener", tcpClient(), rig.health, http.StatusForbidden)
+
+	if callerstest.Named {
+		check("API socket", unixClient(rig.apiSocket()), testAPI, http.StatusNotFound)
+	}
+
+	checkModelHeadersOnWeb(t, rig.testServer, mine.workload)
 
 	if now := rig.provider.calls.Load(); now != calls {
 		t.Errorf("%d requests reached the provider", now-calls)
@@ -547,5 +541,53 @@ func TestWorkloadAPIModelRefusesOldHeadersWithoutToken(t *testing.T) {
 
 	if now := rig.store.asked.Load(); now != asked {
 		t.Errorf("the gateway asked the secret store %d times", now-asked)
+	}
+}
+
+func requestWithOldModelHeaders(t *testing.T, address, workloadID string) *http.Request {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost, address+modelPath, harnessRequest(whole),
+	)
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	request.Header.Set("Content-Type", "message/http")
+	request.Header.Set("X-Forwarded-Host", "llm.afakt.internal")
+	request.Header.Set("Afakt-Workload-Id", workloadID)
+	request.Header.Set("Afakt-Profile", primary)
+
+	return request
+}
+
+func checkModelHeadersOnWeb(t *testing.T, server *testServer, workloadID string) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	address, done := startWebServer(ctx, t, shortfoldertest.Data(t))
+
+	request := requestWithOldModelHeaders(t, "http://"+address, workloadID)
+	if request == nil {
+		return
+	}
+
+	request.Host = strings.TrimPrefix(testOrigin, "http://")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
+
+	got := server.do(tcpClient(), request)
+	if got.status != http.StatusMethodNotAllowed {
+		t.Errorf("web listener: %s %s, want 405", got, got.body)
+	}
+
+	cancel()
+
+	if code := <-done; code != 0 {
+		t.Fatalf("web server exit = %d", code)
 	}
 }

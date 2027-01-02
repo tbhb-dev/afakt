@@ -147,6 +147,7 @@ type testServer struct {
 	address   string     // Of the worker API, as https://host:port.
 	front     *portRelay // The port in front of the worker API, or nil.
 	workloads string     // Of the workload API, in the same form.
+	health    string     // Of the health listener, as http://host:port.
 	// remote are the muxes of the worker API and the workload API.
 	remote []*http.ServeMux
 	cancel context.CancelFunc
@@ -309,7 +310,7 @@ func (s *testServer) start(args ...string) {
 	s.t.Helper()
 	s.launch(args...)
 
-	listeners := []string{"api", "link", "health"}
+	listeners := []string{"api", "health"}
 	if s.hasOrigin() {
 		listeners = append(listeners, workerAPIListener, workloadAPIListener)
 	}
@@ -318,6 +319,8 @@ func (s *testServer) start(args ...string) {
 		address := s.await(listener)
 
 		switch listener {
+		case healthListener:
+			s.health = "http://" + address
 		case workerAPIListener:
 			if s.front != nil {
 				s.front.lead(address)

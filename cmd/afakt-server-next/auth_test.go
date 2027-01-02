@@ -67,7 +67,7 @@ func TestAFRoutesAreOnlyOnTheSocket(t *testing.T) {
 	server := newTestServer(t)
 	muxes := map[string]*http.ServeMux{}
 	server.fixtures = func(_ *secretsserver.Module, deps moduleDeps) {
-		muxes["socket"], muxes["link"] = deps.apiMux, deps.linkMux
+		muxes["socket"] = deps.apiMux
 	}
 	server.start(append(server.workerAPIArgs(), afOriginFlag)...)
 
@@ -76,7 +76,7 @@ func TestAFRoutesAreOnlyOnTheSocket(t *testing.T) {
 	}
 
 	muxes["worker"], muxes["workload"] = server.remote[0], server.remote[1]
-	health := "http://" + server.await("health")
+	health := server.health
 
 	for _, route := range authRoutes() {
 		for name, mux := range muxes {

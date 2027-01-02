@@ -39,7 +39,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-On a Mac and Linux, the server's database, its lock file, `link.sock`, and the history of the built-in Temporal are in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
+On a Mac and Linux, `afakt-server` puts its database, its lock file, `link.sock`, and the history of the built-in Temporal in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
 ## Effect
 
@@ -53,7 +53,7 @@ Severity is 4, because people lose the work of those launches. If a cleanup tool
 
 ## Cause
 
-Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. The server in the new tree has no readiness checks for the database file, lock file, or either socket. Probability is 2, a guess.
+Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. The readiness checks in `afakt-server-next` leave removal of the database file, lock file, and API socket undetected. Probability is 2, a guess.
 
 ## Prevention
 

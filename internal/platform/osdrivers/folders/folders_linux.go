@@ -47,14 +47,6 @@ func resolve(
 	paths := found(Own(assets))
 	paths.platform(lookup)
 
-	// Only the environment moves the link out of the state folder.
-	switch {
-	case filepath.IsAbs(assets.Env):
-		paths.Link = filepath.Join(assets.Env, "run", "link.sock")
-	case assets.Env == "" && filepath.IsAbs(paths.State):
-		paths.Link = filepath.Join(paths.State, "link.sock")
-	}
-
 	return Folders(paths), nil
 }
 
