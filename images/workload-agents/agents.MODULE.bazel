@@ -70,6 +70,47 @@ filegroup(name = "programs", srcs = glob(
     ]
 ]
 
+# Claude's release contains a standalone adapter and a separate copy of
+# Claude Code. The adapter can use the image's Claude Code instead.
+[
+    http_archive(
+        name = "claude_acp_" + arch,
+        build_file_content = """exports_files(["claude-agent-acp"])""",
+        sha256 = sha256,
+        url = "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-%s.tar.gz" % cpu,
+    )
+    for arch, cpu, sha256 in [
+        ("amd64", "x64", "2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f"),
+        ("arm64_v8", "arm64", "f6df703241e91656c9283fe3acfed5fcbd9137d419cf3e939e3f500356915972"),
+    ]
+]
+
+# The npm entry point bundles its JavaScript dependencies and uses CODEX_PATH
+# to start the image's Codex app-server.
+http_archive(
+    name = "codex_acp_npm",
+    build_file_content = """exports_files(["LICENSE", "dist/index.js", "package.json"])""",
+    sha256 = "f48fb195c509ddff3e9f881470bb96398f9decf449a87cb02f92567110aceb13",
+    strip_prefix = "package",
+    url = "https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.18.0.tgz",
+)
+
+# Use the same Node.js release as mise.lock. Keep the runtime private to the
+# Codex adapter so that it doesn't change the Node.js a workload selects.
+[
+    http_archive(
+        name = "codex_acp_node_" + arch,
+        build_file_content = """exports_files(["LICENSE", "bin/node"])""",
+        sha256 = sha256,
+        strip_prefix = "node-v26.15.0-linux-" + cpu,
+        url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-%s.tar.gz" % cpu,
+    )
+    for arch, cpu, sha256 in [
+        ("amd64", "x64", "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"),
+        ("arm64_v8", "arm64", "7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67"),
+    ]
+]
+
 # Antigravity's hashes are the digests of its GitHub release's assets.
 [
     http_archive(

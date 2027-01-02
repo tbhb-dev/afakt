@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mba0kmq2eyz85hk5aqwd0jg5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a workload uses the agents image
+  system: workload
+  shall: provide Agent Client Protocol (ACP) over standard input and output for Claude Code, Codex, and Antigravity
+x-afakt-reason: The server needs an ACP endpoint for each harness to start an interactive agent session.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  initialize-over-stdio:
+    method: test
+    level: part
+    shows: On Linux amd64 and arm64, each endpoint in the agents image returns its pinned version in a successful reply to `initialize` over standard input and output with networking disabled.

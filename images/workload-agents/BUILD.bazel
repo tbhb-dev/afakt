@@ -84,6 +84,43 @@ ARCHES = [
     for arch in ARCHES
 ]
 
+[
+    pkg_tar(
+        name = "claude_acp_" + arch,
+        extension = "tar.gz",
+        files = {"@claude_acp_%s//:claude-agent-acp" % arch: "opt/claude-acp/claude-agent-acp"},
+        mode = "0755",
+        owner = "0.0",
+        symlinks = {"usr/local/bin/claude-agent-acp": "/opt/claude-acp/claude-agent-acp"},
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+]
+
+[
+    pkg_tar(
+        name = "codex_acp_" + arch,
+        extension = "tar.gz",
+        files = {
+            "codex-acp.sh": "opt/codex-acp/codex-acp",
+            "@codex_acp_node_%s//:LICENSE" % arch: "opt/codex-acp/LICENSE.node",
+            "@codex_acp_node_%s//:bin/node" % arch: "opt/codex-acp/node",
+            "@codex_acp_npm//:LICENSE": "opt/codex-acp/LICENSE",
+            "@codex_acp_npm//:dist/index.js": "opt/codex-acp/dist/index.js",
+            "@codex_acp_npm//:package.json": "opt/codex-acp/package.json",
+        },
+        mode = "0644",
+        modes = {
+            "opt/codex-acp/codex-acp": "0755",
+            "opt/codex-acp/node": "0755",
+        },
+        owner = "0.0",
+        symlinks = {"usr/local/bin/codex-acp": "/opt/codex-acp/codex-acp"},
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+]
+
 # With these settings, Claude Code's first start asks nothing. It rewrites the
 # file, so the run user owns it. Each layer that adds files under /home/ubuntu
 # includes the directory with the base image's owner and mode.
@@ -177,14 +214,18 @@ genrule(
         base = "@agents_base_linux_" + arch,
         env = {
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+            "CLAUDE_CODE_EXECUTABLE": "/opt/claude/claude",
+            "CODEX_PATH": "/opt/codex/bin/codex",
             "DISABLE_AUTOUPDATER": "1",
         },
         labels = ":revision",
         tags = PRIVATE,
         tars = [
             ":claude_" + arch,
+            ":claude_acp_" + arch,
             ":claude_settings",
             ":codex_" + arch,
+            ":codex_acp_" + arch,
             ":codex_auth",
             ":agy_" + arch,
             ":agy_settings",
