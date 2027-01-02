@@ -43,6 +43,9 @@ func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) erro
 				return nil
 			}
 
+			// The store keeps it only for an instance without a stored patch.
+			after.Patch.Failure = report.PatchFailure
+
 			return saveInstance(ctx, c.store, workload, after)
 		})
 }

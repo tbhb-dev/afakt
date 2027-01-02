@@ -23,6 +23,10 @@ type reportStore interface {
 // ReportService refreshes the reports of joined workers, and tells them which
 // instances to prepare or stop, on the server that holds the database lock.
 type ReportService struct {
+	// WaitLimit is set by tests. It runs once the report is registered to receive
+	// wakeups and returns the maximum time to wait for one.
+	WaitLimit func(workloads.Report) time.Duration //exhaustruct:optional
+
 	store   reportStore
 	version string
 	tokens  CredentialTokens
@@ -366,6 +370,13 @@ func (s *ReportService) wait(
 	wake := make(chan struct{})
 	s.latest[identifier] = saved{run, sequence, control, wake, false}
 	s.mu.Unlock()
+
+	if s.WaitLimit != nil {
+		shorter, cancel := context.WithTimeout(ctx, s.WaitLimit(report))
+		ctx = shorter
+
+		defer cancel()
+	}
 
 	select {
 	case <-wake:

@@ -15,7 +15,7 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/afakt/port_test.go#TestPortTaken"
+  - test: "test/e2e/afakt-next/port_test.go#TestPortTaken"
     shows: real-service
   - test: "internal/adapter/inbound/httpapi/server_test.go#TestServeWeb"
     shows: real-service
@@ -25,10 +25,17 @@ x-afakt-tests:
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-break: [../../../../../requirements/server/port-taken.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [listen, listenOn, serveAll]
   - file: internal/adapter/inbound/httpapi/webhook.go
+    names: [listenUnanswered]
+  - file: internal/platform/httpserver/listen.go
+    names: [listen, listenUnanswered]
+  - file: internal/platform/httpserver/server.go
+    names: [Start]
+  - file: internal/modules/github/afaktserver/webhook.go
     names: [listenUnanswered]
 ---
 
@@ -39,6 +46,8 @@ x-afakt-code:
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real service |
 
 The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too. With `web_origin`, it also listens on port 8082 of `127.0.0.1` and `::1` for the web UI, and it needs each of those addresses. With `webhook_address`, it also needs port 8084 of that address for GitHub's webhooks.
+
+In `afakt-server-next`, the health listener takes a free port on `127.0.0.1` by default. If another program uses the port you specify with `--health-address`, the server exits.
 
 ## Effect
 
@@ -61,6 +70,8 @@ None.
 ## Detection
 
 The start fails in less than a second, with `listen on`, the address, and the system's reason. On a Mac or Linux, that's `bind: address already in use`. On Windows, it's `bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.` The error ends with `if the port is taken, choose another with --port`. It doesn't say which program has the port. By then, afakt has already opened its database and started its built-in services. If both programs can start on a Mac, you don't get an error.
+
+For the new server's health listener, the advice is `if the port is taken, choose another with --health-address`.
 
 For the web UI, the settings are part of the message:
 
@@ -89,6 +100,8 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 `server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. To use the same folder or database for another server, stop the first one before you start it.
 
 For a port that's taken, find the program. Use the port from the error if it isn't 8080. On a Mac or Linux, run `lsof -nP -iTCP:8080 -sTCP:LISTEN`. On Windows, `(Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess` in PowerShell prints its process number.
+
+For the health listener, give `--health-address` a free port or use port `0` to let the system choose one.
 
 When the web UI's port is the one that's taken, you can stop the other program. The other way is a free port in both `web_port` and `web_origin`. A missing address has its own fix, which is to list only existing ones in `web_addresses`. For the port for webhooks, you can also choose a free one in `webhook_port`, and then point the proxy or tunnel at it.
 

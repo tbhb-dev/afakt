@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
@@ -37,7 +38,7 @@ type Records interface {
 	ListCertificate(ctx context.Context, entry identity.ListedCertificate, now time.Time) error
 	// ReadCertificate fails with identity.ErrCertificateUnknown without an entry.
 	ReadCertificate(ctx context.Context, serial string) (identity.ListedCertificate, error)
-	DeleteWorkerCertificates(ctx context.Context, workerID string) error
+	DeleteSubjectCertificates(ctx context.Context, subjectID string) error
 	// ReadTokenKeys returns the rows of the token keys, the newest first.
 	ReadTokenKeys(ctx context.Context) ([]identity.TokenKey, error)
 	InsertTokenKey(ctx context.Context, key identity.TokenKey) error
@@ -80,14 +81,18 @@ type Deps struct {
 type Issuer struct {
 	deps Deps
 
+	// authority is nil before Start. Reading it takes no lock: a caller with a
+	// transaction open must not wait for the mutex, whose holder can wait for the
+	// database.
+	authority atomic.Pointer[loaded]
+
 	// The mutex guards the rest.
-	mutex     sync.Mutex
-	authority loaded
-	tokens    tokenKeys
-	server    *tls.Certificate
+	mutex  sync.Mutex
+	tokens tokenKeys
+	server *tls.Certificate
 }
 
-// loaded is the authority once it's here. Its certificate is nil before Start.
+// loaded is the authority once it's here.
 type loaded struct {
 	trustDomain spiffe.TrustDomain
 	certificate *x509.Certificate
@@ -130,17 +135,16 @@ func (i *Issuer) Start(ctx context.Context) error {
 		return fmt.Errorf("start the authority: %w", err)
 	}
 
-	var none loaded
-
 	// Nothing signs until the token keys are here too.
-	i.authority, i.server = none, nil
+	i.authority.Store(nil)
+	i.server = nil
 
 	err = i.openTokenKeys(ctx, i.deps.Now())
 	if err != nil {
 		return fmt.Errorf("start the authority: %w", err)
 	}
 
-	i.authority = authority
+	i.authority.Store(&authority)
 
 	return nil
 }
@@ -162,13 +166,14 @@ func (i *Issuer) Bundle() (identity.Bundle, error) {
 	}, nil
 }
 
-// started returns the authority. The caller has the mutex.
+// started returns the authority.
 func (i *Issuer) started() (loaded, error) {
-	if i.authority.certificate == nil {
+	authority := i.authority.Load()
+	if authority == nil {
 		return loaded{}, identity.ErrNotStarted
 	}
 
-	return i.authority, nil
+	return *authority, nil
 }
 
 // load opens the authority that the database has. It makes nothing.

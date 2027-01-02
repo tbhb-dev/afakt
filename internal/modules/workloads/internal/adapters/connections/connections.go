@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,11 @@ type Models interface {
 	Run(ctx context.Context) error
 }
 
+// Names has the names that the guest knows by a virtual address.
+type Names interface {
+	Name(address netip.Addr) (string, bool)
+}
+
 // Config is what a [Router] needs.
 type Config struct {
 	Log *slog.Logger
@@ -96,6 +102,8 @@ type Config struct {
 	Brokered []string
 	// Outside connects to every other destination.
 	Outside Dialer
+	// Names gives the name behind a virtual address. Nil has none.
+	Names Names
 }
 
 // Router gives each connection its way.
@@ -181,7 +189,24 @@ func (r *Router) route(name string, port uint16) (way, string) {
 	return nowhere, ""
 }
 
+// named puts the name of a lookup in place of the virtual address that a program connects to. A virtual address
+// that no lookup gave stays, and the dialer refuses its range.
+func (r *Router) named(name string) string {
+	address, err := netip.ParseAddr(name)
+	if err != nil || r.config.Names == nil {
+		return name
+	}
+
+	if known, found := r.config.Names.Name(address); found {
+		return known
+	}
+
+	return name
+}
+
 func (r *Router) carry(ctx context.Context, program Program) {
+	program.Name = r.named(program.Name)
+
 	switch to, host := r.route(program.Name, program.Port); to {
 	case model:
 		if !r.start() {

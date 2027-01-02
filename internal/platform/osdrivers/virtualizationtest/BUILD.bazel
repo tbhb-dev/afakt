@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "virtualizationtest",
+    testonly = True,
+    srcs = [
+        "virtualizationtest.go",
+        "virtualizationtest_darwin.go",
+        "virtualizationtest_other.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/virtualizationtest",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)

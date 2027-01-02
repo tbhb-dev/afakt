@@ -7,8 +7,6 @@
 # job becomes one package.
 # Add none: put new code for one system into internal/driver.
 ---
-internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
-internal/adapter/outbound/hcs/boottest/boot_test.go: the hypervisor for Windows hosts
 internal/adapter/outbound/secretstore/keychain_darwin.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in
@@ -32,7 +30,6 @@ internal/adapter/outbound/vmprovider/stage_test.go: needs vmimage, or the hyperv
 internal/adapter/outbound/vmprovider/stop_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server

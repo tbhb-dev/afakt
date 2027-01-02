@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 PATH = "/orgs/tbhb-dev/packages/container/afakt-base-alpine"
-OUTBOUND = "internal/adapter/outbound"
 SHALLOW = ("git", "rev-parse", "--is-shallow-repository")
 FETCH = ("git", "fetch", "--quiet", "origin", "main")
 LOG = (
@@ -670,14 +669,21 @@ def test_a_shallow_clone_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("folder", "count"), [("vmimage", 3), ("cloudhypervisor/boottest", 1)]
+    ("folder", "count"),
+    [
+        ("internal/adapter/outbound/vmimage", 3),
+        (
+            "internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest",
+            1,
+        ),
+    ],
 )
 def test_each_pin_file_counts(
     main: Path, monkeypatch: pytest.MonkeyPatch, folder: str, count: int
 ) -> None:
     # Under another name, the file's images would expire.
-    source = Path(prune_bases.__file__).parents[2] / OUTBOUND / folder
-    shutil.copytree(source, main / OUTBOUND / folder)
+    source = Path(prune_bases.__file__).parents[2] / folder
+    shutil.copytree(source, main / folder)
     commit(main)
     checkout(main, monkeypatch)
     assert len(pinned()) == count

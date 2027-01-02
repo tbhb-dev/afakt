@@ -87,6 +87,9 @@ type Config struct {
 	// MaxAnswer limits a buffered answer or a single stream read, in bytes.
 	// Zero is 16 MiB.
 	MaxAnswer int64
+	// Agent is the value of the Afakt-Agent header, which says which agent runs the
+	// program. Each request has it. Empty sends none. The client detects nothing.
+	Agent string //exhaustruct:optional
 }
 
 // Client sends each request once, and follows no redirect. It repeats only a
@@ -97,7 +100,8 @@ type Client struct {
 	timeout time.Duration
 	size    int64
 	through http.RoundTripper
-	kept    bool //exhaustruct:optional // The connection stays for the next request.
+	kept    bool   //exhaustruct:optional // The connection stays for the next request.
+	agent   string //exhaustruct:optional // [Config.Agent].
 }
 
 // New returns a client for one server.
@@ -108,6 +112,7 @@ func New(config Config) (*Client, error) {
 		size:    config.MaxAnswer,
 		through: nil,
 		kept:    config.TLS != nil,
+		agent:   config.Agent,
 	}
 
 	if client.timeout <= 0 {
@@ -268,6 +273,7 @@ func (c *Client) URL() string { return c.url }
 func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(request.Context())
 	request = request.WithContext(ctx)
+	c.name(request)
 
 	hasBody := request.Body != nil && request.Body != http.NoBody
 	stop := c.limitOpening(request, cancel, hasBody)
@@ -295,6 +301,15 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	}
 
 	return response, nil
+}
+
+// name puts the agent's header on a request, which is the client's own copy. Its
+// headers are still the caller's, who keeps them.
+func (c *Client) name(request *http.Request) {
+	if c.agent != "" {
+		request.Header = request.Header.Clone()
+		request.Header.Set(common.AgentHeader, c.agent)
+	}
 }
 
 func (c *Client) limitOpening(
@@ -490,8 +505,14 @@ func problem(response *http.Response, body []byte) *Error {
 	var refused Error
 
 	refused.Status, refused.Body, refused.Header = response.StatusCode, body, response.Header
-	// What doesn't decode leaves the code empty, which Error says.
-	_ = json.Unmarshal(body, &refused.Problem)
+
+	// A failed decode can leave fields populated. Keep only a fully decoded problem.
+	var decoded common.Error
+
+	err := json.Unmarshal(body, &decoded)
+	if err == nil {
+		refused.Problem = decoded
+	}
 
 	return &refused
 }

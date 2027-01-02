@@ -37,7 +37,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
-        "//internal/platform/typeid",
+        "//internal/platform/telemetry",
         "//sdk/go/workload",
         "//vendor/github.com/oapi-codegen/runtime",
     ],

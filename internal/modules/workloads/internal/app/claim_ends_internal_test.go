@@ -128,6 +128,10 @@ func (s *standInServer) End(ctx context.Context, report workloads.EndReport) err
 	})
 }
 
+func (*standInServer) StorePatch(context.Context, workloads.PatchUpload, io.Reader) error {
+	return errWorkerFixture
+}
+
 func (*standInServer) AppendOutput(
 	context.Context, workloads.OutputPart, io.Reader,
 ) (workloads.OutputAnswer, error) {
@@ -347,8 +351,28 @@ func TestOutcomeBeforeProof(t *testing.T) {
 		claimed := server.look()
 		if !slices.Equal(early, []string{"outcome"}) ||
 			!slices.Equal(claimed.messages, []string{"outcome", sentEnd}) || !claimed.marker ||
-			!strings.Contains(run.lines.String(), "virtual machine not proven gone") {
+			!strings.Contains(run.lines.String(), "dead instance not cleaned up") {
 			t.Errorf("%v, then %v", early, claimed.messages)
+		}
+	})
+}
+
+// An ended instance is cleaned once, which releases the room of its disk.
+func TestEndedInstanceCleanedOnce(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		instance := running(0)
+		ends(&instance)
+
+		folders := disksOf(instance)
+		run := startWorker(t, 1, folders, newStandIn(instance))
+
+		time.Sleep(time.Hour)
+		run.stop()
+
+		if !slices.Equal(folders.cleaned, []string{instance.InstanceID}) {
+			t.Errorf("cleaned %v", folders.cleaned)
 		}
 	})
 }

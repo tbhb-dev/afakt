@@ -20,7 +20,7 @@ func (s *Store) ListCertificate(
 	ctx context.Context, entry identity.ListedCertificate, now time.Time,
 ) error {
 	const insert = `INSERT INTO identity_certificates
-		(id, created_at, serial_number, worker_id, key_sha256, valid_until)
+		(id, created_at, serial_number, subject_id, key_sha256, valid_until)
 		VALUES ($1,$2,$3,$4,$5,$6)`
 
 	key, err := s.newID("certificate", now)
@@ -35,7 +35,7 @@ func (s *Store) ListCertificate(
 			return err
 		}
 
-		_, err = s.exec(ctx, insert, key, s.db.TimeValue(now), entry.Serial, entry.WorkerID,
+		_, err = s.exec(ctx, insert, key, s.db.TimeValue(now), entry.Serial, entry.SubjectID,
 			entry.KeySHA256, s.db.TimeValue(entry.ValidUntil))
 
 		return err
@@ -51,7 +51,7 @@ func (s *Store) ListCertificate(
 func (s *Store) ReadCertificate(
 	ctx context.Context, serial string,
 ) (identity.ListedCertificate, error) {
-	const query = `SELECT serial_number, worker_id, key_sha256, valid_until
+	const query = `SELECT serial_number, subject_id, key_sha256, valid_until
 		FROM identity_certificates WHERE serial_number=$1`
 
 	var (
@@ -62,7 +62,7 @@ func (s *Store) ReadCertificate(
 	querier, err := s.db.Querier(ctx)
 	if err == nil {
 		err = querier.QueryRowContext(ctx, query, serial).
-			Scan(&entry.Serial, &entry.WorkerID, &entry.KeySHA256, &until)
+			Scan(&entry.Serial, &entry.SubjectID, &entry.KeySHA256, &until)
 	}
 
 	switch {
@@ -77,11 +77,11 @@ func (s *Store) ReadCertificate(
 	}
 }
 
-// DeleteWorkerCertificates deletes all entries of one worker.
-func (s *Store) DeleteWorkerCertificates(ctx context.Context, workerID string) error {
-	_, err := s.exec(ctx, "DELETE FROM identity_certificates WHERE worker_id=$1", workerID)
+// DeleteSubjectCertificates deletes all entries of one subject.
+func (s *Store) DeleteSubjectCertificates(ctx context.Context, subjectID string) error {
+	_, err := s.exec(ctx, "DELETE FROM identity_certificates WHERE subject_id=$1", subjectID)
 	if err != nil {
-		return fmt.Errorf("delete a worker's entries: %w", err)
+		return fmt.Errorf("delete a subject's entries: %w", err)
 	}
 
 	return nil

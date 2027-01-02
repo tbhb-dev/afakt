@@ -5,6 +5,8 @@
 package worker
 
 import (
+	"time"
+
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
@@ -21,7 +23,7 @@ func NewCmdWorker(deps factory.Factory) *cobra.Command {
 	cmd := start.NewCmdStart(deps.StartWorker)
 	cmd.Use = "worker"
 	cmd.AddCommand(start.NewCmdStart(deps.StartWorker))
-	cmd.AddCommand(list.NewCmdList(deps, list.Run))
+	cmd.AddCommand(list.NewCmdList(deps, time.Now, list.Run))
 	cmd.AddCommand(remove.NewCmdRemove(deps, remove.Run))
 	cmd.AddCommand(label.NewCmdLabel(deps, label.Run))
 	cmd.AddCommand(cordon.NewCmdCordon(deps, cordon.Run))

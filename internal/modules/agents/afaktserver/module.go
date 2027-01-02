@@ -17,11 +17,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/activities"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/temporal"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/workflows"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
 // sweepPause is how often [Module.Run] looks for launches without a workflow.
@@ -46,6 +48,8 @@ type Deps struct {
 	// ProjectID is the ID of the server's project.
 	ProjectID string
 	Log       *slog.Logger
+	// Telemetry is where the module records its launches. Nil records only log lines.
+	Telemetry *telemetry.Providers
 }
 
 // Module is the module of agents in the server.
@@ -65,14 +69,19 @@ func New(deps Deps) (*Module, error) {
 
 	saved := store.New(deps.DB)
 
+	records := launchrecords.New(deps.Telemetry, deps.Log)
+
 	return &Module{
 		log: deps.Log,
 		service: app.Service{
 			ProjectID: deps.ProjectID, Store: saved, Profiles: deps.Profiles,
 			Workflows: temporal.Launches{Client: deps.Temporal, Queue: deps.TaskQueue},
+			Records:   records,
+			Patches:   deps.Workloads,
 		},
 		runner: app.Runner{
-			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Log: deps.Log,
+			ProjectID: deps.ProjectID, Store: saved, Workloads: deps.Workloads, Records: records,
+			Log: deps.Log,
 		},
 	}, nil
 }
@@ -94,6 +103,11 @@ func (m *Module) Submit(ctx context.Context, launch agents.Launch) (string, erro
 // Result says how a launch ended, see [app.Service.Result].
 func (m *Module) Result(ctx context.Context, launchID string) (agents.Result, error) {
 	return m.service.Result(ctx, launchID)
+}
+
+// Patch returns the stored patch of a launch, see [app.Service.Patch].
+func (m *Module) Patch(ctx context.Context, launchID string) ([]byte, error) {
+	return m.service.Patch(ctx, launchID)
 }
 
 // Run starts the workflows of launches that have none, at once and then from time to

@@ -10,13 +10,18 @@ repo_files()
 go_library(
     name = "identity",
     srcs = [
+        "af.go",
+        "af_requests.go",
         "authority.go",
         "certificate.go",
         "config.go",
         "doc.go",
         "errors.go",
         "lifetimes.go",
+        "local_signin.go",
+        "remote_errors.go",
         "token.go",
+        "token_use.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity",
     visibility = ["//:__subpackages__"],
@@ -25,7 +30,11 @@ go_library(
 
 go_test(
     name = "identity_test",
-    srcs = ["config_test.go"],
+    srcs = [
+        "af_requests_test.go",
+        "config_test.go",
+        "token_use_test.go",
+    ],
     deps = [":identity"],
 )
 

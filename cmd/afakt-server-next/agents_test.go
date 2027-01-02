@@ -5,13 +5,17 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	modulesecrets "go.tbhb.dev/afakt/internal/modules/secrets"
+	moduleworkloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -26,12 +30,14 @@ const (
 	launchPrompt     = "say ready"
 	launchAnswer     = "ready\n"
 	launchRepository = "https://example.test/widgets.git"
+	launchPatch      = "diff --git a/f b/f\r\n\x00\xff"
 )
 
 // The whole program takes a launch, stores its prompt, and creates its workload with the
 // launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
-// sends the answer, which the launch's result has. A stand-in registry has the image of
-// the launch, which the server checks before it creates the workload.
+// sends the answer, which the launch's result has. It sends no patch, so the launch fails
+// with PatchMissing. A stand-in registry has the image of the launch, which the server
+// checks before it creates the workload.
 func TestAgentLaunchWholeProgram(t *testing.T) {
 	skipWhileCallersAreRefused(t)
 	t.Parallel()
@@ -69,6 +75,45 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 	// The server keeps the result over a restart.
 	server.start(server.args...)
 	checkLaunchResult(t, client, launchID, workloadID, member.id)
+	server.stop()
+
+	if code := server.exit(); code != 0 {
+		t.Fatalf("the server ended with %d", code)
+	}
+}
+
+// Without a packages token, the whole server ends an agent launch at once as failed,
+// with the reason, image reference, and command to store a token.
+func TestAgentLaunchImageRefusalWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+	t.Parallel()
+
+	server := newTestServer(t)
+	server.start(server.workerAPIArgs()...)
+	transport := unixClient(server.apiSocket())
+	t.Cleanup(transport.CloseIdleConnections)
+
+	createLaunchProfile(t, transport)
+
+	client, err := agents.NewClientWithResponses(testAPI, agents.WithHTTPClient(transport))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	digest := "sha256:" + strings.Repeat("b", 64)
+	image := moduleworkloads.PrivateImage + "@" + digest
+	launchID := submitPaddedLaunch(t, transport, digest)
+
+	got := awaitLaunchResult(t, client, launchID)
+	if got.Outcome != agents.AgentLaunchResultOutcomeFailed ||
+		got.Reason != "ImageTokenMissing" || got.WorkloadID != "" || got.Message == nil ||
+		!strings.Contains(*got.Message, image) ||
+		!strings.Contains(*got.Message, "afakt-next secret create github-packages-token NAME") {
+		t.Fatalf("result: %+v", got)
+	}
+
 	server.stop()
 
 	if code := server.exit(); code != 0 {
@@ -126,9 +171,27 @@ func runLaunchOnStandIn(t *testing.T, apiSocket string, work *worker.ClientWithR
 		return ""
 	}
 
+	storeLaunchPatch(t, work, record.FirstInstanceID, claim)
 	finishTestInstance(t, work, record.FirstInstanceID, claim, launchAnswer)
 
 	return record.Id
+}
+
+// storeLaunchPatch sends the patch of the launch's instance, as its worker does before
+// it reports the end.
+func storeLaunchPatch(
+	t *testing.T, work *worker.ClientWithResponses, instanceID string,
+	claim worker.InstanceClaimRequest,
+) {
+	t.Helper()
+
+	stored, err := work.StoreInstancePatchWithBodyWithResponse(t.Context(), instanceID,
+		&worker.StoreInstancePatchParams{
+			Run: claim.Run, Reservation: claim.Reservation, Digest: "sha256:" + launchPatchDigest(),
+		}, "application/octet-stream", strings.NewReader(launchPatch))
+	if err != nil || stored == nil || stored.StatusCode() != http.StatusOK {
+		t.Fatalf("store the patch: %v", err)
+	}
 }
 
 // workloadsClient reads workloads on the API's socket, as a person does.
@@ -282,10 +345,42 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 	return response.StatusCode, string(answer)
 }
 
+func launchPatchDigest() string {
+	sum := sha256.Sum256([]byte(launchPatch))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// checkLaunchResult also fetches the patch that the result names, over the same socket.
 func checkLaunchResult(
 	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID, workerID string,
 ) {
 	t.Helper()
+
+	got := awaitLaunchResult(t, client, launchID)
+
+	want := agents.AgentLaunchResult{
+		LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
+		Outcome: agents.AgentLaunchResultOutcomeSucceeded, Reason: "",
+		ExitCode: new(0), Stdout: launchAnswer, Stderr: "", Message: nil,
+		Patch: &agents.AgentLaunchPatch{Size: len(launchPatch), Sha256: launchPatchDigest()},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("result: %+v", got)
+	}
+
+	patch, err := client.GetAgentLaunchPatchWithResponse(t.Context(), launchID)
+	if err != nil || patch == nil || string(patch.Body) != launchPatch {
+		t.Fatalf("patch: %v", err)
+	}
+}
+
+func awaitLaunchResult(
+	t *testing.T, client *agents.ClientWithResponses, launchID string,
+) agents.AgentLaunchResult {
+	t.Helper()
+
+	var none agents.AgentLaunchResult
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -295,19 +390,19 @@ func checkLaunchResult(
 		if err != nil || response == nil {
 			t.Fatal(err)
 
-			return
+			return none
 		}
 
 		if response.StatusCode() == http.StatusAccepted {
 			continue
 		}
 
-		got := response.JSON200
-		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
-			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
+		if response.JSON200 == nil {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
+
+			return none
 		}
 
-		return
+		return *response.JSON200
 	}
 }

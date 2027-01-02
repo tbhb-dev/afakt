@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
+	"go.tbhb.dev/afakt/internal/platform/telemetry"
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
@@ -100,21 +100,20 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
 
-	log := newLogger(proc.Stderr, cfg.logLevel, cfg.logFormat)
-
-	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods)
-
-	return cli.Exit(err, proc.Stderr, mode)
-}
-
-func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
-	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
-
-	if format == "text" {
-		return slog.New(slog.NewTextHandler(out, opts))
+	log, providers, err := telemetry.Start(ctx, telemetry.Program{
+		Service: programName, Version: proc.Version, Lookup: proc.LookupEnv,
+		Stderr: proc.Stderr, Level: cfg.logLevel, Format: cfg.logFormat,
+	})
+	if err != nil {
+		return cli.Exit(fmt.Errorf("start telemetry: %w", err), proc.Stderr, mode)
 	}
 
-	return slog.New(slog.NewJSONHandler(out, opts))
+	// Last, so that the collector gets the records of the whole stop.
+	defer providers.Stop(ctx, telemetryStopLimit)
+
+	err = serve(ctx, log, cfg, proc.Version, providers, mods)
+
+	return cli.Exit(err, proc.Stderr, mode)
 }
 
 func serve(
@@ -122,7 +121,7 @@ func serve(
 	log *slog.Logger,
 	cfg serverConfig,
 	version string,
-	lookup func(string) (string, bool),
+	providers *telemetry.Providers,
 	mods moduleSet,
 ) error {
 	// Before anything opens, so that a refused address of the web UI stops the start here.
@@ -131,15 +130,17 @@ func serve(
 		return err
 	}
 
-	conn, err := connect(ctx, log, cfg, version, lookup, mods.migrations)
+	conn, err := connect(ctx, log, cfg, version, mods.migrations)
 	if err != nil {
 		return err
 	}
 
-	prog, err := build(log, cfg, version, conn, mods)
+	prog, err := build(log, cfg, version, providers, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
+
+	prog.record = providers.Requests()
 
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
@@ -240,31 +241,27 @@ func startListeners(
 	healthMux.Handle("GET /healthz", healthHandler)
 	healthMux.Handle("GET /readyz", healthHandler)
 
-	linkLimits := make(map[string]int64, len(prog.linkStreams))
-	for _, pattern := range prog.linkStreams {
-		linkLimits[pattern] = httpserver.NoLimit
-	}
-
 	srv := listeners{
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
 			Socket:        cfg.apiSocket(),
 			Runtime:       cfg.dataDir,
+			LogAgent:      true, // The commands of people call this listener only.
 			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
 			WhileDraining: []string{"GET /api/v1/system/status"},
 			Requests:      requests,
 			BodyLimits:    prog.apiLimits,
+			Record:        prog.record, Frequent: []string{"GET /api/v1/system/health"},
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
-			Socket:           cfg.linkSocket(),
-			Runtime:          cfg.dataDir,
-			UnencryptedHTTP2: true,
-			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
+			Socket:  cfg.linkSocket(),
+			Runtime: cfg.dataDir,
+			Record:  prog.record,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
+			Record:     prog.record, Frequent: []string{"GET /healthz", "GET /readyz"},
 		}),
 		web: webUI, worker: nil, workload: nil,
 	}
@@ -280,11 +277,13 @@ func startListeners(
 // server has them.
 func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener), prog.record)
 	}
 
 	if prog.workloadAPI != nil {
-		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
+		srv.workload = prog.workloadAPI.listener(
+			log.With("listener", workloadAPIListener), prog.record,
+		)
 	}
 }
 
@@ -394,8 +393,8 @@ func closeStarted(ctx context.Context, started []listener) {
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
 // runner returns, then stops in reverse dependency order: readiness off, API, web, link,
 // worker API and workload API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
-// stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
-// released. The worker stops before the modules, because its activities call them.
+// stopped, Temporal stopped, database closed, and folder lock released. The worker stops before the modules, because
+// its activities call them.
 func runAndStop(
 	ctx context.Context,
 	stopReady context.CancelFunc,

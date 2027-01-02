@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
@@ -46,8 +47,9 @@ func (s Store) InsertLaunch(ctx context.Context, record agents.LaunchRecord) err
 	}
 
 	return s.exec(ctx, "insert agent launch", `INSERT INTO agent_launches
-		(id, project_id, request, created_at, state) VALUES ($1,$2,$3,$4,$5)`,
-		key, project, string(request), s.db.TimeValue(record.CreatedAt), running)
+		(id, project_id, request, created_at, state, traceparent) VALUES ($1,$2,$3,$4,$5,$6)`,
+		key, project, string(request), s.db.TimeValue(record.CreatedAt), running,
+		database.Optional(record.TraceParent))
 }
 
 func (s Store) exec(ctx context.Context, what, statement string, args ...any) error {
@@ -66,11 +68,13 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	request, state                     string
-	workload, instance, worker, reason sql.NullString
-	created                            database.Time
-	exitCode                           sql.NullInt64
-	stdout, stderr                     []byte
+	request, state                              string
+	workload, instance, worker, reason, message sql.NullString
+	traceParent                                 sql.NullString
+	created                                     database.Time
+	exitCode, patchSize                         sql.NullInt64
+	patchDigest                                 sql.NullString
+	stdout, stderr                              []byte
 }
 
 // GetLaunch returns a launch of the project.
@@ -96,12 +100,12 @@ func (s Store) GetLaunch(
 	}
 
 	const query = `SELECT request, state, created_at, workload_id, workload_instance_id,
-		worker_id, reason, exit_code, stdout, stderr
+		worker_id, reason, message, exit_code, stdout, stderr, patch_size, patch_digest, traceparent
 		FROM agent_launches WHERE id=$1 AND project_id=$2`
 
 	err = querier.QueryRowContext(ctx, query, key, project).Scan(&row.request, &row.state,
-		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.exitCode,
-		&row.stdout, &row.stderr)
+		&row.created, &row.workload, &row.instance, &row.worker, &row.reason, &row.message,
+		&row.exitCode, &row.stdout, &row.stderr, &row.patchSize, &row.patchDigest, &row.traceParent)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -123,7 +127,7 @@ func (s Store) record(
 	}
 
 	record.ProjectID, record.Launch.LaunchID = projectID, launchID
-	record.CreatedAt = row.created.Time
+	record.CreatedAt, record.TraceParent = row.created.Time, row.traceParent.String
 
 	var workloadErr, instanceErr, workerErr error
 
@@ -134,11 +138,18 @@ func (s Store) record(
 		result := &record.Result
 		result.LaunchID, result.WorkloadID = launchID, record.WorkloadID
 		result.Outcome, result.Reason = agents.Outcome(row.state), row.reason.String
+		result.Message = row.message.String
 		result.Stdout, result.Stderr = string(row.stdout), string(row.stderr)
 		result.Worker, workerErr = s.publicID(workerPrefix, row.worker)
 
 		if row.exitCode.Valid {
 			result.ExitCode = new(int(row.exitCode.Int64))
+		}
+
+		if row.patchDigest.Valid {
+			result.Patch = &workloads.PatchRef{
+				Size: row.patchSize.Int64, Digest: row.patchDigest.String,
+			}
 		}
 	}
 
@@ -177,14 +188,20 @@ func (s Store) SetLaunchWorkload(
 		workload, instance, key, running)
 }
 
-// EndLaunch records the result of a launch that hasn't ended. The first result stays.
-func (s Store) EndLaunch(ctx context.Context, result agents.Result) error {
+// EndLaunch records the result of a launch that hasn't ended. The first result stays,
+// and only the call that records it returns true.
+func (s Store) EndLaunch(ctx context.Context, result agents.Result) (bool, error) {
 	key, keyErr := s.db.ID(launchPrefix, result.LaunchID)
 	worker, workerErr := s.db.OptionalID(workerPrefix, result.Worker)
 
 	err := errors.Join(keyErr, workerErr)
 	if err != nil {
-		return fmt.Errorf("end agent launch: %w", err)
+		return false, fmt.Errorf("end agent launch: %w", err)
+	}
+
+	querier, err := s.db.Querier(ctx)
+	if err != nil {
+		return false, fmt.Errorf("end agent launch: %w", err)
 	}
 
 	var exitCode sql.NullInt64
@@ -192,12 +209,31 @@ func (s Store) EndLaunch(ctx context.Context, result agents.Result) error {
 		exitCode = sql.NullInt64{Int64: int64(*result.ExitCode), Valid: true}
 	}
 
+	var (
+		patchSize   sql.NullInt64
+		patchDigest sql.NullString
+	)
+
+	if result.Patch != nil {
+		patchSize = sql.NullInt64{Int64: result.Patch.Size, Valid: true}
+		patchDigest = database.Optional(result.Patch.Digest)
+	}
+
 	// The output is bytes, because a harness can write any byte.
-	return s.exec(ctx, "end agent launch", `UPDATE agent_launches
-		SET state=$1, reason=$2, worker_id=$3, exit_code=$4, stdout=$5, stderr=$6, ended_at=$7
-		WHERE id=$8 AND state=$9`,
-		string(result.Outcome), database.Optional(result.Reason), worker, exitCode,
-		[]byte(result.Stdout), []byte(result.Stderr), s.db.TimeValue(time.Now()), key, running)
+	err = database.WriteOne(querier.QueryRowContext(ctx, `UPDATE agent_launches
+		SET state=$1, reason=$2, message=$3, worker_id=$4, exit_code=$5, stdout=$6, stderr=$7,
+		ended_at=$8, patch_size=$9, patch_digest=$10
+		WHERE id=$11 AND state=$12 RETURNING id`,
+		string(result.Outcome), database.Optional(result.Reason), database.Optional(result.Message),
+		worker, exitCode, []byte(result.Stdout), []byte(result.Stderr),
+		s.db.TimeValue(time.Now()), patchSize, patchDigest, key, running),
+		sql.ErrNoRows)
+
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		return err == nil, nil
+	}
+
+	return false, fmt.Errorf("end agent launch: %w", err)
 }
 
 // UnendedLaunches returns the IDs of the project's launches without a result, the

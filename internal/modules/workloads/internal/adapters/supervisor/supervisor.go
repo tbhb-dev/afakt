@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -41,7 +42,14 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
-	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	// NameServers returns the host's name servers. Nil looks them up as the host is set.
+	//exhaustruct:optional
+	NameServers func(context.Context) []netip.AddrPort
+	// LookEvery is how often the supervisor looks at them again. Zero uses 5 s.
+	//exhaustruct:optional
+	LookEvery time.Duration
+	// Server gives the proxy the server. Without it, a boot with a worker's document makes one from that document,
+	// and the proxy of another boot gets no server.
 	//exhaustruct:optional
 	Server *Server
 }
@@ -56,6 +64,11 @@ func (s Supervisor) Supervise(
 	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
 	defer func() { _ = instance.Guest.Close() }()
+
+	s, err := s.withServer(instance)
+	if err != nil {
+		return nil, err
+	}
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
@@ -96,8 +109,16 @@ func (s Supervisor) Supervise(
 		go session.feed(ctx, instance.Input, s.Stderr)
 	}
 
+	go s.tellNameServers(ctx, booted.orders, booted.nameServers)
+
 	return session, nil
 }
+
+// limitBackstop is what the session gets past the receipt's limit. The provider
+// ends the workload at the limit: TERM, the grace period, KILL, the patch, and
+// the save. The session is cut off only if that didn't happen.
+const limitBackstop = workloads.DefaultTerminationGrace + workloads.PatchLimit +
+	vmprovider.SaveLimit + 10*time.Second
 
 func lifetime(
 	ctx context.Context,
@@ -110,10 +131,28 @@ func lifetime(
 	}
 
 	if !deadline.IsZero() {
-		return context.WithDeadline(ctx, deadline)
+		return context.WithDeadline(ctx, deadline.Add(limitBackstop))
 	}
 
 	return context.WithCancel(ctx)
+}
+
+// withServer is s with the way to the server of a boot whose worker gave the supervisor a document. It's made for each
+// boot, because the token and the address are the document's.
+func (s Supervisor) withServer(instance vmprovider.Boot) (Supervisor, error) {
+	if s.Server != nil || instance.Access.Origin == "" {
+		return s, nil
+	}
+
+	renewal, err := NewModelRenewal(instance.Access, instance.Receipt.LLMProfile != "")
+	if err != nil {
+		return s, fmt.Errorf("give the workload proxy the server: %w", err)
+	}
+
+	//nolint:forbidigo // The link paces its own tries, and limits each one.
+	s.Server = &Server{Renewal: renewal, Dial: new(net.Dialer).DialContext}
+
+	return s, nil
 }
 
 // booted is a proxy whose guest has signed in. Each field is there as far as the boot got.
@@ -123,6 +162,8 @@ type booted struct {
 	messages *inbox
 	// environment is what the main container gets for its model and its credentials.
 	environment containerEnvironment
+	// nameServers are the ones that the handover has.
+	nameServers []netip.AddrPort
 	// servers is the socket that the sockets connected to the server go over.
 	servers net.Conn
 }
@@ -157,6 +198,8 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 	made.environment.github = len(document.Credentials) != 0
 	made.environment.placeholders = placeholders
+	made.nameServers = s.nameServers(ctx)
+	document.NameServers = made.nameServers
 
 	// The port stays open until the guest has signed in.
 	limit := cmp.Or(s.SignInLimit, signInLimit)
@@ -279,7 +322,7 @@ func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, 
 		return none, nil, err
 	}
 
-	answer, err := credentials(ctx, instance.ServerSocket, instance.Claim)
+	answer, err := credentials(ctx, instance.Access, instance.InstanceID)
 	if err != nil {
 		return none, nil, err
 	}
@@ -312,6 +355,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		HostKey:         handover.NewKey(key),
 		AllowPrivate:    nil,
 		Credentials:     nil,
+		NameServers:     nil,
 		Inherited:       nil,
 	}, nil
 }

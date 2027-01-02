@@ -44,8 +44,8 @@ type wireAccess struct {
 	Origin      string         `json:"origin"`
 }
 
-// Encode writes the document at once, token included, to the supervisor's pipe. The
-// pipe then stays open, and nothing else goes over it.
+// Encode writes the document at once, token included, to the supervisor's pipe.
+// Nothing else goes over it.
 func (a Access) Encode(writer io.Writer) error {
 	var document bytes.Buffer
 
@@ -68,8 +68,8 @@ func (a Access) Encode(writer io.Writer) error {
 }
 
 // ReceiveAccess reads the one document at the start of from, which has limit to
-// arrive whole. It doesn't wait for the end of from, so that from can say later
-// when its writer has gone. After an error, a read of from may still be open.
+// arrive whole. It doesn't wait for the end of from. After an error, a read of from
+// may still be open.
 func ReceiveAccess(from io.Reader, limit time.Duration) (Access, error) {
 	type result struct {
 		access Access

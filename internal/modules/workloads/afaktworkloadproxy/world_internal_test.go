@@ -4,7 +4,7 @@
 package afaktworkloadproxy
 
 // The world around the proxy in a test: a guest behind real TLS, a supervisor on a socket, programs that speak HTTPS,
-// the model proxy of the module models, a stand-in for the server's socket, and one for GitHub.
+// the model proxy of the module models, a stand-in for the server's model route, and one for GitHub.
 
 import (
 	"bufio"
@@ -28,7 +28,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,6 +198,7 @@ func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
 		AllowPrivate: nil,
+		NameServers:  nil,
 		Inherited:    nil,
 	}, host
 }
@@ -205,7 +208,24 @@ type fakeGuest struct {
 	guest.Operations
 
 	orders chan string // what the host asked of the guest
+	// queries are what the guest looks up, and answers what the host says.
+	queries, answers chan []byte
 }
+
+func (g fakeGuest) NextLookup(ctx context.Context) ([]byte, error) {
+	select {
+	case query, open := <-g.queries:
+		if !open {
+			return nil, io.EOF
+		}
+
+		return query, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("no more queries: %w", ctx.Err())
+	}
+}
+
+func (g fakeGuest) AnswerLookup(answer []byte) { g.answers <- answer }
 
 func (fakeGuest) Hello(context.Context) error { return nil }
 
@@ -418,45 +438,22 @@ func site(t *testing.T, roots *authority, seen *asked) *httptest.Server {
 	return server
 }
 
-// server is a stand-in for the server's socket. It has the route that would give the values of credentials.
-func server(t *testing.T, seen *asked) string {
-	t.Helper()
+// modelRoute is a stand-in for the server's route for model requests, as the proxy's link reaches it.
+type modelRoute struct{ seen *asked }
 
-	var (
-		config    net.ListenConfig
-		protocols http.Protocols
-	)
+func (m modelRoute) RoundTrip(request *http.Request) (*http.Response, error) {
+	m.seen.note(request)
 
-	path := socketPath(t)
-
-	listener, err := config.Listen(t.Context(), "unix", path)
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return ""
+	_, err := io.Copy(io.Discard, request.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read the model request: %w", err)
 	}
 
-	protocols.SetUnencryptedHTTP2(true)
+	response := new(http.Response)
+	response.StatusCode, response.Header = http.StatusOK, http.Header{}
+	response.Body = io.NopCloser(strings.NewReader("a model's answer"))
 
-	served := new(http.Server)
-	served.Protocols = &protocols
-	served.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		seen.note(request)
-
-		if request.URL.Path == "/v1/workloads/"+workloadID+"/credentials/values" {
-			_, _ = io.WriteString(writer, madeUp)
-
-			return
-		}
-
-		_, _ = io.WriteString(writer, "a model's answer")
-	})
-
-	go func() { _ = served.Serve(listener) }()
-
-	t.Cleanup(func() { _ = served.Close() })
-
-	return path
+	return response, nil
 }
 
 // outside is the dialer to the world: the stand-in for GitHub, one site that echoes, and whatever a test adds.
@@ -626,6 +623,9 @@ type world struct {
 	messages    *bufio.Scanner // what the proxy says
 	certificate string         // the workload's authority
 	orders      chan string    // what the guest was asked
+	queries     chan []byte    // what the guest's programs look up
+	answers     chan []byte    // what the proxy says about it
+	lookupOpens atomic.Int32   // how often the proxy opened /v1/dns
 	guestEnd    net.Conn
 	done        chan error // what Run returned
 	early       bool
@@ -652,6 +652,7 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 	)
 	around.github, around.server, around.done = new(asked), new(asked), make(chan error, 1)
 	around.orders, around.early = make(chan string, 8), early
+	around.queries, around.answers = make(chan []byte, 8), make(chan []byte, 8)
 
 	roots := newAuthority(t)
 	around.outside = new(outside)
@@ -666,7 +667,7 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 		)
 
 	document, host := linkKeys(t)
-	document.ServerSocket = server(t, around.server)
+	document.ServerSocket = "/unused"
 
 	if change != nil {
 		change(&document)
@@ -707,16 +708,12 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 	}
 
 	w.module = module
-	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.New(
-			slog.DiscardHandler,
-		),
-		WorkloadID: workload,
-		Profile:    profile,
-		Server:     dial,
-		Hosts:      module.Hosts(),
+		Log:     slog.New(slog.DiscardHandler),
+		Profile: module.LLMProfile(),
+		Server:  modelRoute{seen: w.server},
+		Hosts:   module.Hosts(),
 	})
 	if err != nil || model == nil {
 		t.Fatal(err)
@@ -738,12 +735,17 @@ func (w *world) run(document handover.Document, host guestcheck.Host, roots *aut
 	w.supervise()
 }
 
-// serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
-	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(
-			workloadproxyapi.Deps{Containers: containers, Server: link},
-		)
+// serveOrders serves the supervisor's orders on the containers in the guest, on the name servers that the guest's
+// lookups go to, and on the link to the server.
+func serveOrders(
+	link *serverlink.Link,
+) func(workloads.GuestContainers, workloads.HostNameServers) (http.Handler, error) {
+	return func(
+		containers workloads.GuestContainers, servers workloads.HostNameServers,
+	) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
+			Containers: containers, NameServers: servers, Server: link,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -848,7 +850,9 @@ func (w *world) serve(
 	t := w.t
 	t.Helper()
 
-	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil, orders: w.orders}})
+	handler, err := guest.New(guest.Deps{Guest: fakeGuest{
+		Operations: nil, orders: w.orders, queries: w.queries, answers: w.answers,
+	}})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -865,7 +869,7 @@ func (w *world) serve(
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, host, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, host, countLookups(mux, &w.lookupOpens)) }()
 
 	go func() { w.done <- module.Run(ctx) }()
 

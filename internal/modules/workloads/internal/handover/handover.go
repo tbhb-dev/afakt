@@ -40,6 +40,8 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
+	// NameServers are the host's, which the proxy asks. It can't look for them itself.
+	NameServers []netip.AddrPort
 	// Inherited says where the proxy's connections are, where their descriptors don't: on Windows. Only the
 	// package proxyinherit reads it, and it's no secret.
 	Inherited []byte
@@ -54,6 +56,7 @@ type wire struct {
 	HostKey         []byte           `json:"hostKey"`
 	Credentials     []wireCredential `json:"credentials,omitempty"`
 	AllowPrivate    []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers     []netip.AddrPort `json:"nameServers,omitempty"`
 	Inherited       []byte           `json:"inherited,omitempty"`
 }
 
@@ -73,6 +76,7 @@ func (d Document) Encode(writer io.Writer) error {
 		HostKey:         d.HostKey.Reveal(),
 		Credentials:     nil,
 		AllowPrivate:    d.AllowPrivate,
+		NameServers:     d.NameServers,
 		Inherited:       d.Inherited,
 	}
 	for _, credential := range d.Credentials {
@@ -110,6 +114,7 @@ func Decode(from io.Reader) (Document, error) {
 		HostKey:         NewKey(got.HostKey),
 		Credentials:     nil,
 		AllowPrivate:    got.AllowPrivate,
+		NameServers:     got.NameServers,
 		Inherited:       got.Inherited,
 	}
 	for _, credential := range got.Credentials {

@@ -277,11 +277,54 @@ func (c Client) End(ctx context.Context, report workloads.EndReport) error {
 	body := worker.InstanceEndReport{
 		Run: int(report.Run), Reservation: int(report.Reservation),
 		CreationMarker: report.CreationMarker, Result: wireResult(report.Result),
+		PatchFailure: wireFailure(report.PatchFailure),
 	}
 
 	_, err := receive(c.wire.ConfirmInstanceEndWithResponse(ctx, report.InstanceID, body))
 
 	return err
+}
+
+// patchReply is the answer to a patch as [receive] reads it. Its 503 has another
+// type, and any 503 is worth another try.
+type patchReply struct {
+	*worker.StoreInstancePatchResponse
+}
+
+// GetApplicationproblemJSON503 returns no problem.
+func (patchReply) GetApplicationproblemJSON503() *worker.Problem { return nil }
+
+// StorePatch sends the whole patch of an instance's workspace.
+func (c Client) StorePatch(
+	ctx context.Context, upload workloads.PatchUpload, body io.Reader,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, patchTimeout)
+	defer cancel()
+
+	params := worker.StoreInstancePatchParams{
+		Run: int(upload.Run), Reservation: int(upload.Reservation), Digest: upload.Digest,
+	}
+
+	reply, err := c.wire.StoreInstancePatchWithBodyWithResponse(
+		ctx, upload.InstanceID, &params, outputMediaType, body,
+	)
+
+	_, err = receive(patchReply{reply}, err)
+	if err != nil {
+		return fmt.Errorf("store the patch: %w", err)
+	}
+
+	return nil
+}
+
+func wireFailure(failure workloads.PatchFailure) *worker.InstanceEndReportPatchFailure {
+	if failure == "" {
+		return nil
+	}
+
+	wire := worker.InstanceEndReportPatchFailure(wireReason(string(failure)))
+
+	return &wire
 }
 
 // AppendOutput sends the raw bytes of one output part.

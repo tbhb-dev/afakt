@@ -17,11 +17,12 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // What a caller of [Joiner.Join] tells apart. A string that's wrong is
-// [workloads.ErrInvalidJoinString], a name that another worker has is
+// [joinstring.ErrInvalid], a name that another worker has is
 // [workloads.ErrNameInUse], and a removed worker is [workloads.ErrRemoved].
 var (
 	// ErrHasServer comes as a [*HasServerError].
@@ -234,14 +235,14 @@ type invitation struct {
 func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 	var none invitation
 
-	text, err := workloads.ParseJoinString(pasted.Reveal())
+	text, err := joinstring.Parse(workloads.WorkerJoinPrefix, pasted.Reveal())
 	if err != nil {
 		return none, err
 	}
 
 	read := invitation{
 		address: text.Address, domain: text.TrustDomain,
-		token:   spiffe.NewSecret(text.JoinToken.Reveal()),
+		token:   text.JoinToken,
 		tokenID: spiffe.ID{}, bundle: spiffe.Bundle{}, bundleText: text.TrustBundle,
 	}
 
@@ -255,7 +256,7 @@ func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 	}
 
 	if err != nil {
-		return none, fmt.Errorf("%w: %w", workloads.ErrInvalidJoinString, err)
+		return none, fmt.Errorf("%w: %w", joinstring.ErrInvalid, err)
 	}
 
 	return read, nil
@@ -372,7 +373,7 @@ func (j *Joiner) send(
 	link, err := j.member.Connect(invited.address,
 		spiffe.ClientConfig(func() spiffe.Bundle { return invited.bundle }, nil))
 	if err != nil {
-		return none, fmt.Errorf("%w: %w", workloads.ErrInvalidJoinString, err)
+		return none, fmt.Errorf("%w: %w", joinstring.ErrInvalid, err)
 	}
 
 	defer link.Close()
@@ -460,9 +461,9 @@ func (j *Joiner) keep(
 
 	bundle, text := newerBundle(invited.bundle, invited.bundleText, issued.TrustBundle)
 
-	certificate, err := workerCertificate(issued.Certificate, worker, key)
+	certificate, err := spiffe.ChainFor(issued.Certificate, worker, key)
 	if err != nil {
-		return none, err
+		return none, fmt.Errorf("%w: %w", errNotOurs, err)
 	}
 
 	err = j.member.Records.Write(ServerRecord{
@@ -529,38 +530,6 @@ func newerBundle(
 	}
 
 	return next, answered
-}
-
-// workerCertificate reads the certificate of the server's answer, which has to
-// name this worker and to have the key of the request.
-func workerCertificate(chain string, worker spiffe.ID, key spiffe.Key) (*tls.Certificate, error) {
-	certificate := new(tls.Certificate)
-
-	for block, rest := pem.Decode([]byte(chain)); block != nil; block, rest = pem.Decode(rest) {
-		certificate.Certificate = append(certificate.Certificate, block.Bytes)
-	}
-
-	private, signs := key.Reveal().(crypto.Signer)
-	if len(certificate.Certificate) == 0 || !signs {
-		return nil, errNotOurs
-	}
-
-	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNotOurs, err)
-	}
-
-	public, equals := private.Public().(interface {
-		Equal(other crypto.PublicKey) bool
-	})
-	if !equals || !public.Equal(leaf.PublicKey) ||
-		len(leaf.URIs) != 1 || leaf.URIs[0].String() != worker.String() {
-		return nil, errNotOurs
-	}
-
-	certificate.PrivateKey, certificate.Leaf = private, leaf
-
-	return certificate, nil
 }
 
 var (

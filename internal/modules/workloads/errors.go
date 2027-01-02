@@ -21,6 +21,11 @@ const (
 	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
+	// ErrNoScope says why a Linux worker takes no workload, and what to do about it.
+	ErrNoScope Error = "no scope from a systemd user manager: run the worker as a systemd user service, with linger on"
+	// ErrNoBreakaway says why a Windows worker takes no workload, and what to do about it.
+	ErrNoBreakaway Error = "the worker's job object allows no breakaway, so a workload would end " +
+		"with it: start the worker from outside that job"
 	// ErrManaged marks a workload from the server. A named worker keeps those,
 	// and no command for local workloads touches them.
 	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
@@ -135,6 +140,16 @@ const (
 	ErrOutputRefused Error = "output-not-accepted"
 	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
 	ErrOutputConflict Error = "output-conflict"
+)
+
+// The errors of a workspace patch.
+const (
+	// ErrPatchRefused means that the sender doesn't hold this instance's claim.
+	ErrPatchRefused Error = "patch-not-accepted"
+	// ErrPatchConflict means that the instance already has a patch with another digest.
+	ErrPatchConflict Error = "patch-conflict"
+	// ErrNoPatch means that the instance has no stored patch.
+	ErrNoPatch Error = "no-patch"
 )
 
 // ErrOutputOffset means that a read starts behind what's stored of the stream.

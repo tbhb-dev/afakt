@@ -17,9 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/pflag"
-
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverclient"
 	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
@@ -29,22 +28,17 @@ import (
 const (
 	e2eStorePath    = "/api/v1/secrets"
 	e2eProfilesPath = "/api/v1/models/llm-profiles"
-	e2eWorkloadID   = "workload_01j00000000000000000000001"
-	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eVersion      = "v1.2.3"
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
-	workloadWord    = "workload"
 	createWord      = "create"
 	versionFlag     = "--" + versionWord
-	socketOption    = "--" + socketFlag
+	socketOption    = "--" + serverclient.SocketFlag
 	broken          = "broken"
 	shortName       = "afakt"
-	e2eImage        = "example.test/agent@sha256:" +
-		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
 // started runs one command line in this process, without an environment.
@@ -74,6 +68,10 @@ func TestStart(t *testing.T) {
 		{"version --json", 0, `{"schema_version":"v1","version":"v1.2.3"}` + "\n", ""},
 		{"--wrong", 1, "", "error: usage: unknown flag: --wrong\n"},
 		{"wrong", 1, "", `error: usage: unknown command "wrong" for "afakt"` + "\n"},
+		{"workload list", 1, "", `error: usage: unknown command "workload" for "afakt"` + "\n"},
+		{"agent run", 1, "", `error: usage: unknown command "agent" for "afakt"` + "\n"},
+		{"__complete --", 1, "", "error: usage: shell completion is unavailable\n"},
+		{"--socket=x __completeNoDesc x", 1, "", "error: usage: shell completion is unavailable\n"},
 	} {
 		status, stdout, stderr := started(t, strings.Fields(test.args)...)
 		if status != test.status || stdout != test.stdout || stderr != test.stderr {
@@ -113,7 +111,7 @@ func TestVariables(t *testing.T) {
 		output      = "AFAKT_NEXT_OUTPUT"
 		socket      = "AFAKT_NEXT_SOCKET"
 		versionJSON = `{"schema_version":"v1","version":"v1.2.3"}` + "\n"
-		stopped     = "workload stop workload_1"
+		listed      = "worker list"
 	)
 
 	for _, test := range []struct {
@@ -132,10 +130,10 @@ func TestVariables(t *testing.T) {
 		{map[string]string{"CLAUDECODE": "1"}, versionWord, 0, e2eVersionLine, ""},
 		{map[string]string{"AI_AGENT": "1"}, versionFlag, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, "version --format=yaml", 1, "", "error: usage: --format: "},
-		{map[string]string{output: broken}, stopped, 1, "", "error: usage: " + output + ": "},
+		{map[string]string{output: broken}, listed, 1, "", "error: usage: " + output + ": "},
 		{
 			map[string]string{"AFAKT_OUTPUT": broken, "AFAKT_SOCKET": "/present.sock"},
-			stopped, 1, "", "error: socket-required: ",
+			listed, 1, "", "error: socket-required: ",
 		},
 	} {
 		var stdout, stderr strings.Builder
@@ -154,46 +152,6 @@ func TestVariables(t *testing.T) {
 			(test.stderr == "") != (stderr.Len() == 0) {
 			t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
 				test.env, test.args, status, &stdout, &stderr)
-		}
-	}
-}
-
-// The socket has no default, and comes from the flag before the variable.
-func TestSocket(t *testing.T) {
-	t.Parallel()
-
-	const relative, refused = "server.sock", "socket-not-absolute"
-
-	// Windows wants a drive in an absolute path.
-	absolute := filepath.VolumeName(t.TempDir()) + filepath.FromSlash("/run/server.sock")
-
-	for _, test := range []struct{ flag, variable, code string }{
-		{"", "", "socket-required"},
-		{relative, "", refused},
-		{"", relative, refused},
-		{relative, absolute, refused},
-		{absolute, relative, ""},
-		{"", absolute, ""},
-	} {
-		var process cli.Process
-
-		process.LookupEnv = func(key string) (string, bool) {
-			return test.variable, key == "AFAKT_NEXT_SOCKET" && test.variable != ""
-		}
-
-		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
-		addFlags(flags)
-
-		if test.flag != "" {
-			err := flags.Set("socket", test.flag)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		_, err := connections(process, flags)()
-		if code, _ := cli.ErrorCode(err); code != test.code || (err != nil) != (test.code != "") {
-			t.Errorf("--socket %q and %q: %v", test.flag, test.variable, err)
 		}
 	}
 }
@@ -252,40 +210,6 @@ func TestHintsHaveTheSocket(t *testing.T) {
 	}
 }
 
-// A request can hold a secret, so it goes only to a process of the same user.
-func TestSameUser(t *testing.T) {
-	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
-	folder, err := testutil.ShortFolder(shortName)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(folder, "s"))
-	if err != nil {
-		panic(err) // nilaway doesn't see that t.Fatal ends the test
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	at := &net.UnixAddr{Name: listener.Addr().String(), Net: "unix"}
-
-	conn, err := net.DialUnix(at.Net, nil, at)
-	if err != nil {
-		panic(err) // nilaway doesn't see that t.Fatal ends the test
-	}
-
-	t.Cleanup(func() { _ = conn.Close() })
-
-	err = sameUser(conn)
-	if err != nil {
-		t.Errorf("refused a socket of the same user: %v", err)
-	}
-}
-
 type recordedRequest struct {
 	method string
 	path   string
@@ -293,15 +217,11 @@ type recordedRequest struct {
 }
 
 type standInServer struct {
-	mu          sync.Mutex
-	requests    []recordedRequest
-	secrets     []map[string]any
-	profiles    []map[string]any
-	workload    map[string]any
-	instance    map[string]any
-	stdoutReads int
-	stderrReads int
-	loseAnswer  bool // It saves the next secret, and drops the connection without an answer.
+	mu         sync.Mutex
+	requests   []recordedRequest
+	secrets    []map[string]any
+	profiles   []map[string]any
+	loseAnswer bool // It saves the next secret, and drops the connection without an answer.
 }
 
 func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
@@ -314,7 +234,7 @@ func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request)
 		method: req.Method, path: req.URL.Path, body: string(bodyBytes),
 	})
 
-	if s.handleMeta(writer, req, bodyBytes) || s.handleWorkload(writer, req, bodyBytes) {
+	if s.handleMeta(writer, req, bodyBytes) {
 		return
 	}
 
@@ -433,92 +353,6 @@ func (s *standInServer) createProfile(writer http.ResponseWriter, body []byte) {
 	writeJSONResp(writer, http.StatusCreated, prof)
 }
 
-func (s *standInServer) handleWorkload(
-	writer http.ResponseWriter, req *http.Request, body []byte,
-) bool {
-	if s.handleWorkloadRecord(writer, req.Method, req.URL.Path, body) {
-		return true
-	}
-
-	return s.handleWorkloadAction(writer, req)
-}
-
-func (s *standInServer) handleWorkloadRecord(
-	writer http.ResponseWriter, method, path string, body []byte,
-) bool {
-	workloadPath := "/api/v1/workloads/" + e2eWorkloadID
-	instancePath := workloadPath + "/instances/" + e2eInstanceID
-
-	switch {
-	case method == http.MethodPost && path == "/api/v1/workloads":
-		s.createWorkload(writer, body)
-	case method == http.MethodGet && path == workloadPath:
-		writeJSONResp(writer, http.StatusOK, s.workload)
-	case method == http.MethodGet && path == instancePath:
-		writeJSONResp(writer, http.StatusOK, s.instance)
-	default:
-		return false
-	}
-
-	return true
-}
-
-func (s *standInServer) handleWorkloadAction(writer http.ResponseWriter, req *http.Request) bool {
-	switch {
-	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stdout"):
-		s.serveStdout(writer, req.URL.Query().Get("offset"))
-	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stderr"):
-		s.serveStderr(writer, req.URL.Query().Get("offset"))
-	case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/stop"):
-		s.instance[e2eStateKey] = "Ended"
-		s.workload[e2eStateKey] = "Terminated"
-		writeJSONResp(writer, http.StatusOK, s.instance)
-	default:
-		return false
-	}
-
-	return true
-}
-
-func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) {
-	var spec map[string]any
-
-	_ = json.Unmarshal(body, &spec)
-	s.workload = map[string]any{
-		"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID, "spec": spec, e2eStateKey: "Running",
-	}
-	s.instance = map[string]any{
-		"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
-		"command": []string{"/bin/agent", "--hello"}, "exclusive": false,
-		e2eStateKey: "Claimed", "stdout": "Open", "stderr": "Open", "outputMissing": false,
-	}
-
-	writeJSONResp(writer, http.StatusCreated, s.workload)
-}
-
-func (s *standInServer) serveStdout(writer http.ResponseWriter, offset string) {
-	s.stdoutReads++
-
-	switch offset {
-	case "0":
-		writeChunk(writer, "hello ", 6, "Open")
-	case "6":
-		writeChunk(writer, "world\n", 12, "Complete")
-	default:
-		writeChunk(writer, "", 12, "Complete")
-	}
-}
-
-func (s *standInServer) serveStderr(writer http.ResponseWriter, offset string) {
-	s.stderrReads++
-
-	if offset == "0" {
-		writeChunk(writer, "note\n", 5, "Complete")
-	} else {
-		writeChunk(writer, "", 5, "Complete")
-	}
-}
-
 func writeJSONResp(writer http.ResponseWriter, status int, value any) {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -530,14 +364,6 @@ func writeJSONResp(writer http.ResponseWriter, status int, value any) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 	_, _ = writer.Write(data)
-}
-
-func writeChunk(writer http.ResponseWriter, body string, end int64, state string) {
-	writer.Header().Set("Content-Type", "application/octet-stream")
-	writer.Header().Set("Afakt-Output-End", strconv.FormatInt(end, 10))
-	writer.Header().Set("Afakt-Output-State", state)
-	writer.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(writer, body)
 }
 
 type e2eRunner struct {
@@ -624,10 +450,6 @@ func assertNoLeak(t *testing.T, standIn *standInServer, runner *e2eRunner, value
 	standIn.mu.Lock()
 	defer standIn.mu.Unlock()
 
-	if standIn.stdoutReads < 2 {
-		t.Errorf("expected stdout to be read in at least 2 parts, got %d", standIn.stdoutReads)
-	}
-
 	for _, value := range values {
 		assertValueOnce(t, standIn.requests, runner, value)
 	}
@@ -663,9 +485,9 @@ func assertValueOnce(t *testing.T, requests []recordedRequest, runner *e2eRunner
 	}
 }
 
-// TestEndToEnd exercises secret create, llm profile create, and workload create/view/logs/stop
-// against a stand-in server on a Unix socket and verifies that secret values only appear in
-// the single secret-create request body.
+// TestEndToEnd exercises secret create and llm profile create against a stand-in server on
+// a Unix socket and verifies that secret values only appear in the single secret-create
+// request body.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
 	skipWhileCallersAreRefused(t)
@@ -681,22 +503,6 @@ func TestEndToEnd(t *testing.T) {
 		"secret", "create", "claude-code-oauth-token", "primary-claude")
 	runner.mustRun("Profile claude-code:primary is ready.\n", "", "",
 		"llm", "profile", "create", "claude-code", "primary", "--secret", "primary-claude")
-	runner.mustRun(e2eWorkloadID+"\n", "", "",
-		workloadWord, "create",
-		"--image", e2eImage,
-		"--llm-profile", "claude-code:primary",
-		"--github-token", "work",
-		"--", "/bin/agent", "--hello")
-
-	code, viewOut, viewErr := runner.run("", workloadWord, "view", "--json", e2eWorkloadID)
-	if code != 0 ||
-		!strings.Contains(viewOut, `"schema_version":"v1"`) ||
-		!strings.Contains(viewOut, `"llmProfile":"claude-code:primary"`) {
-		t.Fatalf("workload view: exit %d, out %q, err %q", code, viewOut, viewErr)
-	}
-
-	runner.mustRun("hello world\n", "note\n", "", workloadWord, "logs", e2eWorkloadID)
-	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", workloadWord, "stop", e2eWorkloadID)
 
 	assertNoLeak(t, standIn, runner, firstVal, secondVal)
 }

@@ -23,8 +23,10 @@ import (
 	server "go.tbhb.dev/afakt/internal/httpapi/admin"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
 )
@@ -66,7 +68,7 @@ func (l *lines) String() string {
 
 // fake is a worker's program. join decides how a join goes.
 type fake struct {
-	join func(context.Context, workloads.JoinString) error
+	join func(context.Context, joinstring.JoinString) error
 
 	mu    sync.Mutex
 	calls []string
@@ -80,7 +82,7 @@ func (f *fake) Server(context.Context) (workloads.WorkerServer, bool, error) {
 }
 
 func (f *fake) Join(
-	ctx context.Context, join workloads.JoinString, name string,
+	ctx context.Context, join joinstring.JoinString, name string,
 ) (workloads.WorkerServer, error) {
 	f.note("join " + name + " " + join.Address + " " + join.TrustDomain)
 
@@ -111,7 +113,7 @@ func (f *fake) called() []string {
 }
 
 // joining is a worker's program whose join goes as join says.
-func joining(join func(context.Context, workloads.JoinString) error) *fake {
+func joining(join func(context.Context, joinstring.JoinString) error) *fake {
 	worker := new(fake)
 	worker.join = join
 
@@ -225,11 +227,11 @@ func anybody(*http.Request) (httpserver.Caller, error) {
 func pasted(t *testing.T) string {
 	t.Helper()
 
-	text, err := workloads.JoinString{
+	text, err := joinstring.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(planted),
-	}.Encode()
+		JoinToken:   spiffe.NewSecret(planted),
+	}.Encode(workloads.WorkerJoinPrefix)
 	must(t, err)
 
 	return text
@@ -377,7 +379,7 @@ func TestFailures(t *testing.T) {
 			t.Parallel()
 
 			// The handler finds the two typed errors behind the text around them.
-			worker := joining(func(context.Context, workloads.JoinString) error {
+			worker := joining(func(context.Context, joinstring.JoinString) error {
 				return quoting(test.err)
 			})
 			api := serve(t, worker, anybody)
@@ -395,6 +397,14 @@ func TestFailures(t *testing.T) {
 			}
 
 			noSecret(t, status, answer+api.log.String(), text)
+
+			// A refusal's body has the ID of the server's record of the request.
+			_, rest, _ := strings.Cut(answer, `"traceID":"`)
+			traceID, _, _ := strings.Cut(rest, `"`)
+
+			if traceID == "" || !strings.Contains(api.log.String(), "trace_id="+traceID) {
+				t.Errorf("the log lacks the trace ID of %s: %s", answer, api.log.String())
+			}
 		})
 	}
 }
@@ -420,7 +430,7 @@ func TestPanic(t *testing.T) {
 	t.Parallel()
 
 	text := pasted(t)
-	worker := joining(func(context.Context, workloads.JoinString) error { panic(text) })
+	worker := joining(func(context.Context, joinstring.JoinString) error { panic(text) })
 	api := serve(t, worker, anybody)
 	status, answer := api.call(t, http.MethodPost, joinPath, request(text))
 
@@ -488,7 +498,7 @@ func TestCallerGoesAway(t *testing.T) {
 
 	began, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
-	worker := joining(func(ctx context.Context, _ workloads.JoinString) error {
+	worker := joining(func(ctx context.Context, _ joinstring.JoinString) error {
 		close(began)
 
 		select {
@@ -538,7 +548,7 @@ func TestCallerGoesAway(t *testing.T) {
 func TestSlowJoin(t *testing.T) {
 	t.Parallel()
 
-	worker := joining(func(context.Context, workloads.JoinString) error {
+	worker := joining(func(context.Context, joinstring.JoinString) error {
 		time.Sleep(httpserver.Timeout + time.Second)
 
 		return nil
@@ -561,7 +571,7 @@ func TestProgramEnds(t *testing.T) {
 
 	folder := newFolder(t)
 	began := make(chan struct{})
-	worker := joining(func(ctx context.Context, _ workloads.JoinString) error {
+	worker := joining(func(ctx context.Context, _ joinstring.JoinString) error {
 		close(began)
 		<-ctx.Done()
 

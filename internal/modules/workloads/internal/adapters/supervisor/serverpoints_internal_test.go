@@ -122,6 +122,10 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 	}
 	fixture.supervisor.OutputDir = fixture.dir
 
+	var log record
+
+	fixture.supervisor.Stderr = &log
+
 	got, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
 	if err != nil || got == nil {
 		t.Fatal(err)
@@ -131,8 +135,12 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 
 	t.Cleanup(got.Close)
 
-	// The token has less than 90 seconds left, so more sets follow, and the proxy checks the server with them.
-	eventually(t, 0, func() bool { return server.Connected() > 0 && len(renewal.asked()) > 1 })
+	// The token has less than 90 seconds left, so more sets follow, each once the proxy has the one before.
+	eventually(t, 0, func() bool { return len(renewal.asked()) > 1 })
+
+	if connected := server.Connected(); strings.Contains(log.String(), noSet) || connected != 0 {
+		t.Errorf("%d connections without a request, and the log %q", connected, log.String())
+	}
 
 	state, ok := got.(*session)
 	if !ok {
@@ -202,8 +210,11 @@ func verifyNothingReaches(
 	world.network.lead(other.Address)
 	world.server.Stop()
 
-	// The proxy gets a socket to the other server, and is done with its handshake.
+	// The proxy gets a socket to the other server, and is done with its handshake. Requests ask for it, and one may
+	// still go out on the old connection, and fail.
 	eventually(t, 0, func() bool {
+		go world.get(nil)
+
 		return other.Connected() > 0 ||
 			strings.Contains(world.proxyLog.String(), "check the server")
 	})
@@ -347,7 +358,7 @@ func TestDialsStayWithinTheirWaits(t *testing.T) {
 func verifyDialWaits(t *testing.T, serverless bool) {
 	t.Helper()
 
-	options, supervisorClock, proxyClock := fakeClocks()
+	options, supervisorClock, _ := fakeClocks()
 	dial := new(net.Dialer).DialContext
 
 	if serverless {
@@ -367,7 +378,7 @@ func verifyDialWaits(t *testing.T, serverless bool) {
 	world.network.lead(other.Address)
 	close(gate)
 
-	// Requests ask for the connection over and over.
+	// Requests ask for the connection over and over. The proxy's clock stands, so they all go on waiting.
 	for range 100 {
 		go func() { _ = world.get(nil) }()
 	}
@@ -379,7 +390,6 @@ func verifyDialWaits(t *testing.T, serverless bool) {
 		step,
 		func() bool { return len(world.dialTimes()) >= 10 },
 		supervisorClock,
-		proxyClock,
 	)
 	verifyBackoff(t, supervisorClock.Waits(), world.dialTimes())
 
@@ -985,14 +995,37 @@ func verifyEndsAtOnce(t *testing.T, world *linked, waiting bool) {
 	}
 }
 
-// Point 7: a stop of the workload ends the built proxy at once, while a dial and a renewal hang.
+// Point 7: a stop of the workload ends the proxy at once, while a dial and a renewal hang. The built proxy asks for no
+// socket without a request, so one that says it does takes its place for the dial.
 func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 	t.Parallel()
 
-	ctx, fixture := newWorld(t, realProxy)
+	t.Run("the built proxy, while a renewal hangs", func(t *testing.T) {
+		t.Parallel()
+
+		ctx, fixture := newWorld(t, realProxy)
+		stopsAtOnce(ctx, t, fixture, false)
+	})
+
+	t.Run("a proxy that asks, while a dial and a renewal hang", func(t *testing.T) {
+		t.Parallel()
+
+		ctx, fixture := newBrokenWorld(t, asks)
+		stopsAtOnce(ctx, t, fixture, true)
+	})
+}
+
+func stopsAtOnce(ctx context.Context, t *testing.T, fixture *world, dials bool) {
+	t.Helper()
+
 	authority := spiffetest.NewAuthority(t, serverDomain)
-	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
+
+	var renewal *testRenewal
+
+	renewal = newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
 		// With less than 90 s left, the next request for tokens follows at once, and hangs.
+		renewal.hangs.Store(!dials)
+
 		return serverlink.Access{
 			Origin: "https://127.0.0.1:1",
 			Bundle: authority.Bundle(t),
@@ -1022,7 +1055,7 @@ func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 		return
 	}
 
-	eventually(t, 0, func() bool { return dialing.Load() && len(renewal.asked()) > 1 })
+	eventually(t, 0, func() bool { return dialing.Load() == dials && len(renewal.asked()) > 1 })
 
 	state, ok := got.(*session)
 	if !ok {
@@ -1038,5 +1071,49 @@ func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("the proxy took %s to end", took)
+	}
+}
+
+// An outage is one line in the supervisor's log, however many tries it takes to connect.
+func TestOneLineForEachOutage(t *testing.T) {
+	t.Parallel()
+
+	var away atomic.Bool
+
+	options, supervisorClock, _ := fakeClocks()
+	options.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if away.Load() {
+			return nil, errAway
+		}
+
+		return new(net.Dialer).DialContext(ctx, network, address)
+	}
+	world := newLinked(t, options)
+
+	for outage := 1; outage <= 2; outage++ {
+		away.Store(true)
+
+		tried := len(world.dialTimes())
+
+		// The proxy's clock stands, so each request waits, once the proxy knows that its connection is gone.
+		eventually(t, 100*time.Millisecond, func() bool {
+			go world.get(nil)
+
+			return len(world.dialTimes()) >= tried+5
+		}, supervisorClock)
+
+		said := world.supervisorLog.String()
+		if lines := strings.Count(said, "connect to the server:"); lines != outage {
+			t.Fatalf("%d lines for %d outages: %s", lines, outage, said)
+		}
+
+		away.Store(false)
+
+		if got := getWhile(t, world, 100*time.Millisecond, supervisorClock); got.err != nil {
+			t.Fatal(got.err)
+		}
+
+		world.server.Stop()
+		world.server.Start()
 	}
 }

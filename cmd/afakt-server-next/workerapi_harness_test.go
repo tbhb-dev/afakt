@@ -37,6 +37,7 @@ import (
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -58,6 +59,11 @@ const (
 	workersPath      = "/api/v1/workers"
 	csrBlockType     = "CERTIFICATE REQUEST"
 	startLimit       = 60 * time.Second
+	// quickCycle caps ordinary test reports. The worker can report sooner when
+	// there is news, but need not wait ten seconds after an immediate answer.
+	quickCycle = time.Second
+	// watchedHold gives a test time to act on a report that is already waiting.
+	watchedHold = 4 * time.Second
 )
 
 // testClock is the computer's clock, moved by as much as a test says.
@@ -125,6 +131,9 @@ type testServer struct {
 	vouched *testClock
 	log     *serverLog
 	args    []string // Beside the data folder and the health address.
+	// cycle is how often the worker program reports.
+	cycle      time.Duration
+	reportWait func(workloads.Report) time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
 
@@ -133,12 +142,17 @@ type testServer struct {
 	db     *database.DB
 	issuer authorityIssuer
 
-	address   string // Of the worker API, as https://host:port.
-	workloads string // Of the workload API, in the same form.
-	cancel    context.CancelFunc
-	done      chan int
-	code      int
-	ended     bool
+	workerAPI, workloadAPI *remoteAPI
+
+	address   string     // Of the worker API, as https://host:port.
+	front     *portRelay // The port in front of the worker API, or nil.
+	workloads string     // Of the workload API, in the same form.
+	// remote are the muxes of the worker API and the workload API.
+	remote []*http.ServeMux
+	cancel context.CancelFunc
+	done   chan int
+	code   int
+	ended  bool
 
 	// Extra routes that a test adds to the wiring, or nil.
 	fixtures func(*secretsserver.Module, moduleDeps)
@@ -175,6 +189,8 @@ func newTestServer(t *testing.T) *testServer {
 	// has made.
 	server.t, server.dir, server.key = t, filepath.Join(folder, "d"), key
 	server.clock, server.vouched, server.log = new(testClock), new(testClock), new(serverLog)
+	server.cycle = quickCycle
+	server.reportWait = func(workloads.Report) time.Duration { return quickCycle }
 
 	return server
 }
@@ -203,13 +219,40 @@ func startWorkerAPI(t *testing.T) *testServer {
 	return server
 }
 
+// watchReports announces when a report that echoes a known control number can be woken.
+func (s *testServer) watchReports() <-chan time.Time {
+	waiting := make(chan time.Time, 1)
+	s.reportWait = func(report workloads.Report) time.Duration {
+		if report.Control == nil {
+			return quickCycle
+		}
+
+		select {
+		case waiting <- time.Now():
+		default:
+		}
+
+		return watchedHold
+	}
+
+	return waiting
+}
+
+// moduleStandIn gives the module of workloads what the test has in place of its own.
+func (s *testServer) moduleStandIn(module *workloadsserver.Deps) {
+	module.ReportWait = s.reportWait
+	if s.standIn != nil {
+		s.standIn(module)
+	}
+}
+
 // modules is the server's own wiring, with the test's clock, and keeps what the test
 // reaches.
 func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
 		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
-		deps.standIn = s.standIn
+		deps.standIn = s.moduleStandIn
 		deps.models = s.models
 
 		module, hooks, err := wireModules(deps)
@@ -230,7 +273,9 @@ func (s *testServer) modules() moduleSet {
 			}
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
+			s.remote = []*http.ServeMux{hooks.workerAPI.mux, hooks.workloadAPI.mux}
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
+			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}
 
 		return hooks, nil
@@ -274,6 +319,11 @@ func (s *testServer) start(args ...string) {
 
 		switch listener {
 		case workerAPIListener:
+			if s.front != nil {
+				s.front.lead(address)
+				address = s.front.address
+			}
+
 			s.address = "https://" + address
 		case workloadAPIListener:
 			s.workloads = "https://" + address
@@ -339,6 +389,11 @@ func (s *testServer) exit() int {
 func (s *testServer) stop() {
 	if s.cancel == nil || s.ended {
 		return
+	}
+
+	// No new connection goes to a port that the server is about to give up.
+	if s.front != nil {
+		s.front.lead("")
 	}
 
 	s.cancel()

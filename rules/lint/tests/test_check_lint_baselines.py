@@ -868,6 +868,55 @@ def test_copy_passes(old: Path, folder: str) -> None:
     assert change(old, {f"{folder}/a.go": OLD_GO}) == []
 
 
+@pytest.mark.parametrize("folder", ["pdk/go", "docs/packages"])
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("a.go", f"package old\n\nvar n = 4 //nolint:mnd // {GOOD_REASON}\n"),
+        ("a.css", f"/* token-check: allow {GOOD_REASON} */\np {{ width: 1px; }}\n"),
+    ],
+)
+def test_package_copy_allows_one_existing_comment(
+    repo: Path, folder: str, name: str, content: str
+) -> None:
+    write(repo, f"original/{name}", content)
+    commit(repo)
+    assert change(repo, {f"{folder}/{name}": content}) == []
+
+    duplicate = f"{folder}/duplicate/{name}"
+    errors = change(repo, {duplicate: content})
+    assert errors[0] == "suppressions grew from 1 to 2 (one in, one out)"
+    assert f"new: {duplicate}:" in errors[1]
+
+
+@pytest.mark.parametrize("folder", ["pdk/go", "docs/packages"])
+def test_package_copy_counts_new_comment_on_existing_code(
+    repo: Path, folder: str
+) -> None:
+    line = "p { width: 1px; }\n"
+    write(repo, "original/a.css", line)
+    commit(repo)
+    path = f"{folder}/a.css"
+    errors = change(repo, {path: f"/* token-check: allow {GOOD_REASON} */\n{line}"})
+    assert errors[:2] == [
+        "suppressions grew from 0 to 1 (one in, one out)",
+        f"new: {path}:1 token-check: allow",
+    ]
+
+
+@pytest.mark.parametrize(
+    "original",
+    [OLD_GO, OLD_GO.replace("var a ", "var b ").replace("r.Close", "w.Close")],
+)
+def test_package_copy_passes_from_rfc_code(repo: Path, original: str) -> None:
+    write(repo, OLD_PATH, original)
+    write(repo, NEW_PATH, OLD_GO)
+    commit(repo)
+    assert change(repo, {"pdk/go/a.go": OLD_GO}) == []
+    errors = change(repo, {"docs/packages/a.go": OLD_GO})
+    assert errors[0] == "suppressions grew from 2 to 4 (one in, one out)"
+
+
 @pytest.mark.parametrize(
     "content",
     [

@@ -10,6 +10,7 @@ go_library(
     name = "app",
     srcs = [
         "launch.go",
+        "launch_patch.go",
         "launch_run.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/app",
@@ -27,12 +28,14 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "launch_patch_test.go",
         "launch_run_test.go",
         "launch_test.go",
     ],
     deps = [
         ":app",
         "//internal/modules/agents",
+        "//internal/modules/agents/internal/adapters/launchrecords",
         "//internal/modules/models",
         "//internal/modules/workloads",
     ],

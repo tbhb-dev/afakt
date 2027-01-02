@@ -121,7 +121,7 @@ network.connect  allowed  api.github.com:443
   Rule       row-github (version 42): permit tcp *.github.com 443
   Program    /usr/bin/gh (says the workload; its image has a file with this path and hash)
   Launch     agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf
-  Asked by   person ada, with afakt agent start, 2026-12-25 02:11:30 UTC
+  Asked by   person ada, with af agent start, 2026-12-25 02:11:30 UTC
   Known      for the whole time
 ```
 

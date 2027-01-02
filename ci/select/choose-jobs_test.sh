@@ -50,22 +50,22 @@ bazel() {
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
   *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
-  *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
+  *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af-next:main.go //images/af:version_test.sh ;;
   *hostile_test*)
     echo //internal/driver/linux/vmsandbox:launcher.go
     [[ $* != *osdrivers/linux/vmsandbox/hostile:hostile_test* ]] ||
       echo //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go
     ;;
-  *boottest_test*)
+  *'//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:boottest_test'*)
     printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
-      //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-      //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
+      //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest:images.txt \
+      //internal/adapter/outbound/vmimage:{,hyperv/}images.txt \
+      //internal/modules/workloads/internal/adapters/vmimage:{,hyperv/}images.txt \
+      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go \
+      //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor:driver_linux.go
     if [[ $* == *//test/e2e/workload:workload_test* ]]; then
       printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
     fi
-    [[ $* != *osdrivers/hypervisor/host* ]] ||
-      printf '%s\n' //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go \
-        //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor:driver_linux.go
     ;;
   *) return 1 ;;
   esac
@@ -142,14 +142,15 @@ change docs/src/content/docs/page.md
 # The guest in the VM images, and the hypervisor's driver.
 change internal/guest/hostconn/session.go amd64_image arm_image
 change internal/driver/linux/vmsandbox/launcher.go hostile boot
-change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
+change internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
 change internal/adapter/outbound/vmimage/images.txt boot
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot
+change internal/modules/workloads/internal/adapters/vmimage/images.txt boot
 change design/a.tsx
 # The af program in the image with the agents.
-change cmd/af/main.go binary agents
+change cmd/af-next/main.go binary agents
 # A file outside the listed folders picks everything, also one in a folder that is new.
 for path in .github/workflows/ci.yml .github/actions/remote-cache/action.yml .bazelrc .gitattributes \
   cmd/afakt/status.sh ci/select/choose-jobs.sh ci/release/macos-sign.sh go.mod files.bzl \
@@ -268,7 +269,7 @@ change rules/agent_use/run.py
 change design/project.bzl
 # They don't hide what another file in the same change picks.
 echo changed >>rules/design/defs.bzl
-change cmd/afakt-guest-init/linked.bzl binary mac
+change cmd/linked.bzl binary mac
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
@@ -361,7 +362,7 @@ export OWN_FILES_ONLY=true FAIL_QUERY=1
 change internal/app/app.go
 change internal/guest/hostconn/session.go
 change internal/driver/files/files.go
-change cmd/af/main.go
+change cmd/af-next/main.go
 change go.mod
 change internal/platform/osdrivers/job/job_linux.go
 change internal/platform/osdrivers/job/job_linux_test.go

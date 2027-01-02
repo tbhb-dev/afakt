@@ -83,18 +83,48 @@ func Conclude(
 	}
 
 	ended := instance.State == workloads.InstanceEnded
+	// Whether the harness did its part, also if its workload isn't gone yet.
+	succeeded := false
 
 	if instance.ExitCode != nil {
 		result.Outcome, result.Reason = judged(*instance.ExitCode, said, ended, missing)
+		harness, _ := judged(*instance.ExitCode, said, true, missing)
+		succeeded = harness == agents.Succeeded
 	} else {
 		result.Outcome, result.Reason = withoutStatus(record, instance)
 	}
 
-	if !ended && (result.Outcome == agents.TimedOut || result.Outcome == agents.Lost) {
+	// A workspace of a launch is always a repository.
+	if record.Launch.Workspace != nil && result.Outcome != agents.Lost {
+		addPatch(&result, instance, succeeded)
+	}
+
+	if !ended && (result.Outcome == agents.TimedOut || result.Outcome == agents.Lost ||
+		result.Reason == PatchMissing) {
 		result.Reason += MayStillRun
 	}
 
 	return result
+}
+
+// addPatch puts what became of the patch into the result of a run on a repository. No
+// patch is final before the instance has ended. A harness that succeeded has failed
+// without a whole patch.
+func addPatch(result *agents.Result, instance workloads.Instance, succeeded bool) {
+	var patch workloads.InstancePatch
+	if instance.State == workloads.InstanceEnded {
+		patch = instance.Patch
+	}
+
+	result.Patch = patch.Stored
+
+	switch {
+	case !succeeded || patch.Stored != nil:
+	case patch.Failure == workloads.PatchTooLarge:
+		result.Outcome, result.Reason = agents.Failed, PatchTooLarge
+	default:
+		result.Outcome, result.Reason = agents.Failed, PatchMissing
+	}
 }
 
 // judged is the outcome of a run whose harness gave an exit status.
@@ -165,16 +195,34 @@ func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 	}
 }
 
-// Refusal is the reason of a launch whose workload can't be created because of what it
-// asks, or nothing for an error that another try may get past.
-func Refusal(err error) string {
+// Refusal is the reason and explanation of a launch whose workload can't be created
+// because of what it asks, or nothing for an error that another try may get past.
+// The explanation has only fixed words and image.
+func Refusal(image string, err error) (string, string) {
+	const store = "afakt-next secret create github-packages-token NAME"
+
 	switch {
+	case errors.Is(err, workloads.ErrNoImageToken):
+		return ImageAccessMissing,
+			"the server has no usable GitHub packages token to download " + image +
+				". Store one with " + store
+	case errors.Is(err, workloads.ErrImageRefused):
+		return ImageAccessRefused,
+			"the registry refuses the server's GitHub packages token for " + image +
+				". Store a token that can read the package with " + store
+	case errors.Is(err, workloads.ErrImageNotFound):
+		return ImageNotFound,
+			"the registry doesn't have " + image + ". Give the digest of a published image"
+	case errors.Is(err, workloads.ErrImageProcessor):
+		return ImageProcessorMismatch,
+			image + " has no build for the processor of any worker. " +
+				"Use an image with a build for the workers' processor"
 	case errors.Is(err, workloads.ErrInvalidWorkload),
 		errors.Is(err, workloads.ErrImageNotResolved),
 		errors.Is(err, workloads.ErrWorkloadNameInUse),
 		errors.Is(err, workloads.ErrWorkloadRequestConflict):
-		return WorkloadNotStarted
+		return WorkloadNotStarted, ""
 	default:
-		return ""
+		return "", ""
 	}
 }

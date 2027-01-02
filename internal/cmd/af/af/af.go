@@ -15,7 +15,6 @@ import (
 
 	bootagent "go.tbhb.dev/afakt/internal/bootstrap/agent"
 	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
-	bootpr "go.tbhb.dev/afakt/internal/bootstrap/pr"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -47,8 +46,6 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		Query:    reader.Query,
 		Assemble: reader.Assemble,
 		Export:   reader.Export,
-		Run:      bootpr.Run(),
-		RunTests: bootpr.Tests(),
 	})
 	cmd.SetArgs(args)
 

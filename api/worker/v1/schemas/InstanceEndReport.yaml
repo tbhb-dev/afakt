@@ -22,3 +22,8 @@ properties:
     description: >-
       Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
     type: boolean
+  patchFailure:
+    description: Why the worker couldn't store the workspace patch, if it couldn't.
+    type: string
+    enum: [PatchTooLarge, PatchMissing]
+    maxLength: 13

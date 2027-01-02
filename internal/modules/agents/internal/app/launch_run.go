@@ -29,6 +29,7 @@ var errNoWorkload = errors.New("the launch has no workload yet")
 
 // Workloads is what agents needs of the module of workloads.
 type Workloads interface {
+	Patches
 	// CreateWorkload creates a workload whose main process reads input on its standard
 	// input. A second call with the same request key and input makes no second workload.
 	CreateWorkload(
@@ -45,6 +46,7 @@ type Runner struct {
 	ProjectID string
 	Store     Store
 	Workloads Workloads
+	Records   Records
 	Log       *slog.Logger
 }
 
@@ -61,16 +63,16 @@ func (r Runner) Create(ctx context.Context, launchID string) error {
 	}
 
 	created, err := r.Workloads.CreateWorkload(ctx, workloadOf(record.Launch), input)
-	reason := domain.Refusal(err)
+	reason, message := domain.Refusal(workloadOf(record.Launch).Spec.Containers[0].Image, err)
 
 	switch {
 	case reason != "":
 		r.Log.WarnContext(ctx, "no workload for an agent launch",
-			"launch_id", launchID, "reason", err)
+			"launch_id", launchID, "reason", reason) // The error can have the registry's text.
 
-		return r.end(ctx, unstarted(launchID, agents.Failed, reason))
+		return r.end(ctx, record, unstarted(launchID, agents.Failed, reason, message), reason)
 	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
-		return r.end(ctx, unstarted(launchID, agents.TimedOut, domain.NotTaken))
+		return r.end(ctx, record, unstarted(launchID, agents.TimedOut, domain.NotTaken, ""), "")
 	case err != nil:
 		return fmt.Errorf("create the launch's workload: %w", err)
 	}
@@ -106,10 +108,10 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 }
 
 // unstarted is the result of a launch that no workload ran.
-func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Result {
+func unstarted(launchID string, outcome agents.Outcome, reason, message string) agents.Result {
 	return agents.Result{
 		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: outcome, ExitCode: nil,
-		Stdout: "", Stderr: "", Reason: reason,
+		Stdout: "", Stderr: "", Reason: reason, Message: message,
 	}
 }
 
@@ -192,10 +194,10 @@ func (r Runner) look(
 // lose ends a launch whose workload the server no longer has.
 func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, error) {
 	lost := unstarted(
-		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun,
+		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun, "",
 	)
 	lost.WorkloadID = record.WorkloadID
-	err := r.end(ctx, lost)
+	err := r.end(ctx, record, lost, "")
 
 	return err == nil, err
 }
@@ -211,10 +213,19 @@ func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
 	return nil
 }
 
-func (r Runner) end(ctx context.Context, result agents.Result) error {
-	err := r.Store.EndLaunch(ctx, result)
+// end records a launch's result. A refused workload has its code in refusal.
+func (r Runner) end(
+	ctx context.Context, record agents.LaunchRecord, result agents.Result, refusal string,
+) error {
+	ended, err := r.Store.EndLaunch(ctx, result)
 	if err != nil {
 		return fmt.Errorf("record the launch's result: %w", err)
+	}
+
+	// A repeated activity finds the launch ended, and records nothing.
+	if ended {
+		record.Result = result
+		r.Records.End(ctx, record, refusal)
 	}
 
 	return nil
@@ -237,7 +248,7 @@ func (r Runner) finish(
 		return false, err
 	}
 
-	err = r.end(ctx, domain.Conclude(record, instance, reader.Report(), missing))
+	err = r.end(ctx, record, domain.Conclude(record, instance, reader.Report(), missing), "")
 
 	return err == nil, err
 }

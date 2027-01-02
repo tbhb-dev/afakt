@@ -15,7 +15,7 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/workload/workload_test.go#TestSupervisorConnections"
+  - test: "test/e2e/workload/connections_test.go#TestSupervisorConnections"
     shows: real-guest
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialDeadline"
     shows: stand-in

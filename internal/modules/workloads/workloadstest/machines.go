@@ -143,8 +143,13 @@ func (m *Machines) Cause(
 	})
 }
 
+// Adopt takes over the virtual machine of an instance.
+func (m *Machines) Adopt(_ context.Context, instance workloads.Folder, _ int64) error {
+	return m.change(instance, func(*machine) {})
+}
+
 // Stop ends the virtual machine. Its disk stays.
-func (m *Machines) Stop(_ context.Context, instance workloads.Folder) error {
+func (m *Machines) Stop(_ context.Context, instance workloads.Folder, _ int64) error {
 	return m.change(instance, func(one *machine) {
 		if one.running {
 			one.running, one.stopped, one.finished = false, true, time.Now()
@@ -166,6 +171,11 @@ func (m *Machines) OpenOutput(
 type nopCloser struct{ *bytes.Reader }
 
 func (nopCloser) Close() error { return nil }
+
+// Patch has no record of a patch.
+func (*Machines) Patch(context.Context, workloads.Folder) (workloads.KeptPatch, error) {
+	return workloads.KeptPatch{}, nil
+}
 
 // Parts returns the sizes of the parts of a stream that are set out.
 func (m *Machines) Parts(

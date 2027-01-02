@@ -19,20 +19,50 @@ import (
 func (i *Issuer) JoinToken(
 	ctx context.Context, workerTokenID string,
 ) (identity.Token, error) {
-	return i.sign(ctx, func(
+	return i.oneTimeToken(
+		ctx, i.deps.Now,
+		spiffe.WorkerTokenID, workerTokenID, spiffe.ServiceWorkerAPI, domain.JoinClaims,
+	)
+}
+
+// AFToken signs the sign-in token of the af token that the caller names.
+func (i *Issuer) AFToken(
+	ctx context.Context, afTokenID string,
+) (identity.Token, error) {
+	return i.afToken(ctx, afTokenID, i.deps.Now)
+}
+
+// afToken is [Issuer.AFToken] at the time of a caller that has recorded the token's end.
+func (i *Issuer) afToken(
+	ctx context.Context, afTokenID string, now func() time.Time,
+) (identity.Token, error) {
+	return i.oneTimeToken(
+		ctx, now, spiffe.AFTokenID, afTokenID, spiffe.ServiceAFAPI, domain.AFTokenClaims,
+	)
+}
+
+func (i *Issuer) oneTimeToken(
+	ctx context.Context,
+	clock func() time.Time,
+	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
+	partyID string,
+	service spiffe.Service,
+	makeClaims func(subject, audience, tokenID string, now time.Time) domain.Claims,
+) (identity.Token, error) {
+	return i.sign(ctx, clock, func(
 		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
 	) (domain.Claims, error) {
-		subject, err := partyName(spiffe.WorkerTokenID, trustDomain, workerTokenID)
+		subject, err := partyName(build, trustDomain, partyID)
 		if err != nil {
 			return domain.Claims{}, err
 		}
 
-		audience, err := audienceName(trustDomain, spiffe.ServiceWorkerAPI)
+		audience, err := audienceName(trustDomain, service)
 		if err != nil {
 			return domain.Claims{}, err
 		}
 
-		return domain.JoinClaims(subject.String(), audience.String(), tokenID, now), nil
+		return makeClaims(subject.String(), audience.String(), tokenID, now), nil
 	})
 }
 
@@ -40,7 +70,7 @@ func (i *Issuer) JoinToken(
 func (i *Issuer) WorkloadToken(
 	ctx context.Context, wanted identity.WorkloadToken,
 ) (identity.Token, error) {
-	return i.sign(ctx, func(
+	return i.sign(ctx, i.deps.Now, func(
 		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
 	) (domain.Claims, error) {
 		subject, err := partyName(spiffe.WorkloadID, trustDomain, wanted.WorkloadID)
@@ -61,6 +91,7 @@ func (i *Issuer) WorkloadToken(
 
 func (i *Issuer) sign(
 	ctx context.Context,
+	clock func() time.Time,
 	claim func(spiffe.TrustDomain, string, time.Time) (domain.Claims, error),
 ) (identity.Token, error) {
 	i.mutex.Lock()
@@ -71,7 +102,7 @@ func (i *Issuer) sign(
 		return identity.Token{}, err
 	}
 
-	now := i.deps.Now()
+	now := clock()
 
 	err = i.rotate(ctx, now)
 	if err != nil {

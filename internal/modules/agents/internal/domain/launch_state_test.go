@@ -36,7 +36,7 @@ func record() agents.LaunchRecord {
 
 	return agents.LaunchRecord{
 		ProjectID: "", Launch: launch, CreatedAt: created(), WorkloadID: "workload_x",
-		InstanceID: "workload_instance_x",
+		InstanceID: "workload_instance_x", TraceParent: "",
 		Result: agents.Result{
 			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
 			Stdout: "", Stderr: "", Reason: "",
@@ -377,20 +377,139 @@ func TestConcludeLostStart(t *testing.T) {
 	}
 }
 
-// Only a refusal that another try can't get past ends a launch.
+// patchCase is a run, what became of its patch, and what its launch then says.
+type patchCase struct {
+	name     string
+	instance workloads.Instance
+	code     *int
+	patch    workloads.InstancePatch
+	outcome  agents.Outcome
+	reason   string
+	kept     *workloads.PatchRef
+}
+
+// A run on a repository succeeds only with a whole patch, which every other run keeps
+// unless it's lost. None is final before the instance has ended.
+func TestConcludePatch(t *testing.T) {
+	t.Parallel()
+
+	var never time.Time
+
+	claimed := created().Add(time.Minute)
+	over := instanceAt(workloads.InstanceEnded, claimed, claimed.Add(work))
+	ended := instanceAt(workloads.InstanceEnded, claimed, never)
+	open := instanceAt(workloads.InstanceClaimed, claimed, never)
+
+	stored := workloads.InstancePatch{Stored: &workloads.PatchRef{Size: 4812, Digest: "d"}}
+	empty := workloads.InstancePatch{Stored: &workloads.PatchRef{Size: 0, Digest: "d"}}
+	tooLarge := workloads.InstancePatch{Failure: workloads.PatchTooLarge}
+	missing := workloads.InstancePatch{Failure: workloads.PatchMissing}
+
+	var none workloads.InstancePatch
+
+	checkPatches(t, &workloads.JobWorkspace{Git: new(workloads.JobGit)}, []patchCase{
+		{"patched", ended, new(0), stored, agents.Succeeded, "", stored.Stored},
+		{"nothing changed", ended, new(0), empty, agents.Succeeded, "", empty.Stored},
+		{"failure", ended, new(1), stored, agents.Failed, failedRun, stored.Stored},
+		{"failure, too large", ended, new(1), tooLarge, agents.Failed, failedRun, nil},
+		{"failure, missing", ended, new(1), missing, agents.Failed, failedRun, nil},
+		{"time limit", over, nil, stored, agents.TimedOut, timeLimit, stored.Stored},
+		{"time limit, missing", over, nil, missing, agents.TimedOut, timeLimit, nil},
+		{"too large", ended, new(0), tooLarge, agents.Failed, domain.PatchTooLarge, nil},
+		{"missing", ended, new(0), missing, agents.Failed, domain.PatchMissing, nil},
+		{"no word of it", ended, new(0), none, agents.Failed, domain.PatchMissing, nil},
+		{"lost", ended, nil, stored, agents.Lost, domain.ExitUnknown, nil},
+		{
+			"not removed", open, new(0), stored, agents.Failed,
+			domain.PatchMissing + domain.MayStillRun, nil,
+		},
+		{
+			"failure, not removed", open, new(1), stored, agents.Failed,
+			domain.WorkloadNotRemoved, nil,
+		},
+	})
+	checkPatches(t, nil, []patchCase{
+		{"no repository", ended, new(0), missing, agents.Succeeded, "", nil},
+		{
+			"no repository, not removed", open, new(0), none, agents.Failed,
+			domain.WorkloadNotRemoved, nil,
+		},
+	})
+}
+
+func checkPatches(t *testing.T, workspace *workloads.JobWorkspace, cases []patchCase) {
+	t.Helper()
+
+	launched := record()
+	launched.Launch.Workspace = workspace
+
+	for _, test := range cases {
+		test.instance.ExitCode, test.instance.Patch = test.code, test.patch
+
+		got := domain.Conclude(launched, test.instance, domain.Report{
+			Stdout: answered, Stderr: "", Truncated: false, Unfinished: false,
+		}, false)
+		if got.Outcome != test.outcome || got.Reason != test.reason || got.Patch != test.kept {
+			t.Errorf("%s: %+v", test.name, got)
+		}
+	}
+}
+
+// Only a refusal that another try can't get past ends a launch. The explanation has only
+// fixed words and the image reference, and never any outside value from the error.
 func TestRefusal(t *testing.T) {
 	t.Parallel()
 
-	for err, want := range map[error]string{
-		nil:                                  "",
-		errBusy:                              "",
-		workloads.ErrInvalidWorkload:         notStarted,
-		workloads.ErrImageNotResolved:        notStarted,
-		workloads.ErrWorkloadNameInUse:       notStarted,
-		workloads.ErrWorkloadRequestConflict: notStarted,
+	const (
+		image   = workloads.PrivateImage + "@sha256:0123"
+		store   = "afakt-next secret create github-packages-token NAME"
+		outside = "MADEUPoutsideValue0123456789"
+	)
+
+	wrap := func(cause error) error {
+		return &workloads.RefusedImageError{Image: outside, Cause: cause}
+	}
+	imgErr := func(kind error) error {
+		return wrap(&workloads.ImageError{Kind: kind, Reason: outside})
+	}
+
+	for name, test := range map[string]struct {
+		err     error
+		reason  string
+		needles []string
+	}{
+		"nil":           {nil, "", nil},
+		"store busy":    {errBusy, "", nil},
+		"unreachable":   {imgErr(workloads.ErrImageUnreachable), "", nil},
+		"pull failed":   {imgErr(workloads.ErrImagePull), "", nil},
+		"not signed":    {imgErr(workloads.ErrImageUnsigned), "", nil},
+		"credentials":   {workloads.ErrCredentialsUnavailable, "", nil},
+		"invalid":       {workloads.ErrInvalidWorkload, notStarted, nil},
+		"unresolved":    {workloads.ErrImageNotResolved, notStarted, nil},
+		"name in use":   {workloads.ErrWorkloadNameInUse, notStarted, nil},
+		"conflict":      {workloads.ErrWorkloadRequestConflict, notStarted, nil},
+		"no token":      {imgErr(workloads.ErrNoImageToken), "image-token-missing", []string{image, store}},
+		"token refused": {imgErr(workloads.ErrImageRefused), "image-token-refused", []string{image, store}},
+		"not found":     {imgErr(workloads.ErrImageNotFound), "image-not-found", []string{image}},
+		"processor": {
+			wrap(&workloads.ProcessorError{Image: []string{outside}, Workers: []string{"amd64"}}),
+			"image-processor-mismatch",
+			[]string{image},
+		},
 	} {
-		if got := domain.Refusal(err); got != want {
-			t.Errorf("%v: %q, want %q", err, got, want)
+		reason, message := domain.Refusal(image, test.err)
+		if reason != test.reason || (len(test.needles) == 0 && message != "") {
+			t.Errorf("%s: got %q / %q, want %q", name, reason, message, test.reason)
+		}
+
+		for _, needle := range test.needles {
+			if !strings.Contains(message, needle) {
+				t.Errorf("%s: message %q lacks %q", name, message, needle)
+			}
+		}
+
+		if strings.Contains(reason+message, outside) {
+			t.Errorf("%s: leaked outside value in %q / %q", name, reason, message)
 		}
 	}
 }

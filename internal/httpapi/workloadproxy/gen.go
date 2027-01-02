@@ -35,12 +35,18 @@ type ServerInterface interface {
 	// GetMessages Get what the proxy has to say about its workload, as it happens.
 	// (GET /v1/messages)
 	GetMessages(w http.ResponseWriter, r *http.Request)
+	// SetNameServers Give the proxy the host's name servers.
+	// (PUT /v1/name-servers)
+	SetNameServers(w http.ResponseWriter, r *http.Request)
 	// SaveWorkspace End the containers, save the disks, and power the guest off.
 	// (POST /v1/save)
 	SaveWorkspace(w http.ResponseWriter, r *http.Request)
 	// HydrateWorkspace Set the guest's clock, and put a repository's files into the workspace.
 	// (POST /v1/workspace/hydrate)
 	HydrateWorkspace(w http.ResponseWriter, r *http.Request)
+	// MakePatch Get the patch of the workspace.
+	// (POST /v1/workspace/patch)
+	MakePatch(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -150,6 +156,20 @@ func (siw *ServerInterfaceWrapper) GetMessages(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// SetNameServers operation middleware
+func (siw *ServerInterfaceWrapper) SetNameServers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetNameServers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SaveWorkspace operation middleware
 func (siw *ServerInterfaceWrapper) SaveWorkspace(w http.ResponseWriter, r *http.Request) {
 
@@ -169,6 +189,20 @@ func (siw *ServerInterfaceWrapper) HydrateWorkspace(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HydrateWorkspace(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MakePatch operation middleware
+func (siw *ServerInterfaceWrapper) MakePatch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MakePatch(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -300,7 +334,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/input", wrapper.SendInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/signal", wrapper.SignalContainer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workspace/patch", wrapper.MakePatch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/save", wrapper.SaveWorkspace)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/name-servers", wrapper.SetNameServers)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/access", wrapper.ReplaceAccess)
 
 	return m

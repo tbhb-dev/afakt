@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/joinstring"
 )
 
 // Attachment is what the reports of one session need.
@@ -108,11 +109,11 @@ func serverOfRecord(record ServerRecord) workloads.WorkerServer {
 
 // Join joins the server of join under name. The session starts on its own.
 func (s *Station) Join(
-	ctx context.Context, join workloads.JoinString, name string,
+	ctx context.Context, join joinstring.JoinString, name string,
 ) (workloads.WorkerServer, error) {
 	var none workloads.WorkerServer
 
-	text, err := join.Encode()
+	text, err := join.Encode(workloads.WorkerJoinPrefix)
 	if err != nil {
 		return none, err
 	}

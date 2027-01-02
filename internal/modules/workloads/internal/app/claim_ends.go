@@ -7,6 +7,7 @@ package app
 // workloads, and needs no workflow for that.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -22,6 +23,7 @@ import (
 type Ends interface {
 	Outcome(ctx context.Context, report workloads.OutcomeReport) error
 	End(ctx context.Context, report workloads.EndReport) error
+	StorePatch(ctx context.Context, upload workloads.PatchUpload, body io.Reader) error
 	AppendOutput(
 		ctx context.Context,
 		part workloads.OutputPart,
@@ -35,8 +37,12 @@ type delivery struct {
 
 	log  *slog.Logger
 	work attempts
-	// told has the folders whose outcome the server has taken in this run.
-	told marks
+	// told has the folders whose outcome the server has taken in this run, and
+	// cleaned those whose cleanup has succeeded.
+	told, cleaned marks
+	// turned has the instances whose supervisor has refused this run, and the log
+	// says so.
+	turned marks
 	// sent has how far the output of each stream is sent.
 	sent progresses
 }
@@ -69,6 +75,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.clean(ctx, instance)
 		d.drop(ctx, instance)
 		d.limit(ctx, instance)
+		d.adopt(ctx, instance)
 		d.halt(ctx, instance)
 
 		if len(found.Unread) == 0 {
@@ -88,24 +95,32 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 	}
 }
 
-// clean has a dead instance's virtual machine proven gone.
+// clean has a dead instance's virtual machine proven gone, and the room of its
+// disk released. An instance that its supervisor cleaned up gets this once, too.
 func (d *delivery) clean(ctx context.Context, instance workloads.Folder) {
-	if instance.Held || instance.Gone || instance.Waits() {
+	ended := instance.Dir + instance.InstanceID
+	if instance.Held || instance.Waits() || d.cleaned.has(ended) {
 		return
 	}
 
-	d.work.start(ctx, "clean "+instance.Dir,
-		func() error { return d.Folders.Clean(ctx, instance) },
-		func(err error) {
-			d.log.WarnContext(ctx, "virtual machine not proven gone",
-				"folder", instance.Dir, "error", err)
-		})
+	d.work.start(ctx, "clean "+instance.Dir, func() error {
+		err := d.Folders.Clean(ctx, instance)
+		if err == nil {
+			d.cleaned.add(ended)
+		}
+
+		return errors.Join(err)
+	}, func(err error) {
+		d.log.WarnContext(ctx, "dead instance not cleaned up",
+			"folder", instance.Dir, "error", err)
+	})
 }
 
 // send sends what's due for an instance: its end once the virtual machine is gone,
-// and before that its output as it grows, and its outcome, once. Each message has
-// a turn of its own, so that none waits behind one that the server doesn't
-// answer. The output and the end share theirs, so that two never send one part.
+// and before that its output as it grows, and its outcome, once. Its patch goes
+// between the rest of its output and its end. Each message has a turn of its own,
+// so that none waits behind one that the server doesn't answer. The output, the
+// patch, and the end share theirs, so that two never send one part.
 func (d *delivery) send(ctx context.Context, sender workloads.Claim, instance workloads.Folder) {
 	sender.InstanceID, sender.Reservation = instance.InstanceID, instance.Reservation
 	failed := func(err error) {
@@ -142,7 +157,15 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, instance wo
 			return d.refused(ctx, instance, err)
 		}
 
-		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: instance.Marker}
+		// The end waits until the server has the patch, or never takes it.
+		patch, err := d.sendPatch(ctx, sender, instance)
+		if err != nil {
+			return d.refused(ctx, instance, err)
+		}
+
+		end := workloads.EndReport{
+			Claim: sender, Result: result, CreationMarker: instance.Marker, PatchFailure: patch,
+		}
 
 		err = d.Ends.End(ctx, end)
 		if err != nil {
@@ -162,6 +185,26 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, instance wo
 
 		return errors.Join(err)
 	}, failed)
+}
+
+// sendPatch sends the patch that the supervisor has left of an instance, and returns
+// why the server doesn't get one, if so. A refusal of the patch is final.
+func (d *delivery) sendPatch(
+	ctx context.Context, claim workloads.Claim, instance workloads.Folder,
+) (workloads.PatchFailure, error) {
+	kept, err := d.Folders.Patch(ctx, instance)
+	if err != nil || kept.Digest == "" {
+		return kept.Failure, errors.Join(err)
+	}
+
+	upload := workloads.PatchUpload{Claim: claim, Digest: kept.Digest}
+
+	err = d.Ends.StorePatch(ctx, upload, bytes.NewReader(kept.Data))
+	if errors.Is(err, workloads.ErrPatchRefused) || errors.Is(err, workloads.ErrPatchConflict) {
+		return workloads.PatchMissing, nil
+	}
+
+	return "", errors.Join(err)
 }
 
 // sendLive sends the output of an instance that may still run, in the instance's turn.

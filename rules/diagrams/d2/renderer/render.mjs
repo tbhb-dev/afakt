@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
+import { rename } from "node:fs/promises"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -40,35 +41,70 @@ function imports(source, folder, files, dependencies) {
   }
 }
 
+export async function toPng(svg, png) {
+  const { default: sharp } = await import("sharp")
+  // A process that ends early leaves no half-written PNG, which the next one would reuse.
+  await sharp(svg).png().toFile(png + ".part")
+  await rename(png + ".part", png)
+}
+
+// The drawing thread's first code. The thread that waits for it is blocked and hears no event,
+// so the drawing thread itself says that it failed to start, threw or ended.
+const boot = `
+const { script, port, pending } = require("node:worker_threads").workerData
+const end = reason => {
+  process.removeAllListeners("exit")
+  port.postMessage({ error: String(reason) })
+  // Below zero even after more drawings are asked for, so nothing waits for this thread.
+  Atomics.store(pending, 0, -(2 ** 30))
+  Atomics.notify(pending, 0)
+}
+const fail = error => (end(error), process.exit(1))
+process.once("uncaughtException", fail)
+process.once("exit", code => end("exit code " + code))
+import(script).catch(fail)
+`
+
 // One thread for each process draws the PNG files while this one goes on, because a new
-// Node process for each PNG costs far more than the PNG.
-function createRasterizer() {
+// Node process for each PNG costs far more than the PNG. A large diagram takes librsvg
+// over a minute on a busy machine, so only a hung drawing runs out of `limit`.
+export function createRasterizer({ script = new URL("./rasterize.mjs", import.meta.url), limit = 600_000 } = {}) {
   const pending = new Int32Array(new SharedArrayBuffer(4))
-  const queued = new Set()
+  const queued = new Map() // Each PNG, and the diagram that it shows.
+  const missing = () => [...queued].filter(([png]) => !fs.existsSync(png)).map(([png, diagram]) => diagram + " " + png).join(", ")
   let port
   function start() {
     // sharp needs the main thread to load it before another thread does.
     createRequire(import.meta.url)("sharp")
     const { port1, port2 } = new MessageChannel()
-    const workerData = { port: port2, pending }
-    new Worker(new URL("./rasterize.mjs", import.meta.url), { workerData, transferList: [port2] }).unref()
+    const workerData = { script: String(script), port: port2, pending }
+    new Worker(boot, { eval: true, workerData, transferList: [port2] }).unref()
     return port1
   }
   return {
-    draw(svg, png) {
+    draw(svg, png, diagram) {
       if (queued.has(png)) return
-      queued.add(png)
+      queued.set(png, diagram)
       port ??= start()
       Atomics.add(pending, 0, 1)
       port.postMessage({ svg, png })
     },
     finish() {
-      for (let left; (left = Atomics.load(pending, 0)) > 0;) {
-        if (Atomics.wait(pending, 0, left, 60_000) === "timed-out") throw new Error("No PNG from " + [...queued].join(", "))
+      let left
+      while ((left = Atomics.load(pending, 0)) > 0) {
+        if (Atomics.wait(pending, 0, left, limit) === "timed-out") throw new Error("No PNG from " + missing())
       }
+      const failed = port && receiveMessageOnPort(port)?.message
+      if (left < 0) {
+        // The thread is gone, and the next drawing starts another.
+        port = undefined
+        Atomics.store(pending, 0, 0)
+      }
+      const message = failed && (failed.png
+        ? queued.get(failed.png) + ": " + failed.error
+        : "The drawing thread ended without " + missing() + ": " + failed.error)
       queued.clear()
-      const failed = port && receiveMessageOnPort(port)
-      if (failed) throw new Error(failed.message)
+      if (message) throw new Error(message)
     },
   }
 }
@@ -100,7 +136,7 @@ export function createRenderer({ directory, palettes, version, rasterize = raste
         }
         fs.writeFileSync(svg, result.stdout)
       }
-      if (!fs.existsSync(png)) rasterize(svg, png)
+      if (!fs.existsSync(png)) rasterize(svg, png, location(1))
       images.push(svg, png)
     }
     return images

@@ -11,29 +11,43 @@ go_library(
     srcs = [
         "launch_repo.go",
         "store.go",
+        "task_repo.go",
     ],
     embedsrcs = [
         "migrate/postgresql/20261231034000_create_agent_launches.sql",
+        "migrate/postgresql/20270101042000_add_agent_launch_message.sql",
+        "migrate/postgresql/20270101133000_create_agent_tasks.sql",
+        "migrate/postgresql/20270101173000_add_agent_launch_patch.sql",
+        "migrate/postgresql/20270101173625_add_agent_launch_traceparent.sql",
         "migrate/sqlite/20261231034000_create_agent_launches.sql",
+        "migrate/sqlite/20270101042000_add_agent_launch_message.sql",
+        "migrate/sqlite/20270101133000_create_agent_tasks.sql",
+        "migrate/sqlite/20270101173000_add_agent_launch_patch.sql",
+        "migrate/sqlite/20270101173625_add_agent_launch_traceparent.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/store",
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/modules/agents",
         "//internal/modules/agents/internal/app",
+        "//internal/modules/workloads",
         "//internal/platform/database",
     ],
 )
 
 go_test(
     name = "store_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "store_test.go",
+        "task_repo_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//ci/run:__pkg__",
     ],
     deps = [
         ":store",
+        "//internal/modules/agents",
         "//internal/modules/agents/internal/store/storetest",
         "//internal/platform/database",
         "//internal/platform/database/postgres",

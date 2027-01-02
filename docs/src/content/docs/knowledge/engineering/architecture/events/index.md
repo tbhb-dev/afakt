@@ -58,7 +58,7 @@ The fields and the names are in [Event format](envelope.md). [Event delivery](de
 | Audit record | Who did what, and was it allowed? | It has the details, and afakt must not lose any. An event has none, and afakt can do without it |
 | [Fault report](../fdir/reports.md) | What's wrong now? | It goes to the fault manager, which has to work without NATS |
 | [Agent launch event](../../../terms/agent-launch-event.md) | Which states did this launch have? | It's a row of the launch's history in the database, and stays there |
-| Session transcript | What did the agent say and do? | It has a stream of its own for each session, with the content |
+| Session transcript | What did the agent say and do? | Each session has its own subjects in two streams that all sessions share, with the content |
 | Message to a worker or a guest | What should it do? | It's a request on a connection, and gets an answer |
 
 **An alarm doesn't depend on events either.** The list of alarms comes from the database, so stuck events can't hide one.

@@ -3,12 +3,12 @@ type: Requirement
 tags:
   - sessions
 x-afakt-id: 01mak76ya3fb19989g0rve2zyk
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a server takes over a session in the middle of a turn
   system: server
-  shall: mark the turn as interrupted and never send its message again
-x-afakt-reason: The agent may have acted before the old server stopped.
+  shall: mark the turn as interrupted and never send its message again, except that it may send a task's own `spec.prompt` again where the new conversation doesn't hold the task
+x-afakt-reason: The agent may have acted before the old server stopped. A task can't continue in a new conversation that doesn't hold it.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -21,4 +21,4 @@ x-afakt-verification:
   task:
     method: test
     level: part
-    shows: After a restart during a turn of a task, the agent gets at most one new message about the interruption, and never the turn's message.
+    shows: After a restart during a turn of a task, the agent gets at most one new message about the interruption, and never the turn's message again, unless that message is the task's `spec.prompt` and the new conversation doesn't hold the task.

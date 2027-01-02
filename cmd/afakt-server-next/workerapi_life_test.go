@@ -43,7 +43,7 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 	// No request follows, over more than the pause between two reports.
 	asked := server.requests()
 
-	time.Sleep(12 * time.Second)
+	time.Sleep(server.cycle + 2*time.Second)
 
 	if now := server.requests(); len(now) != len(asked) {
 		t.Errorf("the removed worker still asks: %q", now[len(asked):])
@@ -117,7 +117,9 @@ func checkRemoval(t *testing.T, worker *workerProgram, workload people.Workload)
 func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 	t.Parallel()
 
-	server := startReachable(t)
+	server := newTestServer(t)
+	waiting := server.watchReports()
+	server.startReachable()
 	worker := server.workerProgram()
 	worker.join()
 	worker.ready()
@@ -133,7 +135,10 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 	// Each step is past the next renewal of the certificate, while a report is open
 	// and output is on its way.
 	for step := range 6 {
-		worker.clock.set(30*time.Minute + time.Duration(step)*2*time.Minute)
+		awaitReportWait(t, waiting, nil)
+
+		certificates := strings.Count(worker.log.String(), "the worker has a new certificate")
+		worker.clock.set(34*time.Minute + time.Duration(step)*2*time.Minute)
 
 		line := "line " + strconv.Itoa(step) + "\n"
 		written.WriteString(line)
@@ -142,7 +147,12 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 		eventually(t, "the server has "+line, func() bool {
 			return server.output(workload) == written.String()
 		})
-		time.Sleep(time.Second)
+		eventually(t, "the worker has installed the renewed certificate", func() bool {
+			return strings.Count(
+				worker.log.String(),
+				"the worker has a new certificate",
+			) > certificates
+		})
 	}
 
 	if got := server.renewalsAsked() - renewals; got < 3 {
@@ -189,8 +199,13 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 			worker.stop()
 			server.stop()
 			// The worker waits for the server.
+			const failed = "the worker has no new certificate, and tries again"
+
+			failures := strings.Count(worker.log.String(), failed)
 			worker.start()
-			time.Sleep(time.Second)
+			eventually(t, "the worker tries to reach the stopped server", func() bool {
+				return strings.Count(worker.log.String(), failed) > failures
+			})
 			server.start(server.args...)
 		},
 	} {

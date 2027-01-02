@@ -155,8 +155,8 @@ func pack(tb testing.TB, files map[string]string) []byte {
 
 	var archive bytes.Buffer
 
-	// Fast, because a bundle can have a program, and the race detector slows this.
-	zipped, zipErr := gzip.NewWriterLevel(&archive, gzip.BestSpeed)
+	// Store without compressing: a bundle holds Go binaries, and the race detector slows deflate.
+	zipped, zipErr := gzip.NewWriterLevel(&archive, gzip.NoCompression)
 	writer := tar.NewWriter(zipped)
 
 	for name, content := range files {

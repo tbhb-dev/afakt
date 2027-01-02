@@ -62,8 +62,14 @@ func life() *os.File {
 		handle = uint64(windows.InvalidHandle)
 	}
 
+	_ = windows.SetHandleInformation(windows.Handle(handle), windows.HANDLE_FLAG_INHERIT, 0)
+
 	return os.NewFile(uintptr(handle), "life")
 }
+
+// GroupAsService leaves command as it is: a job for it would forbid a program in it
+// to leave.
+func GroupAsService(*exec.Cmd) {}
 
 func startError(err error) error {
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {

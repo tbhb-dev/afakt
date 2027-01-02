@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -145,7 +144,6 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	apiSocket, linkSocket := server.apiSocket(), filepath.Join(dir, linkSocketFile)
 	assertPrivatePaths(t, dir, apiSocket, linkSocket)
 	assertWorkloadSocketPeers(t, apiSocket, linkSocket)
-	assertLinkHTTP2(t, linkSocket)
 
 	api, err := sdk.New(workloadSocket(apiSocket))
 	if err != nil {
@@ -166,16 +164,9 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	member := server.joined("studio")
 	work := member.wire()
 
-	supervisor, err := workload.NewFromConfig(workloadSocket(linkSocket))
-	if err != nil {
-		t.Fatal(workloadError(err))
-
-		return
-	}
-
 	record := createTestWorkload(t, people)
 	claim := claimTestInstance(t, work, record.FirstInstanceID)
-	checkInstanceToken(t, supervisor, record.FirstInstanceID, member.id, claim)
+	checkInstanceToken(t, member, record.FirstInstanceID, claim)
 	finishTestInstance(t, work, record.FirstInstanceID, claim, fixtureOutput)
 	checkFinishedWorkload(t, people, record)
 	checkWorkloadShutdown(t, server)
@@ -210,49 +201,6 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 		if same != nil {
 			t.Fatalf("socket peer check for %s: %v", path, same)
 		}
-	}
-}
-
-// A workload's proxy sends model requests over unencrypted HTTP/2, so the real
-// listener of link.sock has to accept it on the route of those requests.
-func assertLinkHTTP2(t *testing.T, socket string) {
-	t.Helper()
-
-	var protocols http.Protocols
-
-	protocols.SetUnencryptedHTTP2(true) // Nothing else, so HTTP/1.1 can't stand in.
-
-	transport := new(http.Transport)
-	transport.Protocols = &protocols
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, "unix", socket)
-	}
-
-	defer transport.CloseIdleConnections()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-
-	request, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, "http://afakt"+modelsLinkRoute[len("POST "):], http.NoBody,
-	)
-	if err != nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	answer, err := transport.RoundTrip(request)
-	if err != nil {
-		t.Fatalf("model request over unencrypted HTTP/2: %v", err)
-
-		return
-	}
-
-	defer func() { _ = answer.Body.Close() }()
-
-	if answer.ProtoMajor != 2 || answer.StatusCode == http.StatusNotFound {
-		t.Fatalf("model request answered HTTP/%d with %d", answer.ProtoMajor, answer.StatusCode)
 	}
 }
 
@@ -468,53 +416,56 @@ func claimTestInstance(
 	return claim
 }
 
-func checkStaleReservation(
-	t *testing.T,
-	client *workload.ClientWithResponses,
-	instanceID, workerID string,
-	claim worker.InstanceClaimRequest,
+// reissued has the worker get a token for the instance.
+func reissued(
+	t *testing.T, member *joiner, instanceID string, claim worker.InstanceClaimRequest,
+) string {
+	t.Helper()
+
+	given, err := member.wire().ReissueWorkloadInstanceTokenWithResponse(t.Context(),
+		instanceID, worker.ReissueRequest{Run: claim.Run})
+	if err != nil || given == nil || given.JSON200 == nil {
+		t.Fatalf("reissue: %v", err)
+
+		return "" // For the nil analyzer.
+	}
+
+	return string(given.JSON200.Token)
+}
+
+// checkInstanceToken has the worker get a token for the instance, and a supervisor
+// get the workload's credential with it from the workload API.
+func checkInstanceToken(
+	t *testing.T, member *joiner, instanceID string, claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	params := workload.GetInstanceCredentialsParams{
-		Id:          workerID,
-		Run:         claim.Run,
-		Reservation: claim.Reservation + 1,
-	}
-	_, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
+	token := reissued(t, member, instanceID, claim)
 
-	refused, ok := errors.AsType[*sdk.Error](err)
-	if !ok || refused == nil || refused.Problem.Code != "CredentialsNotAccepted" {
-		t.Fatal("expected a credentials refusal for the stale reservation")
+	client, err := workload.NewClientWithResponses(member.server.workloads,
+		workload.WithHTTPClient(member.server.supervisor(member.token.bundle)),
+		workload.WithRequestEditorFn(bearerHeader(token)))
+	if err != nil || client == nil {
+		t.Fatal(err)
 
 		return
 	}
 
-	checkWorkloadResponse(t, refused.Body, refused.Status, http.StatusConflict)
-}
-
-func checkInstanceToken(
-	t *testing.T,
-	client *workload.ClientWithResponses,
-	instanceID, workerID string,
-	claim worker.InstanceClaimRequest,
-) {
-	t.Helper()
-
-	checkStaleReservation(t, client, instanceID, workerID, claim)
-
-	params := workload.GetInstanceCredentialsParams{
-		Id: workerID, Run: claim.Run, Reservation: claim.Reservation,
-	}
-
-	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
+	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
 		return
 	}
 
-	if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
+	wantForgeCredential(t, answer)
+}
+
+// wantForgeCredential fails unless the answer has the workload's one credential.
+func wantForgeCredential(t *testing.T, answer *workload.GetInstanceCredentialsResponse) {
+	t.Helper()
+
+	if answer == nil || answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
 		t.Fatal("expected one credential for the claimed instance")
 
 		return
@@ -605,6 +556,7 @@ func finishTestInstance(
 			Reservation:    claim.Reservation,
 			Result:         result,
 			CreationMarker: true,
+			PatchFailure:   nil,
 		},
 	)
 	if err != nil {

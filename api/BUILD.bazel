@@ -12,7 +12,9 @@ load("@rules_go//go:def.bzl", "go_library")
 # Every folder of schemas with Go types.
 _FOLDERS = [
     "admin/v1",
+    "af/v1",
     "agents/v1",
+    "auth/v1",
     "common/v1",
     "events/v1",
     "guest/v1",
@@ -31,6 +33,7 @@ _FOLDERS = [
 # The groups of the public API, which openapi.yaml joins.
 _GROUPS = [
     "agents",
+    "auth",
     "models",
     "secrets",
     "system",
@@ -143,6 +146,7 @@ go_library(
     # keep: the schemas are files of other packages, which Gazelle can't list.
     embedsrcs = [
         # keep
+        "//api/af/v1:files",
         "//api/agents/v1:files",
         "//api/common/v1:files",
         "//api/worker/v1:files",

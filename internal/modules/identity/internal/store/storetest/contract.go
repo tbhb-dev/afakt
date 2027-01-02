@@ -37,13 +37,21 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 		"lists certificates":             checkCertificates,
 		"keeps token keys":               checkTokenKeys,
 		"agrees with a model":            checkModel,
+		"keeps af tokens":                checkAFTokens,
+		"keeps af sign-ins":              checkAFSignIns,
+		"uses an af token once":          checkAFTokenOnce,
+		"keeps a used af token used":     checkAFTokenStaysUsed,
+		"signs af in as a model does":    checkAFLogins,
+		"signs af in once per token":     checkAFLoginOnce,
+		"makes an af deletion wait":      checkAFDeletionWaits,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			first, second := open(t)
+			handles := [serverCount]*database.Handle{first.For("identity"), second.For("identity")}
 			check(t, world{
-				first: store.New(first.For("identity")), second: store.New(second.For("identity")),
+				first: store.New(handles[0]), second: store.New(handles[1]), handles: handles,
 				pki: pki, keys: &serverKeys{mutex: sync.Mutex{}, items: map[string][]byte{}},
 			})
 		})
@@ -54,6 +62,7 @@ func Run(t *testing.T, open Open, pki app.PKI) {
 // store of their keys.
 type world struct {
 	first, second *store.Store
+	handles       [serverCount]*database.Handle // Of first and second.
 	pki           app.PKI
 	keys          *serverKeys
 }
@@ -228,9 +237,9 @@ type listing struct {
 	checked world
 }
 
-func entry(serial, worker string, until time.Duration) identity.ListedCertificate {
+func entry(serial, subject string, until time.Duration) identity.ListedCertificate {
 	return identity.ListedCertificate{
-		WorkerID: worker, Serial: serial, KeySHA256: keyHash, ValidUntil: noon().Add(until),
+		SubjectID: subject, Serial: serial, KeySHA256: keyHash, ValidUntil: noon().Add(until),
 	}
 }
 
@@ -267,33 +276,34 @@ func checkCertificates(t *testing.T, checked world) {
 	list := listing{t, checked}
 
 	list.has(false, "a1")
-	list.add(entry("a1", "a", time.Hour), 0)
-	list.add(entry("b1", "b", longer), 0)
+	list.add(entry("a1", "worker/a", time.Hour), 0)
+	list.add(entry("b1", "worker/b", longer), 0)
+	list.add(entry("af1", "af/a", longer), 0)
 
 	got, err := checked.second.ReadCertificate(ctx, "a1")
-	if err != nil || got.WorkerID != "a" || !got.ValidUntil.Equal(noon().Add(time.Hour)) {
+	if err != nil || got.SubjectID != "worker/a" || !got.ValidUntil.Equal(noon().Add(time.Hour)) {
 		t.Errorf("ReadCertificate() = %+v, %v", got, err)
 	}
 
-	err = checked.first.ListCertificate(ctx, entry("a1", "b", time.Hour), noon())
+	err = checked.first.ListCertificate(ctx, entry("a1", "worker/b", time.Hour), noon())
 	if err == nil {
 		t.Error("two entries of one serial number")
 	}
 
 	// At its end, a certificate still counts. After it, the next issue deletes its entry.
-	list.add(entry("a2", "a", longer), time.Hour)
+	list.add(entry("a2", "worker/a", longer), time.Hour)
 	list.has(true, "a1")
-	list.add(entry("a3", "a", longer), time.Hour+time.Microsecond)
+	list.add(entry("a3", "worker/a", longer), time.Hour+time.Microsecond)
 	list.has(false, "a1")
-	list.has(true, "b1", "a2", "a3")
+	list.has(true, "b1", "af1", "a2", "a3")
 
-	err = checked.first.DeleteWorkerCertificates(ctx, "a")
+	err = checked.first.DeleteSubjectCertificates(ctx, "worker/a")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	list.has(false, "a2", "a3")
-	list.has(true, "b1")
+	list.has(true, "b1", "af1")
 }
 
 const (
@@ -302,7 +312,7 @@ const (
 	longer  = 3 * time.Hour
 )
 
-func (checked world) issuer(records *store.Store, now *time.Time) *app.Issuer {
+func (checked world) issuer(records app.Records, now *time.Time) *app.Issuer {
 	return app.New(app.Deps{
 		Records: records, Keys: checked.keys, PKI: checked.pki, Lock: held{},
 		DeploymentID: func(context.Context) (string, error) {

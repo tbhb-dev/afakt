@@ -29,7 +29,7 @@ x-afakt-verification:
   launch:
     method: test
     level: part
-    shows: "A launch needs the same search, also one that fails, and it comes when later changes give workloads their identities. The worker needs it then. The supervisor needs it too, for each thing that it writes down."
+    shows: "A launch needs the same search, also one that fails, and it comes when later changes give workloads their identities. The worker needs it then. On the worker's computer, `TestSuperviseNormalUse` of the supervisor searches the proxy's handover, its log, the container, and the files of a boot for the supervisor's own token."
   core-dumps:
     method: test
     level: part
