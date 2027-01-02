@@ -128,7 +128,7 @@ func (a *AFSignIns) exchange(
 
 	record := loginRecord(login, key)
 	record.Actor, record.Serial = afKind, certificate.SerialNumber.Text(serialBase)
-	record.AFKind, record.Proof, record.Route = afKind, "sign-in-token", "POST /v1/auth/login"
+	record.AFKind, record.Proof = afKind, "sign-in-token"
 
 	return certificate, a.log.Log(ctx, record)
 }
@@ -224,7 +224,7 @@ func (a *AFSignIns) refused(
 func loginRecord(login identity.AFLogin, key string) audit.Record {
 	var record audit.Record
 
-	record.Action, record.Address = actions.AFSignedIn(), login.Address
+	record.Action, record.Address, record.Route = actions.AFSignedIn(), login.Address, "POST /v1/auth/login"
 	record.AFTokenID, record.AFID = login.TokenID, login.AFID
 	record.Computer, record.KeySHA256 = login.Computer, key
 

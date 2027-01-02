@@ -118,6 +118,11 @@ type authorityIssuer interface {
 	WorkloadCertificate(
 		ctx context.Context, workloadID string, request secrets.Bytes,
 	) (*x509.Certificate, error)
+	AFCertificate(
+		ctx context.Context,
+		afID string,
+		request secrets.Bytes,
+	) (*x509.Certificate, error)
 	ForgetWorkerCertificates(ctx context.Context, workerID string) error
 }
 
@@ -144,7 +149,7 @@ type testServer struct {
 	db     *database.DB
 	issuer authorityIssuer
 
-	workerAPI, workloadAPI *remoteAPI
+	workerAPI, workloadAPI, afAPI *remoteAPI
 
 	address   string     // Of the worker API, as https://host:port.
 	front     *portRelay // The port in front of the worker API, or nil.
@@ -268,6 +273,7 @@ func (s *testServer) modules() moduleSet {
 			s.fixtures(module, deps)
 		}
 
+		s.afAPI = hooks.afAPI
 		if s.afOutput != nil && hooks.afAPI != nil {
 			hooks.afAPI.mux.HandleFunc(afTestOutputRoute, whileAFRequest(s.afOutput))
 			hooks.afAPI.streams = append(hooks.afAPI.streams, afTestOutputRoute)
@@ -280,7 +286,10 @@ func (s *testServer) modules() moduleSet {
 			}
 
 			s.issuer, s.certificate = found, hooks.workerAPI.trust.certificate
-			s.remote = []*http.ServeMux{hooks.workerAPI.mux, hooks.workloadAPI.mux}
+			s.remote = []*http.ServeMux{
+				&hooks.workerAPI.mux.ServeMux,
+				&hooks.workloadAPI.mux.ServeMux,
+			}
 			hooks.workerAPI.caller = s.traffic.noting(hooks.workerAPI.caller)
 			s.workerAPI, s.workloadAPI = hooks.workerAPI, hooks.workloadAPI
 		}
