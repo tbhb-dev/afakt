@@ -8,21 +8,36 @@ repo_files()
 
 go_library(
     name = "login",
-    srcs = ["failure.go"],
+    srcs = [
+        "failure.go",
+        "login.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/cli/af/auth/login",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
         "//internal/modules/identity",
         "//internal/platform/cli",
+        "//internal/platform/cli/confirm",
+        "//internal/platform/cli/tokeninput",
+        "//internal/platform/cliprompt",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//vendor/github.com/spf13/cobra",
     ],
 )
 
 go_test(
     name = "login_test",
-    srcs = ["failure_internal_test.go"],
+    srcs = [
+        "failure_internal_test.go",
+        "login_test.go",
+    ],
     embed = [":login"],
     deps = [
         "//internal/modules/identity",
         "//internal/platform/cli",
+        "//internal/platform/joinstring",
+        "//internal/platform/spiffe",
+        "//vendor/github.com/spf13/cobra",
     ],
 )
