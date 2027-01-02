@@ -92,7 +92,9 @@ func actAsWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	provider, instance := prepareLaunch(t)
+	// The supervisor ends at the deadline even if the new worker can't reach it.
+	deadline, _ := ctx.Deadline()
+	provider, instance := prepareLaunch(t, deadline)
 	write(t, instance.Dir, bootsFile, "")
 
 	// Without the variable, the test is the worker: its job forbids breakaway.
