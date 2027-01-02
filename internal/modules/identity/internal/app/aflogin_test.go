@@ -71,7 +71,7 @@ func loggedIn(t *testing.T) (afWorld, identity.AFLogin, *x509.Certificate) {
 func loginRecord(login identity.AFLogin, rule string) audit.Record {
 	var record audit.Record
 
-	record.Action, record.Address = actions.AFSignedIn(), login.Address
+	record.Action, record.Address, record.Route = actions.AFSignedIn(), login.Address, "POST /v1/auth/login"
 	record.AFTokenID, record.AFID, record.Computer = login.TokenID, login.AFID, login.Computer
 	record.Rule = rule
 
@@ -130,7 +130,6 @@ func TestAFLoginRecords(t *testing.T) {
 
 	for index := range want[:2] {
 		want[index].AFKind, want[index].Proof = superuser, "sign-in-token"
-		want[index].Route = "POST /v1/auth/login"
 	}
 
 	for index := range want {

@@ -59,9 +59,7 @@ func TestAFOnlyAllowedRoutes(t *testing.T) {
 	client := server.client(bundle, certificate)
 
 	for _, route := range afWorkloadRoutes() {
-		method, path, _ := strings.Cut(route, " ")
-		path = strings.NewReplacer("{id}", "none", "{instance}", "none", "{stream}", "Stdout").
-			Replace(path)
+		method, path := afRouteRequest(route)
 
 		got := server.askAF(server.client(bundle, nil), method, origin+path, nil)
 		if got.status != http.StatusUnauthorized {

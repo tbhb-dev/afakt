@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"sync/atomic"
 	"uuid"
 
@@ -24,18 +23,18 @@ import (
 const afAPIListener = "af-api"
 
 func newAFAPI(
-	deps moduleDeps, signIns afapi.SignIns, identities audit.Logger, trust authority,
+	deps moduleDeps, signIns afapi.SignIns, records afAudit, trust authority,
 ) (*remoteAPI, error) {
 	handler, err := afapi.NewHandler(afapi.Deps{
 		Log: deps.log.With("api", "af"), SignIns: signIns, Authority: trust.issuer,
-		Audit: afAudit{log: identities, limit: newRefusalLimit(deps.now)},
+		Audit: records,
 		Now:   deps.now,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build af API: %w", err)
 	}
 
-	mux := http.NewServeMux()
+	mux := new(remoteMux)
 	handler.RegisterHTTP(mux)
 	options := handler.Options()
 
@@ -63,7 +62,7 @@ func (a afAudit) Access(
 	record.AFID, record.AFKind, record.Computer = signIn.ID, signIn.Kind, signIn.Computer
 	record.Route, record.Address, record.Proof = route, address, "certificate"
 
-	return a.log.Log(ctx, record)
+	return a.Log(ctx, record)
 }
 
 func (a afAudit) Refused(ctx context.Context, refusal afapi.Refusal) error {
@@ -85,9 +84,16 @@ func (a afAudit) Refused(ctx context.Context, refusal afapi.Refusal) error {
 		record.Serial = refusal.Serial
 	}
 
-	record.Count = a.limit.take(refusal.Route + " " + refusal.Rule + " " + refusal.Address)
-	if record.Count == 0 {
-		return nil
+	return a.Log(ctx, record)
+}
+
+// Log groups repeat refusals from the same route, rule and address.
+func (a afAudit) Log(ctx context.Context, record audit.Record) error {
+	if record.Rule != "" {
+		record.Count = a.limit.take(record.Route + " " + record.Rule + " " + record.Address)
+		if record.Count == 0 {
+			return nil
+		}
 	}
 
 	return a.log.Log(ctx, record)
