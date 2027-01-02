@@ -84,6 +84,9 @@ func commandList(list []AllowedCommand) string {
 // LaunchRecord is what the server keeps of one launch.
 type LaunchRecord struct {
 	ProjectID string
+	// AgentID is the agent of the task that the launch belongs to.
+	//exhaustruct:optional
+	AgentID   string
 	Launch    Launch
 	CreatedAt time.Time
 	// RequesterClaims came with the request that created the launch.
@@ -120,6 +123,10 @@ type Result struct {
 	// Patch is the stored patch of the run's repository. It's nil without one.
 	//exhaustruct:optional
 	Patch *workloads.PatchRef
+	// ContinuedBy is the ID of the launch that continues this one's work, or empty. Only a
+	// read of a launch has it.
+	//exhaustruct:optional
+	ContinuedBy string
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,
