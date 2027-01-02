@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/identity/internal/adapters/afstate/afstatetest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/secretstore/secret"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -50,6 +51,14 @@ func (c computer) has(name string) bool {
 	_, err := os.Stat(c.path(name))
 
 	return !errors.Is(err, fs.ErrNotExist)
+}
+
+func TestStoreExercise(t *testing.T) {
+	t.Parallel()
+
+	desk := newComputer(t)
+	desk.state.System(false)
+	afstatetest.Run(t, desk.state)
 }
 
 // The first sign-in makes a key, a later one keeps it, and a sign-out leaves none.
