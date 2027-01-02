@@ -20,21 +20,17 @@ sidebar: {label: Overview, order: 0}
 
 Changes to `af kb` can remove a rule the agent needs or move it below the results the agent reads. Search authors need a repeatable check for those losses and a way to tell whether better retrieval helps agents finish their work.
 
-Earlier trials counted pages that agents listed. No setup had a clear lead over file search alone, and the samples could miss a recall difference of about 20 percentage points. Each setup did one run per case. The trials leave open whether agents do better work and how much the same case varies across runs. [Earlier trials](pilots.md#earlier-trials)
+Earlier trials counted the pages agents listed. They left open whether agents do better work and how much results vary across repeat runs. [Earlier trials](pilots.md#earlier-trials)
 
 ## Proposal
 
-The offline gate and small agent pilots belong in one RFC because the operator asked for one standing evaluation harness and authorized small pilots.
-
 **Decided.** Use the models that do afakt's work through their native coding harnesses, and include built-in file search alone as the control in each agent comparison. Count finished work in three groups: code, design and planning, and review with validation and verification. Breaking even on code is enough if one other group improves.
 
-**Proposed.** Run an offline test in CI against the code that the released `af` runs. A case fails if a required page leaves the rank it names or an empty case returns a page. Reviewers compare the scores with the base version's. [Search regression check](regression.md)
+**Proposed.** Run an offline test in CI against the code that the released `af` runs. Fail when a required page misses its rank limit or a query that should be empty returns a page. List known gaps without failing the check. When a candidate finds a known gap's page within its rank limit, ask its author to make the case required in the same pull request. Reviewers compare base and candidate scores. Build local text search alongside this work and make it the default in briefs once the check is on `main`. [Search regression check](regression.md)
 
-**Proposed.** Use two sessions to check the grading rubric on existing page judgments and finished reviews. Use 24 work sessions and two grading sessions to see how differences between two setups vary across cases and repeat runs. The first pass through both pilots takes 28 sessions. One repeat of each fits within a hard limit of 56 sessions, including failed starts. Stop at that limit and let the operator decide what follows. [Pilot design](pilots.md#pilots)
+**Proposed.** First check grading agreement on existing judgments and reviews. Then count how often repeated reviews disagree within and across setups. The first pass takes 28 sessions. One repeat of each pilot brings the total to 56. Cap the total at 60, with up to four sessions to retry failed starts one at a time. The second pilot waits for guest network isolation. [Pilot design](pilots.md#pilots)
 
-The pilots inform grading and sizing for later agent comparisons. The offline gate and local text search can proceed while the pilots run.
-
-**Proposed direction after the pilots.** Start each later comparison with a question that could change a decision. Begin with reviews, where known faults and clean changes give checkable outcomes. The candidate stays off by default if the comparison shows a loss that breaches its agreed criterion. For the presentation question from RFC 0025, give agents the same pages as a flat list or a view of their connections and compare finished work. A later RFC can propose a broader program using the pilot results. Broader runs need the operator's approval. [Later comparisons](pilots.md#later-comparisons)
+Broader comparisons need the operator's approval. One would test whether showing agents how pages connect helps them finish their work. [Later comparisons](pilots.md#later-comparisons)
 
 ## Decisions to make
 
@@ -42,6 +38,6 @@ Approve the method for judging changes to knowledge base search and the session 
 
 | Choice | Recommendation | Alternative | Strongest reason against the recommendation |
 | --- | --- | --- | --- |
-| Regression gate | Check required ranks and empty cases in CI. Put score changes in front of the reviewer. | Rely on reviewer inspection and occasional agent runs. | The gate can only catch failures covered by a case. |
-| First evidence | Check the rubric, then measure repeat variation on a small review pilot. | Compare finished work in a larger trial at once. | The small pilot can leave the size of a later comparison unresolved. |
-| Maintenance | Review changes to cases, labels and limits in their own pull requests. | Update the cases alongside the search change. | A new case can take an extra review before the search change can use it. |
+| Regression gate | Check required ranks and empty queries in CI. Show known gaps and score changes. | Rely on reviewer inspection and occasional agent runs. | The gate can only catch failures covered by a case. |
+| First evidence | Check the rubric, then count disagreements in a small review pilot. | Compare finished work in a larger trial at once. | The pilot gives only rough guidance for a later comparison. |
+| Maintenance | Review case changes separately. Promote a known gap in the pull request that meets its rank limit. | Review all case changes with the search change. | A new case needs its own review before the search change can use it. |
