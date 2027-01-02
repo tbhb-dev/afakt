@@ -111,17 +111,17 @@ The tool counts only conditions. The check also passes if no test runs a functio
 CI runs the affected tests with `--config=cover`. If Go code changed, it then runs `af pr coverage`, which lists each block that no test ran. To get the same list, commit your change and run these commands at the top of the repository. Change the first one to test the packages that you changed and those that use them directly:
 
 ```sh
-bazelisk test --config=cover --build_tests_only //internal/cmd/af/pr/...
-bazelisk build --remote_download_outputs=toplevel //cmd/af
+bazelisk test --config=cover --build_tests_only //internal/modules/forge/internal/cli/af/pr/...
+bazelisk build --remote_download_outputs=toplevel //cmd/af-next
 base=$(git merge-base origin/main HEAD)
 profile=$(mktemp)
 find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec cat {} + >"$profile"
-.bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
+.bazel-bin/cmd/af-next/af-next_/af-next pr coverage "$base" "$profile"
 ```
 
 Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. If ten or more of them can run, write tests until at least 80% do.
 
-On a Mac, these commands leave out the tests that use cgo. `bazelisk run //cmd/af -- pr check` counts them too.
+On a Mac, these commands leave out the tests that use cgo. `bazelisk run //cmd/af-next -- pr check` counts them too.
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
 

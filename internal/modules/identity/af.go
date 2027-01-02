@@ -9,6 +9,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
+// AFJoinPrefix starts the pasted string that signs af in to a server.
+const AFJoinPrefix = "afakt_af_"
+
 // AFToken is the server's record of one sign-in token of af, which works once. It has
 // neither the signed token nor a hash of it.
 type AFToken struct {

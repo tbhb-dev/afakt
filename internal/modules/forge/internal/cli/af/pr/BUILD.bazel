@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "pr",
+    srcs = ["pr.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/cli/af/pr",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/forge/internal/cli/af/pr/check",
+        "//internal/modules/forge/internal/cli/af/pr/coverage",
+        "//internal/modules/forge/internal/cli/af/pr/size",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "pr_test",
+    srcs = ["pr_test.go"],
+    deps = [
+        ":pr",
+        "//internal/modules/forge/internal/adapters/devtool",
+        "//internal/modules/forge/internal/cli/af/pr/check",
+        "//internal/modules/forge/internal/cli/af/pr/coverage",
+        "//internal/modules/forge/internal/cli/af/pr/size",
+        "//internal/modules/forge/internal/prsize",
+        "//internal/platform/cli",
+    ],
+)

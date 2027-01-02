@@ -156,10 +156,9 @@ x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:
   - "`go-boundaries-011` to `go-boundaries-015` allow what `test/layers/exceptions.yaml` lists, which was there before the test. New code doesn't go on that list. Whoever fixes an entry deletes it there."
-  - "`go-boundaries-002`: `af pr size` also imports `internal/prsize`, the code of that repository tool."
   - "`go-boundaries-002`: `afakt server start`, `afakt server healthcheck`, and `afakt worker start` also import `internal/cmdutil/service`, which has the command code that the server and the worker share. `afakt server healthcheck` imports `internal/config` too, because the server's address is a setting."
   - "`go-boundaries-001`: `faultgen`, `lint-packages`, and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
-  - "`go-boundaries-001`: `internal/apigen`, `internal/lintpackages`, and `internal/prsize` are outside the layers. Each has the code of one repository tool: `apigen`, `lint-packages`, or `af pr size`."
+  - "`go-boundaries-001`: `internal/apigen` and `internal/lintpackages` are outside the layers. Each has the code of one repository tool: `apigen` or `lint-packages`."
   - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."
 x-afakt-relations:
   see-also:
