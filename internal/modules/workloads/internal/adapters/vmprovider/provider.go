@@ -71,9 +71,6 @@ type Provider struct {
 	VMImage string
 
 	//exhaustruct:optional
-	Link string // The server's link.sock, for a workload with a profile.
-
-	//exhaustruct:optional
 	life *os.File // The end of the worker's pipe that the supervisor reads.
 	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.

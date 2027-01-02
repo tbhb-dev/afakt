@@ -14,11 +14,6 @@
     <integer>10</integer>
     <key>Umask</key>
     <integer>63</integer>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>AFAKT_NEXT_LINK_SOCKET</key>
-        <string>__HOME__/afakt-next/server/link.sock</string>
-    </dict>
     <key>ProgramArguments</key>
     <array>
         <string>__HOME__/Library/Application Support/dev.afaktup-next/current/afakt-worker-next</string>

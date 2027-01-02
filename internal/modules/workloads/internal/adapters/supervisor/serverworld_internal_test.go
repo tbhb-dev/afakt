@@ -531,7 +531,7 @@ func handoverFor(t *testing.T, fixture *world) *bytes.Buffer {
 	t.Helper()
 
 	boot := new(vmprovider.Boot)
-	boot.ID, boot.Identity, boot.ServerSocket = "wl_linked", fixture.host, "/nowhere/link.sock"
+	boot.ID, boot.Identity = "wl_linked", fixture.host
 	boot.Receipt.LLMProfile = testProfile
 
 	document, err := describe(*boot)

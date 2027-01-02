@@ -29,7 +29,6 @@ const (
 	defaultLogFormat     = "json"
 
 	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
-	linkSocketEnv    = "AFAKT_NEXT_LINK_SOCKET"
 	keyInFileEnv     = "AFAKT_NEXT_WORKER_KEY_IN_FILE"
 	vmImageEnv       = "AFAKT_NEXT_VM_IMAGE"
 	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
@@ -47,9 +46,6 @@ var (
 	errRelativeDataDir = errors.New(
 		"data folder must be an absolute path: pass --data-dir or set AFAKT_NEXT_STORAGE_ASSETS",
 	)
-	errRelativeLinkSocket = errors.New(
-		"server link socket must be an absolute path: pass --link-socket or set AFAKT_NEXT_LINK_SOCKET",
-	)
 	errKeyInFile       = errors.New("AFAKT_NEXT_WORKER_KEY_IN_FILE must be true or false")
 	errRelativeVMImage = errors.New(
 		"VM image file must be an absolute path: pass --vm-image or set AFAKT_NEXT_VM_IMAGE",
@@ -61,7 +57,6 @@ var (
 
 type workerConfig struct {
 	dataDir       string
-	linkSocket    string // Empty without one: then workloads can't run here.
 	vmImage       string
 	keyInFile     bool
 	healthAddress string
@@ -76,7 +71,6 @@ func (c workerConfig) adminSocket() string {
 
 type rawFlags struct {
 	dataDir       string
-	linkSocket    string
 	vmImage       string
 	keyInFile     bool
 	healthAddress string
@@ -140,19 +134,13 @@ func newRootCommand(raw *rawFlags) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = programName
 	cmd.Short = "Start the afakt worker"
-	cmd.Example = "  afakt-worker --data-dir /var/lib/afakt-worker\n" +
-		"  afakt-worker --data-dir /var/lib/afakt-worker --link-socket /var/lib/afakt/link.sock"
+	cmd.Example = "  afakt-worker --data-dir /var/lib/afakt-worker"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
 
 	flags := cmd.Flags()
 	flags.StringVar(&raw.dataDir, "data-dir", "", "Absolute data folder ("+dataDirEnv+", required)")
-	flags.StringVar(
-		&raw.linkSocket, "link-socket", "",
-		"Absolute path to the server's link.sock, for workloads on the server's computer ("+
-			linkSocketEnv+")",
-	)
 	flags.BoolVar(&raw.keyInFile, "key-in-file", false,
 		"Keep the worker's lasting key as a file in the data folder ("+keyInFileEnv+")")
 	flags.StringVar(
@@ -183,9 +171,7 @@ func resolveConfig(
 ) (workerConfig, error) {
 	flags := cmd.Flags()
 
-	dataDir, linkSocket, err := resolvePaths(
-		flags.Changed("data-dir"), flags.Changed("link-socket"), lookup, raw,
-	)
+	dataDir, err := resolveDataDir(flags.Changed("data-dir"), lookup, raw.dataDir)
 	if err != nil {
 		return workerConfig{}, err
 	}
@@ -219,7 +205,6 @@ func resolveConfig(
 
 	return workerConfig{
 		dataDir:       dataDir,
-		linkSocket:    linkSocket,
 		vmImage:       vmImage,
 		keyInFile:     keyInFile,
 		healthAddress: healthAddress,
@@ -228,50 +213,31 @@ func resolveConfig(
 	}, nil
 }
 
-func resolvePaths(
-	dataDirChanged, linkChanged bool,
+func resolveDataDir(
+	dataDirChanged bool,
 	lookup func(string) (string, bool),
-	raw rawFlags,
-) (string, string, error) {
-	dataDir := pickValue(dataDirChanged, raw.dataDir, dataDirEnv, lookup, "")
+	rawDataDir string,
+) (string, error) {
+	dataDir := pickValue(dataDirChanged, rawDataDir, dataDirEnv, lookup, "")
 	if dataDir == "" {
-		return "", "", errMissingDataDir
+		return "", errMissingDataDir
 	}
 
 	if !filepath.IsAbs(dataDir) {
-		return "", "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
+		return "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
 	}
 
 	dataDir = filepath.Clean(dataDir)
 
 	err := config.CheckSocket(filepath.Join(dataDir, workloads.WorkerSocket))
 	if err != nil {
-		return "", "", fmt.Errorf(
+		return "", fmt.Errorf(
 			"validate the worker's socket (set --data-dir or %s to a shorter path): %w",
 			dataDirEnv, err,
 		)
 	}
 
-	linkSocket := pickValue(linkChanged, raw.linkSocket, linkSocketEnv, lookup, "")
-	if linkSocket == "" {
-		return dataDir, "", nil
-	}
-
-	if !filepath.IsAbs(linkSocket) {
-		return "", "", fmt.Errorf("%w: %q", errRelativeLinkSocket, linkSocket)
-	}
-
-	cleanedSocket := filepath.Clean(linkSocket)
-
-	err = config.CheckSocket(cleanedSocket)
-	if err != nil {
-		return "", "", fmt.Errorf(
-			"validate link socket (set --link-socket or %s to a shorter absolute path): %w",
-			linkSocketEnv, err,
-		)
-	}
-
-	return dataDir, cleanedSocket, nil
+	return dataDir, nil
 }
 
 func resolveKeyInFile(
