@@ -19,16 +19,16 @@ sidebar: {order: 2}
 
 **Proposed.** Use a deterministic Go test in Bazel with a public fixture and pinned queries. Exercise the query and assembly code in the released `af`. On `main` today, test field filters, exact IDs, empty results, and assembly's relation walk from known seeds. Queries in ordinary language, text ranking, and search within assembly wait for the search code from RFC 0025. Run without a network, model, or live index. Pin the fixture and settings. For assembly, keep inputs fixed across versions and require each version to reproduce its own manifest.
 
-For each page case, specify a query or assembly request, a permanent page ID, and a rank limit. Give it one of two states.
+For a ranked case, specify a query or assembly request, a permanent page ID, and a rank limit. For an empty case, specify a query that should return no pages. Give each case one of two states.
 
-- **Required.** The current version finds the page within its rank limit. The check fails if the candidate misses it or ranks it lower than the limit.
-- **Known gap.** The current version misses the page or ranks it below the limit. List the gap in the report without failing the check. When the candidate finds the page within its limit, ask the author to promote the case to required in the same pull request.
+- **Required.** The current version meets the expectation. For a ranked case, the check fails if the candidate misses the page or ranks it below the limit. For an empty case, any returned page fails the check.
+- **Known gap.** The current version misses the expectation. List the gap while the candidate still misses it. If the candidate meets it, fail the check. The failure identifies the case and tells the author to make it required in the same pull request. The check uses the same fixture pages and queries for both versions, so only a search code change can trigger this failure.
 
-RFC 0025's replay recovered 40 of 189 missed pages with up to ten search hits per change. Known gaps let the suite record misses from that baseline. Separately, fail if a query expected to return nothing returns a page.
+RFC 0025's replay recovered 29 of 189 missed pages at its recommended limit of five search hits per change and 40 of 189 at a limit of ten. Known gaps let the suite record misses from that baseline.
 
 Suppose two pages required in the first three move to ranks nine and ten when eight ungraded pages move ahead of them. Both cases fail even though recall at ten stays the same.
 
-An assembly case meets its rank limit when the page appears within that limit through either the walk or search. For the walk, count from one within the returned Binding or Index list, whichever holds the page. Index holds the linked items. For search, count from one in the final list of search hits. RFC 0025 removes pages found by the walk from the search results and drops search hits first under a size limit. A longer walk can change which search hits appear and at what rank.
+An assembly case meets its rank limit when the page appears within that limit through either the walk or search. For the walk, count from one within the returned Binding or Index list, whichever holds the page. Binding holds requirements, constraints, security controls, and rules found as starting pages or by following outgoing `describes` and `superseded-by` relations. Retired and deprecated pages go to Index, along with every other page found. Each page appears once. For search, count from one in the final list of search hits. RFC 0025 removes pages found by the walk from the search results and drops search hits first under a size limit. A longer walk can change which search hits appear and at what rank.
 
 ## Report
 
@@ -44,6 +44,6 @@ Once the test reaches `main`, CI runs it on Linux for every pull request. Build 
 
 ## Maintenance
 
-When a reviewer adds a missing page to a brief or someone finds a retrieval fault, the agent session that looks after the knowledge base adds a case. A case for new behavior enters as a known gap before the change that fulfills it. Review changes to cases, labels, and limits in separate pull requests, including any move from required to known gap. The author may promote a known gap to required in the same pull request that meets its rank limit.
+When a reviewer adds a missing page to a brief or someone finds a retrieval fault, the agent session that looks after the knowledge base adds a case. A case for new behavior enters as a known gap before the change that fulfills it. Review changes to cases, labels, and limits in separate pull requests, including any move from required to known gap. When a candidate meets a known gap's expectation, the check fails until the author makes the case required in the same pull request. That change takes one line.
 
 Keep the fixture and scoring method in afakt. After approval, document the process in `docs/src/content/docs/knowledge/processes/knowledge-management/evaluate-knowledge-base-search.md`.

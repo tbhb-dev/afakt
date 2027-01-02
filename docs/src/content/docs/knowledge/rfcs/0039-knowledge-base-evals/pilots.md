@@ -37,7 +37,7 @@ Report counts by grade and outcome, exact agreement, linear weighted kappa for p
 
 Choose three changes with confirmed faults and three independently checked clean changes. Run each case twice. In each paired round, the control uses built-in file search alone and the other setup adds current `af kb` to those tools. Shuffle the 24 work sessions and start each in a fresh workspace. Add two sessions for blind grading.
 
-A review passes if it catches the confirmed fault or lets a clean change pass. Count work failures as failed outcomes and record infrastructure failures as missing outcomes. Report each case's results for both setups in both rounds. For each setup, count the cases where its two runs disagree. Count the cases where the setups differ in at least one complete pair. Give the number of cases available for each count. Use the six cases to get a rough picture for planning. Leave statistical estimates to a later trial. Repeat this pilot once if more than one pair remains missing after any retries of failed starts.
+A review passes if it catches the confirmed fault or lets a clean change pass. Count work failures as failed outcomes and record infrastructure failures as missing outcomes. Report each case's results for both setups in both rounds. For each setup, count the cases where its two runs disagree. Count the cases where the setups differ in at least one complete pair. Give the number of cases available for each count. Use the six cases to get a rough picture for planning. Even if the runs agree on all six cases, they may still differ often. Leave statistical estimates to a later trial. Repeat this pilot once if more than one pair remains missing after any retries of failed starts.
 
 ### Replay workspaces
 
