@@ -15,10 +15,13 @@ go_library(
         "link.go",
         "llmprofiles.go",
         "report.go",
+        "results.go",
         "secrets.go",
         "status.go",
         "version.go",
         "watch.go",
+        "workerchanges.go",
+        "workers.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/serverapi",
     visibility = ["//:__subpackages__"],
@@ -42,6 +45,7 @@ go_test(
         "link_internal_test.go",
         "version_internal_test.go",
         "watch_internal_test.go",
+        "workers_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [

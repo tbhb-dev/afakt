@@ -5,6 +5,7 @@ package secrets_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,7 +48,11 @@ func newImageFixture(records ...secret.Secret) (fixture, imageValues) {
 
 	for _, record := range records {
 		fix.database.records[record.ID] = record
-		_, _ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
+		_, _ = fix.values.Put(
+			context.Background(),
+			keyOf(record),
+			item(record.Type, madeUpValue+record.ID),
+		)
 	}
 
 	return fix, values
@@ -283,6 +288,28 @@ func TestGrantImagePullFails(t *testing.T) {
 		if strings.Contains(fmt.Sprint(fix.output, grant, err), madeUpValue) {
 			t.Errorf("%s: the log, the grant or the error shows the value", name)
 		}
+	}
+}
+
+// The error of a store can quote a value. The pull passes it on to its caller, which keeps it
+// out of the answer, and logs none of it.
+func TestPullStoreErrorStaysOutOfLog(t *testing.T) {
+	t.Parallel()
+
+	token := imageToken("a", 1)
+	fix, _ := newImageFixture(token)
+	value := madeUpValue + token.ID
+	encoded := base64.StdEncoding.EncodeToString([]byte(value))
+	quoting := fmt.Errorf("%s %s from the vendor: %w", value, encoded, errors.ErrUnsupported)
+	fix.values.Fail(quoting)
+
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
+
+	digest, err := fake.pull(t.Context())
+	if digest != "" || !errors.Is(err, errors.ErrUnsupported) || fake.steps != nil ||
+		strings.Contains(fix.output.String(), madeUpValue) ||
+		strings.Contains(fix.output.String(), encoded) {
+		t.Errorf("%q, %v, %q, log %s", digest, err, fake.steps, fix.output)
 	}
 }
 

@@ -10,15 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -455,5 +459,310 @@ func TestLostRemovesDriverFiles(t *testing.T) {
 	if !lost || err != nil || !errors.Is(bootErr, os.ErrNotExist) ||
 		diskErr != nil || string(data) != originalWork {
 		t.Fatalf("lost: %t, %v, boot: %v, work: %q, %v", lost, err, bootErr, data, diskErr)
+	}
+}
+
+// snapshot is the name and content of each file in folder.
+func snapshot(t *testing.T, folder string) map[string]string {
+	t.Helper()
+
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := map[string]string{}
+
+	for _, entry := range entries {
+		data, _ := fs.ReadFile(os.DirFS(folder), entry.Name()) // A link loop has none.
+		found[entry.Name()] = string(data)
+	}
+
+	return found
+}
+
+func writeLock(t *testing.T, provider Provider, name, workloadID string) {
+	t.Helper()
+
+	err := os.WriteFile(provider.workerLock(name), []byte(workloadID), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// holdLock takes the place of a supervisor, and returns what ends it.
+func holdLock(t *testing.T, provider Provider, name string) func() error {
+	t.Helper()
+
+	lock, err := files.TryLock(provider.workerLock(name), files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return nil // For the nil analyzer.
+	}
+
+	return lock.Unlock
+}
+
+// A look into a folder that isn't there finds no lock, and makes no folder.
+func TestHeldSlotsWithoutAFolder(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = filepath.Join(t.TempDir(), "local")
+
+	held, err := provider.HeldSlots()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("without a folder: %q, %v", held, err)
+	}
+
+	_, err = os.Stat(provider.State)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("made the folder: %v", err)
+	}
+}
+
+// Safety: a look finds the held locks under every name, keeps none of them, and creates
+// and deletes no file. A lock without a holder blocks nothing.
+func TestHeldSlots(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+
+	writeLock(t, provider, "old", "first")
+	writeLock(t, provider, "free", "gone")
+	writeLock(t, provider, "alpha", "second")
+
+	err := os.WriteFile(filepath.Join(provider.State, "worker.lock"), nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	old, alpha := holdLock(t, provider, "old"), holdLock(t, provider, "alpha")
+	before := snapshot(t, provider.State)
+
+	held, err := provider.HeldSlots()
+	if err != nil || !slices.Equal(held, []string{"second", "first"}) ||
+		!maps.Equal(before, snapshot(t, provider.State)) {
+		t.Fatalf("held %q, %v, files %v", held, err, snapshot(t, provider.State))
+	}
+
+	err = errors.Join(old(), alpha())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, err = provider.HeldSlots()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("after they're free: %q, %v", held, err)
+	}
+
+	// The look let go of each lock.
+	_ = holdLock(t, provider, "free")()
+}
+
+// Safety: a lock or a folder that can't be tried is an error, so it never counts as free.
+func TestHeldSlotsUnread(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	loop, nowhere := provider.workerLock("loop"), provider.workerLock("nowhere")
+
+	err := errors.Join(os.Symlink(loop, loop), os.Symlink(nowhere+"-gone", nowhere))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeLock(t, provider, "old", "first")
+	release := holdLock(t, provider, "old")
+
+	defer func() { _ = release() }()
+
+	held, err := provider.HeldSlots()
+	if err == nil || !strings.Contains(err.Error(), ".worker-loop") ||
+		!strings.Contains(err.Error(), ".worker-nowhere") ||
+		!slices.Equal(held, []string{"first"}) {
+		t.Fatalf("held %q, %v", held, err)
+	}
+
+	provider.State = provider.workerLock("old") // A file, not a folder.
+
+	held, err = provider.HeldSlots()
+	if err == nil || len(held) != 0 {
+		t.Fatalf("a file as the folder: %q, %v", held, err)
+	}
+}
+
+// Safety: a look at the slot never makes a launch lose it, and a slot that a supervisor
+// holds is refused.
+func TestLockPastReaders(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	path := provider.workerLock("alpha")
+
+	writeLock(t, provider, "alpha", "")
+
+	reader, err := files.TryLock(path, files.Shared)
+	if err != nil || reader == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	let := make(chan error, 1)
+
+	go func() {
+		// The reader lets go only after the launch has met its lock.
+		time.Sleep(3 * retryDelay)
+
+		let <- reader.Unlock()
+	}()
+
+	lock, err := lockPastReaders(path)
+	if err != nil || lock == nil || <-let != nil {
+		t.Fatalf("past a reader: %v", err)
+
+		return // For the nil analyzer.
+	}
+
+	_, err = lockPastReaders(path)
+	if !errors.Is(err, files.ErrLocked) {
+		t.Errorf("past a holder: %v", err)
+	}
+
+	err = lock.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Safety: a virtual machine counts as gone only once nobody holds the lock, its
+// supervisor's process has ended and its boot files are deleted.
+func TestGone(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	boot := filepath.Join(dir, bootDir)
+
+	err := os.MkdirAll(filepath.Join(boot, "run"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	isGone := func() bool { return onlyStart(t, provider).Gone }
+
+	release := hold(t, dir)
+
+	err = provider.Clean(dir)
+	_, stat := os.Stat(boot)
+
+	if !errors.Is(err, files.ErrLocked) || stat != nil || isGone() {
+		t.Fatalf("under a supervisor: %v, %v", err, stat)
+	}
+
+	release()
+
+	if isGone() {
+		t.Fatal("gone with its boot files still there")
+	}
+
+	err = provider.Clean(dir)
+	if err != nil || !isGone() {
+		t.Fatalf("after the cleanup: %v", err)
+	}
+}
+
+// onlyStart returns the one start of a provider whose folders are all evidence.
+func onlyStart(t *testing.T, provider Provider) worker.Folder {
+	t.Helper()
+
+	found := provider.Starts(t.Context())
+	if len(found.Unread) != 0 || len(found.Starts) != 1 {
+		t.Fatalf("starts %+v, unread %v", found.Starts, found.Unread)
+	}
+
+	return found.Starts[0]
+}
+
+// A folder whose supervisor's process still runs isn't gone, and a record of the
+// process that a crash damaged doesn't keep it for good.
+func TestGoneProcess(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	isGone := func() bool { return onlyStart(t, provider).Gone }
+
+	err := recordProcess(dir, os.Getpid()) // A process that still runs.
+	if err != nil || isGone() {
+		t.Fatalf("with its supervisor's process: %v", err)
+	}
+
+	for _, ended := range []string{"", "?", "999999999 1 boot", "1 1 boot"} {
+		write(t, dir, processRecord, ended)
+
+		if !isGone() {
+			t.Errorf("not gone with the process record %q", ended)
+		}
+	}
+}
+
+// Safety: the server's last word goes only into the folder of its start.
+func TestAnswered(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	managedFolder(t, provider, profileOwner)
+
+	start := provider.Starts(t.Context()).Starts[0]
+	other := start
+	other.Reservation++
+
+	var nowhere worker.Folder
+
+	nowhere.Dir = provider.State
+	wrong := provider.Answered(other, worker.EndedAnswer)
+	missing := provider.Answered(nowhere, worker.EndedAnswer)
+	before := provider.Starts(t.Context()).Starts[0].Answer
+
+	err := provider.Answered(start, worker.EndedAnswer)
+	after := provider.Starts(t.Context()).Starts[0].Answer
+
+	if !errors.Is(wrong, errOtherStart) || !errors.Is(missing, errOtherStart) || before != "" ||
+		err != nil || after != worker.EndedAnswer {
+		t.Errorf("%v, %v, %q, then %v, %q", wrong, missing, before, err, after)
+	}
+}
+
+// Safety: what works on local workloads refuses a folder of one from the server,
+// and leaves its files.
+func TestLocalRefusesContradiction(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	before := contents(t, dir)
+	provider.Managed = false
+
+	_, lost := provider.Lost(profileOwner)
+	discarded := provider.DiscardLost(profileOwner)
+	found, skipped, listed := provider.List()
+
+	provider.Managed = true
+	mine := provider.DiscardLost(profileOwner)
+
+	if !errors.Is(lost, errKind) || !errors.Is(discarded, errKind) || listed != nil ||
+		len(found) != 0 || len(skipped) != 1 || !errors.Is(mine, workload.ErrManaged) ||
+		!maps.Equal(contents(t, dir), before) {
+		t.Errorf("%v, %v, %v, %v, %v, %v", lost, discarded, found, skipped, listed, mine)
 	}
 }

@@ -9,11 +9,14 @@ repo_files()
 go_library(
     name = "hostconn",
     srcs = [
+        "answer.go",
         "calls.go",
         "doc.go",
         "exec.go",
         "input.go",
         "session.go",
+        "table.go",
+        "transfer.go",
         "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/hostconn",
@@ -33,6 +36,8 @@ go_test(
     srcs = [
         "calls_test.go",
         "cancel_test.go",
+        "checkout_test.go",
+        "diff_test.go",
         "input_test.go",
         "session_test.go",
     ],

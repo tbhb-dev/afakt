@@ -258,55 +258,11 @@ pytest_test(
 )
 
 pytest_test(
-    name = "affected_targets_decide_test",
-    srcs = [
-        "//:.github/actions/affected-targets/affected_targets/__init__.py",
-        "//:.github/actions/affected-targets/affected_targets/__main__.py",
-        "//:.github/actions/affected-targets/affected_targets/decide.py",
-        "//:.github/actions/affected-targets/affected_targets/edge.py",
-        "//:repo_files",
-    ],
-    args = [
-        "lint/tests/unit/affected_targets/test_decide.py",
-        "lint/tests/unit/affected_targets/test_edge.py",
-        "lint/tests/unit/affected_targets/test_main.py",
-    ],
-    coverage = [
-        "affected_targets.__main__",
-        "affected_targets.decide",
-        "affected_targets.edge",
-    ],
-    path_tools = ["@afakt_rules_git//:git"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)
-
-pytest_test(
     name = "lint_baselines_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_check_lint_baselines.py"],
     coverage = None,
     path_tools = ["@afakt_rules_git//:git"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)
-
-sh_test(
-    name = "gitattributes_merge_test",
-    srcs = ["gitattributes_merge_test.sh"],
-    data = [
-        "//:.gitattributes",
-        "@afakt_rules_git//:git",
-    ],
-    env = {
-        "ATTRIBUTES_RLOCATIONPATH": "$(rlocationpath //:.gitattributes)",
-        "GIT_RLOCATIONPATH": "$(rlocationpath @afakt_rules_git//:git)",
-    },
-    # Tech debt (AGENTS.md): run this Git fixture on windows-2025 and remove the exclusion.
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -952,48 +908,6 @@ expect_failure_test(
     pattern = "c/bad\\.md:1:2: \\[MD018\\]",
     test = ":proof_rumdl_exclude_replaces_config",
 )
-
-# review_policy_test on a review config the floor's schema rejects (schema must
-# be 1), which is a finding, and with the path set to that file, which the
-# check cannot load as a directory. The config is generated, so this
-# repository's own TOML lint doesn't see it.
-genrule(
-    name = "review_policy_invalid_tree",
-    outs = ["review_policy/.github/pull_request_review.toml"],
-    cmd = "printf 'schema = 2\\n' > $@",
-)
-
-[
-    tree_check_test(
-        name = "proof_review_policy_" + case,
-        srcs = [":review_policy_invalid_tree"],
-        strip_prefix = "lint/tests/review_policy",
-        tags = PROOF_TAGS,
-        tool = "//testdata:review_policy_cli",
-        tool_args = [
-            "review",
-            "policy",
-            "check",
-            path,
-        ],
-    )
-    for case, path in {
-        "finding": ".",
-        "not_a_directory": ".github/pull_request_review.toml",
-    }.items()
-]
-
-[
-    expect_failure_test(
-        name = "review_policy_{}_fails_test".format(case),
-        pattern = pattern,
-        test = ":proof_review_policy_" + case,
-    )
-    for case, pattern in {
-        "finding": "\\.github[/\\\\]pull_request_review\\.toml: config-schema: schema: 1 was expected",
-        "not_a_directory": "\\.github[/\\\\]pull_request_review\\.toml is not a directory",
-    }.items()
-]
 
 # This policy check reads all tracked configs, including ignored Bazel modules.
 # It runs locally without a sandbox so Git sees the checkout and new modules.

@@ -5,9 +5,10 @@ tags:
 x-afakt-id: 01maynsh0yf8grjq7d7yrvt6sn
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  where: a workload's spec enables input
   system: workload
-  shall: mount `/input` and `/context` read-only in the main containers, and in any other container whose spec lists them, with files that belong to root
-x-afakt-reason: The run's material then stays as the caller sent it, and an agent can't take its own notes for the caller's.
+  shall: mount its input read-only in each of its main containers, with files that belong to root
+x-afakt-reason: The input then stays as the caller sent it, and an agent can't take its own notes for the caller's.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -15,12 +16,12 @@ x-afakt-verification:
   run-user:
     method: test
     level: whole
-    shows: As the run user, a write, a deletion, or a new file in `/input` or `/context` fails.
+    shows: As the run user, a write, a deletion, or a new file in `/mnt/workload/input` fails.
   output-writable:
     method: test
     level: whole
-    shows: In the same container, the run user can write to `/output`.
-  sidecar:
+    shows: In the same container, the run user can write to `/mnt/workload/output`.
+  other-containers:
     method: test
     level: whole
-    shows: A sidecar whose spec lists only `/input` has it read-only, with files that belong to root, and has no `/context`. Without either in its spec, the sidecar gets neither folder.
+    shows: An init container and a sidecar have neither `/mnt/workload/input` nor `/mnt/workload/output`.

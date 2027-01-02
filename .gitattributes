@@ -21,9 +21,14 @@ internal/adapter/outbound/releasefeed/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/app/llmgateway/testdata/*.http -text
+internal/modules/models/internal/app/testdata/*.http -text
 vendor/** -text linguist-vendored
+# The Go code that //api:generate writes from the YAML files under api/.
+sdk/go/*/gen.go linguist-generated
+internal/httpapi/*/gen.go linguist-generated
 
-# `af pr size` skips paths with -pr-size.
+# `af pr size` skips paths with -pr-size. For a short time, use the Actions variable
+# PR_SIZE_EXEMPT instead, with patterns separated by colons. A line here wins over it.
 docs/src/** -pr-size
 third_party/** -pr-size
 **/testdata/** -pr-size
@@ -35,6 +40,69 @@ third_party/** -pr-size
 *.golden -pr-size
 *.golden.* -pr-size
 *.snap -pr-size
+# Temporary: the split of workloads from agents and the server's tests go in as batches.
+# Remove these lines once both are on main, so that the limit holds again.
+/api/guest/** -pr-size
+/api/server/** -pr-size
+/internal/adapter/control/** -pr-size
+/internal/adapter/inbound/guestconn/** -pr-size
+/internal/adapter/inbound/httpapi/** -pr-size
+/internal/adapter/inbound/llmproxy/** -pr-size
+/internal/adapter/inbound/supervisorlink/** -pr-size
+/internal/adapter/inbound/temporalworker/** -pr-size
+/internal/adapter/outbound/gitbundle/** -pr-size
+/internal/adapter/outbound/hostresources/** -pr-size
+/internal/adapter/outbound/imagecache/** -pr-size
+/internal/adapter/outbound/llmupstream/** -pr-size
+/internal/adapter/outbound/nats/** -pr-size
+/internal/adapter/outbound/secretprovider/** -pr-size
+/internal/adapter/outbound/serverapi/** -pr-size
+/internal/adapter/outbound/serverfiles/** -pr-size
+/internal/adapter/outbound/stackdump/** -pr-size
+/internal/adapter/outbound/store/** -pr-size
+/internal/adapter/outbound/temporalserver/** -pr-size
+/internal/adapter/outbound/vmimage/** -pr-size
+/internal/adapter/outbound/vmprovider/** -pr-size
+/internal/adapter/outbound/workeridentity/** -pr-size
+/internal/adapter/supervisor/** -pr-size
+/internal/app/agent/** -pr-size
+/internal/app/llmgateway/** -pr-size
+/internal/app/llmprofiles/** -pr-size
+/internal/app/ownership/** -pr-size
+/internal/app/secrets/** -pr-size
+/internal/app/workerreport/** -pr-size
+/internal/app/workers/** -pr-size
+/internal/app/workload/** -pr-size
+/internal/bootstrap/server/** -pr-size
+/internal/bootstrap/worker/** -pr-size
+/internal/cmd/afakt/server/* -pr-size
+/internal/cmd/afakt/server/start/** -pr-size
+/internal/cmd/afakt/worker/** -pr-size
+/internal/cmd/afakt/workload/** -pr-size
+/internal/domain/agent/** -pr-size
+/internal/domain/worker/** -pr-size
+/internal/domain/workload/** -pr-size
+/internal/driver/linux/** -pr-size
+/internal/driver/macos/** -pr-size
+/internal/driver/memory/** -pr-size
+/internal/driver/process/** -pr-size
+/internal/driver/service/** -pr-size
+/internal/guest/** -pr-size
+/internal/support/atomicfile/** -pr-size
+/internal/workflow/** -pr-size
+/test/e2e/afakt/** -pr-size
+
+# Temporary: api/ is being arranged by subsystem, as api/<group>/v1.
+# Remove this line once every schema is in its group's folder.
+/api/** -pr-size
+
+# Temporary: the first code of the Apple apps goes in as batches.
+# Remove these lines once it is on main, so that the limit holds again.
+/apple/BUILD.bazel -pr-size
+/apple/Sources/** -pr-size
+/apple/Tests/** -pr-size
+/apple/macOS/** -pr-size
+/apple/iOS/** -pr-size
 
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.

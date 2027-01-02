@@ -4,7 +4,9 @@
 package agent_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -54,7 +56,11 @@ func wantCommand(harness, model, effort string) ([]string, domain.Outcome) {
 	}
 	option, last, outcome := "--model", []string{}, domain.Succeeded
 
-	if harness == domain.Codex {
+	switch harness {
+	case domain.Agy:
+		argv = agyCommand()
+		outcome = domain.Failed // It writes no event either.
+	case domain.Codex:
 		argv = []string{
 			"codex", "exec", "--json", "--skip-git-repo-check", "--ignore-user-config",
 			"--dangerously-bypass-approvals-and-sandbox",
@@ -74,6 +80,27 @@ func wantCommand(harness, model, effort string) ([]string, domain.Outcome) {
 	return append(argv, last...), outcome
 }
 
+// promptOf returns the prompt that a harness reads from this input. agy gets it in one line
+// of JSON, and the others get it as it is.
+func promptOf(harness string, input []byte) string {
+	if harness != domain.Agy {
+		return string(input)
+	}
+
+	var event struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+
+	line, ended := bytes.CutSuffix(input, []byte("\n"))
+	if !ended || bytes.ContainsRune(line, '\n') || json.Unmarshal(line, &event) != nil {
+		return ""
+	}
+
+	return event.Message.Content
+}
+
 // Safety: a valid launch starts one main process, which gets the prompt as its input and
 // only its model and effort in the command when it has no list.
 func TestRunnerArguments(t *testing.T) {
@@ -85,7 +112,11 @@ func TestRunnerArguments(t *testing.T) {
 				Filter(func(prompt string) bool { return launch(prompt).Validate() == nil }).
 				Draw(trial, "prompt"), rapid.IntRange(1, 2000).Draw(trial, "repeats"),
 		))
-		request.Harness = rapid.SampledFrom([]string{claude, domain.Codex}).Draw(trial, "harness")
+		request.Harness = rapid.SampledFrom([]string{claude, domain.Codex, domain.Agy}).
+			Draw(trial, "harness")
+		request.LLMProfile = map[string]string{
+			claude: profile, domain.Codex: codexProfile, domain.Agy: agyProfile,
+		}[request.Harness]
 		request.Model = rapid.SampledFrom([]string{"", "opus[1m]", "gpt-5.4"}).Draw(trial, "model")
 		request.Effort = rapid.SampledFrom([]string{"", "low", "max"}).Draw(trial, "effort")
 		wantOpts := workload.LocalOptions{
@@ -101,7 +132,8 @@ func TestRunnerArguments(t *testing.T) {
 			stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {
 			input, err := io.ReadAll(stdin)
-			if err != nil || string(input) != request.Prompt || !sameLocalOptions(opts, wantOpts) ||
+			if err != nil || promptOf(request.Harness, input) != request.Prompt ||
+				!sameLocalOptions(opts, wantOpts) ||
 				bundle != nil || data != nil {
 				trial.Fatalf("options %+v, input of %d bytes: %v", opts, len(input), err)
 			}

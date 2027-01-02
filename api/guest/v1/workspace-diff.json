@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/workspace-diff.json",
+  "title": "workspaceDiff, a request from the host",
+  "$defs": {
+    "WorkspaceDiffParams": {
+      "description": "Sends one patch from a commit to the files of the workspace, with commits and uncommitted changes alike. It works once every container has ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tunnel", "from"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "tunnel": {"$ref": "conventions.json#/$defs/TransferTunnel"},
+        "from": {"$ref": "conventions.json#/$defs/ObjectId"}
+      }
+    },
+    "WorkspaceDiffResult": {
+      "description": "The guest has sent the whole patch. bytes and sha256 repeat the status of its stream, and the other fields say what isn't in it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes", "sha256", "nested_repositories", "ignored_new_files"],
+      "properties": {
+        "bytes": {
+          "description": "The size of the patch.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {"$ref": "conventions.json#/$defs/Checksum"},
+        "nested_repositories": {
+          "description": "The folders of the repositories in the workspace that the commit doesn't have, below the workspace. The list stops early when it gets too long for the message.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"type": "string", "maxLength": 4096}
+        },
+        "ignored_new_files": {
+          "description": "The number of new files that a .gitignore excludes.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    }
+  }
+}

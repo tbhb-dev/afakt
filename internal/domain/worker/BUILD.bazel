@@ -8,14 +8,37 @@ repo_files()
 
 go_library(
     name = "worker",
-    srcs = ["size.go"],
+    srcs = [
+        "answer.go",
+        "claim.go",
+        "folder.go",
+        "labels.go",
+        "preparation.go",
+        "record.go",
+        "refusal.go",
+        "removal.go",
+        "result.go",
+        "size.go",
+        "stale.go",
+        "start.go",
+        "stop.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/worker",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "worker_test",
-    srcs = ["size_test.go"],
+    srcs = [
+        "answer_test.go",
+        "folder_test.go",
+        "labels_test.go",
+        "record_test.go",
+        "refusal_test.go",
+        "result_test.go",
+        "size_test.go",
+        "stale_test.go",
+    ],
     data = glob(["testdata/**"]),
     visibility = ["//internal/domain:__pkg__"],
     deps = [

@@ -95,7 +95,7 @@ These records follow in the knowledge base.
 | Requirement | The chart refuses to render without the addresses of PostgreSQL, Temporal, and NATS |
 | Requirement | The server takes its address and the allowlist from the environment, with the same checks |
 | Requirement | The chart says which database schema its server needs |
-| Requirement | An image and a chart stay in the registry for 30 days |
+| Requirement | An image and a chart stay in the registry for 30 days, unless the size limit removes them earlier |
 | Requirement | The release signs the server's image and the chart |
 | Constraint | `Recreate` orders updates only, and not the replacement of a deleted pod |
 | Constraint | Argo CD doesn't check cosign signatures |

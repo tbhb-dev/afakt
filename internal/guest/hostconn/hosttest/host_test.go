@@ -226,6 +226,9 @@ func calls() hostconn.Calls {
 		ContainerStart: answer[guestv1.ContainerStartParams](
 			guestv1.ContainerStartResult{Started: true},
 		),
+		WorkspaceCheckout: answer[guestv1.WorkspaceCheckoutParams](
+			guestv1.WorkspaceCheckoutResult{Commit: ""},
+		),
 		Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
 			time.Sleep(3 * time.Second)
 
@@ -236,7 +239,7 @@ func calls() hostconn.Calls {
 		Shutdown: answer[guestv1.ShutdownParams](
 			guestv1.ShutdownResult{Saved: []guestv1.SavedDisk{"workspace"}},
 		),
-		Canceled: nil,
+		Canceled: nil, WorkspaceDiff: nil,
 	}
 }
 

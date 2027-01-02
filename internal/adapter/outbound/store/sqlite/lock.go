@@ -15,8 +15,8 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
 const (
@@ -50,7 +50,7 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 	}
 
-	err := f.prepare(ctx)
+	err := privatefolder.Prepare(ctx, f.Log, f.State, "database")
 	if err != nil {
 		return nil, "", fmt.Errorf("prepare the server's database folder: %w", err)
 	}
@@ -65,25 +65,6 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 	}
 
 	return lock, lock.path, nil
-}
-
-// prepare makes the folder private, and warns when that changed its permissions. The
-// warning names the folder by its use, because logs don't contain paths.
-func (f Folder) prepare(ctx context.Context) error {
-	before, _ := os.Lstat(f.State)
-
-	err := folders.PrepareDirectory(f.State)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	after, _ := os.Lstat(f.State)
-	if before != nil && after != nil && before.Mode() != after.Mode() {
-		f.Log.WarnContext(ctx, "changed a folder's permissions", "folder", "database",
-			"before", before.Mode().String(), "after", after.Mode().String())
-	}
-
-	return nil
 }
 
 // lockServer takes the system's lock on a file beside the database at path, which

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: login
+  summary: Sign af in with a sign-in token.
+  description: >-
+    The sign-in token is in the Authorization header, as Bearer. The connection has no client certificate. Of the
+    certificate request, only the public key counts. A token works once. The same token, ID and key get a
+    certificate again until the token ends, while that sign-in is the current one. A login with another key ends the
+    earlier certificates of the ID and their open requests.
+  requestBody:
+    required: true
+    description: The sign-in's ID, the computer's name, and a certificate request.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/LoginRequest.yaml}
+  responses:
+    '201':
+      description: The certificate, its end, and the trust bundle.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/LoginAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the request is malformed. A request over 64 KiB gets 413 RequestTooLarge.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidToken: the token ended, or isn't one that the server accepts. NotSignedIn: the connection shows a
+        certificate.
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'TokenUsed: another sign-in has used the token, whose ID the detail names.'
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        DatabaseUnavailable or AuditUnavailable: the server can't answer for now. Send the same request again.
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [auth.login]
+    when: In the transaction that uses the token and writes the sign-in. A refused proof has a record too.
+    holds: The token's ID, the sign-in's ID, the computer's name, the network address, and a hash of the public key.
+    never_holds: The sign-in token, a key, the certificate, or the certificate request.
+    on_failure: The request fails, and the token and an earlier sign-in stay as they were.

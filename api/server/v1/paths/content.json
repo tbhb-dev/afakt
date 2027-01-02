@@ -1,0 +1,315 @@
+{
+  "/api/v1/workload-inputs": {
+    "post": {
+      "operationId": "createWorkloadInput",
+      "summary": "Store an input of a workload, and get a reference to it.",
+      "parameters": [
+        {
+          "name": "size",
+          "in": "query",
+          "required": true,
+          "description": "The number of bytes in the body, at most 8388608.",
+          "schema": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        {
+          "name": "digest",
+          "in": "query",
+          "required": true,
+          "description": "The SHA-256 digest of the body, as sha256: and 64 hexadecimal digits.",
+          "schema": {
+            "type": "string",
+            "maxLength": 71
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": "The raw bytes of the input.",
+        "content": {
+          "application/octet-stream": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "The input is stored. Content that nothing refers to is deleted after 24 hours.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadContentRef"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "invalid-request: size or digest is missing or malformed. content-size-mismatch or content-digest-mismatch: the body doesn't have that length or digest.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "content-too-large: an input has at most 8 MiB.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "content-writes-busy: the server is storing four inputs already, so try again.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "internal-error: the server failed, such as on a read or write of its database.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "The server is about to stop, in plain text, cancelled: the request ended early, or content-store-unavailable: the server can't reach the store for workload content.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerStopping"
+              }
+            }
+          }
+        },
+        "504": {
+          "description": "timeout: the database or the store took too long.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "507": {
+          "description": "content-store-full: the store for workload content has no room.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      "x-afakt-audit": {
+        "records": [],
+        "why": "The call stores bytes that nothing runs or reads until a workload refers to them, reads no secret's value, and grants no credential, so it has no ledger record."
+      }
+    }
+  },
+  "/api/v1/workloads/{id}/starts/{start}/output/{stream}": {
+    "get": {
+      "operationId": "readWorkloadOutput",
+      "summary": "Read one output stream of a workload start from an offset.",
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The workload's ID, with or without workload_.",
+          "schema": {
+            "type": "string",
+            "maxLength": 35
+          }
+        },
+        {
+          "name": "start",
+          "in": "path",
+          "required": true,
+          "description": "The start's ID, with or without workload_start_.",
+          "schema": {
+            "type": "string",
+            "maxLength": 41
+          }
+        },
+        {
+          "name": "stream",
+          "in": "path",
+          "required": true,
+          "description": "The output stream.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "stdout",
+              "stderr"
+            ]
+          }
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": true,
+          "description": "The offset of the first byte to read.",
+          "schema": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        {
+          "name": "size",
+          "in": "query",
+          "required": true,
+          "description": "How many bytes to read at most, from 1 to 1048576.",
+          "schema": {
+            "type": "string",
+            "maxLength": 20
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "The stored bytes from the offset. Every part of them has its recorded size and digest. The body is empty at the end of what's stored.",
+          "headers": {
+            "Afakt-Output-End": {
+              "description": "The offset after the last byte of this answer, which the next read starts at.",
+              "schema": {
+                "type": "integer"
+              }
+            },
+            "Afakt-Output-State": {
+              "description": "open: more can arrive. complete or empty: the stream is whole. missing: part of the stream is gone for good.",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "complete",
+                  "empty",
+                  "missing"
+                ]
+              }
+            }
+          },
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadOutputBytes"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "invalid-request: an ID, the stream, offset or size is missing or malformed.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "not-found: no such start of this workload in the project.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "416": {
+          "description": "output-offset-past-end: the offset is behind what's stored of the stream.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "content-damaged: a part that the answer needs is damaged or gone. internal-error: the server failed, such as on a read of its database.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "The server is about to stop, in plain text, cancelled: the request ended early, or content-store-unavailable: the server can't reach the store for workload content.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerStopping"
+              }
+            }
+          }
+        },
+        "504": {
+          "description": "timeout: the database or the store took too long.",
+          "content": {
+            "application/problem+json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      "x-afakt-audit": {
+        "records": [],
+        "why": "The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record."
+      }
+    }
+  }
+}

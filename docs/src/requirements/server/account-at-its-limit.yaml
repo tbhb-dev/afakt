@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mam9vhvqf5ar2zmqkkvdaef5
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: a model provider reports that an account has reached its usage limit
+  if: a usage limit hits a launch's account, and the launch has to use it or no other one on the list is free
   system: server
-  shall: keep the launches that need this account in the queue until the limit resets
-x-afakt-reason: Otherwise each launch starts and fails within a minute, and a person has to send it again.
+  shall: keep the launch in the queue until the limit resets
+x-afakt-reason: Otherwise each launch starts and fails within a minute, and a person has to ask for the work again.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -17,8 +17,12 @@ x-afakt-verification:
   reset:
     method: test
     level: part
-    shows: The provider refuses an account until 10:50. A launch that needs it waits, and starts after 10:50 without a new request.
+    shows: The provider refuses the only account on an agent's list until 10:50. A launch of that agent waits, and starts after 10:50 without a new request.
   another-account:
     method: test
     level: part
-    shows: A launch whose profile permits a second account starts with that one in the meantime.
+    shows: The list has a second account that's free. The launch starts with that one in the meantime.
+  named-account:
+    method: test
+    level: part
+    shows: Another account on the list is free, but the task's `llmProfile` is the one at its limit. The launch waits.

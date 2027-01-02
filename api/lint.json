@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.afakt.dev/lint.json",
   "title": "Rules for the schema files under api/",
-  "description": "Allows only the shapes and keywords named here: bounded values, closed objects and a description on each definition and field.",
+  "description": "Allows only the shapes and keywords named here: bounded values, closed objects, maps of strings and a description on each definition and field.",
   "type": "object",
   "additionalProperties": false,
   "required": ["$schema", "$id", "title", "$defs"],
@@ -44,7 +44,11 @@
             "then": {
               "if": {"required": ["additionalProperties"], "properties": {"additionalProperties": {"const": true}}},
               "then": {"$ref": "#/$defs/raw"},
-              "else": {"$ref": "#/$defs/object"}
+              "else": {
+                "if": {"required": ["additionalProperties"], "properties": {"additionalProperties": {"type": "object"}}},
+                "then": {"$ref": "#/$defs/stringMap"},
+                "else": {"$ref": "#/$defs/object"}
+              }
             }
           }
         ]
@@ -71,7 +75,7 @@
     },
     "ref": {
       "$ref": "#/$defs/notes",
-      "properties": {"$ref": {"type": "string", "pattern": "^([a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
+      "properties": {"$ref": {"type": "string", "pattern": "^((\\.\\./\\.\\./core/v1/)?[a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
       "unevaluatedProperties": false
     },
     "string": {
@@ -126,8 +130,28 @@
         "maxProperties": {"$ref": "#/$defs/count"},
         "properties": {
           "type": "object",
-          "propertyNames": {"pattern": "^_?[a-z][a-z0-9_]*$"},
+          "propertyNames": {"pattern": "^_?[a-z][A-Za-z0-9_]*$"},
           "additionalProperties": {"$ref": "#/$defs/field"}
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "stringMap": {
+      "$ref": "#/$defs/notes",
+      "required": ["maxProperties", "propertyNames"],
+      "properties": {
+        "type": true,
+        "maxProperties": {"$ref": "#/$defs/count"},
+        "propertyNames": {
+          "type": "object",
+          "required": ["pattern"],
+          "properties": {"pattern": {"type": "string", "pattern": "^\\^"}},
+          "additionalProperties": false
+        },
+        "additionalProperties": {
+          "required": ["type", "maxLength"],
+          "properties": {"type": {"const": "string"}, "maxLength": {"$ref": "#/$defs/length"}},
+          "additionalProperties": false
         }
       },
       "unevaluatedProperties": false

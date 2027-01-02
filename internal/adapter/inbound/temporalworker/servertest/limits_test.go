@@ -143,7 +143,7 @@ func TestAgentLaunchNumbers(t *testing.T) {
 			return done
 		}
 
-		pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, workflow.AgentLauncher, &harness, freeGate())
 
 		run := conn.GetWorkflow(ctx, "agent-launch/"+launch.LaunchID, "")
 		check(t, run.Get(ctx, nil))
@@ -179,7 +179,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 	var harness activities.AgentHarness
 
 	harness.Worker = agentAlpha
-	pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
+	pollAgent(t, conn, workflow.AgentLauncher, &harness, freeGate())
 
 	for _, seconds := range []int{math.MinInt, -1, 0, 59, 7201, math.MaxInt} {
 		launch := launchFor(agentAlpha)
@@ -210,7 +210,7 @@ func checkUnreadableLimits(
 		data, err := json.Marshal(launch)
 		check(t, err)
 
-		raw := strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1)
+		raw := strings.Replace(string(data), `Seconds":1800`, `Seconds":`+seconds, 1)
 
 		var opts client.StartWorkflowOptions
 
@@ -258,7 +258,7 @@ func TestAgentWait(t *testing.T) {
 		return hold(work, taken, finish)
 	}
 
-	pollAgent(t, conn, entry, &harness, nil, t.Fail, noSlotWait)
+	pollAgent(t, conn, entry, &harness, freeGate())
 
 	first := runAgent(ctx, conn, launchFor(agentAlpha), entry, time.Minute)
 

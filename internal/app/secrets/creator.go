@@ -15,7 +15,13 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+// The limit for the encoded data of a new secret. A renewed one may be longer, because
+// losing it would lose the sign-in.
 const maxSecretBytes = 32 * 1024
+
+// renewedLimit is the longest item that a renewal can make: a provider takes a file of at
+// most 32 KiB, and JSON can write each of its bytes as six.
+const renewedLimit = 6*maxSecretBytes + 64
 
 // SaveLimit is how long an admitted save can take.
 const SaveLimit = time.Minute
@@ -23,7 +29,8 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// ErrPostgres means that the server uses PostgreSQL and can't create secrets.
+// ErrPostgres means that the server uses PostgreSQL with the system's store of secrets,
+// so it can't create any.
 var ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
@@ -32,15 +39,15 @@ type Homes interface {
 	Remove(home string) error
 }
 
-// NewSecret is a request to check and store a new secret value.
+// NewSecret is a request to check and store a new secret.
 type NewSecret struct {
 	Record    secret.Secret // Project, name and type.
-	Value     secret.Bytes
+	Data      secret.Data
 	SkipCheck bool
 	Actor     string
 }
 
-// Creator validates a new secret value through a provider and stores it.
+// Creator validates a new secret through a provider and stores it.
 type Creator struct {
 	service   *Service
 	providers map[secret.Type]Provider
@@ -54,12 +61,12 @@ type Creator struct {
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
-// database is PostgreSQL, and prepared is what preparing the folders for vendors' tools
-// returned. The server's log has that error, and the reason doesn't, because it can name
-// a path.
-func Refusal(postgres bool, prepared error) error {
+// database is PostgreSQL, withKey that it has a key to keep values there, and prepared is
+// what preparing the folders for vendors' tools returned. The server's log has that error,
+// and the reason doesn't, because it can name a path.
+func Refusal(postgres, withKey bool, prepared error) error {
 	switch {
-	case postgres:
+	case postgres && !withKey:
 		return ErrPostgres
 	case prepared != nil:
 		return secret.ErrSecretStoreUnavailable
@@ -111,8 +118,8 @@ func (c *Creator) Prepare(
 	return Prepare(ctx, preparer, home)
 }
 
-// Create checks request.Value, asks its provider to confirm it unless SkipCheck is set,
-// and stores the new secret record and value.
+// Create checks request.Data, asks its provider to confirm it unless SkipCheck is set,
+// and stores the new secret record and data.
 func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret, error) {
 	if request.SkipCheck && request.Record.Type.NeedsCheck() {
 		return secret.Secret{}, errCheckRequired()
@@ -122,10 +129,17 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	stopping := c.stopping
 	c.mu.Unlock()
 
-	switch size := len(request.Value.Reveal()); {
-	case size == 0:
-		return secret.Secret{}, ErrEmptyValue
-	case size > maxSecretBytes:
+	err := checkData(request.Record.Type, request.Data)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+
+	encoded, err := request.Data.Encode()
+
+	switch {
+	case err != nil:
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	case len(encoded) > maxSecretBytes:
 		return secret.Secret{}, secret.ErrSecretTooLarge
 	case stopping:
 		return secret.Secret{}, errCancelled()
@@ -136,7 +150,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 		return secret.Secret{}, err
 	}
 
-	result, state, err := c.validateNew(ctx, provider, request.Value, request.SkipCheck)
+	result, state, err := c.validateNew(ctx, provider, request.Data, request.SkipCheck)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -264,9 +278,9 @@ func passesRefusal(err error) bool {
 }
 
 func (c *Creator) validateNew(
-	ctx context.Context, prov Provider, val secret.Bytes, skip bool,
+	ctx context.Context, prov Provider, data secret.Data, skip bool,
 ) (secret.Result, secret.State, error) {
-	res, err := Clean(ctx, prov, val)
+	res, err := Complete(ctx, prov, data)
 	if err != nil || skip {
 		return res, secret.Unchecked, err
 	}
@@ -277,7 +291,7 @@ func (c *Creator) validateNew(
 	}
 	defer c.removeHome(ctx, home)
 
-	res.Account, err = Check(ctx, prov, home, res.Value)
+	res.Account, err = Check(ctx, prov, home, res.Data)
 	if err != nil {
 		return secret.Result{}, "", err
 	}
@@ -315,7 +329,7 @@ func (c *Creator) save(
 	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), SaveLimit)
 	defer stop()
 
-	return c.service.Create(saveCtx, req.Actor, rec, res.Value.Reveal())
+	return c.service.Create(saveCtx, req.Actor, rec, res.Data)
 }
 
 func errCheckRequired() error {
@@ -399,20 +413,30 @@ func (c *Creator) refreshGrant(
 		return errors.Join(ErrTypeUnavailable, c.refusal)
 	}
 
+	// The tool spends the saved refresh token, so the store has to take what comes of it.
+	err := c.service.checkRoom(ctx, renewedLimit)
+	if err != nil {
+		return fmt.Errorf("renew sign-in: %w", err)
+	}
+
 	home, err := c.homes.Make()
 	if err != nil {
 		return fmt.Errorf("renew sign-in: %w", err)
 	}
 	defer c.removeHome(ctx, home)
 
-	value := secret.NewBytes(grant.Value())
-
-	result, err := Refresh(ctx, provider, refreshLimit(kind), home, value)
+	result, err := Refresh(ctx, provider, refreshLimit(kind), home, grant.data)
 	if err != nil {
 		return err
 	}
 
-	return c.saveRenewal(ctx, grant, result.Value.Reveal(), run)
+	// No limit for new secrets applies here, only the store's own.
+	value, err := result.Data.Encode()
+	if err != nil {
+		return err
+	}
+
+	return c.saveRenewal(ctx, grant, value, run)
 }
 
 func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {

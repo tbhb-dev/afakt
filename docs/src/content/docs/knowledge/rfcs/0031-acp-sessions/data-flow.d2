@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+caller: "Caller (af agent send, run, attach)" {
+  class: external-entity
+}
+
+server: afakt-server {
+  class: trust-boundary
+
+  api: "REST API and attach endpoint" {class: process}
+  owner: "Session owner (ACP client)" {class: process}
+  db: "Database (leases, messages, turns)" {class: data-store}
+  ctrl: "AFAKT_SESSION_CONTROL (all sessions)" {class: data-store}
+  out: "AFAKT_SESSION_OUTPUT (all sessions)" {class: data-store}
+  content: "Object store (AFAKT_CONTENT)" {class: data-store}
+  logs: "Output storage" {class: data-store}
+
+  api -> content: "message text, NATS"
+  content -> api: "prompt and message text, NATS"
+  owner -> content: "prompt text, NATS"
+  api -> logs: "standard error log, NATS"
+  api -> db: "queued message, SQL"
+  api -> owner: "wake and cancel signal, in-process"
+  owner -> db: "owner_epoch and turn state, SQL"
+  owner -> ctrl: "control envelopes, JetStream"
+  owner -> out: "coalesced ACP updates, JetStream"
+  api -> ctrl: "purge of a deleted session, JetStream"
+  api -> out: "purge of a deleted session, JetStream"
+  ctrl -> api: "control replay and live, JetStream"
+  out -> api: "output replay and live, JetStream"
+}
+
+host: Worker host {
+  class: trust-boundary
+  label.near: bottom-center
+
+  worker: "afakt-worker (outside byte path)" {class: process}
+  supervisor: "afakt-workload (supervisor)" {class: process}
+
+  sandbox: Proxy sandbox {
+    class: trust-boundary
+    proxy: "afakt-workload-proxy" {class: process}
+  }
+
+  guest: Guest microVM {
+    class: trust-boundary
+    agent: "afakt-guest-agent" {class: process}
+    tasklog: "tasklog (system disk)" {class: data-store}
+    adapter: "ACP adapter (container PID 1)" {class: process}
+
+    agent -> adapter: "ACP JSON-RPC lines, stdin pipe"
+    adapter -> agent: "ACP JSON-RPC lines and stderr, pipes"
+    agent -> tasklog: "framed output log, local file"
+    tasklog -> agent: "replay from offset, local file"
+  }
+
+  worker -> supervisor: "claim, adopt, stop, JSON-RPC"
+  supervisor -> sandbox.proxy: "passed sockets, orders, and tokens, pipe"
+  sandbox.proxy -> supervisor: "stderr, pipe"
+  supervisor -> worker: "stderr log, local file"
+  sandbox.proxy -> guest.agent: "taskInput and endTaskInput, HTTP/2 over TLS/vsock"
+  guest.agent -> sandbox.proxy: "taskOutput events and exit, HTTP/2 over TLS/vsock"
+}
+
+caller -> server.api: "send, view, attach actions, HTTPS"
+server.api -> caller: "message ID and transcript stream, HTTPS/WS"
+host.worker -> server.api: "stderr log, HTTPS"
+server.owner -> host.sandbox.proxy: "live stdin and end-of-input, in the response to the proxy's request, HTTP/2 over TLS"
+host.sandbox.proxy -> server.owner: "stdout and exit events, in a request that the proxy opens, HTTP/2 over TLS"

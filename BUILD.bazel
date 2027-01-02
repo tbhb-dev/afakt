@@ -150,6 +150,7 @@ repo_layout_test(
         "images",
         "internal",
         "rules",
+        "sdk",
         "test",
         "third_party",
         "web",
@@ -345,6 +346,16 @@ exports_files([
     "third_party/zig-downloader.cfg",
 ])
 
+# The harnesses' skills, for the test that checks them.
+filegroup(
+    name = "skills",
+    srcs = glob([
+        ".agents/skills/**",
+        ".claude/skills/**",
+    ]),
+    visibility = ["//internal/modules/knowledge/af:__pkg__"],
+)
+
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
     [
@@ -374,6 +385,8 @@ exports_files(
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
+        "//internal/modules:__subpackages__",
+        "//internal/platform:__subpackages__",
         "//test/lint:__pkg__",
     ],
 )
@@ -456,11 +469,20 @@ go_arch_lint_test(
 # Finds functions, and whole packages, that no program reaches on Linux. A
 # function that only a test calls counts too. The driver can't load the macOS
 # packages that need cgo, and on Windows no program reaches the workloads yet.
+# It skips the folders of RFC 0018's new tree until the new programs replace the
+# old ones, with tbhb-dev/afakt#3013. Their code still counts as a caller.
 go_deadcode_test(
     name = "deadcode_test",
     srcs = [":go_targets"],
+    exclude = [
+        "internal/guestclient",
+        "internal/httpapi",
+        "internal/modules",
+        "internal/platform",
+        "sdk",
+    ],
     filter = "^go[.]tbhb[.]dev/afakt/",
-    known = "//test/lint:unused.txt",
+    known = "//test/lint:unused_list",
     target_compatible_with = ["@platforms//os:linux"],
     test = False,
 )
@@ -549,6 +571,7 @@ vale_test(
         "*.md",
         "*.mdx",
         "docs/src/alarms/*.yaml",
+        "docs/src/events/*.yaml",
         "docs/src/constraints/*.yaml",
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",

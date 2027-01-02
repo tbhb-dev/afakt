@@ -22,11 +22,11 @@ x-afakt-rules:
         shows: A program makes its logger in one place, from an `otelslog` handler whose exporter sends `OTLP` to the collector, and before a release, one log line in the store leads to its trace.
   go-observability-003:
     level: must
-    rule: Never log raw `argv`, raw configuration values, credentials, file paths from a request, request bodies, or signatures. An error in the log can have the path of one of afakt's own files. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log.
+    rule: Never log raw `argv`, raw configuration values, credentials, file paths from a request, request bodies, or signatures. For one of afakt's own files, log its path relative to the folder that has it, such as the data folder. A full path can show the name of the user's account. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log.
     reason: A sender can't leak a secret or forge a log line.
     verification:
       - method: inspection
-        shows: No log call gets `os.Args`, a credential, a path from a request, a body, or a signature, a setting's value appears only as its type allows, and the code shortens and cleans a value from a request before it logs it.
+        shows: No log call gets `os.Args`, a credential, a path from a request, a full path of one of afakt's own files, a body, or a signature, a setting's value appears only as its type allows, and the code shortens and cleans a value from a request before it logs it.
   go-observability-004:
     level: must
     rule: Take the log handler, `TracerProvider`, and `MeterProvider` from the caller. Don't read the environment or set a global provider outside `main`. Fall back to a no-op provider when one is nil.

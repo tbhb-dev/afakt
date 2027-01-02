@@ -32,7 +32,7 @@ func detail(t *testing.T, err error, code secret.Code) string {
 
 // A half of the file, or one without "unified", gets the way to sign in again. The text
 // names the command and the file, and never repeats the value.
-func TestCleanRefuses(t *testing.T) {
+func TestCompleteRefuses(t *testing.T) {
 	t.Parallel()
 
 	provider := agylogin.New(agylogin.Agy(""))
@@ -42,7 +42,7 @@ func TestCleanRefuses(t *testing.T) {
 		"not unified": strings.Replace(wholeFile, `,"unified":true`, "", 1),
 		"empty":       "",
 	} {
-		_, err := provider.Clean(secret.NewBytes([]byte(file)))
+		_, err := provider.Complete(secret.TextData("signIn", file))
 		text := detail(t, err, secret.ValueInvalid)
 
 		for _, part := range []string{
@@ -55,8 +55,8 @@ func TestCleanRefuses(t *testing.T) {
 		}
 	}
 
-	cleaned, err := provider.Clean(secret.NewBytes([]byte("\n" + wholeFile + "\n")))
-	if err != nil || string(cleaned.Value.Reveal()) != wholeFile {
+	cleaned, err := provider.Complete(secret.TextData("signIn", "\n"+wholeFile+"\n"))
+	if err != nil || cleaned.Data.Text("signIn") != wholeFile {
 		t.Errorf("a whole file: %v", err)
 	}
 }
@@ -66,7 +66,7 @@ func TestCleanRefuses(t *testing.T) {
 func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
-	file := secret.NewBytes([]byte(wholeFile))
+	file := secret.TextData("signIn", wholeFile)
 	provider := agylogin.New(agylogin.Agy(""))
 
 	_, err := provider.Check(t.Context(), "", file)

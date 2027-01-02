@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+# vm_pins_test checks the pins.
+exports_files(
+    [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
+    visibility = ["//ci/release:__pkg__"],
+)
+
+go_library(
+    name = "vmimage",
+    srcs = [
+        "archive.go",
+        "cache.go",
+        "fetch.go",
+        "image.go",
+        "lookup.go",
+        "pinned.go",
+        "private.go",
+        "progress.go",
+    ],
+    embedsrcs = [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/faults",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/faults",
+        "//internal/modules/workloads/internal/adapters/cow",
+        "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/registryhttp",
+        "//internal/platform/retry",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/oras.land/oras-go/v2/content",
+        "//vendor/oras.land/oras-go/v2/errdef",
+        "//vendor/oras.land/oras-go/v2/registry/remote",
+        "//vendor/oras.land/oras-go/v2/registry/remote/auth",
+    ],
+)
+
+go_test(
+    name = "vmimage_test",
+    srcs = [
+        "absent_test.go",
+        "archive_test.go",
+        "cache_test.go",
+        "failure_test.go",
+        "fetch_test.go",
+        "image_test.go",
+        "parts_test.go",
+        "pinned_test.go",
+        "private_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":vmimage"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/modules/faults",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/faults",
+        "//internal/platform/registryhttp",
+        "//internal/platform/retry",
+        "//internal/platform/testutil/vmimagetest",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/oras.land/oras-go/v2/content",
+        "//vendor/oras.land/oras-go/v2/errdef",
+        "//vendor/oras.land/oras-go/v2/registry/remote/auth",
+        "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

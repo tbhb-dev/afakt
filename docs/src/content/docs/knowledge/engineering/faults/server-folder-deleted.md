@@ -15,8 +15,6 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
-    shows: real-service
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestOwnFilesFollowPath"
     shows: stand-in
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
@@ -39,7 +37,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 On a Mac and Linux, the server's database, its lock file, `link.sock`, and the history of the built-in Temporal are in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
@@ -55,7 +53,7 @@ Severity is 4, because people lose the work of those launches. If a cleanup tool
 
 ## Cause
 
-Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. On a Mac, a test in the repository moves each file away and back, but nobody has tried a failed write there. Probability is 2, a guess.
+Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. The server in the new tree has no readiness checks for the database file, lock file, or either socket. Probability is 2, a guess.
 
 ## Prevention
 
@@ -92,9 +90,9 @@ If the file no longer exists, the server has to restart. Stopping it breaks off 
 
 If `server.sock` is still in place, first read the results that you need. Without the database file, also save the answers of `GET /api/v1/secrets` and `GET /api/v1/llm-profiles`, which have the names. Without `server.sock`, neither is possible.
 
-With the built-in Temporal, the workers have to restart after the server, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends.
+With the built-in Temporal, the workers have to restart after the server if someone deleted `builtin-temporal.db` or `builtin-temporal.port`. That ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends.
 
-Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also [restart the workers](agent-result-lost.md#what-to-do). Its address is new if `builtin-temporal.port` was gone, and its namespace is always `afakt`. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
+Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). Its address is new if `builtin-temporal.port` was gone, and its namespace is always `afakt`. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
 
 ### Not built yet
 

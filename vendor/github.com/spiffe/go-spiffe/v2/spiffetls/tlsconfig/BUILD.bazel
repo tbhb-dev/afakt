@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tlsconfig",
+    srcs = [
+        "authorizer.go",
+        "config.go",
+        "trace.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig",
+    importpath = "github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/spiffe/go-spiffe/v2/bundle/x509bundle",
+        "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
+        "//vendor/github.com/spiffe/go-spiffe/v2/svid/x509svid",
+    ],
+)

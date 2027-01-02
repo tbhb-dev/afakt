@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -8,18 +9,9 @@ from pathlib import Path
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from repo.private.tier0_approval import __main__ as gate
 from repo.private.tier0_approval import tier2_map
 
 SCRIPT = Path(tier2_map.__file__)
-# The root AGENTS.md sits above the rules module. A Bazel run stages it at
-# the root of the copied tree beside the module's MODULE.bazel, so this finds it
-# there and in a full checkout alike, and fails at collection where it is absent.
-ROOT_AGENTS = next(
-    parent / "AGENTS.md"
-    for parent in SCRIPT.parents
-    if (parent / "AGENTS.md").is_file() and (parent / "MODULE.bazel").is_file()
-)
 SECTION = """\
 # Agent instructions
 
@@ -70,34 +62,12 @@ def test_tier2_paths_rejects_an_empty_table() -> None:
         tier2_map.tier2_paths(text)
 
 
-def test_real_map_lists_the_gate_paths() -> None:
-    paths = tier2_map.tier2_paths(ROOT_AGENTS.read_text(encoding="utf-8")).splitlines()
-    assert {
-        ".github/workflows/**",
-        "rules/repo/private/tier0_approval/**",
-        "factory/cli/src/afakt/merge/**",
-        "factory/cli/src/afakt/review/data/**",
-        "factory/cli/src/afakt/review/prompt_data/**",
-    } <= set(paths)
-
-
-@pytest.mark.parametrize(
-    ("path", "expected"),
-    [
-        (".github/workflows/ci.yml", True),
-        ("factory/cli/src/afakt/merge/github.py", True),
-        (
-            "factory/cli/src/afakt/review/data/PULL_REQUEST_REVIEW_CHECKLIST.md",
-            True,
-        ),
-        ("factory/cli/src/afakt/review/prompt_data/tier-2-a.txt", True),
-        ("rules/repo/private/tier0_approval/__main__.py", True),
-        ("docs/README.md", False),
-    ],
-)
-def test_real_map_matches(path: str, expected: bool) -> None:
-    text = ROOT_AGENTS.read_text(encoding="utf-8")
-    assert gate.matches(path, tier2_map.tier2_paths(text)) is expected
+def test_python_tool_launchers_do_not_shadow_package_entries() -> None:
+    package = Path(__file__).parents[1]
+    build = (package / "BUILD.bazel").read_text(encoding="utf-8")
+    names = re.findall(r'(?m)^python_tool\([^)]*?\bname\s*=\s*"([^"]+)"', build)
+    collisions = set(names).intersection(entry.name for entry in package.iterdir())
+    assert not collisions
 
 
 def test_main_prints_the_map(

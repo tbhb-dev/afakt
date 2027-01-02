@@ -38,6 +38,7 @@ The supervisor reads these:
 - the bytes of each connection that a guest opened to another computer, which it copies unread
 - with an LLM profile, the model requests, which use TLS and HTTP
 - the output and exit status of each command, which it checks and passes on
+- later, a patch of the workspace, which it counts and hashes unread, and a status with the size and the digest
 
 `afakt` reads that output again, and each error text from the guest. With an LLM profile, `afakt-server` reads the model requests.
 

@@ -58,7 +58,7 @@ afakt doesn't need a separate one. The [fault handling standard](../../../../../
 | Open | `unresolved` | An error at once, with the name of the fault |
 | Half open | `unresolved`, and the next slow check is running | The same error, until the check says that the condition has ended |
 
-**The check that closes it runs by itself,** at a slow interval, and only reads. It never waits for someone to launch something, because a restriction would refuse that launch.
+**The check that closes it runs by itself,** at a slow interval, and only reads. It never waits for someone to start new work, because a restriction would refuse that.
 
 **All callers share it,** because it belongs to the fault and its subject. If one finds that the registry is down, the next one doesn't have to.
 
@@ -76,7 +76,7 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 **Work that must never wait gets its own place:**
 
-- Destroying virtual machines, and answering alarms, each have their own Temporal task queue. A hundred slow starts can't hold them up.
+- Workers get stops in report answers even while new instances wait in the scheduler. A supervisor can also end its own virtual machine at the deadline. Alarm response has its own Temporal task queue on the server.
 - `/readyz`, stopping a workload, and the fault manager don't share a limit with anything.
 
 ## Fallbacks

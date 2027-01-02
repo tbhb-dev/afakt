@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The end of a claimed instance. It says that the virtual machine is gone, and gives the room back.
+type: object
+additionalProperties: false
+required: [run, reservation, result, creationMarker]
+properties:
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  result: {$ref: ./InstanceResult.yaml}
+  creationMarker:
+    description: >-
+      Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
+    type: boolean
+  patchFailure:
+    description: Why the worker couldn't store the workspace patch, if it couldn't.
+    type: string
+    enum: [PatchTooLarge, PatchMissing]
+    maxLength: 13

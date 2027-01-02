@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -37,15 +37,25 @@ afakt worker start [--port PORT] [--name NAME] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
+An unnamed worker only answers health checks. With `--name` on macOS, it connects to Temporal once [no workload has its slot](#crashes-and-restarts-during-a-run), and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. PostgreSQL and NATS settings have no effect on the worker.
 
-After it starts polling and saves [its ID and run number](#files), a named worker sends one report to the [server](afakt-server-start.1.md#description) on `link.sock`. The report gives the ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
+On Linux, a named worker takes no launches yet. It logs the warning `the worker takes no launches` once, never connects to Temporal, and only answers health checks and reports to the server. A launch that names it stays in its queue. It still needs both Temporal options. Windows has no named worker.
 
-The worker keeps taking launches while it waits up to 20 seconds for an answer.
+Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
-It logs `server acknowledged worker report` or a warning with the reason. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true, or false with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. A report also lists each start of a [workload from the server](afakt-workload.1.md#workloads-from-the-server) that the worker still has, and takes its slot while its virtual machine isn't proven gone. The worker reads that list from the folders of these workloads before each report. If it can't read one of them or one of its records, the report says that the list isn't complete, and `Ready` is false with the reason `WorkloadFoldersUnread`. The log has the folder's path. It takes no launch then, and looks again at each report. The worker also sends the server the outcome and the end of each such start, and repeats a message until the server answers. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
 
-A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
+If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
+
+The server answers after ten seconds at the latest, and the worker waits up to 20 seconds. A launch doesn't wait for a report.
+
+After an error, the worker waits ten seconds and tries again. It never gives up. You don't have to restart it after the server was away, updated, or restarted. A failed report doesn't end the worker or a launch, and health checks and polling go on.
+
+The worker logs `server acknowledged worker report` for the first accepted report, and again when reports get through after an error. A warning, `worker report failed`, gives the reason. The worker logs it once, and again only when the reason changes. If another worker has the name, the warning is `another worker has this name. Restart with a different --name, or if that worker is gone for good, run: afakt worker remove NAME`. The worker keeps trying, although stopping the other worker doesn't free its name. When you stop a worker, it logs nothing about its reports.
+
+If someone [removes the worker](afakt-server-start.1.md#description) on the server while it runs, it logs `the server removed this worker, so it registers with a new ID`. It saves a new ID with run number 1, and reports it at once. It loses the labels that people gave it. Its launches, health checks, and polling go on. If it can't save the new ID, it logs the reason and tries again every ten seconds, and doesn't send a report until then. If the server removes the new ID too, the worker waits ten seconds between its reports.
+
+On macOS, a named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
@@ -115,7 +125,7 @@ afakt worker start --name alpha --temporal-address 127.0.0.1:17233 --temporal-na
 
 ```sh
 curl -i --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
-  --json '{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary","image_digest":"DIGEST","prompt":"Reply with READY"}' \
+  --json '{"worker":"alpha","harness":"claude","llmProfile":"claude-code:primary","imageDigest":"DIGEST","prompt":"Reply with READY"}' \
   http://localhost/api/v1/agent-launch-requests
 ```
 
@@ -135,13 +145,15 @@ A worker crash ends its run. The launch's workflow then ends in a failure or a t
 
 Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40.
 
-The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling, and waits up to two minutes again after each launch ends before polling for the next one. If the wait fails and names a workload, that one can still be at work. [Save the files that you need](#before-you-restart-a-worker) first, because deleting it ends everything in it and removes its files. Then run `afakt workload delete --local ID` with that ID, and start the worker again. Queued launches remain in the queue for the restarted worker.
+The supervisor keeps the slot locked until it exits. On restart, use the same folder for workload state. The name can be a new one, because the worker looks at the slot of every name that it had in that folder. Before it connects to Temporal, it waits until all are free, with no time limit, and looks again every two seconds. Health checks and reports go on meanwhile. After a launch, it looks again before each poll, so it takes the next one only once the supervisor has ended. A file of a slot that it can't read or try counts as held.
+
+In the log, `worker slot check` names each workload whose supervisor still runs, and `worker slot free` follows once they've all ended. A workload that doesn't end can still be at work. [Save the files that you need](#before-you-restart-a-worker) first, because deleting it ends everything in it and removes its files. Then run `afakt workload delete --local ID` with that ID. The worker goes on by itself. Queued launches remain in the queue, within [the hour](#how-long-a-launch-can-wait) that each one has.
 
 ### Before you restart a worker
 
-Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's own computer first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
+Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's host first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
 
-1. On the worker's computer, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
+1. On the worker's host, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
 
    ```sh
    afakt workload list --local
@@ -213,15 +225,20 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the worker reads.
 
-A named worker keeps two files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
+A named worker keeps these files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. On Linux, they're in `$HOME/.local/share/afakt/local`, or in `$XDG_DATA_HOME/afakt/local` if you set that variable. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
+
+The folders of [workloads from the server](afakt-workload.1.md#workloads-from-the-server) are beside that one, in `managed`. Each has the records of its start, which the worker and the workload's supervisor write. From them, the worker knows if a command may have run, and since when. A virtual machine counts as gone once no process holds the folder's lock and the supervisor's process has ended. The worker or the supervisor also has to delete the files of its boot.
 
 `worker.json`
-: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
+: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. After a removal, the worker writes a new ID with run 1. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
 
 `worker.lock`
 : An empty file that the worker locks while it uses the ID. Another worker waits for the lock before it reads the ID. It can still take launches while it waits.
 
-If you run two workers together, give each its own state folder. Don't copy these files to another computer. That gives two workers the same ID.
+`.worker-NAME`
+: The slot of the worker with this name. It holds the ID of the last workload, and that workload's supervisor keeps it locked. The worker creates it at the first launch.
+
+If you run two workers together, give each its own state folder. In a shared one, each also waits for the launches of the other. Don't copy these files to another computer. That gives two workers the same ID.
 
 ## See also
 

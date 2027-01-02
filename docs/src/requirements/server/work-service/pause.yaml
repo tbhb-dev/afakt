@@ -25,7 +25,7 @@ x-afakt-verification:
   stopped-launch:
     method: test
     level: part
-    shows: The operator stops a launch that builds a work item. afakt pauses the item in their name, and no other launch for it starts. An agent can't end that pause.
+    shows: The operator cancels the agent task or interrupts the agent conversation that builds a work item. afakt pauses the item in the operator's name, and no other launch for it starts. An agent can't end that pause.
   clock:
     method: test
     level: part

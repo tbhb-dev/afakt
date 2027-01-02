@@ -6,33 +6,27 @@ package gitbundle
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
-	// Branch is the only branch in a bundle.
-	Branch = "copy"
-
-	ref             = "refs/heads/" + Branch
-	author          = "afakt workload"
-	email           = "workload@afakt.internal"
+	ref             = "refs/heads/copy" // The only ref in a bundle.
 	submodulePrefix = "160000 "
 )
 
-// logAnswer matches "git log -1 --no-walk --format=%T %ct".
-var logAnswer = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64}) (-?[0-9]+)\n$")
+var errIncomplete = errors.New("the repository is shallow or incomplete: " +
+	"get the rest with 'git fetch --unshallow', or use a full clone")
 
 // Repository reads the repositories on this computer.
 type Repository struct{}
 
-// Bundle makes a bundle with the files of one commit of the repository in folder and
+// Bundle makes a bundle of one commit of the repository in folder, with its history and
 // nothing else. commit is a whole ID, or "" for the checked-out commit. The caller closes
 // the bundle's file, which has no name.
 func (Repository) Bundle(
@@ -60,7 +54,7 @@ func (Repository) Check(ctx context.Context, folder, commit string) error {
 	return err
 }
 
-// packed is a bundle with the files of one commit.
+// packed is a bundle of one commit and its history.
 type packed struct {
 	workload.BundleInfo
 
@@ -86,7 +80,7 @@ func makeBundle(ctx context.Context, folder, commit string) (*packed, error) {
 	return bundle, nil
 }
 
-// bundle builds a single-commit bundle from head inside a temporary bare
+// bundle builds a bundle of head's commit and its history inside a temporary bare
 // repository under parent, keeping no settings, refs, or remotes of the source.
 func (g git) bundle(ctx context.Context, head Head, parent string) (*packed, error) {
 	temp, err := os.MkdirTemp(parent, "afakt-bundle-*")
@@ -111,41 +105,15 @@ func (g git) bundle(ctx context.Context, head Head, parent string) (*packed, err
 		return nil, fmt.Errorf("write alternates: %w", err)
 	}
 
-	out, _, err := iso.run(ctx, temp, "log", "-1", "--no-walk", "--format=%T %ct", head.Commit)
+	_, _, err = iso.run(ctx, temp, "update-ref", ref, head.Commit)
 	if err != nil {
 		return nil, err
 	}
 
-	match := logAnswer.FindStringSubmatch(out)
-	if match == nil {
-		return nil, fmt.Errorf("%.120q: %w", out, errAnswer)
-	}
-
-	stamp := "@" + match[2] + " +0000"
-
-	commitOut, _, err := iso.with(
-		"GIT_AUTHOR_NAME="+author, "GIT_AUTHOR_EMAIL="+email, "GIT_AUTHOR_DATE="+stamp,
-		"GIT_COMMITTER_NAME="+author, "GIT_COMMITTER_EMAIL="+email, "GIT_COMMITTER_DATE="+stamp,
-	).run(ctx, temp, "commit-tree", "-m", "Copy of commit "+head.Commit, match[1])
-	if err != nil {
-		return nil, err
-	}
-
-	if !commitAnswer.MatchString(commitOut) {
-		return nil, fmt.Errorf("%.80q: %w", commitOut, errAnswer)
-	}
-
-	commit := strings.TrimSuffix(commitOut, "\n")
-
-	_, _, err = iso.run(ctx, temp, "update-ref", ref, commit)
-	if err != nil {
-		return nil, err
-	}
-
-	return iso.pack(ctx, temp, head, commit)
+	return iso.pack(ctx, temp, head)
 }
 
-func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*packed, error) {
+func (g git) pack(ctx context.Context, temp string, head Head) (*packed, error) {
 	file, err := os.CreateTemp(temp, "bundle-*")
 	if err != nil {
 		return nil, fmt.Errorf("create bundle file: %w", err)
@@ -166,7 +134,7 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 
 	_, err = g.runTo(ctx, file, temp, "bundle", "create", "-q", "-", ref)
 	if err != nil {
-		return nil, err
+		return nil, g.unbundled(ctx, temp, err)
 	}
 
 	info, err := file.Stat()
@@ -181,7 +149,7 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 
 	var subs submodules
 
-	_, err = g.runTo(ctx, &subs, temp, "ls-tree", "-r", "-z", commit)
+	_, err = g.runTo(ctx, &subs, temp, "ls-tree", "-r", "-z", head.Commit)
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +158,19 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 
 	return &packed{
 		file: file, Size: info.Size(), Source: head.Commit,
-		Commit: commit, Format: head.Format, Submodules: subs.paths,
+		Commit: head.Commit, Format: head.Format, Submodules: subs.paths,
 	}, nil
+}
+
+// unbundled returns why a bundle failed. A shallow or partial repository lacks objects
+// of the history, which a walk through it shows. Git fetches none of them.
+func (g git) unbundled(ctx context.Context, temp string, failed error) error {
+	_, _, err := g.run(ctx, temp, "rev-list", "--objects", "--quiet", ref)
+	if err != nil && ctx.Err() == nil {
+		return fmt.Errorf("%w: %w", errIncomplete, failed)
+	}
+
+	return failed
 }
 
 // submodules collects mode 160000 paths from "git ls-tree -r -z" without

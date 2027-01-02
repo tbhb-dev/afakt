@@ -4,12 +4,14 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -47,6 +49,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"revision": count, "name": text, "is_unschedulable": flag, "user_labels": labels,
 		"os": text, "architecture": text, "hypervisor": text, "version": text,
 		"worker_not_ready_reason": text, "reported_at": instant, "removed_at": instant,
+		"not_polling_since": instant,
 	}
 
 	for column := range strings.FieldsSeq(workerCounts) {
@@ -65,7 +68,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 			kind += "=" + value
 		}
 
-		if kind != want[name] || nullable != (name == "removed_at") {
+		if kind != want[name] || nullable != (name == "removed_at" || name == "not_polling_since") {
 			t.Errorf("%s: got %s (nullable %t), want %s", name, kind, nullable, want[name])
 		}
 
@@ -81,7 +84,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 
 const workerCounts = `capacity_cpus capacity_memory_bytes capacity_workloads
 	allocatable_cpus allocatable_memory_bytes allocatable_workloads
-	overhead_memory_bytes report_run report_sequence`
+	overhead_memory_bytes report_run report_sequence control_no`
 
 // Workers checks the columns and constraints of a worker after all migrations.
 func Workers(t *testing.T, database *sql.DB, columns string) {
@@ -145,6 +148,92 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 
 const workerPrefix = "worker_01kc000000e00800000000000"
 
+// The platform of the reports that come from a Mac.
+const (
+	macOS   = "macos"
+	macArch = "arm64"
+)
+
+// How long BlockedReport waits for the save, and how long one look for it takes.
+const (
+	blockedWait = 3 * time.Second
+	probeWait   = 20 * time.Millisecond
+)
+
+// BlockedReport checks that a save which waits for another writer's lock ends with its
+// context, so that a server that stops doesn't wait for the database.
+func BlockedReport(t *testing.T, store records.Store, driver, path string) {
+	t.Helper()
+
+	var report worker.Report
+
+	report.ID, report.Name = workerPrefix+"9", "blocked"
+	report.OS, report.Architecture, report.Version = macOS, macArch, "new"
+	report.Sequence = 1
+	must(t, store.SaveWorkerReport(t.Context(), report))
+
+	database := OpenSQL(t, driver, path)
+	lock, err := database.BeginTx(t.Context(), nil)
+	must(t, err)
+
+	defer func() { must(t, lock.Rollback()) }()
+
+	_, err = lock.ExecContext(t.Context(), "UPDATE workers SET name=name WHERE name='blocked'")
+	must(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	saved := make(chan error, 1)
+	report.Sequence = 2
+
+	go func() { saved <- store.SaveWorkerReport(ctx, report) }()
+
+	waitForBlockedSave(t, store, driver, lock)
+	cancel()
+
+	select {
+	case err = <-saved:
+		wantError(t, err, context.Canceled)
+	case <-time.After(blockedWait):
+		t.Error("the save didn't end with its context")
+	}
+}
+
+func waitForBlockedSave(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
+	t.Helper()
+
+	// SQLite has one connection, which the blocked writer holds. PostgreSQL
+	// can tell us directly when another transaction waits for this one.
+	wait, cancel := context.WithTimeout(t.Context(), blockedWait)
+	defer cancel()
+
+	if driver == "pgx" {
+		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
+
+		var waiting bool
+		for !waiting {
+			must(t, lock.QueryRowContext(wait, blocked).Scan(&waiting))
+		}
+
+		return
+	}
+
+	for wait.Err() == nil {
+		probe, end := context.WithTimeout(wait, probeWait)
+		busy := !store.Connected(probe)
+
+		end()
+
+		if busy {
+			break
+		}
+	}
+
+	must(t, wait.Err())
+}
+
 // WorkerReports checks two independent writers and the row left after both close.
 func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
 	t.Helper()
@@ -152,7 +241,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	var report worker.Report
 
 	report.ID, report.Name = workerPrefix+"1", "studio"
-	report.OS, report.Architecture = "macos", "arm64"
+	report.OS, report.Architecture = macOS, macArch
 	report.Version, report.Run, report.Sequence = "old", 1, 9
 	database := OpenSQL(t, driver, path)
 
@@ -188,7 +277,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	wantError(t, second.SaveWorkerReport(ctx, old), worker.ErrNameInUse)
 
 	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='renamed'")
-	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrNameInUse)
+	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrRemoved)
 	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
 	const saved = `SELECT count(*) FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
@@ -259,15 +348,36 @@ func reportSequences(
 
 		const runs, sequences = 3, 4
 
-		want := map[string]savedReport{}
+		want, removed := map[string]savedReport{}, map[string]bool{}
+		ids := rapid.SampledFrom([]string{"1", "2", "3", "4", "5"})
 
-		run.Repeat(actions{"report": func(run *rapid.T) {
-			report.ID = workerPrefix + rapid.SampledFrom([]string{"1", "2", "3"}).Draw(run, "id")
+		run.Repeat(actions{"remove": func(run *rapid.T) {
+			identifier := workerPrefix + ids.Draw(run, "id")
+
+			var refused error
+			if _, live := want[identifier]; !live {
+				refused = worker.ErrStale
+			} else {
+				delete(want, identifier)
+
+				removed[identifier] = true
+			}
+
+			_, err := store.RemoveWorker(run.Context(), identifier, 1, false)
+			expect(run, "remove", err, refused)
+			got := readReports(run, database, driver)
+			expectSame(run, "workers", maps.Equal(got, want), got, want)
+		}, "report": func(run *rapid.T) {
+			report.ID = workerPrefix + ids.Draw(run, "id")
 			report.Name = rapid.SampledFrom([]string{"a", "b", "c"}).Draw(run, "name")
 			report.Run = rapid.IntRange(1, runs).Draw(run, "run")
 			report.Sequence = rapid.IntRange(1, sequences).Draw(run, "sequence")
 
-			conflict := modelReport(want, report)
+			conflict := worker.ErrRemoved
+			if !removed[report.ID] {
+				conflict = modelReport(want, report)
+			}
+
 			expect(run, "save", store.SaveWorkerReport(run.Context(), report), conflict)
 			got := readReports(run, database, driver)
 			expectSame(run, "workers", maps.Equal(got, want), got, want)

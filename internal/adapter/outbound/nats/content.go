@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	contentBucket = "CONTENT"
+	contentBucket = "AFAKT_CONTENT"
 	contentBytes  = 512 << 20
 )
 
@@ -22,7 +22,7 @@ func ensureContent(ctx context.Context, client jetstream.JetStream) error {
 	}
 
 	if err != nil {
-		return streamError("open CONTENT", err)
+		return streamError("open "+contentBucket, err)
 	}
 
 	cfg, err := contentSettings(ctx, store)
@@ -41,7 +41,7 @@ func ensureContent(ctx context.Context, client jetstream.JetStream) error {
 
 	stream, err := client.UpdateStream(ctx, cfg)
 	if err != nil {
-		return streamError("update CONTENT MaxBytes, MaxAge or Discard", err)
+		return streamError("update "+contentBucket+" MaxBytes, MaxAge or Discard", err)
 	}
 
 	return checkContentSettings(stream.CachedInfo().Config, cfg.Replicas)
@@ -52,7 +52,7 @@ func contentSettings(
 ) (jetstream.StreamConfig, error) {
 	status, err := store.Status(ctx)
 	if err != nil {
-		return jetstream.StreamConfig{}, streamError("read CONTENT status", err)
+		return jetstream.StreamConfig{}, streamError("read "+contentBucket+" status", err)
 	}
 
 	// The bucket interface omits the byte limit and what happens at that limit.
@@ -84,13 +84,13 @@ func checkContentSettings(got jetstream.StreamConfig, copies int) error {
 }
 
 var (
-	errContentStatus  = errors.New("CONTENT status has no stream settings")
-	errContentStorage = errors.New("CONTENT Storage must be file")
-	errContentSealed  = errors.New("CONTENT is sealed")
-	errContentCopies  = errors.New("unexpected CONTENT Replicas")
-	errContentLimit   = errors.New("CONTENT MaxBytes must be 512 MiB")
-	errContentAge     = errors.New("CONTENT MaxAge must be zero")
-	errContentDiscard = errors.New("CONTENT Discard must refuse new writes")
+	errContentStatus  = errors.New(contentBucket + " status has no stream settings")
+	errContentStorage = errors.New(contentBucket + " Storage must be file")
+	errContentSealed  = errors.New(contentBucket + " is sealed")
+	errContentCopies  = errors.New("unexpected " + contentBucket + " Replicas")
+	errContentLimit   = errors.New(contentBucket + " MaxBytes must be 512 MiB")
+	errContentAge     = errors.New(contentBucket + " MaxAge must be zero")
+	errContentDiscard = errors.New(contentBucket + " Discard must refuse new writes")
 )
 
 func createContent(ctx context.Context, client jetstream.JetStream) error {
@@ -106,7 +106,7 @@ func createContent(ctx context.Context, client jetstream.JetStream) error {
 	}
 
 	if err != nil {
-		return streamError("create CONTENT", err)
+		return streamError("create "+contentBucket, err)
 	}
 
 	got, err := contentSettings(ctx, store)

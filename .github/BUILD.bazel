@@ -34,6 +34,7 @@ exports_files(
     [
         "actionlint.yaml",
         "actions/affected-targets/action.yml",
+        "actions/delete-replaced-caches/action.yml",
         "actions/save-disk-cache/action.yml",
         "zizmor.yml",
     ] + glob(
@@ -47,6 +48,7 @@ exports_files(
 exports_files([
     "actions/ci-conclusion/action.yml",
     "actions/remote-cache/action.yml",
+    "schemas/pull-request-draft.schema.json",
 ])
 
 # The security pages name the tests that it runs with a real guest.

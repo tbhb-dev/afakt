@@ -16,14 +16,15 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 24}
 x-afakt-paths:
-  - internal/adapter/outbound/cloudhypervisor/
   - internal/driver/linux/cloudhypervisor/
   - internal/driver/linux/vmsandbox/
+  - internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor/
+  - internal/modules/workloads/internal/osdrivers/linux/vmsandbox/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/linux-kvm-access.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/unsupported-computer.yaml
+    - ../../../../../../requirements/worker/linux-kvm-access.yaml
+    - ../../../../../../requirements/worker/unsupported-computer.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-machine-process.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml
@@ -33,6 +34,7 @@ x-afakt-relations:
     - ../../../../../../constraints/linux-new-group.yaml
     - ../../../../../../constraints/linux-parent-end-signal.yaml
     - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/linux-socket-path.yaml
     - ../../../../../../constraints/systemd-stop-ends-children.yaml
     - ../../../../../../constraints/ubuntu-user-namespaces.yaml
     - ../../security/controls/one-machine-per-workload.md
@@ -49,7 +51,7 @@ A guest that breaks out of its virtual machine controls the hypervisor process. 
 
 This page covers what's special about Linux. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload exchanges bytes with the proxy through pipes. It starts the hypervisor process, and can freeze or end it. The guest connects to afakt-workload through a Unix socket. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
+![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload passes sockets and messages to the proxy through a pipe, and the proxy connects to the Internet and to the server. afakt-workload starts the hypervisor process, and can freeze or end it. The guest connects through a Unix socket of afakt-workload, which passes the connection on to the proxy. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
 
 ## Comparison
 
@@ -59,11 +61,11 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | systemd, when the worker or `afakt` asks |
+| Supervisor | `afakt-workload` | systemd, when the worker asks |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-Local workloads need the pinned static `cloud-hypervisor` executable beside `afakt-workload`. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
+Workers need the pinned static `cloud-hypervisor` executable beside `afakt-workload`. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
 
 Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
@@ -81,8 +83,6 @@ Each supervisor gets a transient service from the [user's systemd manager](https
 
 **The unit has no file system options.** With `PrivateTmp` or `ProtectSystem`, systemd starts the program under an AppArmor label that makes `bubblewrap` fail. The worker's own service can have these options, because a new unit doesn't take them over.
 
-With `--local`, `afakt` starts the supervisor directly so that it has the same groups as the shell. A transient scope comes later.
-
 ### Cgroups
 
 The supervisor creates three cgroups below its unit and moves itself into the first. If the proxy or the hypervisor process runs out of memory, the supervisor stays, 10 of 10 times in a test.
@@ -90,9 +90,10 @@ The supervisor creates three cgroups below its unit and moves itself into the fi
 | Cgroup | [Memory](https://docs.kernel.org/admin-guide/cgroup-v2.html) | Swap | Tasks |
 | --- | --- | --- | --- |
 | Supervisor | The unit's limit | The unit's limit | The unit's limit |
-| Proxy | 256 MiB (proposed) | None | 64 (proposed) |
+| Proxy | 256 MiB | None | 64 (proposed) |
 | Hypervisor process | The guest's memory and 256 MiB (proposed) | None | 64 (proposed). Tests showed 15 at most |
 
+- **A workload's spec can [allow its proxy more memory](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload),** once a later step brings those limits.
 - **Swap has to be off,** with `memory.swap.max=0`. With swap, a hypervisor process over its limit moved 250 MiB there and ran on, 3 of 3 times. Without, the kernel ended it.
 - **The 256 MiB on top** come from a test with a small guest of 512 MiB. A lower limit wasn't part of it, and larger guests need a test of their own. Don't derive the number from `memory.peak`, because the file cache fills whatever is there.
 - **Never start a process in a cgroup after killing it.** The start succeeds, and the kernel then kills the new process at once. Remove the cgroup and create it again.
@@ -165,7 +166,7 @@ In a test, a hostile program ran in place of `cloud-hypervisor`, with every laye
 
 ### Proxy
 
-The proxy needs almost nothing from the kernel. It gets an allow list, and any other system call kills it.
+The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the two processes. The proxy needs little from the kernel: memory, time, the sockets that it gets, and the network. It gets an allow list, and any other system call kills it.
 
 | Group | Allowed |
 | --- | --- |
@@ -174,6 +175,7 @@ The proxy needs almost nothing from the kernel. It gets an allow list, and any o
 | Time | `clock_gettime`, `timer_create`, `timer_settime`, `timer_delete`, `setitimer` |
 | Go's runtime | `sched_yield`, `sched_getaffinity`, `getpid`, `getppid`, `gettid`, `rt_sigaction`, `rt_sigprocmask`, `rt_sigreturn`, `sigaltstack`, `munmap`, `madvise`, `exit`, `exit_group` |
 | Socket details | `getsockopt`, `getsockname`, `getpeername` |
+| Network | `connect` |
 
 Some calls depend on their arguments:
 
@@ -182,18 +184,27 @@ Some calls depend on their arguments:
 | `mmap`, `mprotect` | Without `PROT_EXEC` |
 | `clone` | Threads only. `clone3` gets `ENOSYS` |
 | `tgkill` | Only the proxy's own process |
+| `socket` | TCP and UDP over IPv4 and IPv6 only, and the protocol has to be 0, TCP, or UDP |
 | `fcntl` | `F_GETFL`, `F_SETFL`, `F_GETFD`, `F_SETFD`, `F_DUPFD_CLOEXEC` |
-| `setsockopt` | The levels `SOL_SOCKET` and `IPPROTO_TCP` |
+| `setsockopt` | The levels `SOL_SOCKET` and `IPPROTO_TCP`. At the level `IPPROTO_IPV6`, only `IPV6_V6ONLY` |
 | `prctl` | `PR_SET_VMA`, which names memory. The proxy can't clear its parent-death signal |
 
 - **It's an allow list because a deny list failed.** In a test, the filter only refused `connect` and the calls that send. `io_uring` then sent data to another address.
-- **Landlock comes on top,** with a rule set that grants nothing. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
-- **The filter exists for x86_64 only.**
+- **The protocol needs a check of its own.** With only the family and the type, a socket for pings got through in a trial.
+- **`connect` is the only call of the network.** No connection in a trial called `sendto` or `sendmsg`. With them, a hostile program got a UDP listener in the full sandbox. Without them, the filter killed it.
+- **Go sets `IPV6_V6ONLY` on every IPv6 socket.** In a trial without that option, the first such socket killed the proxy.
+- **Still refused are** files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, sockets for pings, and `io_uring`.
+- **The filter doesn't sort addresses.** It can't read them, and the proxy checks each one itself.
+- **Landlock comes on top.** It handles the rights on files, listening on TCP, abstract Unix sockets, and signals, and doesn't allow any of them. It doesn't handle outgoing TCP, because the filter allows that. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
+- **The filter exists for x86_64 only.** Nobody has tried `arm64`.
 - **There's no self-test,** unlike on the other systems. The kernel reports a filter that it can't install.
+- **A trial on Linux used the list with a network,** and ran a hostile program in the proxy's place. The sandbox refused everything on the list of what it has to refuse. Raw sockets, `unshare`, and `vsock` also failed without the sandbox. Those three don't prove anything.
+- **The proxy has to do some work [before the filter is on](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in),** or a later call kills the proxy.
+- **The trial didn't try** the supervisor's own unit against a hostile hypervisor process.
 
 ### Supervisor
 
-The supervisor has its unit with limits, and no sandbox. Its work includes starting programs and connecting to the network. A Landlock layer for it may come later, and nobody has tried one.
+The supervisor has its unit with limits, and no sandbox. Its work includes starting programs and connecting to the server. A Landlock layer for it may come later, and nobody has tried one.
 
 ## Boot
 
@@ -232,14 +243,15 @@ The driver passes these options:
 The guest always connects to the host. The hypervisor turns a connection to vsock port 29173 into one to the [Unix socket](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/vsock.md) `v.sock_29173`. The host's kernel doesn't have to support vsock.
 
 - **The supervisor listens on the socket before the boot,** so it's ready when the guest is.
+- **It passes each connection that it accepts on to the proxy** with [`SCM_RIGHTS`](https://man7.org/linux/man-pages/man7/unix.7.html), without reading from it.
 - **Never follow a link into the folder `run/`.** A compromised hypervisor process can write there. In a test, it swapped a socket for a link, and a plain `connect` ended up in another virtual machine. Open the path with `O_PATH` and `O_NOFOLLOW`, check that it's a socket, and connect through that descriptor.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
-| `$XDG_DATA_HOME/afakt/workloads/` | Disk templates for local workloads |
-| `$XDG_DATA_HOME/afakt/local/` | Disks and state of each local workload |
+| `$XDG_DATA_HOME/afakt/workloads/` | Disk templates for workloads |
+| `$XDG_DATA_HOME/afakt/local/` | Disks and state of each workload |
 | `$XDG_STATE_HOME/afakt/` | Logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
@@ -280,7 +292,7 @@ Each is the worst of 20 tries. The kernel does the freeze alone, so it also work
 | x86_64 and Linux 7.0 or later | Version 8 of Landlock | Owner of the host |
 | The distribution's `bubblewrap` package. On Ubuntu, 26.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. Ubuntu 26.04 also has [Linux 7.0](https://packages.ubuntu.com/resolute/linux-image-generic). In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
 | `/dev/kvm` open to the user's systemd manager | A service gets its groups from the manager and not from the shell | An administrator, once |
-| [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login. `--local` doesn't need it | An administrator, once |
+| [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login | An administrator, once |
 
 An administrator sets up a worker with Ubuntu 26.04 or later like this:
 
@@ -305,9 +317,7 @@ sudo loginctl enable-linger USER
 | 5 | A cgroup takes a memory limit without swap, freezes, and dies. The check makes one of its own and removes it, so that no virtual machine starts in a killed one | The step that failed |
 | 6 | `cloud-hypervisor` has the pinned digest | `wrong version` |
 
-If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
-
-With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are then only warnings, because a workload can run without a user manager, but without limits.
+If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. It runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
 ## When something fails
 
@@ -315,13 +325,10 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 
 | Failure | Result |
 | --- | --- |
-| Check 2, 3, 4, or 6 fails | No virtual machine starts. There's no weaker mode |
-| Check 1 or 5 fails | The same for a worker. With `--local`, see the last row |
+| Any of checks 1 to 6 fails | The worker reports what's missing and doesn't start a virtual machine. There's no weaker mode |
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
-| The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
-| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` (proposed) |
-| The user has no systemd manager | With `--local`, the workload runs. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
+| The supervisor crashes | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
 
 ## What it doesn't stop
 
@@ -358,7 +365,7 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. Its boot test starts the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
+On `main`, the first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver, while the boot test starts the `amd64` guest that the new module tree pins through [that tree's driver](https://github.com/tbhb-dev/afakt/tree/1fbf175c8d9383fa91085457ccb456ef84ae2760/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor), with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
 
 The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 
@@ -368,3 +375,4 @@ The driver links to the initrd that has the guest's key. When the guest has sign
 - **A pause doesn't exist.** A guest that has to go gets killed.
 - **The driver has no use for the API socket yet,** because all disks are there at boot.
 - **There's no proxy.** The supervisor reads the guest's messages itself.
+- **The proxy of the new tree, `afakt-workload-proxy-next`, hasn't run in this filter.** It looks up names with the host's file and lists the network interfaces. It also dials the server by itself. In this filter, each of these would end it. It still has to take the server's connection, and the host's networks and name servers, [from the supervisor](../../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor). It also has to do the [steps before it locks itself in](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in).

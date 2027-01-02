@@ -5,13 +5,16 @@
     ".": "./index.mjs",
     "./Content.astro": "./Content.astro",
     "./png": "./png.mjs",
+    "./images": "./images.mjs",
+    "./assemble": "./assemble.mjs",
     "./loader": "./loader.mjs"
   },
   "dependencies": {
+    "@afakt/starlight-links": "workspace:*",
     "@afakt/tokens": "workspace:*",
     "parse5": "8.1.1",
     "sharp": "0.35.6",
-    "astro": "7.5.2",
+    "astro": "7.5.3",
     "@astrojs/starlight": "0.43.4"
   }
 }

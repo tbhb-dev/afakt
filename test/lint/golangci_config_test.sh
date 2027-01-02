@@ -59,13 +59,21 @@ module go.tbhb.dev/afakt
 
 go 1.27
 
-require oras.land/oras-go/v2 v2.0.0
+require (
+  golang.org/x/sys v0.0.0
+  oras.land/oras-go/v2 v2.0.0
+)
 
-replace oras.land/oras-go/v2 => ./oras
+replace (
+  golang.org/x/sys => ./sys
+  oras.land/oras-go/v2 => ./oras
+)
 MOD
 file oras/registry/remote/remote.go </dev/null
 file oras/registry/remote/retry/retry.go </dev/null
 printf 'module oras.land/oras-go/v2\n\ngo 1.27\n' >"$module/oras/go.mod"
+file sys/windows/windows.go <<<'func GetStdHandle() {}'
+printf 'module golang.org/x/sys\n\ngo 1.27\n' >"$module/sys/go.mod"
 
 # Refused.
 file "$registryhttp/retry.go" <<<"import _ \"$retry\""
@@ -123,6 +131,38 @@ var (
   _ = process.LookupEnv
 )
 GO
+# A command writes to the factory's streams and returns its errors.
+file internal/cmd/af/kb/print.go <<'GO'
+import (
+  . "fmt"
+  text "fmt"
+  logger "log/slog"
+  process "os"
+  sys "syscall"
+)
+
+func show() {
+  Println()
+  text.Print()
+  text.Printf("")
+  text.Println()
+  print()
+  println()
+  text.Fprintln(process.Stderr)
+  text.Fprintln(process.Stdout)
+  _ = process.NewFile
+  process.Exit(1)
+  logger.Info("")
+  logger.ErrorContext(nil, "")
+  _ = logger.Default
+  sys.Exit(1)
+  _, _ = sys.Write(2, nil)
+  _ = sys.Stderr
+}
+GO
+file internal/cmd/af/kb/handle.go <<<$'import "golang.org/x/sys/windows"\n\nvar _ = windows.GetStdHandle'
+file internal/cmdutil/print.go <<<$'import "fmt"\n\nfunc Show() { fmt.Println() }'
+imports internal/cmd/af/kb/log.go log
 # Nobody can tell from these errors what failed.
 file internal/adapter/outbound/copy/copy.go <<'GO'
 import (
@@ -186,6 +226,11 @@ for name in export internal a_internal a_internal_unix; do
 done
 file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
 
+# A test can print and exit, and so can code outside the command folders.
+say=$'import (\n  "fmt"\n  "os"\n)\n\nfunc say() {\n  fmt.Println(os.Stdout)\n  os.Exit(1)\n}'
+file internal/cmd/af/kb/say_internal_test.go <<<"$say"
+file internal/support/say/say.go <<<"$say"
+
 # These errors say enough, or their caller compares them.
 file internal/support/inside/inside.go <<<$'import "os"\n\nfunc Open() (*os.File, error) { return os.Open("name") }'
 file internal/adapter/outbound/bare/bare.go <<'GO'
@@ -226,6 +271,15 @@ inside() {
 }
 bans=domain/workload/bans.go app=app/workload/bans.go
 beside="declare the interface that the use case needs beside it"
+no_output="forbidden because \"Return errors, and write to the factory's streams\" (forbidigo)"
+# refused LINE MESSAGE NAME...: prints a finding in the command that shows.
+refused() {
+  local line=$1 message=$2 name
+  shift 2
+  for name in "$@"; do
+    echo "internal/cmd/af/kb/print.go:$line: use of \`$name\` $message"
+  done
+}
 no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
 {
   inside internal/other/names/{a,a_unix,export_unix,internal_a,internal_unix,noninternal_unix}_test.go internal/app/secrets/fake_test.go "$registryhttp/retry_test.go"
@@ -238,6 +292,23 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   banned $bans 10 domain os
   banned $bans 11 domain os/exec
   banned domain/typeid/id.go 4 domain crypto/rand
+  banned cmd/af/kb/log.go 4 'non-main files' log "Use log/slog instead"
+  refused 12 "$no_output" Println
+  refused 13 "$no_output" text.Print
+  refused 14 "$no_output" text.Printf
+  refused 15 "$no_output" text.Println
+  refused 16 "$no_output" print
+  refused 17 "$no_output" println
+  refused 18 "$no_output" process.Stderr
+  refused 19 "$no_output" process.Stdout
+  refused 20 "$no_output" process.NewFile
+  refused 21 "$no_output" process.Exit
+  refused 22 "$no_output" logger.Info
+  refused 23 "$no_output" logger.ErrorContext
+  refused 24 "$no_output" logger.Default
+  refused 25 "$no_output" sys.Exit
+  refused 26 "$no_output" sys.Write
+  refused 27 "$no_output" sys.Stderr
   banned $app 4 application "$afakt/${app_bans[0]}" "$beside"
   banned $app 5 application "$afakt/${app_bans[1]}" "$beside"
   banned $app 6 application "$afakt/${app_bans[2]}" "take the values that the use case needs"
@@ -269,6 +340,8 @@ internal/other/local.go:5: $no_local
 internal/other/internal/app/update/update.go:5: $no_local
 internal/domain/workload/calls.go:9: use of \`clock.Now\` forbidden because "Pass the clock into domain code" (forbidigo)
 internal/domain/workload/calls.go:10: use of \`text.Println\` forbidden because "Return the text from domain code" (forbidigo)
+internal/cmd/af/kb/handle.go:5: use of \`windows.GetStdHandle\` $no_output
+internal/cmdutil/print.go:5: use of \`fmt.Println\` $no_output
 internal/cmd/af/kb/calls.go:6: use of \`process.Args\` $no_state
 internal/cmd/af/kb/calls.go:7: use of \`process.Stdin\` $no_state
 internal/cmd/af/kb/calls.go:8: use of \`process.Getenv\` $no_state

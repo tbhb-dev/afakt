@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary")
+load("//cmd:linked.bzl", "linked_test")
+
+repo_files()
+
+# keep: The entry package belongs to the new tree in cmd/afakt-guest-next.
+go_binary(
+    name = "afakt-guest",
+    embed = ["//cmd/afakt-guest-next"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    # Lint the program as built, so macOS checks its Linux sources too.
+    tags = ["go-lint"],
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_binary(
+    name = "guest_amd64",
+    embed = ["//cmd/afakt-guest-next"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+linked_test(
+    name = "linked_test",
+    allowed_packages = [
+        "github.com/apapsch/go-jsonmerge/v2",
+        "github.com/google/uuid",
+        "github.com/oapi-codegen/runtime",
+        "github.com/oapi-codegen/runtime/types",
+        "github.com/oapi-codegen/runtime/internal/jsoncodec",
+        # The parts of go-spiffe that check certificates.
+        "github.com/spiffe/go-spiffe/v2/bundle/x509bundle",
+        "github.com/spiffe/go-spiffe/v2/internal/pemutil",
+        "github.com/spiffe/go-spiffe/v2/internal/x509util",
+        "github.com/spiffe/go-spiffe/v2/spiffeid",
+        "github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig",
+        "github.com/spiffe/go-spiffe/v2/svid/x509svid",
+        "go.tbhb.dev/afakt/internal/guestclient",
+        "go.tbhb.dev/afakt/internal/httpapi/guest",
+        "go.tbhb.dev/afakt/internal/modules/workloads",
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktguest",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint",
+        "go.tbhb.dev/afakt/internal/platform/bytesize",
+        "go.tbhb.dev/afakt/internal/platform/capture",
+        "go.tbhb.dev/afakt/internal/platform/safego",
+        "go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck",
+    ],
+    allowed_prefixes = [
+        "codeberg.org/miekg/dns",
+        "github.com/cespare/xxhash/",
+        "github.com/containerd/",
+        "github.com/distribution/reference",
+        "github.com/felixge/httpsnoop",
+        "github.com/go-logr/",
+        "github.com/gogo/",
+        "github.com/klauspost/compress",
+        "github.com/mdlayher/socket",
+        "github.com/mdlayher/vsock",
+        "github.com/moby/",
+        "github.com/opencontainers/",
+        "github.com/sirupsen/logrus",
+        "go.opentelemetry.io/",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/",
+        "golang.org/x/crypto/cryptobyte",
+        "golang.org/x/net/",
+        "golang.org/x/sync/",
+        "golang.org/x/sys/",
+        "golang.org/x/text/",
+        "google.golang.org/genproto/googleapis/rpc/",
+        "google.golang.org/grpc",
+        "google.golang.org/protobuf/",
+    ],
+    binary = ":afakt-guest",
+)
+
+# The guest reads its authorities as PEM, so it needs no JOSE library.
+linked_test(
+    name = "deps_test",
+    binary = ":afakt-guest",
+    forbidden_prefixes = ["github.com/go-jose/"],
+)

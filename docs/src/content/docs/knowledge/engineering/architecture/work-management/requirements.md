@@ -31,7 +31,7 @@ Everything in the knowledge base is a file in a repository, and afakt keeps the 
 | Work item | Need | The result serves this need | Any |
 | Work item | Product | The item is about this product | Any |
 | Work item | System | The item is about this part of the product | Any |
-| Criterion | Requirement | The item is `done` only if the product meets it | 0 or 1 |
+| Criterion | Requirement | The item is `Done` only if the product meets it | 0 or 1 |
 | Requirement | Need or constraint | Where the requirement comes from | 1 or more |
 | Requirement | System | What has to meet it | 1 |
 | System | Product | The system is one part of how it's built | 1 |
@@ -71,7 +71,7 @@ The files never say whether the product meets a requirement. That changes with e
 
 A criterion either refers to a requirement or has a statement of its own:
 
-- **It refers to a requirement** if the product still has to do this after the item is `done`.
+- **It refers to a requirement** if the product still has to do this after the item is `Done`.
 - **It has its own statement** if it only matters for this item, such as “nothing reads the old table any more.”
 
 Each approved requirement lists the verifications that it expects. The criterion holds when each one has passed for the requirement's current text. To find it, the criterion has the requirement's ID and repository.
@@ -83,18 +83,18 @@ A **verification** is one attempt to show that the product meets a requirement o
 | Part | Meaning |
 | --- | --- |
 | Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
-| Object | What it looked at, such as a commit, a release, the [target of a change](../change-management/changes.md#work-items-of-a-change), a [person's answer](workflows/work-item.md#a-persons-action), or the product in use over some time |
+| Object | What it looked at, such as a commit, a release, what runs in an [environment](../change-management/environments.md#deployments), the [target of a change](../change-management/changes.md#work-items-of-a-change), a [person's answer](workflows/work-item/verification.md#a-persons-action), or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
-| Result | `passed` or `failed` |
+| Result | `Passed` or `Failed` |
 | Evidence | The check, the measurement, or the text that shows it |
 | Author | The program, agent, or person that gave the result. It's never whoever did the work |
 
 A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
 
 - **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item and of the items below it. If these are in two repositories, it looks at one commit from each. If they're for two or more [lines](../release-management/releases.md#lines) of releases, each line counts by itself. The criterion for a line then looks at a merge that contains the pulls for that line. After another merge there, afakt starts a new verification, even if the last one passed.
-- **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
+- **Missing isn't failed.** Without a verification, the item isn't `Done`, but nobody has to build anything again.
 - **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
-- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit. If somebody changes the text of the requirement later, and the product doesn't meet it, that's new work too.
+- **A requirement can break later.** The old item stays `Done`, because its work was right at the time. afakt writes a new `Defect` that refers to the requirement and the commit. If somebody changes the text of the requirement later, and the product doesn't meet it, that's new work too.
 
 ## Validations
 
@@ -109,7 +109,7 @@ An agent that validates a goal had no part in the work. It gets the intent, the 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
 - **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, the pulls, the changes, and the blockers.
-- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Often, the goal then gets another child. afakt asks for the next validation only after the goal or something below it has changed.
+- **After a negative one, the goal isn't `Done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Often, the goal then gets another child. afakt asks for the next validation only after the goal or something below it has changed.
 
 ## Open questions
 

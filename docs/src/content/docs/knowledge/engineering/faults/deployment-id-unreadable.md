@@ -26,6 +26,12 @@ x-afakt-code:
     names: [DeploymentID]
   - file: internal/app/llmgateway/gateway.go
     names: [unresolved]
+  - file: internal/modules/secrets/internal/app/secret_start.go
+    names: [Start]
+  - file: internal/platform/database/deployment.go
+    names: [DeploymentID]
+  - file: internal/modules/models/internal/app/modelrequest.go
+    names: [unresolved]
 ---
 
 # The database doesn't give its deployment ID
@@ -67,7 +73,7 @@ The server starts anyway, and logs the reason. It refuses each use of a value, a
 
 ### What to do
 
-The server has to restart. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. With the built-in Temporal, the workers have to restart too, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then restart the server, and [the workers](agent-result-lost.md#what-to-do) after it. If the log says the same after the restart, a failing disk or another program got at the database. Keep it, because the values in the keychain have the ID in their names, and [put back a copy that fits the keychain](secrets-database-mismatch.md#what-to-do). There's also a page on [a damaged database file](database-file-damaged.md).
+The server has to restart. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. Before you stop the server, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then restart the server. With the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do). If the log says the same after the restart, a failing disk or another program got at the database. Keep it, because the values in the keychain have the ID in their names, and [put back a copy that fits the keychain](secrets-database-mismatch.md#what-to-do). There's also a page on [a damaged database file](database-file-damaged.md).
 
 ### Not built yet
 

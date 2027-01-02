@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The workspace patch that the server keeps for a launch. An empty one has the size 0.
+type: object
+additionalProperties: false
+required: [size, sha256]
+properties:
+  size: {description: The size in bytes., type: integer, minimum: 0, maximum: 8388608}
+  sha256:
+    description: The SHA-256 digest of the patch, as 64 hexadecimal digits.
+    type: string
+    maxLength: 64
+    pattern: ^[0-9a-f]{64}$

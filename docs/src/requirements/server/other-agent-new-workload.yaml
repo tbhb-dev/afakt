@@ -5,27 +5,22 @@ tags:
 x-afakt-id: 01maynsh38fd3v1psfvkzb3gyt
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a launch would use a workload whose last boot had another LLM profile, or served another agent or none
   system: server
-  shall: start the launch in a new workload, and give it the old `/output` only if the agent is the same
-x-afakt-reason: A process that the earlier boot left behind, or a hook in the home folder, would otherwise gain the new agent's access.
+  shall: run the launches of each task or conversation only in a workload that the server created for it
+x-afakt-reason: A process that another one left behind, or a hook in its home folder, would otherwise gain the new agent's access.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
-  other-agent:
+  second-task:
     method: test
     level: whole
-    shows: A launch of a second agent on the workspace of a first one runs in a new workload, with `/workspace`, an empty `/output`, and a home folder from the image. The first workload's record doesn't change.
-  no-agent-before:
+    shows: Each task on the same repository gets its own workload, and a later one's home folder has nothing from an earlier one.
+  from-a-snapshot:
     method: test
     level: whole
-    shows: A launch on the workspace of a workload that ran without an agent runs in a new workload.
-  other-profile:
-    method: test
-    level: whole
-    shows: A launch of the same agent with another LLM profile runs in a new workload, with the same `/workspace` and `/output`.
-  same-agent:
+    shows: A task that starts from a snapshot of another one's workload gets a workload of its own, with `/workspace` from the snapshot and a home folder from the image.
+  one-off:
     method: test
     level: part
-    shows: A later launch of the same agent, with the same LLM profile, may start the same workload again.
+    shows: A workload that a person created never gets a launch of a task or conversation.

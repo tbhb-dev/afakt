@@ -34,7 +34,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-A named worker starts agents from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). It takes that image only from its own computer's cache. It has no token for the registry, and doesn't ask the server for the image.
+A named `afakt worker` starts agents from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). It takes that image only from its own computer's cache. It has no token for the registry, and doesn't ask the server for the image.
 
 ## Effect
 
@@ -42,7 +42,7 @@ The agent launch fails before a virtual machine starts, and so does every later 
 
 ## Cause
 
-- Nobody has copied the image to the worker's computer yet, such as after the release of a new one.
+- Nobody has copied the image to the worker's host yet, such as after the release of a new one.
 - Somebody copied only part of the `blobs` folder, or deleted the cache.
 - The disk or another program damaged a part. The worker checks each one, and counts such a part as missing.
 - afakt has cleaned the cache. Above 50 GB, it removes files that no workload uses, the oldest use first.
@@ -67,11 +67,11 @@ The launch ends as `failed`, and the worker doesn't try it again. It stays ready
 
 1. On the server's Mac, [run the image once](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) with the digest from the launch. This checks the signature, and downloads what's missing there.
 2. If the worker is on another Mac or runs as another user, copy the whole folder `~/Library/Caches/dev.afakt/blobs` from the server's user to the same path in the home folder of the worker's user. If there's an old `blobs` folder, rename it first, while no launch is running. The files in it are read-only, so a plain copy can't replace them. This works only between Macs with the same processor type. Make sure that the copied folder belongs to the worker's user.
-3. Submit the launch again, without a restart of the worker.
+3. Send the request again, without a restart of the worker.
 4. The renamed folder has every image that this worker had. Unless you still need an old private one that no other computer has, delete the folder once the launch works. The worker downloads public images again by itself.
 
 Copy the folder only from the Mac that ran step 1, because the worker doesn't check the signature.
 
 ### Not built yet
 
-The plan is that a named worker gets this image through the server, as `create` and `run` with `--local` do already.
+The present `afakt worker` doesn't get this image through the server. [`afakt-worker-next` does](worker-image-download-fails.md).

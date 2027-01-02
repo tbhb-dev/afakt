@@ -4,6 +4,7 @@
 package agent_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/app/agent"
 	domain "go.tbhb.dev/afakt/internal/domain/agent"
@@ -131,6 +134,90 @@ func TestRefusal(t *testing.T) {
 			t.Errorf("%q: got %q, %v, and %d starts", test.state, launchID, err, len(fake.started))
 		}
 	}
+}
+
+// counted is outside, and counts the lookups of profiles.
+type counted struct {
+	outside
+
+	reads int
+}
+
+func (c *counted) Get(
+	ctx context.Context, project string, key llmprofile.Lookup,
+) (llmprofile.View, error) {
+	c.reads++
+
+	return c.outside.Get(ctx, project, key)
+}
+
+// invalidSettings makes one setting each invalid, in the order of the checks.
+func invalidSettings() []struct {
+	field  string
+	change func(*domain.Launch)
+} {
+	twice := []domain.AllowedCommand{
+		{Command: "cat", RefusedOptions: nil},
+		{Command: "cat", RefusedOptions: nil},
+	}
+
+	return []struct {
+		field  string
+		change func(*domain.Launch)
+	}{
+		{"harness", func(l *domain.Launch) { l.Harness = "gemini" }},
+		{"llmProfile", func(l *domain.Launch) { l.LLMProfile = codexProfile }},
+		{"model", func(l *domain.Launch) { l.Model = "-p" }},
+		{"effort", func(l *domain.Launch) { l.Effort = "ultra" }},
+		{
+			domain.AllowedCommandsField,
+			func(l *domain.Launch) { l.HarnessSettings.AllowedCommands = twice },
+		},
+		{"imageDigest", func(l *domain.Launch) { l.ImageDigest = "latest" }},
+	}
+}
+
+// Liveness: a launch with invalid settings gets the first of them as its answer, before
+// anything reads a profile or starts a launch. A list without a tested image, also an
+// empty one, is refused in the same way.
+func TestSettingsFailBeforeSubmit(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		request, want := asked(), ""
+
+		for _, setting := range invalidSettings() {
+			if rapid.Bool().Draw(trial, setting.field) {
+				setting.change(&request)
+				want = cmp.Or(want, setting.field)
+			}
+		}
+
+		if want == "" {
+			request.HarnessSettings.AllowedCommands = []domain.AllowedCommand{}
+			want = domain.AllowedCommandsField
+		}
+
+		fake := &counted{
+			outside: outside{llmprofile.StateReady, nil, nil, false, nil, nil},
+			reads:   0,
+		}
+		service := agent.Service{
+			ProjectID:    projectID,
+			Profiles:     fake,
+			Launches:     fake,
+			Repositories: nil,
+		}
+		launchID, err := service.Submit(context.Background(), request, "")
+
+		var refused *domain.FieldError
+
+		if !errors.As(err, &refused) || refused.Field != want || launchID != "" ||
+			fake.reads != 0 || len(fake.started) != 0 {
+			trial.Fatalf("%q, %v, %d reads, %d starts, want %s",
+				launchID, err, fake.reads, len(fake.started), want)
+		}
+	})
 }
 
 // The caller needs the ID even if Temporal didn't answer, because the launch may run.

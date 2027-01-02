@@ -21,7 +21,7 @@ set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
   libmnl=1.0.5-r2 libncursesw=6.5_p20250503-r0 libnftnl=1.2.9-r0 \
   libpsl=0.21.5-r3 \
   libssl3=3.5.10-r0 libunistring=1.3-r0 libuuid=2.41.6-r1 \
-  libxtables=1.8.11-r1 musl=1.2.5-r13 ncurses-terminfo-base=6.5_p20250503-r0 \
+  libxtables=1.8.11-r1 musl=1.2.5-r14 ncurses-terminfo-base=6.5_p20250503-r0 \
   nftables=1.1.3-r0 nghttp2-libs=1.69.0-r0 pcre2=10.46-r1 readline=8.2.13-r1 \
   ssl_client="$busybox" \
   zlib=1.4-r0 zstd-libs=1.6.0-r1
@@ -29,7 +29,7 @@ ram_packages() {
   action=$1
   set -- busybox="$busybox" busybox-binsh="$busybox" catatonit=0.2.1-r0 \
     execline=2.9.7.0-r0 execline-libs=2.9.7.0-r0 kmod=34.2-r0 \
-    libcrypto3=3.5.10-r0 musl=1.2.5-r13 s6=2.13.2.0-r0 \
+    libcrypto3=3.5.10-r0 musl=1.2.5-r14 s6=2.13.2.0-r0 \
     s6-ipcserver=2.13.2.0-r0 s6-libs=2.13.2.0-r0 s6-rc=0.5.6.0-r0 \
     s6-rc-libs=0.5.6.0-r0 skalibs-libs=2.14.4.0-r0 xz-libs=5.8.5-r0 \
     zlib=1.4-r0 zstd-libs=1.6.0-r1
@@ -138,6 +138,10 @@ cp /input/init ram/init
 cp /input/guest ram/guest
 cp /input/launch ram/launch
 chmod 755 ram/init ram/guest ram/launch
+# Only the image with the new guest programs has it. init tells the two apart by it.
+if [ -f /input/afakt-guest ]; then
+  install -m 755 /input/afakt-guest ram/afakt-guest
+fi
 (cd ram && find . >/entries && sort /entries >/sorted && cpio -o -H newc </sorted >/archive && gzip -1c /archive >/out/initrd)
 cd /out
 wc -c base kernel initrd

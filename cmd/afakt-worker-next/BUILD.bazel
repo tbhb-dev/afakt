@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-worker-next",
+    embed = [":afakt-worker-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-worker-next",
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = [
+        "//:__pkg__",
+        "//deploy:__pkg__",
+        "//test/e2e/afakt-next:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afakt-worker-next_lib",
+    srcs = [
+        "config.go",
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-worker-next",
+    deps = [
+        "//internal/httpapi/admin",
+        "//internal/modules/secrets/afaktworker",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktworker",
+        "//internal/platform/atomicfile",
+        "//internal/platform/cli",
+        "//internal/platform/cli/service",
+        "//internal/platform/config",
+        "//internal/platform/health",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
+        "//internal/platform/program",
+        "//internal/platform/telemetry",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "afakt-worker-next_test",
+    size = "small",
+    srcs = [
+        "main_test.go",
+        "telemetry_test.go",
+    ],
+    embed = [":afakt-worker-next_lib"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/workloadstest",
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/testutil/otlptest",
+        "//sdk/go",
+        "//sdk/go/admin",
+    ],
+)

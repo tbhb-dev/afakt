@@ -4,6 +4,7 @@ addopts
 adjtimex
 adrs
 afakt
+afaktdistrib
 afaktup
 afenc
 afixture
@@ -99,6 +100,7 @@ chgrp
 chrony
 chronyd
 cicd
+Claessen
 claudecode
 clipkg
 CLOEXEC
@@ -119,6 +121,7 @@ confdir
 conftest
 Consolas
 containerregistry
+controlwire
 coredns
 corefile
 covmap
@@ -208,12 +211,15 @@ fakeoperator
 faultgen
 favail
 fchmod
+Featonby
+Felleisen
 fergusstrange
 fieldsets
 fifos
 filegroup
 fileobj
 filesize
+Findler
 finit
 fixturerepo
 fkey
@@ -223,6 +229,7 @@ fontconfig
 forc
 forcepathstyle
 forkpty
+Française
 frontmatter
 frsize
 fsfe
@@ -301,6 +308,7 @@ heredocs
 hermeticity
 HKLM
 hnsw
+Hofstede
 hookspath
 hostnames
 hostvars
@@ -316,9 +324,11 @@ importlinter
 importpath
 includeif
 inconshreveable
+INCOSE
 indentless
 Infotech
 infoplists
+Ingénierie
 inlines
 inmemory
 inodes
@@ -343,15 +353,18 @@ keyrings
 killall
 killpg
 knip
+Koen
 kvstore
 kwonlyargs
 kworker
 labelledby
 labop
+Lamport
 Landlock
 launchoperator
 ldconfig
 leapsectz
+libatomic
 libc
 libexec
 libfontconfig
@@ -419,8 +432,8 @@ msgfile
 mshv
 msvc
 MSYS
-multiarch
 multitenancy
+Mulyar
 mutmut
 nakedret
 nativetypes
@@ -545,6 +558,7 @@ pidtbsdinfo
 pipefail
 pkey
 pkeyopt
+Plotkin
 popd
 posonlyargs
 posttooluse
@@ -593,6 +607,7 @@ readsecurity
 readyz
 reconverge
 recvcheck
+Redex
 redirections
 refmap
 refspec
@@ -607,6 +622,7 @@ relkind
 relname
 relnamespace
 renovatebot
+Replayer
 repositoryformatversion
 rerequested
 resizefs
@@ -640,6 +656,7 @@ rylignore
 saddr
 sandboxed
 sarif
+schtasks
 sctp
 Sddl
 sdists
@@ -690,6 +707,7 @@ spawnvp
 spiffe
 srcs
 sshcommand
+sshkey
 stampable
 starlark
 startfile
@@ -733,6 +751,7 @@ syscalls
 sysctls
 syslimits
 sysrq
+Système
 sysv
 tailnet
 tailscaled
@@ -746,6 +765,7 @@ tdbg
 telemetrygen
 tempfail
 temproot
+Tekton
 Temurin
 Tera
 testdata
@@ -779,6 +799,7 @@ topo
 TPROXY
 tracepoint
 traceql
+Tretmans
 tricolon
 trimpath
 tsan
@@ -871,3 +892,8 @@ ziglang
 svid
 vulnscan
 Sparkline
+uncordon
+Uncordoned
+cloudhypervisor
+guestclient
+osdrivers

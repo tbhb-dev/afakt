@@ -1139,7 +1139,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "bandit" },
-    { name = "complexipy" },
+    { name = "complexipy", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
     { name = "deptry" },
     { name = "hypothesis" },
     { name = "mutmut" },
@@ -1183,7 +1183,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "bandit", specifier = ">=1.9.4" },
-    { name = "complexipy", specifier = ">=8.3.0" },
+    { name = "complexipy", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'", specifier = ">=8.3.0" },
     { name = "deptry", specifier = ">=0.25.1" },
     { name = "hypothesis", specifier = ">=6.170.14" },
     { name = "mutmut", specifier = ">=3.8.1" },

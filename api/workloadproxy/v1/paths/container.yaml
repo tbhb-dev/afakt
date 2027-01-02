@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: createContainer
+  summary: Set the guest's clock, and create the main container.
+  description: >-
+    The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container
+    is there.
+  requestBody:
+    required: true
+    description: The main container, with each setting resolved by the supervisor.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/Container.yaml}
+  responses:
+    '204':
+      description: The container is created.
+    default:
+      description: The guest didn't create it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The worker's own record says that the container was created.

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "shellguard",
+    srcs = ["shellguard.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/shellguard",
+    visibility = ["//internal/modules/agents:__subpackages__"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/modules/agents/internal/domain",
+        "//vendor/mvdan.cc/sh/v3/syntax",
+    ],
+)
+
+go_test(
+    name = "shellguard_test",
+    srcs = ["shellguard_test.go"],
+    # The present parser's cases, so that both copies answer the same ones.
+    data = ["//internal/adapter/outbound/shellguard:cases"],
+    deps = [
+        ":shellguard",
+        "//internal/platform/testutil",
+    ],
+)

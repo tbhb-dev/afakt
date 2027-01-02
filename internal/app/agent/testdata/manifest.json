@@ -1,0 +1,47 @@
+{
+  "limit": 67108864,
+  "starts": {
+    "claude": {
+      "harness": "claude",
+      "version": "synthetic",
+      "image": "synthetic",
+      "platform": "synthetic",
+      "result": {
+        "exitCode": 0
+      },
+      "complete": true,
+      "bytes": {
+        "stdout": 60,
+        "stderr": 30
+      }
+    },
+    "codex": {
+      "harness": "codex",
+      "version": "synthetic",
+      "image": "synthetic",
+      "platform": "synthetic",
+      "result": {
+        "exitCode": 0
+      },
+      "complete": true,
+      "bytes": {
+        "stdout": 360,
+        "stderr": 30
+      }
+    },
+    "agy": {
+      "harness": "agy",
+      "version": "synthetic",
+      "image": "synthetic",
+      "platform": "synthetic",
+      "result": {
+        "exitCode": 0
+      },
+      "complete": true,
+      "bytes": {
+        "stdout": 125,
+        "stderr": 23
+      }
+    }
+  }
+}

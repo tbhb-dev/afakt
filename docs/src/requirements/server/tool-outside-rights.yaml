@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - agents
+x-afakt-id: 01mb1cv6w0f13rfagb1v6afm1g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an agent calls a tool that its current rights or the current rules don't allow
+  system: server
+  shall: refuse the call, and send nothing to the tool's own server
+x-afakt-reason: A harness can call a tool that its list doesn't show, so leaving it out of the list isn't enough.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  hidden-tool:
+    method: test
+    level: whole
+    shows: A program in the workload calls a tool of a registered server that the agent's spec doesn't name. It gets an error, and that server's log has no request.
+  each-version:
+    method: test
+    level: part
+    shows: The same call gets the same refusal in each version of the protocol that the gateway speaks.
+  narrowed:
+    method: test
+    level: part
+    shows: While a launch runs, somebody adds a rule against one tool, and takes another one out of the conversation's profile. The launch's next call of each fails.

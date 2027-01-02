@@ -51,7 +51,16 @@ func (h heldImages) Fetch(
 
 	got := <-end
 
-	return workload.SignedImage{Digest: got.digest, Parts: imageFiles()[got.digest]}, got.err
+	var image workload.SignedImage
+
+	// Like the real images, a failure gives no digest.
+	if got.err != nil {
+		return image, &workload.ImageError{Kind: got.err, Reason: ""}
+	}
+
+	image.Digest, image.Parts = got.digest, imageFiles()[got.digest]
+
+	return image, nil
 }
 
 type pendingPull struct {

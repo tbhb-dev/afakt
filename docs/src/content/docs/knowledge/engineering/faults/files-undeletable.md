@@ -78,7 +78,7 @@ It stops the workload and deletes what it can. Then it reports the rest, without
 Each of these steps deletes the workload's disks, and you can't undo that.
 
 - **After `delete` or `run --rm`:** correct the cause, such as the lock on a file in Finder. Then run the `delete` command from the message, or the same `delete` again if there's none. In the first second after the failure, it can say `no such local workload`. Run it again then.
-- **After an agent run:** on the worker's computer, run `afakt workload delete --local ID` with the `workload_id` from the result. If that fails, its error has the reason. Correct the cause, and run it again.
+- **After an agent run:** on the worker's host, run `afakt workload delete --local ID` with the `workloadID` from the result. If that fails, its error has the reason. Correct the cause, and run it again.
 - **After a `run --rm` that ended first:** if `list` still shows the workload, correct the cause. Then delete it by its ID. If `list` only warns about the folder, afakt no longer has the ID, so remove the folder by hand. First, look in `~/Library/Logs/dev.afakt/` for the log with the folder's name and `.log`. If it has `workload files not deleted`, correct the cause, and remove the folder and that log. If not, the folder can hold [someone's work](workload-record-damaged.md).
 
 ### Not built yet

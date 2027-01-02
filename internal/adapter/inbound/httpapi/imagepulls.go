@@ -13,6 +13,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -47,7 +48,7 @@ func RegisterImagePulls(
 
 		// The answer gets ServeListener's usual time once the download is over.
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(imagePullLimit + timeout))
+			SetWriteDeadline(time.Now().Add(imagePullLimit + health.Timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the pull of the private image", "", err}
 		}

@@ -65,4 +65,4 @@ Then delete the workloads that you don't need, each with `afakt workload delete 
 
 ### Not built yet
 
-The plan has a detector for short memory. When it finds a shortage, afakt [refuses new workloads on that Mac](../architecture/fdir/responses.md#restrictions) until it's over. Running workloads go on. The plan also lets people [set a workload's memory](../architecture/workloads/model.md#fields-of-the-workload).
+The plan has a detector for short memory. When it finds a shortage, afakt [refuses new workloads on that Mac](../architecture/fdir/responses.md#restrictions) until it's over. Running workloads go on. The plan also lets people [set a workload's memory](../architecture/workloads/spec/fields.md#fields-of-the-workload).

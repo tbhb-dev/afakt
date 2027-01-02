@@ -5,7 +5,7 @@
 import type { InferGetStaticPropsType } from "astro"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Catalog from "../../../../components/Catalog.astro"
-import { index, plain, systems } from "../../../../records/model"
+import { capital, index, plain, systems } from "../../../../records/model"
 import { withArticle } from "../../../../records/text"
 
 export async function getStaticPaths() {
@@ -16,16 +16,23 @@ const { system } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
 const sections = await index(system)
 const all = sections.flatMap(({ rows }) => rows)
 const count = all.length
+const parts = new Map(sections.map(({ id, title }) => [id, capital(title)]))
 const groups = [
-  { name: "from", label: "Comes from", text: (kind: string) => kind },
+  { name: "part", label: "Part", text: (id: string) => parts.get(id)!, inOrder: true },
   { name: "status", label: "Status", text: (state: string) => all.find(row => row.state === state)!.badge.label },
+  { name: "from", label: "Comes from", text: (kind: string) => kind },
 ]
 const catalog = sections.map(section => ({
   ...section,
-  rows: section.rows.map(({ href, sentence, origins, state, badge }) => ({
+  rows: section.rows.map(({ href, sentence, origins, state, badge, part }) => ({
     href, badge, title: sentence,
     facts: origins.map(({ kind, label }) => `${kind}: ${label}`),
-    values: { from: [...new Set(origins.map(({ kind }) => kind))], status: [state] },
+    values: {
+      // The parts below this page's own. A requirement is also in each part around its own.
+      part: part.slice(system.part.length).map(({ id }) => id),
+      status: [state],
+      from: [...new Set(origins.map(({ kind }) => kind))],
+    },
   })),
 }))
 const lead = plain(system.description)

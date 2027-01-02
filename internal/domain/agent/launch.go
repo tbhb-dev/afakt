@@ -14,7 +14,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -27,8 +26,8 @@ func (e Error) Error() string { return string(e) }
 const (
 	// ErrInvalidLaunch is a launch with a field outside its limit.
 	ErrInvalidLaunch Error = "invalid agent launch"
-	// ErrPromptTooLarge is a launch with a prompt over 256 KiB.
-	ErrPromptTooLarge Error = "the prompt is over 256 KiB"
+	// ErrPromptTooLarge is a launch with a prompt over its harness's limit.
+	ErrPromptTooLarge Error = "the prompt is over 256 KiB, or 184 KiB for agy"
 	// ErrUnsupportedRepository means that the server can't read the launch's commit.
 	ErrUnsupportedRepository Error = "can't use the repository"
 	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
@@ -60,48 +59,45 @@ func (e *FieldError) Error() string { return string(ErrInvalidLaunch) + ": " + e
 
 func (e *FieldError) Unwrap() error { return ErrInvalidLaunch }
 
-const (
-	maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
-	// maxFieldName is how many bytes of an unknown field's name an error repeats.
-	maxFieldName = 64
-)
+// maxFieldName is how many bytes of an unknown field's name an error repeats.
+const maxFieldName = 64
 
-var (
-	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// A model's name can be left out, and can't start like an option of a command.
-	modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
-)
+var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // CommandImages returns the digests tested with the command hook in a workload.
 func CommandImages() []string {
-	return []string{}
+	return []string{
+		// The arm64 manifest of afakt-workload-agents v0.1.0-dev.8462_77d2579. Its index isn't
+		// here, because that would let in the image for amd64, which hasn't passed the tests.
+		"sha256:578f28ba0712493b2eaa7f4c2cc9d13d87b63d98cab9ad8442f63de961f59452",
+	}
 }
 
 // AllowedCommandsField names the list in a request and in a stored launch.
-const AllowedCommandsField = "harness_settings.allowed_commands"
+const AllowedCommandsField = "harnessSettings.allowedCommands"
 
 // The harnesses that a launch can run.
 const (
 	Claude = "claude"
 	Codex  = "codex"
+	Agy    = "agy"
 )
 
 // Launch asks a worker to run a coding agent once, in a new workload.
-//
-//nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Launch struct {
-	LaunchID    string `json:"launch_id"` // An agent_launch TypeID.
+	// LaunchID is an agent_launch TypeID.
+	LaunchID    string `json:"launchID"` //nolint:tagliatelle // The server's API writes ID in capitals.
 	Worker      string `json:"worker"`
 	Harness     string `json:"harness"`
-	LLMProfile  string `json:"llm_profile"` // As PROVIDER:NAME.
-	ImageDigest string `json:"image_digest"`
+	LLMProfile  string `json:"llmProfile"` // As PROVIDER:NAME.
+	ImageDigest string `json:"imageDigest"`
 	Prompt      string `json:"prompt"`
 	// TimeLimitSeconds is the longest that the run may take.
-	TimeLimitSeconds int `json:"time_limit_seconds"`
+	TimeLimitSeconds int `json:"timeLimitSeconds"`
 
 	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
 	//exhaustruct:optional
-	RepositoryCommit string `json:"repository_commit,omitempty"`
+	RepositoryCommit string `json:"repositoryCommit,omitempty"`
 	// Model and Effort say which model the harness uses, and how hard it reasons. An
 	// empty one is left to the harness.
 	//exhaustruct:optional
@@ -112,8 +108,8 @@ type Launch struct {
 	// A nil list allows everything. An empty list allows nothing.
 	//exhaustruct:optional
 	HarnessSettings struct {
-		AllowedCommands []AllowedCommand `json:"allowed_commands,omitzero"`
-	} `json:"harness_settings,omitzero"`
+		AllowedCommands []AllowedCommand `json:"allowedCommands,omitzero"`
+	} `json:"harnessSettings,omitzero"`
 
 	// invalidField keeps what the typed decode would lose.
 	//exhaustruct:optional
@@ -145,11 +141,11 @@ func (l *Launch) UnmarshalJSON(data []byte) error {
 func unknownField(data []byte, options jsontext.Options) string {
 	known := map[int][]string{
 		1: {
-			"launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
-			"time_limit_seconds", "repository_commit", "model", "effort", "harness_settings",
+			"launchID", "worker", "harness", "llmProfile", "imageDigest", "prompt",
+			"timeLimitSeconds", "repositoryCommit", "model", "effort", "harnessSettings",
 		},
-		2: {"allowed_commands"},
-		4: {"command", "refused_options"},
+		2: {"allowedCommands"},
+		4: {"command", "refusedOptions"},
 	}
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
 	_, _ = decoder.ReadToken() // The object's brace, or a null.
@@ -168,7 +164,7 @@ func unknownField(data []byte, options jsontext.Options) string {
 		}
 
 		switch name {
-		case "harness_settings", "allowed_commands":
+		case "harnessSettings", "allowedCommands":
 			if decoder.PeekKind() == jsontext.KindNull {
 				invalid = AllowedCommandsField
 			}
@@ -182,27 +178,29 @@ func unknownField(data []byte, options jsontext.Options) string {
 
 // CommandList returns the JSON for the hook, or nothing without a list.
 func (l Launch) CommandList() string {
-	if l.HarnessSettings.AllowedCommands == nil {
+	return commandList(l.HarnessSettings.AllowedCommands)
+}
+
+func commandList(list []AllowedCommand) string {
+	if list == nil {
 		return ""
 	}
 
-	data, err := json.Marshal(l.HarnessSettings.AllowedCommands)
+	data, err := json.Marshal(list)
 	if err != nil {
-		return "" // ParseAllowedCommands refuses this in Validate.
+		return "" // ParseAllowedCommands refuses this.
 	}
 
 	return string(data)
 }
 
 // Result is how a [Launch] ended.
-//
-//nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Result struct {
-	LaunchID   string  `json:"launch_id"`
+	LaunchID   string  `json:"launchID"` //nolint:tagliatelle // A result names its launch with a capital ID.
 	Worker     string  `json:"worker"`
-	WorkloadID string  `json:"workload_id"`
+	WorkloadID string  `json:"workloadID"` //nolint:tagliatelle // The API of afakt spells this abbreviation in capitals.
 	Outcome    Outcome `json:"outcome"`
-	ExitCode   *int    `json:"exit_code"` // Nil if nobody knows it.
+	ExitCode   *int    `json:"exitCode"` // Nil if nobody knows it.
 	Stdout     string  `json:"stdout"`
 	Stderr     string  `json:"stderr"`
 	Reason     string  `json:"reason"` // Why it didn't succeed, in kebab case.
@@ -213,65 +211,48 @@ type Result struct {
 // doesn't repeat what's in a field.
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
-	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
-	provider := providerOf(l.Harness)
 
-	for _, field := range []struct {
-		valid bool
-		name  string
-	}{
+	err := firstInvalid([]fieldCheck{
 		// First: an older afakt can't tell what the rest means.
 		{l.invalidField == "", l.invalidField},
-		{idErr == nil && launchID == l.LaunchID, "launch_id"},
+		{idErr == nil && launchID == l.LaunchID, "launchID"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
-		{provider != "", "harness"},
-		{profileErr == nil && profile.Provider == provider, "llm_profile"},
-		{modelName.MatchString(l.Model), "model"},
-		{slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, l.Effort), "effort"},
-		{l.validCommands(), AllowedCommandsField},
-		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
+	})
+	if err != nil {
+		return err
+	}
+
+	err = ValidateExecutionSettings(ExecutionSettings{
+		Harness: l.Harness, LLMProfile: l.LLMProfile, Model: l.Model, Effort: l.Effort,
+		AllowedCommands: l.HarnessSettings.AllowedCommands,
+	})
+	if err != nil {
+		return err
+	}
+
+	err = firstInvalid([]fieldCheck{
+		{imageDigest.MatchString(l.ImageDigest), "imageDigest"},
 		{
 			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
-			"repository_commit",
+			"repositoryCommit",
 		},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
 				!strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
-		{l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit, "time_limit_seconds"},
-	} {
-		if !field.valid {
-			return &FieldError{Field: field.name}
-		}
+		{
+			l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit,
+			"timeLimitSeconds",
+		},
+	})
+	if err != nil {
+		return err
 	}
 
-	if len(l.Prompt) > maxPrompt {
+	if len(l.Prompt) > promptLimit(l.Harness) {
 		return ErrPromptTooLarge
 	}
 
 	return nil
-}
-
-func (l Launch) validCommands() bool {
-	if l.HarnessSettings.AllowedCommands == nil {
-		return true
-	}
-
-	_, err := ParseAllowedCommands(l.CommandList())
-
-	return err == nil
-}
-
-// providerOf returns the LLM provider that a harness needs, or nothing for a harness
-// that no launch can run.
-func providerOf(harness string) llmprofile.Provider {
-	switch harness {
-	case Claude:
-		return llmprofile.ClaudeCode
-	case Codex:
-		return llmprofile.Codex
-	default:
-		return ""
-	}
 }

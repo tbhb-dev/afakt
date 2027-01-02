@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+finished: finished {
+  style.double-border: true
+}
+fault: "The result is incomplete\nA second launch has the same work\nThe output folder fails" {
+  class: fault
+  link: "faults.md#faults"
+}
+
+start -> checking: a queued launch
+checking -> account-wait: at its limit
+preparing -> account-wait: at its limit
+account-wait -> checking: reset
+checking -> preparing: checks pass
+preparing -> binding: spec ready
+binding -> queued: "bound and\nreleased"
+queued -> switching: another account
+switching -> binding: "old instance ended,\nnew number"
+switching -> queued: claimed already
+switching -> collecting: a stop
+queued -> running: the harness runs
+queued -> queued: hold until reset
+queued -> collecting: the instance ends first
+running -> collecting: the instance ends
+collecting -> finished: result stored
+checking -> finished: twin or stop
+account-wait -> finished: stop
+preparing -> finished: stop or refusal
+binding -> finished: stop or refusal
+finished -> fault {
+  class: fault
+}

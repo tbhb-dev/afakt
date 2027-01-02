@@ -32,85 +32,136 @@ try {
   page.on("pageerror", error => errors.push(error.message))
   const route = "knowledge/engineering/rules/"
   const list = new URL(route, server.resolvedUrls.local[0]).href
-  const search = page.getByRole("search", { name: "Filter rules" })
-  const topic = search.getByLabel("Topic")
-  const level = search.getByLabel("Level")
-  const verified = search.getByLabel("Verified by")
-  const rows = page.locator("[data-rule]:visible")
-  const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.rule))
+  const search = page.getByRole("searchbox", { name: "Search rules" })
+  const result = page.locator(".catalog [role=status]")
+  const clear = page.getByRole("button", { name: "Clear", exact: true })
+  const box = (name, value) => page.locator(`.catalog input[name="${name}"][value="${value}"]`)
+  const rows = page.locator(".catalog li:visible")
+  const ids = () => rows.evaluateAll(nodes => nodes.map(node => JSON.parse(node.dataset.names)[0]))
   const shell = (...numbers) => numbers.map(n => `shell-${String(n).padStart(3, "0")}`)
-  const headings = async () => (await page.locator("[data-rule-catalog] h2").allTextContents()).sort()
+  const headings = async () => (await page.locator(".catalog section[data-path] h2 a").allTextContents()).sort()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   const accessible = async () => {
     await page.evaluate(axe.source)
     const { violations } = await page.evaluate(() => axe.run())
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes[0].html]), [])
   }
+  // A search shows the best matches, and this is the first one.
+  const first = async id => {
+    await search.fill(id)
+    await page.waitForFunction(id => JSON.parse(document.querySelector(".catalog .best:not([hidden]) li")?.dataset.names ?? "[]")[0] === id, id)
+  }
+  // Each row says what its topic's file says: the sentence with its code, then the labels, and the status of a topic that isn't approved.
+  const rowsSay = async (area, topics) => {
+    const want = topics.flatMap(({ file, status, rules }) => Object.entries(rules).map(([id, { level, rule, verification }]) => {
+      const methods = new Set(verification.map(({ method }) => method))
+      const [program, review] = [methods.has("test"), methods.has("inspection")]
+      const sentence = rule.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      return [id, {
+        href: `/knowledge/${area}/rules/${file.replace(/\.yaml$/, "")}/#${id}`,
+        sentence: sentence.replaceAll("`", "").trim(),
+        code: [...sentence.matchAll(/`([^`]+)`/g)].map(match => match[1]),
+        facts: [id, level === "must" ? "Must" : "Should", `Checked by ${program ? review ? "a program and review" : "a program" : "review"}`],
+        badges: status === "approved" ? [] : [status === "draft" ? "Draft" : "In progress"],
+      }]
+    }))
+    const shown = await page.locator(".catalog li").evaluateAll(nodes => nodes.map(node => [JSON.parse(node.dataset.names)[0], {
+      href: node.querySelector("a").getAttribute("href"),
+      sentence: node.querySelector("a").textContent.trim(),
+      code: [...node.querySelectorAll("a code")].map(code => code.textContent),
+      facts: [...node.querySelectorAll(".muted > :not([data-best])")].map(fact => fact.textContent),
+      badges: [...node.querySelectorAll(".page-status-badge")].map(badge => badge.textContent.trim()),
+    }]))
+    assert.deepEqual(Object.fromEntries(shown), Object.fromEntries(want))
+    assert.equal(shown.length, want.length)
+  }
 
   await page.goto(list)
   const note = (await page.locator(".page-attributes dd").last().textContent()).trim()
   assert.equal(note, `${total} rules in ${files.length} topics`)
   assert.deepEqual(await headings(), titles(files))
-  assert.deepEqual((await topic.locator("option").allTextContents()).slice(1).sort(), titles(files))
-  assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
+  assert.equal(await result.textContent(), `All ${total} rules`)
   assert.deepEqual((await ids()).sort(), idsOf(files))
+  assert.ok(files.some(({ status }) => status !== "approved"))
+  await rowsSay("engineering", files)
   assert.ok(await fits())
   await accessible()
-  await topic.selectOption({ label: "Shell" })
-  for (const [label, want] of [
-    ["Review only", shell(1, 2, 5, 6, 7, 8, 9, 10)],
-    ["Program", shell(3, 4)],
-    ["Review", shell(1, 2, 5, 6, 7, 8, 9, 10)],
-    ["Any", shell(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)],
-  ]) {
-    await verified.selectOption({ label })
-    assert.deepEqual(await ids(), want)
-    assert.equal(await search.getByRole("status").textContent(), `${want.length} of the ${total} rules in this list`)
-  }
-  await topic.selectOption({ label: "Standards" })
-  assert.deepEqual(await ids(), [2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
-  await topic.selectOption({ label: "Shell" })
-  await level.selectOption("must")
-  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
-  await level.selectOption("should")
-  assert.deepEqual(await ids(), shell(1, 8, 10))
-  await verified.selectOption({ label: "Program" })
-  assert.equal(await rows.count(), 0)
-  assert.equal(await search.getByRole("status").textContent(), `None of the ${total} rules in this list match`)
-  await search.getByRole("button", { name: "Clear filters" }).click()
-  assert.equal(await rows.count(), total)
+  // On this narrow screen, the filters start closed.
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 0)
+  await page.locator(".catalog summary").press("Enter")
+  assert.deepEqual(await page.locator(".catalog legend").allTextContents(), ["Topic", "Level", "Checked by"])
+  const options = name => page.locator(`.catalog fieldset[name="${name}"] label`)
+    .evaluateAll(labels => labels.map(label => [label.querySelector("input").value, label.textContent.replace(/\d+$/, "").trim()]))
+  assert.deepEqual(await options("level"), [["must", "Must"], ["should", "Should"]])
+  assert.deepEqual(await options("verification"), [["program", "Program"], ["review", "Review"], ["review-only", "Review only"]])
+  assert.deepEqual((await options("topic")).map(([, title]) => title).sort(), titles(files))
+  assert.ok(await fits())
+  await accessible()
 
-  await page.goto(`${list}?level=must&verification=unknown`)
-  assert.equal(await level.inputValue(), "must")
-  assert.equal(await verified.inputValue(), "")
-  await topic.selectOption({ label: "Shell" })
-  await page.reload()
-  await search.waitFor()
-  assert.equal(await topic.inputValue(), "shell")
+  // A link filters the list. "Review only" leaves out the rules that a program checks too.
+  await page.goto(`${list}?topic=shell`)
+  assert.ok(await box("topic", "shell").isChecked())
+  assert.deepEqual(await ids(), shell(1, 2, 3, 4, 5, 6, 7, 8, 9, 10))
+  assert.equal(await result.textContent(), `10 of ${total} rules`)
+  assert.deepEqual(await page.locator(".catalog h2:visible").allTextContents(), ["Shell 10"])
+  await page.locator(".catalog summary").press("Enter")
+  for (const [value, want] of [
+    ["review-only", shell(1, 2, 5, 6, 7, 8, 9, 10)],
+    ["program", shell(3, 4)],
+    ["review", shell(1, 2, 5, 6, 7, 8, 9, 10)],
+  ]) {
+    await box("verification", value).check()
+    assert.deepEqual(await ids(), want, value)
+    assert.equal(await result.textContent(), `${want.length} of ${total} rules`)
+    await box("verification", value).uncheck()
+  }
+  await box("level", "must").check()
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
-  assert.equal(await page.locator('[data-rule="shell-005"] a').count(), 1)
-  await rows.getByRole("link", { name: "shell-005" }).click()
+  await box("level", "must").uncheck()
+  await box("level", "should").check()
+  assert.deepEqual(await ids(), shell(1, 8, 10))
+  await box("verification", "program").check()
+  assert.equal(await rows.count(), 0)
+  assert.equal(await result.textContent(), "No rules match")
+  await clear.click()
+  assert.equal(await rows.count(), total)
+  assert.equal(page.url(), list)
+
+  const program = idsOf(files).filter(id => files.some(({ rules }) => rules[id]?.verification.some(({ method }) => method === "test")))
+  await page.goto(`${list}?verification=review-only`)
+  assert.deepEqual((await ids()).sort(), idsOf(files).filter(id => !program.includes(id)))
+  await page.goto(`${list}?level=must&verification=unknown`)
+  await page.waitForURL(`${list}?level=must`)
+  assert.ok(await box("level", "must").isChecked())
+
+  // A rule's ID finds it first, also when other rows have its words.
+  await page.goto(list)
+  for (const id of ["bazel-001", "go-001", "shell-005"]) await first(id)
+  assert.equal(page.url(), list)
+  assert.ok(await rows.count() >= 1)
+  assert.ok(await fits())
+  await accessible()
+
+  await page.goto(`${list}?topic=shell&level=must`)
+  await page.reload()
+  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
+  await rows.locator(`a[href="/${route}shell/#shell-005"]`).click()
   await page.waitForURL(`${list}shell/#shell-005`)
   assert.ok(await page.getByRole("heading", { name: "shell-005", exact: true }).isVisible())
   assert.ok(await fits())
   await accessible()
   await page.goBack()
-  await search.waitFor()
+  await result.filter({ hasText: " of " }).waitFor()
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
-  // Same-document history changes also restore controls.
-  await page.evaluate(() => history.pushState(null, "", "?topic=shell&level=should"))
-  await page.evaluate(() => history.pushState(null, "", "?level=must"))
-  await page.goBack()
-  assert.deepEqual(await ids(), shell(1, 8, 10))
 
-  // A topic below another one has its own rules, page, and copy.
-  await page.goto(list)
-  await search.waitFor()
-  for (const [label, file] of [["Go", "go.yaml"], ["Go testing", "go/testing.yaml"]]) {
-    await topic.selectOption({ label })
-    assert.deepEqual(await ids(), idsOf(files.filter(topic => topic.file === file)))
+  // A topic below another one has its own rules, page, and copy. Its heading leaves them out of the upper one's number.
+  for (const [value, title, file] of [["go", "Go", "go.yaml"], ["go/testing", "Go testing", "go/testing.yaml"]]) {
+    await page.goto(`${list}?${new URLSearchParams({ topic: value })}`)
+    const want = idsOf(files.filter(topic => topic.file === file))
+    assert.deepEqual(await ids(), want)
+    assert.deepEqual(await page.locator(".catalog h2:visible").allTextContents(), [`${title} ${want.length}`])
   }
-  await rows.getByRole("link", { name: "go-testing-025", exact: true }).click()
+  await rows.locator(`a[href="/${route}go/testing/#go-testing-025"]`).click()
   await page.waitForURL(`${list}go/testing/#go-testing-025`)
   assert.ok(await page.getByRole("heading", { name: "go-testing-025", exact: true }).isVisible())
   await page.getByRole("main").getByRole("link", { name: "How to test Go code" }).click()
@@ -166,16 +217,20 @@ try {
   await search.waitFor()
   assert.deepEqual((await ids()).sort(), idsOf(designTopics))
   assert.deepEqual(await headings(), titles(designTopics))
+  assert.equal(await result.textContent(), `All ${idsOf(designTopics).length} rules`)
+  await rowsSay("design", designTopics)
   assert.ok(await fits())
   await accessible()
+  await first("ux-cli-human-029")
+  await clear.click()
   // The keyboard alone filters the list and opens a rule.
-  await topic.focus()
-  await page.keyboard.press("h")
+  await page.locator(".catalog summary").press("Enter")
+  await box("topic", "ux-cli-human").press("Space")
   const human = designTopics.find(({ file }) => file === "ux-cli-human.yaml").rules
   assert.deepEqual(await ids(), Object.keys(human).sort())
-  await verified.selectOption({ label: "Program" })
+  await box("verification", "program").press("Space")
   assert.deepEqual(await ids(), Object.keys(human).filter(id => human[id].verification.some(({ method }) => method === "test")).sort())
-  await rows.getByRole("link", { name: "ux-cli-human-029", exact: true }).press("Enter")
+  await rows.locator('a[href$="#ux-cli-human-029"]').press("Enter")
   await page.waitForURL(`${design}ux-cli-human/#ux-cli-human-029`)
   assert.ok(await page.getByRole("heading", { name: "ux-cli-human-029", exact: true }).isVisible())
   assert.ok(await fits())
@@ -195,8 +250,9 @@ try {
 
   const noScript = await browser.newPage({ javaScriptEnabled: false })
   await noScript.goto(`${list}?topic=shell&level=should&verification=program`)
-  assert.equal(await noScript.locator("[data-rule]:visible").count(), total)
-  assert.ok(await noScript.locator("search[aria-label='Filter rules']").isHidden())
+  assert.equal(await noScript.locator(".catalog li:visible").count(), total)
+  assert.equal(await noScript.locator(".catalog [role=status]").textContent(), `All ${total} rules`)
+  assert.equal(await noScript.locator(".catalog :is(search, button, .best, [data-best]):visible").count(), 0)
 
   const source = `/${route}`
   const copy = (path, list = route) => readFileSync(`dist/${list}${path}index.md`, "utf8")

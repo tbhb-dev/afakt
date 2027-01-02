@@ -11,6 +11,7 @@ report is cached like any action output.
 """
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@rules_go//go:def.bzl", "GoArchive")
 
 # GoStdLib, the precompiled standard library, is not exported by go:def.bzl.
@@ -114,6 +115,7 @@ def _go_deadcode_test_impl(ctx):
         template = ctx.file._test_runner,
         output = script,
         substitutions = {
+            "@@EXCLUDE@@": shell.quote(":".join(ctx.attr.exclude)),
             "@@KNOWN@@": ctx.file.known.short_path if ctx.file.known else "/dev/null",
             "@@REPORT@@": report.short_path,
         },
@@ -141,6 +143,9 @@ deadcode reports only functions in the packages `filter` matches; by
 default, exactly the main-repository packages of the program.""",
     attrs = SHELL_ATTRS | {
         "deadcode_args": attr.string_list(doc = "Extra deadcode flags, such as `-generated`."),
+        "exclude": attr.string_list(doc = """Folders whose dead functions the test leaves out, each as a path
+from the root of its repository without a slash at the end. A folder includes
+the folders below it. Its code still counts as a caller."""),
         "filter": attr.string(doc = "deadcode's `-filter`: a regular expression of the import paths to report on."),
         "known": attr.label(
             allow_single_file = True,

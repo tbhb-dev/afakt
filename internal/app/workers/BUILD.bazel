@@ -2,14 +2,36 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "workers",
-    srcs = ["report.go"],
+    srcs = [
+        "change.go",
+        "list.go",
+        "report.go",
+        "watch.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/app/workers",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/domain/worker"],
+)
+
+go_test(
+    name = "workers_test",
+    srcs = [
+        "change_test.go",
+        "list_test.go",
+        "remove_test.go",
+        "report_test.go",
+        "stops_test.go",
+        "watch_test.go",
+    ],
+    deps = [
+        ":workers",
+        "//internal/domain/worker",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

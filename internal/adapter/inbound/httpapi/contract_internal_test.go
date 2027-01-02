@@ -6,6 +6,7 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
@@ -15,14 +16,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -70,6 +74,9 @@ type asked struct {
 	status             int   // Without one, any success does.
 }
 
+// broken is an ID that does not parse.
+const broken = "broken"
+
 // otherAnswers has the requests that get each operation's answers beside its success.
 func otherAnswers() map[string][]asked {
 	const failed, down = http.StatusInternalServerError, http.StatusServiceUnavailable
@@ -85,12 +92,43 @@ func otherAnswers() map[string][]asked {
 	return map[string][]asked{
 		"getWorkload": append([]asked{
 			{"01kc000000e008000000000002", false, false, nil, http.StatusOK},
-			{"broken", false, false, nil, http.StatusBadRequest},
+			{broken, false, false, nil, http.StatusBadRequest},
 			{"worker_01kc000000e008000000000001", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"getWorkloadStart": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"/broken", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
+		"stopWorkloadStart": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"/broken", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
+		"listWorkers": common,
+		"createWorkloadInput": append([]asked{
+			{"?size=x&digest=" + emptyDigest, false, false, nil, http.StatusBadRequest},
+			{
+				"?size=8388609&digest=" + emptyDigest,
+				false,
+				false,
+				nil,
+				http.StatusRequestEntityTooLarge,
+			},
+			{"", false, false, workload.ErrContentBusy, http.StatusTooManyRequests},
+			{"", false, false, workload.ErrContentStoreFull, http.StatusInsufficientStorage},
+			{"", false, false, workload.ErrContentStoreUnavailable, down},
+		}, common...),
+		"readWorkloadOutput": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+			{"", false, false, workload.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable},
+			{"", false, false, workload.ErrContentDamaged, failed},
+			{"", false, false, workload.ErrContentStoreUnavailable, down},
+		}, common...),
 		"listLLMProfiles": append([]asked{
-			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
+			{"?secretID=x", false, false, nil, http.StatusBadRequest},
 		}, common...),
 	}
 }
@@ -119,6 +157,54 @@ func (l *listing) List(_ context.Context, _, secretID string) ([]llmprofile.View
 	return []llmprofile.View{view}, l.err
 }
 
+type workloadFixture struct {
+	command string
+	fails   error
+}
+
+func (ask workloadFixture) Record(_ context.Context, _, id string) (workload.Record, error) {
+	var record workload.Record
+
+	record.ID, record.State = id, workload.Running
+	if strings.HasSuffix(id, "2") {
+		record.Name = "test"
+	}
+
+	record.Spec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
+			"name":"main","command":["true"],
+			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
+
+	return record, ask.fails
+}
+
+const (
+	testProject = "project"
+	parentID    = "workload_01kc000000e008000000000001"
+	startID     = "workload_start_01kc000000e008000000000002"
+)
+
+func (ask workloadFixture) Start(
+	_ context.Context,
+	project, parent, identifier string,
+) (workload.Start, error) {
+	var start workload.Start
+
+	if project != testProject || parent != parentID || identifier != startID {
+		return start, workload.ErrNotFound
+	}
+
+	start.RequestKey, start.RequestDigest = "private-key", "private-digest"
+	start.ID, start.WorkloadID = identifier, parent
+	start.State = workload.StartWaiting
+
+	start.Command = cmp.Or(ask.command, `["true"]`)
+	if ask.command == "" {
+		start.ActiveDeadline, start.Exclusive, start.ExclusiveText = time.Hour, true, new("build")
+	}
+
+	return start, ask.fails
+}
+
 // answer sends a request to the server's handler, as its own user on its socket does,
 // unless the caller is a stranger. It also returns the filter that the service got.
 func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRecorder, string) {
@@ -127,22 +213,11 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server := new(Server)
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
-	server.ReadWorkload = func(_ context.Context, _, id string) (workload.Record, error) {
-		var record workload.Record
-
-		record.ID, record.State = id, workload.Running
-		if strings.HasSuffix(id, "2") {
-			record.Name = "test"
-		}
-
-		record.Spec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
-			"name":"main","command":["true"],
-			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
-
-		return record, ask.fails
-	}
-	server.Requests, server.Checks = new(Requests), Checks{}
-	server.Webhook = http.NotFoundHandler()
+	server.Workers = workerFixture{ask.fails}
+	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
+	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
+	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
+	server.Requests, server.Checks = new(Requests), health.Checks{}
 	recorder := httptest.NewRecorder()
 
 	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))
@@ -165,8 +240,17 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	verb, target := strings.ToUpper(method), route+ask.query
 
 	if strings.Contains(route, "{id}") {
-		id := cmp.Or(ask.query, "workload_01kc000000e008000000000001")
-		target = strings.Replace(route, "{id}", id, 1)
+		id, start, _ := strings.Cut(ask.query, "/")
+		target = strings.Replace(route, "{id}", cmp.Or(id, parentID), 1)
+		target = strings.Replace(target, "{start}", cmp.Or(start, startID), 1)
+
+		if strings.Contains(target, "{stream}") {
+			target = strings.Replace(target, "{stream}", "stdout", 1) + "?offset=0&size=1"
+		}
+	}
+
+	if route == "/api/v1/workload-inputs" && ask.query == "" {
+		target += "?size=0&digest=" + emptyDigest
 	}
 
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
@@ -181,7 +265,7 @@ func matches(checker *wirecheck.Checker, name, media, body string) error {
 		err   error
 	)
 
-	if media == "text/plain" {
+	if media == "text/plain" || media == "application/octet-stream" {
 		value = body
 	} else {
 		err = json.Unmarshal([]byte(body), &value)
@@ -236,7 +320,7 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	const secretID = "secret_01kc000000e008000000000001"
 
 	// The server reads the filter only as one optional string in the query.
-	filter := parameter{"secret_id", "query", false, struct {
+	filter := parameter{"secretID", "query", false, struct {
 		Type string `json:"type"`
 	}{"string"}}
 	if contract.OperationID == "listLLMProfiles" && !slices.Contains(contract.Parameters, filter) {
@@ -245,7 +329,8 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	}
 
 	for _, given := range contract.Parameters {
-		if given.In != "query" {
+		// The other query parameters have tests of their own routes.
+		if given.In != "query" || given.Name != filter.Name {
 			continue
 		}
 
@@ -289,5 +374,172 @@ func TestContract(t *testing.T) {
 			verify(t, checker, method, route, operation)
 			verifyQuery(t, method, route, operation)
 		}
+	}
+}
+
+func TestWorkloadStart(t *testing.T) {
+	t.Parallel()
+
+	var logs strings.Builder
+
+	server := new(Server)
+	server.Project, server.ReadWorkload = testProject, workloadFixture{"", nil}
+	mux := http.NewServeMux()
+
+	err := server.registerWorkloads(mux, slog.New(slog.NewTextHandler(&logs, nil)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(parent, id string, status int) string {
+		ctx := context.WithValue(t.Context(), callerKey{}, 0)
+		recorder := httptest.NewRecorder()
+		path := "/api/v1/workloads/" + parent + "/starts/" + id
+		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+
+		if recorder.Code != status {
+			t.Errorf("got %d %s, want %d", recorder.Code, recorder.Body, status)
+		}
+
+		return recorder.Body.String()
+	}
+
+	checkStartBody(t, server, get)
+
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
+	missing := func(parent, id string) string {
+		return trace.ReplaceAllString(get(parent, id, http.StatusNotFound), "")
+	}
+	want := missing(parentID, "01kc000000e008000000000003")
+	other := missing("01kc000000e008000000000004", startID)
+	server.Project = "other"
+
+	if !strings.Contains(want, `"code":"not-found"`) || other != want ||
+		missing(parentID, startID) != want {
+		t.Error("a missing start, another workload and another project must look the same")
+	}
+
+	server.Project, server.ReadWorkload = testProject, workloadFixture{`["confidential",null]`, nil}
+
+	body := get(parentID, startID, http.StatusInternalServerError)
+	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), startID) ||
+		strings.Contains(body+logs.String(), "confidential") {
+		t.Errorf("invalid command: %s, log %s", body, logs.String())
+	}
+}
+
+// storedWorkloads has workloads of testProject, each with its spec under its ID.
+type storedWorkloads struct {
+	workloadFixture
+
+	specs map[string]string
+}
+
+func (s storedWorkloads) Record(
+	_ context.Context, project, identifier string,
+) (workload.Record, error) {
+	var record workload.Record
+
+	spec, found := s.specs[identifier]
+	if project != testProject || !found {
+		return record, workload.ErrNotFound
+	}
+
+	record.ID, record.Name, record.State = identifier, "build", workload.Waiting
+	record.Spec = workload.StoredSpec(spec)
+
+	return record, nil
+}
+
+// The route gives a workload as it's stored. A workload of another project looks like one that
+// isn't there, and a stored spec that isn't valid stays out of the answer and of the log.
+func TestWorkloadRead(t *testing.T) {
+	t.Parallel()
+
+	const (
+		broken  = "workload_01kc000000e008000000000003"
+		missing = "workload_01kc000000e008000000000009"
+		spec    = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
+			"name":"main","command":["echo","hi"],
+			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
+	)
+
+	var logs strings.Builder
+
+	server := new(Server)
+	server.Project, server.ReadWorkload = testProject, storedWorkloads{
+		workloadFixture{"", nil}, map[string]string{
+			parentID: spec, broken: strings.Replace(spec, `"type"`, `"private-field":1,"type"`, 1),
+		},
+	}
+	mux := http.NewServeMux()
+
+	err := server.registerWorkloads(mux, slog.New(slog.NewTextHandler(&logs, nil)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
+	get := func(id string, status int) string {
+		ctx := context.WithValue(t.Context(), callerKey{}, 0)
+		recorder := httptest.NewRecorder()
+		path := "/api/v1/workloads/" + id
+		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+
+		if recorder.Code != status {
+			t.Errorf("got %d %s, want %d", recorder.Code, recorder.Body, status)
+		}
+
+		return trace.ReplaceAllString(recorder.Body.String(), "")
+	}
+
+	checkStored(t, get(parentID, http.StatusOK),
+		`{"id":"`+parentID+`","name":"build","state":"waiting","spec":`+spec+`}`)
+
+	want := get(missing, http.StatusNotFound)
+	server.Project = "other"
+
+	if !strings.Contains(want, `"code":"not-found"`) || get(parentID, http.StatusNotFound) != want {
+		t.Error("a missing workload and another project's one must look the same:", want)
+	}
+
+	server.Project = testProject
+
+	body := get(broken, http.StatusInternalServerError)
+	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), broken) ||
+		strings.Contains(body+logs.String(), "private-field") {
+		t.Errorf("invalid spec: %s, log %s", body, logs.String())
+	}
+}
+
+// checkStored compares two JSON values, whatever their order and space.
+func checkStored(t *testing.T, got, want string) {
+	t.Helper()
+
+	gotJSON, wantJSON := jsontext.Value(got), jsontext.Value(want)
+
+	err := errors.Join(gotJSON.Canonicalize(), wantJSON.Canonicalize())
+	if err != nil || string(gotJSON) != string(wantJSON) {
+		t.Errorf("got %s, want %s: %v", got, want, err)
+	}
+}
+
+func checkStartBody(t *testing.T, server *Server, get func(string, string, int) string) {
+	t.Helper()
+
+	body := get(parentID, startID, http.StatusOK)
+
+	for _, field := range []string{`"activeDeadline":"1h"`, `"command":["true"]`, `"exclusiveText":"build"`} {
+		if !strings.Contains(body, field) || strings.Contains(body, "private") {
+			t.Errorf("expected %s and no private data in %s", field, body)
+		}
+	}
+
+	server.ReadWorkload = workloadFixture{"[]", nil}
+
+	body = get(parentID, startID, http.StatusOK)
+	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "activeDeadline") ||
+		strings.Contains(body, "exclusiveText") {
+		t.Errorf("start without options: %s", body)
 	}
 }

@@ -41,7 +41,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
-Every workload has 6 GiB of memory and no swap space, and its programs can use about 5.4 GiB of that. When they need more, the kernel in the guest kills one of them. That's a different limit from [the Mac's own memory](mac-memory-short.md).
+A workload has 6 GiB of memory and no swap space, unless `af-next` [asked for another size](#prevention), and with 6 GiB its programs can use about 5.4 GiB of that. When they need more, the kernel in the guest kills one of them. That's a different limit from [the Mac's own memory](mac-memory-short.md).
 
 The guest still answers. It keeps the rest of the memory for its own programs, such as the one that starts each command. Only if hundreds of programs keep starting at the limit can answers take so long that the guest [seems to have stopped](guest-stops-answering.md).
 
@@ -59,9 +59,11 @@ Probability is 3, a guess, because agents run large builds and tests, and those 
 
 ## Prevention
 
-None. There's no option for more memory. The limit of the container only [keeps the guest answering](guest-stops-answering.md#prevention).
+`af-next workload create` and `run` have [`--memory SIZE`](../../../manual/reference/commands/af/af-next-workload-run.1.md#options), such as `--memory 12GiB`. The default is `6GiB`. The local commands of `afakt`, those with `--local`, have no option for more memory. The limit of the container only [keeps the guest answering](guest-stops-answering.md#prevention).
 
 ## Detection
+
+The rest of this section is about the local commands of `afakt`. `af-next workload run` returns the main process's status, such as 137, and doesn't say why.
 
 `exec` and `run` return 137 and say `if nobody killed the command, the workload may have run out of memory`. If a command started the program that the kernel killed, as a build starts a compiler, the command can return any status. Look for 137 or `Killed` in its output, because shells print that. A new command can be the largest program before it even runs. It then returns 137, or fails with `possibly OOM-killed`.
 
@@ -77,10 +79,12 @@ The same status means that [the main process ended](main-process-ends-first.md),
 
 ### What to do
 
-Check the kernel log. If it shows that the workload ran out of memory, retry with fewer parallel jobs, such as `make -j2`, and with nothing else running beside it. To see how much memory the workload has free, run `afakt workload exec --local ID -- free -m`.
+With `af-next`, run the workload again with a larger `--memory`.
+
+With `afakt`, check the kernel log. If it shows that the workload ran out of memory, retry with fewer parallel jobs, such as `make -j2`, and with nothing else running beside it. To see how much memory the workload has free, run `afakt workload exec --local ID -- free -m`.
 
 For work that needs a lot of memory, start the workload without a main command, and run the work with `exec`. The files then stay within reach if the kernel kills it.
 
 ### Not built yet
 
-The plan is that the guest reports `oom_killed` when it happens to a main process, and has a setting for the memory of a workload.
+The plan is that the guest reports `oom_killed` when it happens to a main process.

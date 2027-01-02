@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3znedvbcr5b8fnt8cba
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: retired
 x-afakt-ears:
   when: a person starts a stopped workload
   system: start command

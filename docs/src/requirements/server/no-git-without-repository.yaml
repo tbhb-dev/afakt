@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mb12rf7meeh80a4z46mr1e2g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody requests a Git operation on a workspace that started empty
+  system: server
+  shall: refuse the request with `no-repository`, and not pass it to the guest
+x-afakt-reason: An answer from a repository that a guest made would look like one from the workspace's own.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  each-operation:
+    method: test
+    level: part
+    shows: Each Git operation on such a workspace gets the error `no-repository`, and the guest doesn't get a call.
+  after-a-clone:
+    method: test
+    level: part
+    shows: The answer is the same after a command has run `git init` in `/workspace`.

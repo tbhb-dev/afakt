@@ -26,6 +26,12 @@ x-afakt-code:
     names: [bounded, promptLimit]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
+  - file: internal/platform/osdrivers/secretstore/macos/keychain_darwin.go
+    names: [Get, status]
+  - file: internal/modules/secrets/internal/adapters/secretstore/store.go
+    names: [Get, translate]
+  - file: internal/modules/models/internal/app/llmprofile_cache.go
+    names: [get]
 ---
 
 # The keychain asks again when afakt's signature changes
@@ -58,7 +64,7 @@ Somebody tried that on December 25, 2026, on a Mac with its real login keychain 
 
 The Mac shows a window about `afakt` and an item whose name starts with `afakt/deployment_`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-unanswered`, with the message `the keychain didn't answer in time`, which goes on to say that a person has to choose **Always Allow** in the Mac's window. In the server's log, you then find `secret store didn't answer in time`. If someone refuses, or macOS can't show the window, the status is 503 too, with `secret-store-denied` and `the secret store refused access`.
 
-A `GET` request for the LLM profile succeeds in both cases, with status 200. Its answer has the same code as the `state_reason`.
+A `GET` request for the LLM profile succeeds in both cases, with status 200. Its answer has the same code as the `stateReason`.
 
 `afakt llm profile create` with a secret that another build stored meets this too. The profile then exists, but isn't ready. After a refusal, the message says `macOS refused access to its secret`. Without an answer, it says `Its secret is saved, but the keychain didn't answer in time`. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-unanswered` or `secret-store-denied`.
 

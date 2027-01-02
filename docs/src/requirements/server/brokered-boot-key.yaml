@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb28bbddf2zbzs9s625gdx3y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a brokered request comes without the key of a running instance"
+  system: server
+  shall: "refuse it"
+x-afakt-reason: "Another program on the host could otherwise claim to be a running workload, and use its entries without a record that tells them apart."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-program:
+    method: test
+    level: part
+    shows: "A request with a workload's ID but without its boot's key gets a refusal."
+  ended:
+    method: test
+    level: part
+    shows: "The key of an ended instance gets a refusal."

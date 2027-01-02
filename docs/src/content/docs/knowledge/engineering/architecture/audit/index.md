@@ -3,7 +3,7 @@ type: Index
 title: Audit log architecture
 description: What afakt's audit log answers, what an audit record is, and which parts exist, for people and agents who build it.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-31"
 tags: [afakt, audit, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -23,7 +23,7 @@ Everything in this design has to help answer one of these. What helps with none 
 
 | Question | Example |
 | --- | --- |
-| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program asked for that launch? |
+| Which agent did this, and who had it started? | A commit looks wrong. Which maker launch made the commit, which workload pushed it, and who created the task or conversation? |
 | Which credential did it use? | A key leaked. Which launches had it since May? |
 | Was it allowed, and which rule decided? | A connection failed. Which row of the rules refused it? |
 | What left a workload, and for where? | A site turns out to be hostile. Which workloads connected to it, and how much did they send? |
@@ -34,10 +34,10 @@ Everything in this design has to help answer one of these. What helps with none 
 
 ## The whole in five minutes
 
-![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does.](./overview.d2)
+![The workload's proxy gives the content of a record to the supervisor. That numbers it, writes it to a file, and then sends it to the server, which acknowledges it. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does.](./overview.d2)
 
 - **An audit record is one event in a public format,** the Open Cybersecurity Schema Framework (OCSF), as one line of JSON. It says who did what to which object, and what decided that. [The record](record.md) has the fields, and those that afakt adds.
-- **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. Both are outside the workload. What the guest says about itself is in a separate field, marked as a [claim](claims.md). The host can check some of these, and no check makes one a fact.
+- **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. For what happens in a workload's network, the [proxy gives the content](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs), and the supervisor numbers, stores, and sends the record. Server, supervisor, and proxy all run outside the workload. What the guest says about itself is in a separate field, marked as a [claim](claims.md). The host can check some of these, and no check makes one a fact.
 - **Whatever gives someone something waits for its record,** such as a secret, a command, or a connection. Without the record, afakt refuses. The grant of a credential has [one record](record.md#the-grant-of-a-credential), and each request that uses the credential points to it.
 - **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first, even with a full disk or a broken database, and its record follows once afakt can write again. [Record and effect](writing.md#one-rule-for-each-branch) has the rule.
 - **Each answer says what it covers.** The records of a workload can arrive late, and an empty answer mustn't hide that. [Reading the log](reading.md#coverage) explains it.
@@ -70,8 +70,6 @@ Everything in this design has to help answer one of these. What helps with none 
 
 The trace ID connects them. An audit record leads to the logs of the same request, as long as those exist.
 
-**With `--local`, there's no audit log.** The person, their programs, and the workload's folder all belong to one user, so a log there wouldn't prove anything. The supervisor writes an event log into the folder with the same lines, so that people can look something up. A `delete` of the workload removes it. A local agent's use of a model goes through the server, which records the grant.
-
 ## What's settled
 
 - The records are events in [OCSF](record.md), with an extension for what it doesn't have.
@@ -96,7 +94,6 @@ Everything else is a proposal.
 | [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 4.7 GB with 100 launches a day. A year for all is 13.8 GB. After its time, nobody can look a record up anymore |
 | [Does another computer sign the state of the server's log?](integrity.md#what-lost) | Not now | Whoever controls the server can rewrite the log unnoticed. The threat model counts the server's computer and its accounts as trusted, so that leaves a guest that took the server over |
 | [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
-| [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
 | [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux, and probably about 7 on a Mac |
 | [Does each permitted connection have a record?](actions.md#open-questions) | Yes | Nearly nine of ten records are about the network |
 | [Is the first lookup of a name enough?](actions.md#open-questions) | Yes | The log has the first time of each name in a launch, or while none runs. It doesn't say how often |
@@ -113,7 +110,7 @@ afakt doesn't put secrets into the log, but a guest can hide one in a [name that
 | Place | Gets | Who can read it |
 | --- | --- | --- |
 | The server's database | Everything | The server's user, and through the commands the operator |
-| A worker's computer | The records of its own workloads, until the server has them | The worker's user |
+| A host | The records of its own workloads, until the server has them | The worker's user |
 | Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
 | Telemetry | The number of records for each action and result | Whoever can open the dashboards |
 
@@ -136,7 +133,7 @@ One operator doesn't need these yet. They can come later without a change to the
 
 ## Today
 
-- **There's one table, `secret_audit_events`,** for two actions.
+- **There's one table, `audit_events` in the new server, `afakt-server-next`,** and `secret_audit_events` in today's server.
 - **`created` is an attempt.** `internal/app/secrets` writes it before it stores the value and the secret's record. After a crash halfway, the next start uses the entry to find the value and delete it.
 - **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. The renewal of an `agy` sign-in loads it with the same purpose, and each download of afakt's private image has an entry with the purpose `image-pull`. A third purpose, `model-requests`, has code, and nothing calls it.
 - **Model requests don't have the grant's ID yet.** `Resolve` in the same package returns the secret and its version, and drops the ID. The decision for that link exists, and nobody has built it.
@@ -144,6 +141,7 @@ One operator doesn't need these yet. They can come later without a change to the
 - **The table only grows.** Triggers in both databases refuse to change or delete an entry.
 - **Nobody can read it yet,** except with a database tool. The code has a function for it that no command or route uses.
 - **The entries have no link to each other.** Somebody who can write to the database file can remove one, and nobody would know.
+- **The new server also records what happens to workers and their identities:** `worker-tokens.create`, `worker-tokens.delete`, `workers.join`, `workers.remove`, `certificates.issue` for each use of a worker's lasting key, `certificates.check` for a certificate that it didn't issue, and `workload-tokens.reissue` for each token that a worker gets for a supervisor. A refused proof at the join or at a renewal has a record too, and repeats within a minute count together.
 - **No other part of afakt writes an audit entry.** The pages on workloads, network, and commands describe theirs as plans.
 
-The [tables in this design](storage.md#tables) replace `secret_audit_events`, without its old entries.
+The [tables in this design](storage.md#tables) replace both, without the old entries of `secret_audit_events`.

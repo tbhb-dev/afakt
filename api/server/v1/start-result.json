@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/start-result.json",
+  "title": "What a worker says about how a start ended",
+  "$defs": {
+    "StartOutcomeReport": {
+      "description": "How the main process of a claimed start ended, while the virtual machine may still exist.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "reservation", "result"],
+      "properties": {
+        "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "result": {"$ref": "#/$defs/StartResult"}
+      }
+    },
+    "StartEndReport": {
+      "description": "The end of a claimed start. It says that the virtual machine is gone, and gives the room back.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "reservation", "result", "creationMarker"],
+      "properties": {
+        "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "result": {"$ref": "#/$defs/StartResult"},
+        "creationMarker": {"description": "Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.", "type": "boolean"}
+      }
+    },
+    "StartResult": {
+      "description": "The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stdout", "stderr"],
+      "properties": {
+        "exitCode": {"description": "The exit status of the main process.", "type": "integer", "minimum": 0, "maximum": 255},
+        "reason": {"description": "Why the start ended. deadline-exceeded, stopped and lost are what the host saw, and count in place of an exit status.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "startedAt": {"description": "When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.", "type": "string", "maxLength": 35},
+        "finishedAt": {"description": "When the main process ended, in RFC 3339.", "type": "string", "maxLength": 35},
+        "stdout": {"$ref": "#/$defs/StartStreamResult"},
+        "stderr": {"$ref": "#/$defs/StartStreamResult"}
+      }
+    },
+    "StartStreamResult": {
+      "description": "What the server should have of one output stream.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "missing"],
+      "properties": {
+        "size": {"description": "The number of bytes that the stream should have.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "missing": {"description": "Whether some of the stream is gone for good. The server takes no more of such a stream, so the worker sends what it has first.", "type": "boolean"}
+      }
+    },
+    "StartReportAnswer": {
+      "description": "The server's acknowledgment of an outcome or an end. A repeated or late one gets the same.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+
+start -> Waiting: "an integration\nis there"
+Waiting -> Reading: due
+Reading -> Storing: "the forge\nanswered"
+Reading -> Waiting: "no answer, or\nset aside"
+Storing -> Waiting: "stored, or\nset aside"
+Reading -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Waiting: "mark removed"

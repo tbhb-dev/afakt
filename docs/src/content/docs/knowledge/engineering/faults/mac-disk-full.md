@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
-  can-cause: [schedule-change-cut-short.md]
+  can-cause: [schedule-change-cut-short.md, last-save-fails.md]
 x-afakt-code:
   - file: internal/app/workload/space.go
     names: [checkDisk, checkSpace]
@@ -115,4 +115,4 @@ Without a worker, you can delete them after the last workload is gone. The next 
 
 ### Not built yet
 
-The plan has an alarm for low space on a worker's computer, before the disk is full. The plan has `prune` for local workloads, which removes those whose main process has ended.
+The plan has an alarm for low space on a host, before the disk is full. The plan has `prune` for local workloads, which removes those whose main process has ended.

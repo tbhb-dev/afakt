@@ -1,0 +1,91 @@
+---
+type: RFC Page
+title: Mockups of the Conversations screen
+description: The Conversations screen in each of its states, as frames that a reader can use.
+x-afakt-id: 01mb2damyne9cahajbdf4waz6m
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-30T02:50:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [web-ui, sessions]
+sidebar: {label: Mockups, order: 1}
+---
+
+import Mockup from "../../../../../components/Mockup.astro"
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+The data is invented. A reader can click through the frames and send messages in them, but no agent answers.
+
+## The first version
+
+The [first version](index.md#first-version) has only the list and the chat. The other frames show what comes later.
+
+<Mockup name="0016-conversations-screen/conversations" state="first" title="Only the list and the chat" />
+
+<Mockup name="0016-conversations-screen/conversations" state="first" title="The same, on a phone" phone />
+
+## A reply is in progress
+
+<Mockup name="0016-conversations-screen/conversations" title="A question needs an answer, and the agent goes on" />
+
+<Mockup name="0016-conversations-screen/conversations" title="The same, on a phone" phone />
+
+## The attention line
+
+The [proposal](index.md#what-needs-the-person) says what the line does. In each frame of the chat, an answer in the line's panel, in the chat, or in Linked settles the record in each place.
+
+<Mockup name="0016-conversations-screen/conversations" state="scrolled" title="The question has scrolled away, and the line still shows it" />
+
+<Mockup name="0016-conversations-screen/conversations" state="scrolled" title="The same, on a phone" phone />
+
+<Mockup name="0016-conversations-screen/conversations" state="two" title="Two things need the person, one from another conversation, with the open list" />
+
+<Mockup name="0016-conversations-screen/conversations" state="two" title="The same, on a phone" phone />
+
+<Mockup name="0016-conversations-screen/conversations" state="quiet" title="Nothing waits, so there's no line" />
+
+<Mockup name="0016-conversations-screen/conversations" state="unknown" title="afakt can't read what waits" />
+
+## A new conversation
+
+<Mockup name="0016-conversations-screen/conversations" state="new" title="The start of a conversation, without a project" />
+
+<Mockup name="0016-conversations-screen/conversations" state="new" title="The same, on a phone" phone />
+
+## The list on a phone
+
+<Mockup name="0016-conversations-screen/conversations" state="list" title="The conversations that need somebody come first" phone />
+
+## A linked record
+
+<Mockup name="0016-conversations-screen/conversations" state="record" title="A build opens beside the chat" />
+
+<Mockup name="0016-conversations-screen/conversations" state="record" title="The same, on a phone" phone />
+
+## Another conversation
+
+<Mockup name="0016-conversations-screen/conversations" state="sub" title="A conversation that this one started" />
+
+## A task
+
+<Mockup name="0016-conversations-screen/conversations" state="task" title="The log of a task" />
+
+## Loading
+
+<Mockup name="0016-conversations-screen/conversations" state="loading" title="No answer has arrived" />
+
+## An interrupted reply
+
+<Mockup name="0016-conversations-screen/conversations" state="interrupted" title="The agent stopped in the middle of its reply" />
+
+## Work
+
+The [proposal](index.md#the-work-of-a-conversation) says what each part is for.
+
+<Mockup name="0016-conversations-screen/conversations" state="work" title="One item needs a person, and another one is past its limit" />
+
+<Mockup name="0016-conversations-screen/conversations" state="work" title="The same, on a phone" phone />
+
+<Mockup name="0016-conversations-screen/conversations" state="calm" title="Nothing needs a person" />

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Change the profile
+x-afakt-id: 01mb287egje4yrw70k15k4jja0
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-call-to-action:
+  who: operator-or-creator
+  says: Changes the profile that the agent works with. An agent never can. Planned, and `main` doesn't have it yet.

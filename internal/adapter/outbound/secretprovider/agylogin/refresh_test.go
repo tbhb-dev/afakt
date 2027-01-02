@@ -60,7 +60,8 @@ type after struct {
 	renewed time.Time
 }
 
-func draw(gen *rapid.T) after {
+// draw draws the rest of a case in which agy leaves kind behind.
+func draw(gen *rapid.T, kind string, writeInput bool) after {
 	access := rapid.SampledFrom([]string{oldToken, newToken}).Draw(gen, "access")
 	later := rapid.SampledFrom([]time.Duration{
 		-time.Hour, -time.Nanosecond, 0, time.Nanosecond, time.Hour,
@@ -68,12 +69,10 @@ func draw(gen *rapid.T) after {
 	size := rapid.SampledFrom([]int{0, limit, limit + 1, 2 * limit}).Draw(gen, "size")
 	expiry := oldExpiry().Add(later)
 	out := after{
-		kind: rapid.SampledFrom([]string{
-			kindNew, kindKeep, kindRemove, kindCut, kindBytes,
-		}).Draw(gen, "kind"),
+		kind:       kind,
 		content:    signIn(access, expiry, size),
 		status:     rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "status"),
-		writeInput: rapid.Bool().Draw(gen, "writeInput"),
+		writeInput: writeInput,
 		renewed:    time.Time{},
 	}
 
@@ -91,34 +90,59 @@ func draw(gen *rapid.T) after {
 	return out
 }
 
+// Every run takes each kind of thing that the stand-in for agy can leave behind, in both
+// of the files that it can write to, and draws only the rest.
+//
 //nolint:paralleltest // Captures slog default logger.
 func TestRefresh(t *testing.T) {
-	provider, logs, root := fakeProvider(t), captureLogs(t), t.TempDir()
-	old, runs := signIn(oldToken, oldExpiry(), 0), 0
+	provider, logs := fakeProvider(t), captureLogs(t)
+	old := signIn(oldToken, oldExpiry(), 0)
 
-	rapid.Check(t, func(test *rapid.T) {
-		runs++
-		home, left := filepath.Join(root, strconv.Itoa(runs)), draw(test)
-		leave(test, home, left)
+	for _, kind := range []string{kindNew, kindKeep, kindRemove, kindCut, kindBytes} {
+		for _, writeInput := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, into the input %t", kind, writeInput), func(t *testing.T) {
+				root, runs := t.TempDir(), 0
 
-		result, err := provider.Refresh(test.Context(), home, secret.NewBytes([]byte(old)))
-		verify(test, left, result, err)
-		noLeak(test, logs, err, result)
+				rapid.Check(t, func(test *rapid.T) {
+					runs++
+					home := filepath.Join(root, strconv.Itoa(runs))
+					left := draw(test, kind, writeInput)
+					leave(test, home, left)
 
-		if read(home, "seen") != old || read(home, "seen-unified") != "" ||
-			read(home, "args") != "usage\n--json\n" {
-			test.Fatalf("agy got %q, %q, and %q", read(home, "seen"), read(home, "seen-unified"),
-				read(home, "args"))
+					result, err := provider.Refresh(
+						test.Context(), home, secret.TextData("signIn", old),
+					)
+					verify(test, left, result, err)
+					noLeak(test, logs, err, result)
+
+					if read(home, "seen") != old || read(home, "seen-unified") != "" ||
+						read(home, "args") != "usage\n--json\n" {
+						test.Fatalf("agy got %q, %q, and %q",
+							read(home, "seen"), read(home, "seen-unified"), read(home, "args"))
+					}
+				})
+			})
 		}
-	})
+	}
 
-	// The fixed case: a new sign-in in the unified file counts if agy then fails.
-	home, end := t.TempDir(), oldExpiry().Add(time.Hour)
-	left := after{kindNew, signIn(newToken, end, limit), 1, false, end}
-	leave(t, home, left)
-	result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
-	verify(t, left, result, err)
-	noLeak(t, logs, err, result)
+	// The fixed cases try each limit on both of its sides in every run, whatever was
+	// drawn. The first also has agy fail after it has written the new sign-in.
+	end := oldExpiry().Add(time.Nanosecond)
+
+	for _, left := range []after{
+		{kindNew, signIn(newToken, end, limit), 1, false, end},
+		{kindNew, signIn(newToken, end, limit+1), 0, false, time.Time{}},
+		{kindNew, signIn(newToken, oldExpiry(), 0), 0, false, time.Time{}},
+		{kindNew, signIn(oldToken, end, 0), 0, false, time.Time{}},
+		// Not UTF-8, so it can't be a field of data.
+		{kindNew, strings.Replace(signIn(newToken, end, 0), "Pro", "\xff", 1), 0, false, time.Time{}},
+	} {
+		home := t.TempDir()
+		leave(t, home, left)
+		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", old))
+		verify(t, left, result, err)
+		noLeak(t, logs, err, result)
+	}
 }
 
 type fataler interface {
@@ -147,7 +171,7 @@ func leave(test fataler, home string, left after) {
 func verify(test fataler, left after, result secret.Result, err error) {
 	test.Helper()
 
-	got := string(result.Value.Reveal())
+	got := result.Data.Text("signIn")
 
 	if left.renewed.IsZero() {
 		requireCode(test, err, secret.ToolFailed)
@@ -169,7 +193,7 @@ func TestRefreshRun(t *testing.T) {
 	t.Setenv("AFAKT_PRIVATE", "private")
 
 	home, old := t.TempDir(), signIn(oldToken, oldExpiry(), 0)
-	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
+	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.TextData("signIn", old))
 	requireCode(t, err, secret.ToolFailed)
 
 	var names []string
@@ -217,7 +241,7 @@ func TestRefreshRefuses(t *testing.T) {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
 
-		result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(tc.value)))
+		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", tc.value))
 		requireCode(t, err, tc.code)
 		noLeak(t, logs, err, result)
 
@@ -245,7 +269,7 @@ func TestRefreshEnds(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		result, err := provider.Refresh(ctx, home, secret.NewBytes([]byte(old)))
+		result, err := provider.Refresh(ctx, home, secret.TextData("signIn", old))
 
 		if ctx.Err() != nil || read(home, "args") == "" {
 			t.Fatalf("%s: agy didn't run, or Refresh took all the time", left.kind)

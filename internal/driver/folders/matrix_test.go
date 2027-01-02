@@ -15,6 +15,8 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
+const homeEnv = "HOME"
+
 // checkMatrix compares every folder and error of this system with the lines in want.
 // It takes each mix of a home, a folder for the assets from a config file, and one
 // from the environment: none, a relative one, and one below root. The keys of names
@@ -63,7 +65,7 @@ func checkMatrix(t *testing.T, want, root string, names map[string]string) {
 func answer(t *testing.T, home string, assets folders.Assets, local bool) string {
 	t.Helper()
 
-	vars := map[string]string{"HOME": home}
+	vars := map[string]string{homeEnv: home}
 	lookup := func(name string) (string, bool) { return vars[name], vars[name] != "" }
 
 	var (

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayfsthwfby99a835jy70eh2
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person interrupts `exec` or `shell` with Ctrl-C, or ends it with a `SIGTERM`, before the command has started
+  when: a person interrupts `exec` or `shell` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows, before the command has started
   system: workload commands
   shall: return within 4 seconds, and say whether the command may have run
 x-afakt-reason: A workload that hangs may never answer the start. The person needs their terminal back, and has to know whether to look for the command.
@@ -25,4 +25,4 @@ x-afakt-verification:
   started-after-all:
     method: test
     level: part
-    shows: A command that starts right after the signal gets a `KILL`.
+    shows: A command that starts right after the server has heard of the signal gets a `KILL` from the server, also if `afakt` has ended by then.

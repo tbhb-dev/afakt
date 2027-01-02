@@ -50,7 +50,7 @@
   {"command": "git -C a --git-dir=x log", "allowed": false, "list": "[{\"command\": \"git\"}]"},
   {"command": "git -P \"$sub\"", "allowed": false, "list": "[{\"command\": \"git\"}]"},
   {"command": "bash -c 'make'", "allowed": true, "list": "[{\"command\": \"bash -c\"}]"},
-  {"command": "env -i cat", "allowed": false, "list": "[{\"command\": \"env\", \"refused_options\": [\"-i\"]}, {\"command\": \"cat\"}]"},
+  {"command": "env -i cat", "allowed": false, "list": "[{\"command\": \"env\", \"refusedOptions\": [\"-i\"]}, {\"command\": \"cat\"}]"},
   {"command": "xargs make", "allowed": true, "list": "[{\"command\": \"xargs\"}]"},
   {"command": "xargs -p cat", "allowed": false, "list": "[{\"command\": \"cat\"}, {\"command\": \"-p\"}]"},
   {"command": "command -p cat", "allowed": false, "list": "[{\"command\": \"-p\"}]"},

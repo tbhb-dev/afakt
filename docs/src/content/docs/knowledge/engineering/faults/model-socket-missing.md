@@ -69,7 +69,7 @@ On macOS and Linux, the server uses `link.sock` for model requests from workload
 
 ## Effect
 
-Supervisors and workers can't open new connections to the socket. A named worker can't send its report at startup. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+Supervisors and workers can't open new connections to the socket. A named worker's reports fail. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -94,7 +94,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 - **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `link.sock needs an absolute path for AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
 - **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
-- **At startup,** a named worker logs `worker report failed` with the reason. It keeps taking launches and sends no more reports until its next start.
+- **A named worker** logs `worker report failed` with the reason, once for each new reason. It goes on running and tries again every ten seconds.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
 - **`/readyz`** answers 503 with `"model_socket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.
 - **The server's log** has `could not open link.sock` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
@@ -102,7 +102,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 
 The server doesn't notice every cause, and `/readyz` can stay at 200:
 
-- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
+- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`, and `afakt worker list`, `label`, `cordon`, `uncordon`, and `remove` get the same. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
 - **Without an absolute path,** the server logs `no absolute path for link.sock` and leaves `model_socket` out of `/readyz`.
 - **Without `unix`,** `/readyz` has no `model_socket` either, and the log has nothing about it.
 - **If others can open the folder** of a running server, only `create`, `run`, and the workload's log show it.
@@ -113,6 +113,8 @@ The server doesn't notice every cause, and `/readyz` can stay at 200:
 ### What afakt does
 
 The server goes on without the socket. It checks `link.sock` at each request to `/readyz` and every 15 seconds, and logs each change once. A [workload's control socket](control-socket-removed.md) comes back by itself, but this one doesn't.
+
+A named worker's reports fail until the socket is back. They then go on, without a restart of the worker, and it logs `server acknowledged worker report`.
 
 ### What to do
 
@@ -132,10 +134,10 @@ Some causes don't need a restart of the server:
 - **The folder is yours, but its mode isn't `0700`:** run `chmod 700` on it.
 - **The workload is on a remote worker without its own server:** create the folder there with mode `0700`, and delete an old `link.sock`. Then [connect the forward again](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 
-Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. With the built-in Temporal, the workers have to restart too, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Other workloads keep running, and their next model request works again.
+Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. Before you stop the server, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Other workloads keep running, and their next model request works again.
 
 1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it, to `AFAKT_SERVER_UNAUTHENTICATED_BINDS` if the server has that variable.
-2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. By default, its built-in database is in the socket's folder too, also with `AFAKT_STORAGE_ASSETS`. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value. With the built-in Temporal, [restart the workers](agent-result-lost.md#what-to-do) too.
+2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. By default, its built-in database is in the socket's folder too, also with `AFAKT_STORAGE_ASSETS`. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value. With the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do).
 
 ### Not built yet
 

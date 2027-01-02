@@ -3,6 +3,7 @@
 
 import { defineCollection } from "astro:content"
 import { z } from "astro/zod"
+import { glob } from "astro/loaders"
 import { docsLoader } from "@astrojs/starlight/loaders"
 import { docsSchema } from "@astrojs/starlight/schema"
 import { Ajv2020 } from "ajv/dist/2020.js"
@@ -45,7 +46,7 @@ const security = z.looseObject({
 
 // These have the shared fields of docs/cue/common.cue, and a status key of their own.
 const process = z.looseObject({
-  type: z.enum(["Process", "Procedure", "Guide", "RFC", "RFC Page", "Architecture"]),
+  type: z.enum(["Process", "Procedure", "Guide", "RFC", "RFC Page", "Web UI RFC", "Architecture"]),
   generated: z.looseObject({ at: z.string() }),
 })
 
@@ -65,9 +66,17 @@ const fault = z.looseObject({
 })
 
 // The pages made from records, and the start page. docs/cue checks the records themselves.
-const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Object List", "Constraint List", "Fault List", "System", "Rules", "Rule List", "Start Page"]) })
+const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need", "Need List", "Object", "Object List", "Constraint", "Constraint List", "Fault List", "Schema", "Schema List", "System", "Rules", "Rule List", "Start Page", "API", "API Group"]) })
+
+// The groups of the API. The README of each group's folder, api/server/<group>/v1, api/core/v1, or one of the worker's
+// two folders, api/worker/v1 and api/workload/v1, has its title and its scope.
+const apiGroups = defineCollection({
+  loader: glob({ pattern: ["core/v1/README.md", "server/*/v1/README.md", "{worker,workload}/v1/README.md"], base: "../api", generateId: ({ entry }) => entry.split("/").at(-3)! }),
+  schema: z.strictObject({ title: z.string(), description: z.string() }),
+})
 
 export const collections = {
   ...records,
+  apiGroups,
   docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, process, fault, requirement, extend]) }) }),
 }

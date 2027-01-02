@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -20,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
@@ -54,9 +56,7 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 
 			writer.Header().Set("Cache-Control", "no-store")
 
-			if err == nil && status == http.StatusNoContent {
-				writer.WriteHeader(status)
-
+			if err == nil && writeUnencoded(writer, status, body) {
 				return
 			}
 
@@ -65,7 +65,7 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			if err != nil {
 				writer.Header().Set("Content-Type", "application/problem+json")
 
-				status, body = secretProblem(request.Context(), log, err)
+				status, body = problemBody(request.Context(), log, err)
 			}
 
 			writer.WriteHeader(status)
@@ -73,6 +73,45 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
+}
+
+// problemBody is secretProblem, with what a problem of its own adds to it.
+func problemBody(ctx context.Context, log *slog.Logger, err error) (int, any) {
+	status, problem := secretProblem(ctx, log, err)
+
+	held, has := errors.AsType[*worker.HasWorkloadsError](err)
+	if !has {
+		return status, problem
+	}
+
+	return status, serverv1.WorkerHasWorkloads{
+		Title: problem.Title, Status: problem.Status, Code: problem.Code,
+		Detail: problem.Detail, TraceID: problem.TraceID, Workloads: heldBody(held.Held),
+	}
+}
+
+// rawBody is an answer of bytes that the server doesn't interpret.
+type rawBody []byte
+
+// writeUnencoded writes an answer that has no JSON: one without a body, or one of
+// raw bytes. It says whether this was one.
+func writeUnencoded(writer http.ResponseWriter, status int, body any) bool {
+	data, raw := body.(rawBody)
+
+	switch {
+	case status == http.StatusNoContent:
+		writer.WriteHeader(status)
+	case raw:
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		writer.Header().Set("X-Content-Type-Options", "nosniff")
+		writer.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		writer.WriteHeader(status)
+		_, _ = writer.Write(data) // The caller has gone if this fails.
+	default:
+		return false
+	}
+
+	return true
 }
 
 // SecretService shows the records of secrets that aren't deleted.
@@ -117,6 +156,23 @@ var secretProblems = []struct {
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
 	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
+	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
+	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
+		"changed or was replaced, so read it again"},
+	{worker.ErrHasWorkloads, http.StatusConflict, "worker-has-workloads", "the server " +
+		"still has workloads on this worker, so it removed nothing"},
+	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a read of the worker"},
+	{worker.ErrInvalidLabel, http.StatusBadRequest, badRequest, "a label has a key such as " +
+		"network and a value of letters, digits, _, . and -, and os, architecture and " +
+		"hypervisor belong to the worker"},
+	{worker.ErrNoLabel, http.StatusBadRequest, badRequest, "the worker lacks a label that " +
+		"the request replaces or removes"},
+	{worker.ErrTooManyLabels, http.StatusBadRequest, badRequest, "a worker has 64 labels " +
+		"from people at most"},
+	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
+		"database, so it has no workers. Behind a connection pooler, start it with " +
+		"--postgres-direct-url"},
 	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
 	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
@@ -140,14 +196,14 @@ var secretProblems = []struct {
 	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{agent.ErrUnsupportedRepository, unprocessable, "unsupported-repository", "the server " +
 		"can't read this commit in this folder"},
-	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", agent.ErrPromptTooLarge.Error()},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
-	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
+	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the data is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
 	{secrets.ErrTypeUnavailable, unprocessable, "type-unavailable", "no provider has this type"},
-	{secrets.ErrEmptyValue, unprocessable, "value-invalid", "this isn't a whole secret value"},
+	{nil, unprocessable, "value-invalid", "this isn't a whole secret"},
 	{nil, unprocessable, "value-refused", "the vendor refuses the value"},
 	{nil, unprocessable, "tool-missing", "the vendor's tool isn't installed"},
 	{nil, unprocessable, "tool-untested", "afakt doesn't accept this version of the tool"},
@@ -165,15 +221,33 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
+	{workload.ErrContentTooLarge, tooLarge, "content-too-large", "an input has at most 8 MiB"},
+	{workload.ErrContentSize, http.StatusBadRequest, "content-size-mismatch", "the body " +
+		"doesn't have the length that size gives"},
+	{workload.ErrContentDigest, http.StatusBadRequest, "content-digest-mismatch", "the body " +
+		"doesn't have this digest"},
+	{workload.ErrContentBusy, http.StatusTooManyRequests, "content-writes-busy", "the server " +
+		"is storing four inputs already, so try again shortly"},
 	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
-		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
+		"create secrets, because it has no store for them. Set AFAKT_SECRET_KEY_FILE " +
+		"to a key file, and restart the server"},
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
-		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
-		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
+		"secrets, because it uses PostgreSQL and has no key to encrypt them. Set " +
+		"AFAKT_SECRET_KEY_FILE to a key file, and restart the server"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
+	{workload.ErrContentStoreFull, http.StatusInsufficientStorage, "content-store-full", "the " +
+		"store for workload content is full. It has room again once content expires"},
+	{workload.ErrContentStoreUnavailable, unavailable, "content-store-unavailable", "the server " +
+		"can't use the store for workload content, see its log"},
+	{workload.ErrContentDamaged, http.StatusInternalServerError, "content-damaged", "stored " +
+		"content is damaged or gone"},
+	{
+		workload.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable, "output-offset-past-end",
+		"the offset is behind what's stored of the stream",
+	},
 	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
@@ -217,10 +291,10 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serve
 	rand.Read(trace[:])
 
 	body.Title, body.Status = http.StatusText(status), status
-	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
+	body.TraceID, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
 
 	if status >= http.StatusInternalServerError && body.Code != cancelled {
-		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
+		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceID)
 	}
 
 	return status, body

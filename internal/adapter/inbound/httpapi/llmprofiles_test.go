@@ -41,10 +41,10 @@ const (
 	viewed      = "get project_1 "
 	viewedID    = viewed + profileID
 	notAllowed  = "not-allowed"
-	wrongSecret = `"field":"secret_id"`
+	wrongSecret = `"field":"secretID"`
 	internal    = `"code":"internal-error"`
-	goodPatch   = `[{"op":"replace","path":"/secret_id","value":"` + suffix + `"}]`
-	good        = `{"provider":"claude-code","name":"primary","secret_id":"` + suffix + `"}`
+	goodPatch   = `[{"op":"replace","path":"/secretID","value":"` + suffix + `"}]`
+	good        = `{"provider":"claude-code","name":"primary","secretID":"` + suffix + `"}`
 )
 
 var errStorage = errors.New("the store says " + madeUp)
@@ -136,7 +136,7 @@ func profileTests() []profileTest {
 		{postProfile, good + strings.Repeat(" ", 64<<10-len(good)), nil, 201, profileID, created},
 		{postProfile, good + strings.Repeat(" ", 64<<10), nil, 413, "request-too-large", ""},
 		{postProfile, `{"provider":"codex"}`, nil, 400, invalid, ""},
-		{postProfile + "?dry_run=true", good, nil, 400, invalid, ""},
+		{postProfile + "?dryRun=true", good, nil, 400, invalid, ""},
 		{postProfile + "?no-peer", good, nil, 403, notAllowed, ""},
 		{postProfile, strings.Replace(good, "01", "", 1), nil, 400, wrongSecret, ""},
 		{postProfile, good, llmprofile.ErrInvalidName, 400, `"field":"name"`, created},
@@ -147,7 +147,7 @@ func profileTests() []profileTest {
 		{postProfile, good, llmprofile.ErrExists, 409, "profile-exists", created},
 		{postProfile, good, secret.ErrNotFound, 404, "secret-not-found", created},
 		{postProfile, good, errStorage, 500, internal, created},
-		{viewProfile + primary, "", nil, 200, `"state":"ready","updated_at"`, viewed + primary},
+		{viewProfile + primary, "", nil, 200, `"state":"ready","updatedAt"`, viewed + primary},
 		{viewProfile + profileID, "", nil, 200, profileID, viewedID},
 		{viewProfile + suffix, "", nil, 200, profileID, viewedID},
 		{viewProfile + secretID, "", nil, 404, "id-prefix-mismatch", ""},
@@ -168,7 +168,7 @@ func profileTests() []profileTest {
 		needs-rotation--secret-missing secret-deleted--secret-deleted
 		ready--secret-refused not-loaded--secret-refused
 		unavailable--secret-store-unanswered`) {
-		want := strings.ReplaceAll(`"state":"`+name+`"`, "--", `","state_reason":"`)
+		want := strings.ReplaceAll(`"state":"`+name+`"`, "--", `","stateReason":"`)
 		tests = append(tests, profileTest{
 			viewProfile + "codex:" + name, "", nil, 200, want, viewed + "codex:" + name,
 		})
@@ -260,13 +260,15 @@ func TestLLMProfileList(t *testing.T) {
 	}{
 		{"", none, nil, 200, `{"profiles":[]}`, all},
 		{"", profileView("codex:not-loaded"), nil, 200, `"state":"not-loaded"`, all},
-		{"?secret_id=", profileView(""), nil, 200, `{"profiles":[{`, all},
-		{"?secret_id=" + secretID, profileView(""), nil, 200, profileID, one},
-		{"?secret_id=" + suffix, profileView(""), nil, 200, profileID, one},
-		{"?secret_id=" + profileID, profileView(""), nil, 400, wrongSecret, ""},
-		{"?secret_id=" + suffix + "&secret_id=" + suffix, profileView(""), nil, 400, invalid, ""},
-		{"?secret_id=&secret_id=", profileView(""), nil, 400, invalid, ""},
-		{"?secret_id=%zz", profileView(""), nil, 400, invalid, ""},
+		{"?secretID=", profileView(""), nil, 200, `{"profiles":[{`, all},
+		{"?secretID=" + secretID, profileView(""), nil, 200, profileID, one},
+		{"?secretID=" + suffix, profileView(""), nil, 200, profileID, one},
+		{"?secretID=" + profileID, profileView(""), nil, 400, wrongSecret, ""},
+		{"?secretID=" + suffix + "&secretID=" + suffix, profileView(""), nil, 400, invalid, ""},
+		{"?secretID=&secretID=", profileView(""), nil, 400, invalid, ""},
+		{"?secretID=%zz", profileView(""), nil, 400, invalid, ""},
+		{"?secret_id=" + suffix, profileView(""), nil, 400, invalid, ""},
+		{"?secretID=" + suffix + "&extra=1", profileView(""), nil, 400, invalid, ""},
 		{"", none, errStorage, 500, internal, all},
 	} {
 		view, fails, calls = test.view, test.err, ""
@@ -337,7 +339,7 @@ func refusedChanges() []changeTest {
 			changeTest{target, "", goodPatch, nil, 428, "precondition-required", ""},
 			changeTest{other + secretID, goodTag, goodPatch, nil, 404, "id-prefix-mismatch", ""},
 			changeTest{other + "codex:Bad", goodTag, goodPatch, nil, 400, invalid, ""},
-			changeTest{target + "?dry_run=true", goodTag, goodPatch, nil, 400, invalid, ""},
+			changeTest{target + "?dryRun=true", goodTag, goodPatch, nil, 400, invalid, ""},
 		)
 
 		// The last one becomes two fields.
@@ -358,8 +360,8 @@ func refusedChanges() []changeTest {
 
 	for _, body := range []string{
 		"", "null", "[]", "[null]", one, "[" + one + "," + one + "]", goodPatch + "[]", goodPatch[1:],
-		swap("/secret_id", "/name"), swap("replace", "remove"), swap(`"op":"replace",`, ""),
-		swap(`"path":"/secret_id",`, ""), swap(`,"value":"`+suffix+`"`, ""),
+		swap("/secretID", "/name"), swap("replace", "remove"), swap(`"op":"replace",`, ""),
+		swap(`"path":"/secretID",`, ""), swap(`,"value":"`+suffix+`"`, ""),
 		swap(`"`+suffix+`"`, "null"), swap(suffix, profileID), swap(suffix, madeUp),
 		swap(suffix, "\xff"), swap("{", `{"from":"/name",`), swap("{", `{"op":"replace",`),
 	} {
@@ -445,7 +447,7 @@ func checkAnswer(
 		t.Errorf("status %d: got %s: %v", status, body, err)
 	}
 
-	return fmt.Sprint(answer["trace_id"])
+	return fmt.Sprint(answer["traceID"])
 }
 
 // A call of the service would panic here, because it's nil.

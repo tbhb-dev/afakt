@@ -244,12 +244,14 @@ func TestIsRecord(t *testing.T) {
 		want bool
 	}{
 		{"docs/src/alarms/one.yaml", true},
+		{"docs/src/events/one.yaml", true},
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
 		{"docs/src/rules/engineering/one.yaml", true},
 		{"docs/src/systems/_one.yaml", true},
 		{"docs/src/objects/one.yaml", true},
+		{"docs/src/calls-to-action/one.yaml", true},
 		{"docs/src/requirements-extra/one.yaml", false},
 		{"docs/src/records/config.yaml", false},
 		{"docs/src/systems/one.yml", false},

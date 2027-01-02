@@ -20,4 +20,4 @@ x-afakt-verification:
   changed-subject:
     method: test
     level: part
-    shows: A launch ends with a question about an item. The operator changes the item instead of answering. The question leaves the list, and the item no longer waits for it.
+    shows: An agent leaves a question about an item, and its launch ends. The operator changes the item instead of answering. The question leaves the list, and the item no longer waits for it.

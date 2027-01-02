@@ -36,7 +36,8 @@ test = [
 dev = [
   { include-group = "test" },
   "bandit>=1.9.4",
-  "complexipy>=8.3.0",
+  # complexipy has no wheel for Python 3.15 on ARM Linux, and building it needs a C compiler.
+  "complexipy>=8.3.0; sys_platform != 'linux' or platform_machine != 'aarch64'",
   "deptry>=0.25.1",
   "mutmut>=3.8.1",
   "pip-audit>=2.10.1",

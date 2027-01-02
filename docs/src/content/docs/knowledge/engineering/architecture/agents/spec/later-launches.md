@@ -16,54 +16,41 @@ sidebar: {label: Later launches, order: 7}
 
 # Later launches of an agent
 
-In the first build, an agent has one launch. This page is the plan for more of them. It waits for a workspace that a new workload can take over, and for the trials below. Nothing in the first build has to change for it.
+In the first build, an agent has one launch. This page is the plan for more of them. It waits for new instances of a workload, and for the trials below. Nothing in the first build has to change for it.
 
 ## Messages
 
-`POST /api/v1/agents/{id}/messages` gives an agent more work. The body has a `prompt`, and may choose `harness`, `llm_profile`, `model`, `effort`, and `carry_over` for the launch. The answer is `202` with the ID of the message.
+`POST /api/v1/agent-conversations/{id}/messages` gives a [conversation](../tasks-and-conversations.md) more work. The body has a `text`, and may set `root`. A task takes no messages.
 
-| Launch of the agent | Message |
+| Launch of the conversation | Message |
 | --- | --- |
-| None open | Starts a new launch. Each choice that it leaves out comes from the spec, and not from the launch before |
-| Open over the Agent Client Protocol (ACP), message without choices | The session owner passes it on in its turn. If the launch ends before that, the message starts the next one |
-| Open over ACP with choices, or open and `headless` | `409 agent-busy` |
+| None open | Starts a new launch |
+| Open over the Agent Client Protocol (ACP) | The session owner passes it on in its turn. If the launch ends before that, the message starts the next one |
+| Open and `Headless` | It waits in the queue for the next launch |
+
+A crash and a provider's limit [start launches too](../tasks-and-conversations.md#after-a-crash).
 
 ## Choices of a message
 
-| Fixed with the agent | A message may choose | Recorded for each launch |
-| --- | --- | --- |
-| `mode`, `time_limit`, `harness_settings`, `workload`, and the list of profiles | `harness`, `llm_profile` from the list, `model`, `effort`, `carry_over` | Each of them, with the value that the launch ran with |
+**A message chooses only [root](../tasks-and-conversations.md#root).** If it differs from the running launch in that, it waits for the end of the turn and gets a new instance.
 
-- **The spec gets `other_llm_profiles`,** with up to 7 more profiles that a message may pick (proposed). For each one, the harness of its provider has to express every restriction of the spec. An agent with `allowed_commands` can't list a profile of `agy`.
-- **A message that changes `harness` needs an `llm_profile` for it.** The values of `model` and `effort` in the spec then don't count, because each harness has its own.
-- **Rights only get narrower.** Tools, servers, and commands are those of the spec in each launch.
-- **Another provider means a new workload,** and another account of the same provider does too.
+The harness, the accounts, the model, and the effort change with the [conversation's profile](../tasks-and-conversations.md#changes-of-a-conversations-profile). Such a change can also add rights or take them away. Another account, or [another user or security level](../execution.md#the-agent-profile), needs a new instance of the same workload.
 
 ## Home folder
 
-**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carry_over`, where `session` includes `memory`:
+**The home folder stays with the workload,** from one instance to the next. At each boot, afakt [takes its own files fresh](../../workloads/kept-files.md#files-that-a-boot-takes-fresh), so settings, hooks, and servers of the spec replace older ones. Everything else that an earlier launch left there stays. That includes a hook of its own. [Restrictions inside the guest](../../workloads/kept-files.md#restrictions-inside-the-guest) are guidance for that reason.
 
-| `carry_over` | What the new launch gets |
-| --- | --- |
-| `none` | A new start from the spec |
-| `memory` | Also what the harness noted for itself |
-| `session` | Also the conversation. It becomes the default, because a long task or one that lost its machine needs it |
-
-- **Settings, hooks, and servers** come from the spec again at every level. Restored files never replace them.
-- **With another harness,** a launch gets nothing of the conversation or the memory.
-- **When does afakt save the files?** At the end of each turn, the workload sends them to the server. Losing the virtual machine then costs at most the turn that was running.
-- **Only the server has them,** and it deletes them together with the agent. Each launch's record lists what it got back.
+[The continuation policy](../tasks-and-conversations.md#continuation-policy) says what a new launch knows about the ones before it.
 
 ## Settings in the workspace
 
-A launch can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
+An agent can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
 
-With `repository_settings` as `text` or `none`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
+With `repositorySettings` as `Text` or `None`, the harness ignores these files. An agent whose workload gets a copy of another one's workspace [from a snapshot](../../workloads/snapshots.md#starting-from-one), such as a reviewer with the maker's, has to use one of those.
 
 ## Trials
 
-These trials run in a workload, with the harnesses of the image:
+These trials run in a workload, with the harnesses of the image. The [instance trials](../../workloads/instance-trials.md) cover a lost machine in the middle of a turn.
 
-- **A lost machine.** For each harness, end the virtual machine in the middle of a turn, and load the conversation in a new one from nothing but the saved files. An earlier trial restored a whole home folder after a clean stop, which is easier.
-- **A moved workspace.** Does a new workload see uncommitted changes?
+- **A workspace from a snapshot.** Does a new workload see uncommitted changes?
 - **Planted settings.** Have the first launch write settings into the workspace, and then check each restriction in the second launch.

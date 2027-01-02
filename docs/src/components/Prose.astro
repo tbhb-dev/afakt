@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import type { InlinePart } from "../records/inline"
+import { phrases, type InlinePart } from "../records/inline"
 
 type Props = { text: string; parts?: never } | { parts: InlinePart[]; text?: never }
-const parts = Astro.props.parts ?? Astro.props.text!.split(/`([^`]+)`/).map((value, i): InlinePart =>
-  ({ kind: i % 2 ? "code" : "text", value }))
+const parts = Astro.props.parts ?? phrases(Astro.props.text!)
 ---
 {parts.map(part => part.kind === "link"
   ? <a href={part.href}>{part.label.map(label => label.kind === "code" ? <code>{label.value}</code> : label.value)}</a>

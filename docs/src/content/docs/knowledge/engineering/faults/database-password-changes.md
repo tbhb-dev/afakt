@@ -20,6 +20,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [Connect]
+  - file: internal/platform/database/postgres/store.go
+    names: [Connect]
 ---
 
 # The database password changes while the server runs
@@ -32,7 +34,7 @@ The server reads the password file when it starts and never again. After the pas
 
 ## Effect
 
-Open connections keep working. When they close, the server can't open new ones. If the connection that holds the server's lock closes too, such as when PostgreSQL restarts, [the server stops](postgresql-down.md). The failure can come long after the password change, which makes the link hard to see. Severity is 2, because work stops until someone restarts the server. A restart doesn't lose any agent launches. With PostgreSQL, the server can't start one, because it [can't create the secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) that a launch needs.
+Open connections keep working. When they close, the server can't open new ones. If the connection that holds the server's lock closes too, such as when PostgreSQL restarts, [the server stops](postgresql-down.md). The failure can come long after the password change, which makes the link hard to see. Severity is 2, because work stops until someone restarts the server. A restart doesn't lose any agent launches. With PostgreSQL, the server can't start an agent, because it [can't create the secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) that the agent needs.
 
 ## Cause
 

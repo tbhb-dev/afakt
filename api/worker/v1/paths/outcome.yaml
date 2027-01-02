@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: reportInstanceOutcome
+  summary: Report how the main process of a claimed instance ended.
+  description: >-
+    Records the outcome of the main process while the virtual machine may still exist. A repeated or late report
+    gets the same acknowledgment as the first.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+  requestBody:
+    required: true
+    description: The outcome of the main process.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/InstanceOutcomeReport.yaml}
+  responses:
+    '200':
+      description: The outcome is acknowledged.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/InstanceReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the outcome message is malformed or exceeds 64 KiB.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance, or it belongs to another worker.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'OutcomeNotAccepted: this worker and run don''t hold this instance''s claim with this reservation.'
+    '503':
+      description: 'WorkersUnavailable or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call updates the instance's outcome state and returns no secret value or credential.

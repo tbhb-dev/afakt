@@ -8,7 +8,11 @@ repo_files()
 
 go_library(
     name = "workerreport",
-    srcs = ["workerreport.go"],
+    srcs = [
+        "ends.go",
+        "starts.go",
+        "workerreport.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/app/workerreport",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -19,7 +23,12 @@ go_library(
 
 go_test(
     name = "workerreport_test",
-    srcs = ["workerreport_internal_test.go"],
+    srcs = [
+        "ends_internal_test.go",
+        "removed_internal_test.go",
+        "starts_internal_test.go",
+        "workerreport_internal_test.go",
+    ],
     embed = [":workerreport"],
     deps = [
         "//internal/domain/worker",

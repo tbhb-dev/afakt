@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  What the worker of the certificate says about itself. Only a higher run or a higher sequence in the same run can
+  replace the saved report. A report never creates or renames a worker.
+type: object
+additionalProperties: false
+required: [run, sequence, version, labels, capacity, allocatable, workloadOverhead, conditions]
+properties:
+  run:
+    description: Increases each time the worker starts.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  sequence:
+    description: The number of this report within the run.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  version:
+    description: The worker's version of afakt.
+    type: string
+    minLength: 1
+    maxLength: 128
+  labels: {$ref: ./WorkerReportLabels.yaml}
+  isolationLevel:
+    $ref: ../../../workloads/v1/schemas/IsolationLevel.yaml
+    description: The weaker isolation level of the worker's workloads. A worker without one sends none.
+  capacity:
+    $ref: ../../../workers/v1/schemas/WorkerResources.yaml
+    description: What the computer has.
+  allocatable:
+    $ref: ../../../workers/v1/schemas/WorkerResources.yaml
+    description: What remains for workloads after the owner's reserve.
+  workloadOverhead: {$ref: ../../../workers/v1/schemas/WorkerOverhead.yaml}
+  conditions:
+    description: Whether the worker can take a workload.
+    type: array
+    minItems: 1
+    maxItems: 1
+    items: {$ref: ./WorkerReportCondition.yaml}
+  instances:
+    description: An entry for each instance on this worker, from its preparation until the server has confirmed its end.
+    type: array
+    maxItems: 128
+    items: {$ref: ./WorkerReportInstance.yaml}
+  complete:
+    description: Whether instances has every instance that the worker has.
+    type: boolean
+  control:
+    description: >-
+      The last control number that the worker has stored. The server hands them out for each worker, for
+      reservations, claims, and stops.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb12rf88fb7a61x843q8vd0j
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server has a web UI
+  when: somebody opens a file from a workload there
+  system: server
+  shall: send it as plain text or as a download, and never as a page from its own address
+x-afakt-reason: A script in such a page would run with the web UI's access.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/web-ui-used-by-others.md"
+x-afakt-verification:
+  hostile-page:
+    method: test
+    level: part
+    shows: An HTML file and an SVG file with a script open in a browser as text or as a download, and the script doesn't run.
+  no-guessing:
+    method: test
+    level: part
+    shows: "The answer has `X-Content-Type-Options: nosniff`, and the type is `text/plain` or the file is an attachment."

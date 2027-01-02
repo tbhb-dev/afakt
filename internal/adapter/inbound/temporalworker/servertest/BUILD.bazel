@@ -24,6 +24,7 @@ go_test(
         "//internal/adapter/inbound/temporalworker",
         "//internal/adapter/outbound/temporalserver",
         "//internal/app/agent",
+        "//internal/app/workload",
         "//internal/domain/agent",
         "//internal/domain/typeid",
         "//internal/domain/workload",

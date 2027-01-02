@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.afakt.server-next</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>Umask</key>
+    <integer>63</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>AFAKT_NEXT_CONFIG</key>
+        <string>__HOME__/afakt-next/server.toml</string>
+    </dict>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__HOME__/Library/Application Support/dev.afaktup-next/current/afakt-server-next</string>
+        <string>--data-dir</string>
+        <string>__HOME__/afakt-next/server</string>
+        <string>--secrets-key-file</string>
+        <string>__HOME__/afakt-next/secrets.key</string>
+        <string>--health-address</string>
+        <string>127.0.0.1:9450</string>
+    </array>
+    <key>StandardOutPath</key>
+    <string>__HOME__/afakt-next/server.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/afakt-next/server.log</string>
+</dict>
+</plist>

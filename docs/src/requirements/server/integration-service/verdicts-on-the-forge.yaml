@@ -20,11 +20,11 @@ x-afakt-verification:
   same-account:
     method: test
     level: part
-    shows: afakt opens a pull on the forge, and an agent in another session approves its head. The forge shows a check that passed. A rule for the target branch that needs this check then lets the pull merge.
+    shows: afakt opens a pull on the forge, and another agent approves its head. The forge shows a check that passed. A rule for the target branch that needs this check then lets the pull merge.
   changes-requested:
     method: test
     level: part
-    shows: After the verdict `changes-requested`, the check on the forge has failed, and links to the findings.
+    shows: After the verdict `ChangesRequested`, the check on the forge has failed, and links to the findings.
   new-head:
     method: test
     level: part

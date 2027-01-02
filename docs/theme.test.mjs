@@ -40,7 +40,7 @@ try {
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
-    "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Secrets", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
+    "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Artifacts", "Secrets", "MCP gateway", "MCP server", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
     "Events", "GitHub webhooks",
     "Project management", "Work management",
     "Incident management", "Problem management", "Change management", "Release management",
@@ -55,6 +55,18 @@ try {
   })
   assert.equal(sidebarItems.design.indexOf("/knowledge/design/rules/"), sidebarItems.design.indexOf("Components") + 1)
   assert.deepEqual(sidebarItems.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
+  const looks = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+    const look = element => (({ fontWeight, fontSize, color }) => `${fontWeight} ${fontSize} ${color}`)(getComputedStyle(element))
+    const link = path => look(sidebar.querySelector(`a[href="/knowledge/${path}/"]`))
+    return {
+      section: look(sidebar.querySelector("ul ul summary .group-label > span")),
+      catalogs: ["design/rules", "engineering/constraints", "engineering/faults", "engineering/requirements",
+        "engineering/rules", "engineering/systems", "product/needs", "product/objects", "terms"].map(link),
+      drafts: ["engineering/rules/drafts", "terms/drafts"].map(link),
+    }
+  })
+  assert.deepEqual([...new Set(looks.catalogs)], [looks.section], "Lists of records look like sections in the sidebar")
+  assert.ok(!looks.drafts.includes(looks.section), "Drafts look like pages in the sidebar")
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
@@ -322,7 +334,7 @@ try {
         return {
           panel: getComputedStyle(content.closest(".content-panel")).padding,
           column: size(content)[0],
-          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")]
+          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img, :scope > p > [data-d2-links] > a[data-lightbox] img")]
             .map(node => [...size(node), node.matches("img") ? Number(node.getAttribute("width")) : 624]),
         }
       })
@@ -350,12 +362,12 @@ try {
     frame.querySelector(".copy").getBoundingClientRect().top >= frame.querySelector("pre").getBoundingClientRect().bottom),
   "The copy button is below the code on a phone")
   await visit("knowledge/terms/")
-  await page.getByLabel("Filter terms").fill("lease")
-  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
-  const match = await page.locator("[data-term-results] dt a").first().boundingBox()
+  await page.getByRole("searchbox", { name: "Search terms" }).fill("lease")
+  await page.locator(".catalog [role=status]").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
+  const match = await page.locator(".catalog .best a").first().boundingBox()
   assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
   await visit("knowledge/engineering/requirements/")
-  const labelHeights = await page.locator(".catalog fieldset label").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  const labelHeights = await page.locator(".catalog fieldset label:not([hidden])").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
   assert.ok(labelHeights.length && labelHeights.every(height => height >= 24), `Filter labels are 24px high: ${labelHeights}`)
   await page.setViewportSize({ width: 1024, height: 768 })
   await visit("knowledge/design/cli/waiting-and-progress/")

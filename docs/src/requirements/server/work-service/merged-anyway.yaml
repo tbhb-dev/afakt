@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: somebody merges a pull on the forge without the verdicts or checks that it needs
   system: work service
-  shall: record what was missing, and tell the operator
+  shall: record what was missing, tell the operator, and have a head without a verdict reviewed
 x-afakt-reason: Nobody can undo the merge, so somebody has to look at the code afterward.
 x-afakt-relations:
   derived-from:
@@ -18,4 +18,8 @@ x-afakt-verification:
   changes-requested:
     method: test
     level: part
-    shows: Somebody merges a pull on the forge, although a review has the verdict `changes-requested`. The merge in afakt names that verdict, and the operator gets a message about it.
+    shows: Somebody merges a pull on the forge, although a review has the verdict `ChangesRequested`. The merge in afakt names that verdict, and the operator gets a message about it.
+  without-a-verdict:
+    method: test
+    level: part
+    shows: Somebody merges a pull on the forge before anybody has judged it. A review of the merged head starts, and its finding that blocks becomes a `Defect`.

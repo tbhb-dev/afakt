@@ -10,6 +10,5 @@ git bundle unbundle .git/copy.bundle >/dev/null
 rm .git/copy.bundle
 git config user.name 'afakt workload'
 git config user.email workload@afakt.internal
-git symbolic-ref HEAD refs/heads/copy
 git read-tree --reset -u "$3"
-git update-ref refs/heads/copy "$3"
+git update-ref --no-deref HEAD "$3"

@@ -57,6 +57,14 @@ linters:
         - go.opentelemetry.io/otel/exporters/prometheus
     gocognit:
       min-complexity: 15
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        # oapi-codegen has a handler return its response as an interface.
+        - ^go\.tbhb\.dev/afakt/internal/httpapi/.+ResponseObject$
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -84,10 +92,44 @@ linters:
         - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
           pkg: '^crypto/tls$'
           msg: "make the connection inside faults.Call or faults.Retry"
+        - pattern: '^(fmt\.Print(f|ln)?|print(ln)?)$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^os\.(Exit|NewFile|Stdout|Stderr)$'
+          pkg: '^os$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^(syscall|unix|windows|plan9)\.(Exit(Process)?|Stdout|Stderr|GetStdHandle|Write(File)?)$'
+          pkg: '^(syscall|golang\.org/x/sys/(unix|windows|plan9))$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^slog\.(Debug|Info|Warn|Error|Log|LogAttrs|Default)(Context)?$'
+          pkg: '^log/slog$'
+          msg: "Return errors, and write to the factory's streams"
+        # M44 of RFC 0018.
+        - pattern: '^net\.(Listen(|IP|MulticastUDP|Packet|TCP|UDP|Unix|Unixgram)|ListenConfig(\.Listen(Packet)?)?)$'
+          pkg: '^net$'
+          msg: &listener "open no listener here: take a net.Listener from a program's package or an osdrivers"
+        - pattern: '^tls\.Listen$'
+          pkg: '^crypto/tls$'
+          msg: *listener
+        - pattern: '^http\.(Server\.)?ListenAndServe(TLS)?$'
+          pkg: '^net/http$'
+          msg: *listener
     depguard:
       rules:
         "domain":
-          files: ["**/internal/domain/**/*.go"]
+          files:
+            - "**/internal/domain/**/*.go"
+            # RFC 0018's places for the same code. A module's config.go reads what a
+            # program starts with, and its registry.go is where other modules plug in.
+            - "**/internal/modules/*/internal/domain/**.go"
+            - "**/internal/modules/*/{actions,events}/**.go"
+            - "**/internal/modules/*/*.go"
+            - "!**/internal/modules/*/{config,registry}{,_*}.go"
+            - "!**/internal/modules/faults/*.go"
+            - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
+            - "**/internal/platform/egress/{address,network}{,_test}.go"
+            - "**/internal/platform/ownership/status{,_test}.go"
+            - "**/pdk/go/ownership/status{,_test}.go"
           deny:
             - pkg: net/http
             - pkg: database/sql
@@ -98,13 +140,28 @@ linters:
         # This leaves out the code that still needs the import. Whoever moves
         # that code deletes its line here.
         "domain i/o":
-          files: ["**/internal/domain/**/*.go", "!**/internal/domain/port/*.go"]
+          # A module's root can declare an interface that takes a context, such as
+          # audit's Logger, so these are only for the folders.
+          files:
+            - "**/internal/domain/**/*.go"
+            - "!**/internal/domain/port/*.go"
+            - "**/internal/modules/*/internal/domain/**.go"
+            - "**/internal/modules/*/{actions,events}/**.go"
+            - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
+            - "**/internal/platform/egress/{address,network}{,_test}.go"
+            - "**/internal/platform/ownership/status{,_test}.go"
+            - "**/pdk/go/ownership/status{,_test}.go"
           deny:
             - pkg: context$
             - pkg: net$
         "application":
           list-mode: lax
-          files: ["**/internal/app/**/*.go"]
+          files:
+            - "**/internal/app/**/*.go"
+            - "**/internal/modules/*/internal/app/**.go"
+            - "**/internal/platform/ownership/ownership{,_test}.go"
+            - "**/pdk/go/ownership/ownership{,_test}.go"
           allow:
             - go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
           deny:
@@ -118,6 +175,120 @@ linters:
               desc: "a command calls the use case"
             - pkg: go.tbhb.dev/afakt/internal/bootstrap
               desc: "a composition root wires the use case"
+            - pkg: go.tbhb.dev/afakt/internal/platform/config
+              desc: "take the values that the use case needs"
+            - pkg: go.tbhb.dev/afakt/internal/platform/osdrivers
+              desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/pdk/go/osdrivers
+              desc: "declare the interface that the use case needs beside it"
+        # M22 of RFC 0018. The platform packages on the list only hold values.
+        "domain of a module":
+          list-mode: lax
+          files:
+            - "**/internal/modules/*/internal/domain/**.go"
+            - "**/internal/platform/{bytesize,history,typeid}/**.go"
+            - "**/pdk/go/{bytesize,typeid}/**.go"
+            - "**/internal/platform/egress/{address,network}{,_test}.go"
+            - "**/internal/platform/ownership/status.go"
+            - "**/pdk/go/ownership/status.go"
+          allow:
+            - go.tbhb.dev/afakt/internal/platform/bytesize$
+            - go.tbhb.dev/afakt/internal/platform/egress$
+            - go.tbhb.dev/afakt/internal/platform/history$
+            - go.tbhb.dev/afakt/internal/platform/typeid$
+            - go.tbhb.dev/afakt/pdk/go/bytesize$
+            - go.tbhb.dev/afakt/pdk/go/typeid$
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/platform/
+              desc: "domain code imports only platform packages of values (M22)"
+            - pkg: go.tbhb.dev/afakt/pdk/go/
+              desc: "domain code imports only platform packages of values (M22)"
+            - pkg: os/
+              desc: &no-io-desc "domain code does no input or output (M22)"
+            - pkg: syscall$
+              desc: *no-io-desc
+            - pkg: log/syslog
+              desc: *no-io-desc
+            - pkg: net/rpc
+              desc: *no-io-desc
+            - pkg: net/smtp
+              desc: *no-io-desc
+        # M23 of RFC 0018. Only the folders left out here import a library from
+        # outside afakt. A test is free to.
+        "outside libraries":
+          list-mode: strict
+          files:
+            - "**/internal/{modules,platform}/**.go"
+            - "**/pdk/go/**.go"
+            - "!$test"
+            - "!**/internal/{modules,platform}/**/*test/**"
+            - "!**/pdk/go/**/*test/**"
+            - "!**/pdk/go/{health,osdrivers,problemdetails}/**"
+            - "!**/internal/modules/*/internal/{activities,adapters,cli,commands,guest,mcp,osdrivers,wiring,workflows}/**"
+            - "!**/internal/modules/*/{af,afakt,afaktdev,afaktentrypoint,afaktguest,afaktguestinit}/**"
+            - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktwatchdog,afaktworker,afaktworkload,afaktworkloadproxy}/**"
+            - "!**/internal/modules/*/config{,_*}.go"
+            # Packages for one job that use a library.
+            - "!**/internal/modules/afaktdev/internal/{genapi,genfaults,scanvulns}/**"
+            - "!**/internal/modules/afaktdistrib/internal/app/**"
+            - "!**/internal/modules/faults/**"
+            - "!**/internal/modules/forge/internal/prsize/**"
+            - "!**/internal/modules/github/internal/webhook/**"
+            - "!**/internal/modules/workloads/internal/entrypoint/**"
+            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
+            - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
+            - "!**/internal/platform/retry/**"
+            - "!**/internal/platform/spiffe/*.go"
+            - "!**/internal/platform/spiffe/guestcheck/*.go"
+            - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
+            # "crypto building blocks" lets only internal/platform/certroots import this one.
+            - golang.org/x/crypto/x509roots/fallback$
+        # The libraries of the package that "outside libraries" leaves out for them.
+        "identity libraries":
+          list-mode: strict
+          files:
+            - "**/internal/platform/spiffe/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
+            - github.com/go-jose/go-jose/v4
+            - github.com/spiffe/go-spiffe/v2
+        # The guest's program links this package, so it gets no go-jose.
+        "guest check libraries":
+          list-mode: strict
+          files:
+            - "**/internal/platform/spiffe/guestcheck/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
+            - github.com/spiffe/go-spiffe/v2
+        "database drivers":
+          files:
+            - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
+            - "**/sdk/**.go"
+            - "**/pdk/go/**.go"
+            - "**/cmd/{*-next,afakt-dev,afakt-entrypoint,afakt-release}/**.go"
+            - "!**/internal/platform/database/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: &database "only internal/platform/database imports a database driver (M23)"
+            - pkg: github.com/lib/pq
+              desc: *database
+            - pkg: github.com/mattn/go-sqlite3
+              desc: *database
+            - pkg: modernc.org/sqlite
+              desc: *database
+        "public packages":
+          files:
+            - "**/pdk/go/**.go"
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/
+              desc: "public packages do not import internal packages"
         "all files":
           deny:
             - pkg: go.tbhb.dev/tbhbdev
@@ -133,6 +304,22 @@ linters:
               desc: "Use math/rand/v2 instead"
             - pkg: golang.org/x/net/bpf
               desc: "only a test runs a BPF program here"
+        # afaktdistribtest is test support and may import vmimagetest.
+        "testutil":
+          files:
+            - "!$test"
+            - "!**/internal/modules/afaktdistrib/afaktdistribtest/*.go"
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
+        "afaktdistribtest testutil":
+          list-mode: lax
+          files:
+            - "**/internal/modules/afaktdistrib/afaktdistribtest/*.go"
+            - "!$test"
+          allow:
+            - go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest$
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
@@ -211,26 +398,64 @@ linters:
   exclusions:
     paths: ['^vendor/']
     rules:
-      - path-except: '(^|/)internal/domain/'
+      - path-except: "(^|/)internal/domain/|(^|/)internal/modules/[^/]+/((actions|events)/|[^/]+\\.go$)|\
+          (^|/)internal/platform/((bytesize|history|typeid)/|egress/(address|network)(_test)?\\.go$|\
+          ownership/status(_test)?\\.go$)|(^|/)pdk/go/((bytesize|typeid)/|ownership/status(_test)?\\.go$)"
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
+      # Fault handling wraps calls with deadlines and timestamps its reports.
+      - path: '(^|/)internal/modules/faults/[^/]+\.go$'
+        linters: [forbidigo]
+        text: 'Pass the clock into domain code'
+      # go-cli-008: commands don't print past their factory's streams or exit. Their tests may.
+      - path-except: "^internal/(cmd|cmdutil)/|^internal/modules/[^/]+/internal/(cli|commands)/|\
+          ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
+          ^internal/modules/afaktdistrib/internal/adapters/notices/|\
+          ^internal/platform/(cli|dropwriter|testutil/cli)/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/"
+        linters: [forbidigo]
+        text: "factory's streams"
+      # A new program's main.go passes its streams on, and exits, and cli.Current reads
+      # them for it.
+      - path: "^internal/platform/cli/process\\.go$|\
+          ^internal/(cmd|cmdutil)/.*_test\\.go$|\
+          ^(internal/(modules|platform)|cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release))/.*_test\\.go$|\
+          ^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/main(_linux)?\\.go$"
+        linters: [forbidigo]
+        text: "factory's streams"
       # Only a command's entry package reads these, and passes them on.
-      - path-except: '^internal/cmd/'
+      - path-except: "^internal/cmd/|^internal/modules/[^/]+/internal/(cli|commands)/|\
+          ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
+          ^internal/modules/afaktdistrib/internal/adapters/notices/|\
+          ^internal/platform/(cli|dropwriter)/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/"
         linters: [forbidigo]
         text: "Take it from the command's factory"
-      - path: '(_test\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\.go$)'
+      - path: "(_test\\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\\.go$|\
+          ^cmd/(af|afakt|afaktup)-next/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/main(_linux)?\\.go$|\
+          ^internal/platform/cli/process\\.go$)"
         linters: [forbidigo]
         text: "Take it from the command's factory"
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
+      - path: "(_test\\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\\.go$|(^|/)internal/guest/|\
+          ^internal/platform/testutil/vmimagetest/[^/]+\\.go$|^internal/httpapi/guest/)"
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Its server stands in for a model provider in tests.
-      - path: '^internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+      - path: '^internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [forbidigo]
         text: 'inside faults\.Call'
+      # M44: a test passes its own listener, and modules and PDK packages keep listeners in osdrivers.
+      - path-except: '(^|/)(internal/modules/[^/]+/internal|pdk/go)/'
+        linters: [forbidigo]
+        text: 'open no listener here'
+      - path: '(^|/)internal/modules/[^/]+/internal/([^/]+/)*osdrivers/|(^|/)pdk/go/osdrivers/|_test\.go$'
+        linters: [forbidigo]
+        text: 'open no listener here'
+      # The copied health server opens its own loopback listener.
+      - path: '^pdk/go/health/health\.go$'
+        linters: [forbidigo]
+        text: 'open no listener here'
       # Reason: prints a failed update's retry time for a person (time-007).
-      - path: '^internal/app/update/update\.go$'
+      - path: '^internal/(app/update/update|modules/afaktdistrib/internal/app/release_update)\.go$'
         linters: [gosmopolitan]
         text: '^usage of time\.Local$'
       # The tools in rules/go, which has a copy of this file. Each entry names its
@@ -273,20 +498,66 @@ linters:
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
+      - path: '(^|/)internal/modules/models/internal/adapters/llmproxy/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
       - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
+      - path: '(^|/)internal/modules/models/internal/adapters/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
+      - path: '(^|/)internal/modules/workloads/internal/adapters/bootfiles/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes and reads a key that lasts
+      - path: '(^|/)internal/platform/keystore/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
+      # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
+      - path: '(^|/)internal/modules/github/internal/webhook/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
+      # Reason: reads the SSH key that a person stores, to check its type and size
+      - path: '(^|/)internal/adapter/outbound/secretprovider/sshkey/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/ed25519|crypto/rsa|golang.org/x/crypto/ssh)' \
+          is not allowed from list 'crypto building blocks'"
+      # Reason: reads the SSH key that a person stores, to check its type and size
+      - path: '(^|/)internal/modules/secrets/internal/adapters/sshkey/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/ed25519|crypto/rsa|golang.org/x/crypto/ssh)' \
+          is not allowed from list 'crypto building blocks'"
+      # Reason: reads the RSA key of a GitHub App, to check its size
+      - path: '(^|/)internal/adapter/outbound/secretprovider/githubapp/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/rsa)' is not allowed from list 'crypto building blocks'"
+      # Reason: reads the RSA key of a GitHub App, to check its size
+      - path: '(^|/)internal/modules/secrets/internal/adapters/githubapp/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/rsa)' is not allowed from list 'crypto building blocks'"
       # Reason: signs and parses Ed25519 keys for TUF release metadata
       - path: '(^|/)internal/adapter/outbound/releaselist/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: signs and parses Ed25519 keys for TUF release metadata
+      - path: '(^|/)internal/modules/afaktdistrib/internal/adapters/releaselist/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: signs and parses Ed25519 keys for TUF release metadata
+      - path: '(^|/)internal/modules/afaktdistrib/afaktrelease/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
@@ -297,23 +568,84 @@ linters:
       - path: '(^|/)internal/adapter/outbound/releasetest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the keys of a test's own list, which releaselist signs
+      - path: '(^|/)internal/modules/afaktdistrib/afaktdistribtest/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata
       - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce
+      - path: '(^|/)internal/adapter/outbound/secretstore/encrypted/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/aes|crypto/cipher)' is not allowed from list 'crypto building blocks'"
+      # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce
+      - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/encrypted/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/aes|crypto/cipher)' is not allowed from list 'crypto building blocks'"
       # Reason: calls macOS Security.framework keychain APIs via cgo
       - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls macOS Security.framework keychain APIs via cgo
+      - path: '(^|/)internal/platform/osdrivers/secretstore/macos/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows Credential Manager functions in advapi32.dll with struct pointers
+      - path: '(^|/)internal/platform/osdrivers/secretstore/windows/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
       - path: '(^|/)internal/driver/windows/hcs/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/hcs/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows job, thread, and process APIs with struct pointers
+      - path: '(^|/)internal/platform/osdrivers/windows/jobobject/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows job, thread, and process APIs with struct pointers
+      - path: '(^|/)pdk/go/osdrivers/windows/jobobject/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/linux/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls the macOS sandbox_init function without cgo, with pointers to C strings
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/macos/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: holds the trusted certificate authorities that a sandboxed proxy can't read from files
+      - path: '(^|/)internal/platform/certroots/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(golang\\.org/x/crypto/x509roots/fallback)' \
+          is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows AppContainer and process-attribute functions with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/proxysandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
       - path: '(^|/)internal/driver/linux/vmsandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/linux/vmsandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers
       - path: '(^|/)internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/entrypoint/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

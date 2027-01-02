@@ -29,3 +29,14 @@ func TestFree(t *testing.T) {
 		t.Errorf("a missing folder: %v", err)
 	}
 }
+
+func TestTotalMemory(t *testing.T) {
+	t.Parallel()
+
+	var host hostresources.Host
+
+	total, err := host.TotalMemory()
+	if (err == nil) == (total == 0) {
+		t.Errorf("got %d bytes, %v", total, err)
+	}
+}

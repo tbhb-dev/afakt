@@ -29,7 +29,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Affects | The products, systems, and environments of its cases | Any |
 | Severity | The worst harm that it can do, from 1 to 4 as on the [fault pages](../../../processes/fault-management/fault-pages.md#scores) | 1 |
 | [Explanation](causes.md#explanations) | Why it happens | 0 or 1 |
-| [Workaround](#workaround) | What helps in the meantime | 0 or 1 |
+| [Workarounds](#workaround) | What helps in the meantime | Any |
 | Faults | The [conditions](../fdir/index.md) that play a part in it | Any |
 | [Work items](causes.md#from-the-explanation-to-the-work) | The work that removes a cause, or helps the next time | Any |
 | [Acceptance](#acceptance) | The decision to live with it | 0 or 1 |
@@ -39,6 +39,8 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 A **case** is one failure that belongs to the problem. Most are [incidents](../incident-management/incidents.md). It can also be a failed [launch](../work-management/agents.md), [check](../work-management/reviews.md#checks), or [merge](../work-management/pulls.md#merges), because these cost time too.
 
 **A program can see that two failures look the same,** for example because the same test failed. Only an investigation can show that the cause is the same. If it isn't, the case moves.
+
+**If its incident is `dismissed`, a case stops counting.** That happens after a false alarm, and after a merge with another incident. For a duplicate, the earlier incident is the case, and counts once.
 
 **A hidden failure is a case too.** When a test fails and then passes on the same commit, the check is green, but the cause still exists. A longer time limit or a workaround can also hide a failure.
 
@@ -51,10 +53,10 @@ A program first looks for a problem with the same failure, in any state. If ther
 | Sign | When |
 | --- | --- |
 | An incident without a known cause | When it's [`restored`](../incident-management/incidents.md#states) |
-| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `defect` for the cause |
-| The same failure again, although its cause has a `defect` | At once, even while that one is still open |
+| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `Defect` for the cause |
+| The same failure again, although its cause has a `Defect` | For an incident, when it's `restored`. For any other failure, at once. It doesn't matter whether the `Defect` is still open |
 | A failed launch, check, or merge | The second time within 90 days that it looks the same for another subject |
-| A failure that a finished work item should have ended | At once |
+| A failure that a finished work item should have ended | The same: an incident when it's `restored`, and any other failure at once |
 | The budget of an [objective](../service-levels/budgets.md#when-afakt-acts) runs out, or would within a week or two | At once |
 | Somebody suspects a cause, before anything has failed | At once, with what could happen |
 
@@ -90,7 +92,7 @@ afakt works out the rest from other records:
 | --- | --- | --- |
 | Waiting | It has no reason for [an investigation](#when-somebody-looks-into-it) yet | Another case |
 | Without a known cause | It has no approved explanation, or that one says that the cause is unknown | The investigation, its reviewer, or another case |
-| With a known cause | A work item that removes a cause isn't `done`, or its result isn't in use yet | Whoever works on it |
+| With a known cause | A work item that removes a cause isn't `Done`, or its result isn't in use yet | Whoever works on it |
 | Under watch | The results are in use | [Enough time or tries](#the-watch) without a new case |
 
 ## Workaround
@@ -102,7 +104,7 @@ A **workaround** ends a failure without removing its cause. It says:
 - what it costs or hides,
 - each use, and whether it helped.
 
-**It's a part of the problem, and doesn't need a pull.** Whoever handles an incident can write one. The responder of the next incident gets the workarounds for the same fault, environment, or system, also from accepted problems.
+**It's a part of the problem, and doesn't need a pull.** Whoever handles an incident can write one, and the incident workflow [adds it to the problem](../incident-management/workflows/incident/end.md#after-the-product-works-again). The responder of the next incident gets the workarounds of the problem with the [same key](workflows/gaps.md#gaps-in-the-model), also if it's `accepted`.
 
 **It doesn't give anybody more rights.** A step that alters something is a change, with the usual rules.
 
@@ -110,7 +112,7 @@ A **workaround** ends a failure without removing its cause. It says:
 
 A problem is `solved` under these conditions:
 
-1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `done`.
+1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `Done`.
 2. The result is in use where the cases were. A test only needs the merge. For a service, that means a [deployment](../change-management/environments.md#deployments) in each of these environments, and for a library or an app, a [release](../release-management/releases.md) that people can get.
 3. The [watch](#the-watch) is over without a new case, or the test in its place has passed.
 
@@ -139,7 +141,7 @@ The result is a [verification](../work-management/requirements.md#verifications)
 - **If it comes from an environment without the fix,** the explanation stays, and the fix has to get there too.
 - **A report about an old version of a library doesn't count,** because its users pick the version.
 
-If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `done`.
+If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `Done`.
 
 ## Acceptance
 

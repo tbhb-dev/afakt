@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+caller: "Person, script, or workflow"
+
+agents: Agents layer {
+  task: AgentTask
+  conversation: AgentConversation
+  launch: Launch
+}
+
+workloads: Workloads layer {
+  workload: Workload
+  instance: WorkloadInstance
+}
+
+storage: Storage {
+  disks: "Disks of the workload, with its workspace" {shape: cylinder}
+  snapshot: WorkloadSnapshot {shape: cylinder}
+}
+
+caller -> agents.task: creates
+caller -> agents.conversation: creates
+caller -> workloads.workload: "creates, one-off"
+agents.task -> workloads.workload: "server creates one"
+agents.conversation -> workloads.workload: "server creates one"
+workloads.workload -> workloads.instance: "server creates, one at a time"
+agents.launch -> workloads.instance: runs in one
+workloads.workload -> storage.disks: keeps
+storage.disks -> storage.snapshot: copied into
+storage.snapshot -> workloads.workload: starts a new one

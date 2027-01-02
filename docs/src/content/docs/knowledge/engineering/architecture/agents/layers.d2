@@ -9,17 +9,11 @@ agents: Agents {
   join: "Attribution:\n(workload, boot) to launch"
 }
 
-workspaces: Workspaces {
-  ws: "A workspace from\none commit of a repository"
-}
-
 workloads: Workloads {
-  spec: "Spec: image, command, user,\nports, security level, LLM profile"
+  spec: "Spec: image, command, user,\nports, security level, workspace"
   run: "Main process, files,\nview, delete"
   proof: "Proof of workload and boot"
 }
 
-agents -> workspaces: uses
 agents -> workloads: uses
-workspaces -> workloads: uses
 agents.join -> workloads.proof: reads {style.stroke-dash: 3}

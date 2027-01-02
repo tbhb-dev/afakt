@@ -170,7 +170,7 @@ x-afakt-rules:
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
   - "`go-security-012`: the clients for image and bundle downloads don't set redirects or proxy in their code yet, and keep Go's defaults. Neither do the release trust and feed clients, or the server readiness probe. `afaktup` downloads with the release feed and bundle clients. tbhb-dev/afakt#1798 tracks explicit settings."
-  - "`go-security-016`: the guest sends the text of an unexpected error to the host (`encode` in `internal/guest/hostconn/calls.go`), and the control socket passes it on to the person who runs the workload. This exception ends with tbhb-dev/afakt#1821."
+  - "`go-security-016`: the guest sends the text of an unexpected error to the host (`encode` in `internal/guest/hostconn/answer.go`), and the control socket passes it on to the person who runs the workload. This exception ends with tbhb-dev/afakt#1821."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

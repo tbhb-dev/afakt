@@ -15,6 +15,7 @@ go_library(
         "launch.go",
         "limits.go",
         "outcome.go",
+        "settings.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/agent",
     visibility = ["//:__subpackages__"],
@@ -30,6 +31,7 @@ go_test(
     srcs = [
         "launch_test.go",
         "limits_test.go",
+        "settings_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],

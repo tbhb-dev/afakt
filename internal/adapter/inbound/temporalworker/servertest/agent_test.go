@@ -7,7 +7,6 @@ package servertest_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -32,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	app "go.tbhb.dev/afakt/internal/app/agent"
+	local "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -116,11 +116,11 @@ func absentWorkload(context.Context, string) (workload.LocalView, error) {
 
 func pollAgent(
 	t *testing.T, conn client.Client, entry any, harness *activities.AgentHarness,
-	fatal chan<- error, cancel context.CancelFunc, wait func(context.Context) error,
-) func() {
+	gate temporalworker.Gate,
+) {
 	t.Helper()
 
-	opts, err := temporalworker.AgentWorkerOptions(fatal, cancel, wait)
+	opts, err := temporalworker.PollOptions(gate, func(err error) { t.Error(err) })
 	check(t, err)
 
 	opts.MaxHeartbeatThrottleInterval = 50 * time.Millisecond
@@ -129,11 +129,43 @@ func pollAgent(
 	registry.RegisterActivity(harness)
 	check(t, registry.Start())
 	t.Cleanup(registry.Stop)
-
-	return registry.Stop
 }
 
-func noSlotWait(context.Context) error { return nil }
+// gateOf is a worker's gate over the lock that slot tries.
+func gateOf(slot local.Slot) *local.Gate {
+	return local.NewGate(slot, "darwin_arm64", slog.Default())
+}
+
+// lockSlot is the slot of a test: the lock at path, or always free without one.
+type lockSlot struct {
+	path      string
+	contended func() // Gets each look that finds the lock held.
+}
+
+func (s lockSlot) Held(context.Context) (workload.Locks, error) {
+	var found workload.Locks
+
+	if s.path == "" {
+		return found, nil
+	}
+
+	lock, err := files.TryLock(s.path, files.Shared)
+
+	switch {
+	case errors.Is(err, files.ErrLocked):
+		s.contended()
+
+		found.Held = []string{"first"}
+	case err == nil:
+		err = lock.Unlock()
+	case errors.Is(err, os.ErrNotExist): // Before the test takes it.
+		err = nil
+	}
+
+	return found, errors.Join(err)
+}
+
+func freeGate() *local.Gate { return gateOf(lockSlot{path: "", contended: nil}) }
 
 //nolint:cyclop // Verify the received result fields and the placement in one fixture.
 func TestAgentWorker(t *testing.T) {
@@ -173,7 +205,7 @@ func TestAgentWorker(t *testing.T) {
 		var harness activities.AgentHarness
 
 		harness.Worker, harness.Run = name, appRunner.Launch
-		pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, workflow.AgentLauncher, &harness, freeGate())
 	}
 
 	// Submit to both queues in a mixed order before reading. The first launch came before polling.
@@ -372,7 +404,7 @@ func TestAgentTimeouts(t *testing.T) {
 			return late
 		}
 
-		pollAgent(t, conn, entry, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, entry, &harness, freeGate())
 		t.Cleanup(func() { close(release) })
 
 		run := runAgent(ctx, conn, launchFor(scenario.name), entry, 10*time.Second)
@@ -523,38 +555,6 @@ func TestAgentSlotWait(t *testing.T) {
 	}
 }
 
-func lockWaiter(
-	lockPath string, waiting chan<- struct{}, expire <-chan struct{},
-) func(context.Context) error {
-	contended := sync.OnceFunc(func() { close(waiting) })
-
-	return func(ctx context.Context) error {
-		return files.Poll(ctx, func() error {
-			lock, err := files.TryLock(lockPath, files.Exclusive)
-			switch {
-			case err == nil:
-				return errors.Join(lock.Unlock())
-			case !errors.Is(err, files.ErrLocked):
-				return errors.Join(err)
-			}
-
-			contended()
-
-			if expire == nil {
-				return files.ErrLocked
-			}
-
-			// This test drives the timeout after it has observed the queued launch and the held lock.
-			select {
-			case <-expire:
-				return fmt.Errorf("clear slot: %w", context.DeadlineExceeded)
-			case <-ctx.Done():
-				return errors.Join(ctx.Err())
-			}
-		})
-	}
-}
-
 type slotHarnessProbe struct {
 	firstStarted, secondStarted chan struct{}
 	finishFirst                 func()
@@ -651,8 +651,9 @@ func checkSlotWaitCase(
 	waiting := make(chan struct{})
 
 	harness, probe := newSlotHarness(name, outcome, reason)
-	wait := lockWaiter(lockPath, waiting, nil)
-	pollAgent(t, conn, workflow.AgentLauncher, harness, nil, t.Fail, wait)
+	contended := sync.OnceFunc(func() { close(waiting) })
+	pollAgent(t, conn, workflow.AgentLauncher, harness,
+		gateOf(lockSlot{path: lockPath, contended: contended}))
 
 	runs := queueSlotLaunches(ctx, t, conn, name, lockPath, probe)
 	if name == slotCancel {
@@ -680,64 +681,4 @@ func checkSlotWaitCase(
 	if second.Outcome != agent.Succeeded || probe.calls.Load() != 2 {
 		t.Fatalf("second=%+v calls=%d", second, probe.calls.Load())
 	}
-}
-
-// V2 (#1906): expiry while a flock is held stops the worker and leaves the
-// second launch queued. go-testing-023: this uses real Temporal and OS lock
-// events, with a watchdog for the fixture and explicit control of expiry.
-func TestAgentSlotTimeout(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
-	defer cancel()
-
-	srv := startTemporal(t, "agent-slot-timeout")
-
-	conn, name := srv.Client, "slot-stuck"
-	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
-	waiting, expire := make(chan struct{}), make(chan struct{})
-	fatal := make(chan error, 1)
-
-	stopped, stopWorker := context.WithCancel(t.Context())
-	defer stopWorker()
-
-	harness, probe := newSlotHarness(name, agent.Succeeded, "")
-	stop := pollAgent(t, conn, workflow.AgentLauncher, harness, fatal, stopWorker,
-		lockWaiter(lockPath, waiting, expire))
-
-	runs := queueSlotLaunches(ctx, t, conn, name, lockPath, probe)
-	probe.finishFirst()
-
-	var first agent.Result
-
-	check(t, runs.first.Get(ctx, &first))
-
-	if first.Outcome != agent.Succeeded {
-		t.Fatalf("first=%+v, want succeeded", first)
-	}
-
-	requireSlotWait(ctx, t, waiting, probe.secondStarted)
-	requireQueuedLaunch(ctx, t, conn, runs.second)
-	close(expire)
-
-	select {
-	case <-stopped.Done():
-	case <-probe.secondStarted:
-		t.Fatal("second launch started after expiry while the slot lock was held")
-	case <-ctx.Done():
-		t.Fatalf("worker did not stop after slot expiry: %v", ctx.Err())
-	}
-
-	// AgentWorkerOptions sends the fatal error before it cancels the worker.
-	select {
-	case err := <-fatal:
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("fatal=%v, want DeadlineExceeded", err)
-		}
-	default:
-		t.Fatal("worker stopped without reporting the slot deadline")
-	}
-
-	stop()
-	requireQueuedLaunch(ctx, t, conn, runs.second)
 }

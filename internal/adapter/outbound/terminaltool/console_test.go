@@ -101,6 +101,38 @@ func TestNoTerminal(t *testing.T) {
 	}
 }
 
+// A terminal whose descriptor is too high to wait for stays as it is.
+//
+//nolint:paralleltest // It takes every low file descriptor.
+func TestRawHighDescriptor(t *testing.T) {
+	// Linux and macOS can't wait with select for a descriptor from 1024 on.
+	for highest := uintptr(0); highest < 1024; {
+		file, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = file.Close() })
+
+		highest = file.Fd()
+	}
+
+	_, slave := openSized(t)
+	before, stateErr := term.GetState(int(slave.Fd()))
+
+	console, err := terminaltool.Terminal{}.Raw(t.Context(), slave)
+	after, afterErr := term.GetState(int(slave.Fd()))
+
+	if err == nil || console != nil || !reflect.DeepEqual(before, after) {
+		t.Errorf("descriptor %d: console %v, %v", slave.Fd(), console, err)
+	}
+
+	failed := errors.Join(stateErr, afterErr)
+	if failed != nil {
+		t.Error(failed)
+	}
+}
+
 // checkReads wants a read without a key to end by itself, because a session has to
 // end between two keys.
 func checkReads(t *testing.T, console app.Console, master *os.File) {

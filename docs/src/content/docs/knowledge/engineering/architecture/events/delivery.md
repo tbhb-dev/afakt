@@ -9,6 +9,12 @@ generated:
   at: "2026-12-28T15:20:00Z"
 tags: [afakt, events, architecture]
 sidebar: {label: Delivery, order: 2}
+x-afakt-paths:
+  - internal/adapter/outbound/nats/bus.go
+  - internal/adapter/outbound/nats/external.go
+  - internal/adapter/outbound/nats/streams.go
+  - internal/platform/events/
+  - internal/modules/github/internal/adapters/nats/
 x-afakt-relations:
   describes:
     - "../../../../../../requirements/server/event-for-each-change.yaml"
@@ -16,6 +22,7 @@ x-afakt-relations:
     - "../../../../../../requirements/server/reader-was-away.yaml"
     - "../../../../../../requirements/server/event-for-allowed-reader.yaml"
     - "../../../../../../requirements/server/nats-connection-protected.yaml"
+    - "../../../../../../requirements/server/service-comes-back.yaml"
     - "../../../../../../constraints/nats-confirms-before-disk.yaml"
 ---
 
@@ -24,7 +31,7 @@ x-afakt-relations:
 
 # Event delivery
 
-This page is for people and agents who build the outbox, the relay, or a reader. It describes a proposal. Today the server only creates the stream for external events at its start, and afakt doesn't publish to it yet.
+This page is for people and agents who build the outbox, the relay, or a reader. It describes a proposal. Today the server creates the stream for external events at its start, and the webhook receiver publishes the events of pull requests to it. afakt has no reader for them yet.
 
 ## From a change to the stream
 
@@ -41,7 +48,7 @@ This page is for people and agents who build the outbox, the relay, or a reader.
 
 A webhook has no change in afakt's database yet, so it doesn't use the outbox. The receiver checks the signature and publishes the external event. As soon as NATS has confirmed it, the receiver answers. It never asks the database. GitHub gives up on a delivery after ten seconds, so a slow database would cost deliveries.
 
-**The integration service finds the project,** because it has the table that says which repository belongs to which project. If no project has the repository, it only confirms and counts the event. That's normal, because an organization can install a GitHub App for all its repositories.
+**The integration service finds the project,** because it has the table that says which repository belongs to which project. If no project has the repository, it only confirms and counts the event. That's normal, because an organization's webhook delivers the events of all its repositories.
 
 ## Streams
 

@@ -4,6 +4,7 @@
 package webhook_test
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,15 +18,13 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/domain/event"
 )
 
 func TestWebhookSecretFile(t *testing.T) {
 	t.Parallel()
 
 	const key = "signing-key"
-
-	const body = `{"ref":"refs/heads/main","after":"0123456789abcdef0123456789abcdef01234567",` +
-		`"repository":{"full_name":"org/project","default_branch":"main"}}`
 
 	for _, testCase := range []struct{ name, contents, key string }{
 		{"plain", key, key},
@@ -55,16 +54,18 @@ func TestWebhookSecretFile(t *testing.T) {
 			}
 
 			mac := hmac.New(sha256.New, []byte(testCase.key))
-			_, _ = mac.Write([]byte(body))
+			_, _ = mac.Write([]byte(payload))
 
 			req := httptest.NewRequestWithContext(
-				t.Context(), http.MethodPost, "/webhooks/github", strings.NewReader(body),
+				t.Context(), http.MethodPost, "/webhooks/github", strings.NewReader(payload),
 			)
-			req.Header.Set("X-Github-Event", "push")
+			req.Header.Set("X-Github-Event", "pull_request")
+			req.Header.Set("X-Github-Delivery", "72d3162e")
 			req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 
 			resp := httptest.NewRecorder()
-			webhook.Handler(t.Context(), slog.New(slog.DiscardHandler), secret)(resp, req)
+			webhook.GitHub(slog.New(slog.DiscardHandler), secret,
+				func(context.Context, event.External) error { return nil })(resp, req)
 
 			if resp.Code != http.StatusAccepted {
 				t.Errorf("webhook status %d, want %d", resp.Code, http.StatusAccepted)

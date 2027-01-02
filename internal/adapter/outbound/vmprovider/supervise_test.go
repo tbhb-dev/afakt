@@ -13,7 +13,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -174,7 +173,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 		return nil
 	})
 
-	err := recordMain(dir, func(exit mainExit, over <-chan struct{}) error {
+	err := recordMain(dir, nil, func(exit mainExit, over <-chan struct{}) error {
 		go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
 
 		time.AfterFunc(runs, func() { exit.report(7) })
@@ -197,10 +196,9 @@ func exitFolder(t *testing.T, recorded bool) (string, int) {
 		return dir, 7
 	}
 
-	err := os.Mkdir(filepath.Join(dir, exitedRecord+".new"), privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Without the right to write in it, the folder gets no new file.
+	chmod(t, dir, 0o500)
+	t.Cleanup(func() { chmod(t, dir, privateDir) })
 
 	return dir, 0
 }

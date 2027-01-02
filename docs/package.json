@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@types/react": "19.3.4",
     "axe-core": "4.14.1",
     "playwright": "1.66.0",
     "mdast-util-to-string": "4.0.0",
@@ -10,7 +11,7 @@
     "remark-mdx": "3.1.1",
     "remark-parse": "11.0.0",
     "unified": "11.0.5",
-    "vite": "8.4.2"
+    "vite": "8.4.6"
   },
   "dependencies": {
     "@afakt/starlight-as-markdown": "workspace:*",
@@ -23,16 +24,16 @@
     "@afakt/starlight-theme": "workspace:*",
     "@afakt/tokens": "workspace:*",
     "@astrojs/markdown-remark": "7.4.0",
-    "@astrojs/markdown-satteri": "0.5.0",
+    "@astrojs/markdown-satteri": "0.5.1",
     "yaml": "2.9.1",
     "parse5": "8.1.1",
     "@astrojs/starlight": "0.43.4",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "pagefind": "1.5.2",
-    "astro": "7.5.2",
+    "astro": "7.5.3",
     "@afakt/ui": "workspace:*",
-    "@astrojs/react": "7.1.10",
+    "@astrojs/react": "7.1.11",
     "@storybook/react": "11.0.5",
     "colorjs.io": "0.7.1",
     "react": "19.3.1",

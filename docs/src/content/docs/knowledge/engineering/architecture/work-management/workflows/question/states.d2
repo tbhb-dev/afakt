@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+Answered: Answered {
+  style.double-border: true
+}
+Withdrawn: Withdrawn {
+  style.double-border: true
+}
+
+start -> Searching: somebody asks
+Searching -> Offering: "an earlier answer,\nand the asker still runs"
+Searching -> Open: "nothing found, or the\nasker's launch is over"
+Offering -> Withdrawn: that answer is enough
+Offering -> Open: "still needed, or\nno reply in time"
+Open -> Answered: the person answers
+Open -> Withdrawn: "nobody needs\nit any more"

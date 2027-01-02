@@ -36,7 +36,7 @@ What a kind of destination allows isn't a setting, because the integration knows
 
 | Kind | How a channel looks there | What a withdrawal does |
 | --- | --- | --- |
-| Package registry | A tag such as `latest`, or a version with a suffix such as `-beta.1` | Marks the version. npm then [shows a warning](https://docs.npmjs.com/deprecating-and-undeprecating-packages-or-package-versions/), and with PyPI, [only exact requests](https://docs.pypi.org/project-management/yanking/) still get it |
+| Package registry | A tag such as `latest`, or a version with a suffix such as `-beta.1`. The upload sets either one in the same write | Marks the version. npm then [shows a warning](https://docs.npmjs.com/deprecating-and-undeprecating-packages-or-package-versions/), and with PyPI, [only exact requests](https://docs.pypi.org/project-management/yanking/) still get it |
 | Image registry | A tag that moves from one image to the next | Moves the tag to another release. The image is still there under its digest |
 | Store | A group of testers, or everybody | Google Play [offers the version before](https://support.google.com/googleplay/android-developer/answer/16285429). The App Store [needs an update](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/make-a-version-unavailable-for-download/), or the whole app has to go. Only a [higher version](https://developer.android.com/studio/publish/versioning) replaces what people have |
 | File server with a signed list | An entry in the list. The list [expires](https://theupdateframework.github.io/specification/latest/), or somebody could hide a newer one | Removes the entry |
@@ -74,12 +74,12 @@ For a program that updates itself, these conditions are the last chance to stop 
 
 ## Attempts
 
-An **attempt** is one try to change what a destination has. It can put a release there or add it to a channel, and a withdrawal needs one too. Each is `running`, `succeeded`, or `failed`, and a failed one has its cause.
+An **attempt** is one try to change what a destination has. It can put a release there or add it to a channel. A withdrawal needs one too, and so does undoing it. Each is `running`, `succeeded`, or `failed`, and a failed one has its cause.
 
 - **A review by a store is part of the attempt.** It's `running` until the store answers. After a no, it has `failed`, with the store's reasons.
 - **Each attempt uses the same artifacts.** If one of them is wrong, only a new release helps.
 - **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the artifacts are there. For a channel or a withdrawal, afakt also reads the tag, the list, or the mark. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
-- **A channel moves last.** At each destination, the artifacts are there before the channel points to them.
+- **A channel moves last.** At each destination, the artifacts are there before the channel points to them, or both arrive [in one write](workflows/publication/attempts.md#the-writes-of-an-attempt).
 
 ## When only a part gets out
 
@@ -93,7 +93,7 @@ Suppose that a hosted service releases after each merge. Its command line progra
 
 Until then, users of that registry have an older program, and the service has to work with it.
 
-After a refusal, trying again doesn't help. A program [writes a work item](workflows/index.md#work-items-from-these-workflows) with the reason. The agent that completes the item finds out whether the code needs a repair, or whether [a person has to do something](../work-management/workflows/work-item.md#a-persons-action).
+After a refusal, trying again doesn't help. A program [writes a work item](workflows/index.md#work-items-from-these-workflows) with the reason. The agent that completes the item finds out whether the code needs a repair, or whether [a person has to do something](../work-management/workflows/work-item/verification.md#a-persons-action).
 
 ## Withdrawals
 
@@ -102,7 +102,7 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 1. **Withdraw it.** The release gets a reason, with a link to the record behind it, such as an incident or a work item. Where the destination allows that, its channels then offer the one before it.
 2. **Fix it with a higher version.** A package registry [never accepts](https://docs.npmjs.com/policies/unpublish/) a changed file for the same version. In an image registry, [tags can move](https://docs.docker.com/build/building/best-practices/#pin-base-image-versions), but afakt never moves the one of a version. If the fix takes long, the old code gets a new version.
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
-4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`, which [a program writes](workflows/index.md#work-items-from-these-workflows). Other releases with it need a withdrawal too.
+4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `Defect`, which [a program writes](workflows/index.md#work-items-from-these-workflows). Other releases with it need a withdrawal too.
 
 **An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps. A withdrawal doesn't need an incident either. A library runs in the programs of other people, and its defects often arrive as reports.
 
@@ -117,12 +117,12 @@ Most releases need only programs, which can also write the notes from the titles
 | Kind | Subject | Result |
 | --- | --- | --- |
 | `notes`, a new kind | An `open` release with a `semantic` version, or with news that users have to understand | Its notes |
-| `review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
-| `verify` | A criterion about something that has to be out | A verification of the release |
+| `Review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
+| `Verify` | A criterion about something that has to be out | A verification of the release |
 
 [A program writes the work item](workflows/index.md#work-items-from-these-workflows) after a second failed build, a refusal, or a withdrawal. Agents only start on it afterward.
 
-A `build` for an older line starts from the branch of that line, so a work item can have one for each line.
+A `Build` for an older line starts from the branch of that line, so a work item can have one for each line.
 
 ## Open questions
 

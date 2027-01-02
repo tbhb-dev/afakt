@@ -22,11 +22,11 @@ This page is a proposal.
 
 ## Order of steps
 
-Programs come first: a part of the product [repairs itself](../fdir/recovery.md), or a deployment that fails its check undoes itself. If that isn't enough, the responder goes on:
+Programs come first: a part of the product [repairs itself](../fdir/recovery.md), or a deployment that fails its check undoes itself. If that isn't enough, the responder goes on. The server does the first step for it:
 
-1. **Save what a restart would delete,** such as logs. That may take a minute (proposed), and not longer while users wait.
+1. **Save what a restart would delete,** such as logs. The server does that [before every step](workflows/incident/steps.md#evidence-before-a-step) that would delete some. It may take a minute (proposed), and not longer while users wait.
 2. **Stop the damage** if it grows. That can mean to cut something off, or to withdraw a release.
-3. **Bring back what worked.** The newest change before the beginning is the first suspect, and afakt has the list. Going back is faster and safer than a repair. The responder also gets the workarounds of known problems. With nothing to go back to, the incident lasts until the repair is out.
+3. **Bring back what worked.** The newest change before the beginning is the first suspect, and afakt has the list. Going back is faster and safer than a repair. The responder also gets the workarounds of the problem with the [same key](../problem-management/workflows/gaps.md#gaps-in-the-model). With nothing to go back to, the incident lasts until the repair is out.
 4. **Wait for the checks.** They decide whether the step helped.
 5. **Leave the rest to others.** That's [the cause, the repair, and the temporary steps](#afterward).
 
@@ -36,14 +36,14 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 
 ## Rights of the responder
 
-**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over, because the rights of an agent never grow. It can also [contain damage](../change-management/permission.md#containment). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm. The responder gets logs [without their secrets](../problem-management/causes.md#an-investigation), and never the audit log. If an agent is what the incident is about, the operator reads that log.
+**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over. Only a conversation can [gain rights](../agents/identity.md#rights-fixed-at-creation), through a recorded change of its profile. Workflows don't make such a change. The responder can also [contain damage](../change-management/permission.md#containment). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm. The responder gets logs [without their secrets](../problem-management/causes.md#an-investigation), and never the audit log. If an agent is what the incident is about, the operator reads that log.
 
 | Step | Who decides |
 | --- | --- |
 | [Stop, revoke, or isolate](../change-management/permission.md#containment) something | The responder, at once |
 | [Withdraw a release](../release-management/publishing.md#withdrawals) | The responder, at once. Nobody deletes anything |
 | Go back to an earlier release, or start something again | The responder, if this is a [routine change](../change-management/permission.md#routine-procedures). If not, another agent reviews it first |
-| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews |
+| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews. If the [risk](../work-management/origins.md#rights-of-each-origin) is `High`, the operator has to agree too |
 | Something that nobody can undo, or that costs money or alters somebody's rights | The operator |
 
 An incident changes only the order. Its launches, reviews, and changes go first. While it's open, it puts a hold on other changes to the same environments.
@@ -82,19 +82,19 @@ Then an agent tries to cause the same effect. It installs the product in an empt
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item, and somebody with access accepts its text. An agent for `reproduce` follows the report with that version, and loses its files.
+1. Somebody with access accepts the report, and it becomes an open work item. An agent for `reproduce` follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and another agent starts as the responder.
 3. After the responder has withdrawn the release, new installs get the version before it. More agents for `reproduce` try the older versions, and find none with the fault.
-4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `defect` for the cause. Another agent approves it, and there's no need for a problem.
+4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `Defect` for the cause. Another agent approves it, and there's no need for a problem.
 5. Another agent for `reproduce` installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
-6. The report's work item stays `open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
+6. The report's work item stays `Open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward
 
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect`, with the incident as the [origin of its intent](../work-management/origins.md) |
+| The cause is clear, and another agent agrees | A `Defect`, with the incident as the [origin of its intent](../work-management/origins.md) |
 | Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |
@@ -107,7 +107,7 @@ A user reports in the tracker that the newest version of a library deletes files
 | --- | --- | --- |
 | `reproduce` (new) | An accepted report, and again before the incident ends | The form, which can open an incident or show that it's over |
 | `respond` (new) | An incident | Notes, requests for changes and withdrawals, work items, a workaround, and the summary |
-| `verify` | An end condition that no program can check | A verification |
+| `Verify` | An end condition that no program can check | A verification |
 
 If a launch for `respond` ends without a result, the next one gets the timeline.
 

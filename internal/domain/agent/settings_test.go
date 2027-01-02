@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package agent_test
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/domain/agent"
+)
+
+// The name of a profile, and a command of one word.
+const primary, oneWord = "primary", "cat"
+
+// refusedAt says whether err names field and nothing else, so it repeats no input.
+func refusedAt(err error, field string) bool {
+	if field == "" {
+		return err == nil
+	}
+
+	return errors.Is(err, agent.ErrInvalidLaunch) && err.Error() == "invalid agent launch: "+field
+}
+
+// Safety: settings are valid only with a known harness and a well-formed profile of that
+// harness's provider.
+func TestHarnessProvider(t *testing.T) {
+	t.Parallel()
+
+	providers := map[string]string{
+		agent.Claude: "claude-code",
+		agent.Codex:  "codex",
+		agent.Agy:    "agy",
+	}
+
+	rapid.Check(t, func(trial *rapid.T) {
+		harness := rapid.OneOf(
+			rapid.SampledFrom(
+				[]string{agent.Claude, agent.Codex, agent.Agy, "", "Claude", "gemini"},
+			),
+			rapid.String(),
+		).Draw(trial, "harness")
+		provider := rapid.SampledFrom([]string{"claude-code", "codex", "agy", "anthropic", "", "Codex"}).
+			Draw(trial, "provider")
+		name := rapid.SampledFrom([]string{primary, "a", "", "Primary", "a b", "a:b"}).
+			Draw(trial, "name")
+		separator := rapid.SampledFrom([]string{":", "", "/"}).Draw(trial, "separator")
+
+		want := ""
+
+		switch {
+		case providers[harness] == "":
+			want = "harness"
+		case provider != providers[harness] || separator != ":" || name != primary && name != "a":
+			want = "llmProfile"
+		}
+
+		err := agent.ValidateExecutionSettings(agent.ExecutionSettings{
+			Harness: harness, LLMProfile: provider + separator + name,
+			Model: "", Effort: "", AllowedCommands: nil,
+		})
+		if !refusedAt(err, want) {
+			trial.Fatalf("%q with %q: %v, want %q", harness, provider+separator+name, err, want)
+		}
+	})
+}
+
+// drawn is a value of a setting, and whether a launch can have it.
+type drawn[T any] struct {
+	value T
+	valid bool
+}
+
+// drawModel draws a model's name at and around its limit of 64 characters, with a first
+// or a later character that it can't have.
+func drawModel(trial *rapid.T) drawn[string] {
+	const first = "aZ09"
+
+	const later = first + "._:/[]-"
+
+	length := rapid.SampledFrom([]int{1, 2, 63, 64, 65}).Draw(trial, "length")
+	name := string(first[rapid.IntRange(0, len(first)-1).Draw(trial, "first")]) +
+		rapid.StringOfN(rapid.SampledFrom([]rune(later)), length-1, length-1, -1).
+			Draw(trial, "rest")
+
+	switch rapid.SampledFrom([]string{"as it is", "left out", "bad start", "bad byte"}).
+		Draw(trial, "model") {
+	case "left out":
+		return drawn[string]{"", true}
+	case "bad start":
+		start := rapid.SampledFrom([]string{"-", ".", "_", ":", "/", "[", "]", " "}).
+			Draw(trial, "start")
+
+		return drawn[string]{start + name[1:], false}
+	case "bad byte":
+		bad := rapid.SampledFrom([]string{"\x00", "\n", "\x1b", " ", "=", "é", "\xff"}).
+			Draw(trial, "byte")
+		at := rapid.IntRange(0, len(name)).Draw(trial, "at")
+
+		return drawn[string]{name[:at] + bad + name[at:], false}
+	default:
+		return drawn[string]{name, length <= 64}
+	}
+}
+
+// drawCommands draws a list of commands: absent, empty, populated, at and past 8 KiB
+// when encoded, or with an entry that no list can have.
+func drawCommands(trial *rapid.T) drawn[[]agent.AllowedCommand] {
+	entry := func(command string, refused ...string) agent.AllowedCommand {
+		return agent.AllowedCommand{Command: command, RefusedOptions: refused}
+	}
+	// [{"command":"…"}] has 16 bytes besides the command.
+	const longest = 8<<10 - 16
+
+	return rapid.SampledFrom([]drawn[[]agent.AllowedCommand]{
+		{nil, true},
+		{[]agent.AllowedCommand{}, true},
+		{[]agent.AllowedCommand{entry("git diff", "--output", "-O"), entry("git")}, true},
+		{[]agent.AllowedCommand{entry(strings.Repeat("a", longest))}, true},
+		{[]agent.AllowedCommand{entry(strings.Repeat("a", longest+1))}, false},
+		{[]agent.AllowedCommand{entry(oneWord), entry(oneWord, "-n")}, false},
+		{[]agent.AllowedCommand{entry("")}, false},
+		{[]agent.AllowedCommand{entry("cat  a")}, false},
+		{[]agent.AllowedCommand{entry("cat\x07")}, false},
+		{[]agent.AllowedCommand{entry(oneWord, "n")}, false},
+		{[]agent.AllowedCommand{entry(oneWord, "-")}, false},
+		{[]agent.AllowedCommand{entry(oneWord, "--output=x")}, false},
+		{[]agent.AllowedCommand{entry(oneWord, "-\n")}, false},
+	}).Draw(trial, "commands")
+}
+
+// Safety: a model, an effort, or a list of commands outside its domain is refused by the
+// first such setting's name, and the error repeats none of them.
+func TestHarnessSettings(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		harness := rapid.SampledFrom([]string{agent.Claude, agent.Codex, agent.Agy}).
+			Draw(trial, "harness")
+		model := drawModel(trial)
+		effort := rapid.SampledFrom([]drawn[string]{
+			{"", true},
+			{"low", true},
+			{"medium", true},
+			{"high", true},
+			{"xhigh", true},
+			{"max", true},
+			{"ultra", false},
+			{"High", false},
+			{"low ", false},
+			{"--model", false},
+		}).Draw(trial, "effort")
+		commands := drawCommands(trial)
+
+		want := ""
+
+		switch {
+		case !model.valid:
+			want = "model"
+		case !effort.valid:
+			want = "effort"
+		case commands.value != nil && (!commands.valid || harness == agent.Agy):
+			want = agent.AllowedCommandsField
+		}
+
+		err := agent.ValidateExecutionSettings(agent.ExecutionSettings{
+			Harness:         harness,
+			Model:           model.value,
+			Effort:          effort.value,
+			AllowedCommands: commands.value,
+			LLMProfile: map[string]string{
+				agent.Claude: claudeProfile, agent.Codex: codexProfile, agent.Agy: agyProfile,
+			}[harness],
+		})
+		if !refusedAt(err, want) {
+			trial.Fatalf("%q, %q, %q with %d commands: %v, want %q",
+				harness, model.value, effort.value, len(commands.value), err, want)
+		}
+	})
+}
+
+// Safety: an absent list of commands and an empty one stay apart in an encoded launch.
+func TestCommandPresence(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		list    []agent.AllowedCommand
+		encoded string // The list's member of harnessSettings, if any.
+		hook    string // What the hook gets.
+	}{
+		{nil, "", ""},
+		{[]agent.AllowedCommand{}, `"allowedCommands":[]`, "[]"},
+		{
+			[]agent.AllowedCommand{{Command: oneWord, RefusedOptions: nil}},
+			`"allowedCommands":[{"command":"cat"}]`, `[{"command":"cat"}]`,
+		},
+	} {
+		launch := validLaunch()
+		launch.Prompt = "go"
+		launch.HarnessSettings.AllowedCommands = test.list
+
+		data, err := json.Marshal(launch)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var decoded agent.Launch
+
+		err = json.Unmarshal(data, &decoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if strings.Contains(string(data), "allowedCommands") != (test.encoded != "") ||
+			!strings.Contains(string(data), test.encoded) || decoded.CommandList() != test.hook ||
+			!reflect.DeepEqual(
+				decoded.HarnessSettings.AllowedCommands,
+				test.list,
+			) || decoded.Validate() != nil {
+			t.Errorf("%#v: encoded %s, decoded %#v", test.list, data, decoded.HarnessSettings)
+		}
+	}
+}

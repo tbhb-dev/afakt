@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mayemnaseesatm8z00jas27y
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: somebody looks at a work item, a criterion, a plan, a pull, a review, or a question
+  when: somebody looks at a work item, a criterion, a plan, a build, a pull, a review, or a question
   system: work service
   shall: show the launches that made it, worked on it, or reviewed it, each with its kind of work and its result
-x-afakt-reason: Most launches work on something other than the work item itself, and a pull can have none.
+x-afakt-reason: Most agents work on something other than the work item itself, and a pull can have none.
 x-afakt-relations:
   derived-from:
     - "../../../needs/see-whats-going-on.yaml"
@@ -20,7 +20,7 @@ x-afakt-verification:
   below-the-item:
     method: test
     level: part
-    shows: A work item has a launch for its plan, one for its build, and one that reviewed the head. It shows all three. Its plan shows only the first one, and its pull the other two.
+    shows: A work item has a launch for its plan, one for its build, and one for the review of the head. It shows all three. Its plan shows only the first one, and its pull the other two.
   failed:
     method: test
     level: part

@@ -1,0 +1,16 @@
+{
+  "metadata": {"name": "review-change"},
+  "spec": {
+    "resources": {"vcpus": 4, "memory": "8GiB"},
+    "priority": "Normal",
+    "restartPolicy": "Never",
+    "workspace": {"folder": {"path": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"}},
+    "containers": [
+      {
+        "name": "main",
+        "image": "ghcr.io/example/agent:1.4",
+        "user": "Run"
+      }
+    ]
+  }
+}

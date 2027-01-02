@@ -29,8 +29,12 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestClosedSession"
+  - test: "internal/modules/workloads/internal/osdrivers/macos/vz/boottest/boot_test.go#TestBoot"
     shows: real-guest
+  - test: "internal/modules/workloads/afaktworkloadproxy/module_internal_test.go#TestStaysWithoutItsGuest"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/vmprovider/supervise_test.go#TestSuperviseDecidesWhyTheConnectionEnded"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -56,6 +60,10 @@ x-afakt-code:
     names: [supervise]
   - file: internal/adapter/outbound/vmprovider/main.go
     names: [unasked]
+  - file: internal/modules/workloads/afaktworkloadproxy/containers.go
+    names: [disconnected]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/serve.go
+    names: [supervise]
 ---
 
 # The connection to a guest breaks
@@ -94,6 +102,15 @@ The supervisor writes the reason to its log. `exec` and `run` [print it](workloa
 On a Mac, a panic of the guest's kernel doesn't get that far. The kernel restarts after a second, but the supervisor emptied the guest's boot files at the sign-in. macOS then reports that the virtual machine failed, before the connection breaks. `run` prints `the workload ended: the VM failed: the guest's kernel may have crashed`. Reproduced on a Mac at `f1d15148e` with real workloads, where the guest's program ended with `SIGQUIT`: `run` returned about a second later, in each of 7 runs. `images/vm-base/supervisor-test.sh` repeats it. In one run with a changed supervisor that kept the boot files, the guest restarted, the connection broke, and the error said that the kernel may have crashed.
 
 On Linux, a panic of the guest's kernel restarts the guest too, and that ends the virtual machine. The error can then be `the workload ended: the VM ended by itself`, without a word about a crash. This comes from reading the code.
+
+In a workload from `af-next`, the [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has the connection. It reports its end and stays, and the supervisor finds the reason:
+
+- **The virtual machine ends within a second:** the log has how it ended, such as `the VM failed: the guest's kernel may have crashed`.
+- **Somebody asked for a stop:** the instance ends as stopped.
+- **The virtual machine still runs:** `the guest's connection ended`. The supervisor destroys it, and the instance ends as `lost`.
+- **The guest broke a rule:** `the guest broke the protocol of its connection`.
+
+An exit code that had arrived before still counts.
 
 ## Handling
 

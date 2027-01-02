@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+
+start -> Waiting: "an integration\nis there"
+Waiting -> Listing: "it's due"
+Listing -> Noting: "listed,\nor failed"
+Noting -> Listing: "next one"
+Noting -> Waiting: "the last one"
+Listing -> Waiting: "no answer, or\nno more calls"
+Listing -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Listing: "mark removed"

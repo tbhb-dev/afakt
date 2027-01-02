@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Workloads
+x-afakt-id: 01mb1s9yk3eyg9sfkcknjmkk2q
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/workload.md
+  count: many
+  says: The worker runs them.

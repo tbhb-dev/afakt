@@ -35,7 +35,7 @@ Prompt only in human mode with terminal input and terminal error output. Check [
 
 ## Destructive confirmation layout
 
-Follow [Labels and actions](/knowledge/design/content/labels-and-actions/) and [Command-line messages](/knowledge/design/content/command-line/). Identify the target, state the effect, say when there's no undo, and default to safety. A command that deletes only what it names, such as `afakt workload delete --local ID`, doesn't ask (`ux-cli-human-024`).
+Follow [Labels and actions](/knowledge/design/content/labels-and-actions/) and [Command-line messages](/knowledge/design/content/command-line/). Identify the target, state the effect, say when there's no undo, and default to safety. A command that deletes only what it names, such as `afakt workload delete ID`, doesn't ask (`ux-cli-human-024`).
 
 ```text
 Delete 3 exited workloads and their disks? You can't undo this change. [y/N]
@@ -56,7 +56,7 @@ Checking token...
 ✓ Token verified.
 ✓ Saved secret "primary".
 ✓ Profile claude-code:primary is ready.
-Try it: afakt workload run --local --llm claude-code:primary -- claude
+Try it: afakt workload run --llm claude-code:primary -- claude
 ```
 
 With `--secret primary`, the profile uses the stored credential. To replace its value, run `afakt secret rotate primary`.

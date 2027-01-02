@@ -1,0 +1,910 @@
+{
+  "agy-blank": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "1 bytes, sha256 36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "harness-failed"
+    }
+  },
+  "agy-done-is-not-the-end": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "harness-failed"
+    }
+  },
+  "agy-error": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 1,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "17 bytes, sha256 336c4c1703e417787bd9eb075201554e7210e1f6417bf01da1380bb4069eb58c",
+      "reason": "harness-failed"
+    }
+  },
+  "agy-error-after-success": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "9 bytes, sha256 f0226a27c2350c6a05d79f500aba90ec7b00b06c455c0ca07cc634ce793416fd",
+      "reason": "harness-failed"
+    }
+  },
+  "agy-long-prompt": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 188458,
+      "sha256": "209be2f9032b6e6f9a49370836debd44fc8182973ec7515067e912945a054f27"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "agy-not-started": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": null,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "workload-not-started"
+    }
+  },
+  "agy-result-past-stream-limit": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "9 bytes, sha256 f0226a27c2350c6a05d79f500aba90ec7b00b06c455c0ca07cc634ce793416fd",
+      "reason": "harness-failed"
+    }
+  },
+  "agy-settings": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--model",
+      "gemini-4-neon-high",
+      "--effort",
+      "xhigh"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "agy-straddles-stream-limit": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "agy-success": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "claude-answer": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "claude-answer-at-limit": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "claude-answer-over-limit": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "output-too-large"
+    }
+  },
+  "claude-blank": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "2 bytes, sha256 e16f1596201850fd4a63680b27f603cb64e67176159be3d8ed78a4403fdb1700",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "claude-exit-unknown": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "lost",
+      "exitCode": null,
+      "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "exit-unknown"
+    }
+  },
+  "claude-failed": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 1,
+      "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
+      "stderr": "5 bytes, sha256 8d7a531d714c4bd7121bf7d639c6191ff6495a4f1132c9ae3cdd672be0168954",
+      "reason": "harness-failed"
+    }
+  },
+  "claude-settings": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "AFAKT_ALLOWED_COMMANDS=[{\"command\":\"git diff\",\"refusedOptions\":[\"--output\"]}]",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}",
+      "--setting-sources",
+      "",
+      "--settings",
+      "{\"disableAllHooks\":false,\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash|PowerShell\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/af agent check-command || exit 2\",\"timeout\":10,\"onFailure\":\"block\"}]}],\"PreSkillShellCommand\":[{\"matcher\":\"Bash|PowerShell\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/af agent check-command || exit 2\",\"timeout\":10,\"onFailure\":\"block\"}]}]}}",
+      "--model",
+      "opus[1m]",
+      "--effort",
+      "max"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "6 bytes, sha256 16fceed19d3f55f9da618f9b89fe69d717d6015113a0d8312af96ea0eabee312",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "claude-stderr-at-limit": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+      "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
+      "reason": ""
+    }
+  },
+  "claude-stderr-over-limit": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+      "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
+      "reason": ""
+    }
+  },
+  "codex-answer": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "24 bytes, sha256 ec6eb87e83dc2cebf720c30c965ac4c2789c18cea80ac784f22152e568ffdf27",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-answer-at-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-answer-over-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "output-too-large"
+    }
+  },
+  "codex-blank": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "1 bytes, sha256 36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-failed": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 1,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "15 bytes, sha256 b4550dfafd94b8fd5c574fcfdcd4ffb38740268b7de84ac6f450221f6a29f6b0",
+      "reason": "harness-failed"
+    }
+  },
+  "codex-line-at-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "output-too-large"
+    }
+  },
+  "codex-line-over-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 f408830bcc7fab370819172244aa32e3ba66a848835911c02629d9a4dff77992",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-many-parts": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-not-removed": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "workload-not-removed"
+    }
+  },
+  "codex-past-start-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+      "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
+      "reason": ""
+    }
+  },
+  "codex-settings": {
+    "argv": [
+      "env",
+      "AFAKT_ALLOWED_COMMANDS=[]",
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-m",
+      "gpt-5.4",
+      "--effort",
+      "medium",
+      "-c",
+      "hooks.PreToolUse=[{matcher=\"Bash\",hooks=[{type=\"command\",command=\"/usr/local/bin/af agent check-command || exit 2\",timeout=10,onFailure=\"block\"}]}]",
+      "-c",
+      "projects={\"/workspace\"={trust_level=\"untrusted\"}}",
+      "--dangerously-bypass-hook-trust",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-stderr-at-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+      "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
+      "reason": ""
+    }
+  },
+  "codex-stderr-over-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
+      "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
+      "reason": ""
+    }
+  },
+  "codex-straddles-stream-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-turn-past-stream-limit": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "succeeded",
+      "exitCode": 0,
+      "stdout": "5 bytes, sha256 1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": ""
+    }
+  },
+  "codex-unfinished": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workloadID": "id",
+      "outcome": "failed",
+      "exitCode": 0,
+      "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "harness-failed"
+    }
+  }
+}

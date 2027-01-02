@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdw0ezkaj8trxffg2phr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody asks for an old revision of a record
+  system: work service
+  shall: give the record as that change left it
+x-afakt-reason: From a list of changes alone, a reader has to put the old record together.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  earlier-title:
+    method: test
+    level: part
+    shows: An item gets a new title twice. Revision 2 shows the first new title, and every other part with its value of that time.

@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/history"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -36,8 +37,18 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
+	storetest.WorkerList(t, store, database)
+	storetest.WorkerRemoval(t, store, openStore(t, path), database)
+	storetest.WorkerRemovalOrders(t, store, database)
+	storetest.WorkerChanges(t, store, openStore(t, path), database)
 	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.Workloads(t, store, database, false)
+	storetest.StartStatus(t, store, database, false)
+	storetest.Content(t, store, database, false)
+	storetest.Outputs(t, store, database, false)
+	storetest.OutputParts(t, store, database, false)
+	storetest.Lifecycle(t, store, database, false)
+	storetest.Claims(t, store, openStore(t, path), database, false)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
@@ -45,6 +56,7 @@ func TestStore(t *testing.T) {
 	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
 	storetest.Deployment(t, store, openStore(t, path), other, database)
 	storetest.Connected(t, store)
+	storetest.BlockedReport(t, openStore(t, path), "sqlite", path)
 }
 
 func TestProperties(t *testing.T) {
@@ -297,12 +309,28 @@ func TestOpener(t *testing.T) {
 	}
 
 	for paths := bufio.NewScanner(os.Stdin); paths.Scan(); {
-		store, err := sqlite.Open(t.Context(), paths.Text())
+		store, err := openInTurn(t.Context(), paths.Text())
 		if err == nil {
 			err = store.Close()
 		}
 
 		fmt.Printf("opened: %v\n", err)
+	}
+}
+
+// openInTurn opens the database again while the other process still migrates it.
+// Under the race detector, that can take longer than the 5 s that a connection
+// waits for a lock. A refusal that comes at once is a fault, and stays one.
+func openInTurn(ctx context.Context, path string) (sqlite.Store, error) {
+	const wait = 5 * time.Second
+
+	for deadline := time.Now().Add(time.Minute); ; {
+		start := time.Now()
+
+		store, err := sqlite.Open(ctx, path)
+		if err == nil || time.Since(start) < wait || start.After(deadline) {
+			return store, err
+		}
 	}
 }
 
@@ -387,7 +415,7 @@ func TestMigrationEndsTransaction(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "store.db")
 	database := storetest.OpenSQL(t, "sqlite", path)
 
-	const firstStep = `CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);
+	const firstStep = `CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, created_at TEXT DEFAULT '');
 		CREATE TRIGGER fail BEFORE INSERT ON projects BEGIN SELECT RAISE(ROLLBACK, 'no space'); END;
 		CREATE TABLE schema_migrations (version bigint, dirty boolean);
 		INSERT INTO schema_migrations VALUES (1, false)`
@@ -429,6 +457,7 @@ func TestDatabaseBusy(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "server.db")
 	store := openStore(t, path)
+	impatient := openStore(t, path+"?_pragma=busy_timeout(100)")
 
 	other, err := sql.Open("sqlite", path)
 	requireNoError(t, err)
@@ -451,11 +480,81 @@ func TestDatabaseBusy(t *testing.T) {
 		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
 	}
 
+	storetest.LockedProfile(t, impatient)
+
 	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
 	requireNoError(t, errors.Join(err, locked.Close()))
 
 	_, err = store.ReadSecret(t.Context(), missing)
 	if !errors.Is(err, secret.ErrNotFound) {
 		t.Errorf("a read after the lock: %v, want %v", err, secret.ErrNotFound)
+	}
+}
+
+func TestProjects(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	storetest.Projects(t, openStore(t, path), storetest.OpenSQL(t, "sqlite", path), false)
+}
+
+func TestProjectProperties(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	database := storetest.OpenSQL(t, "sqlite", path)
+	storetest.ProjectProperties(t, openStore(t, path), openStore(t, path), database)
+}
+
+func TestHistoryCoverage(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db")
+	openStore(t, path)
+	storetest.HistoryCoverage(t, storetest.OpenSQL(t, "sqlite", path), false)
+}
+
+func TestProjectWriter(t *testing.T) {
+	t.Parallel()
+
+	storetest.HoldProject(t, sqlite.Open)
+}
+
+// The path has no option, so the store has the server's settings for durability.
+func TestProjectSurvives(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "afakt.db")
+	storetest.ProjectSurvives(t, sqlite.Open, path, storetest.OpenSQL(t, "sqlite", path))
+}
+
+// The event of a new project has the type and the stream of its catalog record.
+func TestProjectEventCatalog(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db")
+	operator := history.Actor{Kind: history.Operator, ID: ""}
+	_, err := openStore(t, path).InsertProject(t.Context(), "cataloged", operator)
+	requireNoError(t, err)
+
+	var event, subject string
+
+	const query = `SELECT json_extract(event_document, '$.type'), subject FROM outbox_messages
+		WHERE subject LIKE '%.project.%' ORDER BY rowid DESC`
+
+	database := storetest.OpenSQL(t, "sqlite", path)
+	requireNoError(t, database.QueryRowContext(t.Context(), query).Scan(&event, &subject))
+
+	record, err := os.ReadFile("../../../../../docs/src/events/project-changed.yaml")
+	requireNoError(t, err)
+
+	for _, line := range []string{"x-afakt-event-type: " + event, "x-afakt-event-stream: AFAKT_EVENTS"} {
+		if !strings.Contains(string(record), line+"\n") {
+			t.Errorf("the catalog record doesn't have %q", line)
+		}
+	}
+
+	if !strings.HasPrefix(subject, "afakt.events.") {
+		t.Errorf("subject %s isn't one of AFAKT_EVENTS", subject)
 	}
 }

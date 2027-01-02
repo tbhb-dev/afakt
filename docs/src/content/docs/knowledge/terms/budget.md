@@ -4,6 +4,7 @@ title: budget
 x-afakt-id: 01mayvmqb0fy9rzy56phn829es
 description: The number of bad results that an objective allows.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [health]
 generated:
   by: claude-code/claude-opus-5-6

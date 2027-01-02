@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Readiness
+x-afakt-id: 01mb1s9tvhfesv1mf2st828wgk
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/workers, fields: [status]}
+  values:
+    "true":
+      words: Ready
+      means: The worker reports, has the server's version, and says that it's ready.
+      needs-person: only-with-a-reason
+    "false": {words: Not ready, needs-person: only-with-a-reason}
+    "unknown": {words: Unknown, needs-person: only-with-a-reason}

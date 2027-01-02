@@ -130,7 +130,7 @@ func TestClientLeavesStart(t *testing.T) {
 		}
 
 		box.expect(box.term(box.t.Context())+time.Since(began).String(), "<nil>1m0s")
-		box.expect(fmt.Sprintf("%.39v", <-box.streams), "open exec tunnel: unexpected status 404")
+		box.expect(fmt.Sprintf("%.40v", <-box.streams), "exec tunnel: open: unexpected status 404")
 
 		_, err = box.attach(box.t.Context())
 		box.expect(fmt.Sprint(err, len(box.runs), isOver(box.guest)), notAttachable+" 1 false")

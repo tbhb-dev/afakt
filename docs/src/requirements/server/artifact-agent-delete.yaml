@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvx9en5a75qfta96asft
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody asks to delete a task or conversation whose agent owns artifacts without saying what becomes of them
+  system: server
+  shall: refuse the deletion, and list these artifacts
+x-afakt-reason: Whoever cleans up finished tasks and conversations can overlook the reports that would go with them.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  no-choice:
+    method: test
+    level: part
+    shows: A request to delete a task or conversation whose agent owns two artifacts fails with `AgentHasArtifacts` and both titles. The task or conversation, its agent, and the artifacts are still there.
+  promote-all:
+    method: test
+    level: part
+    shows: Setting `artifacts` to `promote` in the deletion request moves both artifacts to the project and deletes the task or conversation and its agent.
+  delete-all:
+    method: test
+    level: part
+    shows: With `artifacts` set to `delete`, the request removes the task or conversation, its agent, and both artifacts. The viewer gets status 410 at either artifact's address.

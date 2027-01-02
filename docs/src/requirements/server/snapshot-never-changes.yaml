@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy1exrbqh4fzcacqa0n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a snapshot exists
+  system: server
+  shall: keep its files unchanged
+x-afakt-reason: A later step has to check and send what the step before it saw.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  later-writes:
+    method: test
+    level: whole
+    shows: After the source writes more files and somebody deletes it, a workload from the snapshot still has the old files.

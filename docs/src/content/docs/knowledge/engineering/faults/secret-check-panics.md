@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/secrets/secrets_test.go#TestCheck"
     shows: stand-in
-  - test: "internal/app/secrets/secrets_test.go#TestCleanPanic"
+  - test: "internal/app/secrets/secrets_test.go#TestCompletePanic"
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorProviderFailures"
     shows: stand-in
@@ -25,7 +25,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/app/secrets/secrets.go
-    names: [Clean, Check, Prepare, guarded]
+    names: [Complete, Check, Prepare, guarded]
   - file: internal/support/safego/safego.go
     names: [Run, Go, Place]
   - file: internal/adapter/inbound/httpapi/secrets.go
@@ -66,7 +66,7 @@ afakt catches the panic and stops the call. It also deletes the folder of the ch
 
 ### What to do
 
-Report the place in the code from the server's log to afakt's maintainer, without the value. A Claude or `agy` secret can skip the check, if you send it to the API with `"skip_check": true`. That doesn't help with a panic while the server cleans the value, because it always does that. A GitHub token needs the check.
+Report the place in the code from the server's log to afakt's maintainer, without the value. A Claude or `agy` secret can skip the check, if you send it to the API with `"skipCheck": true`. That doesn't help with a panic while the server cleans the value, because it always does that. A GitHub token needs the check.
 
 ### Not built yet
 

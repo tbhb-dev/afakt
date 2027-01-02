@@ -34,97 +34,8 @@ var (
 	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
 	// ErrOutputLost is a stream the guest closed cleanly without an exit status.
 	ErrOutputLost = errors.New("the guest gave up the command's output")
-	errAfterExit  = errors.New("data after exit status")
+	errAfterEnd   = errors.New("data after the last status")
 )
-
-// tunnelEntry is a stream that the guest may still open.
-type tunnelEntry struct {
-	path  string
-	input bool // the stream of the command's input
-	exec  *Exec
-	limit *time.Timer // ends the time to open it, once the guest has answered
-	until time.Time   // when limit is due, because it can fire late
-}
-
-// execRegistry has the streams that the guest may still open, by their IDs, and
-// no others. So it doesn't grow with each command.
-type execRegistry struct {
-	mu      sync.Mutex
-	tunnels map[string]*tunnelEntry
-}
-
-// open is take for the guest, which can't open a stream anymore once its time is
-// over. Such a stream stays for its timer, which tells the host's side.
-func (r *execRegistry) open(tunnelID, path string) *tunnelEntry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	entry, ok := r.tunnels[tunnelID]
-	if ok && entry.limit != nil && !time.Now().Before(entry.until) {
-		return nil
-	}
-
-	return r.remove(tunnelID, path)
-}
-
-// take removes the stream with this ID and path, which the guest can't open from
-// then on. It returns nil if there's no such stream.
-func (r *execRegistry) take(tunnelID, path string) *tunnelEntry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	entry := r.remove(tunnelID, path)
-	if entry != nil {
-		entry.exec.release()
-	}
-
-	return entry
-}
-
-// remove is take for a caller that holds mu.
-func (r *execRegistry) remove(tunnelID, path string) *tunnelEntry {
-	entry, ok := r.tunnels[tunnelID]
-	if !ok || entry.path != path {
-		return nil
-	}
-
-	if entry.limit != nil {
-		entry.limit.Stop()
-	}
-
-	delete(r.tunnels, tunnelID)
-
-	return entry
-}
-
-// awaitStreams starts the time that the guest has to open each stream in the
-// params of a call that it answered, unless that stream is open already.
-func (c *Control) awaitStreams(params any) {
-	var tunnel *guestv1.ExecTunnel
-
-	switch params := params.(type) {
-	case guestv1.ExecParams:
-		tunnel = params.Tunnel
-	case guestv1.ContainerStartParams:
-		tunnel = params.Tunnel
-	case guestv1.AttachParams:
-		tunnel = &params.Tunnel
-	}
-
-	if tunnel == nil {
-		return
-	}
-
-	c.execs.mu.Lock()
-	defer c.execs.mu.Unlock()
-
-	for _, id := range []string{tunnel.Id, tunnel.InputId} {
-		if entry, ok := c.execs.tunnels[id]; ok {
-			entry.until = time.Now().Add(openTimeout)
-			entry.limit = time.AfterFunc(openTimeout, func() { entry.exec.expire(id) })
-		}
-	}
-}
 
 // ExecFrame is one frame from a command's output stream.
 type ExecFrame struct {
@@ -396,26 +307,30 @@ func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
 }
 
 func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
+	ended, more := atEnd(body)
+	if more {
+		exec.stop(ErrViolation) // first, so that a waiting reader gets this reason
+		s.end(fmt.Errorf("%w: %w", ErrViolation, errAfterEnd))
+	}
+
+	if ended {
+		exec.stop(io.EOF)
+	}
+
+	return ended
+}
+
+// atEnd waits a moment for the end of a stream whose last frame has arrived. It
+// reports whether that came, and whether more data came instead.
+func atEnd(body io.ReadCloser) (bool, bool) {
 	timer := time.AfterFunc(exitGrace, func() { _ = body.Close() })
 	defer timer.Stop()
 
 	var one [1]byte
 
 	n, err := io.ReadAtLeast(body, one[:], 1)
-	if n > 0 {
-		exec.stop(ErrViolation)
-		s.end(fmt.Errorf("%w: %w", ErrViolation, errAfterExit))
 
-		return false
-	}
-
-	if !errors.Is(err, io.EOF) {
-		return false
-	}
-
-	exec.stop(io.EOF)
-
-	return true
+	return n == 0 && errors.Is(err, io.EOF), n > 0
 }
 
 func decodeExec(checker *wirecheck.Checker, raw shared.Frame) (ExecFrame, bool, error) {

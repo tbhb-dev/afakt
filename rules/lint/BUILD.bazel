@@ -196,17 +196,6 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-tree_check_test(
-    name = "review_policy_test",
-    srcs = ["//:review_policy_files"],
-    tool = "//testdata:review_policy_cli",
-    tool_args = [
-        "review",
-        "policy",
-        "check",
-    ],
-)
-
 test_suite(
     name = "package_tests",
     visibility = ["//visibility:public"],

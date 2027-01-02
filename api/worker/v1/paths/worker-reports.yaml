@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: reportWorker
+  summary: Report a worker's state and wait for reservations or stops.
+  description: >-
+    Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or
+    renames a worker, because only a join creates one. The server answers at once when something changes for this
+    worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and
+    stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+  requestBody:
+    required: true
+    description: The worker's current state and instances.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/WorkerReport.yaml}
+  responses:
+    '200':
+      description: >-
+        The worker's reservations, stops, and newest control number. Empty only if a newer report of the same run
+        replaced this one.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkerReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the report is malformed or exceeds 64 KiB.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RunSuperseded: a newer run of this worker has reported.'
+    '503':
+      description: >-
+        WorkersUnavailable: worker reports aren't available on this server. DatabaseUnavailable: the server
+        couldn't save or answer the report.
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: >-
+      Reports update the worker's live state and return no secret value or credential, so they write no ledger
+      record.

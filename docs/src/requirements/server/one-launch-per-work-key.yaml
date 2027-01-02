@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a new request has the work key of a launch in the same project that hasn't ended
   system: server
-  shall: refuse the request as a duplicate, unless it repeats an earlier one with the same idempotency key
+  shall: refuse the request's launch as a duplicate, unless the request repeats an earlier one with the same idempotency key
 x-afakt-reason: Callers don't know about each other, and doing the same change twice costs twice as much.
 x-afakt-relations:
   derived-from:
@@ -17,8 +17,8 @@ x-afakt-verification:
   same-moment:
     method: test
     level: whole
-    shows: Of two requests at the same moment with one work key, one starts a launch. The other gets a refusal with the ID of that launch.
+    shows: Of two requests at the same moment with one work key, only one leads to a launch that starts. The refusal of the other has the ID of that launch.
   queued:
     method: test
     level: part
-    shows: While the first launch waits in the queue, a second one with its work key gets the refusal.
+    shows: The first launch still waits in the queue. The launch of a second request with its work key never starts, and the refusal has the ID of the first one.

@@ -26,6 +26,10 @@ import (
 // image before the container starts.
 const Root = "/var/lib/image/rootfs"
 
+// Workspace is the folder on the work disk that each container has as
+// /workspace.
+const Workspace = "/work/workspace"
+
 const (
 	socket      = "/run/containerd/containerd.sock"
 	namespace   = "default"
@@ -39,6 +43,8 @@ const (
 	// certificate of the workload's authority. The container has all of it,
 	// read-only, so that nobody in it can move a part.
 	ownFolder = "/usr/lib/afakt/container"
+	// inWorkspace is where a container has Workspace.
+	inWorkspace = "/workspace"
 )
 
 // Connect makes a client of the guest's containerd, for its one namespace.
@@ -72,7 +78,7 @@ func containerSpec(root string) []oci.SpecOpts {
 	}
 
 	mounts := []specs.Mount{
-		bind("/work/workspace", "/workspace"),
+		bind(Workspace, inWorkspace),
 		bind("/work/result", "/result"),
 		{
 			Source: ownFolder, Destination: inContainer, Type: "bind",
@@ -193,7 +199,7 @@ type endInput struct {
 func (input endInput) WriteTo(pipe io.Writer) (int64, error) {
 	count, err := io.Copy(pipe, input.Reader)
 	if err == nil {
-		_, err = pipe.Write(nil)
+		_, err = pipe.Write([]byte{})
 	}
 
 	if err == nil {

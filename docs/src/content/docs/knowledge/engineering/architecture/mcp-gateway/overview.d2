@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+workload: "Workload\nwith an agent"
+supervisor: "Workload's supervisor\n(knows workload and boot)"
+
+server: afakt server {
+  label.near: top-left
+  style.font-size: 16
+  gateway: "MCP gateway\n(finds the launch, decides,\nwrites the row)"
+  secrets: Secrets service
+  own: "afakt's MCP server"
+  api: "API\n(decides again)"
+
+  secrets -> gateway: credential
+  gateway -> own: "call, with\nthe agent's identity"
+  own -> api: request
+}
+
+database: "Database\n(servers, rights, rows)" {
+  shape: cylinder
+}
+github: "GitHub's MCP server"
+other: "Other MCP servers"
+
+workload -> supervisor: "tool call to\nmcp.afakt.internal"
+supervisor -> server.gateway: same call
+server.gateway <-> database: ""
+server.gateway -> github: "call, with\nthe credential"
+server.gateway -> other

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+Done: Done {
+  style.double-border: true
+}
+
+start -> Checking: opens
+Delivering -> Verifying: "all is over"
+Checking -> Writing: "ChangesRequested,\nor parts missing"
+Writing -> Checking: new version
+Checking -> Ready: Approved
+Ready -> Delivering: "needs no plan"
+Planning -> CheckingPlan: new version
+CheckingPlan -> Planning: ChangesRequested
+CheckingPlan -> Delivering: "Approved, with\npulls or changes"
+CheckingPlan -> Writing: "Approved,\nwith children"
+Writing -> Delivering: children written
+Delivering -> Planning: "a build is too big"
+Verifying -> Delivering: "a criterion failed"
+Ready -> Verifying: "a person has done\nwhat it asks for"
+Verifying -> Done: conditions hold
+Verifying -> Planning: "failed, and the\nplan has changes"
+Ready -> Planning: "needs a plan"

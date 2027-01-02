@@ -18,14 +18,18 @@ relations: [=~"^[a-z]+(-[a-z]+)*$"]: {
 
 relations: {
 	"part-of": {says: "is part of", back: "Contains", pairs: {
-		"Procedure":   ["Process"]
-		"Guide":       ["Process"]
-		"System":      ["System"]
-		"Requirement": ["Requirement"]
-		"RFC Page":    ["RFC"]
-	}, one: ["Procedure", "Guide", "System", "RFC Page"]}
+		"Procedure":      ["Process"]
+		"Guide":          ["Process"]
+		"System":         ["System"]
+		"Requirement":    ["Requirement"]
+		"RFC Page":       ["RFC", "Web UI RFC"]
+		"Relationship":   ["Object"]
+		"Call to Action": ["Object"]
+		"Attribute":      ["Object"]
+	}, one: ["Procedure", "Guide", "System", "RFC Page", "Relationship", "Call to Action", "Attribute"]}
 	"depends-on": {says: "needs", back: "Needed by", pairs: {
-		"RFC":         ["RFC", "URL"]
+		"RFC":         ["RFC", "Web UI RFC", "URL"]
+		"Web UI RFC":  ["RFC", "Web UI RFC", "URL"]
 		"Requirement": ["Requirement", "Security Assumption", "URL"]
 	}}
 	"explained-by": {says: "is explained by", back: "Explains", pairs: {
@@ -35,13 +39,13 @@ relations: {
 		"Rules": ["Rules", "URL"]
 	}}
 	"derived-from": {says: "comes from", back: "Led to", pairs: {
-		"Requirement":  ["Need", "Constraint", "Requirement", "Threat", "Host Guarantee", "RFC", "URL"]
-		"Architecture": ["RFC", "URL"]
-		"Term":         ["RFC", "URL"]
-		"Process":      ["RFC", "URL"]
-		"Procedure":    ["RFC", "URL"]
-		"Rules":        ["RFC", "URL"]
-		"Guide":        ["RFC", "URL"]
+		"Requirement":  ["Need", "Constraint", "Requirement", "Threat", "Host Guarantee", "RFC", "Web UI RFC", "URL"]
+		"Architecture": ["RFC", "Web UI RFC", "URL"]
+		"Term":         ["RFC", "Web UI RFC", "URL"]
+		"Process":      ["RFC", "Web UI RFC", "URL"]
+		"Procedure":    ["RFC", "Web UI RFC", "URL"]
+		"Rules":        ["RFC", "Web UI RFC", "URL"]
+		"Guide":        ["RFC", "Web UI RFC", "URL"]
 	}}
 	"superseded-by": {says: "is replaced by", back: "Replaces", pairs: {
 		"*": ["="]
@@ -71,6 +75,12 @@ relations: {
 		"Alarm": ["Procedure"]
 		"Fault": ["System"]
 	}, one: ["Fault"]}
+	"sent-by": {says: "is sent by", back: "Sends", pairs: {
+		"Event": ["System"]
+	}, one: ["Event"]}
+	"read-by": {says: "is read by", back: "Reads", pairs: {
+		"Event": ["System"]
+	}}
 	"suppressed-by": {says: "is hidden while this is active:", back: "Hides", pairs: {
 		"Alarm": ["Alarm"]
 	}}

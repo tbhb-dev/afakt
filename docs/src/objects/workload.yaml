@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: Workload
+x-afakt-id: 01mb286pw4evmvzx300pcbpr7n
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../content/docs/knowledge/terms/workload.md

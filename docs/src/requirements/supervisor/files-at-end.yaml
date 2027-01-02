@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb12rf7rf0bbbe3rcdrwqdaw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an instance ends or suspends whose workspace started empty
+  system: supervisor
+  shall: keep one archive of the files in `/workspace`, as the bytes that the guest sent
+x-afakt-reason: Without it, nobody gets the work without starting another workload. A patch would leave out each repository that an agent cloned.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  with-clones:
+    method: test
+    level: part
+    shows: A command writes files and clones two repositories. Then it changes a file in each clone. The archive has all these files with their last content.
+  every-end:
+    method: test
+    level: part
+    shows: The archive is there after a command that succeeds, after one that fails, after a `stop`, after the deadline, and after a suspension.
+  unread:
+    method: inspection
+    level: whole
+    shows: No code of the supervisor, the worker, or the server unpacks the archive or lists what's in it.

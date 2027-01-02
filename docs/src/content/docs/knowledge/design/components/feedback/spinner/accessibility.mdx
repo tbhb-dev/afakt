@@ -1,0 +1,14 @@
+---
+type: Component Reference
+title: Spinner
+description: Keyboard and speech behavior of Spinner.
+tags: [design-system, components, feedback, accessibility]
+status: experimental
+updated: "2026-12-30"
+---
+
+## Keyboard and speech
+
+The spinner takes no focus. A screen reader can read its word from the start, also while the ring turns. It skips the ring.
+
+The spinner announces nothing by itself. Put `aria-busy` on the region that refreshes, and announce the result once, in a live region outside it.

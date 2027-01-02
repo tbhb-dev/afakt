@@ -1,9 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-! af pr size HEAD
+! image-af pr size HEAD
 ! stdout .
 stderr '^error: usage: accepts 2 arg'
+
+# A wrong flag of each command is a usage error that names the command's help.
+! image-af pr --locl --json
+stderr '"hint":"af pr --help","message":"unknown flag: --locl"'
+! image-af pr check --locl --json
+stderr '"hint":"af pr check --help","message":"unknown flag: --locl"'
+! image-af pr coverage --locl --json
+stderr '"hint":"af pr coverage --help","message":"unknown flag: --locl"'
+! image-af pr size --locl --json
+stderr '"hint":"af pr size --help","message":"unknown flag: --locl"'
 
 exec git init -q
 exec git config user.name test
@@ -11,16 +21,27 @@ exec git config user.email test@example.invalid
 exec git commit -q --allow-empty -m base
 exec git add small.py
 exec git commit -q -m small
-af pr size HEAD~1 HEAD
+image-af pr size HEAD~1 HEAD
 cmp stdout want.txt
 ! stderr .
 
-af pr size --json HEAD~1 HEAD
+image-af pr size --json HEAD~1 HEAD
 stdout '"code_lines":1,'
 
-! af pr size missing HEAD
+! image-af pr size missing HEAD
 ! stdout .
 stderr 'missing'
+
+env PR_SIZE_EXEMPT=big/**:*.py:
+image-af pr size HEAD~1 HEAD
+cmp stdout exempt.txt
+image-af pr size --json HEAD~1 HEAD
+stdout '"pr_size_exempt_files":1,'
+
+env PR_SIZE_EXEMPT='a b'
+! image-af pr size HEAD~1 HEAD
+! stdout .
+stderr 'PR_SIZE_EXEMPT .*"a b"'
 
 -- small.py --
 x = 1
@@ -28,3 +49,7 @@ x = 1
 -- want.txt --
 code 1 of 400 lines
 raw  2 of 1500 lines
+-- exempt.txt --
+code 0 of 400 lines
+raw  0 of 1500 lines
+PR_SIZE_EXEMPT leaves out 1 file

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvvhfvw823kr2h211m6j
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody uploads files for a new version of an artifact
+  system: server
+  shall: show that version only after the store has confirmed each file
+x-afakt-reason: A crash or a full disk could otherwise leave a page without its images, and nobody could tell what's missing.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../../constraints/s3-one-key-at-a-time.yaml"
+x-afakt-verification:
+  ends-partway:
+    method: test
+    level: part
+    shows: The test ends the server after each step of a publish. After a restart, every version in the list has its files, and the version of the broken publish isn't there.
+  store-fails:
+    method: test
+    level: part
+    shows: The store refuses the second of three files. The publish fails with `StoreUnavailable`, and the newest version is the one from before.

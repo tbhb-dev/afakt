@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mak76y9kexf8nj8wt85jgx2j
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: the profile of a launch has a rule for a tool call
+  when: an agent's profile has a rule for a tool call
   system: server
   shall: apply that rule without asking the operator
 x-afakt-reason: Someone who has decided once which calls may go ahead can leave the job alone.

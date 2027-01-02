@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+preparing: preparing {
+  width: 900
+}
+asking: asking {
+  width: 460
+}
+done: done {
+  style.double-border: true
+}
+dropped: dropped {
+  style.double-border: true
+}
+fault: "A stranger's text leads to a harmful change\nAn agent writes one change after another\nA pull leads to a second change" {
+  class: fault
+  link: "faults.md#faults"
+}
+
+start -> preparing: "without steps"
+start -> checking: "with steps"
+preparing -> checking: "new version, answers,\nor the same version again"
+checking -> preparing: "ChangesRequested,\nor a part is missing"
+checking -> deciding: "Approved, but\nup to the operator"
+checking -> ready: "Approved, or nobody\nhas to decide"
+deciding -> ready: yes
+deciding -> preparing: no
+ready -> checking: "permission no\nlonger counts"
+ready -> preparing: "targets\ndiffer"
+ready -> running: "conditions hold"
+running -> preparing: "undone\nor halfway"
+running -> done: succeeded
+ready -> dropped: "somebody\ndrops it"
+asking -> preparing: answer
+preparing -> asking: "third time,\nor a question"
+dropped -> fault {
+  class: fault
+}

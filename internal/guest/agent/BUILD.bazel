@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -10,6 +10,7 @@ go_library(
     name = "agent",
     srcs = [
         "agent_linux.go",
+        "diff_linux.go",
         "doc.go",
         "network_linux.go",
     ],
@@ -21,6 +22,7 @@ go_library(
             "//internal/guest/capture",
             "//internal/guest/dns",
             "//internal/guest/hostconn",
+            "//internal/guest/patch",
             "//internal/guest/runtime",
             "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
@@ -30,10 +32,17 @@ go_library(
             "//internal/guest/capture",
             "//internal/guest/dns",
             "//internal/guest/hostconn",
+            "//internal/guest/patch",
             "//internal/guest/runtime",
             "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }),
+)
+
+go_test(
+    name = "agent_test",
+    srcs = ["diff_internal_test.go"],
+    embed = [":agent"],
 )

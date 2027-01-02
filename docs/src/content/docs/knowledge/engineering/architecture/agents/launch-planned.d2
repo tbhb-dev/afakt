@@ -6,17 +6,15 @@ shape: sequence_diagram
 caller: Caller or workflow
 server: Agents layer
 dispatcher: Agent dispatcher
-workspaces: Workspaces layer
 workloads: Workloads layer
 guest: Workload guest
 
-caller -> server: create an agent with a spec
-server -> server: check, store the agent and its first launch
+caller -> server: create a task, or send a message
+server -> server: check, store it with a launch
 server -> dispatcher: start for this launch
 dispatcher -> dispatcher: check work key and account
-dispatcher -> workspaces: a workspace from a commit
-dispatcher -> workloads: start a workload on hold
-dispatcher -> server: bind the launch, unless it's stopped
+dispatcher -> workloads: start a workload on hold, with its workspace
+dispatcher -> server: bind the launch to the instance, unless stopped
 dispatcher -> workloads: release the hold
 workloads -> guest: find a worker, boot, run the harness
 workloads -> dispatcher: the harness runs, or the end without it

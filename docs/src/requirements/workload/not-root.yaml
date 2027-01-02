@@ -6,7 +6,7 @@ x-afakt-id: 01mafxg3zmeahsje6svr1cenec
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: workload
-  shall: run each command from `exec` or `shell` as a user other than root, and each agent too, unless somebody requests root for that launch
+  shall: never run `exec` or `shell` commands as root, and an agent only on request for that launch, if the agent's highest security level is `Standard` or higher
 x-afakt-reason: A mistake or a hostile program then can't change the workload's own system. The main process can need root, because some images do.
 x-afakt-relations:
   derived-from:
@@ -19,4 +19,16 @@ x-afakt-verification:
   root-for-one-launch:
     method: test
     level: whole
-    shows: Somebody requests root for one launch, and `id -u` from its agent prints 0. In the same workload, the agent of the next launch and a command from `exec` get another number.
+    shows: Somebody requests root for one launch, and `id -u` from its agent prints 0. The next launch, without that request, gets a new instance of the same workload with the same files, and `id -u` prints another number there.
+  root-above-max:
+    method: test
+    level: part
+    shows: For an agent whose highest security level, its `max`, is `Strict`, the server refuses a request for root, and no launch starts.
+  max-never-rises:
+    method: test
+    level: part
+    shows: After a task's creation, nobody can raise its `max`, not even whoever created it. Each request for that fails.
+  conversation-raises-max:
+    method: test
+    level: part
+    shows: The operator changes a conversation's profile to raise `max` from `Strict` to `Standard`. The server retains the new profile version, and the running instance keeps its original limit. A later instance can run the agent as root when a message requests it.

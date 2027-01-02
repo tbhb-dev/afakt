@@ -10,19 +10,21 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 	"go.tbhb.dev/afakt/internal/support/safego"
 	"go.tbhb.dev/afakt/internal/support/wire"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
 
-// The methods that admission counts on their own, and the only one to cancel.
-const methodHealth, methodShutdown, methodExec guestv1.Method = "health", "shutdown", "exec"
+// The methods that admission counts on their own, and the three to cancel.
+const (
+	methodHealth, methodShutdown guestv1.Method = "health", "shutdown"
+
+	methodExec, methodCheckout, methodDiff guestv1.Method = "exec", "workspace.checkout",
+		"workspaceDiff"
+)
 
 const (
 	// shutdownLinger is how long the session stays after the answer to
@@ -37,32 +39,7 @@ const (
 	// maxText is the most bytes of an error's text that the host gets. The
 	// schema allows as many characters.
 	maxText = 2048
-
-	// The time limits of the methods: a default, and the most. The default of 0
-	// is none, so that the call waits for a paused guest.
-	unlimited       = time.Duration(0)
-	quick, quickest = time.Second, 5 * time.Second
-	slowest         = time.Minute
-	longest         = time.Hour
-	save            = 10 * time.Second
-	shutdownLimit   = 70 * time.Second
 )
-
-// Calls are the functions behind the host's methods. A method with a nil
-// function is unknown. A function returns once its context ends.
-type Calls struct {
-	Health          func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error)
-	SyncClock       func(context.Context, guestv1.SyncClockParams) (guestv1.SyncClockResult, error)
-	ContainerCreate func(context.Context, guestv1.ContainerCreateParams) (guestv1.ContainerCreateResult, error)
-	ContainerStart  func(context.Context, guestv1.ContainerStartParams) (guestv1.ContainerStartResult, error)
-	Exec            func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error)
-	Attach          func(context.Context, guestv1.AttachParams) (guestv1.AttachResult, error)
-	Signal          func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error)
-	Shutdown        func(context.Context, guestv1.ShutdownParams) (guestv1.ShutdownResult, error)
-	// Canceled hears of each exec that the host has canceled, also after its
-	// answer. It returns at once.
-	Canceled func(guestv1.RequestId)
-}
 
 // CallError is an error of a function, with what the host is to act on. Any
 // other error reaches the host as an internal one.
@@ -99,55 +76,6 @@ func RequestID(ctx context.Context) guestv1.RequestId {
 	id, _ := ctx.Value(requestKey{}).(guestv1.RequestId)
 
 	return id
-}
-
-type run func(context.Context) (any, error)
-
-type method struct {
-	timeout, limit time.Duration // the default, and the most a host may ask for
-	prepare        func(params []byte) (run, error)
-}
-
-func bind[P, R any](
-	timeout, limit time.Duration,
-	function func(context.Context, P) (R, error),
-	check func(P) error,
-) method {
-	if function == nil {
-		return method{} //nolint:exhaustruct_v5 // unknown
-	}
-
-	return method{timeout, limit, func(data []byte) (run, error) {
-		params, err := wire.Decode[P](data)
-		if err == nil && check != nil {
-			err = check(params)
-		}
-
-		return func(ctx context.Context) (any, error) { return function(ctx, params) }, err
-	}}
-}
-
-func (c Calls) table() map[guestv1.Method]method {
-	return map[guestv1.Method]method{
-		methodHealth:       bind(quick, quickest, c.Health, nil),
-		"syncClock":        bind(quick, quickest, c.SyncClock, nil),
-		"container.create": bind(unlimited, longest, c.ContainerCreate, guestrules.ContainerCreate),
-		"container.start":  bind(unlimited, slowest, c.ContainerStart, guestrules.ContainerStart),
-		methodExec:         bind(unlimited, slowest, c.Exec, guestrules.Exec),
-		"attach":           bind(unlimited, quickest, c.Attach, guestrules.Attach),
-		"signal":           bind(unlimited, quickest, c.Signal, guestrules.Signal),
-		// The grace period comes on top of the default.
-		methodShutdown: bind(save, shutdownLimit, c.Shutdown, checkGrace),
-	}
-}
-
-// checkGrace checks what the typed decode of shutdown doesn't.
-func checkGrace(params guestv1.ShutdownParams) error {
-	if grace := params.GraceMs; grace != nil && (*grace < 0 || *grace > maxGraceMs) {
-		return errGrace
-	}
-
-	return nil
 }
 
 // call is a call that runs now.
@@ -223,8 +151,9 @@ func (s *server) read(ctx context.Context) error {
 	}
 }
 
-// cancel ends an exec, and nothing else: a call that's cut off halfway, such as a
-// save, would help nobody. Without an open call, the exec can have its answer.
+// cancel ends an exec, a checkout or a diff, and nothing else: a call that's cut
+// off halfway, such as a save, would help nobody. Without an open call, the exec
+// can have its answer.
 func (s *server) cancel(params []byte) {
 	notice, err := wire.Decode[guestv1.CancelRequestParams](params)
 	if err != nil || notice.Id == "" {
@@ -255,11 +184,12 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	admitted := call{request.Method, nil}
 
-	if request.Method == methodExec {
+	switch request.Method {
+	case methodExec, methodCheckout, methodDiff:
 		admitted.cancel = cancel
 	}
 
-	work, timeout, err := s.prepare(request)
+	work, timeout, settles, err := s.prepare(request)
 	if err == nil {
 		err = s.admit(request.Id, admitted)
 	}
@@ -283,7 +213,12 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 		ctx, stop := limit(ctx, timeout)
 		defer stop()
 
-		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), session, work)
+		result, err := await(
+			context.WithValue(ctx, requestKey{}, request.Id),
+			session,
+			work,
+			settles,
+		)
 
 		// Before the answer, after which the host may send its next call.
 		s.mu.Lock()
@@ -337,15 +272,16 @@ func (s *server) admit(callID guestv1.RequestId, admitted call) error {
 	return nil
 }
 
-// prepare finds the method of a request and reads its params.
-func (s *server) prepare(request guestv1.Request) (run, time.Duration, error) {
+// prepare finds the method of a request and reads its params. It returns what
+// to run, its time limit, and whether its answer waits for it.
+func (s *server) prepare(request guestv1.Request) (run, time.Duration, bool, error) {
 	if s.closing {
-		return nil, 0, failure(guestv1.ErrorCodeUnavailable, "shutting_down", errShutdown)
+		return nil, 0, false, failure(guestv1.ErrorCodeUnavailable, "shutting_down", errShutdown)
 	}
 
 	method, ok := s.table[request.Method]
 	if !ok || method.prepare == nil {
-		return nil, 0, failure(guestv1.ErrorCodeMethodNotFound, "unknown_method", errMethod)
+		return nil, 0, false, failure(guestv1.ErrorCodeMethodNotFound, "unknown_method", errMethod)
 	}
 
 	var common struct {
@@ -360,7 +296,7 @@ func (s *server) prepare(request guestv1.Request) (run, time.Duration, error) {
 	}
 
 	if err != nil {
-		return nil, 0, failure(guestv1.ErrorCodeInvalidParams, "invalid_params", err)
+		return nil, 0, false, failure(guestv1.ErrorCodeInvalidParams, "invalid_params", err)
 	}
 
 	var asked int
@@ -369,17 +305,25 @@ func (s *server) prepare(request guestv1.Request) (run, time.Duration, error) {
 	}
 
 	if asked > int(method.limit/time.Millisecond) {
-		return nil, 0, failure(guestv1.ErrorCodeInvalidParams, "timeout_too_long", errTimeout)
+		return nil, 0, false, failure(
+			guestv1.ErrorCodeInvalidParams,
+			"timeout_too_long",
+			errTimeout,
+		)
 	}
 
 	grace := time.Duration(common.Grace) * time.Millisecond
 
-	return work, cmp.Or(time.Duration(max(asked, 0))*time.Millisecond, method.timeout+grace), nil
+	limited := cmp.Or(time.Duration(max(asked, 0))*time.Millisecond, method.timeout+grace)
+
+	return work, limited, method.settles, nil
 }
 
 // await runs work, and stops waiting for it when its time is up. It waits for
 // canceled work as long as session lasts, because its command may still start.
-func await(ctx, session context.Context, work run) (any, error) {
+// Work that settles it waits for in each case, and takes a CallError of it as the
+// answer.
+func await(ctx, session context.Context, work run, settles bool) (any, error) {
 	type outcome struct {
 		result any
 		err    error
@@ -411,7 +355,7 @@ func await(ctx, session context.Context, work run) (any, error) {
 	select {
 	case got = <-done:
 	case <-ctx.Done():
-		if errors.Is(context.Cause(ctx), errCanceled) {
+		if settles || errors.Is(context.Cause(ctx), errCanceled) {
 			select {
 			case got = <-done:
 			case <-session.Done():
@@ -419,70 +363,17 @@ func await(ctx, session context.Context, work run) (any, error) {
 		}
 	}
 
-	if got.err == nil || ctx.Err() == nil {
+	if stands(ctx, got.err, settles) {
 		return got.result, got.err
 	}
 
 	return nil, cutOff(ctx)
 }
 
-// cutOff is the error of a call whose context has ended.
-func cutOff(ctx context.Context) error {
-	switch why := context.Cause(ctx); {
-	case errors.Is(why, errCanceled):
-		return failure(guestv1.ErrorCodeCancelled, "canceled", errCanceled)
-	case errors.Is(why, context.DeadlineExceeded):
-		return failure(guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", errTimeout)
-	default:
-		return failure(guestv1.ErrorCodeUnavailable, "session_lost", errLost)
-	}
-}
+// stands reports whether what a function returned, with err, is the answer of
+// its call, whose context may have ended.
+func stands(ctx context.Context, err error, settles bool) bool {
+	_, decided := errors.AsType[*CallError](err)
 
-// answer sends the response to one request, and returns why the call failed or
-// its response wasn't sent. A response that can't be sent is dropped: the
-// session is lost then, or ends now.
-func (s *server) answer(request guestv1.RequestId, result any, failed error) error {
-	message, failed := encode(request, result, failed)
-
-	err := s.session.Send(message)
-	if err != nil {
-		s.session.end()
-	}
-
-	return errors.Join(failed, err)
-}
-
-// encode builds the response to one request, and returns the error that it
-// reports. The host gets the error's text too, as valid UTF-8 and cut to maxText.
-func encode(request guestv1.RequestId, result any, failed error) ([]byte, error) {
-	if failed == nil {
-		var message []byte
-
-		body, err := json.Marshal(result)
-		if err == nil {
-			message, err = json.Marshal(guestv1.ResultResponse{
-				Id: request, Jsonrpc: guestv1.VersionN20, Result: body,
-			})
-		}
-
-		if err == nil && len(message) <= shared.MaxMessage {
-			return message, nil
-		}
-
-		failed = failure(guestv1.ErrorCodeInternal, "result_too_large", cmp.Or(err, errSize))
-	}
-
-	known := failure(guestv1.ErrorCodeInternal, "internal", failed)
-	errors.As(failed, &known) // leaves it as it is without one
-
-	text := strings.ToValidUTF8(failed.Error(), "\uFFFD")
-	text = strings.ToValidUTF8(text[:min(len(text), maxText)], "") // drops half a character
-	message, err := json.Marshal(guestv1.ErrorResponse{
-		Id: request, Jsonrpc: guestv1.VersionN20,
-		Error: guestv1.Error{
-			Code: known.Code, Data: guestv1.ErrorData{Reason: known.Reason}, Message: text,
-		},
-	})
-
-	return message, cmp.Or(err, failed) //nolint:wrapcheck // no message ends the session
+	return err == nil || ctx.Err() == nil || settles && decided
 }

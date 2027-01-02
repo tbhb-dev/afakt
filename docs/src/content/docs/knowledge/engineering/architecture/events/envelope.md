@@ -9,6 +9,9 @@ generated:
   at: "2026-12-28T15:20:00Z"
 tags: [afakt, events, architecture]
 sidebar: {label: Format, order: 1}
+x-afakt-paths:
+  - api/events/v1/
+  - internal/platform/events/record.go
 x-afakt-relations:
   describes:
     - "../../../../../../requirements/server/event-without-content.yaml"
@@ -19,7 +22,7 @@ x-afakt-relations:
 
 # Event format
 
-This page is for people and agents who send or read events. It describes a proposal, and afakt has no code for it yet.
+This page is for people and agents who send or read events. It describes a proposal. Of it, afakt sends only the external event for a pull request, which has [this schema](../../../../../../../../api/events/v1/external-pull-changed.json). The change events of projects go into the outbox, and afakt never sends them.
 
 ## An example
 
@@ -56,7 +59,7 @@ Each event is a JSON document of at most 8 KiB, in the form of [CloudEvents 1.0]
 | `traceparent` | The [trace context](https://www.w3.org/TR/trace-context/) of whatever caused the event, if there is one. For a webhook, or a request from a workload, afakt starts its own, so that nobody outside can choose it |
 | `data` | The fields below |
 
-**The attributes keep the names from CloudEvents,** which allows only lowercase letters and digits. The fields in `data` follow afakt's own [rule for names](../../../../../../rules/engineering/naming.yaml).
+**The attributes keep the names from CloudEvents,** which allows only lowercase letters and digits. The fields in `data` have names in `camelCase`.
 
 **afakt leaves out `subject`,** which is optional. It would only repeat the ID, and it's easy to mix up with the subjects of NATS.
 
@@ -77,10 +80,9 @@ An external event has other fields, because the outside system has its own IDs a
 | `kind` | What to read there, in afakt's words, such as `pull` for a pull request |
 | `id` | How to find it there, such as the number of the pull request |
 | `parent` | The `kind` and `id` of the record that it belongs to, if a reader needs that to find it. GitHub finds a review only through its pull request |
-| `repository_id` | The repository's ID in the outside system, because its name can change |
-| `installation_id` | The installation of the GitHub App, if the webhook came through one. It says which token can read the record |
+| `repositoryID` | The repository's ID in the outside system, because its name can change |
 | `version` | What the outside system said, such as the newest commit |
-| `changed_at` | When it changed there, if the outside system says so. It shows how far behind afakt is |
+| `changedAt` | When it changed there, if the outside system says so. It shows how far behind afakt is |
 
 **`version` is a hint, and never a fact.** After two quick pushes, GitHub shows only the newest commit, and the hint is how afakt learns about the one before.
 
@@ -100,7 +102,7 @@ IDs and commits from outside are data from strangers too. The receiver accepts o
 | --- | --- | --- |
 | Change | `dev.afakt.<kind>.changed` | `afakt.events.<project>.<kind>.<id>` |
 | Change, for a record that's gone | `dev.afakt.<kind>.deleted` | The same |
-| External | `dev.afakt.external.<kind>.changed` | `afakt.external.<system>.<repository_id>.<kind>` |
+| External | `dev.afakt.external.<kind>.changed` | `afakt.external.<system>.<repositoryID>.<kind>` |
 
 - **The kind is the record's name in the API,** in the singular, such as `llm-profile`. An external event can have a kind that afakt's API doesn't have, if the reader needs that to find the record outside.
 - **A record without a project has `_operator` in place of the project,** such as a worker.
@@ -118,7 +120,7 @@ In hosted mode, servers with different versions can run side by side for a short
 
 ## The catalog
 
-The plan is a YAML record for each type, in `docs/src/events/`. A schema has the exact rules for these records, and the docs tests check them. Neither exists yet. A record has these fields:
+Each type has a YAML record in `docs/src/events/`, such as [this one](../../../../../../events/workload-changed.yaml). `docs/cue/event.cue` has the exact rules, and `//docs:records_test` checks them. A record has these fields:
 
 | Field | Says |
 | --- | --- |

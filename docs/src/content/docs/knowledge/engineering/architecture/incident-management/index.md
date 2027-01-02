@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That holds for hosted services, apps, and libraries.
 
-This page is a proposal. Nobody has built any of it. The operator has decided this much so far: incidents, problems, changes, and releases each get a design of their own, and an incident can [end with a `defect`](incidents.md#conditions-for-closed) in place of a problem if its cause is clear.
+This page is a proposal. Nobody has built any of it. The operator has decided this much so far: incidents, problems, changes, and releases each get a design of their own, and an incident can [end with a `Defect`](incidents.md#conditions-for-closed) in place of a problem if its cause is clear.
 
 ## The model in one picture
 
@@ -38,7 +38,7 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 1. Because of the errors, an alarm goes off. Its definition says that this affects users, and afakt opens an incident with the level `today`. Soon, two more alarms report slow answers and a growing queue. They're about the same product and environment, and join it.
 2. afakt starts one agent, and not three. The deployment was the last change before the first error, which makes it a suspect.
-3. First, the agent saves the logs of the failing release. Then it asks for a change that brings back the earlier one. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Other changes to this environment wait.
+3. Going back to the earlier release takes a change, which the agent requests. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Before it starts, the server saves the logs of the failing release. Other changes to this environment wait.
 4. After that, the errors stop, and the checks of all three alarms pass. Now the incident is `restored`. The operator didn't have to do anything, and reads about it in the summary.
 5. Nobody knows why the deployment started it. That's now a problem. The next release would fail in the same way. For that reason, the agent also writes a work item to take that pull out again, and this environment waits for a release without it.
 6. A day later, the checks still pass. The hold on new releases has a work item, and the cause has a problem. The incident gets its summary, and afakt closes it. Work on the problem goes on.
@@ -53,7 +53,7 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 | A worker's disk is full, and other workers have room | An alarm. Users don't notice anything |
 | A merge waits, because the forge is down | A wait. The product works as it should |
 | A deployment fails its check, and undoes itself | A [failed change](../change-management/changes.md#failed-attempts) |
-| A button has never worked, and people get by without it | A [work item](../work-management/work-items.md) of the type `defect` |
+| A button has never worked, and people get by without it | A [work item](../work-management/work-items.md) of the type `Defect` |
 | Somebody asks how to do something | A comment with the answer. If the manual lacks it, also a work item |
 
 **An incident isn't a work item.** A work item starts after somebody has approved what it should reach. For an incident, the answer never changes: the product has to work as before. Nobody has time to write a plan for it.

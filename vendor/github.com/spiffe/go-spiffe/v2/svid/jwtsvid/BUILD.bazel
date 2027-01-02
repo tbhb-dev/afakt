@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jwtsvid",
+    srcs = [
+        "source.go",
+        "svid.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spiffe/go-spiffe/v2/svid/jwtsvid",
+    importpath = "github.com/spiffe/go-spiffe/v2/svid/jwtsvid",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/github.com/go-jose/go-jose/v4/jwt",
+        "//vendor/github.com/spiffe/go-spiffe/v2/bundle/jwtbundle",
+        "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
+    ],
+)

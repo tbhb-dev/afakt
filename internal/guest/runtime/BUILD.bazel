@@ -9,15 +9,33 @@ repo_files()
 go_library(
     name = "runtime",
     srcs = [
+        "checkout_linux.go",
+        "checkout_streams_linux.go",
+        "checkout_task_linux.go",
         "container_linux.go",
         "doc.go",
+        "ended_linux.go",
         "memory_linux.go",
         "process_linux.go",
         "settings_linux.go",
+        "start_linux.go",
         "stop_linux.go",
         "tasks_linux.go",
         "workload_linux.go",
     ],
+    embedsrcs = select({
+        "@rules_go//go/platform:android": [
+            "checkout-before.sh",
+            "checkout-verify.sh",
+            "repository.sh",
+        ],
+        "@rules_go//go/platform:linux": [
+            "checkout-before.sh",
+            "checkout-verify.sh",
+            "repository.sh",
+        ],
+        "//conditions:default": [],
+    }),
     importpath = "go.tbhb.dev/afakt/internal/guest/runtime",
     visibility = ["//:__subpackages__"],
     deps = select({
@@ -58,6 +76,11 @@ go_library(
 go_test(
     name = "runtime_test",
     srcs = [
+        "checkout_daemon_internal_test.go",
+        "checkout_internal_test.go",
+        "checkout_order_internal_test.go",
+        "checkout_state_internal_test.go",
+        "ended_internal_test.go",
         "groups_linux_test.go",
         "input_linux_test.go",
         "main_linux_test.go",
@@ -75,6 +98,7 @@ go_test(
         "@platforms//os:linux": ["-rapid.nofailfile"],
         "//conditions:default": [],
     }),
+    data = ["//internal/app/workload:repository.sh"],
     embed = [":runtime"],
     visibility = ["//:__pkg__"],
     deps = select({

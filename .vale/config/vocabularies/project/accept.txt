@@ -67,6 +67,7 @@ subpackages?
 subtree
 tailnet
 tbhb
+Tekton
 Temurin
 TLA
 tmux
@@ -104,3 +105,16 @@ Cloud Hypervisor
 wip
 microreboots?
 [Oo]bjectives?
+[Mm]ockups?
+Claessen
+Featonby
+Felleisen
+Findler
+Hofstede
+Koen
+Lamport
+Mavin
+Mulyar
+Plotkin
+Redex
+Tretmans

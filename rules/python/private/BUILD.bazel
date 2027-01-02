@@ -26,6 +26,16 @@ exports_files([
     "vale_sync_then.sh",
 ])
 
+# complexipy has no wheel for this platform, so complexipy_test skips it.
+config_setting(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 bzl_library(
     name = "extension",
     srcs = ["extension.bzl"],

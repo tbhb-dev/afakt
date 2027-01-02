@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "events",
+    srcs = [
+        "migrations.go",
+        "outbox.go",
+        "record.go",
+    ],
+    embedsrcs = [
+        "migrate/postgresql/20261230121707_create_record_revisions.sql",
+        "migrate/postgresql/20261230121708_create_outbox_messages.sql",
+        "migrate/sqlite/20261230121707_create_record_revisions.sql",
+        "migrate/sqlite/20261230121708_create_outbox_messages.sql",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/events",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/database",
+        "//internal/platform/history",
+        "//internal/platform/idbytes",
+        "//internal/platform/typeid",
+    ],
+)
+
+go_test(
+    name = "events_test",
+    srcs = [
+        "outbox_test.go",
+        "record_test.go",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        ":events",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/history",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
+        "//internal/platform/typeid",
+    ],
+)

@@ -118,6 +118,7 @@ One attempt can have steps of all three kinds. The check is the same for each, a
 Somebody can edit a DNS record by hand, and an app can update itself. An integration that can read the target notices it, either through an event or by comparing from time to time. afakt then writes a change that's already `done`. As with a [merge on the forge](../work-management/pulls.md#merges), the attempt says what was missing, such as a review.
 
 - **Sometimes nobody knows who did it.** Then the operator hears about it at once, because it could be a break-in.
+- **Sometimes it's the late end of a step.** An outside system can finish one after a stop, when the attempt is `halfway` already. The change then names that attempt.
 - **Sometimes a file says something else now.** Then either a pull brings them in line, or a new change brings the target back.
 - **What no integration can read stays unknown.** The next change to that target finds it, because afakt reads the target before each attempt.
 
@@ -132,5 +133,5 @@ Some work items have only changes and no pull. Suppose that a database needs a b
 ## Open questions
 
 1. **How long can an attempt run?** Some wait for days until nothing uses the old part any more. The proposal is any time, as long as the check has an end.
-2. **Which type does a work item have if it only needs changes?** The proposal is `chore`. Its meaning then also covers what runs, and not only code and tools.
+2. **Which type does a work item have if it only needs changes?** The proposal is `Chore`. Its meaning then also covers what runs, and not only code and tools.
 3. **Is the third failed attempt the right limit?** That's a guess. It's the same number as for launches.

@@ -111,7 +111,7 @@ var errStreamRequest = errors.New("NATS request failed")
 // Keep addresses and descriptions from a remote server out of both log entries.
 func streamError(action string, err error) error {
 	for _, safe := range []error{
-		nats.ErrNoResponders, jetstream.ErrJetStreamNotEnabled,
+		nats.ErrNoResponders, jetstream.ErrNoStreamResponse, jetstream.ErrJetStreamNotEnabled,
 		jetstream.ErrJetStreamNotEnabledForAccount, context.DeadlineExceeded, context.Canceled,
 	} {
 		if errors.Is(err, safe) {

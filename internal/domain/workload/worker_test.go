@@ -10,12 +10,14 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Safety: only a Mac runs a named worker, and the refusal says so.
+// Safety: only a worker on a Mac takes launches. One on Linux only reports, and
+// other platforms have no named worker.
 func TestCheckWorkerPlatform(t *testing.T) {
 	t.Parallel()
 
 	for platform, want := range map[string]error{
-		"darwin_arm64": nil, "linux_amd64": workload.ErrWorkerPlatform,
+		"darwin_arm64": nil, "darwin_amd64": nil,
+		"linux_amd64": workload.ErrWorkerNoLaunches, "linux_arm64": workload.ErrWorkerNoLaunches,
 		"windows_amd64": workload.ErrWorkerPlatform, "": workload.ErrWorkerPlatform,
 	} {
 		err := workload.CheckWorkerPlatform(platform)

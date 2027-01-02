@@ -17,12 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const (
-	maxStdout = 256 << 10 // Bytes.
-	maxStderr = 16 << 10
-
-	removalCheck = 5 * time.Second
-)
+const removalCheck = 5 * time.Second
 
 // RunMain runs argv as the main process of a new workload, copies its input and output,
 // and removes the workload. With a bundle, whose bytes are data, argv starts in a checkout
@@ -74,20 +69,20 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		bundle, data = &info, file
 	}
 
-	harness := harnessOf(launch)
+	argv, stdin := commandOf(launch)
+	reader := NewOutputReader(launch.Harness)
 	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		bundle, data, harness.argv, strings.NewReader(launch.Prompt),
-		harness.stdout, harness.stderr)
+		bundle, data, argv, stdin, reader.Stdout(), reader.Stderr())
 
 	result.WorkloadID = workloadID
-	said := harness.read()
-	result.Stdout = said.stdout
-	result.Stderr = said.stderr
+	said := reader.Report()
+	result.Stdout = said.Stdout
+	result.Stderr = said.Stderr
 
 	if code >= 0 {
 		result.ExitCode = &code
@@ -147,35 +142,27 @@ func (r Runner) withoutRepository(
 	return result
 }
 
-// harness is one run of a coding agent: its command, and where its output goes.
-type harness struct {
-	argv           []string
-	stdout, stderr io.Writer
-	read           func() report // Call it after the run.
-}
-
-// report is what the output of a harness says.
-type report struct {
-	stdout, stderr string // The result's, within its limits.
-	truncated      bool   // The output was over a limit that fails the launch.
-	unfinished     bool   // The harness didn't say that it finished its work.
-}
-
-// harnessOf returns a run of the harness that a validated launch names.
-func harnessOf(launch agent.Launch) harness {
+// commandOf returns the command of the harness that a validated launch names, and its
+// input.
+func commandOf(launch agent.Launch) ([]string, io.Reader) {
 	var commands string
 	if list := launch.CommandList(); list != "" {
 		commands = "AFAKT_ALLOWED_COMMANDS=" + list
 	}
 
-	if launch.Harness == agent.Codex {
-		return codex(launch.Model, launch.Effort, commands)
-	}
+	prompt := strings.NewReader(launch.Prompt)
 
-	return claude(launch.Model, launch.Effort, commands)
+	switch launch.Harness {
+	case agent.Codex:
+		return codexCommand(launch.Model, launch.Effort, commands), prompt
+	case agent.Agy:
+		return agyCommand(launch.Model, launch.Effort), agyInput(launch.Prompt) // It takes no list.
+	default:
+		return claudeCommand(launch.Model, launch.Effort, commands), prompt
+	}
 }
 
-// chosen adds the options for the model and effort that a launch names. Both harnesses
+// chosen adds the options for the model and effort that a launch names. All harnesses
 // call the option for effort --effort.
 func chosen(argv []string, modelOption, model, effort string) []string {
 	if model != "" {
@@ -189,25 +176,15 @@ func chosen(argv []string, modelOption, model, effort string) []string {
 	return argv
 }
 
-// output fills a fixed-size buffer, then drains without calling another writer.
-type output []byte
-
-func (o *output) Write(data []byte) (int, error) {
-	kept := min(len(data), cap(*o)-len(*o))
-	*o = append(*o, data[:kept]...)
-
-	return len(data), nil
-}
-
-func conclude(ctx context.Context, code int, err error, said report) (agent.Outcome, string) {
+func conclude(ctx context.Context, code int, err error, said Report) (agent.Outcome, string) {
 	switch {
 	case code < 0:
 		return withoutStatus(ctx, err)
-	case said.truncated:
+	case said.Truncated:
 		return agent.Failed, agent.OutputTooLarge
 	case err != nil:
 		return agent.Failed, agent.WorkloadNotRemoved
-	case code != 0, said.unfinished:
+	case code != 0, said.Unfinished:
 		return agent.Failed, agent.HarnessFailed
 	default:
 		return agent.Succeeded, ""

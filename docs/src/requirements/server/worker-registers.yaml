@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mb1br4e8f84b072vjmn6brgv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a worker joins
+  system: server
+  shall: list it among the workers
+x-afakt-reason: A person who sets up a computer has to see that the server knows it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  after-start:
+    method: test
+    level: whole
+    platforms: [Linux, macOS]
+    shows: "`TestWorkerList` in `test/e2e/afakt-next` starts the built new server and worker, joins the worker with `afakt-next worker join`, and `afakt-next worker list` then shows it."
+  join:
+    method: test
+    level: part
+    platforms: [Linux]
+    shows: "`TestProgramManagesWorkers` of `cmd/afakt-server-next` joins a stand-in worker, and `afakt-next worker list` shows it. Reports never create a worker: `TestSQLite/never_joined` in `internal/modules/workloads/internal/store`."

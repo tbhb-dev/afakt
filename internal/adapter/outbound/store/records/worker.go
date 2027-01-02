@@ -10,17 +10,20 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// SaveWorkerReport keeps the newest report of a live worker, including its name.
+// SaveWorkerReport keeps the newest report of a live worker, including its name,
+// and what it says about the worker's starts. It fails with worker.ErrRemoved for a
+// removed worker.
 func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
-	key, err := s.databaseID("worker", report.ID)
+	key, err := s.database.ID("worker", report.ID)
 	if err != nil {
 		return err
 	}
 
-	transaction, err := s.db.BeginTx(ctx, nil)
+	transaction, err := s.database.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin worker report: %w", err)
 	}
@@ -60,7 +63,7 @@ func (s Store) writeReport(
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.timeValue(time.Now()),
+		s.database.TimeValue(time.Now()),
 	}
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -78,15 +81,21 @@ func (s Store) writeReport(
 		return err
 	}
 
+	// Before anything else, so that no report brings a removed worker back.
 	if last.removed {
-		return worker.ErrNameInUse
+		return worker.ErrRemoved
 	}
 
 	if !worker.Newer(int64(report.Run), int64(report.Sequence), last.run, last.sequence) {
 		return nil
 	}
 
-	return writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+	err = dialect.WriteOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+	if err != nil {
+		return err
+	}
+
+	return s.applyReport(ctx, transaction, key, report)
 }
 
 type lastReport struct {
@@ -98,7 +107,7 @@ func (s Store) lockWorker(
 	ctx context.Context, transaction *sql.Tx, key string,
 ) (lastReport, error) {
 	query := "SELECT removed_at IS NOT NULL,report_run,report_sequence FROM workers WHERE id=$1"
-	if s.postgres {
+	if s.database.Postgres {
 		query += " FOR UPDATE"
 	}
 
@@ -116,14 +125,14 @@ func (s Store) lockWorker(
 func (s Store) registerWorker(
 	ctx context.Context, transaction *sql.Tx, insert string, args []any,
 ) (bool, error) {
-	if s.postgres {
+	if s.database.Postgres {
 		_, err := transaction.ExecContext(ctx, "SAVEPOINT registration")
 		if err != nil {
 			return false, fmt.Errorf("prepare registration: %w", err)
 		}
 	}
 
-	err := writeOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
+	err := dialect.WriteOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
 	if s.workerConflict(err) != "workers_pkey" {
 		return err == nil, err
 	}

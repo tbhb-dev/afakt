@@ -23,10 +23,15 @@ go_library(
 
 go_test(
     name = "workeridentity_test",
-    srcs = ["workeridentity_internal_test.go"],
+    srcs = [
+        "renew_internal_test.go",
+        "workeridentity_internal_test.go",
+    ],
     args = ["-rapid.nofailfile"],
     embed = [":workeridentity"],
     deps = [
+        "//internal/app/workerreport",
+        "//internal/driver/files",
         "//internal/support/atomicfile",
         "//vendor/pgregory.net/rapid",
     ],

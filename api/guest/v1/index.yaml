@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+openapi: "3.0.3"
+info:
+  title: "afakt guest API"
+  version: "v1"
+  description: "What a workload's guest serves to its host, on the connection that the guest opens."
+paths:
+  "/v1/health":
+    $ref: "./paths/health.yaml"
+  "/v1/hello":
+    $ref: "./paths/hello.yaml"
+  "/v1/clock":
+    $ref: "./paths/clock.yaml"
+  "/v1/containers":
+    $ref: "./paths/containers.yaml"
+  "/v1/containers/{name}/start":
+    $ref: "./paths/container-start.yaml"
+  "/v1/containers/{name}/exit":
+    $ref: "./paths/container-exit.yaml"
+  "/v1/containers/{name}/signal":
+    $ref: "./paths/container-signal.yaml"
+  "/v1/execs":
+    $ref: "./paths/execs.yaml"
+  "/v1/tasks/{id}/output":
+    $ref: "./paths/task-output.yaml"
+  "/v1/tasks/{id}/input":
+    $ref: "./paths/task-input.yaml"
+  "/v1/tasks/{id}/input/end":
+    $ref: "./paths/task-input-end.yaml"
+  "/v1/tasks/{id}/tty-size":
+    $ref: "./paths/task-tty-size.yaml"
+  "/v1/tasks/{id}/signal":
+    $ref: "./paths/task-signal.yaml"
+  "/v1/tasks/{id}/exit":
+    $ref: "./paths/task-exit.yaml"
+  "/v1/calls/{id}/cancel":
+    $ref: "./paths/call-cancel.yaml"
+  "/v1/connections":
+    $ref: "./paths/connections.yaml"
+  "/v1/connections/{id}":
+    $ref: "./paths/connection.yaml"
+  "/v1/workspace/hydrate":
+    $ref: "./paths/workspace-hydrate.yaml"
+  "/v1/dns":
+    $ref: "./paths/dns.yaml"
+  "/v1/workspace/diff":
+    $ref: "./paths/workspace-diff.yaml"
+  "/v1/transfers/{id}":
+    $ref: "./paths/transfer-status.yaml"
+  "/v1/shutdown":
+    $ref: "./paths/shutdown.yaml"

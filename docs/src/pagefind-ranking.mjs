@@ -2,18 +2,20 @@
 // Copyright Tony Burns
 
 import { gunzipSync } from "node:zlib"
-import { fold } from "./terms/filter.ts"
+import { fold } from "./records/filter.ts"
 
 // How much a match counts, by the start of the page's address. Any other page counts 1.
 const FACTORS = {
   // The manual of the contributors' tool stands before "/manual/", because the first start that fits wins.
   "/manual/reference/commands/af/": 1,
-  "/manual/": 3,
-  "/knowledge/engineering/rules/": 3,
+  "/manual/": 3.5,
+  "/knowledge/engineering/rules/": 3.5,
   "/knowledge/engineering/requirements/": 0.5,
-  // These two lists repeat the sentences of the requirements.
+  // Needs and constraints are catalog records, ranked below manual and prose pages.
   "/knowledge/engineering/constraints/": 0.5,
   "/knowledge/product/needs/": 0.5,
+  // The source of a schema repeats a name such as "exec" many times over, which would put it before the pages about it.
+  "/knowledge/engineering/schemas/": 0.1,
 }
 
 // The search box loads pagefind.js and shows the results in the order that it returns.

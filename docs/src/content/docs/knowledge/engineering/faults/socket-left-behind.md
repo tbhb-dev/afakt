@@ -19,15 +19,24 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/driver/sockets/listen_internal_unix_test.go#TestSocketKept"
     shows: stand-in
-  - test: "internal/bootstrap/server/listeners_internal_test.go#TestServerStatus"
+  - test: "internal/adapter/inbound/httpapi/server_test.go#TestServerStatus"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-break: [../../../../../requirements/server/stale-socket.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [prepareFolder, serveAll]
   - file: internal/driver/sockets/listen_unix.go
     names: [clearPath, remove]
+  - file: internal/platform/httpserver/listen.go
+    names: [prepareFolder, listenSocket]
+  - file: internal/platform/osdrivers/sockets/leftover.go
+    names: [clearPath, unchanged]
+  - file: internal/platform/osdrivers/sockets/listen_unix.go
+    names: [listen, remove]
+  - file: internal/platform/osdrivers/sockets/sockets_windows.go
+    names: [listen, remove]
 ---
 
 # A killed server leaves its socket file behind
@@ -66,7 +75,7 @@ Before it listens, the server tries to connect to the socket, for at most one se
 
 It never deletes a normal file or a symbolic link.
 
-On Windows, the server doesn't check the file, and exits.
+On Windows, the server doesn't check the file, and exits. `afakt-server-next` does replace a socket there that a killed server left, if its folder has the access list that afakt sets.
 
 ### What to do
 

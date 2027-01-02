@@ -1,0 +1,18 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/codex-mcp/src/rmcp_client.rs#L128
+    title: Codex 0.179.0, the default time for a tool
+  - resource: https://antigravity.google/docs/mcp.md
+    title: Antigravity's page on MCP servers
+  - resource: https://code.claude.com/docs/en/mcp
+    title: Claude Code's page on MCP servers
+x-afakt-id: 01mb1cv6x8e41sw353jy8hn158
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: the vendors' programs for agents
+  fact: allows a tool call 3 minutes in Antigravity and 5 in Codex by default, and 5 minutes without a sign of progress in Claude Code
+x-afakt-consequence: The gateway for the Model Context Protocol (MCP) sends progress every 15 seconds, and afakt sets a longer limit in the files of Codex and Antigravity. A call can't wait long for a person. Trials on 2026-12-19 showed the same three limits.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A version of one of these programs with another limit

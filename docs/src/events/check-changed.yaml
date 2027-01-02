@@ -1,0 +1,14 @@
+---
+type: Event
+title: A check changed
+description: A check is new or has changed, for example because it has its result.
+tags:
+  - work
+x-afakt-id: 01mb1svaw4epg8axj0e760efbg
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.check.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a check commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

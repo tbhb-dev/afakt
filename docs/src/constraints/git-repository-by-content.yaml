@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://git-scm.com/docs/git-config#Documentation/git-config.txt-safebareRepository
+    title: git-config, safe.bareRepository
+x-afakt-id: 01mb12rf8cfrcsz9wcs83qvmv6
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Git
+  fact: allows a folder with any name to be a repository, if it has `HEAD`, `objects`, and `refs`, and follows its settings. On a file system that ignores case, the case of these names doesn't matter
+x-afakt-consequence: Leaving out `.git` by name isn't enough to keep a hostile repository out of an archive. afakt also leaves out and refuses folders with this content, and those with `HEAD` and `commondir`. It compares these names without case, because a folder with `head`, `OBJECTS`, `Refs`, and `CONFIG` counted as a repository on a Mac, and its program ran. Tried on Git 2.53.0 with its default settings. `git status` ran the program in `core.fsmonitor` of a folder with `HEAD`, `objects`, and `refs`. With `safe.bareRepository` as `explicit`, it didn't.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A Git version with another default for `safe.bareRepository`

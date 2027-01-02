@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "patch",
+    srcs = [
+        "doc.go",
+        "head_linux.go",
+        "patch_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/guest/patch",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/support/capture",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/support/capture",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "patch_test",
+    srcs = [
+        "head_linux_test.go",
+        "patch_linux_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    # Elsewhere the test has no sources, so the flag doesn't exist.
+    args = select({
+        "@platforms//os:linux": ["-rapid.nofailfile"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            ":patch",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":patch",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/pgregory.net/rapid",
+        ],
+        "//conditions:default": [],
+    }),
+)

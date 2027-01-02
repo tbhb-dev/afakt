@@ -25,6 +25,10 @@ const exitLinger = 250 * time.Millisecond
 // resizeTimeout is how long a process may take to apply a window size.
 const resizeTimeout = 2 * time.Second
 
+// inputWatcher is a Process that has to hear when its input stream has ended,
+// which by itself doesn't end the input.
+type inputWatcher interface{ InputEnded() }
+
 // serveInput opens the stream of a command's input, and passes on what arrives
 // until the stream or the command ends. sent closes once the output's stream
 // has ended. Only the host's message ends the input itself.
@@ -33,6 +37,10 @@ func (s *Session) serveInput(
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	if watcher, ok := process.(inputWatcher); ok {
+		defer watcher.InputEnded() // also if it never opens
+	}
 
 	timer := time.AfterFunc(openTimeout, cancel)
 	body, err := s.post(ctx, "/v1/execs/"+taskID, tunnelID, http.NoBody)

@@ -14,7 +14,9 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -22,12 +24,23 @@ import (
 )
 
 const (
-	host    = "https://schemas.afakt.dev/"
-	defs    = "#/$defs/"
-	openAPI = "#/components/schemas/"
+	draft                                 = "https://json-schema.org/draft/2020-12/schema"
+	host                                  = "https://schemas.afakt.dev/"
+	defs                                  = "#/$defs/"
+	openAPI                               = "#/components/schemas/"
+	title                                 = "title"
+	schemaKey, idKey, defsKey, schemasKey = "$schema", "$id", "$defs", "schemas"
 )
 
 var errRefused = errors.New("schema refused")
+
+// afakt's APIs name their fields in camelCase, with ID and never Id. Only the guest's has snake_case.
+// lint.json takes both.
+var (
+	camelCase = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
+	mixedID   = regexp.MustCompile(`Ids?([A-Z0-9]|$)`)
+	snakeCase = regexp.MustCompile(`^_?[a-z][a-z0-9_]*$`)
+)
 
 // Documents lints and merges the schema files of one folder, such as core/v1. It returns the folder's published
 // schema, which holds each definition under its name in $defs, then the same definitions as the components of an
@@ -35,7 +48,8 @@ var errRefused = errors.New("schema refused")
 // object with no fields also names its Go type, because oapi-codegen would make it a map that takes any field. A raw
 // object names jsontext.Value, so that no decode changes it before its own schema has checked it. The same files give
 // the same bytes, and numbers stay as written. A file that breaks lint.json, a duplicate name, a reference with no
-// target, a type that contains itself and a required name with no property are errors, and so is what paths refuses.
+// target, a type that contains itself, a required name with no property and a field's name in the other folders' case
+// are errors, and so is what paths refuses.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -43,9 +57,7 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	}
 
 	published, err := encode(folder, map[string]any{
-		"$schema": "https://json-schema.org/draft/2020-12/schema",
-		"$id":     host + folder + "/schema.json",
-		"$defs":   all,
+		schemaKey: draft, idKey: host + folder + "/schema.json", defsKey: all,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -65,9 +77,9 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 
 	components, err := encode(folder, map[string]any{
 		"openapi":    "3.0.3",
-		"info":       map[string]any{"title": folder, "version": path.Base(folder)},
+		"info":       map[string]any{title: folder, "version": path.Base(folder)},
 		"paths":      routes,
-		"components": map[string]any{"schemas": all},
+		"components": map[string]any{schemasKey: all},
 	})
 
 	return published, components, err
@@ -90,7 +102,46 @@ func merge(api fs.FS, folder string) (map[string]any, error) {
 		return nil, err
 	}
 
+	spelling := camelCase
+	if strings.HasPrefix(folder, "guest/") {
+		spelling = snakeCase
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		err = spelled(all[name], spelling)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	return all, join(all)
+}
+
+// spelled checks the name of each field of one linted schema and of the schemas inside it.
+func spelled(node any, spelling *regexp.Regexp) error {
+	schema, _ := node.(map[string]any) // lint.json requires an object.
+	properties, _ := schema["properties"].(map[string]any)
+
+	for _, name := range slices.Sorted(maps.Keys(properties)) {
+		if !spelling.MatchString(name) {
+			return fmt.Errorf("%w: the field %q doesn't match %s", errRefused, name, spelling)
+		}
+
+		if spelling == camelCase && mixedID.MatchString(name) {
+			return fmt.Errorf("%w: the field %q writes ID as Id", errRefused, name)
+		}
+
+		err := spelled(properties[name], spelling)
+		if err != nil {
+			return err
+		}
+	}
+
+	if items, ok := schema["items"]; ok {
+		return spelled(items, spelling)
+	}
+
+	return nil
 }
 
 func encode(folder string, document map[string]any) ([]byte, error) {
@@ -207,10 +258,13 @@ func join(all map[string]any) error {
 	return nil
 }
 
-// walk visits one linted schema and the schemas inside it, and points each reference at prefix. It leaves default and
-// examples alone, as they hold data.
+// walk visits one linted schema and the schemas inside it, and points each reference at prefix. It takes out examples
+// and x-afakt-relations, which are for the docs site, so that neither reaches gen/. It leaves default alone, as it
+// holds data.
 func walk(node any, prefix string, visit func(name string) error) error {
 	schema, _ := node.(map[string]any) // lint.json requires an object.
+	delete(schema, "examples")
+	delete(schema, "x-afakt-relations")
 
 	if ref, ok := schema["$ref"].(string); ok {
 		name := path.Base(ref)

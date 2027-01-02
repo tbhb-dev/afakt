@@ -20,6 +20,8 @@ repository: Repository {
   class: forge
 }
 integration: Integration
+provider: Forge provider
+connection: Connection
 product: Product
 item: Work item {
   style.bold: true
@@ -31,6 +33,7 @@ pull: Pull {
 head: Head {
   class: forge
 }
+build: Build
 merge: Merge {
   class: forge
 }
@@ -46,7 +49,10 @@ knowledge: Knowledge base {
   requirement: Requirement
 }
 
+provider -> connection: has
 project -> integration: has
+integration -> connection: refers to
+integration -> repository: lists
 project -> repository: has
 project -> product: has
 project -> item: has
@@ -58,10 +64,12 @@ item -> knowledge.requirement: "criteria\nrefer to"
 item -> plan: has
 item <-> pull: "any number,\nboth ways"
 repository -> pull: has
+repository -> build: has
+build -> item: "for at most one"
+build -> pull: opens or fixes
 pull -> head: "one at\na time"
 head <- merge: brings in
-head <- check: ran on
-merge <- check: ran on
+repository <- check: "ran on a\ncommit of"
 item <- review: asks about
 plan <- review: asks about
 head <- review: asks about

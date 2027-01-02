@@ -90,7 +90,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 
 | Question | Command |
 | --- | --- |
-| Which launch pushed this commit, who asked for it, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
+| Which workload pushed this commit, who created the task or conversation behind it, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
 | Which workload made a claim that can't be true? | `afakt audit list --claims contradicts` |
 | What did this launch do? | `afakt audit list --launch LAUNCH` |
 | Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --action secrets.grant --since 2026-05-01` |
@@ -102,7 +102,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 | Is anything missing or changed? | `afakt audit verify` |
 
 - **`list` shows one line for each action,** with its outcome in the same line.
-- **`view` shows one action with everything around it.** That includes its outcome, the text of the rule, and the grant. It also has who asked for the launch, up to a person.
+- **`view` shows one action with everything around it.** That includes its outcome, the text of the rule, and the grant. It also has who created the task or conversation, or sent each later message, up to a person.
 - **An action without an outcome is `open`** while its writer runs. It's `unknown` once the writer has ended, or if a [gap](writing.md#gaps) covers the time.
 - **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it, each with all its bytes.
 - **A name counts from its first lookup until the launch ends,** or without one, until the next launch or the workload's stop. The answer for one night then has every name that the workload [may have asked for](actions.md#network), with the time of the first lookup.
@@ -121,7 +121,7 @@ network.connect  allowed  api.github.com:443
   Rule       row-github (version 42): permit tcp *.github.com 443
   Program    /usr/bin/gh (says the workload; its image has a file with this path and hash)
   Launch     agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf
-  Asked by   person ada, with afakt agent start, 2026-12-25 02:11:30 UTC
+  Asked by   person ada, with af agent start, 2026-12-25 02:11:30 UTC
   Known      for the whole time
 ```
 

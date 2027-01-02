@@ -1,0 +1,12 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Marks the terms in all that it wraps: a term's page has text of its own around its content.
+import { parseFragment, serialize, type DefaultTreeAdapterTypes as Html } from "parse5"
+
+interface Props { mark: (tree: Html.DocumentFragment) => string }
+const tree = parseFragment(await Astro.slots.render("default"))
+const cards = Astro.props.mark(tree)
+---
+<Fragment set:html={serialize(tree) + cards} />

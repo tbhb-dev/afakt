@@ -9,13 +9,16 @@ import (
 	"errors"
 	"fmt"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// ReadWorkload returns a project's workload even after it has ended.
-func (s Store) ReadWorkload(ctx context.Context, projectID, id string) (workload.Record, error) {
-	project, projectErr := s.databaseID("project", projectID)
-	key, keyErr := s.databaseID("workload", id)
+type workloadReader struct{ database dialect.Database }
+
+// Record returns a project's workload even after it has ended.
+func (s workloadReader) Record(ctx context.Context, projectID, id string) (workload.Record, error) {
+	project, projectErr := s.database.ID("project", projectID)
+	key, keyErr := s.database.ID("workload", id)
 
 	err := errors.Join(projectErr, keyErr)
 	if err != nil {
@@ -23,18 +26,18 @@ func (s Store) ReadWorkload(ctx context.Context, projectID, id string) (workload
 	}
 
 	const query = `SELECT name, spec, created_at, first_claimed_at, ttl, last_reservation,
-		worker_id, state, termination_requested_at, terminated_at, ended_at, revision
+		worker_id, state, reason, termination_requested_at, terminated_at, ended_at, revision
 		FROM workloads WHERE project_id=$1 AND id=$2`
 
 	var (
 		record                                         workload.Record
-		name, worker                                   sql.NullString
-		created, claimed, requested, terminated, ended storedTime
+		name, worker, reason                           sql.NullString
+		created, claimed, requested, terminated, ended dialect.Time
 	)
 
-	err = s.db.QueryRowContext(ctx, query, project, key).Scan(
+	err = s.database.DB.QueryRowContext(ctx, query, project, key).Scan(
 		&name, &record.Spec, &created, &claimed, &record.TTL, &record.LastReservation,
-		&worker, &record.State, &requested, &terminated, &ended, &record.Revision,
+		&worker, &record.State, &reason, &requested, &terminated, &ended, &record.Revision,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.Record{}, workload.ErrNotFound
@@ -44,14 +47,15 @@ func (s Store) ReadWorkload(ctx context.Context, projectID, id string) (workload
 		return workload.Record{}, fmt.Errorf("read workload: %w", err)
 	}
 
-	record.ID, keyErr = s.publicID("workload", key)
-	record.ProjectID, projectErr = s.publicID("project", project)
+	record.Reason = reason.String
+	record.ID, keyErr = s.database.PublicID("workload", key)
+	record.ProjectID, projectErr = s.database.PublicID("project", project)
 	record.Name, record.CreatedAt, record.FirstClaimedAt = name.String, created.Time, claimed.Time
 	record.TerminationRequestedAt = requested.Time
 	record.TerminatedAt, record.EndedAt = terminated.Time, ended.Time
 
 	if worker.Valid {
-		record.WorkerID, err = s.publicID("worker", worker.String)
+		record.WorkerID, err = s.database.PublicID("worker", worker.String)
 	}
 
 	return record, errors.Join(keyErr, projectErr, err)

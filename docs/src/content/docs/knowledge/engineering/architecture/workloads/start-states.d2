@@ -11,15 +11,16 @@ withdrawn
 claimed
 ended
 
-new -> held: start on hold
-new -> waiting: start
+new -> held: instance on hold
+new -> waiting: instance
 held -> waiting: release
 waiting -> held: hold
 waiting -> reserved: scheduler
 reserved -> claimed: worker claims
 reserved -> withdrawn: no claim, or refused
-withdrawn -> waiting: runner is gone
-withdrawn -> held: runner is gone, with a hold
+withdrawn -> reserved: scheduler
+withdrawn -> held: hold
+reserved -> held: hold
 claimed -> ended: end reported
 waiting -> ended: stopped, or fits nowhere
 held -> ended: stopped

@@ -76,11 +76,11 @@ x-afakt-rules:
         shows: For each write command that retries a request, a test captures both requests against a fake backend and confirms that they include the same `Idempotency-Key` header.
   ux-cli-agent-012:
     level: must
-    rule: Provide `--dry-run` for each write where `ux-cli-human-024` asks for confirmation, to preview the operations that the write would execute from the same starting state.
-    reason: Callers can inspect the proposed operations before applying a write that deletes or overwrites more than what it names.
+    rule: Provide `--dry-run` for each command that deletes something, and for each other write where `ux-cli-human-024` asks for confirmation, to preview the operations that the write would execute from the same starting state.
+    reason: Callers can inspect the proposed operations before applying them, also where a command deletes without a question.
     verification:
       - method: inspection
-        shows: For each write command where `ux-cli-human-024` asks for confirmation, a test starts a `--dry-run` without confirmation and a real run with confirmation from the same state, and finds that the operations in the preview match those in the real run and the exit statuses match.
+        shows: For each command that deletes something, and each other write command where `ux-cli-human-024` asks for confirmation, a test starts a `--dry-run` without confirmation and a real run, with confirmation if it needs one, from the same state, and finds that the operations in the preview match those in the real run and the exit statuses match.
   ux-cli-agent-013:
     level: must
     rule: Execute `--dry-run` with zero write effects.

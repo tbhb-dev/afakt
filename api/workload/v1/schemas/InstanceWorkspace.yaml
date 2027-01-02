@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the workspace of a claimed instance's workload started with.
+type: object
+additionalProperties: false
+required: [commit]
+properties:
+  commit:
+    description: The whole ID of the commit in the workspace.
+    type: string
+    maxLength: 64
+    pattern: '^([0-9a-f]{40}|[0-9a-f]{64})$'
+  branch:
+    description: The branch that the workspace is on. It's missing with a detached HEAD.
+    type: string
+    minLength: 1
+    maxLength: 255

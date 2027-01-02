@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mb16ash5f08rdrmb8ve9d4yq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the workload packs files into an archive
+  system: workload
+  shall: leave out each entry that afakt refuses to unpack for a person, and report the number of those entries
+x-afakt-reason: One such entry ends the unpacking. A copy of a folder with a clone in it would otherwise always fail, because of the clone's `.git`.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../unpack-into-a-new-folder.yaml"
+x-afakt-verification:
+  each-archive:
+    method: test
+    level: part
+    shows: "`/workspace`, `/mnt/workload/output`, and a third folder each have a clone, a bare clone, a Python environment, a pipe, and two files whose names differ only in case. afakt unpacks the archive of each without an error, and the other files are there."
+  number:
+    method: test
+    level: part
+    shows: For each of these archives, the answer has the number of entries that stayed out. A folder counts once.
+  ignored-files:
+    method: test
+    level: part
+    shows: A file that a `.gitignore` excludes is in the archive of `/mnt/workload/output` and in a person's copy.

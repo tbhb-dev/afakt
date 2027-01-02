@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: reissueWorkloadInstanceToken
+  summary: Get a first or a new token for an instance that this worker has claimed.
+  description: >-
+    The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the
+    supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to
+    no-store.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+  requestBody:
+    required: true
+    description: The worker's run.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/ReissueRequest.yaml}
+  responses:
+    '200':
+      description: The token, the trust bundle and the address of the workload API.
+      headers:
+        Cache-Control:
+          description: Always no-store so caches never store a token.
+          required: true
+          schema: {type: string, enum: [no-store], maxLength: 8}
+      content:
+        application/json:
+          schema: {$ref: ../schemas/ReissueAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the request is malformed. A request over 64 KiB gets 413 RequestTooLarge.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the proof isn''t accepted.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        WorkerRemoved: somebody removed this worker. InstanceEnded: an instance that this worker had claimed has ended,
+        so the worker ends its virtual machine.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance, or this worker doesn''t hold it.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RunSuperseded: a newer run of this worker has reported.'
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'DatabaseUnavailable, SigningFailed or AuditUnavailable: send the same request again.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [audit]
+    when: before the token leaves the server
+    why: >-
+      Each token for a supervisor's start has a record with the worker, the instance, the token's jti and the network
+      address. No record has the token.

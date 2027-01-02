@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - agents
+x-afakt-id: 01mb1cv6wje4vv5sr2eqb8sq48
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a tool call is open
+  system: server
+  shall: answer the call before the harness's own time limit for it ends
+x-afakt-reason: A harness that gives up first reports an error of its own, and nobody learns how the call ended.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  each-harness:
+    method: test
+    level: whole
+    shows: A tool takes 20 minutes. Claude Code, Codex, and Antigravity each get an answer from afakt that says so, and the tool's own server gets a cancellation.

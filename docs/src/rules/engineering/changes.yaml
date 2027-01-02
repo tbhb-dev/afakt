@@ -18,6 +18,7 @@ x-afakt-paths:
   - rules/
   - test/
   - third_party/
+  - web/
 x-afakt-rules:
   changes-001:
     level: must

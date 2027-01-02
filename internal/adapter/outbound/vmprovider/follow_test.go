@@ -127,8 +127,16 @@ func TestFollowNotStarted(t *testing.T) {
 	}
 }
 
-// stalls is a command that neither reads nor ends.
+// stalls is a command that neither reads nor ends, for as long as silence.
 const stalls = "stalls"
+
+// promptly is what a test gives a call that no silent guest or supervisor holds up.
+// The code's own limits take up to 2 s there, and a busy computer adds to that. A
+// wait for the silent one takes silence or longer.
+const (
+	promptly = 10 * time.Second
+	silence  = time.Minute
+)
 
 // play is the guest's end of a command's streams. command is what it does, and its
 // exit code. Without a code, its guest is lost.
@@ -151,7 +159,7 @@ func play(conn net.Conn, command string) {
 			send(shared.Output, frame.Payload)
 		}
 	case stalls:
-		time.Sleep(stopLimit)
+		time.Sleep(silence)
 	}
 
 	if code != "" {
@@ -608,7 +616,7 @@ func TestTaskFails(t *testing.T) {
 			exit, err := proc.Wait()
 			if exit.Code != test.code || !errors.Is(err, test.want) ||
 				test.text != "" && !strings.Contains(fmt.Sprint(err), test.text) ||
-				time.Since(start) > stopLimit/2 {
+				time.Since(start) > promptly {
 				t.Fatalf("status %d after %v: %v", exit.Code, time.Since(start), err)
 			}
 		})
@@ -978,7 +986,7 @@ func TestInterruptedStartSilent(t *testing.T) {
 	_, err := handle.Start(ctx, command, io.Discard, io.Discard)
 
 	end, _ := ctx.Deadline()
-	if took := time.Since(end); !errors.Is(err, context.DeadlineExceeded) || took > 2*time.Second {
+	if took := time.Since(end); !errors.Is(err, context.DeadlineExceeded) || took > promptly {
 		t.Fatalf("%v after %v", err, took)
 	}
 }

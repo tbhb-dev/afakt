@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.String

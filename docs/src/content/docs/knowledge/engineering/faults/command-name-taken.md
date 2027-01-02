@@ -3,7 +3,7 @@ type: Fault
 title: Something else has the name of an afakt command
 description: afaktup finds another file in the place of its commands, and leaves it there.
 x-afakt-id: 01mamxr85beevr0nxvbcw0t2mt
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -25,6 +25,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "test/e2e/afaktup/install_test.go#TestUpdateLeavesCommands"
     shows: stand-in
+  - test: "internal/modules/afaktdistrib/internal/adapters/installation/installation_test.go#TestCommandsInPlaceKeepsForeignEntries"
+    shows: stand-in
+  - test: "internal/platform/osdrivers/programs/programs_windows_test.go#TestPointKeepsWhatIsInTheWay"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -32,6 +36,8 @@ x-afakt-code:
     names: [Foreign, Link]
   - file: internal/app/update/install.go
     names: [Install]
+  - file: internal/platform/osdrivers/programs/programs_windows.go
+    names: [Point, isJunction]
 ---
 
 # Something else has the name of an afakt command
@@ -51,6 +57,7 @@ x-afakt-code:
 - An older copy of the Python script for workers put `afakt` there on Linux. The current script installs `afakt-worker` instead.
 - Someone built or downloaded `afakt` and put it there.
 - [The home folder has another path now](version-removed-while-running.md#cause), so the old links of `afaktup` count as foreign too.
+- On Windows, where only `afaktup-next` installs yet, the commands are in the junction `current`. A file or an ordinary folder in its place, or at `current.next` or `updater.next`, is in the way. A first install that stops between making the folder `current.next` and turning it into a junction leaves such a folder. Nobody has triggered this cause: it comes from the code.
 
 Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the older script and stand-ins for its tools. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0. Probability is 2, a guess, because nobody knows which computers have such a file.
 
@@ -60,7 +67,7 @@ None.
 
 ## Detection
 
-`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path. If a file appears while the install runs, the error is `afaktup didn't make this, so it stays`. `afaktup update` doesn't report the file.
+`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path. If a file appears while the install runs, the error is `afaktup didn't make this, so it stays`. On Windows, something at `current.next` or `updater.next` fails the install with `not a link`, after the download. `afaktup update` doesn't report the file.
 
 ## Handling
 
@@ -71,6 +78,8 @@ None.
 ### What to do
 
 If `afakt-worker.service` still starts `~/.local/bin/afakt`, replace the service and its update script first, as `deploy/worker/README.md` describes. Otherwise the worker can't start again after you move that file.
+
+Windows has one case of its own. If a stopped install left an empty folder `current.next` or `updater.next` behind, you can delete it and run `afaktup install` again. There's nothing in it to lose. Not so for files.
 
 Move the files from the error message to another folder, and run `afaktup install` again. Don't delete one that you don't recognize: it can be the only copy of a program.
 

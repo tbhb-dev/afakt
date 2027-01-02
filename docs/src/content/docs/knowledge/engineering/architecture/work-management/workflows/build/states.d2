@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+Delivered: Delivered {
+  style.double-border: true
+}
+Explained: Explained {
+  style.double-border: true
+}
+TooBig: TooBig {
+  style.double-border: true
+}
+Outdated: Outdated {
+  style.double-border: true
+}
+Failed: Failed {
+  style.double-border: true
+}
+fault: "A report contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its result" {
+  class: fault
+  link: "faults.md#faults"
+}
+
+start -> Working: "start commit and\ninputs are fixed"
+Working -> Checking: "the turn\nhas ended"
+Checking -> Working: "failed output,\ncheck, or hook"
+Checking -> Pushing: "checks and\nhooks pass"
+Checking -> Explained: "answers or\na reason"
+Checking -> Delivered: "a short\nreport"
+Checking -> TooBig: "over the\nsize limit"
+Checking -> Failed: nothing usable
+Pushing -> Outdated: "the branch\nhas moved"
+Pushing -> Opening: "first head"
+Pushing -> Delivered: "head of an\nopen pull"
+Opening -> Delivered: pull is open
+Opening -> Failed: "somebody\nelse's pull"
+Failed -> fault {
+  class: fault
+}

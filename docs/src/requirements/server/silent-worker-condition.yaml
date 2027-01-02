@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mb1aaqr8e848b0x50y7n7mzx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a worker hasn't reported for more than 30 seconds
+  system: server
+  shall: show its `Ready` condition as `unknown`, with the reason `NoReports`
+x-afakt-reason: Somebody who reads an old statement as a current one waits for a computer that's gone.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  any-order:
+    method: test
+    level: part
+    shows: "`TestConditions` checks the condition over any order of reports, updates of the server, and pauses. `TestSilenceEdge` checks that at 30 seconds the worker still counts as reporting."
+  each-read:
+    method: test
+    level: part
+    shows: "`TestList` reads one list before and after the 30 seconds pass."

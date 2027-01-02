@@ -38,8 +38,6 @@ func read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	return decode(input{handle: windows.Handle(terminal)}, wait, buf)
 }
 
-func poll(int, time.Duration, []byte) (int, error) { return 0, errNoDriver }
-
 func keepLines(int) error { return nil }
 
 func childSignal() os.Signal { return nil }

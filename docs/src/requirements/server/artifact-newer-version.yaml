@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvvzfbdtt01reddtzh6c
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a publish builds on an artifact version that isn't the newest one
+  system: server
+  shall: refuse the publish, and give the newest version with its maker
+x-afakt-reason: The second of two agents would otherwise undo the work of the first, and nobody would notice.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  older-base:
+    method: test
+    level: part
+    shows: Version 3 is the newest. An upload on version 2 fails with `VersionOutdated`, and the answer has the number 3 and its maker.
+  at-once:
+    method: test
+    level: part
+    shows: Of ten uploads that build on version 2 and arrive together, one becomes version 3, and nine fail.
+  lost-answer:
+    method: test
+    level: part
+    shows: A client repeats an upload after it didn't get the answer. It gets the version from the first try, and there's no other one.

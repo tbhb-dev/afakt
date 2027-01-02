@@ -292,6 +292,7 @@ hostnames
 hostvars
 hprof
 hskey
+httpapi
 hujson
 iburst
 icmpv
@@ -394,7 +395,6 @@ mrap
 msgfile
 msvc
 MSYS
-multiarch
 multitenancy
 mutmut
 nakedret
@@ -710,6 +710,7 @@ testdata
 testifylint
 testonly
 testpaths
+testutil
 textconv
 textsearch
 tfbackend

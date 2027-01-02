@@ -12,9 +12,8 @@ import (
 
 // ServeWithin is Serve with other read and write timeouts, and any connection.
 func ServeWithin(
-	ctx context.Context, listener net.Listener, gateway Gateway, timeout time.Duration,
+	ctx context.Context, listener net.Listener, opts Options,
+	gateway Gateway, timeout time.Duration,
 ) error {
-	var opts Options
-
 	return serve(ctx, slog.New(slog.DiscardHandler), listener, gateway, opts, timeout)
 }

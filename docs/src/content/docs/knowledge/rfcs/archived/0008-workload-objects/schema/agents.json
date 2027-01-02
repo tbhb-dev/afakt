@@ -1,0 +1,450 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/rfc/v1/agents.json",
+  "title": "Agent profiles, tasks, conversations, and messages",
+  "$defs": {
+    "AgentProfile": {
+      "description": "A named set of an agent's settings and limits.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metadata", "spec"],
+      "properties": {"metadata": {"$ref": "workload.json#/$defs/ObjectMeta"}, "spec": {"$ref": "#/$defs/AgentProfileSpec"}}
+    },
+    "AgentProfileSpec": {
+      "description": "The harness, the model, the restrictions, and the highest security level of an agent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness", "llmProfiles"],
+      "properties": {
+        "harness": {"description": "The harness.", "type": "string", "enum": ["claude", "codex", "agy"]},
+        "llmProfiles": {
+          "description": "The accounts that the server may use, as PROVIDER:NAME. It picks one for each instance.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {"description": "One LLM profile.", "type": "string", "maxLength": 75}
+        },
+        "mode": {"description": "How afakt drives the harness.", "type": "string", "enum": ["ACP", "Headless"]},
+        "model": {"description": "The model. Without it, the harness decides.", "type": "string", "maxLength": 64},
+        "effort": {
+          "description": "How hard the model reasons.",
+          "type": "string",
+          "enum": ["Low", "Medium", "High", "XHigh", "Max"]
+        },
+        "harnessSettings": {
+          "description": "Settings without a harness's own words.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instructions": {"description": "Added to the harness's own instructions.", "type": "string", "maxLength": 32768},
+            "allowedCommands": {
+              "description": "Shell commands that the harness may start. An empty list allows none.",
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "description": "One program and the words that must follow its name.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["command"],
+                "properties": {
+                  "command": {"description": "The program and required words.", "type": "string", "maxLength": 8192},
+                  "refusedOptions": {
+                    "description": "Options that it may not have.",
+                    "type": "array",
+                    "maxItems": 256,
+                    "items": {"description": "One option.", "type": "string", "maxLength": 8192}
+                  }
+                }
+              }
+            },
+            "deniedTools": {
+              "description": "Tools to turn off.",
+              "type": "array",
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {"description": "A tool.", "type": "string", "enum": ["Web", "Subagents"]}
+            },
+            "mcpServers": {
+              "description": "Names of servers at the gateway.",
+              "type": "array",
+              "maxItems": 16,
+              "items": {"description": "A name.", "type": "string", "maxLength": 63}
+            },
+            "repositorySettings": {
+              "description": "Which of the repository's files for a harness it loads.",
+              "type": "string",
+              "enum": ["All", "Text", "None"]
+            }
+          }
+        },
+        "security": {
+          "description": "The security levels that a launch may have.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "description": "The level of a launch that doesn't ask.",
+              "type": "string",
+              "enum": ["Strict", "Standard", "Privileged"]
+            },
+            "max": {
+              "description": "The highest level. Root needs Standard or higher.",
+              "type": "string",
+              "enum": ["Strict", "Standard", "Privileged"]
+            }
+          }
+        }
+      }
+    },
+    "AgentTask": {
+      "description": "One piece of work for an agent, with a result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metadata", "spec"],
+      "properties": {
+        "metadata": {"$ref": "workload.json#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/AgentTaskSpec"},
+        "status": {"$ref": "#/$defs/AgentTaskStatus"}
+      }
+    },
+    "AgentTaskSpec": {
+      "description": "What a task is. None of it can change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "prompt"],
+      "properties": {
+        "agent": {
+          "description": "A named profile or a spec, never both. Nobody can change it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "description": "A named profile.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
+                "generation": {
+                  "description": "One of its versions. Without it, the server picks the newest at the creation, and status.agent.profile has it.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "spec": {"$ref": "#/$defs/AgentProfileSpec"},
+            "llmProfile": {"description": "The only LLM profile that the server may use, one of the profile's list.", "type": "string", "maxLength": 75}
+          }
+        },
+        "prompt": {"description": "The task.", "type": "string", "maxLength": 262144, "minLength": 1},
+        "root": {"description": "Ask for root for the task's launches.", "type": "boolean"},
+        "timeLimit": {
+          "description": "The longest that the task's launches may run together.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "interruptionLimit": {
+          "description": "How often the task continues by itself after a crash. 1 by default.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "continuationPolicy": {
+          "description": "What a launch after a crash, a provider's limit, or an outage gets from the launches before it. Session by default.",
+          "type": "string",
+          "enum": ["None", "Memory", "Session"]
+        },
+        "workload": {
+          "description": "Where the agent works.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["template"],
+          "properties": {"template": {"$ref": "workload.json#/$defs/WorkloadTemplate"}}
+        },
+        "parent": {"$ref": "workload.json#/$defs/ObjectRef"}
+      }
+    },
+    "AgentTaskStatus": {
+      "description": "Where a task is, and its result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "The task's state.",
+          "type": "string",
+          "enum": ["Queued", "Running", "Blocked", "Succeeded", "Failed", "Cancelled", "TimedOut", "Lost", "Refused", "Terminating"]
+        },
+        "reason": {"description": "Why, in CamelCase.", "type": "string", "maxLength": 63},
+        "agent": {"$ref": "#/$defs/AgentStatus"},
+        "interruptions": {
+          "description": "How often a crash interrupted it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "result": {
+          "description": "What the last launch produced. Its launch has the rest, such as its error output and the settings that it ran with.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "answer": {"description": "The harness's final message.", "type": "string", "maxLength": 262144},
+            "exitCode": {"description": "The harness's exit code.", "type": "integer", "minimum": 0, "maximum": 255},
+            "output": {"$ref": "workload.json#/$defs/OutputStatus"},
+            "patch": {
+              "description": "The size and digest of stored content.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["size", "sha256"],
+              "properties": {
+                "size": {"description": "Bytes.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+                "sha256": {"description": "The digest.", "type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$"}
+              }
+            },
+            "workspaceFiles": {
+              "description": "The size and digest of stored content.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["size", "sha256"],
+              "properties": {
+                "size": {"description": "Bytes.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+                "sha256": {"description": "The digest.", "type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$"}
+              }
+            }
+          }
+        },
+        "conditions": {
+          "description": "Statements about the task, such as WorkerReachable.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "workload.json#/$defs/Condition"}
+        }
+      }
+    },
+    "AgentConversation": {
+      "description": "A conversation with an agent that takes further messages.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metadata", "spec"],
+      "properties": {
+        "metadata": {"$ref": "workload.json#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/AgentConversationSpec"},
+        "status": {"$ref": "#/$defs/AgentConversationStatus"}
+      }
+    },
+    "AgentConversationSpec": {
+      "description": "What a conversation is. The operator or the creator can change the agent, the limits, and the workload, and each change is a new generation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent"],
+      "properties": {
+        "agent": {
+          "description": "A named profile or a spec, never both.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "description": "A named profile.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
+                "generation": {
+                  "description": "One of its versions. Without it, the server picks the newest at the creation, and status.agent.profile has it.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "spec": {"$ref": "#/$defs/AgentProfileSpec"},
+            "llmProfile": {"description": "The only LLM profile that the server may use, one of the profile's list.", "type": "string", "maxLength": 75}
+          }
+        },
+        "turnTimeLimit": {
+          "description": "The longest that one turn may run.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "continuationPolicy": {
+          "description": "What a changed harness, provider, model, or effort gets from the launches before it. Session by default.",
+          "type": "string",
+          "enum": ["None", "Memory", "Session"]
+        },
+        "idleTimeout": {
+          "description": "How long an instance runs without a turn before afakt suspends or ends it. 5m by default.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "workload": {
+          "description": "Where the agent works.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["template"],
+          "properties": {"template": {"$ref": "workload.json#/$defs/WorkloadTemplate"}}
+        },
+        "parent": {"$ref": "workload.json#/$defs/ObjectRef"}
+      }
+    },
+    "AgentConversationStatus": {
+      "description": "Where a conversation is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "The conversation's state.",
+          "type": "string",
+          "enum": ["Idle", "Working", "Blocked", "Lost", "Expired", "Terminating"]
+        },
+        "reason": {"description": "Why, in CamelCase.", "type": "string", "maxLength": 63},
+        "agent": {"$ref": "#/$defs/AgentStatus"},
+        "queuedMessages": {"description": "Messages that wait for a turn.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "conditions": {
+          "description": "Statements such as RestartRequired.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "workload.json#/$defs/Condition"}
+        }
+      }
+    },
+    "AgentMessage": {
+      "description": "One message to a conversation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "metadata": {"$ref": "workload.json#/$defs/ObjectMeta"},
+        "sender": {
+          "description": "Who sent it. The server sets it from the caller.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "id"],
+          "properties": {
+            "type": {
+              "description": "The kind of sender.",
+              "type": "string",
+              "enum": ["User", "AgentTask", "AgentConversation"]
+            },
+            "id": {"description": "Its ID.", "type": "string", "maxLength": 64}
+          }
+        },
+        "text": {"description": "The message.", "type": "string", "maxLength": 262144, "minLength": 1},
+        "root": {"description": "Ask for root for the launch that this message starts.", "type": "boolean"},
+        "state": {
+          "description": "Where the message is.",
+          "type": "string",
+          "enum": ["Queued", "Delivered", "Answered", "Interrupted", "Refused"]
+        },
+        "output": {"$ref": "workload.json#/$defs/OutputStatus"},
+        "launchID": {
+          "description": "The launch that handled it.",
+          "type": "string",
+          "maxLength": 39,
+          "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        }
+      }
+    },
+    "AgentStatus": {
+      "description": "What a task and a conversation share in their status. It comes from the agent, which has no route of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "description": "The agent's ID, which its commits and requests name.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^agent_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "profile": {
+          "description": "The named profile in force. Missing with an inline spec.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "generation"],
+          "properties": {
+            "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
+            "generation": {
+              "description": "Its version.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "harness": {"description": "The harness of its newest launch.", "type": "string", "enum": ["claude", "codex", "agy"]},
+        "llmProfile": {"description": "The LLM profile of its newest launch.", "type": "string", "maxLength": 75},
+        "model": {"description": "The model of its newest launch, if afakt knows it.", "type": "string", "maxLength": 64},
+        "workloadID": {
+          "description": "Its workload.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "launchID": {
+          "description": "Its newest launch.",
+          "type": "string",
+          "maxLength": 39,
+          "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "observedGeneration": {
+          "description": "The version of the spec that the running instance has.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "AgentProfileList": {
+      "description": "A page of profiles, by name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The profiles.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentProfile"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "AgentMessageList": {
+      "description": "A page of messages, the oldest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The messages.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentMessage"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "AgentTaskList": {
+      "description": "A page of tasks, the newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The tasks.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentTask"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "AgentConversationList": {
+      "description": "A page of conversations, the newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "description": "The conversations.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {"$ref": "#/$defs/AgentConversation"}
+        },
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    }
+  }
+}

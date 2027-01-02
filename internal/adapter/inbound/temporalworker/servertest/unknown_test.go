@@ -68,7 +68,7 @@ func TestAgentUnknownField(t *testing.T) {
 			return result
 		}
 
-		pollAgent(t, conn, path.entry, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, path.entry, &harness, freeGate())
 
 		for _, test := range invalidSettings() {
 			launch := launchFor(path.worker)
@@ -104,14 +104,15 @@ type invalidSetting struct{ fields, want string }
 
 func invalidSettings() []invalidSetting {
 	return []invalidSetting{
-		{`"zeta\n":[],"allowed_commands":[]`, `unknown field "zeta\n"`},
-		{`"harness_settings":{"Allowed_commands":[]}`, `unknown field "Allowed_commands"`},
+		{`"zeta\n":[],"allowedCommands":[]`, `unknown field "zeta\n"`},
+		{`"llm_profile":"claude-code:primary"`, `unknown field "llm_profile"`},
+		{`"harnessSettings":{"AllowedCommands":[]}`, `unknown field "AllowedCommands"`},
 		{
-			`"harness_settings":{"allowed_commands":[{"command":"cat","X":0,"A":0}]}`,
+			`"harnessSettings":{"allowedCommands":[{"command":"cat","X":0,"A":0}]}`,
 			`unknown field "X"`,
 		},
-		{`"harness_settings":null`, agent.AllowedCommandsField},
-		{`"harness_settings":{"allowed_commands":null}`, agent.AllowedCommandsField},
+		{`"harnessSettings":null`, agent.AllowedCommandsField},
+		{`"harnessSettings":{"allowedCommands":null}`, agent.AllowedCommandsField},
 	}
 }
 

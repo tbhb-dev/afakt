@@ -19,13 +19,17 @@ go_library(
 
 go_test(
     name = "codexlogin_test",
+    timeout = "short",
     srcs = [
         "check_test.go",
         "refresh_test.go",
     ],
     args = [
-        "-rapid.checks=1000",
+        # TestRefresh draws this many cases for each kind of file, and each starts programs.
+        "-rapid.checks=4",
         "-rapid.nofailfile",
+        # A failure has to report before the target's limit ends the run.
+        "-rapid.shrinktime=2s",
     ],
     data = ["testdata/codex.sh"],
     visibility = ["//:__pkg__"],

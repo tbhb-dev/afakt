@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -241,6 +242,64 @@ func TestBlankReadsEveryBlock(t *testing.T) {
 	if err != nil || empty {
 		t.Errorf("a disk whose last byte is data: %t and %v", empty, err)
 	}
+}
+
+// Blank reads no hole. A workload's scratch disk has 64 GiB by default, and may
+// have 1 TiB, nearly all of it holes, and a boot waits for Blank.
+func TestBlankSkipsHoles(t *testing.T) {
+	t.Parallel()
+
+	const length, limit = 1 << 40, 20 * time.Second
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "disk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	marked := files.MarkSparse(file)
+	_, written := file.WriteAt(make([]byte, 1), 0) // Data that holds only zeros.
+
+	err = errors.Join(marked, written, file.Truncate(length))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	blank := func(want bool) {
+		t.Helper()
+
+		type answer struct {
+			empty bool
+			err   error
+		}
+
+		answers := make(chan answer, 1)
+
+		go func() {
+			empty, err := Blank(file)
+			answers <- answer{empty, err}
+		}()
+
+		select {
+		case got := <-answers:
+			if got.err != nil || got.empty != want {
+				t.Fatalf("Blank: %t and %v; want %t", got.empty, got.err, want)
+			}
+		case <-time.After(limit):
+			t.Fatalf("no answer from Blank in %s: it reads the holes", limit)
+		}
+	}
+
+	blank(true)
+
+	// Data beyond a hole still counts.
+	_, err = file.WriteAt([]byte{1}, length-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	blank(false)
 }
 
 // Blank finds one byte wherever it lies, and wherever file stands.

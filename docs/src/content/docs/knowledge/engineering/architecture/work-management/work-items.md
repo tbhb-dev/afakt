@@ -24,11 +24,12 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Part | Meaning | Number |
 | --- | --- | --- |
+| Number | Counts up in the project, and never changes | 1 |
 | [Type](#types) | The kind of result | 1 |
 | Title | What's different at the end | 1 |
 | Description | The facts that somebody needs for the work | 1 |
 | [Intent](#intent) | What should be different, why, and where that comes from | 1, or the parent's |
-| [Criteria](#criteria) | Statements that show when the item is `done` | 1 or more |
+| [Criteria](#criteria) | Statements that show when the item is `Done` | 1 or more |
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
 | [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
 | [Systems](requirements.md#systems) | The parts of the product that it's about | Any |
@@ -44,20 +45,20 @@ An item can begin without an intent or criteria. It needs both before anybody ca
 
 | Type | Result |
 | --- | --- |
-| `goal` | An outcome that its children deliver together |
-| `feature` | Somebody can do something new |
-| `defect` | Something works again as promised |
-| `chore` | The code or the tools are in better shape, and nothing changes for users |
-| `research` | A report with the answer to a question |
+| `Goal` | An outcome that its children deliver together |
+| `Feature` | Somebody can do something new |
+| `Defect` | Something works again as promised |
+| `Chore` | The code or the tools are in better shape, and nothing changes for users |
+| `Research` | A report with the answer to a question |
 
 ## Goals
 
 A **goal** is a work item for a result that takes more than one piece of work. Other tools have initiatives and epics for this. afakt has one type, because the place in the tree already shows the level.
 
-- **Its criteria are about the outcome,** such as the time that tests take. They can fail even though all its children are `done`.
+- **Its criteria are about the outcome,** such as the time that tests take. They can fail even though all its children are `Done`.
 - **It has no pulls and no changes.** Its children have them.
 - **It can contain other goals,** to any depth.
-- **Its parent is always another goal.** Otherwise, a big goal below a small `chore` could end without a person's sign-off.
+- **Its parent is always another goal.** Otherwise, a big goal below a small `Chore` could end without a person's sign-off.
 - **An item doesn't need a goal above it.** A small fix can do without one.
 
 Milestones and cycles aren't goals, because they group work by time and across the tree. afakt doesn't have them yet.
@@ -74,7 +75,7 @@ A reviewer compares the item with that origin and not only with its description,
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts. For a release, that's the newest one out in its [line](../release-management/releases.md#lines), and for an environment, the deployment that runs there now. For the target of a change, only what began after the item's last change counts. If two are about the same thing, the one that began last counts.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
 
@@ -90,8 +91,8 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 **An item that's over has no open work below it.** That leads to three rules:
 
-- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item. Its open changes have to be over or move too.
-- When an item opens again, those above it open too, because their result is in doubt. If one of them is `dropped`, somebody first opens that one or moves the item.
+- Before an item becomes `Done` or `Dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item. Its open changes have to be over or move too.
+- When an item opens again, those above it open too, because their result is in doubt. If one of them is `Dropped`, somebody first opens that one or moves the item.
 - The same happens when an item that's over gets a new child, an open pull, or an open change.
 
 ## Blockers
@@ -102,11 +103,11 @@ A blocker holds back the plan and the builds of an item, and also its end. It do
 
 ## Conditions for done
 
-afakt makes a [ready](#progress) item `done` as soon as it meets these conditions. Nothing else can do it.
+afakt makes a [ready](#progress) item `Done` as soon as it meets these conditions. Nothing else can do it.
 
 1. Each criterion [holds](#criteria).
-2. Its children are all `done` or `dropped`.
-3. Its pulls are all `merged` or `closed`.
+2. Its children are all `Done` or `Dropped`.
+3. Its pulls are all `Merged` or `Closed`.
 4. Each change that it needs is `done` or `dropped`.
 5. Its blockers are all over.
 6. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
@@ -119,7 +120,7 @@ Dropping is different, because there's no result to judge. It takes a reason, an
 
 ## Plan
 
-A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item.md#pulls-of-a-plan) and the [changes](workflows/work-item.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
+A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item/plans.md#pulls-of-a-plan) and the [changes](workflows/work-item/plans.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
 
 The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [verdict](reviews.md#verdicts) counts for one version only.
 
@@ -129,19 +130,19 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 
 | State | Meaning |
 | --- | --- |
-| `open` | The project should deliver it, and it isn't over |
-| `done` | The item meets [the conditions](#conditions-for-done) |
-| `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
+| `Open` | The project should deliver it, and it isn't over |
+| `Done` | The item meets [the conditions](#conditions-for-done) |
+| `Dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 
 **Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then, unless the item also [waits for the operator](origins.md). After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
-**Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `open`.
+**Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `Open`.
 
 **What an item [waits for](waiting.md) follows from the records too.** One answer covers people, reviews, checks, launches, and other work.
 
 ## Open questions
 
 1. **How does a person say what comes first?** Work items don't have a priority yet. One way is a value on each item, and another is one order for the whole project.
-2. **Are these the right types?** The trial covers only `goal`, and the others are proposals.
+2. **Are these the right types?** The trial covers only `Goal`, and the others are proposals.
 3. **Can a goal have a plan?** The proposal is yes. Its plan describes the children and their order.
-4. **What's the short name of an item?** People need something to say and type. `AF-12` would have a prefix from the project and a number.
+4. **What's the short name of an item?** People need something to say and type. The proposal is the item's number, which it has from the start. A prefix from the project can come later, as in `AF-12`.

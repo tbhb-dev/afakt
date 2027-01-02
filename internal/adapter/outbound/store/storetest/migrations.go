@@ -11,9 +11,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/history"
 )
 
-const latestMigration = 21
+const latestMigration = 43
 
 const defaultProject = "project_01kc000000e008000000000001"
 
@@ -83,12 +85,55 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		checkRecord(t, database)
 	})
 
-	t.Run("drops the unused tables with their rows", func(t *testing.T) {
-		t.Parallel()
+	checkEarlierDatabases(t, migrations, empty)
+}
 
-		open, database := empty(t)
-		checkUnusedTables(t, migrations, open, database)
-	})
+// checkEarlierDatabases opens the databases of earlier versions.
+func checkEarlierDatabases(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
+	t.Helper()
+
+	for name, check := range map[string]earlierDatabase{
+		"keeps the LLM profiles through the namespaces of starts": checkProfilesStay,
+		"drops the unused tables with their rows":                 checkUnusedTables,
+		"gives the projects that were there a history and events": checkProjectsRecorded,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			open, database := empty(t)
+			check(t, migrations, open, database)
+		})
+	}
+}
+
+// earlierDatabase checks what becomes of the database of an earlier version.
+type earlierDatabase func(t *testing.T, migrations fs.FS, open func() error, database *sql.DB)
+
+// checkProfilesStay starts with the database of the version before starts had
+// namespaces, with a secret and a profile that uses it.
+func checkProfilesStay(
+	t *testing.T, migrations fs.FS, open func() error, database *sql.DB,
+) {
+	t.Helper()
+
+	const before, record = 25, "01980000-0000-7000-8000-000000000002"
+
+	MigrateTo(t, migrations, before, database)
+	execute(t, database, fmt.Sprintf(`
+		INSERT INTO secrets (id, project_id, name, type, state, version, expiry)
+		SELECT '%[1]s', id, 'sign-in', 'codex-login', 'ready', 1, 'none' FROM projects;
+		INSERT INTO llm_profiles (id, project_id, provider, name, secret_id)
+		SELECT '%[1]s', id, 'codex', 'mine', '%[1]s' FROM projects;
+		INSERT INTO workload_content (id, project_id, object_name, kind, size, digest, state,
+			created_at, write_until)
+		SELECT '%[1]s', id, 'input', 'input', 0, 'sha256:%[2]s', 'writing',
+			'2026-12-01T00:00:00.000000Z', '2026-12-01T00:05:00.000000Z' FROM projects;`,
+		record, digest))
+
+	must(t, open())
+	checkRecord(t, database)
+	must(t, database.QueryRowContext(t.Context(), `SELECT 1 FROM llm_profiles p
+		JOIN secrets s ON s.id=p.secret_id WHERE p.name='mine' AND s.name='sign-in'`).Scan(new(int)))
 }
 
 // checkUnusedTables starts with the database of a version that still wrote to the tables.
@@ -115,12 +160,58 @@ func checkUnusedTables(
 	must(t, database.QueryRowContext(t.Context(),
 		"SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workloads)").Scan(new(int)))
 
-	for _, table := range []string{
-		"workspaces", "workload_execs", "outbox_messages",
-		"idempotency_keys",
-	} {
+	for _, table := range []string{"workspaces", "workload_execs", "idempotency_keys"} {
 		checkAbsent(t, database, table)
 	}
+}
+
+// checkProjectsRecorded starts with the database of the version before projects
+// had a history, with the default project and another one. It names both, so
+// that a lost one fails.
+func checkProjectsRecorded(
+	t *testing.T, migrations fs.FS, open func() error, database *sql.DB,
+) {
+	t.Helper()
+
+	const before = 28
+
+	MigrateTo(t, migrations, before, database)
+
+	var stored string
+
+	must(t, database.QueryRowContext(t.Context(), "SELECT id FROM projects").Scan(&stored))
+
+	postgres := !strings.HasPrefix(stored, "project_")
+	// The default project's ID, with another last digit.
+	other := "project_01kc000000e008000000000002"
+
+	if postgres {
+		// Every digit of this UUID counts in the public ID that the migration writes.
+		other = "fedcba98-7654-7321-8fed-cba987654321"
+	}
+
+	const add = "INSERT INTO projects (id, name) VALUES ('%s', '%s')"
+
+	execute(t, database, fmt.Sprintf(add, other, otherName))
+	must(t, open())
+	checkRecord(t, database)
+
+	standard := databaseKey(t, postgres)("project", defaultProject)
+
+	for name, key := range map[string]string{standardName: standard, otherName: other} {
+		var fields string
+
+		const query = `SELECT r.changed_fields FROM projects p
+			JOIN record_revisions r ON r.record_id=p.id WHERE p.id=$1 AND p.name=$2`
+
+		must(t, database.QueryRowContext(t.Context(), query, key, name).Scan(&fields))
+
+		if got, want := strings.ReplaceAll(fields, " ", ""), `{"name":"`+name+`"}`; got != want {
+			t.Errorf("first revision of %s: %s, want %s", name, got, want)
+		}
+	}
+
+	checkHistory(t, database, projectsTable, history.Project)
 }
 
 // MigrateTo gives an empty database only the first migrations, as an earlier afakt did.

@@ -26,8 +26,8 @@ x-afakt-rules:
     reason: A local build can't claim a release identity.
     verification:
       - method: test
-        program: //test/e2e/afakt:afakt_test
-        shows: In a build without a release label, `afakt version` prints `dev`.
+        program: //test/e2e/afakt-next:afakt-next_test
+        shows: In a build without a release label, `afakt-next version` and `--version` of `afakt-server-next` and `afakt-worker-next` print `dev`.
       - method: inspection
         shows: In each other program with a version, the variable for it starts as `dev`, and a variable for the commit starts as `unknown`.
   releases-and-versioning-004:
@@ -71,6 +71,22 @@ x-afakt-rules:
         shows: "`push-tag.sh` succeeds if the tag is already there for the same commit, and fails if it names another one."
       - method: inspection
         shows: No other script or workflow pushes a version tag, or it compares the commits in the same way.
+  releases-and-versioning-012:
+    level: must
+    rule: Keep the releases that each release package keeps in the registry within 20 GB of blobs, and keep the newest ten whatever their size.
+    reason: A limit on age alone doesn't bound the disk space that releases take.
+    verification:
+      - method: test
+        program: //ci/release:release_prune_test
+        shows: The oldest releases of a package over 20 GB go until the rest fit, the newest ten stay, and a failed manifest read takes nothing from its package.
+  releases-and-versioning-013:
+    level: must
+    rule: Cap each base and VM image package at 20 GB of image blobs, without ever taking a pinned image, or the newest one for its size.
+    reason: Age alone lets builds younger than the limit grow a package without bound.
+    verification:
+      - method: test
+        program: //ci/release:prune_bases_test
+        shows: The oldest unpinned images of a package over 20 GB go with their manifests until the rest fit, pinned and newest images stay, the cleanup reports a package that's still over, and a failed manifest read takes nothing.
 x-afakt-retired-rules:
   - releases-and-versioning-006
   - releases-and-versioning-007

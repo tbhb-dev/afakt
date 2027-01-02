@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/secrets_internal_test.go#TestSecondServerRefused"
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestPostgresWithoutFolder"
     shows: stand-in
   - test: "internal/adapter/outbound/store/postgres/await_test.go#TestUnreachable"
     shows: stand-in
@@ -34,6 +34,14 @@ x-afakt-code:
     names: [Open]
   - file: internal/bootstrap/server/server.go
     names: [Run, runServer]
+  - file: internal/platform/database/postgres/lock.go
+    names: [Acquire, lockServer]
+  - file: internal/platform/database/postgres/store.go
+    names: [Connect]
+  - file: internal/platform/events/nats/bus.go
+    names: [Connect]
+  - file: internal/platform/temporalserver/running.go
+    names: [Open]
 ---
 
 # A service that the server needs is down when it starts

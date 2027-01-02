@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Version
+x-afakt-id: 01mb108rk1fvm9edt7n08g9axq
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/server.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: Planned as GET /api/v1/system/version. Today GET /api/v1/server has it, on the socket for commands

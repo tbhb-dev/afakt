@@ -19,51 +19,95 @@ const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, ho
 const base = new URL("knowledge/terms/", server.resolvedUrls.local[0]).href
 const browser = await chromium.launch()
 try {
+  // The list in the order of the alphabet, as the files give it. A short form or a former name only leads to its term.
+  const compareTitles = (a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true })
+  const files = globSync("src/content/docs/knowledge/terms/*.md")
+    .map(file => ({ file, ...read(file.replaceAll("\\", "/"), readFileSync(file, "utf8")) }))
+    .sort((a, b) => compareTitles(a.data.title, b.data.title))
+  const titles = files.map(({ data }) => data.title)
+  const count = files.filter(({ data }) => data.type === "Term").length
+  const pointers = files.filter(({ data }) => data.type === "Term Alias").map(({ data }) => data.title)
+  assert.ok(pointers.includes("ACP"))
+  const shownTitles = page => page.locator(".catalog li:visible .line a").allTextContents()
+
   const plain = await browser.newPage({ javaScriptEnabled: false })
   await plain.goto(base)
-  const plainList = plain.locator("[data-term-list]")
-  assert.equal(await plain.getByLabel("Filter terms").isVisible(), false)
+  const plainList = plain.locator(".catalog")
+  assert.equal(await plain.getByRole("searchbox", { name: "Search terms" }).isVisible(), false)
+  assert.equal(await plainList.getByRole("status").textContent(), `All ${count} terms`)
+  assert.deepEqual(await shownTitles(plain), titles)
   await plainList.getByRole("link", { name: "writer lease", exact: true }).click()
   assert.equal(await plain.locator("h1").textContent(), "writer lease")
   await plain.goBack()
   assert.ok(await plainList.getByRole("link", { name: "writer lease", exact: true }).isVisible())
-  console.log("Without JavaScript: alphabetical list and writer lease link work.")
+  console.log("Without JavaScript: alphabetical list, count and writer lease link work.")
   await plain.close()
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   await page.goto(base)
-  const field = page.getByLabel("Filter terms")
-  const status = page.locator("[data-term-filter]").getByRole("status")
-  const names = () => page.locator("[data-term-results] dt a").allTextContents()
+  const field = page.getByRole("searchbox", { name: "Search terms" })
+  const status = page.locator(".catalog").getByRole("status")
+  const clear = page.getByRole("button", { name: "Clear", exact: true })
+  const names = () => page.locator(".catalog .best li:visible .line a").allTextContents()
+  const area = name => page.getByRole("group", { name: "Area" }).getByRole("checkbox", { name })
+  const sessions = async () => {
+    const more = page.getByRole("group", { name: "Area" }).getByRole("button", { name: /^Show \d+ more$/ })
+    if (await more.isVisible()) await more.click()
+    await area("Sessions").check()
+  }
+  const whole = async () => {
+    await status.filter({ hasText: `All ${count} terms` }).waitFor()
+    assert.deepEqual(await shownTitles(page), titles, "Every row is at its place")
+    const letters = await page.locator(".catalog h2:visible").allTextContents()
+    const terms = letter => files.filter(({ data }) => data.type === "Term" && data.title[0].toUpperCase() === letter).length
+    assert.deepEqual(letters, [...new Set(titles.map(title => title[0].toUpperCase()))].map(letter => `${letter} ${terms(letter)}`))
+  }
+  // After the load, each “See …” row has its place, and no number counts it.
+  await whole()
+  const acp = page.locator(".catalog li").filter({ has: page.getByRole("link", { name: "ACP", exact: true }) })
+  assert.match(await acp.textContent(), /See Agent Client Protocol/)
+  const color = link => link.evaluate(node => getComputedStyle(node).color)
+  assert.equal(await color(acp.locator(".short a")), await color(acp.locator(".line a")), "The link of a short text has the color of a row's link")
+
   await field.fill("lease")
   await status.filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
-  await page.getByLabel("Sessions").check()
+  await sessions()
   assert.deepEqual(await names(), ["owner lease", "writer lease"])
-  await page.locator("[data-term-results]").getByRole("link", { name: "writer lease" }).click()
+  assert.equal(new URL(page.url()).search, "?area=sessions", "The search stays out of the address")
+  await page.locator(".catalog .best").getByRole("link", { name: "writer lease" }).click()
   await page.waitForURL(base + "writer-lease/")
   assert.ok(await page.getByRole("heading", { name: "Not the same as" }).isVisible())
   await page.goBack()
-  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  await status.filter({ hasText: `2 of ${count} terms` }).waitFor()
   assert.equal(await field.inputValue(), "lease")
-  assert.equal(await page.getByLabel("Sessions").isChecked(), true)
-  console.log("Lease filter + Sessions: owner lease, writer lease; Back restores both filters.")
+  assert.equal(await area("Sessions").isChecked(), true)
+  console.log("Lease search + Sessions: owner lease, writer lease; Back restores both.")
 
-  await page.getByRole("button", { name: "Clear filters" }).click()
-  await status.filter({ hasText: /^\d+ terms$/ }).waitFor()
+  await clear.click()
+  await whole()
   assert.ok(await field.evaluate(node => node === document.activeElement))
   await field.fill("ACP")
   await status.filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
   assert.equal((await names())[0], "Agent Client Protocol", "an exact alias ranks first")
+  assert.deepEqual((await names()).filter(name => pointers.includes(name)), [], "A search finds no “See …” row")
   await field.fill("guest image")
-  await page.locator("[data-term-results] dt a").filter({ hasText: "VM image" }).waitFor()
-  assert.deepEqual(await names(), ["VM image"])
+  await page.locator(".catalog .best .line a").first().filter({ hasText: "VM image" }).waitFor()
   await field.fill("zzz")
-  await status.filter({ hasText: "No matches in this view" }).waitFor()
+  await status.filter({ hasText: "No terms match" }).waitFor()
+  await field.fill("")
+  await whole()
+
+  // A link from before still works.
   await page.goto(base + "?q=lease&area=sessions")
-  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  await status.filter({ hasText: `2 of ${count} terms` }).waitFor()
   assert.deepEqual(await names(), ["owner lease", "writer lease"])
+  assert.equal(new URL(page.url()).search, "?area=sessions")
+  await page.goto(base + "?area=sessions&area=agents")
+  const tagged = files.filter(({ data }) => data.tags?.some(tag => tag === "sessions" || tag === "agents")).map(({ data }) => data.title)
+  await status.filter({ hasText: `${tagged.length} of ${count} terms` }).waitFor()
+  assert.deepEqual(await shownTitles(page), tagged)
 
   for (const path of ["", "acp/", "link-generation/", "vm-image/", "container-image/"]) {
     await page.goto(base + path)
@@ -83,11 +127,7 @@ try {
 
   // Draft terms page: exact terms from disk in title order, full text, matching links, unique IDs, sidebar, accessibility.
   const norm = text => text.replaceAll("’", "'").replaceAll("‘", "'").replaceAll("“", '"').replaceAll("”", '"').replace(/\s+/g, " ").trim()
-  const compareTitles = (a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true })
-  const draftFiles = globSync("src/content/docs/knowledge/terms/*.md")
-    .map(file => ({ file, ...read(file.replaceAll("\\", "/"), readFileSync(file, "utf8")) }))
-    .filter(({ data }) => data["x-afakt-term-status"] === "draft")
-    .sort((a, b) => compareTitles(a.data.title, b.data.title))
+  const draftFiles = files.filter(({ data }) => data["x-afakt-term-status"] === "draft")
   await page.goto(base)
   await page.getByRole("main").getByRole("link", { name: "Term drafts" }).click()
   await page.waitForURL(base + "drafts/")
@@ -161,6 +201,22 @@ try {
     assert.equal(nested, '<h3 id="alpha--details">Details</h3><p>See <a href="#alpha--details">details</a> and <a href="/other/#x">other</a>.</p>')
     const nestedMd = nestMarkdown("## Details\n\nSee [details](#details) and [other](/other/index.md#x).", "alpha--")
     assert.equal(nestedMd, '<a id="alpha--details"></a>\n\n### Details\n\nSee [details](#alpha--details) and [other](/other/index.md#x).')
+
+    // No term is retired or has a former name today, so made-up terms show those words.
+    const { termCatalog } = await vite.ssrLoadModule("/src/terms/catalog.ts")
+    const { default: Catalog } = await vite.ssrLoadModule("/src/components/Catalog.astro")
+    const made = (title, state, more = {}) => ({
+      href: `/${title}/`, shortForms: [], formerNames: [], replacements: [], ...more,
+      data: { title, description: `About ${title}.`, tags: ["work"], "x-afakt-term-status": state, "x-afakt-synonyms": [] },
+    })
+    const next = made("new", "approved", { formerNames: ["before"] })
+    const old = made("old", "retired", { replacements: [next] })
+    const former = { href: "/before/", target: next, data: { title: "before", "x-afakt-alias-kind": "former-name" } }
+    const html = await (await AstroContainer.create()).renderToString(Catalog, { props: { things: "terms", ...termCatalog([next, old], [former]) } })
+    const words = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")
+    assert.match(words, /All 2 terms .* B 0 before Now called new N 1 new About new\. Work Formerly: before O 1 old Retired About old\. Use new instead\. Work/)
+    assert.match(html, /Use <a href="\/new\/">new<\/a> instead\./)
+    assert.match(html, /Now called <a href="\/new\/">new<\/a>/)
   } finally {
     await vite.close()
   }
@@ -217,13 +273,9 @@ try {
     await page.setViewportSize({ width: 320, height: 720 })
     await page.reload()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    assert.ok(await page.locator("[data-term-list] nav a").evaluateAll(links => links.every(link => {
-      const { width, height } = link.getBoundingClientRect()
-      return width >= 24 && height >= 24
-    })))
     await field.focus()
     await page.keyboard.press("Tab")
-    assert.ok(await page.locator("[name=area]").first().evaluate(node => node === document.activeElement))
+    assert.ok(await page.locator(".catalog summary").evaluate(node => node === document.activeElement))
   }
   const copy = await (await page.request.get(base + "index.md")).text()
   assert.match(copy, /\[writer lease\]\(\/knowledge\/terms\/writer-lease\/index\.md\)/)

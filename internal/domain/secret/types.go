@@ -20,19 +20,42 @@ const (
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
 	GitHubPackagesToken  Type = "github-packages-token"
+	SSHKey               Type = "ssh-key"
+	GitHubApp            Type = "github-app"
 )
+
+// Field returns the field of the data that a user of the type gets, or "" for an unknown type.
+func (t Type) Field() string {
+	switch t {
+	case ClaudeCodeOAuthToken, GitHubPackagesToken:
+		return "token"
+	case CodexLogin:
+		return "auth"
+	case AgyLogin:
+		return "signIn"
+	case AnthropicAPIKey, OpenAIAPIKey, GeminiAPIKey:
+		return "apiKey"
+	case SSHKey, GitHubApp:
+		return "privateKey"
+	}
+
+	return ""
+}
 
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
-	GeminiAPIKey: true, GitHubPackagesToken: false, OpenAIAPIKey: true,
+	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false, OpenAIAPIKey: true,
+	SSHKey: false,
 }
 
 // Types returns every secret type in lexical order.
 func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
 
 // NeedsCheck reports whether a new secret of this type requires a successful check.
-func (t Type) NeedsCheck() bool { return t == GitHubPackagesToken || t == CodexLogin }
+func (t Type) NeedsCheck() bool {
+	return t == GitHubPackagesToken || t == CodexLogin || t == SSHKey
+}
 
 // ForGateway reports whether the LLM gateway may use a secret of the type.
 func (t Type) ForGateway() bool { return gatewayTypes[t] }

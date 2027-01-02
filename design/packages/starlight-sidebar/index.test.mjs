@@ -33,27 +33,29 @@ try {
   page("flat/0001-workload-storage/index.md")
   write("group/made-from-data/_sidebar.yaml", "link: true\npages: {drafts: Drafts}\n")
   write("group/no-order/_sidebar.yaml", "link: true\n")
+  write("z-data/_sidebar.yaml", "link: true\ngroup: true\npages: {core: Core}\n")
   page("z-last.md")
   page("z-last-child.md")
   const want = [
     { slug: "index", label: "Overview" },
     { slug: "first", label: "First" },
     group("Renamed", [
-      { slug: "group" }, { label: "Made from data", link: "/group/made-from-data/" },
-      { label: "Drafts", link: "/group/made-from-data/drafts/" }, { label: "No order", link: "/group/no-order/" },
+      { slug: "group" }, { label: "Made from data", link: "/group/made-from-data/", attrs: { class: "large" } },
+      { label: "Drafts", link: "/group/made-from-data/drafts/" }, { label: "No order", link: "/group/no-order/", attrs: { class: "large" } },
     ]),
     { slug: "second" },
     { slug: "flat/page" },
     group("0001 Workload storage", [{ slug: "flat/0001-workload-storage" }]),
+    group("Z data", [{ label: "Overview", link: "/z-data/" }, { label: "Core", link: "/z-data/core/" }]),
     { slug: "z-last" },
     { slug: "z-last-child" },
   ]
   assert.deepEqual(buildSidebar(root), want)
   page("new-folder/index.md", "slug: custom\n")
-  want.splice(-2, 0, group("New folder", [{ slug: "custom" }]))
+  want.splice(-3, 0, group("New folder", [{ slug: "custom" }]))
   assert.deepEqual(buildSidebar(root), want)
   write("new-folder/_sidebar.yaml", "hidden: true\n")
-  want.splice(-3, 1)
+  want.splice(-4, 1)
   assert.deepEqual(buildSidebar(root), want)
 
   // While somebody writes the settings, the file can be empty or hold only a comment.

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+Done: Done {
+  style.double-border: true
+}
+
+start -> Checking: opens
+Checking -> Writing: ChangesRequested
+Writing -> Checking: new version
+Checking -> Ready: Approved
+Ready -> Planning: "nothing holds\nit back"
+Planning -> CheckingPlan: "list of children"
+CheckingPlan -> Planning: ChangesRequested
+CheckingPlan -> Splitting: Approved
+Splitting -> Following: children written
+Following -> Verifying: "all children\nare over"
+Verifying -> Planning: "a criterion failed"
+Verifying -> Judging: "all criteria hold"
+Judging -> Planning: "no"
+Judging -> Writing: "no, the goal\nwas wrong"
+Judging -> Done: "yes"
+Judging -> Following: "something below\nchanged"

@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-server-next",
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    # The macOS keychain needs cgo.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = [
+        "//:__pkg__",
+        "//deploy:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The tests that start the server run this one, on every system. Without cgo it has no
+# driver for the Mac's keychain, so no test reaches the person's.
+go_binary(
+    name = "afakt-server-next_pure",
+    testonly = True,
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    pure = "on",
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afakt-next:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# Neither program runs here, so nothing reaches a keychain.
+sh_test(
+    name = "keychain_test",
+    srcs = ["keychain_test.sh"],
+    args = [
+        "$(rootpath :afakt-server-next)",
+        "$(rootpath :afakt-server-next_pure)",
+    ],
+    data = [
+        ":afakt-server-next",
+        ":afakt-server-next_pure",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+go_library(
+    name = "afakt-server-next_lib",
+    srcs = [
+        "config.go",
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "refusals.go",
+        "run.go",
+        "settings.go",
+        "temporal.go",
+        "web.go",
+        "worker.go",
+        "workerapi.go",
+        "workerchecks.go",
+        "workerrecords.go",
+        "workloads.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    deps = [
+        "//internal/httpapi/agents",
+        "//internal/httpapi/auth",
+        "//internal/httpapi/models",
+        "//internal/httpapi/secrets",
+        "//internal/httpapi/system",
+        "//internal/httpapi/worker",
+        "//internal/httpapi/workers",
+        "//internal/httpapi/workflows",
+        "//internal/httpapi/workload",
+        "//internal/httpapi/workloads",
+        "//internal/modules/afaktdistrib/afaktserver",
+        "//internal/modules/agents/afaktserver",
+        "//internal/modules/audit",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/forge/afaktserver",
+        "//internal/modules/github",
+        "//internal/modules/github/afaktserver",
+        "//internal/modules/identity",
+        "//internal/modules/identity/actions",
+        "//internal/modules/identity/afaktserver",
+        "//internal/modules/models",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/projects",
+        "//internal/modules/projects/afaktserver",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/actions",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/modules/web",
+        "//internal/modules/web/afaktserver",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/actions",
+        "//internal/modules/workloads/afaktserver",
+        "//internal/platform/cli",
+        "//internal/platform/cli/service",
+        "//internal/platform/config",
+        "//internal/platform/database",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/events",
+        "//internal/platform/events/nats",
+        "//internal/platform/events/relay",
+        "//internal/platform/health",
+        "//internal/platform/httpserver",
+        "//internal/platform/joinstring",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
+        "//internal/platform/problemdetails",
+        "//internal/platform/program",
+        "//internal/platform/spiffe",
+        "//internal/platform/telemetry",
+        "//internal/platform/temporalserver",
+        "//internal/platform/typeid",
+        "//internal/platform/webroutes",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)
+
+go_test(
+    name = "afakt-server-next_test",
+    size = "large",
+    # Allow 900 s in Bazel until tbhb-dev/afakt#3564 shortens the test timers.
+    timeout = "eternal",
+    srcs = [
+        "agentheader_test.go",
+        "agents_test.go",
+        "auth_test.go",
+        "events_test.go",
+        "main_test.go",
+        "modules_test.go",
+        "platform_test.go",
+        "process_test.go",
+        "refusals_test.go",
+        "routes_test.go",
+        "settings_test.go",
+        "telemetry_test.go",
+        "temporal_test.go",
+        "web_test.go",
+        "workerapi_harness_test.go",
+        "workerapi_image_test.go",
+        "workerapi_join_test.go",
+        "workerapi_life_test.go",
+        "workerapi_listener_test.go",
+        "workerapi_pairs_test.go",
+        "workerapi_program_test.go",
+        "workerapi_routes_test.go",
+        "workerapi_test.go",
+        "workerchecks_test.go",
+        "workers_test.go",
+        "workload_list_test.go",
+        "workloadapi_credentials_test.go",
+        "workloadapi_harness_test.go",
+        "workloadapi_listener_test.go",
+        "workloadapi_models_harness_test.go",
+        "workloadapi_models_test.go",
+        "workloadapi_test.go",
+        "workloads_test.go",
+    ],
+    args = [
+        # Most tests run a whole server and mostly wait. Each shard runs 4 at once,
+        # because with 2 at once the shards were no faster than one process. With too
+        # many at once, such as one for each core of a large machine, requests can
+        # outlast the server's 5 s.
+        "-test.parallel=4",
+        # Let Go print its goroutine stacks before Bazel or the 25-minute Windows
+        # watchdog stops the test. Windows shards have started over 12 minutes into
+        # the job. tbhb-dev/afakt#3564 removes the Bazel timeout override and
+        # restores Go's 270 s deadline.
+        "-test.timeout=600s",
+    ],
+    data = [
+        ":afakt-server-next_pure",
+        "//cmd/af-next",
+        "//cmd/afakt-next",
+    ],
+    embed = [":afakt-server-next_lib"],
+    env = {
+        "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
+        "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
+        "AF_NEXT_TEST_BIN": "$(rootpath //cmd/af-next)",
+    },
+    rundir = ".",
+    # In one process, the tests exceeded 270 s on CI's Windows runner. Each shard
+    # has its own deadline. The shards run at once on one runner
+    # with 4 cores, and the tests mostly wait, so this number times -test.parallel
+    # makes 8 servers at once there. Too many can push a request past the server's 5 s.
+    shard_count = 2,
+    deps = [
+        "//api",
+        "//internal/httpapi/admin",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/audit/audittest",
+        "//internal/modules/github",
+        "//internal/modules/identity",
+        "//internal/modules/identity/afaktserver",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/projects",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/modules/web",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktserver",
+        "//internal/modules/workloads/workloadstest",
+        "//internal/platform/agentheader",
+        "//internal/platform/cli",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/events/nats",
+        "//internal/platform/httpserver",
+        "//internal/platform/joinstring",
+        "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/osdrivers/files/filestest",
+        "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/process/processtest",
+        "//internal/platform/osdrivers/shortfolder/shortfoldertest",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/osdrivers/webapp/webapptest",
+        "//internal/platform/ownership",
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
+        "//internal/platform/temporalserver",
+        "//internal/platform/testutil",
+        "//internal/platform/testutil/otlptest",
+        "//internal/platform/testutil/vmimagetest",
+        "//internal/platform/typeid",
+        "//sdk/go",
+        "//sdk/go/admin",
+        "//sdk/go/agents",
+        "//sdk/go/auth",
+        "//sdk/go/common",
+        "//sdk/go/models",
+        "//sdk/go/secrets",
+        "//sdk/go/system",
+        "//sdk/go/worker",
+        "//sdk/go/workers",
+        "//sdk/go/workload",
+        "//sdk/go/workloads",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/workflow",
+    ],
+)

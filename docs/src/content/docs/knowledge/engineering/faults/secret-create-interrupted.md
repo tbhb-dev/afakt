@@ -19,9 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorCancelAndShutdown"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
-    shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestSignInSurvivesRestart"
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestStopWaitsForSave"
     shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRecover"
     shows: stand-in
@@ -48,7 +46,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Recover | 1 | 4 | 4 | Reproduced | Stand in |
 
-To create a secret, the server checks the new value with the vendor's program, writes it into the keychain, and then adds a record to its database. During that time, the person can press Ctrl+C or close the terminal, and the server can stop or crash.
+To create a secret, the server checks the new value with the vendor's program, writes it into its store of secret values, and then adds a record to its database. With [`AFAKT_SECRET_KEY_FILE`](../architecture/secrets/stores.md), that store is the database, which keeps the value encrypted. Without it, the store is the Mac's keychain, and on Linux and Windows the server can't create secrets. During that time, the person can press Ctrl+C or close the terminal, and the server can stop or crash. This page is about `afakt server start` and `afakt llm profile create`.
 
 ## Effect
 

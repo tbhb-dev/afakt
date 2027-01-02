@@ -5,15 +5,19 @@ tags:
 x-afakt-id: 01mb031s6mfmsatak467cnq6na
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: afakt creates a later launch of an agent
+  when: afakt creates a later launch of a task or conversation
   system: server
-  shall: apply every restriction of the agent's spec to it
+  shall: apply every restriction of the profile in force to it
 x-afakt-reason: More work for an agent must not give it more than it had.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
+  after-a-crash:
+    method: test
+    level: part
+    shows: A task with a list of commands continues after a crash. The new launch has the same list.
   other-harness:
     method: test
     level: part
-    shows: A message moves an agent with a list of commands from Claude Code to Codex. The new launch has the same list.
+    shows: A caller changes the harness of a conversation from Claude Code to Codex, and the new profile has the same commands. The conversation's next launch can't run any other.

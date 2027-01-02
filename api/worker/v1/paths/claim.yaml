@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: claimInstance
+  summary: Claim a reserved instance.
+  description: >-
+    Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The
+    receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server
+    restart.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+  requestBody:
+    required: true
+    description: The worker's run and the reservation number.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/InstanceClaimRequest.yaml}
+  responses:
+    '200':
+      description: Either the stored receipt or the disposition if the instance already ended.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/InstanceClaimAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the claim message is malformed or exceeds 64 KiB.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance, or it belongs to another worker.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ClaimNotAccepted: this worker and run don't hold this instance's reservation. RunSuperseded: a newer run of
+        this worker has reported.
+    '503':
+      description: 'WorkersUnavailable or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: Claiming an instance records the worker's claim in its own state and returns no secret value or credential.

@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "workloads",
+    srcs = [
+        "claim.go",
+        "config.go",
+        "content.go",
+        "credential.go",
+        "disk.go",
+        "doc.go",
+        "errors.go",
+        "guest.go",
+        "image.go",
+        "instance.go",
+        "machine.go",
+        "output.go",
+        "patch.go",
+        "proxy.go",
+        "worker.go",
+        "worker_server.go",
+        "worker_token.go",
+        "workload.go",
+        "workload_create.go",
+        "workload_list.go",
+        "workspace.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/bytesize"],
+)
+
+go_test(
+    name = "workloads_test",
+    srcs = [
+        "claim_test.go",
+        "config_test.go",
+        "credential_test.go",
+        "errors_test.go",
+        "image_test.go",
+        "instance_test.go",
+        "output_test.go",
+        "worker_test.go",
+        "workload_create_test.go",
+        "workload_test.go",
+        "workspace_test.go",
+    ],
+    deps = [
+        ":workloads",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":workloads_test"],
+)

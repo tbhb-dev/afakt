@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://git-scm.com/docs/git-add
+    title: git-add, --no-warn-embedded-repo
+x-afakt-id: 01mb11e248f7k9w8t1vjghgje3
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Git
+  fact: doesn't provide the files of a nested repository in a diff of the repository around it
+x-afakt-consequence: Git puts such a repository into the diff as a commit ID alone, which nobody outside the workload can resolve. afakt leaves it out of the patch, so a build can't deliver a repository inside its own. Tried on Git 2.53.0.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how afakt makes the patch

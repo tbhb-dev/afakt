@@ -1,0 +1,37 @@
+{
+  "/api/v1/workers": {
+    "get": {
+      "operationId": "listWorkers",
+      "summary": "List the workers that nobody has removed, by name.",
+      "responses": {
+        "200": {
+          "description": "The workers.",
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerList"}}}
+        },
+        "403": {
+          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "500": {
+          "description": "internal-error: the server failed, such as on a read of its database.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "503": {
+          "description": "workers-unavailable: the server holds no lock on its database. The server is about to stop, in plain text, or cancelled: the request ended during the read.",
+          "content": {
+            "application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}},
+            "text/plain": {"schema": {"$ref": "#/components/schemas/ServerStopping"}}
+          }
+        },
+        "504": {
+          "description": "timeout: a read of the database took too long.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        }
+      },
+      "x-afakt-audit": {
+        "records": [],
+        "why": "The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record. The server writes no audit entry for it either, also not when it refuses the caller."
+      }
+    }
+  }
+}

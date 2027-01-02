@@ -17,11 +17,13 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/health"
+	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
 const (
@@ -40,8 +42,8 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart, and the
-// web UI's two fields can be empty.
+// Server is the API with everything behind it. Only Socket, Runtime, Workers, Pull, OpenPart,
+// Content, WebhookAddress, and the web UI's two fields can be empty.
 type Server struct {
 	Version, Project string
 
@@ -53,8 +55,11 @@ type Server struct {
 	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
+	Workers  WorkerService // Nil without the lock on the database.
 	Launches app.Service
-	Webhook  http.Handler
+	// Webhook alone answers at WebhookAddress, a host:port pair.
+	Webhook        http.Handler
+	WebhookAddress string
 	// Web alone answers at WebAddresses, the web UI's host:port pairs.
 	Web          http.Handler
 	WebAddresses []string
@@ -62,14 +67,27 @@ type Server struct {
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
 	OpenPart func(digest string) (workload.ImagePart, error)
 
-	ReadWorkload func(ctx context.Context, projectID, id string) (workload.Record, error)
+	// Content stores the inputs and outputs of workloads.
+	Content *content.Service
+
+	ReadWorkload interface {
+		Record(ctx context.Context, projectID, id string) (workload.Record, error)
+		Start(ctx context.Context, projectID, workloadID, id string) (workload.Start, error)
+	}
+
+	// Stops records that somebody wants a start to stop.
+	Stops interface {
+		StopStart(ctx context.Context, projectID, workloadID, startID string,
+			grace time.Duration) error
+	}
 
 	Requests *Requests
-	Checks   Checks
+	Checks   health.Checks
 	Files    Files
 }
 
-// Serve answers on the TCP address, the socket, and the web UI's addresses until ctx ends.
+// Serve answers on the TCP address, the socket, the web UI's addresses, and the webhook's
+// address until ctx ends.
 // After SIGHUP, it ends at the first moment without a counted request.
 func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -101,20 +119,32 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	web, err := s.listenWeb(ctx, listeners)
+	web, err := listenOn(ctx, new(net.ListenConfig).Listen, s.WebAddresses,
+		"server.web_addresses and server.web_port", listeners)
 	if err != nil {
 		return err
 	}
 
-	return s.serveAll(ctx, log, listeners, handler, web)
+	var addresses []string
+	if s.WebhookAddress != "" {
+		addresses = []string{s.WebhookAddress}
+	}
+
+	webhooks, err := listenOn(ctx, listenUnanswered, addresses,
+		"server.webhook_address and server.webhook_port", append(listeners, web...))
+	if err != nil {
+		return err
+	}
+
+	return s.serveAll(ctx, log, listeners, handler, web, webhooks...)
 }
 
 func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, error) {
 	mux, uid := http.NewServeMux(), os.Geteuid()
 
-	mux.Handle("POST /webhooks/github", s.Webhook)
 	RegisterAPI(ctx, mux, s.Checks)
 	RegisterSecrets(mux, log, s.Secrets, uid)
+	RegisterWorkers(mux, log, s.Workers, uid)
 
 	err := errors.Join(
 		RegisterNewSecret(ctx, mux, log, s.Creator, s.Project, uid),
@@ -124,6 +154,10 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	)
 	if s.Pull != nil {
 		err = errors.Join(err, RegisterImagePulls(ctx, mux, log, s.Pull, uid))
+	}
+
+	if s.Content != nil {
+		s.registerContent(mux, log, uid)
 	}
 
 	// The status route has its own mux, because its requests don't count.
@@ -175,28 +209,29 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 	return listeners, nil
 }
 
-// listenWeb opens all of the web UI's listeners. If one fails, it closes them and api.
-func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Listener, error) {
-	var lc net.ListenConfig
-
-	web := make([]net.Listener, 0, len(s.WebAddresses))
-	for _, address := range s.WebAddresses {
-		listener, err := lc.Listen(ctx, "tcp", address)
+// listenOn has listen open a listener on each of addresses, which settings name. If one
+// fails, it closes them and opened.
+func listenOn(
+	ctx context.Context, listen func(context.Context, string, string) (net.Listener, error),
+	addresses []string, settings string, opened []net.Listener,
+) ([]net.Listener, error) {
+	listeners := make([]net.Listener, 0, len(addresses))
+	for _, address := range addresses {
+		listener, err := listen(ctx, "tcp", address)
 		if err != nil {
-			err = fmt.Errorf("listen on %s of server.web_addresses and server.web_port: %w",
-				address, err)
+			err = fmt.Errorf("listen on %s of %s: %w", address, settings, err)
 
-			for _, opened := range append(api, web...) {
-				err = errors.Join(err, opened.Close())
+			for _, other := range append(opened, listeners...) {
+				err = errors.Join(err, other.Close())
 			}
 
 			return nil, err
 		}
 
-		web = append(web, listener)
+		listeners = append(listeners, listener)
 	}
 
-	return web, nil
+	return listeners, nil
 }
 
 // explain adds what a socket that the server can't take means to the person who starts it.
@@ -211,34 +246,20 @@ func explain(err error) error {
 	}
 }
 
-// prepareFolder makes afakt's own folder private when the socket is in it, and warns when
-// that changed its permissions. It leaves any other folder alone, such as /tmp.
+// prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
+// other folder alone, such as /tmp.
 func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 	if s.Socket == "" || filepath.Dir(s.Socket) != filepath.Clean(s.Runtime) {
 		return nil
 	}
 
-	before, _ := os.Lstat(s.Runtime)
-
-	err := folders.PrepareDirectory(s.Runtime)
-	if err != nil {
-		return err
-	}
-
-	after, _ := os.Lstat(s.Runtime)
-	if before != nil && after != nil && before.Mode() != after.Mode() {
-		// Logs don't contain paths.
-		log.WarnContext(ctx, "changed a folder's permissions", "folder", "socket",
-			"before", before.Mode().String(), "after", after.Mode().String())
-	}
-
-	return nil
+	return privatefolder.Prepare(ctx, log, s.Runtime, "socket")
 }
 
 // serveAll ends every listener when the first one ends.
 func (s *Server) serveAll(
 	ctx context.Context, log *slog.Logger, listeners []net.Listener, handler http.Handler,
-	web []net.Listener,
+	web []net.Listener, webhooks ...net.Listener,
 ) error {
 	var watching sync.WaitGroup
 	defer watching.Wait() // After cancel, so that it logs nothing after the server's end.
@@ -248,13 +269,17 @@ func (s *Server) serveAll(
 
 	watching.Go(func() { s.Files.Watch(ctx, fileInterval) })
 
-	done := make(chan error, len(listeners)+len(web))
+	done := make(chan error, len(listeners)+len(web)+len(webhooks))
 	for _, listener := range listeners {
 		go func() { done <- ServeListener(ctx, log, listener, handler, s.Checks) }()
 	}
 
 	for _, listener := range web {
-		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
+	}
+
+	for _, listener := range webhooks {
+		go func() { done <- serveWebhooks(ctx, log, listener, s.Webhook) }()
 	}
 
 	var result error

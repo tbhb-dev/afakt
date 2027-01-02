@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/content.json",
+  "title": "What workloads read and write",
+  "$defs": {
+    "WorkloadOutputBytes": {"description": "Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.", "type": "string", "maxLength": 1048576},
+    "WorkloadOutputAnswer": {
+      "description": "The server's answer to a part of an output stream that a worker sends.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nextOffset", "stop"],
+      "properties": {
+        "nextOffset": {"description": "Where the stream goes on.", "type": "integer", "minimum": 0, "maximum": 8388608},
+        "stop": {"description": "Whether the server takes no more of this stream.", "type": "boolean"}
+      }
+    },
+    "WorkloadContentRef": {
+      "description": "A reference to stored content of a workload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "size", "digest"],
+      "properties": {
+        "id": {"description": "The content's ID.", "type": "string", "maxLength": 43, "pattern": "^workload_content_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "size": {"description": "The number of bytes.", "type": "integer", "minimum": 0, "maximum": 8388608},
+        "digest": {"description": "The SHA-256 digest of the bytes.", "type": "string", "maxLength": 71, "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

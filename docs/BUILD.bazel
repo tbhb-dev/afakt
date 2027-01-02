@@ -3,6 +3,8 @@
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
 # gazelle:exclude testdata
+# gazelle:exclude src/components
+# gazelle:exclude src/content
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/page-dates.ts
@@ -18,6 +20,7 @@ load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("//docs:d2-images.bzl", "d2_images")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
 # testdata holds imports that //docs:boundaries_rules_test wants refused.
@@ -39,7 +42,7 @@ tree_check_test(
     srcs = ["//:all_files"],
     min_files = 1000,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\.$",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "check",
@@ -59,7 +62,7 @@ tree_check_test(
     ],
     min_files = 1,
     output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "query",
@@ -79,7 +82,7 @@ tree_check_test(
     ],
     min_files = 1,
     output_guard = r"^  go-layout-003, active, must: ",
-    tool = "//cmd/af",
+    tool = "//cmd/af-next",
     tool_args = [
         "kb",
         "query",
@@ -100,7 +103,7 @@ tree_check_test(
             "//:docs_schemas",
         ],
         output_guard = "^  docs/src/{}$".format(page),
-        tool = "//cmd/af",
+        tool = "//cmd/af-next",
         tool_args = [
             "kb",
             "query",
@@ -120,6 +123,12 @@ tree_check_test(
 ]
 
 exports_files(["package.json"])
+
+# The store's test compares its event with this record of the catalog.
+exports_files(
+    ["src/events/project-changed.yaml"],
+    visibility = ["//internal/adapter/outbound/store/sqlite:__pkg__"],
+)
 
 npm_link_all_packages(name = "node_modules")
 
@@ -144,9 +153,14 @@ genrule(
     cmd = "if [ -n '$(SRCS)' ]; then cp '$(SRCS)' $@; else printf 'null\\n' > $@; fi",
 )
 
-SITE = glob(
+# What has types: components, scripts, configuration and schemas. astro checks
+# no page's own code, so the check needs neither the pages nor their records.
+TYPED = glob(
     ["src/**"],
-    exclude = ["src/content/docs/**/_sidebar.yaml"],
+    exclude = [
+        "src/**/*.yaml",
+        "src/content/docs/**",
+    ],
 ) + glob(
     # The jobs that publish the site write page-dates.json with page-dates.mjs.
     ["page-dates.json"],
@@ -154,8 +168,6 @@ SITE = glob(
 ) + [
     "astro.config.mjs",
     "package.json",
-    "public/_headers",
-    "public/favicon.svg",
     # previews-build.yml builds the site for a change to these, and so checks a confirmation.
     "rule-changes.mjs",
     "rules-confirmed.json",
@@ -163,14 +175,51 @@ SITE = glob(
     ":rule_changes",
     ":schema",
     ":sidebar_configs",
+]
+
+SITE = TYPED + glob(
+    [
+        "src/**/*.yaml",
+        "src/content/docs/**",
+    ],
+    exclude = ["src/content/docs/**/_sidebar.yaml"],
+) + [
+    "public/_headers",
+    "public/favicon.svg",
+    "//api:readmes",
+    "//api:schemas",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
 
+# The images of each `.d2` file have their own action, so a change to a page draws
+# none of them again. A `.d2` file that imports others lists them all in `imports`.
+d2_images(
+    name = "d2-images",
+    srcs = SITE,
+    imports = {
+        "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/context.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
+        "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/sign-in.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
+        "src/content/docs/knowledge/rfcs/0023-spiffe-identities/tokens.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+        "src/content/docs/knowledge/rfcs/0026-agent-commands/overview.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+        "src/content/docs/knowledge/rfcs/0027-af-sign-in-and-attribution/architecture.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+        "src/content/docs/knowledge/rfcs/0030-output-streaming/path.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
+        "src/content/docs/knowledge/rfcs/0031-acp-sessions/data-flow.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+    },
+)
+
 astro_build(
     name = "dist",
-    srcs = SITE,
+    srcs = SITE + [":d2-images"],
     # Bazel would send all files of the site, about 3,500, to the remote cache after
     # each build, also those that the cache has. Tests that end meanwhile wait to
     # send their results. The disk cache still keeps the site. As a tag, this would
@@ -183,9 +232,7 @@ astro_build(
 astro_check_test(
     name = "check_test",
     size = "medium",
-    # It checks every page, and other long tests can run beside it.
-    timeout = "long",
-    srcs = SITE,
+    srcs = TYPED,
     node_modules = ":node_modules",
     strip_prefix = "docs",
 )
@@ -214,7 +261,10 @@ filegroup(
 filegroup(
     name = "afaktup_command_pages",
     srcs = glob(["src/content/docs/manual/reference/commands/afaktup/*.md"]),
-    visibility = ["//internal/cmd/afaktup/root:__pkg__"],
+    visibility = [
+        "//internal/cmd/afaktup/root:__pkg__",
+        "//internal/modules/afaktdistrib/afaktup:__pkg__",
+    ],
 )
 
 filegroup(
@@ -238,9 +288,13 @@ PAGES = glob(
 RECORDS = glob(
     [
         "src/alarms/*",
+        "src/attributes/*",
+        "src/calls-to-action/*",
+        "src/events/*",
         "src/constraints/*",
         "src/needs/*",
         "src/objects/*",
+        "src/relationships/*",
         "src/requirements/**",
         "src/rules/**",
         "src/systems/*",
@@ -254,6 +308,8 @@ filegroup(
     visibility = [
         "//internal/adapter/outbound/kbcue:__pkg__",
         "//internal/cmd/af/kb/generate-id:__pkg__",
+        "//internal/modules/knowledge/internal/adapters/kbcue:__pkg__",
+        "//internal/modules/knowledge/internal/cli/af/kb/generate-id:__pkg__",
     ],
 )
 
@@ -263,10 +319,10 @@ js_test(
     size = "small",
     data = glob(["cue/*.cue"]) + [
         "//:docs_schemas",
-        "//cmd/af",
+        "//cmd/af-next",
     ],
     entry_point = "kb-examples.test.ts",
-    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+    env = {"AF_BIN": "$(rlocationpath //cmd/af-next)"},
 )
 
 js_test(
@@ -294,16 +350,16 @@ js_test(
         "src/records/texts.json",
         ":node_modules/yaml",
         "//:docs_schemas",
-        "//cmd/af",
+        "//cmd/af-next",
     ],
     entry_point = "record-text.test.ts",
-    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+    env = {"AF_BIN": "$(rlocationpath //cmd/af-next)"},
 )
 
 js_test(
     name = "terms_test",
     data = PAGES + RECORDS + [
-        "src/terms/filter.ts",
+        "src/records/filter.ts",
         "terms.mjs",
         ":node_modules/mdast-util-to-string",
         ":node_modules/remark-gfm",
@@ -333,19 +389,44 @@ js_test(
     entry_point = "search.test.mjs",
 )
 
+js_test(
+    name = "term_cards_test",
+    size = "small",
+    data = [
+        "src/terms/match.ts",
+        ":node_modules/parse5",
+    ],
+    entry_point = "term-cards.test.mjs",
+)
+
+playwright_js_test(
+    name = "term_cards_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/parse5",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "term-cards-page.test.mjs",
+)
+
 playwright_js_test(
     name = "terms_page_test",
     data = glob([
+        "src/components/Catalog.astro",
+        "src/components/Prose.astro",
         "src/components/TermDrafts.astro",
         "src/components/TermEntry.astro",
         "src/content/docs/knowledge/terms/*.md",
+        "src/records/*",
         "src/terms/*",
     ]) + [
-        "src/records/markdown.ts",
         "terms.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-links",
+        ":node_modules/@afakt/starlight-theme",
         ":node_modules/astro",
         ":node_modules/axe-core",
         ":node_modules/mdast-util-to-string",
@@ -363,10 +444,10 @@ js_test(
     name = "requirements_test",
     size = "small",
     data = glob([
+        "src/attributes/*",
         "src/records/*",
         "src/systems/*",
     ]) + [
-        "src/terms/filter.ts",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/remark-parse",
         ":node_modules/unified",
@@ -375,9 +456,58 @@ js_test(
     entry_point = "requirements.test.ts",
 )
 
+js_test(
+    name = "schemas_test",
+    size = "small",
+    data = [
+        "src/records/once.ts",
+        "src/records/schemas.ts",
+        ":node_modules/vite",
+        "//api:schemas",
+    ],
+    entry_point = "schemas.test.ts",
+)
+
+playwright_js_test(
+    name = "schemas_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "//api:schemas",
+    ],
+    entry_point = "schemas-page.test.mjs",
+)
+
+# Looks for the same controls in every catalog that uses the shared component.
+playwright_js_test(
+    name = "catalogs_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "catalogs-page.test.mjs",
+)
+
+# Looks for the same block of facts on every record page that uses the shared component.
+playwright_js_test(
+    name = "record_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "record-page.test.mjs",
+)
+
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([
+        "src/constraints/*.yaml",
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",
@@ -399,7 +529,6 @@ playwright_js_test(
         "src/systems/*.yaml",
     ]) + [
         "src/records/filter.ts",
-        "src/terms/filter.ts",
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
@@ -462,7 +591,7 @@ js_test(
     entry_point = "sidebar.test.mjs",
 )
 
-# The code and tests that the control pages name.
+# The code and tests that the security pages name.
 CONTROL_CODE = [
     "//.github:workflows/vz.yml",
     "//images/vm-base:repo_files",
@@ -471,18 +600,19 @@ CONTROL_CODE = [
     "//internal/adapter/inbound/httpapi:repo_files",
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
+    "//internal/adapter/inbound/webhook:repo_files",
     "//internal/adapter/outbound/egress:repo_files",
     "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmlink:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
+    "//internal/adapter/outbound/nats:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",
     "//internal/adapter/outbound/releasebundle:repo_files",
     "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vmprovider/boottest:repo_files",
-    "//internal/adapter/outbound/vz/boottest:repo_files",
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
     "//internal/driver/linux/vmsandbox/hostile:repo_files",
@@ -500,9 +630,18 @@ CONTROL_CODE = [
     "//internal/bootstrap/workload:repo_files",
     "//internal/domain/network:repo_files",
     "//internal/domain/workload:repo_files",
+    "//internal/modules/workloads/internal/adapters/supervisor:repo_files",
+    "//internal/modules/workloads/internal/adapters/vmprovider:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/health:repo_files",
     "//internal/support/telemetry:repo_files",
+    "//internal/modules/workloads/afaktworkloadproxy:repo_files",
+    "//internal/modules/workloads/internal/adapters/bootfiles:repo_files",
+    "//internal/modules/workloads/internal/guest/agent:repo_files",
+    "//internal/modules/workloads/internal/osdrivers/macos/vz/boottest:repo_files",
+    "//internal/platform/spiffe/guestcheck:repo_files",
+    "//internal/platform/telemetry:repo_files",
 ]
 
 js_test(
@@ -514,12 +653,36 @@ js_test(
 )
 
 js_test(
+    name = "d2_images_test",
+    data = PAGES + glob(["src/content/docs/**/*.d2"]) + [
+        ":d2-images",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@astrojs/markdown-satteri",
+        ":node_modules/yaml",
+    ],
+    entry_point = "d2-images.test.mjs",
+)
+
+js_test(
+    name = "rasterize_test",
+    size = "small",
+    data = [
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/tokens",
+    ],
+    entry_point = "rasterize.test.mjs",
+)
+
+js_test(
     name = "diagrams_test",
     data = [
+        "diagram-fixture.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/tokens",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/parse5",
+        ":node_modules/yaml",
     ],
     entry_point = "diagrams.test.mjs",
 )
@@ -527,11 +690,17 @@ js_test(
 playwright_js_test(
     name = "lightbox_test",
     data = [
+        "diagram-fixture.mjs",
         ":dist",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/starlight-lightbox",
         ":node_modules/@afakt/tokens",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/axe-core",
+        ":node_modules/parse5",
         ":node_modules/playwright",
         ":node_modules/vite",
+        ":node_modules/yaml",
     ],
     entry_point = "lightbox.test.mjs",
 )
@@ -584,6 +753,7 @@ js_test(
         "src/records/*",
         "src/terms/*",
     ]) + [
+        ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/starlight-theme",
@@ -698,7 +868,7 @@ js_test(
     data = [
         "src/pagefind-index.mjs",
         "src/pagefind-ranking.mjs",
-        "src/terms/filter.ts",
+        "src/records/filter.ts",
         ":node_modules/pagefind",
     ],
     entry_point = "pagefind-index.test.mjs",

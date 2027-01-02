@@ -609,7 +609,7 @@ starlight-tabs .tab > [role="tab"] {
 
 /* A diagram on its own line isn't running text, so it may fill the content width. It's
    never larger than it was drawn, which keeps its labels near the size of the text. */
-.sl-markdown-content > p:has(> a[data-lightbox]:only-child) {
+.sl-markdown-content > p:has(> a[data-lightbox]:only-child, > [data-d2-links]:only-child) {
   max-width: none;
 }
 

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The commit that a patch of the workspace starts from.
+type: object
+additionalProperties: false
+required: [from]
+properties:
+  from: {description: The full ID of the commit., type: string, maxLength: 64}

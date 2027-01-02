@@ -90,6 +90,9 @@ local_path_override(
     path = "rules/typescript",
 )
 
+# The Python interpreter that runs the release packer in a test on Windows.
+bazel_dep(name = "rules_python", version = "1.7.0")
+
 python = use_extension("@afakt_rules_python//:extensions.bzl", "python")
 python.project(
     lock = "@afakt_rules//:uv.lock",
@@ -272,8 +275,8 @@ http_file(
 http_file(
     name = "vale_proselint",
     downloaded_file_path = "proselint.zip",
-    sha256 = "f9b2145d8c2b2a45c11cfe136c5f14566e2cf83f0c2d5a23b83559590d7bf256",
-    url = "https://github.com/errata-ai/proselint/releases/download/v0.4.1/proselint.zip",
+    sha256 = "1bd1cebca49eb44b3dfcb0745fa3a3d3a8ef62159bd0194dfa55b24b1313f7ce",
+    url = "https://github.com/errata-ai/proselint/releases/download/v0.4.2/proselint.zip",
 )
 
 http_file(
@@ -313,6 +316,7 @@ npm.npm_translate_lock(
     data = [
         "//:package.json",
         "//:pnpm-workspace.yaml",
+        "//api:package.json",
         "//design:package.json",
         "//design/agent-use:package.json",
         "//design/packages/fixtures:package.json",
@@ -324,6 +328,7 @@ npm.npm_translate_lock(
         "//design/packages/tokens:package.json",
         "//design/packages/ui:package.json",
         "//docs:package.json",
+        "//sdk/ts:package.json",
         "//web:package.json",
     ],
     lifecycle_hooks = {"*": []},

@@ -17,7 +17,7 @@ x-afakt-verification:
   not-accepted:
     method: test
     level: part
-    shows: A stranger's issue becomes a work item. An agent that lists the work items or opens this one gets neither its title nor its text.
+    shows: A stranger's issue arrives as a request. An agent that lists the requests or opens this one gets neither its title nor its text.
   accepted:
     method: test
     level: part

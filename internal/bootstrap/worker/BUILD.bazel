@@ -12,8 +12,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/inbound/temporalworker/agentlaunches",
+        "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/workeridentity",
         "//internal/app/agent",
@@ -21,7 +22,9 @@ go_library(
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
+        "//internal/domain/worker",
         "//internal/driver/programs/host",
+        "//internal/support/health",
         "//internal/workflow/activities",
     ],
 )
@@ -37,6 +40,7 @@ go_test(
     tags = ["no-remote-cache-upload"],
     deps = [
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/temporalserver",
         "//internal/app/workerreport",
         "//internal/config",

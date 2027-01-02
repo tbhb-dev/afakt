@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("//cmd:linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-workload-proxy-next_lib",
+    srcs = [
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-proxy-next",
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/httpapi/workloadproxy",
+        "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktworkloadproxy",
+        "//internal/platform/cli",
+        "//internal/platform/program",
+        "//internal/platform/serverlink",
+        "//internal/platform/spiffe",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_binary(
+    name = "afakt-workload-proxy-next",
+    embed = [":afakt-workload-proxy-next_lib"],
+    pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_test(
+    name = "afakt-workload-proxy-next_test",
+    srcs = ["main_test.go"],
+    embed = [":afakt-workload-proxy-next_lib"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/files",
+    ],
+)
+
+# The proxy reads what a guest sends, and it has the guest's token, so it links only what this list names (M28).
+linked_test(
+    name = "linked_test",
+    allowed_packages = [
+        "github.com/apapsch/go-jsonmerge/v2",
+        "github.com/go-jose/go-jose/v4",
+        "github.com/go-jose/go-jose/v4/cipher",
+        "github.com/go-jose/go-jose/v4/jose-util/generator",
+        "github.com/go-jose/go-jose/v4/json",
+        "github.com/go-jose/go-jose/v4/jwt",
+        "github.com/google/uuid",
+        "github.com/spf13/cobra",
+        "github.com/spf13/pflag",
+        "github.com/spiffe/go-spiffe/v2/bundle/jwtbundle",
+        "github.com/spiffe/go-spiffe/v2/bundle/spiffebundle",
+        "github.com/spiffe/go-spiffe/v2/bundle/x509bundle",
+        "github.com/spiffe/go-spiffe/v2/exp/bundle/witbundle",
+        "github.com/spiffe/go-spiffe/v2/internal/cryptoutil",
+        "github.com/spiffe/go-spiffe/v2/internal/jwtutil",
+        "github.com/spiffe/go-spiffe/v2/internal/pemutil",
+        "github.com/spiffe/go-spiffe/v2/internal/x509util",
+        "github.com/spiffe/go-spiffe/v2/spiffeid",
+        "github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig",
+        "github.com/spiffe/go-spiffe/v2/svid/jwtsvid",
+        "github.com/spiffe/go-spiffe/v2/svid/x509svid",
+        "go.tbhb.dev/afakt/internal/guestclient",
+        "go.tbhb.dev/afakt/internal/httpapi/workloadproxy",
+        "go.tbhb.dev/afakt/internal/modules/faults",
+        "go.tbhb.dev/afakt/internal/modules/models",
+        "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy",
+        "go.tbhb.dev/afakt/internal/modules/models/faults",
+        "go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmlink",
+        "go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy",
+        "go.tbhb.dev/afakt/internal/modules/models/internal/httphead",
+        "go.tbhb.dev/afakt/internal/modules/secrets",
+        "go.tbhb.dev/afakt/internal/modules/workloads",
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/lookups",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
+        "go.tbhb.dev/afakt/internal/platform/bytesize",
+        "go.tbhb.dev/afakt/internal/platform/cli",
+        "go.tbhb.dev/afakt/internal/platform/egress",
+        "go.tbhb.dev/afakt/internal/platform/errs",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/boottime",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/files",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/sockets",
+        "go.tbhb.dev/afakt/internal/platform/program",
+        "go.tbhb.dev/afakt/internal/platform/serverlink",
+        "go.tbhb.dev/afakt/internal/platform/spiffe",
+        "go.tbhb.dev/afakt/internal/platform/typeid",
+        "go.tbhb.dev/afakt/sdk/go/workloadproxy",
+        # miekg/dns, which reads the guest's lookups and the name servers' answers, links these.
+        "golang.org/x/crypto/cryptobyte",
+        "golang.org/x/crypto/cryptobyte/asn1",
+        "golang.org/x/net/bpf",
+        "golang.org/x/net/internal/iana",
+        "golang.org/x/net/internal/socket",
+        "golang.org/x/net/ipv4",
+        "golang.org/x/net/ipv6",
+        "golang.org/x/sys/unix",
+        "golang.org/x/term",
+    ],
+    allowed_prefixes = [
+        "codeberg.org/miekg/dns",
+        "github.com/oapi-codegen/runtime",
+    ],
+    binary = ":afakt-workload-proxy-next",
+)

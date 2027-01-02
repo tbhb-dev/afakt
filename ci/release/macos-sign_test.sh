@@ -8,9 +8,9 @@ set -euo pipefail
 
 script=ci/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
-programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup af-next afakt-next afakt-server-next afakt-worker-next afakt-workload-next afakt-workload-proxy-next afaktup-next)
 # The programs that start virtual machines.
-machines='afakt afakt-workload'
+machines='afakt afakt-workload afakt-workload-next'
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 # A home of its own, so that the search list of whoever runs this isn't touched.
@@ -89,10 +89,17 @@ for secret in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_NOTARY_KEY APPL
 done
 
 unsigned=('Developer ID certificate' notarization)
-lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization entitlement')
+lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization entitlement'
+  'afakt-workload-next: virtualization entitlement')
 unwanted=('afakt-server: unwanted virtualization entitlement'
   'afakt-worker: unwanted virtualization entitlement'
-  'afaktup: unwanted virtualization entitlement')
+  'afaktup: unwanted virtualization entitlement'
+  'af-next: unwanted virtualization entitlement'
+  'afakt-next: unwanted virtualization entitlement'
+  'afakt-server-next: unwanted virtualization entitlement'
+  'afakt-worker-next: unwanted virtualization entitlement'
+  'afakt-workload-proxy-next: unwanted virtualization entitlement'
+  'afaktup-next: unwanted virtualization entitlement')
 adhoc dev.tbhb "$machines" "$entitlements" --options runtime
 refused "${unsigned[@]}" team
 adhoc dev.other "$machines" "$entitlements" --options runtime

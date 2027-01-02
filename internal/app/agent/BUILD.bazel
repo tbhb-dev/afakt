@@ -9,9 +9,11 @@ repo_files()
 go_library(
     name = "agent",
     srcs = [
+        "agy.go",
         "claude.go",
         "codex.go",
         "launch.go",
+        "output.go",
         "repositories.go",
         "run.go",
     ],
@@ -29,15 +31,21 @@ go_library(
 go_test(
     name = "agent_test",
     srcs = [
+        "agy_test.go",
         "codex_test.go",
+        "compare_test.go",
         "launch_test.go",
+        "output_internal_test.go",
+        "output_test.go",
         "repositories_test.go",
         "run_test.go",
+        "streams_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
+    embed = [":agent"],
     deps = [
-        ":agent",
         "//internal/domain/agent",
         "//internal/domain/llmprofile",
         "//internal/domain/typeid",

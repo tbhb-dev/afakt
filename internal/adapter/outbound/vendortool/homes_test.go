@@ -5,6 +5,7 @@ package vendortool_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,6 +98,14 @@ func TestHomesMakeAndRemove(t *testing.T) {
 	entries, err := os.ReadDir(home)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("new home entries=%d err=%v; want empty", len(entries), err)
+	}
+
+	// A vendor's tool can leave a sign-in there.
+	for _, folder := range []string{homes.Root, home} {
+		info, err := os.Stat(folder)
+		if err != nil || info.Mode() != fs.ModeDir|0o700 {
+			t.Errorf("%s isn't private: %v, %v", folder, info, err)
+		}
 	}
 
 	err = homes.Remove(home)

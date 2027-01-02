@@ -43,6 +43,16 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+pytest_test(
+    name = "agent_streams_test",
+    srcs = [
+        "agent-streams.py",
+        "test_agent_streams.py",
+    ],
+    args = ["ci/run/test_agent_streams.py"],
+    coverage = ["agent-streams"],
+)
+
 # The interpreter with the YAML loader that the workflow checks use.
 python_tool(name = "python")
 
@@ -144,8 +154,8 @@ sh_test(
     name = "pr_size_test",
     size = "small",
     srcs = ["pr_size.sh"],
-    args = ["$(rootpath //cmd/af)"],
-    data = ["//cmd/af"],
+    args = ["$(rootpath //cmd/af-next)"],
+    data = ["//cmd/af-next"],
     tags = [
         "manual",
         "no-sandbox",
@@ -161,10 +171,34 @@ sh_test(
     args = [
         "$(rootpath //internal/adapter/outbound/store/postgres:postgres_test)",
         "$(rootpath //internal/bootstrap/server:server_test)",
+        "$(rootpath //internal/modules/agents/internal/store:store_test)",
+        "$(rootpath //internal/modules/audit/internal/store:store_test)",
+        "$(rootpath //internal/modules/forge/internal/store:store_test)",
+        "$(rootpath //internal/modules/identity/internal/store:store_test)",
+        "$(rootpath //internal/modules/models/internal/store:store_test)",
+        "$(rootpath //internal/modules/projects/internal/store:store_test)",
+        "$(rootpath //internal/modules/secrets/internal/store:store_test)",
+        "$(rootpath //internal/modules/workloads/internal/store:store_test)",
+        "$(rootpath //internal/platform/database/postgres:postgres_test)",
+        "$(rootpath //internal/platform/events:events_test)",
+        "$(rootpath //internal/platform/events/relay:relay_test)",
+        "$(rootpath //internal/platform/testutil/pgtest:pgtest_test)",
     ],
     data = [
         "//internal/adapter/outbound/store/postgres:postgres_test",
         "//internal/bootstrap/server:server_test",
+        "//internal/modules/agents/internal/store:store_test",
+        "//internal/modules/audit/internal/store:store_test",
+        "//internal/modules/forge/internal/store:store_test",
+        "//internal/modules/identity/internal/store:store_test",
+        "//internal/modules/models/internal/store:store_test",
+        "//internal/modules/projects/internal/store:store_test",
+        "//internal/modules/secrets/internal/store:store_test",
+        "//internal/modules/workloads/internal/store:store_test",
+        "//internal/platform/database/postgres:postgres_test",
+        "//internal/platform/events:events_test",
+        "//internal/platform/events/relay:relay_test",
+        "//internal/platform/testutil/pgtest:pgtest_test",
     ],
     tags = [
         "exclusive",
@@ -248,8 +282,8 @@ sh_test(
     name = "coverage_test",
     size = "small",
     srcs = ["coverage.sh"],
-    args = ["$(rootpath //cmd/af)"],
-    data = ["//cmd/af"],
+    args = ["$(rootpath //cmd/af-next)"],
+    data = ["//cmd/af-next"],
     tags = [
         "manual",
         "no-sandbox",

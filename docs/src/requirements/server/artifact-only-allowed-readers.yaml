@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb1byvxgfpb9d2s2cwz88svf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a request for an artifact's page comes without a session of a person who may read that artifact
+  system: server
+  shall: refuse the request without any content or detail of the artifact
+x-afakt-reason: An address gets into chats, logs, and prompts, so knowing it can't be enough.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  no-session:
+    method: test
+    level: part
+    shows: The viewer asks with only the cookie, then with only the key, and then with a session that has ended or is for another artifact. Each time, the server refuses without a detail of the artifact. Files need a valid grant.
+  port-of-another:
+    method: test
+    level: part
+    shows: A test starts the server without the port from launchd. `afakt artifact open` then fails and gives the reason, and the server doesn't create a one-time code.
+  used-code:
+    method: test
+    level: part
+    shows: A one-time code opens a session once. The second try, a try after 30 seconds, and a try at another artifact each fail.
+  right-ends:
+    method: test
+    level: part
+    shows: A person loses the right to read the artifact while its page is open. The next request of the page fails.

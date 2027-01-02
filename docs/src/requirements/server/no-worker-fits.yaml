@@ -25,4 +25,4 @@ x-afakt-verification:
   never-enough-memory:
     method: test
     level: part
-    shows: The largest registered worker has 32 GB and offers 28 GB of them to workloads. The server refuses a launch that needs 32 GB, and lets one that needs 24 GB wait while the memory is in use.
+    shows: The largest registered worker has 32 GB and offers 28 GB of them to workloads. The server refuses a request for 32 GB. It accepts one for 24 GB, and the launch waits while the memory is in use.

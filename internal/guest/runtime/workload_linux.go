@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"os"
@@ -21,7 +20,6 @@ import (
 
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
-	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
@@ -57,18 +55,22 @@ type Workload struct {
 	Exited func(guestv1.ContainerExitedParams)
 	// Logs is the folder for the output of running processes, on the scratch disk.
 	Logs string
+	// Workspace is the guest's folder that the container has as /workspace.
+	Workspace string
 	// Serve serves a process's streams, and returns once both have ended.
 	Serve func(taskID string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error
 
 	starts sync.WaitGroup // the starts that run; none begins once stopped is set
 
-	mu        sync.Mutex // guards everything below, and no start holds it
+	mu        sync.Mutex // guards everything below, and no start or checkout holds it
 	prepared  bool
 	stopped   bool
 	create    guestv1.ContainerCreateParams // the request that made container
 	container client.Container
 	start     guestv1.ContainerStartParams // the request that made main
 	process   client.Task                  // process 1
+	checkout  *checkout                    // the one of this boot
+	started   bool                         // a container.start got as far as process 1
 
 	main *running // process 1 too, from its reservation on, also after its end
 	// tasks has each process, from its reservation until containerd has deleted it.
@@ -205,68 +207,9 @@ func homeFolder(root string, account uint32) string {
 	return cmp.Or(entry.Home, "/")
 }
 
-// ContainerStart starts process 1. A missing program is no error here: the
-// container exits with 127. With a tunnel, Serve gets its streams.
-//
-//nolint:cyclop // One case for each refusal.
-func (w *Workload) ContainerStart(
-	ctx context.Context, params guestv1.ContainerStartParams,
-) (guestv1.ContainerStartResult, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	var result guestv1.ContainerStartResult // of a refusal and of a repeat
-
-	params.UnderscoreMeta = nil
-
-	switch {
-	case w.stopped:
-		return result, refused(guestv1.ErrorCodeUnavailable, "shutting_down")
-	case w.container == nil || params.Name != w.create.Name:
-		return result, refused(guestv1.ErrorCodeNotFound, "no_such_container")
-	case w.main != nil && reflect.DeepEqual(w.start, params):
-		main := w.main
-
-		w.mu.Unlock()
-		defer w.mu.Lock()
-
-		return result, main.settle(ctx)
-	case w.main != nil:
-		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
-	case (w.create.Tty || w.create.Stdin) && params.Tunnel == nil:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "tunnel_required")
-	case params.TtySize != nil && !w.create.Tty:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "no_terminal")
-	}
-
-	//nolint:exhaustruct_v5 // The rest is set later.
-	main := &running{id: value(params.TaskId), tunnel: params.Tunnel, terminal: w.create.Tty}
-
-	creator, err := w.mainIO(ctx, main, params)
-	if err != nil {
-		return result, err
-	}
-
-	w.main, w.start = main, params
-
-	process, err := w.launchMain(ctx, main, creator, params.TtySize)
-	if err != nil {
-		return result, err
-	}
-
-	w.process = process
-	end := guestv1.ContainerExitedParams{
-		Name: params.Name, RequestId: hostconn.RequestID(ctx), Reason: guestv1.ExitReasonExited,
-		Code: nil, StartedAtMs: new(int(time.Now().UnixMilli())), FinishedAtMs: 0,
-	}
-
-	go w.follow(context.WithoutCancel(ctx), main, func() { w.report(main, end) })
-
-	return guestv1.ContainerStartResult{Started: true}, nil
-}
-
-// Stop makes all later calls fail, and cancels the starts that run. It returns
-// once each of them has a running process or none, or with ctx's error. If the
+// Stop makes all later calls fail, and cancels the starts and the checkout that
+// run. It returns once each start has a running process or none, and nothing of
+// the checkout runs, or with ctx's error. If the
 // process of a failed start may still run, each call tries again to end it. It's
 // an error too if that fails. Stop ends no process that has started:
 // StopContainers does.
@@ -279,6 +222,10 @@ func (w *Workload) Stop(ctx context.Context) error {
 		w.stopped = true
 		for _, task := range w.tasks {
 			task.cancel() // It has no effect on a process that has started.
+		}
+
+		if w.checkout != nil {
+			w.checkout.stop(errStopping) // It has no effect on one that has ended.
 		}
 
 		w.mu.Unlock()
@@ -324,50 +271,6 @@ func (w *Workload) Held() Held {
 	}
 
 	return held
-}
-
-// mainIO prepares containerd's IO creator for process 1.
-func (w *Workload) mainIO(
-	ctx context.Context, main *running, params guestv1.ContainerStartParams,
-) (cio.Creator, error) {
-	if params.Tunnel == nil {
-		return cio.NullIO, nil
-	}
-
-	var input io.Reader
-	if w.create.Stdin {
-		input = main.takeInput(ctx)
-	}
-
-	return main.record(w.Logs, value(params.TaskId), input)
-}
-
-// launchMain launches process 1. A repeated call gets the error too.
-//
-//nolint:ireturn // The client's interface.
-func (w *Workload) launchMain(
-	ctx context.Context, main *running, creator cio.Creator, size *guestv1.TtySize,
-) (client.Task, error) {
-	var process client.Task
-
-	err := w.launch(ctx, main, func(ctx context.Context) error {
-		var err error
-
-		// Cut off, containerd would clean up beside the caller.
-		process, err = w.container.NewTask(context.WithoutCancel(ctx), creator)
-		if err == nil {
-			main.Process = process
-			err = begin(ctx, main, size)
-		}
-
-		if err != nil {
-			return fmt.Errorf("start process 1: %w", err)
-		}
-
-		return nil
-	})
-
-	return process, err
 }
 
 // endLingering tries again to end the processes of failed starts that may still

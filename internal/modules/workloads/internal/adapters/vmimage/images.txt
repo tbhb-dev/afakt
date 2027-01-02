@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+#
+# The VM images that this build of afakt boots, by digest, and no others. An
+# installed afakt then keeps working when the guest changes on main.
+#
+# Both images are one version, next-v0.N.0-dev.COUNT_COMMIT, with the guest
+# programs of this module tree. Renovate doesn't update this file, so a pull
+# request changes it by hand.
+#
+# A change on the host that needs something new from the guest waits until an
+# image with it is published. It takes the version line and both digests from
+# ci/release/vm-images.sh newest-next.
+# version: next-v0.1.0-dev.11057_1cc643d
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:77e63e013b26dc0a8d9bbdca61f9487450a112aabdc499c5c619cc79d89a165a
+ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:088878171d4d8d3211e2a3978b04d8161e06bde3f0e78618cc4bf52b5700483d

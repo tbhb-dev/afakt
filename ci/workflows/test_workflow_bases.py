@@ -39,15 +39,13 @@ SIGNING_LINES = {
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
     "fi",
     "target=${IMAGE#vm-base-}",
+    'repo="ghcr.io/tbhb-dev/afakt-${IMAGE/vm-base-next-/vm-base-}"',
     "digest=$(",
     'cd "$RUNNER_TEMP/vm-base/signed"',
-    (
-        "oras push --format 'go-template={{.digest}}' "
-        '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
-    ),
+    "oras push --format 'go-template={{.digest}}' \"$repo:$VERSION\" \\",
     '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
-    ('ci/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"'),
+    'ci/release/sign-image.sh "$repo" "$digest" "$VERSION"',
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
@@ -233,6 +231,8 @@ def test_the_other_jobs_all_count(event: str) -> None:
     assert set(jobs) - set(jobs["conclusion"]["needs"]) == {
         "cancel-dropped",
         "conclusion",
+        # A failed deletion must not fail the run.
+        "delete-replaced-caches",
     }
     assert conclude(event, {}) == 0
     assert conclude(event, {"checks": {"result": "skipped"}}) == 1
@@ -366,8 +366,26 @@ def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
         (tmp_path / "lint/all").read_text().splitlines()
     )
     others = [f"-{target}" for target in lint[1] + docs[1] + vet]
+    fetched = run_bazel(
+        tmp_path / "fetch", ("checks", "Fetch external build and test tools"), None
+    )
+    assert fetched == (0, ["//...", *others])
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
+
+
+def test_other_system_targets_stay_out_of_pr_selection_and_fail_on_main(
+    tmp_path: Path,
+) -> None:
+    workflow = ci()
+    vet = vet_targets(tmp_path, None)
+    assert set(vet) == set(workflow["env"]["VET_TARGETS"].split())
+    select = step("checks", "Select affected targets")["with"]
+    assert select["query"] == "//... except set(${{ env.VET_TARGETS }})"
+    assert workflow["jobs"]["vet"]["if"] == "github.event_name == 'push'"
+    assert conclude("push", {"vet": {"result": "failure"}}) == 1
+    assert conclude("pull_request", {"vet": {"result": "skipped"}}) == 0
+    assert conclude("merge_group", {"vet": {"result": "skipped"}}) == 0
 
 
 DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs")]
@@ -466,15 +484,34 @@ def run_disk_cache(tmp_path: Path, run: DiskRun) -> int:
         pytest.param(DiskRun("Linux", "true", 40, 40, 1), False, id="little-new"),
         pytest.param(DiskRun("Linux", "true", 40, 40, 4), True, id="enough-new"),
         pytest.param(DiskRun("Linux", "true", 0, 0, 4), True, id="nothing-restored"),
-        pytest.param(DiskRun("Linux", "true", 0, 0, 0), True, id="nothing-at-all"),
+        pytest.param(DiskRun("Linux", "true", 0, 0, 0), False, id="nothing-at-all"),
+        pytest.param(DiskRun("Linux", "false", 0, 0, 0), False, id="failed-empty"),
+        pytest.param(DiskRun("Linux", "true", 40, 0, 0), False, id="used-nothing"),
+        pytest.param(
+            DiskRun("Linux", "false", 40, 0, 0), False, id="failed-used-nothing"
+        ),
         pytest.param(DiskRun("Linux", "false", 40, 30, 4), True, id="failed-late"),
         pytest.param(
             DiskRun("Linux", "false", 40, 30, 1), False, id="failed-late-little-new"
         ),
         pytest.param(DiskRun("Linux", "false", 40, 8, 4), False, id="failed-early"),
         pytest.param(DiskRun("macOS", "true", 40, 40, 1), True, id="macos-little-new"),
+        pytest.param(DiskRun("macOS", "true", 0, 0, 0), False, id="macos-empty"),
+        pytest.param(
+            DiskRun("macOS", "false", 0, 0, 0), False, id="macos-failed-empty"
+        ),
+        pytest.param(
+            DiskRun("macOS", "false", 40, 8, 4), False, id="macos-failed-early"
+        ),
         pytest.param(
             DiskRun("Windows", "true", 40, 40, 1), True, id="windows-little-new"
+        ),
+        pytest.param(DiskRun("Windows", "true", 0, 0, 0), False, id="windows-empty"),
+        pytest.param(
+            DiskRun("Windows", "false", 0, 0, 0), False, id="windows-failed-empty"
+        ),
+        pytest.param(
+            DiskRun("Windows", "false", 40, 8, 4), False, id="windows-failed-early"
         ),
     ],
 )
@@ -483,6 +520,232 @@ def test_a_disk_cache_gets_saved_only_when_it_is_worth_it(
 ) -> None:
     assert run_disk_cache(tmp_path, run) == run.used + run.added
     assert (tmp_path / "output").exists() == saved
+
+
+@pytest.mark.parametrize(
+    ("restored_kb", "used_kb", "passed"),
+    [
+        pytest.param(0, 0, "false", id="empty-subdirs-failed"),
+        pytest.param(0, 0, "true", id="empty-subdirs-passed"),
+        pytest.param(512, 4, "false", id="sub-mb-failed-shrink"),
+    ],
+)
+def test_save_disk_cache_rejects_empty_subdirs_and_sub_mb_shrink(
+    tmp_path: Path, restored_kb: int, used_kb: int, passed: str
+) -> None:
+    disk = tmp_path / ".cache/bazel-disk"
+    (disk / "ac/00").mkdir(parents=True)
+    (disk / "cas/00").mkdir(parents=True)
+    (tmp_path / "bazel").write_text("#!/bin/sh\n")
+    (tmp_path / "bazel").chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "RUNNER_OS": "Linux",
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "PASSED": passed,
+    }
+    if restored_kb:
+        (disk / "ac/00/old").write_bytes(os.urandom(restored_kb << 10))
+    [use] = [
+        s for s in action_steps("remote-cache") if s["name"] == "Use the disk cache"
+    ]
+    assert bash(use["run"], env) == (0, "")
+    start = (tmp_path / "bazel-disk-start").stat().st_mtime
+    if restored_kb:
+        os.utime(disk / "ac/00/old", (start - 60, start - 60))
+    if used_kb:
+        (disk / "cas/00/new").write_bytes(os.urandom(used_kb << 10))
+        os.utime(disk / "cas/00/new", (start + 60, start + 60))
+    save = "set -o pipefail\n" + action_steps("save-disk-cache")[0]["run"]
+    assert bash(save, env) == (0, "")
+    assert not (tmp_path / "output").exists()
+
+
+def test_main_deletes_replaced_caches_after_the_jobs_that_save_them() -> None:
+    jobs = ci()["jobs"]
+    job = jobs["delete-replaced-caches"]
+    assert job["if"] == (
+        "${{ !cancelled() && github.event_name == 'push' && "
+        "github.ref == 'refs/heads/main' }}"
+    )
+    saving = {name for workflow, name in DISK_JOBS if workflow == "ci.yml"}
+    assert set(job["needs"]) == saving
+    assert job["continue-on-error"] is True
+    # It runs main's action and nothing else, so no cache and no other code.
+    used = [step["uses"].split("@")[0] for step in job["steps"]]
+    assert used == [
+        "actions/checkout",
+        "actions/checkout",
+        "./.github/actions/delete-replaced-caches",
+    ]
+    assert all("ref" not in step.get("with", {}) for step in job["steps"])
+
+
+def test_only_the_deleting_job_gained_a_permission() -> None:
+    workflow = ci()
+    assert workflow["permissions"] == {"contents": "read"}
+    deletes = {"actions": "write", "contents": "read"}
+    assert {
+        name: job["permissions"]
+        for name, job in workflow["jobs"].items()
+        if "permissions" in job
+    } == {
+        "choose": {"actions": "read", "checks": "read", "contents": "read"},
+        "binary": {"contents": "read", "id-token": "write"},
+        "arm-image": {"contents": "read"},
+        "agent-image": {"contents": "read"},
+        "delete-replaced-caches": deletes,
+        "cancel-dropped": deletes,
+    }
+    # No job of another workflow may delete caches.
+    writers = set()
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        other = yaml.safe_load(path.read_text())
+        for name, job in other["jobs"].items():
+            rights = job.get("permissions", other.get("permissions", {}))
+            if rights == "write-all" or (
+                isinstance(rights, dict) and rights.get("actions") == "write"
+            ):
+                writers.add((path.name, name))
+    assert writers == {
+        ("ci.yml", "cancel-dropped"),
+        ("ci.yml", "delete-replaced-caches"),
+    }
+
+
+# Lists the caches from a file, a page at a time, and records the deletions.
+CACHES_GH = """#!/usr/bin/env bash
+set -eu
+list='repos/o/r/actions/caches?ref=refs/heads/main&key=bazel-disk-&per_page=100'
+case "$*" in
+"api --paginate --slurp $list") exec cat "$FAKE/pages" ;;
+"api --method DELETE repos/o/r/actions/caches/"*)
+  id=${4##*/}
+  [[ $id != "${REFUSE:-}" ]] || exit 1
+  echo "$id" >>"$FAKE/deleted" ;;
+*) exit 2 ;;
+esac
+"""
+
+
+def cache(
+    number: int,
+    kind: str,
+    day: int,
+    *,
+    size_in_bytes: int = 100 << 20,
+    **other: str,
+) -> dict[str, Any]:
+    """Name the fields that the action reads from a listed cache."""
+    return {
+        "id": number,
+        "key": f"bazel-disk-{kind}-{number:040x}",
+        "ref": "refs/heads/main",
+        "created_at": f"2026-12-{day:02}T04:00:00.5Z",
+        "size_in_bytes": size_in_bytes,
+    } | other
+
+
+def delete_caches(
+    tmp_path: Path, pages: list[list[dict[str, Any]]] | None, refuse: str = ""
+) -> tuple[list[int], str]:
+    """Run the action. Return what it deleted and what it said."""
+    (tmp_path / "gh").write_text(CACHES_GH)
+    (tmp_path / "gh").chmod(0o755)
+    if pages is not None:
+        answer = [{"actions_caches": page} for page in pages]
+        (tmp_path / "pages").write_text(json.dumps(answer))
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE": str(tmp_path),
+        "GITHUB_REPOSITORY": "o/r",
+        "REFUSE": refuse,
+    }
+    [only] = action_steps("delete-replaced-caches")
+    # As `shell: bash` runs it.
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", only["run"]],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    log = tmp_path / "deleted"
+    deleted = log.read_text().split() if log.exists() else []
+    return sorted(map(int, deleted)), done.stdout
+
+
+CACHES = [
+    [
+        cache(1, "linux-x64", 3),
+        cache(2, "linux-x64", 9),
+        cache(3, "lint", 2),
+        cache(4, "docs", 8),
+        cache(5, "docs", 7),
+        cache(6, "macOS", 1),
+        cache(7, "Windows", 4),
+        cache(8, "Windows", 5),
+    ],
+    [
+        # A later page holds older and newer ones of the same kinds.
+        cache(9, "linux-x64", 6),
+        cache(10, "docs", 9),
+        # Other refs, however old or new, and other keys stay.
+        cache(11, "macOS", 9, ref="refs/heads/topic"),
+        cache(12, "linux-x64", 1, ref="refs/pull/7/merge"),
+        cache(13, "linux-arm64", 1),
+        cache(14, "linux-arm64", 2),
+        cache(15, "lint", 1, key="setup-bazel-lint-1"),
+        cache(16, "lint", 2, key="old-bazel-disk-lint-1"),
+    ],
+]
+
+
+def test_only_the_newest_cache_of_each_kind_stays(tmp_path: Path) -> None:
+    deleted, said = delete_caches(tmp_path, CACHES)
+    # The one lint and the one macOS cache of main stay.
+    assert deleted == [1, 4, 5, 7, 9]
+    assert said.count("Deleted bazel-disk-") == len(deleted)
+
+
+def test_a_tiny_or_empty_cache_never_replaces_the_last_good_one(
+    tmp_path: Path,
+) -> None:
+    pages = [
+        [
+            # Today's case: a newer 231-byte cache must not delete the good one.
+            cache(1, "linux-x64", 1, size_in_bytes=5 << 30),
+            cache(2, "linux-x64", 2, size_in_bytes=231),
+            # Only the newest good cache stays; older good and newer tiny go.
+            cache(3, "docs", 1, size_in_bytes=600 << 20),
+            cache(4, "docs", 2, size_in_bytes=640 << 20),
+            cache(5, "docs", 3, size_in_bytes=1 << 20),
+            # Without any good cache, all tiny ones are deleted.
+            cache(6, "lint", 1, size_in_bytes=228),
+            cache(7, "lint", 2, size_in_bytes=231),
+        ]
+    ]
+    deleted, _ = delete_caches(tmp_path, pages)
+    assert deleted == [2, 3, 5, 6, 7]
+
+
+def test_a_refused_deletion_warns_and_the_others_go_on(tmp_path: Path) -> None:
+    deleted, said = delete_caches(tmp_path, CACHES, refuse="5")
+    assert deleted == [1, 4, 7, 9]
+    assert "::warning::couldn't delete bazel-disk-docs-" in said
+
+
+def test_a_failed_listing_warns_and_deletes_nothing(tmp_path: Path) -> None:
+    deleted, said = delete_caches(tmp_path, None)
+    assert deleted == []
+    assert "::warning::can't list the caches" in said
+
+
+def test_no_caches_are_nothing_to_delete(tmp_path: Path) -> None:
+    assert delete_caches(tmp_path, [[]]) == ([], "")
 
 
 @pytest.mark.parametrize(("status", "code"), [(4, 0), (3, 3)])
@@ -671,11 +934,18 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "bazel build //images/vm-base:arm64 ",
+            "bazel build //images/vm-base:arm64 //images/vm-base:next-arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
     assert key < build < sign
+    # A failed signing keeps its key, so the trap comes before the first one.
+    trap = 'trap \'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"\' EXIT'
+    assert run.index(trap) < key
+    # Signing deletes its key, so each image needs a key folder of its own.
+    signed = re.findall(r'sign-test-vm-base\.sh sign \\\n *"([^"]+)" "([^"]+)"', run)
+    assert [Path(tar).name for _, tar in signed] == ["arm64.tar", "next-arm64.tar"]
+    assert len({key for key, _ in signed}) == len(signed)
 
 
 def test_only_main_image_publishers_can_sign() -> None:
@@ -694,6 +964,19 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert "ci/release/sign-image.sh" in runs
         assert "latest" not in runs
+    for name in ("vm-base-build", "vm-base-publish"):
+        targets = [
+            entry["target"]
+            for entry in workflow["jobs"][name]["strategy"]["matrix"]["include"]
+        ]
+        assert targets == [
+            "amd64",
+            "arm64",
+            "hyperv-amd64",
+            "next-amd64",
+            "next-hyperv-amd64",
+            "next-arm64",
+        ]
 
 
 def test_a_push_waits_for_the_images_before_it() -> None:
@@ -703,17 +986,20 @@ def test_a_push_waits_for_the_images_before_it() -> None:
     assert workflow["concurrency"] == turns
 
 
-def test_pruning_images_only_lists_them() -> None:
+def test_pruning_images_deletes_what_it_lists() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
     assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
     assert workflow["permissions"] == {}
     (job,) = workflow["jobs"].values()
     assert job["if"] == "github.repository == 'tbhb-dev/afakt'"
     assert job["concurrency"] == "prune-images"
-    # A deleted signature can't be made again, so deleting waits for the operator's yes.
-    assert job["permissions"] == {"contents": "read", "packages": "read"}
+    assert job["permissions"] == {
+        "contents": "read",
+        "packages": "write",
+        "pull-requests": "read",
+    }
     run = job["steps"][-1]["run"]
-    assert run.endswith("\npython3 ci/release/prune_bases.py --dry-run\n")
+    assert run.endswith("\npython3 ci/release/prune_bases.py\n")
     assert run.count("prune_bases.py") == 1
 
 

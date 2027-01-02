@@ -4,6 +4,7 @@ title: hook
 x-afakt-id: 01mb031s80fa9916cfykthwgt5
 description: A command that a harness runs at a set point of its work, such as before a tool call.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [agents]
 generated:
   by: claude-code/claude-sonnet-5-6

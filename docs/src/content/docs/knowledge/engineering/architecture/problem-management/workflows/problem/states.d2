@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+solved: solved {
+  style.double-border: true
+}
+accepted: accepted {
+  style.double-border: true
+}
+dropped: dropped {
+  style.double-border: true
+}
+
+start -> waiting: otherwise
+start -> fixing: "its explanation\nstill counts"
+start -> accepting: "severity rose\nto 3 or 4"
+investigating -> waiting: "needs a\nchange"
+waiting -> investigating: "gets\nthe turn"
+waiting -> accepting: "proposal\nto accept"
+waiting -> dropped: "duplicate, or 90 days\nwithout a case"
+investigating -> checking: "new version"
+checking -> investigating: "ChangesRequested,\nor a case doesn't fit"
+checking -> waiting: "cause is\nstill unknown"
+checking -> fixing: "Approved,\nwith causes"
+checking -> accepting: "Approved, with a\nproposal to accept"
+checking -> dropped: "duplicate, or\nit can't happen"
+fixing -> watching: "every fix\nis in use"
+fixing -> waiting: "explanation is\nout of date"
+watching -> fixing: "a place\nlacks a fix"
+watching -> waiting: "a new case, or\nthe test failed"
+watching -> solved: "watch is over,\nor test passed"
+accepting -> accepted: yes
+accepting -> fixing: "no, and the\ncause is known"
+accepting -> waiting: "no, and the\ncause is unknown"

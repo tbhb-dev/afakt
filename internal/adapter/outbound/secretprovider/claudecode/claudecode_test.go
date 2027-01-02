@@ -81,7 +81,7 @@ func TestClaudeSpec(t *testing.T) {
 }
 
 //nolint:paralleltest // Captures slog default logger.
-func TestClean(t *testing.T) {
+func TestComplete(t *testing.T) {
 	logs, token, apiKey := captureLogs(t), testToken(), testPrefix+"api03-not-a-real-key"
 	provider := claudecode.New(claudecode.Claude(""))
 
@@ -96,11 +96,11 @@ func TestClean(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := time.Now().UTC()
-			result, err := provider.Clean(secret.NewBytes([]byte(test.given)))
+			result, err := provider.Complete(secret.TextData("token", test.given))
 			after := time.Now().UTC()
 
 			requireCode(t, err, test.code, token, apiKey)
-			noLeak(t, fmt.Sprintf("%v %s", result.Value, logs.String()), token, apiKey)
+			noLeak(t, fmt.Sprintf("%v %s", result.Data, logs.String()), token, apiKey)
 
 			if test.code == "" {
 				assertCleanToken(t, result, token, before, after)
@@ -117,7 +117,7 @@ func assertCleanToken(
 	var noAccount secret.Account
 
 	year := 365 * 24 * time.Hour
-	if string(res.Value.Reveal()) != token || res.Account != noAccount ||
+	if res.Data.Text("token") != token || res.Account != noAccount ||
 		res.Expires.Before(before.Add(year)) || res.Expires.After(after.Add(year)) {
 		t.Fatal("bad result")
 	}

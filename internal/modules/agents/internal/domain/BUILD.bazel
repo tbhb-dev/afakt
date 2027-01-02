@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+exports_files(["testdata/commands.json"])
+
+go_library(
+    name = "domain",
+    srcs = [
+        "command.go",
+        "harness.go",
+        "launch_outcome.go",
+        "launch_state.go",
+        "output.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/domain",
+    visibility = ["//internal/modules/agents:__subpackages__"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/modules/workloads",
+    ],
+)
+
+go_test(
+    name = "domain_test",
+    srcs = [
+        "command_test.go",
+        "events_test.go",
+        "harness_test.go",
+        "launch_state_test.go",
+        "output_internal_test.go",
+        "output_test.go",
+    ],
+    args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
+    embed = [":domain"],
+    embedsrcs = ["testdata/commands.json"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/modules/workloads",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = [
+        "testdata/commands.json",
+        "//vendor:modules.txt",
+    ],
+    go_mod = "//:go.mod",
+    tests = [":domain_test"],
+)

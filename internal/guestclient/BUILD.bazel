@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# gazelle:ignore
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# The generate target writes gen.go here, and git ignores it.
+repo_files(exclude = ["gen.go"])
+
+genrule(
+    name = "gen",
+    srcs = [
+        "oapi-codegen.yaml",
+        "//api/guest/v1:openapi",
+    ],
+    outs = ["gen.go"],
+    cmd = " ".join([
+        "$(execpath @com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen)",
+        "-config $(execpath oapi-codegen.yaml)",
+        "-o $@",
+        "$(execpath //api/guest/v1:openapi)",
+        "&& $(execpath //cmd/apigen) -format $@",
+    ]),
+    tools = [
+        "//cmd/apigen",
+        "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
+    ],
+)
+
+write_source_files(
+    name = "generate",
+    diff_test = False,
+    files = {"gen.go": ":gen"},
+    visibility = ["//api:__pkg__"],
+)
+
+go_library(
+    name = "guestclient",
+    srcs = [
+        "body.go",
+        "check.go",
+        "doc.go",
+        "errors.go",
+        "limits.go",
+        "session.go",
+        "streams.go",
+        "transport.go",
+        ":gen",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/guestclient",
+    visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/oapi-codegen/runtime"],
+)
+
+go_test(
+    name = "guestclient_test",
+    srcs = [
+        "events_internal_test.go",
+        "lookups_internal_test.go",
+        "session_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    embed = [":guestclient"],
+    deps = ["//vendor/pgregory.net/rapid"],
+)

@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mb12rf7gfwxtcx76127naew1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: decide only by the workload's spec and recorded start whether a workspace has a repository
+x-afakt-reason: A guest could otherwise clone something, and have afakt treat it as the workload's own repository.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  clone-inside:
+    method: test
+    level: whole
+    shows: A command runs `git init` and clones a repository in a workspace that started empty. In the next instance, the record still has no commit, and the files leave as an archive instead of a patch.
+  false-report:
+    method: test
+    level: part
+    shows: A guest reports a commit for such a workspace. The record stays the same.

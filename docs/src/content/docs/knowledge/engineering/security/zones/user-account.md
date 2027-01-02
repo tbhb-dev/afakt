@@ -6,7 +6,7 @@ sidebar:
 description: "afakt, each supervisor, the state folder, and the terminal."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 x-afakt-id: 01mafc4gspebdr7gjrrwnt11n4
 x-afakt-label: Z3
 ---
@@ -34,3 +34,4 @@ It's one zone, because these processes and the user's other programs all have th
 - Server to the token and signature services ([TB10](../boundaries/server-to-signature-services.md))
 - `afakt` to the telemetry collector ([TB11](../boundaries/command-to-telemetry-collector.md))
 - Server and workers to Temporal ([TB12](../boundaries/server-and-workers-to-temporal.md))
+- Webhook sender to the server ([TB13](../boundaries/webhook-sender-to-server.md))

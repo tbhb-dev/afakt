@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A worker can't read or save its ID
-description: A named worker keeps taking launches while it waits to save its ID and run number.
+description: A named worker keeps running while it waits to save its ID and run number.
 x-afakt-id: 01mb0rktb4eb6stfy6vzxskv13
 x-afakt-fault-status: draft
 generated:
@@ -17,26 +17,34 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/worker/worker_internal_test.go#TestRunIdentity"
     shows: real-service
+  - test: "internal/app/workerreport/removed_internal_test.go#TestNewIDNotSaved"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/workeridentity/identity_test.go#TestBrokenRecord"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/workeridentity/workeridentity.go
     names: [Open, advance]
+  - file: internal/modules/workloads/internal/adapters/workeridentity/identity.go
+    names: [Open, advance]
   - file: internal/app/workerreport/workerreport.go
-    names: [Acquire]
+    names: [acquire, renew]
 ---
 
 # A worker can't read or save its ID
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Recover | 3 | 2 | 6, critical | Reproduced | Real service |
+| [Worker](../../../../../systems/worker.yaml) | Recover | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
-A named worker keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
+A named `afakt worker` keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
+
+The new program, `afakt-worker-next`, is different. Its ID comes from the [join](../../rfcs/0023-spiffe-identities/joining.md), so `worker.json` in its data folder has only the run number. Without a saved next run number, it neither reports nor runs what it has. It logs this fault, and leaves a damaged file alone.
 
 ## Effect
 
-The worker can't send its report until it saves the ID and run number. It still answers health checks and takes launches. Severity is 3 because someone may have to repair the file.
+The worker can't report to the server until it saves the ID and run number. That also holds for the new ID that a running worker saves after someone removed it. It still answers health checks, and on a Mac it takes launches. Severity is 3 because someone may have to repair the file.
 
 ## Cause
 
@@ -54,7 +62,7 @@ The log says `worker-identity-unavailable` with the state `unresolved`. The fiel
 
 ### What afakt does
 
-The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. Once it saves the file, it logs the state `ended` with the ID and run number. It then tries once to send its report to the server.
+The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. After a removal, it keeps its lock and tries the new ID every 10 seconds, without reading the old file. Once it saves the file, it logs the state `ended` with the ID and run number. It then starts to report to the server.
 
 ### What to do
 

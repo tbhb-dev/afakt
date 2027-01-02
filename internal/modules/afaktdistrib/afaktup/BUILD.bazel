@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afaktup",
+    srcs = [
+        "module.go",
+        "notices.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktup",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/afaktdistrib/internal/adapters/bundlefetch",
+        "//internal/modules/afaktdistrib/internal/adapters/installation",
+        "//internal/modules/afaktdistrib/internal/adapters/releasebundle",
+        "//internal/modules/afaktdistrib/internal/adapters/releasefeed",
+        "//internal/modules/afaktdistrib/internal/app",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/check",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/install",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/service",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/service/disable",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/service/enable",
+        "//internal/modules/afaktdistrib/internal/cli/afaktup/update",
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/programs",
+        "//internal/platform/osdrivers/service",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "afaktup_test",
+    srcs = [
+        "export_test.go",
+        "module_test.go",
+        "releases_test.go",
+        "slow_test.go",
+    ],
+    data = ["//docs:afaktup_command_pages"],
+    embed = [":afaktup"],
+    deps = [
+        "//internal/modules/afaktdistrib/afaktdistribtest",
+        "//internal/modules/afaktdistrib/internal/adapters/bundlefetch",
+        "//internal/modules/afaktdistrib/internal/adapters/installation",
+        "//internal/modules/afaktdistrib/internal/adapters/releasebundle",
+        "//internal/modules/afaktdistrib/internal/adapters/releasefeed",
+        "//internal/modules/afaktdistrib/internal/app",
+        "//internal/modules/afaktdistrib/internal/domain:release",
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/programs",
+        "//internal/platform/program",
+        "//internal/platform/testutil/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)

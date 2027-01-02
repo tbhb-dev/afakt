@@ -4,57 +4,75 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
-	"encoding/json/jsontext"
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"go.temporal.io/sdk/client"
+	"golang.org/x/crypto/ssh"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	natsgo "github.com/nats-io/nats.go"
+
+	eventsv1 "go.tbhb.dev/afakt/api/events/v1"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const unixNetwork = "unix"
+const unixNetwork, apiListens = "unix", "listening" // apiListens is a log message.
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
 type listenerLog struct {
 	slog.Handler
 
 	addresses chan string
+	message   string // Of the listeners whose addresses it passes on.
 }
 
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	// First, because a test that has the addresses can read the log.
 	err := l.Handler.Handle(ctx, record)
 
-	if record.Message == "listening" {
+	if record.Message == l.message {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
 				l.addresses <- attr.Value.String()
@@ -64,11 +82,15 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return err //nolint:wrapcheck // slog ignores it, and no test looks at it.
+	if err != nil {
+		return fmt.Errorf("log: %w", err)
+	}
+
+	return nil
 }
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses, l.message}
 }
 
 func requireOK(t *testing.T, err error) {
@@ -89,6 +111,29 @@ func socketFolder(t *testing.T) string {
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
 
 	return folder
+}
+
+// madeUpKeys returns an SSH key, the same with a passphrase, and the key of an App.
+func madeUpKeys(t *testing.T) (string, string, string) {
+	t.Helper()
+
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	requireOK(t, err)
+
+	plain, err := ssh.MarshalPrivateKey(private, "made-up-comment")
+	requireOK(t, err)
+
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "made-up-comment",
+		[]byte("made-up"))
+	requireOK(t, err)
+
+	app, err := rsa.GenerateKey(rand.Reader, 2048)
+	requireOK(t, err)
+
+	der := pem.Block{Type: "RSA PRIVATE KEY", Headers: nil, Bytes: x509.MarshalPKCS1PrivateKey(app)}
+
+	return string(pem.EncodeToMemory(plain)), string(pem.EncodeToMemory(locked)),
+		string(pem.EncodeToMemory(&der))
 }
 
 // askForDump asks this process for a stack dump, on a system that has the signal. If the
@@ -135,14 +180,15 @@ func listenerConfig(host, socket string) config.Config {
 	return config.Config{
 		Addresses:            addresses,
 		Folders:              unset.Folders,
-		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "", SecretKeyFile: "",
 		Version: "test",
 
-		Port: 0, Source: "test", WorkerName: "",
+		Port: 0, Source: "test", WorkerName: "", Worker: unset.Worker,
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 			WebOrigin:            "", WebAddresses: nil, WebPort: 0,
+			WebhookAddress: "", WebhookPort: 0,
 		},
 	}
 }
@@ -151,7 +197,7 @@ func TestRunRefusesWildcard(t *testing.T) {
 	t.Parallel()
 
 	addresses := make(chan string, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -195,7 +241,16 @@ func TestServerStartsWithoutStream(t *testing.T) {
 
 	state := stateFolder(t)
 	requireOK(t, os.WriteFile(filepath.Join(state, "nats"), nil, 0o600))
-	checkStreamFault(t, state, "event-stream-unavailable")
+
+	logs := checkStreamFault(t, state, "event-stream-unavailable", func(address string) {
+		status := deliver(t, address, "no-stream", pullRequest, sign(webhookKey, pullRequest))
+		if status != http.StatusServiceUnavailable {
+			t.Error("a signed webhook without a stream gets", status)
+		}
+	})
+	if !strings.Contains(logs, "no response from stream") {
+		t.Error("the log doesn't say why a webhook failed:", logs)
+	}
 }
 
 func TestServerStartsWithoutContent(t *testing.T) {
@@ -203,45 +258,257 @@ func TestServerStartsWithoutContent(t *testing.T) {
 
 	state := stateFolder(t)
 	serverStorage(t.Context(), t, state, "seal")
-	checkStreamFault(t, state, "content-store-unavailable")
+
+	logs := checkStreamFault(t, state, "content-store-unavailable")
+	for _, want := range []string{"check the AFAKT_CONTENT bucket", "AFAKT_CONTENT is sealed"} {
+		if !strings.Contains(logs, want) {
+			t.Error("the log doesn't say", want, logs)
+		}
+	}
 }
 
-func checkStreamFault(t *testing.T, state, fault string) {
+// checkStreamFault starts the server, expects one report of fault, and returns its log.
+func checkStreamFault(t *testing.T, state, fault string, use ...func(webhooks string)) string {
 	t.Helper()
 
 	var logs bytes.Buffer
 
-	addresses := make(chan string, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = state
+	address, webhooks, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil))
 
+	status, _ := caller(t, "tcp", address)("GET /healthz", "")
+	if status != http.StatusOK {
+		t.Error("healthz:", status)
+	}
+
+	for _, do := range use {
+		do(webhooks)
+	}
+
+	stop()
+
+	if !strings.Contains(logs.String(), "fault="+fault) ||
+		strings.Count(logs.String(), "fault=event-stream-unavailable")+
+			strings.Count(logs.String(), "fault=content-store-unavailable") != 1 {
+		t.Error("expected one report of", fault, logs.String())
+	}
+
+	return logs.String()
+}
+
+const pullRequestCommit = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+
+// webhookKey signs the webhooks of these tests.
+const webhookKey = "test"
+
+// marked is in each text of pullRequest that a stranger can write.
+const marked = "text-of-a-stranger-7c1f"
+
+const pullRequest = `{"action":"opened","number":42,"repository":{"id":1296269},` +
+	`"installation":{"id":12345678},"sender":{"login":"` + marked + `"},"pull_request":{` +
+	`"title":"` + marked + `","body":"` + marked + `","user":{"login":"` + marked + `"},` +
+	`"head":{"ref":"` + marked + `","sha":"` + pullRequestCommit + `"},` +
+	`"updated_at":"2026-01-15T09:30:00Z"}}`
+
+// serve starts the server with the webhook's key. It returns the address of the API, that
+// of the webhook route, and what stops the server.
+func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, string, func()) {
+	t.Helper()
+
+	cfg.Server.WebhookAddress = "127.0.0.1"
+
+	cfg.WebhookSecretFile = filepath.Join(t.TempDir(), "webhook-secret")
+	requireOK(t, os.WriteFile(cfg.WebhookSecretFile, []byte(webhookKey), 0o600))
+
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	webhooks := make(chan string, 1)
 	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
+	t.Cleanup(stop)
 
-	done := make(chan error, 1)
+	log := slog.New(listenerLog{
+		listenerLog{handler, webhooks, "listening for webhooks"}, addresses, apiListens,
+	})
 
 	go func() { done <- Run("")(ctx, log, cfg) }()
 
+	var address string
+
 	select {
-	case address := <-addresses:
-		status, _ := caller(t, "tcp", address)("GET /healthz", "")
-		if status != http.StatusOK {
-			t.Error("healthz:", status)
-		}
+	case address = <-addresses:
 	case err := <-done:
 		t.Fatal("the server didn't start:", err)
 	case <-time.After(time.Minute):
 		t.Fatal("no listener")
 	}
 
-	stop()
-	requireOK(t, <-done)
+	return address, <-webhooks, func() {
+		stop()
+		requireOK(t, <-done)
+	}
+}
 
-	if !strings.Contains(logs.String(), "fault="+fault) ||
-		strings.Count(logs.String(), "fault=event-stream-unavailable")+
-			strings.Count(logs.String(), "fault=content-store-unavailable") != 1 {
-		t.Error("expected one report of", fault, logs.String())
+func sign(key, body string) string {
+	mac := hmac.New(sha256.New, []byte(key))
+	_, _ = mac.Write([]byte(body))
+
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// deliver sends a pull_request webhook as GitHub does, and returns the status.
+func deliver(t *testing.T, address, delivery, body, signature string) int {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/webhooks/github", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	req.Header.Set("X-Github-Event", "pull_request")
+	req.Header.Set("X-Github-Delivery", delivery)
+
+	if signature != "" {
+		req.Header.Set("X-Hub-Signature-256", signature)
+	}
+
+	resp, err := clientTransport(t, "tcp", address).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	requireOK(t, resp.Body.Close())
+
+	return resp.StatusCode
+}
+
+// startBroker starts a NATS server with JetStream, and returns it with its stream of
+// external events, which the caller's server makes.
+func startBroker(t *testing.T) (string, func() jetstream.Stream) {
+	t.Helper()
+
+	var opts natsserver.Options
+
+	opts.Host, opts.Port, opts.NoSigs = "127.0.0.1", natsserver.RANDOM_PORT, true
+	opts.JetStream, opts.StoreDir = true, t.TempDir()
+	broker, err := natsserver.NewServer(&opts)
+	requireOK(t, err)
+
+	go broker.Start()
+
+	t.Cleanup(func() {
+		broker.Shutdown()
+		broker.WaitForShutdown()
+	})
+
+	if !broker.ReadyForConnections(10 * time.Second) {
+		t.Fatal("NATS isn't ready")
+	}
+
+	conn, err := natsgo.Connect(broker.ClientURL())
+	requireOK(t, err)
+	t.Cleanup(conn.Close)
+	client, err := jetstream.New(conn)
+	requireOK(t, err)
+
+	return broker.ClientURL(), func() jetstream.Stream {
+		stream, err := client.Stream(t.Context(), "AFAKT_EXTERNAL_EVENTS")
+		requireOK(t, err)
+
+		return stream
+	}
+}
+
+// Only signed webhooks leave an event, one for each delivery, with no text of a stranger.
+func TestPullRequestWebhook(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+
+	var stream func() jetstream.Stream
+
+	cfg.NATSURL, stream = startBroker(t)
+
+	_, address, stop := serve(t, cfg, slog.Default().Handler())
+	defer stop()
+
+	signed := sign(webhookKey, pullRequest)
+	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
+
+	for name, status := range map[string]int{
+		"no signature":   deliver(t, address, "forged", pullRequest, ""),
+		"another secret": deliver(t, address, "forged", pullRequest, sign("guess", pullRequest)),
+		"changed byte":   deliver(t, address, "forged", changed, signed),
+	} {
+		if status != http.StatusUnauthorized {
+			t.Error(name, status)
+		}
+	}
+
+	if count := stream().CachedInfo().State.Msgs; count != 0 {
+		t.Fatal("forged webhooks left events:", count)
+	}
+
+	for range 2 {
+		if status := deliver(t, address, "72d3162e", pullRequest, signed); status != 202 {
+			t.Fatal("a signed webhook gets", status)
+		}
+	}
+
+	bare := `{"number":7,"repository":{"id":9},"pull_request":{"head":{"sha":"` +
+		pullRequestCommit + `"}}}`
+	if status := deliver(t, address, "bare", bare, sign(webhookKey, bare)); status != 202 {
+		t.Fatal("a signed webhook without an app gets", status)
+	}
+
+	if count := stream().CachedInfo().State.Msgs; count != 2 {
+		t.Fatal("two deliveries, and one of them twice, left", count, "events")
+	}
+
+	checkEvent(t, stream(), 1, "afakt.external.github.1296269.pull", "72d3162e",
+		`{"kind":"pull","id":"42","repositoryID":"1296269",`+
+			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
+	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
+		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
+}
+
+// checkEvent compares a whole message of the stream, so that nothing else can be in it.
+func checkEvent(
+	t *testing.T, stream jetstream.Stream, seq uint64, subject, delivery, data string,
+) {
+	t.Helper()
+
+	message, err := stream.GetMsg(t.Context(), seq)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	checker, err := wirecheck.New(eventsv1.Schemas)
+	requireOK(t, err)
+	decoded, err := wirecheck.Decode[map[string]any](checker, "ExternalPullChanged", message.Data)
+	requireOK(t, err)
+
+	arrived, _ := decoded["time"].(string)
+	received, err := time.Parse(time.RFC3339, arrived)
+	requireOK(t, err)
+
+	want := `{"specversion":"1.0","id":"github:` + delivery + `","source":"https://github.com",` +
+		`"type":"dev.afakt.external.pull.changed","time":"` + arrived + `","data":` + data + `}`
+
+	var expected map[string]any
+
+	requireOK(t, json.Unmarshal([]byte(want), &expected))
+
+	if message.Subject != subject || !reflect.DeepEqual(decoded, expected) ||
+		time.Since(received).Abs() > time.Minute || strings.Contains(string(message.Data), marked) {
+		t.Errorf("%s: %s, want %s", message.Subject, message.Data, want)
 	}
 }
 
@@ -271,12 +538,12 @@ func withServer(ctx context.Context, t *testing.T, cfg config.Config, use func(c
 	t.Helper()
 
 	cfg.TemporalAddress, cfg.TemporalNamespace = "", ""
-	addresses, done := make(chan string, 1), make(chan error, 1)
+	addresses, done := make(chan string, 2), make(chan error, 1) // TCP, and a socket.
 
 	var opts client.Options
 
 	handler := temporalLog{slog.NewTextHandler(t.Output(), nil), &opts}
-	log := slog.New(listenerLog{handler, addresses})
+	log := slog.New(listenerLog{handler, addresses, apiListens})
 
 	run, stop := context.WithCancel(ctx)
 	defer stop()
@@ -349,13 +616,14 @@ func restartContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// A clean restart with the same folder keeps the profile, waiting workflow,
-// external event and workload input. This covers the stop in records-after-restart.
+// A clean restart with the same folder keeps the profile, waiting workflow, external event
+// and workload input, and the API reads workloads from that database. This covers the stop in
+// records-after-restart.
 func TestServerRestart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	ctx := restartContext(t)
-	cfg := listenerConfig("127.0.0.1", "")
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store = stateFolder(t)
 
 	var runID, profileID string
@@ -380,8 +648,35 @@ func TestServerRestart(t *testing.T) {
 		if err != nil {
 			t.Error("workflow after restart:", err)
 		}
+
+		checkNoWorkload(ctx, t, cfg.Server.Socket)
 	})
 	serverStorage(ctx, t, cfg.Folders.Store, "read")
+}
+
+// checkNoWorkload asks the server's API for a workload that its database doesn't have.
+func checkNoWorkload(ctx context.Context, t *testing.T, socket string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://localhost/api/v1/workloads/workload_01kc000000e008000000000009", nil)
+	requireOK(t, err)
+
+	resp, err := clientTransport(t, unixNetwork, socket).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	answer, err := io.ReadAll(resp.Body)
+	requireOK(t, err)
+
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(answer), `"not-found"`) {
+		t.Errorf("a workload that the database doesn't have: %d %s", resp.StatusCode, answer)
+	}
 }
 
 const (
@@ -407,449 +702,427 @@ func startWaiting(ctx context.Context, t *testing.T, conn client.Client) string 
 	return run.GetRunID()
 }
 
-// A hosted server has PostgreSQL and no data folder. Start it before the
-// servers that use the same database through PgBouncer.
-func checkHostedServer(t *testing.T, direct string) {
-	t.Helper()
+// The server's pull of the private image checks the signature with Sigstore, says so when that
+// check can't start, and reports a registry that fails to its log. Only the registry is a
+// stand-in. No part of a refused image arrives, and nothing shows the token.
+func TestImagePull(t *testing.T) {
+	t.Parallel()
 
-	ctx := restartContext(t)
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.PostgresURL = direct
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
 
-	var entry secret.AuditEntry
+	var outage sync.Once
 
-	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
-	entry.Version, entry.Actor = 1, "tester"
+	site.Fail = func(*http.Request) int {
+		status := 0
 
-	for start := range 2 {
-		var folder string
+		outage.Do(func() { status = http.StatusBadGateway })
 
-		withServer(ctx, t, cfg, func(conn client.Client) {
-			folder = temporaryNATS(t)
-			store, err := postgres.Open(ctx, direct)
-			requireOK(t, err)
+		return status
+	}
 
-			if start == 0 {
-				requireOK(t, errors.Join(store.AppendSecretAudit(ctx, entry), store.Close()))
-				startWaiting(ctx, t, conn)
+	var (
+		logs    bytes.Buffer
+		fetcher vmimage.Fetcher
+	)
 
-				return
-			}
+	fetcher.Transport = site
+	pull := privateImage(slog.New(slog.NewTextHandler(&logs, nil)), fetcher)
+	cache, token := t.TempDir(), secret.NewBytes([]byte(vmimagetest.PrivateToken))
 
-			found, err := store.HasSecretCreation(ctx, entry.SecretID)
-			requireOK(t, errors.Join(err, store.Close()))
+	_, unsigned := pull.Images.Fetch(t.Context(), token, cache, "latest")
+	parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+	requireOK(t, err)
 
-			if !found {
-				t.Error("audit entry missing after restart")
-			}
+	// A signature to check, and a file where Sigstore's trusted root belongs.
+	site.Registry.Sign(t, site.Registry.Tagged(vmimagetest.PrivateRepo, "latest"), []byte("x"))
+	requireOK(t, os.WriteFile(filepath.Join(cache, "sigstore"), nil, 0o600))
 
-			// The adapter distinguishes a missing workflow from an unavailable server.
-			read, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
+	_, unchecked := pull.Images.Fetch(t.Context(), token, cache, "latest")
 
-			_, err = (temporalserver.AgentStarter{Client: conn}).Result(read, waitingLaunch)
-			if !errors.Is(err, agent.ErrLaunchNotFound) {
-				t.Errorf("workflow after restart: %v, want not found", err)
-			}
-		})
+	const noRoot = "image-pull-failed: Sigstore's trusted root can't be loaded"
 
-		_, err := os.Stat(folder)
-		if !os.IsNotExist(err) {
-			t.Errorf("NATS left %s after stop: %v", folder, err)
+	_, cached := pull.Cache.(imagecache.Cache)
+	// The pull drops an image's parts only for this error.
+	if !errors.Is(unsigned, workload.ErrImageUnsigned) ||
+		fmt.Sprint(unsigned) != "image-not-signed" || fmt.Sprint(unchecked) != noRoot ||
+		len(parts) != 0 || !cached || pull.Unsupported != nil {
+		t.Errorf("unsigned %v, unchecked %v, parts %v, %+v", unsigned, unchecked, parts, pull)
+	}
+
+	said := fmt.Sprint(unsigned, unchecked) + logs.String()
+	if !strings.Contains(said, "fault="+faults.ImageRegistryUnreachable.String()) {
+		t.Errorf("the log lacks the registry's fault: %s", &logs)
+	}
+
+	for _, needle := range []string{
+		vmimagetest.PrivateToken,
+		base64.StdEncoding.EncodeToString([]byte(vmimagetest.PrivateToken)),
+		base64.StdEncoding.EncodeToString([]byte(site.SignIn)), "signature=", "session",
+	} {
+		if strings.Contains(said, needle) {
+			t.Errorf("%q is in %s", needle, said)
 		}
 	}
 }
 
-func temporaryNATS(t *testing.T) string {
+const routeValue = "made-up-value-5e02"
+
+func clientTransport(t *testing.T, network, address string) *http.Transport {
 	t.Helper()
 
-	folders, err := filepath.Glob(filepath.Join(os.TempDir(), "afakt-nats-*"))
-	if err != nil || len(folders) != 1 {
-		t.Fatalf("temporary NATS folders: %v, %v", folders, err)
+	var (
+		dialer    net.Dialer
+		transport http.Transport
+	)
 
-		return ""
+	if strings.HasSuffix(address, "/link.sock") {
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetUnencryptedHTTP2(true)
 	}
 
-	return folders[0]
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, address)
+	}
+	t.Cleanup(transport.CloseIdleConnections)
+
+	return &transport
 }
 
-func TestWorkloadAfterRestart(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+// caller sends a body to a method and a path over one network and address, and returns
+// the status and the answer.
+func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
+	t.Helper()
 
-	const (
-		prefix  = "workload_01kc000000e00800000000000"
-		project = "INSERT INTO projects (id, name) VALUES ($1, 'other')"
-		other   = "project_01kc000000e008000000000002"
-		get     = "GET /api/v1/workloads/" + prefix
-		spec    = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
-			"name":"main","command":["echo","hi"],
-			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
-	)
+	transport := clientTransport(t, network, address)
+
+	return func(target, sent string) (int, string) {
+		t.Helper()
+
+		method, path, _ := strings.Cut(target, " ")
+		req, err := http.NewRequestWithContext(
+			t.Context(), method, "http://localhost"+path, strings.NewReader(sent),
+		)
+		requireOK(t, err)
+
+		resp, err := transport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+
+			return 0, ""
+		}
+
+		defer func() { _ = resp.Body.Close() }()
+
+		body, err := io.ReadAll(resp.Body)
+		requireOK(t, err)
+
+		return resp.StatusCode, string(body)
+	}
+}
+
+// The launch that the route accepts is in Temporal's history, without the provider's
+// credential, and its execution timeout cuts no limit of AgentLauncher.
+func TestLaunchHistory(t *testing.T) {
+	t.Parallel()
 
 	var logs bytes.Buffer
 
-	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
-	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	database := storetest.OpenSQL(t, "sqlite", filepath.Join(state, "server.db"))
-	_, err := database.ExecContext(ctx, project, other)
-	requireOK(t, err)
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"1", defaultProject, "build", spec))
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"2", other, "", spec))
-
-	broken := strings.Replace(spec, `"type"`, `"private-field":1,"type"`, 1)
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"3", defaultProject, "", broken))
-	requireOK(t, database.Close())
-	requireOK(t, stop())
-
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
 	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	status, body := send(get+"1", "")
-	want := `{"id":"` + prefix + `1","name":"build","state":"waiting","spec":` + spec + `}`
-	gotJSON, wantJSON := jsontext.Value(body), jsontext.Value(want)
-	requireOK(t, gotJSON.Canonicalize())
-	requireOK(t, wantJSON.Canonicalize())
 
-	if status != http.StatusOK || !bytes.Equal(gotJSON, wantJSON) {
-		t.Errorf("after restart: %d %s", status, body)
-	}
-
-	checkMissingWorkload(t, send, get)
-
-	status, body = send(get+"3", "")
+	launch := `{"worker":"beta","harness":"claude","llmProfile":"claude-code:try",` +
+		`"imageDigest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
+	status, body := send("POST /api/v1/agent-launch-requests", launch)
 
 	requireOK(t, stop())
 
-	logged := logs.String()
-	if status != http.StatusInternalServerError || !strings.Contains(body, "internal-error") ||
-		!strings.Contains(logged, prefix+"3") || strings.Contains(logged+body, "private-field") {
-		t.Errorf("invalid spec: %d %s, logs %s", status, body, logged)
-	}
-}
+	// The server has stopped, but Temporal still holds its history.
 
-func checkMissingWorkload(t *testing.T, send func(string, string) (int, string), get string) {
-	t.Helper()
+	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
+	fields := accepted.FindStringSubmatch(logs.String())
 
-	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
-
-	missing := func(number string) string {
-		code, answer := send(get+number, "")
-		if code != http.StatusNotFound || !strings.Contains(answer, `"code":"not-found"`) {
-			t.Errorf("missing: %d %s", code, answer)
-		}
-
-		return trace.ReplaceAllString(answer, "")
-	}
-	if missing("2") != missing("9") {
-		t.Error("another project's workload gave a different answer")
-	}
-}
-
-type reportSave func(context.Context, worker.Report) error
-
-func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
-	return save(ctx, report)
-}
-
-const reportRoute = "POST /v1/worker-reports"
-
-// Each worker starts its next report while the other's is still open. Removing
-// the socket after the first report leaves only the original HTTP/2 connection.
-func TestReportDrain(t *testing.T) {
-	t.Parallel()
-
-	var requests httpapi.Requests
-
-	ctx := t.Context()
-	store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(ctx)
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, store.Close()) })
-
-	started := make(chan struct{}, 2)
-	resume := map[string]chan struct{}{"studio": make(chan struct{}), "other": make(chan struct{})}
-	save := delayedReports(store, started, resume)
-	next, upstream := standIn(t)
-	link := serveModels(t, upstream, &requests, &workers.Service{Records: save})
-	answer := supervisor(t, link)(http.StatusOK, "one ")
-	send := caller(t, unixNetwork, link)
-	done := make(chan int, 4)
-	worker := func(body string) {
-		status, _ := send(reportRoute, body)
-		done <- status
-
-		status, _ = send(reportRoute, strings.Replace(body, `"sequence":1`, `"sequence":2`, 1))
-		done <- status
+	if status != http.StatusAccepted || len(fields) == 0 {
+		t.Fatal("no accepted launch with Temporal coordinates:", status, body)
 	}
 
-	go worker(reportBody)
+	var opts client.Options
 
-	waitForReport(t, started)
-	requireOK(t, os.Remove(link))
+	opts.HostPort, opts.Namespace = fields[1], fields[2]
 
-	go worker(strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody))
+	conn, err := client.DialContext(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
 
-	waitForReport(t, started)
-
-	drained := make(chan struct{})
-
-	requests.Drain(func() { close(drained) })
-
-	for _, permit := range resume {
-		permit <- struct{}{}
-
-		waitForReport(t, started)
+		return
 	}
 
-	if running := requests.Running(); running != 1 {
-		t.Errorf("one model and two reports count as %d requests", running)
+	defer conn.Close()
+
+	events := conn.GetWorkflowHistory(t.Context(), "agent-launch/"+fields[3], "", false, 0)
+	if !events.HasNext() {
+		t.Fatal("the accepted workflow has no history")
 	}
 
-	finish(t, next, answer)
-
-	waitForReport(t, drained)
-
-	for _, permit := range resume {
-		close(permit)
-	}
-
-	checkRefusedReport(t, send, path, done)
-}
-
-func waitForReport(t *testing.T, done <-chan struct{}) {
-	t.Helper()
-
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("worker report or server stop took more than five seconds")
-	}
-}
-
-func checkRefusedReport(
-	t *testing.T,
-	send func(string, string) (int, string),
-	path string,
-	done <-chan int,
-) {
-	t.Helper()
-
-	for range 4 {
-		if status := <-done; status != http.StatusOK {
-			t.Fatalf("report returned %d", status)
-		}
-	}
-
-	latest := strings.Replace(reportBody, `"sequence":1`, `"sequence":3`, 1)
-	status, body := send(reportRoute, latest)
-
-	if status != http.StatusServiceUnavailable || !strings.Contains(body, "workers-unavailable") {
-		t.Errorf("after drain: %d %s", status, body)
-	}
-
-	db := storetest.OpenSQL(t, "sqlite", path)
-
-	const unchanged = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE report_sequence=2)=2"
-	requireOK(t, db.QueryRowContext(t.Context(), unchanged).Scan(new(int)))
-}
-
-// Block a real save until shutdown cancels it, leaving the other connection
-// locked throughout. The server tests have their own PostgreSQL database in CI.
-func TestStopDuringReport(t *testing.T) {
-	t.Parallel()
-
-	t.Run("SQLite", func(t *testing.T) {
-		t.Parallel()
-
-		store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(t.Context())
-		requireOK(t, err)
-		stopDuringReport(t, store, "sqlite", path)
-	})
-	t.Run("PostgreSQL", func(t *testing.T) {
-		t.Parallel()
-
-		path := os.Getenv("AFAKT_TEST_SERVER_POSTGRES")
-		if path == "" {
-			t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
-		}
-
-		store, err := postgres.Open(t.Context(), path)
-		requireOK(t, err)
-		stopDuringReport(t, store, "pgx", path)
-	})
-}
-
-func stopDuringReport(t *testing.T, store records.Store, driver, path string) {
-	t.Helper()
-
-	ctx, state := t.Context(), stateFolder(t)
-	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "api.sock"))
-	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
-	files := serverfiles.New(nil)
-	api, err := newAPI(cfg, files)
+	event, err := events.Next()
 	requireOK(t, err)
 
-	barrier := failTracking{files, make(chan struct{}), make(chan struct{})}
-	api.Files = barrier
-	resume, saved := make(chan struct{}), make(chan error, 1)
-	save := reportSave(func(ctx context.Context, report worker.Report) error {
-		err := store.SaveWorkerReport(ctx, report)
-		if report.Sequence == 2 {
-			saved <- err
+	start := event.GetWorkflowExecutionStartedEventAttributes()
+	if start.GetTaskQueue().GetName() != "agents/beta" ||
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
+		t.Fatal("Temporal recorded different start options")
+	}
 
-			<-resume // Hold the save past the end of HTTP shutdown.
-		}
+	if strings.Contains(event.String()+logs.String(), routeValue) {
+		t.Error("the provider credential left the gateway")
+	}
+}
 
-		return err
-	})
+const workersRoute = "GET /api/v1/workers"
+
+// startListening runs a server with this version until the function that it returns
+// stops it. It returns once the server listens.
+func startListening(t *testing.T, cfg config.Config, version string) func() {
+	t.Helper()
+
+	cfg.Version = version
+	ctx, stop := context.WithCancel(t.Context())
+	reader, writer := io.Pipe()
 	done := make(chan error, 1)
 
 	go func() {
-		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, slog.Default(), cfg, secret.Bytes{}, creator, nil, files, api,
-			&workers.Service{Records: save})
+		done <- Run("")(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+
+		_ = writer.Close()
 	}()
 
-	waitForReport(t, barrier.listening)
-	db := storetest.OpenSQL(t, driver, path)
-	checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
+	var logged strings.Builder
 
-	lock, err := db.BeginTx(ctx, nil)
-	requireOK(t, err)
-
-	defer func() { requireOK(t, lock.Rollback()) }()
-
-	_, err = lock.ExecContext(ctx, "UPDATE workers SET name=name WHERE name='studio'")
-	requireOK(t, err)
-
-	answered := postReport(t, cfg.Folders.Link)
-	waitForBlockedReport(t, store, driver, lock)
-
-	close(barrier.fail)
-	checkReportStop(t, cfg.Folders.Link, answered, saved, done, resume)
-	requireOK(t, store.Close())
-}
-
-func checkReportStop(t *testing.T, link string, answered <-chan struct{}, saved, done <-chan error,
-	resume chan struct{},
-) {
-	t.Helper()
-
-	// Only a real connection shows that a save outlives HTTP shutdown.
-	deadline := time.After(5 * time.Second)
-	select {
-	case err := <-saved:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("blocked save: %v, want cancellation", err)
+	for lines := bufio.NewScanner(reader); !strings.Contains(logged.String(), "msg=listening"); {
+		if !lines.Scan() {
+			t.Fatalf("Run() = %v, log %s", <-done, &logged)
 		}
-	case <-deadline:
-		t.Fatal("the API failure didn't cancel the blocked save")
+
+		logged.WriteString(lines.Text() + "\n")
 	}
 
-	waitForReport(t, answered)
+	go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-	_, err := os.Stat(link)
-	if !os.IsNotExist(err) {
-		t.Errorf("the socket stayed open during the save: %v", err)
-	}
-
-	select {
-	case err := <-done:
-		t.Fatalf("the server left a save behind: %v", err)
-	case <-time.After(saveMargin):
-		close(resume)
-	}
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, io.ErrClosedPipe) {
-			t.Errorf("API failure: %v", err)
-		}
-	case <-deadline:
-		t.Fatal("stop took more than five seconds")
+	return func() {
+		stop()
+		requireOK(t, <-done)
 	}
 }
 
-func waitForBlockedReport(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
+// readiness asks the server on socket for its one worker, and returns its condition.
+func readiness(t *testing.T, socket string) string {
 	t.Helper()
 
-	// SQLite has one connection, which the blocked writer holds. PostgreSQL
-	// can tell us directly when another transaction waits for this one.
-	wait, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	status, body := caller(t, unixNetwork, socket)(workersRoute, "")
+
+	// The composition root doesn't use the API's types.
+	var list struct {
+		Workers []struct {
+			Status struct {
+				Conditions []struct {
+					Status string `json:"status"`
+					Reason string `json:"reason"`
+				} `json:"conditions"`
+			} `json:"status"`
+		} `json:"workers"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(body), &list))
+
+	if status != 200 || len(list.Workers) != 1 {
+		t.Fatalf("list: %d %s", status, body)
+
+		return "" // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	ready := list.Workers[0].Status.Conditions[0]
+
+	return strings.TrimSpace(ready.Status + " " + ready.Reason)
+}
+
+// Safety and liveness: after a restart, an update and a rollback of the server, each
+// before the next report, a worker of another version isn't ready, and the worker's own
+// reason comes back once the versions match again. It runs on both databases.
+func TestWorkersAfterRestartAndUpdate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	t.Run("sqlite", func(t *testing.T) {
+		cfg := workerServer(t)
+		path := filepath.Join(cfg.Folders.Store, "server.db")
+		checkVersions(t, cfg, "sqlite", path)
+	})
+
+	// CI runs this binary with the database. Without it, only SQLite runs.
+	if database := os.Getenv("AFAKT_TEST_SERVER_POSTGRES"); database != "" {
+		t.Run("postgres", func(t *testing.T) {
+			cfg := workerServer(t)
+			cfg.PostgresURL = database
+			checkVersions(t, cfg, "pgx", database)
+		})
+	}
+}
+
+// workerServer is the configuration of a server with the API's socket and link.sock.
+func workerServer(t *testing.T) config.Config {
+	t.Helper()
+
+	folder := socketFolder(t)
+	cfg := listenerConfig("127.0.0.1", filepath.Join(folder, "api.sock"))
+	cfg.Folders.Store = stateFolder(t)
+	cfg.Folders.Link = filepath.Join(folder, "link.sock")
+	cfg.Folders.Runtime = folder
+
+	return cfg
+}
+
+func checkVersions(t *testing.T, cfg config.Config, driver, path string) {
+	t.Helper()
+
+	const reason = "TakesNoLaunchesYet"
+
+	report := strings.NewReplacer(`"version":"dev"`, `"version":"v1"`,
+		`"status":"true","reason":""`, `"status":"false","reason":"`+reason+`"`).Replace(reportBody)
+
+	stop := startListening(t, cfg, "v1")
+	database := storetest.OpenSQL(t, driver, path)
+	// Another test can have left a worker in the database that they share.
+	empty := func() {
+		_, err := database.ExecContext(context.WithoutCancel(t.Context()), "DELETE FROM workers")
+		requireOK(t, err)
+	}
+
+	empty()
+	t.Cleanup(empty)
+	checkReport(t, cfg.Folders.Link, report, 200, "{}")
+
+	if got := readiness(t, cfg.Server.Socket); got != "false "+reason {
+		t.Errorf("after the report: %s", got)
+	}
+
+	for _, step := range []struct{ version, want string }{
+		{"v1", "false " + reason},       // A restart.
+		{"v2", "false VersionMismatch"}, // An update.
+		{"v1", "false " + reason},       // A rollback.
+	} {
+		stop()
+
+		stop = startListening(t, cfg, step.version)
+
+		if got := readiness(t, cfg.Server.Socket); got != step.want {
+			t.Errorf("a server with %s: %s, want %s", step.version, got, step.want)
+		}
+	}
+
+	// No start and no read wrote to the row.
+	const stored = `SELECT 1 FROM workers WHERE version='v1' AND revision=1 AND
+		worker_not_ready_reason='` + reason + `' AND report_run=3 AND report_sequence=1`
+	requireOK(t, database.QueryRowContext(t.Context(), stored).Scan(new(int)))
+
+	stop()
+}
+
+const (
+	reportRoute   = "POST /v1/worker-reports"
+	removedAnswer = `{"removed":true}`
+)
+
+// Liveness: a removal through the API ends the worker's open report at once with
+// removed, and every later report of that ID gets the same.
+func TestRemovedWorkerReport(t *testing.T) {
+	t.Parallel()
+
+	cfg := workerServer(t)
+	stop := startListening(t, cfg, "dev")
+	t.Cleanup(stop)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	if driver == "pgx" {
-		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
-
-		var waiting bool
-		for !waiting {
-			requireOK(t, lock.QueryRowContext(wait, blocked).Scan(&waiting))
-		}
-	} else {
-		for wait.Err() == nil {
-			probe, end := context.WithTimeout(wait, 20*time.Millisecond)
-			busy := !store.Connected(probe)
-
-			end()
-
-			if busy {
-				break
-			}
-		}
-
-		requireOK(t, wait.Err())
-	}
-}
-
-// A stop can close the real connection before there's an answer.
-func postReport(t *testing.T, link string) <-chan struct{} {
-	t.Helper()
-
-	body := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		"http://localhost/v1/worker-reports", strings.NewReader(body))
-	requireOK(t, err)
-	client := clientTransport(t, unixNetwork, link)
-	done := make(chan struct{})
+	report := caller(t, unixNetwork, cfg.Folders.Link)
+	api := clientTransport(t, unixNetwork, cfg.Server.Socket)
+	answered := make(chan string, 1)
 
 	go func() {
-		defer close(done)
-
-		resp, err := client.RoundTrip(req)
-		if err == nil {
-			_ = resp.Body.Close()
-		}
+		_, body := report(reportRoute, reportBody)
+		answered <- strings.TrimSpace(body)
 	}()
 
-	return done
-}
+	const route = "/api/v1/workers/studio"
 
-// Fail startup when the API tries to track its socket, with a report already
-// saving on link.sock and the parent context still live.
-type failTracking struct {
-	httpapi.Files
+	// The first report has registered the worker once the API has it.
+	tag := awaitTag(ctx, t, api, route)
+	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag, "")
 
-	listening, fail chan struct{}
-}
-
-func (f failTracking) Add(string, string) error {
-	close(f.listening)
-	<-f.fail
-
-	return io.ErrClosedPipe
-}
-
-func delayedReports(
-	store records.Store,
-	started chan<- struct{},
-	resume map[string]chan struct{},
-) reportSave {
-	return func(ctx context.Context, report worker.Report) error {
-		started <- struct{}{}
-
-		select {
-		case <-resume[report.Name]:
-		case <-ctx.Done():
+	select {
+	case body := <-answered:
+		if status != http.StatusOK || body != removedAnswer {
+			t.Errorf("removal %d, open report %s", status, body)
 		}
-
-		return store.SaveWorkerReport(ctx, report)
+	case <-time.After(5 * time.Second): // It's held for ten seconds without a removal.
+		t.Fatal("the removal didn't end the open report")
 	}
+
+	checkLater(t, report)
+
+	// Another worker takes the name, and a third one gets the hint.
+	leaveOpen(t, cfg.Folders.Link, strings.Replace(reportBody, "000001", "000002", 1))
+
+	awaitTag(ctx, t, api, route)
+	checkTaken(t, report)
+}
+
+func checkLater(t *testing.T, report func(string, string) (int, string)) {
+	t.Helper()
+
+	later := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+
+	status, body := report(reportRoute, later)
+	if status != 200 || strings.TrimSpace(body) != removedAnswer {
+		t.Errorf("a later report: %d %s", status, body)
+	}
+}
+
+func checkTaken(t *testing.T, report func(string, string) (int, string)) {
+	t.Helper()
+
+	third := strings.Replace(reportBody, "000001", "000003", 1)
+
+	status, body := report(reportRoute, third)
+	if status != 409 || !strings.Contains(body, "afakt worker remove NAME") {
+		t.Errorf("a taken name: %d %s", status, body)
+	}
+}
+
+// leaveOpen sends a report and drops its answer, which may come after the test.
+func leaveOpen(t *testing.T, link, body string) {
+	t.Helper()
+
+	transport := clientTransport(t, unixNetwork, link)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/v1/worker-reports", strings.NewReader(body))
+	requireOK(t, err)
+
+	go func() {
+		response, err := transport.RoundTrip(request)
+		if err == nil && response != nil {
+			_ = response.Body.Close()
+		}
+	}()
+}
+
+// awaitTag reads the worker at path until there's one, and returns its ETag.
+func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path string) string {
+	t.Helper()
+
+	var tag string
+	for tag == "" && ctx.Err() == nil {
+		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "", "")
+	}
+
+	return tag
 }

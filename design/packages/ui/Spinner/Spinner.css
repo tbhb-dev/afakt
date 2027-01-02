@@ -1,0 +1,46 @@
+/* The reveal is a delay and nothing else, so reduced motion leaves it on.
+   It uses opacity, which keeps the word in the accessibility tree. */
+.spinner {
+  display: inline-grid;
+  align-items: center;
+  justify-items: start;
+  color: var(--afakt-color-fg-muted);
+  white-space: nowrap;
+  animation: spinner-hidden 0s var(--afakt-surface-skeleton-delay) both;
+}
+/* The ring and the word share one cell, so the word's room is there from the start. */
+.spinner > span {
+  grid-area: 1 / 1;
+}
+/* Four turns after the reveal. Then the ring goes and the word shows. */
+.spinner-ring {
+  width: var(--afakt-space-16);
+  height: var(--afakt-space-16);
+  border: calc(2 * var(--afakt-stroke-rule-width)) solid var(--afakt-color-surface-skeleton-element);
+  border-top-color: var(--afakt-color-fg-muted);
+  border-radius: 50%;
+  animation:
+    spinner-turn var(--afakt-surface-spinner-period) var(--afakt-motion-easing-progress) var(--afakt-surface-skeleton-delay) 4 both,
+    spinner-gone 0s calc(var(--afakt-surface-skeleton-delay) + 4 * var(--afakt-surface-spinner-period)) forwards;
+}
+.spinner-label {
+  animation: spinner-hidden 0s calc(var(--afakt-surface-skeleton-delay) + 4 * var(--afakt-surface-spinner-period)) both;
+}
+@keyframes spinner-hidden {
+  from { opacity: 0; }
+}
+@keyframes spinner-gone {
+  to { opacity: 0; }
+}
+@keyframes spinner-turn {
+  to { transform: rotate(1turn); }
+}
+/* No turn: the word is in the ring's place from the start. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner-ring {
+    display: none;
+  }
+  .spinner-label {
+    animation: none;
+  }
+}

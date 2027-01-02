@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A signal for the main container.
+type: object
+additionalProperties: false
+required: [signal]
+properties:
+  signal: {description: The signal's name without SIG., type: string, enum: [HUP, INT, KILL, TERM, WINCH]}

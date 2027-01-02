@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-next_lib",
+    srcs = [
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-next",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//internal/modules/identity/afakt",
+        "//internal/modules/models/afakt",
+        "//internal/modules/secrets/afakt",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afakt",
+        "//internal/platform/cli",
+        "//internal/platform/cli/serverclient",
+        "//internal/platform/cli/service",
+        "//internal/platform/cli/shellword",
+        "//internal/platform/cliprompt",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/osdrivers/terminal",
+        "//internal/platform/program",
+        "//sdk/go",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
+    ],
+)
+
+go_binary(
+    name = "afakt-next",
+    embed = [":afakt-next_lib"],
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_test(
+    name = "afakt-next_test",
+    srcs = [
+        "configcommands_test.go",
+        "main_test.go",
+        "ownworker_test.go",
+        "server_test.go",
+        "sibling_test.go",
+        "worker_test.go",
+    ],
+    embed = [":afakt-next_lib"],
+    deps = [
+        "//internal/httpapi/admin",
+        "//internal/modules/workloads",
+        "//internal/platform/cli",
+        "//internal/platform/cli/serverclient",
+        "//internal/platform/cli/shellword",
+        "//internal/platform/httpserver",
+        "//internal/platform/joinstring",
+        "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/osdrivers/shell/shelltest",
+        "//internal/platform/osdrivers/shortfolder",
+        "//internal/platform/spiffe",
+        "//internal/platform/testutil",
+        "//internal/platform/testutil/cli",
+    ],
+)
+
+# One test of afakt-next_test, also on its own.
+go_test(
+    name = "ownworker_test",
+    srcs = ["ownworker_test.go"],
+    embed = [":afakt-next_lib"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
+    ],
+)

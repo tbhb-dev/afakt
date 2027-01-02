@@ -77,14 +77,6 @@ _VALE_STYLES = [
         ],
     )
     for path in _VALE_STYLES + [
-        ".github/schemas/pull-request-draft.schema.json",
-        ".github/workflows/tier0-approval.yml",
-        ".github/actions/affected-targets/affected_targets/__init__.py",
-        ".github/actions/affected-targets/affected_targets/__main__.py",
-        ".github/actions/affected-targets/affected_targets/decide.py",
-        ".github/actions/affected-targets/affected_targets/edge.py",
-        "AGENTS.md",
-        ".gitattributes",
         ".cspell-words.txt",
         ".cspell.jsonc",
         ".vale.ini",
@@ -147,6 +139,13 @@ copy_file(
     src = "@@//.github:actions/ci-conclusion/action.yml",
     out = ".github/actions/ci-conclusion/action.yml",
     visibility = ["//repo/tests:__pkg__"],
+)
+
+copy_file(
+    name = "stage_pull_request_draft_schema",
+    src = "@@//.github:schemas/pull-request-draft.schema.json",
+    out = ".github/schemas/pull-request-draft.schema.json",
+    visibility = ["//tools:__pkg__"],
 )
 
 # Compare this module's standalone preset to the current generator.
@@ -269,23 +268,6 @@ editorconfig_checker_test(
     name = "editorconfig_checker_test",
     srcs = [":repo_files"],
     config = ".editorconfig-checker.json",
-)
-
-# The review policy files a repository has; //lint:review_policy_test checks
-# them. None exists yet, so OWNERS (which the check ignores) keeps the
-# copy non-empty, as tree_check requires, and the glob matches no more until
-# the first one lands.
-filegroup(
-    name = "review_policy_files",
-    srcs = ["OWNERS"] + glob(
-        [
-            ".github/PULL_REQUEST_REVIEW_*.md",
-            ".github/pull_request_review.*",
-            ".github/schemas/pull-request-review-draft.*",
-        ],
-        allow_empty = True,
-    ),
-    visibility = ["//lint:__pkg__"],
 )
 
 tree_check_test(

@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+  - security
+x-afakt-id: 01mb82fgqxetw909aemkyr00z4
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an Agent Client Protocol (ACP) adapter sends a permission request outside a prompted turn, with a bad tool call or options, or for another session
+  system: server
+  shall: reply `cancelled`, record `permission_refused`, and never pick an `always` option for a once rule
+x-afakt-reason: A bad adapter can't trick a person or a rule into granting lasting rights, and an unprompted turn can't prompt for new permissions.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  invalid-permissions:
+    method: test
+    level: part
+    shows: A stand-in sends a request after `turn_end`, during an unsolicited turn, with a reused tool call ID, bad options, a wrong session ID, and `allow_always` labelled `Reject`. The server blocks each one. Valid choices show labels by kind.

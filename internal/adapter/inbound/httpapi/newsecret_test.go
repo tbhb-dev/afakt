@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const tcpNetwork, unixNetwork = "tcp", "unix"
@@ -33,7 +35,7 @@ const (
 	create    = "POST /api/v1/secrets"
 	invalid   = "invalid-request"
 	large     = "secret-too-large"
-	dryRun    = "?dry_run=true"
+	dryRun    = "?dryRun=true"
 )
 
 type fakeCreator func(context.Context, secrets.NewSecret) (secret.Secret, error)
@@ -46,7 +48,7 @@ func (f fakeCreator) Prepare(
 	ctx context.Context, record secret.Secret, skipTool bool,
 ) (string, error) {
 	_, err := f(ctx, secrets.NewSecret{
-		Record: record, Value: secret.NewBytes(nil), SkipCheck: skipTool, Actor: "",
+		Record: record, Data: secret.NewData(nil), SkipCheck: skipTool, Actor: "",
 	})
 
 	return fmt.Sprintf("/%s/%s/%t", record.ProjectID, record.Name, skipTool), err
@@ -118,7 +120,7 @@ func serve(t *testing.T, network string, register registerFunc) *server {
 	requireOK(t, register(ctx, mux, log))
 
 	// A request that runs the checks panics.
-	checks := httpapi.Checks{"down": nil}
+	checks := health.Checks{"down": nil}
 
 	go func() { done <- httpapi.ServeListener(ctx, log, listener, mux, checks) }()
 
@@ -169,7 +171,8 @@ func sendWith(conn net.Conn, target, header, body string) (int, http.Header, str
 
 func encode(value string) string { return base64.StdEncoding.EncodeToString([]byte(value)) }
 
-func withValue(value string) string { return newSecret + `,"value":"` + encode(value) + `"}` }
+// withToken is a request with a value that JSON takes as it is.
+func withToken(value string) string { return newSecret + `,"data":{"token":"` + value + `"}}` }
 
 func failure(code secret.Code) error {
 	return &secret.Error{Code: code, Detail: "detail of " + string(code)}
@@ -184,23 +187,25 @@ type answerTest struct {
 
 func answerTests(good string) []answerTest {
 	return []answerTest{
-		{"", withValue(strings.Repeat("x", 32768)), nil, 201, `"id":"secret_1","name":"claude"`},
-		{"", withValue(strings.Repeat("x", 32769)), nil, 413, large},
-		{"", withValue(strings.Repeat("x", 32770)), nil, 413, large},
+		{"", withToken(strings.Repeat("x", 32768)), nil, 201, `"id":"secret_1","name":"claude"`},
 		{"", good + strings.Repeat(" ", 64<<10), nil, 413, "request-too-large"},
-		{"", withValue(""), nil, 422, "value-invalid"},
 		{"", newSecret + "}", nil, 400, invalid},
-		{"", newSecret + `,"value":"` + encode(madeUp) + `!"}`, nil, 400, invalid},
-		{"", newSecret + `,"value":"` + madeUp, nil, 400, invalid},
-		{"", newSecret + `,"` + madeUp + `":"` + encode(madeUp) + `"}`, nil, 400, invalid},
+		{"", newSecret + `,"data":null}`, nil, 400, invalid},
+		{"", newSecret + `,"data":"` + madeUp + `"}`, nil, 400, invalid},
+		{"", newSecret + `,"data":{"token":"` + madeUp, nil, 400, invalid},
+		{"", newSecret + `,"value":"` + madeUp + `"}`, nil, 400, invalid},
+		{"", newSecret + `,"` + madeUp + `":{}}`, nil, 400, invalid},
+		// Neither a byte that isn't UTF-8 nor half of a surrogate pair is repaired.
+		{"", newSecret + `,"data":{"token":"` + madeUp + "\xff" + `"}}`, nil, 400, invalid},
+		{"", newSecret + `,"data":{"token":"` + madeUp + `\ud800"}}`, nil, 400, invalid},
 		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
-		{dryRun, newSecret + `,"skip_check":true}`, nil, 200, "/project/claude/true"},
+		{dryRun, newSecret + `,"skipCheck":true}`, nil, 200, "/project/claude/true"},
 		{dryRun, newSecret + "}", failure(secret.ToolMissing), 422, "detail of tool"},
 		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
 		{dryRun, good, nil, 400, invalid},
-		{"?dry_run=false", good, nil, 400, invalid},
-		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
-		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
+		{"?dryRun=false", good, nil, 400, invalid},
+		{"?dryRun=false", newSecret + "}", nil, 400, invalid},
+		{dryRun + "&dryRun=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
 		{"", good, secret.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
@@ -218,8 +223,8 @@ func answerTests(good string) []answerTest {
 		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
-		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
+		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "AFAKT_SECRET_KEY_FILE"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "AFAKT_SECRET_KEY_FILE"},
 		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
@@ -255,7 +260,7 @@ func TestNewSecretAnswers(t *testing.T) {
 		"secret-store-denied": "refused access to the keychain, so the server didn't create",
 	}
 
-	for _, test := range answerTests(withValue(madeUp)) {
+	for _, test := range answerTests(withToken(madeUp)) {
 		fails, created = test.err, 0
 		status, header, body := send(srv.dial(t), create+test.query, len(test.body), test.body)
 		shown.WriteString(body)
@@ -276,7 +281,7 @@ func TestNewSecretAnswers(t *testing.T) {
 	requireOK(t, srv.stop())
 
 	text := shown.String() + srv.logs.String()
-	if strings.Count(text, madeUp)+strings.Count(text, encode(madeUp)) > 0 {
+	if strings.Count(text, madeUp) > 0 {
 		t.Errorf("the value left the server: %s", text)
 	}
 }
@@ -316,11 +321,11 @@ func TestNewSecretOutlastsLimits(t *testing.T) {
 
 			return asked.Record, ctx.Err()
 		})
-	body := strings.Replace(withValue(madeUp), "}", `,"skip_check":true}`, 1)
+	body := strings.TrimSuffix(withToken(madeUp), "}") + `,"skipCheck":true}`
 	status, _, text := send(srv.dial(t), create, len(body), body)
 	requireOK(t, srv.stop())
 
-	if status != http.StatusCreated || string(got.Value.Reveal()) != madeUp || !got.SkipCheck ||
+	if status != http.StatusCreated || got.Data.Text("token") != madeUp || !got.SkipCheck ||
 		got.Record.ProjectID != "project" || got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
 		t.Errorf("got %d %s, and the creator got %+v", status, text, got)
 	}
@@ -360,7 +365,7 @@ func TestNewSecretCancelled(t *testing.T) {
 
 		conn = srv.dial(t)
 
-		status, _, body := send(conn, create, len(withValue(madeUp)), withValue(madeUp))
+		status, _, body := send(conn, create, len(withToken(madeUp)), withToken(madeUp))
 
 		requireOK(t, <-stopped) // Fails if the request held up the server.
 
@@ -380,12 +385,12 @@ func TestPackagesSkipCheck(t *testing.T) {
 		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
 	})
 	token := "ghp_" + strings.Repeat("X", 36)
-	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
+	prefix := `{"name":"images","type":"github-packages-token","skipCheck":true`
 
 	var output strings.Builder
 
 	for query, data := range map[string]string{
-		"": prefix + `,"value":"` + encode(token) + `"}`, dryRun: prefix + "}",
+		"": prefix + `,"data":{"token":"` + token + `"}}`, dryRun: prefix + "}",
 	} {
 		status, _, body := send(srv.dial(t), create+query, len(data), data)
 		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
@@ -399,8 +404,65 @@ func TestPackagesSkipCheck(t *testing.T) {
 
 	output.WriteString(srv.logs.String())
 
-	if strings.Contains(output.String(), token) ||
-		strings.Contains(output.String(), encode(token)) {
+	if strings.Contains(output.String(), token) {
 		t.Fatal("the token left the server")
+	}
+}
+
+// A made-up secret in a wrong place of data is in no answer and no log, and stores
+// nothing. The error names a field and a rule, and never an unknown field.
+func TestNewSecretDataErrors(t *testing.T) {
+	t.Parallel()
+
+	// A nil backend makes any attempt to reach the store fail.
+	creator := secrets.NewCreator(nil, nil, nil, nil)
+	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
+	})
+
+	var output strings.Builder
+
+	for _, test := range []struct {
+		data, want string
+		status     int
+	}{
+		{`{"token":"a","` + madeUp + `":"` + madeUp + `"}`, "value-invalid: data: UnknownField", 422},
+		{`{"` + madeUp + `":1}`, "value-invalid: data: UnknownField", 422},
+		{`{}`, "value-invalid: token: Required", 422},
+		{`{"token":""}`, "value-invalid: token: TooShort", 422},
+		{`{"token":9417305}`, "value-invalid: token: NotString", 422},
+		{`{"token":["` + madeUp + `"]}`, "value-invalid: token: NotString", 422},
+		{`{"token":"` + strings.Repeat(madeUp, 2000) + `"}`, "value-invalid: token: TooLong", 422},
+		{`{"token":"` + madeUp + `}`, invalid, 400},
+		{`{"token":"` + madeUp + `","token":"b"}`, invalid, 400},
+		{`{"token":` + madeUp + `}`, invalid, 400},
+	} {
+		body := newSecret + `,"data":` + test.data + `}`
+		status, _, answer := send(srv.dial(t), create, len(body), body)
+		output.WriteString(answer)
+
+		var problem struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		}
+
+		// The answer ends with the error of the read, which is nil.
+		err := json.Unmarshal([]byte(strings.TrimSuffix(answer, "<nil>")), &problem)
+
+		got := problem.Code
+		if status == http.StatusUnprocessableEntity {
+			got += ": " + problem.Detail
+		}
+
+		if status != test.status || err != nil || got != test.want {
+			t.Errorf("%.60s: got %d %q, %v", test.data, status, answer, err)
+		}
+	}
+
+	requireOK(t, srv.stop())
+	output.WriteString(srv.logs.String())
+
+	if strings.Contains(output.String(), madeUp) || strings.Contains(output.String(), "9417305") {
+		t.Errorf("the data left the server: %s", output.String())
 	}
 }

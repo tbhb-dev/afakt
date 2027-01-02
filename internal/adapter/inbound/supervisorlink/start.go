@@ -45,10 +45,21 @@ type Options struct {
 	Checks map[string]func(context.Context) bool
 	// Repositories has the repositories of the launches that wait for a worker.
 	Repositories Repositories
-	// Reports is nil without the database lock.
+	// Reports is nil without the database lock, and Outputs and Inputs are too.
 	Reports *workers.Service
+	Outputs Outputs
+	Inputs  Inputs
 	// AdmitReport checks the same admission as Count without delaying a restart.
 	AdmitReport func() bool
+}
+
+// counting wraps a handler in Count, if there is one.
+func (o Options) counting(handler http.Handler) http.Handler {
+	if o.Count == nil {
+		return handler
+	}
+
+	return o.Count(handler)
 }
 
 // counted counts each model request until its answer ends, and refuses it as count does.

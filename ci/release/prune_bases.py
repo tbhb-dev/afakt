@@ -2,15 +2,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Delete development images 30 days after their last publication.
+"""Delete old development images, and the oldest ones of a package that's too big.
+
+An image goes 30 days after its last publication. The images that stay in a
+package hold at most CEILING bytes of blobs, so over it the oldest go first,
+whatever their age. The newest image stays at any size.
 
 GitHub's updated_at never differs from created_at, so it doesn't show when main
 published the same bytes again. The commit of the newest tag does. An image
 whose newest tag has an unknown commit stays.
 
 An image that main or a release ever pinned in an images.txt stays for good,
-because an installed afakt can still boot it. The platform manifests and the
-signatures of an image go and stay with it. --dry-run deletes nothing.
+because an installed afakt can still boot it. An image that an images.txt on the
+branch of an open pull request pins stays, because the pin can still merge. The
+platform manifests and the signatures of an image go and stay with it. --dry-run
+deletes nothing.
 
 cosign signs an index and each of its platform manifests. A signature is two
 versions: an untagged bundle, and an index that lists the bundle and has the
@@ -24,16 +30,28 @@ import json
 import os
 import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from itertools import accumulate
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from prune import PACKAGES, RELEASE, delete, output
+from prune import (
+    CEILING,
+    PACKAGES,
+    blobs,
+    children,
+    delete,
+    list_versions,
+    output,
+    read_manifests,
+    tags_of,
+    with_listed,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from prune import Manifests, Version
 
 IMAGES = (
     "base-alpine",
@@ -43,6 +61,8 @@ IMAGES = (
     "vm-base-hyperv-amd64",
 )
 PINS = ":(glob)**/images.txt"
+# A development image tag, or a next- image tag in the same VM image package.
+IMAGE_TAG = re.compile(r"(?:next-)?v\d+\.\d+\.0-dev\.(\d+)_([0-9a-f]{7,40})")
 SIGNATURE = re.compile(r"sha256-([0-9a-f]{64})")
 MAX_AGE = timedelta(days=30)
 # The image of a younger signature may still be on its way.
@@ -50,12 +70,34 @@ SIGNATURE_AGE = timedelta(days=1)
 # With the requests for the list, a run stays well below GitHub's 1,000 per hour.
 MAX_DELETIONS = 300
 
-type Version = dict[str, Any]
 type Versions = dict[str, Version]  # By digest.
 # A version to delete: what it is, the image that it belongs to, and itself.
 type Entry = tuple[str, str, Version]
 # When each digest was last published, without those for which Git can't tell.
 type Dates = dict[str, datetime]
+
+
+def pins_of(commits: Iterable[str]) -> set[str]:
+    """Return every digest that a pin file of these commits has."""
+    blobs = set()
+    for commit in commits:
+        tree = output("git", "ls-tree", "-rz", "--format=%(objectname) %(path)", commit)
+        files = [entry.partition(" ") for entry in tree.split("\0")]
+        blobs |= {blob for blob, _, path in files if Path(path).name == "images.txt"}
+    # git grep would be shorter, but it skips a file that it can't read.
+    text = "\n".join(output("git", "cat-file", "blob", blob) for blob in blobs)
+    return set(re.findall(r"sha256:[0-9a-f]{64}", text))
+
+
+def proposed() -> set[str]:
+    """Return every digest that the branch of an open pull request pins."""
+    query = ("--state=open", "--limit=10000", "--json=headRefOid,isCrossRepository")
+    pulls = json.loads(output("gh", "pr", "list", "--repo=tbhb-dev/afakt", *query))
+    # Anyone can open a pull request from a fork, so a fork has no say.
+    heads = [pull["headRefOid"] for pull in pulls if not pull["isCrossRepository"]]
+    if heads:
+        output("git", "fetch", "--quiet", "origin", *heads)
+    return pins_of(heads)
 
 
 def pinned() -> set[str]:
@@ -76,22 +118,11 @@ def pinned() -> set[str]:
 def released() -> set[str]:
     """Return every digest that a pin file of a release has."""
     output("git", "fetch", "--quiet", "origin", "+refs/tags/v*:refs/tags/v*")
-    blobs = set()
-    for tag in output("git", "tag", "--list", "v*").split():
-        tree = output("git", "ls-tree", "-rz", "--format=%(objectname) %(path)", tag)
-        files = [entry.partition(" ") for entry in tree.split("\0")]
-        blobs |= {blob for blob, _, path in files if Path(path).name == "images.txt"}
-    # git grep would be shorter, but it skips a file that it can't read.
-    text = "\n".join(output("git", "cat-file", "blob", blob) for blob in blobs)
-    pins = set(re.findall(r"sha256:[0-9a-f]{64}", text))
+    pins = pins_of(output("git", "tag", "--list", "v*").split())
     if not pins:
         msg = "No release tag has an images.txt with a pin. Deleting nothing."
         raise SystemExit(msg)
     return pins
-
-
-def tags_of(version: Version) -> list[str]:
-    return version["metadata"]["container"]["tags"]
 
 
 def last_published(listed: Versions) -> Dates:
@@ -102,7 +133,7 @@ def last_published(listed: Versions) -> Dates:
     for digest, version in listed.items():
         created = datetime.fromisoformat(version["created_at"])
         builds = [
-            build for tag in tags_of(version) if (build := RELEASE.fullmatch(tag))
+            build for tag in tags_of(version) if (build := IMAGE_TAG.fullmatch(tag))
         ]
         if not builds:
             dates[digest] = created
@@ -115,14 +146,9 @@ def last_published(listed: Versions) -> Dates:
     return dates
 
 
-def list_versions(image: str) -> Versions:
+def list_all(image: str) -> Versions:
     """Return all versions of the package."""
-    path = f"{PACKAGES}/afakt-{image}"
-    count = int(output("gh", "api", path, "--jq", ".version_count"))
-    query = f"{path}/versions?per_page=100"
-    pages = json.loads(output("gh", "api", "--paginate", "--slurp", query))
-    # A push during the listing can repeat a version on the next page.
-    listed = {version["name"]: version for page in pages for version in page}
+    listed, count = list_versions(f"afakt-{image}")
     if len(listed) < count:
         msg = f"GitHub listed {len(listed)} of {count} versions. Deleting nothing."
         raise SystemExit(msg)
@@ -131,15 +157,8 @@ def list_versions(image: str) -> Versions:
 
 def read_indexes(image: str, digests: Iterable[str]) -> dict[str, list[str]]:
     """Return the digests that each manifest lists, none for a single image."""
-
-    def read(digest: str) -> list[str]:
-        ref = f"ghcr.io/tbhb-dev/afakt-{image}@{digest}"
-        manifest = json.loads(output("oras", "manifest", "fetch", ref))
-        return [entry["digest"] for entry in manifest.get("manifests", [])]
-
-    digests = list(digests)
-    with ThreadPoolExecutor(8) as pool:
-        return dict(zip(digests, pool.map(read, digests), strict=True))
+    found = read_manifests(f"afakt-{image}", digests)
+    return {digest: children(manifest) for digest, manifest in found.items()}
 
 
 def find_stale(
@@ -156,82 +175,176 @@ def find_stale(
         if digest in dates
         and dates[digest] < now - MAX_AGE
         and digest not in pins
-        and all(RELEASE.fullmatch(tag) for tag in tags_of(version))
+        and all(IMAGE_TAG.fullmatch(tag) for tag in tags_of(version))
         # Nothing but a signature shows what an untagged version is.
         and (tags_of(version) or digest in signed)
     }
 
 
 def make_entries(
-    image: str, listed: Versions, signed: Versions, going: list[str]
+    image: str, listed: Versions, signed: Versions, units: list[list[str]]
 ) -> tuple[list[Entry], int]:
-    """Return what this run takes, in order, and how many digests have to wait."""
+    """Return what this run takes, in order, and how many digests have to wait.
+
+    A unit is an image and then its manifests, or a single other digest.
+    """
     entries: list[Entry] = []
-    while going and len(entries) < MAX_DELETIONS:
+    followers = {("platform manifest", d) for unit in units for d in unit[1:]}
+    while units and len(entries) < MAX_DELETIONS:
         # Reading a signature's index costs a request, so read only as many as
         # fill the run if each lists one bundle. Another round makes up for less.
-        sizes = accumulate((d in listed) + 2 * (d in signed) for d in going)
+        sizes = accumulate(
+            sum((d in listed) + 2 * (d in signed) for d in unit) for unit in units
+        )
         count = 1 + sum(size < MAX_DELETIONS - len(entries) for size in sizes)
-        batch, going = going[:count], going[count:]
-        indexes = {d: signed[d]["name"] for d in batch if d in signed}
+        batch, units = units[:count], units[count:]
+        indexes = {d: signed[d]["name"] for unit in batch for d in unit if d in signed}
         bundles = read_indexes(image, indexes.values())
-        for digest in batch:
-            kind = "orphaned signature of"
-            if digest in listed:
-                kind = "signature of"
-                what = "image" if tags_of(listed[digest]) else "platform manifest"
-                entries.append((what, digest, listed[digest]))
-            if index := indexes.get(digest):
-                found = [listed[name] for name in bundles[index] if name in listed]
-                # A later run finds the bundles by their index, so it goes last.
-                parts = [*(part for part in found if not tags_of(part)), listed[index]]
-                entries += [(kind, digest, part) for part in parts]
-    late = {digest for _, digest, _ in entries[MAX_DELETIONS:]}
-    return entries[:MAX_DELETIONS], len(late) + len(going)
+        for unit in batch:
+            entries += [
+                ("image" if tags_of(listed[d]) else "platform manifest", d, listed[d])
+                for d in unit
+                if d in listed
+            ]
+            for digest in unit:
+                if index := indexes.get(digest):
+                    kind = f"{'' if digest in listed else 'orphaned '}signature of"
+                    found = [listed[name] for name in bundles[index] if name in listed]
+                    # A later run finds bundles by their index, so it goes last.
+                    parts = [p for p in found if not tags_of(p)] + [listed[index]]
+                    entries += [(kind, digest, part) for part in parts]
+    cut = min(MAX_DELETIONS, len(entries))
+    # Without its image, nothing shows that a young manifest is left over, so a
+    # run takes an image with all of its manifests or not at all.
+    while cut < len(entries) and entries[cut][:2] in followers:
+        cut -= 1
+    late = {digest for _, digest, _ in entries[cut:]}
+    return entries[:cut], len(late) + sum(map(len, units))
+
+
+def may_go(listed: Versions, images: set[str], dates: Dates) -> list[str]:
+    """Return the images that the ceiling may take, oldest first.
+
+    It never takes the newest image of either kind, one of unknown date, or one
+    with another tag.
+    """
+
+    def age(digest: str) -> tuple[datetime, str]:
+        return dates[digest], digest
+
+    def is_next(digest: str) -> bool:
+        tags = tags_of(listed[digest])
+        return bool(tags) and all(
+            tag == "next" or tag.startswith("next-") for tag in tags
+        )
+
+    dated = images & dates.keys()
+    newest = {
+        max((d for d in dated if is_next(d) == kind), key=age, default=None)
+        for kind in (False, True)
+    }
+    return sorted(
+        (
+            digest
+            for digest in images - newest
+            if digest in dates
+            and all(IMAGE_TAG.fullmatch(tag) for tag in tags_of(listed[digest]))
+        ),
+        key=age,
+    )
+
+
+def over_size(
+    package: str, free: list[str], roots: set[str], known: Manifests
+) -> list[str]:
+    """Return the first of the free images that go, so that the roots fit."""
+    count = 0
+    while count < len(free):
+        staying = with_listed(package, roots - set(free[:count]), known)
+        if sum(blobs(staying, known).values()) <= CEILING:
+            break
+        count += 1
+    return free[:count]
 
 
 def make_plan(
     image: str, listed: Versions, pins: set[str], dates: Dates, now: datetime
-) -> tuple[list[Entry], dict[str, int]]:
-    """Return what goes, in order, and the counts of what stays or waits."""
+) -> tuple[list[Entry], dict[str, int | str]]:
+    """Return what goes, in order, and the sizes and counts to report."""
+    package = f"afakt-{image}"
     signed = {
         f"sha256:{match[1]}": version
         for version in listed.values()
         if len(tags := tags_of(version)) == 1
         and (match := SIGNATURE.fullmatch(tags[0]))
     }
+    images = {
+        digest
+        for digest, version in listed.items()
+        if not all(SIGNATURE.fullmatch(tag) for tag in tags_of(version))
+    }
+    pinned = pins & listed.keys()
+    known: Manifests = {}
+    with_listed(package, images | pinned, known)  # All at once, so reads overlap.
     stale = find_stale(listed, signed, pins, dates, now)
-    indexes = pins & listed.keys()
+    held = pins | with_listed(package, pinned, known)
+    free = [d for d in may_go(listed, images - stale, dates) if d not in held]
+    taken = set(over_size(package, free, images - stale | pinned, known))
+    going = (stale & images) | taken
     # An index that stays can share a platform manifest with one that goes.
-    if not all(tags_of(listed[digest]) for digest in stale):
-        indexes |= {
-            digest
-            for digest in listed.keys() - stale
-            if not all(SIGNATURE.fullmatch(tag) for tag in tags_of(listed[digest]))
-        }
-    platforms = read_indexes(image, indexes)
-    stale.difference_update(*platforms.values())
-    held = pins.union(*(platforms[digest] for digest in pins & platforms.keys()))
+    kept = with_listed(package, images - going | pinned, known)
+    going -= kept
+    stale -= kept
     signatures = {
         digest: dates[signed[digest]["name"]]
         for digest in signed.keys() - listed.keys() - held
     }
     orphans = {d for d, date in signatures.items() if date < now - SIGNATURE_AGE}
+
+    def age(digest: str) -> tuple[datetime, str]:
+        return dates[digest], digest
+
+    # A manifest that two images share follows the newer one, so that no run
+    # leaves an image whose manifest is gone, which no later run could read.
+    owners = {
+        child: digest
+        for digest in sorted(going, key=age)
+        for child in with_listed(package, [digest], known) - kept - {digest}
+        if child in listed and not tags_of(listed[child])
+    }
+    units = [
+        [digest, *sorted((c for c in owners if owners[c] == digest), key=age)]
+        for digest in sorted(going, key=age)
+    ]
     # A platform manifest can be older than its image, but never goes before it.
-    going = sorted(stale, key=lambda d: (not tags_of(listed[d]), dates[d], d))
-    going += sorted(orphans, key=lambda digest: (signatures[digest], digest))
-    entries, waiting = make_entries(image, listed, signed, going)
-    kept = len(held & listed.keys())
-    unknown = len(listed.keys() - dates.keys())
+    units += [[digest] for digest in sorted(stale - going - owners.keys(), key=age)]
+    units += [[d] for d in sorted(orphans, key=lambda d: (signatures[d], d))]
+    entries, waiting = make_entries(image, listed, signed, units)
+    now_size, aged_size, left_size = (
+        sum(blobs(with_listed(package, roots, known), known).values())
+        for roots in (images | pinned, images - stale | pinned, kept)
+    )
+    newest = max((dates[digest] for digest in taken & going), default=None)
+    over = {"Bytes still over the ceiling, in images that stay": left_size - CEILING}
     return entries, {
-        "Images and platform manifests that stay because of a pin": kept,
-        "Images that stay because their newest tag's commit is unknown": unknown,
+        "Images and platform manifests that stay because of a pin": len(
+            held & listed.keys()
+        ),
+        "Images that stay because their newest tag's commit is unknown": len(
+            listed.keys() - dates.keys()
+        ),
         "Images, manifests and signatures that wait for a later run": waiting,
+        "Bytes of the images now": now_size,
+        "Bytes after the age rule": aged_size,
+        "Bytes after the ceiling": left_size,
+        "Images that the ceiling takes": len(taken & going),
+        "Newest image that the ceiling takes": newest.isoformat() if newest else "-",
+        **(over if left_size > CEILING else {}),
     }
 
 
 def summarize(
-    title: str, entries: list[Entry], dates: Dates, counts: dict[str, int]
+    title: str, entries: list[Entry], dates: Dates, counts: dict[str, int | str]
 ) -> str:
     lines = [
         f"## {title}",
@@ -256,22 +369,27 @@ def summarize(
     return "\n".join(lines)
 
 
-def due(now: datetime) -> str:
-    """Return the image whose turn it is in this hour."""
-    return IMAGES[int(now.timestamp()) // 3600 % len(IMAGES)]
+def due(run: int) -> str:
+    """Return the image whose turn it is in this run of the workflow."""
+    # Not by the time: GitHub skips some schedules, and those take no run number.
+    return IMAGES[run % len(IMAGES)]
 
 
 def main() -> None:
-    now = datetime.now(UTC)
+    run = os.environ.get("GITHUB_RUN_NUMBER")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", nargs="?", choices=IMAGES, default=due(now))
+    turn = due(int(run)) if run else None
+    parser.add_argument("image", nargs="?", choices=IMAGES, default=turn)
     parser.add_argument("--dry-run", action="store_true", help="delete nothing")
     args = parser.parse_args()
-    pins = pinned() | released()
-    listed = list_versions(args.image)
+    if not args.image:
+        parser.error("the argument image is required without GITHUB_RUN_NUMBER")
+    # A pull request can merge during the run. Read the open ones before main.
+    pins = proposed() | pinned() | released()
+    listed = list_all(args.image)
     dates = last_published(listed)
-    entries, counts = make_plan(args.image, listed, pins, dates, now)
-    title = f"afakt-{args.image}: {len(entries)} of {len(listed)} versions are old"
+    entries, counts = make_plan(args.image, listed, pins, dates, datetime.now(UTC))
+    title = f"afakt-{args.image}: {len(entries)} of {len(listed)} versions go"
     summary = summarize(title, entries, dates, counts)
     sys.stdout.write(f"{summary}\n")
     if page := os.environ.get("GITHUB_STEP_SUMMARY"):

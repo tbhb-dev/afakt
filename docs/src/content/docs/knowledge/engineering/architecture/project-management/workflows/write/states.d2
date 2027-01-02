@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+
+start -> Waiting: "an integration\nis there"
+Waiting -> Comparing: "due"
+Comparing -> Writing: "the forge has\nan older version"
+Comparing -> Waiting: "not now, or\nnot needed"
+Writing -> Waiting: "written, refused,\nor not now"
+Comparing -> LockedOut: "credentials\nrefused"
+Writing -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Waiting: "mark removed"

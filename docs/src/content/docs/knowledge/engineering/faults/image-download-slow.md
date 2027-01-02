@@ -89,7 +89,7 @@ An agent launch on a worker has a time limit, 30 minutes unless its request name
 
 Wait, or cancel with Ctrl-C and try again on a faster connection.
 
-If an agent launch failed, download the VM image on the worker's computer first. As the worker's user, with the same version of afakt, run `afakt workload run --local --rm -- true`. It starts a small workload, and the VM image stays in the cache. Then submit the launch again.
+If an agent launch failed, download the VM image on the worker's host first. As the worker's user, with the same version of afakt, run `afakt workload run --local --rm -- true`. It starts a small workload, and the VM image stays in the cache. Then send the request again.
 
 ### Not built yet
 

@@ -25,10 +25,6 @@ func Check(fd int) error { return check(fd) }
 // buf can hold a part of the input.
 func Read(fd int, wait time.Duration, buf []byte) (int, error) { return read(fd, wait, buf) }
 
-// Poll does the same as [Read] without a limit on fd, and needs no [Check]. Its error
-// is the system's own. Windows doesn't support it yet.
-func Poll(fd int, wait time.Duration, buf []byte) (int, error) { return poll(fd, wait, buf) }
-
 // KeepLines makes a line feed return to the left edge again, which raw mode turns off.
 // So a program can write its lines as usual while the terminal hides what someone types.
 // Raw input doesn't change the output on Windows, so it does nothing there.

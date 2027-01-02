@@ -33,6 +33,8 @@ type Config struct {
 	Dial func(context.Context) (net.Conn, error)
 	// Workload is fresh. Run sets its Exited and Serve.
 	Workload *runtime.Workload
+	// Scratch is a folder for temporary files that no container has.
+	Scratch  string
 	SetClock func(time.Time) error
 	// Save ends all containers after grace, and saves the workspace's disk.
 	// Nothing starts anymore when Run calls it, but what has started can still
@@ -79,10 +81,11 @@ func Run(ctx context.Context, config Config) error {
 	return session.Serve(ctx, hostconn.Calls{
 		Health: health, SyncClock: config.syncClock,
 		ContainerCreate: config.networkFirst(network, tunnels(session)),
-		ContainerStart:  workload.ContainerStart,
-		Exec:            workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
-		Attach:   nil, // Each process gets its streams when it starts.
-		Canceled: workload.Cancel,
+		ContainerStart:  workload.ContainerStart, WorkspaceCheckout: workload.WorkspaceCheckout,
+		Exec: workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
+		WorkspaceDiff: config.workspaceDiff(session),
+		Attach:        nil, // Each process gets its streams when it starts.
+		Canceled:      workload.Cancel,
 	})
 }
 

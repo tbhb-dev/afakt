@@ -24,7 +24,8 @@ for (const format of ["html", "md"]) {
   assert.equal(existsSync(root + retired), false, retired)
 }
 for (const file of readdirSync(root, { recursive: true })) {
-  if (!file.endsWith("/index.html")) continue
+  // A mockup is a screen in a frame, not a page with text to copy.
+  if (!file.endsWith("/index.html") || file.startsWith("mockups/")) continue
   const md = file.replace(/html$/, "md")
   assert.ok(read(file).includes('rel="alternate" type="text/markdown" href="/' + md + '"'), file)
   assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
@@ -96,10 +97,13 @@ for (const [from, list, id] of [
   ["supervisor/shutdown-writes", "product/needs", "trust-finished-work"],
 ]) {
   const { anchors, html } = copies.get(`/knowledge/${list}/index.md`)
-  assert.ok(page("knowledge/engineering/requirements/" + from).includes(`](/knowledge/${list}/index.md#${id})`), id)
+  assert.ok(copies.has(`/knowledge/${list}/${id}/index.md`), id)
+  assert.ok(page("knowledge/engineering/requirements/" + from).includes(`](/knowledge/${list}/${id}/index.md)`), id)
   assert.match(page("knowledge/" + list), new RegExp(`^<a id="${id}"></a>\\n\\n## `, "m"))
   const main = nodes(html).find(hasClass("sl-markdown-content"))
-  for (const { tagName, attrs } of nodes(main)) if (tagName === "h2") assert.ok(anchors.has(attribute({ attrs }, "id")), list)
+  const rows = nodes(main).filter(node => node.tagName === "li").map(node => attribute(node, "id"))
+  assert.ok(rows.includes(id), id)
+  for (const row of rows) assert.ok(anchors.has(row), `${list}: ${row}`)
 }
 
 // The copy of a term has the text and links that the page adds around the term's own text, in the same order.
@@ -139,7 +143,8 @@ assert.deepEqual(draftsMdLinks, draftsHtmlLinks, "/knowledge/terms/drafts/index.
 // The copy puts an empty anchor before each heading of a body. It isn't text.
 const draftsMdText = toString(termDrafts.tree).replace(/<a id="[^"]+"><\/a>/g, "")
 assert.ok(letters(draftsMdText).endsWith(letters(content(draftsContainer))), "/knowledge/terms/drafts/index.md text")
-assert.match(page("knowledge/terms/workspace-suspension"), /\n---\n\n- Also called: suspend: As a verb\.\n- Don't use: park\n\nafakt plans /)
+assert.match(page("knowledge/terms/session-attach"), /\n---\n\n- Also called: attach: As a verb\.\n\nafakt plans /)
+assert.match(page("knowledge/terms/continuation-policy"), /\n---\n\n- Don't use: carry-over\n\nIts field is /)
 
 const around = html => marked(parse(html))
 const plain = { title: "Fixture", description: "A term.", resolve: url => address(url, "/terms/a/") }

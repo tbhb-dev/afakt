@@ -4,7 +4,7 @@ title: "Assets"
 sidebar:
   label: Overview
   order: 0
-description: "What a local workload handles, where each asset is stored and sent, and when afakt destroys it."
+description: "What a local workload and the webhook route handle, where each asset is stored and sent, and when afakt destroys it."
 tags: [afakt, security, threat-model, maestro]
 status: draft
 updated: "2026-12-29"
@@ -29,6 +29,7 @@ This part follows MAESTRO's asset flow analysis (playbook 06, phase 5).
 | [AF11](packages-token.md) | GitHub packages token | Restricted | [TB9](../boundaries/server-to-registry.md), [TB10](../boundaries/server-to-signature-services.md) | [C16](../controls/packages-token-stays-with-github.md) |
 | [AF12](repository-copy.md) | Copy of a repository | Confidential | [TB2](../boundaries/guest-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md) | [C3](../controls/separate-disks.md), [C18](../controls/only-the-checked-out-commit.md) |
 | [AF13](agent-run-history.md) | Prompts and results of agent runs | Confidential | [TB12](../boundaries/server-and-workers-to-temporal.md) | None |
+| [AF14](webhook-secret.md) | Webhook secret | Confidential | None | [C19](../controls/webhook-signature.md) |
 
 ---
 

@@ -2,19 +2,18 @@
 type: Term
 title: workspace suspension
 x-afakt-id: 01majrkvr6ezr96mxay80kre8n
-description: Saving a workspace's disks and ending its exited workload.
-x-afakt-term-status: approved
+description: A retired word for saving a workspace's disks and ending its workload.
+x-afakt-term-status: retired
 tags: [workloads]
 x-afakt-synonyms:
-  - label: suspend
-    status: admitted
-    note: As a verb.
   - label: park
     status: deprecated
+x-afakt-relations:
+  superseded-by: [saved-memory.md, disks-version.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T00:53:29Z"
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
-afakt plans to encrypt the two writable disks and store them, which frees the space on the host. In that plan, an idle workload that only waits for commands stops first. afakt doesn't suspend anything today, and a local workload has no workspace resource to suspend. [Workspace resume](workspace-resume.md) brings the files back. See [suspend and resume](../engineering/architecture/workspaces/suspend-and-resume.md).
+A [workspace](workspace.md) has no states, so nothing suspends it. Its [workload](workload.md) does that work. Between two turns, afakt saves the [memory](saved-memory.md) of an idle conversation. The instance is then `Suspended`. Later the workload stores its disks as one set with a [disks version](disks-version.md). See [idle conversations](../engineering/architecture/workloads/instances.md#idle-conversations).

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/workspace-checkout.json",
+  "title": "workspace.checkout, a request from the host",
+  "$defs": {
+    "WorkspaceCheckoutParams": {
+      "description": "Checks a commit of a Git bundle out in the empty workspace of a created container, before container.start. The bundle arrives on the input stream. The answer comes once the checkout has ended. After a checkout that failed, the container never starts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "format", "commit", "size", "tunnel"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "format": {"$ref": "#/$defs/ObjectFormat"},
+        "commit": {"$ref": "conventions.json#/$defs/ObjectId"},
+        "size": {
+          "description": "The size of the bundle in bytes. The guest refuses a stream with fewer or more.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 536870912
+        },
+        "tunnel": {"$ref": "conventions.json#/$defs/ExecTunnel"}
+      }
+    },
+    "WorkspaceCheckoutResult": {
+      "description": "HEAD of the workspace is this commit, and the files match it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit"],
+      "properties": {"commit": {"$ref": "conventions.json#/$defs/ObjectId"}}
+    },
+    "ObjectFormat": {
+      "description": "The format of a repository's object IDs.",
+      "type": "string",
+      "enum": ["sha1", "sha256"]
+    }
+  }
+}

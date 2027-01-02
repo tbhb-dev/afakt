@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  Why the profile isn't ready. With SecretRefused, the provider last answered 401 to a request with the secret,
+  and the gateway goes on using it.
+type: string
+enum:
+  - SecretStoreLocked
+  - SecretStoreDenied
+  - SecretStoreUnanswered
+  - SecretStoreUnavailable
+  - AuditUnavailable
+  - SecretNeedsRotation
+  - SecretMissing
+  - SecretDeleted
+  - SecretRefused

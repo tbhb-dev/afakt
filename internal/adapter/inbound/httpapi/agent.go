@@ -4,17 +4,22 @@
 package httpapi
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/domain/agent"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
+
+var _ error = (*json.SemanticError)(nil) // Tells errortype how encoding/json uses it.
 
 // RegisterAgentLaunches accepts launches, and reads of their results, from the server's
 // own user on its Unix socket.
@@ -51,7 +56,7 @@ func submitLaunch(
 		}
 
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(app.SubmitLimit + timeout))
+			SetWriteDeadline(time.Now().Add(app.SubmitLimit + health.Timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the launch response deadline", "", err}
 		}
@@ -70,7 +75,7 @@ func submitLaunch(
 		log.InfoContext(request.Context(), "agent launch accepted",
 			"launch_id", launchID, "worker", asked.Worker)
 
-		return http.StatusAccepted, serverv1.AgentLaunchAccepted{LaunchId: launchID}, nil
+		return http.StatusAccepted, serverv1.AgentLaunchAccepted{LaunchID: launchID}, nil
 	}
 }
 
@@ -82,12 +87,12 @@ func readLaunch(launches app.Service) secretHandler {
 		result, err := launches.Result(request.Context(), launchID)
 		if errors.Is(err, agent.ErrLaunchPending) {
 			return http.StatusAccepted, serverv1.AgentLaunchPending{
-				LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
+				LaunchID: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
 			}, nil
 		}
 
 		return http.StatusOK, serverv1.AgentLaunchResult{
-			LaunchId: result.LaunchID, Worker: result.Worker, WorkloadId: result.WorkloadID,
+			LaunchID: result.LaunchID, Worker: result.Worker, WorkloadID: result.WorkloadID,
 			Outcome:  serverv1.AgentLaunchResultOutcome(result.Outcome),
 			ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
 			Reason: result.Reason,
@@ -100,7 +105,7 @@ func readLaunch(launches app.Service) secretHandler {
 func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, string, error) {
 	asked, err := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
 	if err != nil {
-		return agent.Launch{}, "", errInvalidRequest
+		return agent.Launch{}, "", refusedRequest(raw)
 	}
 
 	model, err := given("model", asked.Model)
@@ -160,6 +165,25 @@ func given(field string, text *string) (string, error) {
 	default:
 		return *text, nil
 	}
+}
+
+// refusedRequest names the first member that a launch request doesn't have, such as a
+// misspelled one, so that the caller learns which to take out.
+func refusedRequest(raw []byte) error {
+	var asked serverv1.AgentLaunchRequest
+
+	err := json.Unmarshal(raw, &asked, json.RejectUnknownMembers(true))
+
+	failed, ok := errors.AsType[*json.SemanticError](err)
+	if ok && errors.Is(failed.Err, json.ErrUnknownName) {
+		const longest = 64 // As the answer's field allows.
+
+		name := failed.JSONPointer.LastToken()
+
+		return badField(strings.ToValidUTF8(name[:min(len(name), longest)], ""))
+	}
+
+	return errInvalidRequest
 }
 
 // wrongLaunchField names the field of a request that a refused launch is about.

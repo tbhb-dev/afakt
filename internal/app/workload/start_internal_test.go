@@ -41,13 +41,14 @@ type starter struct {
 	attached Attached
 	guest    Guest  // What a launch returns.
 	booting  func() // Called in the middle of the boot of a run, and of a copy.
+	passing  func(step string)
 }
 
 func newStarter(fails string) *starter {
 	var made starter
 
 	made.fails, made.err, made.free = fails, errStep, workload.MinFreeSpace
-	made.booting = func() {}
+	made.booting, made.passing = func() {}, func(string) {}
 
 	return &made
 }
@@ -117,6 +118,8 @@ func (s *starter) service() Service {
 
 func (s *starter) pass(step string) error {
 	s.steps = append(s.steps, step)
+	s.passing(step)
+
 	if step == s.fails {
 		return s.err
 	}

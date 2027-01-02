@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink serves model requests, worker reports and launch
-// repositories over HTTP/2 on a Unix socket.
+// Package supervisorlink serves model requests, worker reports, the claims,
+// output and ends of workloads, and launch repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -15,14 +15,16 @@ import (
 	"regexp"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
 	// maxStreams is for each connection. The model proxy takes as many of a
 	// workload's connections, with one request at a time on each.
 	maxStreams = 16
-	// requestTimeout limits a request until its handler starts.
+	// requestTimeout limits the start of a request and the wait for a report answer.
 	requestTimeout = 10 * time.Second
 	idleTimeout    = 5 * time.Minute
 	stopTimeout    = 2 * time.Second
@@ -71,10 +73,11 @@ func serve(
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
 	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, opts.Repositories))
 
-	report, stopReports := reports(log, opts)
+	report, stopReports := reports(log, opts, timeout)
 	defer stopReports()
 
 	mux.HandleFunc("POST /v1/worker-reports", report)
+	handleStarts(mux, log, opts, timeout)
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,
@@ -88,6 +91,8 @@ func serve(
 		IdleTimeout:       idleTimeout,
 	}
 	defer func() { _ = server.Close() }() // Cuts what Shutdown left open.
+
+	health.CloseUnused(server)
 
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
@@ -112,6 +117,26 @@ func serve(
 	}
 
 	return nil
+}
+
+// handleStarts adds the routes of the starts that workers hold.
+func handleStarts(mux *http.ServeMux, log *slog.Logger, opts Options, timeout time.Duration) {
+	var starts workers.Starts
+	if opts.Reports != nil {
+		starts = opts.Reports.Starts
+	}
+
+	for pattern, route := range map[string]http.Handler{
+		"POST /v1/starts/{id}/output":     output(log, opts.Outputs, timeout),
+		"GET /v1/starts/{id}/preparation": preparation(log, starts, timeout),
+		"GET /v1/starts/{id}/input":       inputRoute(log, opts.Inputs),
+		"POST /v1/starts/{id}/claim":      claim(log, starts, timeout),
+		"POST /v1/starts/{id}/refusal":    refusal(log, starts, timeout),
+		"POST /v1/starts/{id}/outcome":    outcome(log, starts, timeout),
+		"POST /v1/starts/{id}/end":        end(log, starts, timeout),
+	} {
+		mux.Handle(pattern, opts.counting(route))
+	}
 }
 
 func handler(gateway Gateway) http.HandlerFunc {

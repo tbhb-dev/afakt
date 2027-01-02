@@ -19,6 +19,9 @@ import (
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
+// The IDs of the two streams in these tests.
+const outputID, inputID = "out", "in"
+
 // reporter is a process that lists its input, the end as $, and the sizes. It's
 // busy with the first size until release closes.
 type reporter struct {
@@ -91,10 +94,10 @@ func sendFrames(t *testing.T, first, rest string) string {
 		switch request.Header.Get("Afakt-Tunnel") {
 		case "":
 			echo(writer, request)
-		case "out":
+		case outputID:
 			_ = http.NewResponseController(writer).Flush()
 			_, _ = io.Copy(io.Discard, request.Body)
-		case "in":
+		case inputID:
 			for _, frames := range []string{first, rest} {
 				_, _ = io.WriteString(writer, frames)
 				_ = http.NewResponseController(writer).Flush()
@@ -109,7 +112,7 @@ func sendFrames(t *testing.T, first, rest string) string {
 		}
 	})
 
-	tunnel := guestv1.ExecTunnel{Id: "out", InputId: "in", Offset: nil}
+	tunnel := guestv1.ExecTunnel{Id: outputID, InputId: inputID, Offset: nil}
 
 	task := &hostconn.Task{Process: process, Output: output}
 
@@ -117,6 +120,77 @@ func sendFrames(t *testing.T, first, rest string) string {
 	if !errors.Is(err, shared.ErrMalformed) {
 		t.Error("want ErrMalformed:", err)
 	}
+
+	return process.String()
+}
+
+// watched is a process that hears of the end of its input stream.
+type watched struct {
+	reporter
+
+	heard chan struct{}
+}
+
+func (w *watched) InputEnded() { close(w.heard) }
+
+// A process hears when its input stream ends, although that doesn't end its
+// input, also if the stream never opens.
+func TestInputEnded(t *testing.T) {
+	t.Parallel()
+
+	for name, opens := range map[string]bool{"ends": true, "never opens": false} {
+		synctest.Test(t, func(t *testing.T) {
+			if got := endInput(t, opens); opens != (got == "a") || strings.Contains(got, "$") {
+				t.Errorf("%s: %q", name, got)
+			}
+		})
+	}
+}
+
+// endInput is a host that ends the input stream after one byte, or refuses it
+// if opens is false. It returns the calls that the process got.
+func endInput(t *testing.T, opens bool) string {
+	t.Helper()
+
+	log, err := tasklog.Create(t.TempDir(), "a")
+	if err != nil || log == nil {
+		panic(err)
+	}
+
+	output, _ := log.Attach(0)
+	process := &watched{
+		reporter{strings.Builder{}, make(chan struct{}), make(chan struct{})}, make(chan struct{}),
+	}
+	session, _ := dial(t, func(writer http.ResponseWriter, request *http.Request) {
+		switch request.Header.Get("Afakt-Tunnel") {
+		case "":
+			echo(writer, request)
+		case outputID:
+			_ = http.NewResponseController(writer).Flush()
+
+			<-process.heard // while the process still runs
+			close(process.exit)
+			log.Close()
+
+			_, _ = io.Copy(io.Discard, request.Body)
+		case inputID:
+			if !opens {
+				writer.WriteHeader(http.StatusNotFound)
+
+				return
+			}
+
+			_, _ = io.WriteString(writer, "\x00\x00\x01a")
+		}
+	})
+	tunnel := guestv1.ExecTunnel{Id: outputID, InputId: inputID, Offset: nil}
+
+	_ = session.ServeExec(
+		t.Context(),
+		"a",
+		tunnel,
+		&hostconn.Task{Process: process, Output: output},
+	)
 
 	return process.String()
 }

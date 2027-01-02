@@ -78,19 +78,40 @@ func (s *Session) ServeExec(
 func (s *Session) serveOutput(
 	ctx context.Context, taskID, tunnelID string, reader *tasklog.Reader, process Process,
 ) error {
+	err := s.upload(ctx, "/v1/execs/"+taskID, tunnelID,
+		func(ctx context.Context, send net.Conn) error {
+			defer reader.Close() // The log waits for a reader, and the host can take long.
+
+			return sendOutput(ctx, reader, send, process)
+		})
+	if err != nil {
+		return fmt.Errorf("exec tunnel: %w", err)
+	}
+
+	return nil
+}
+
+// upload opens a tunnel for bytes to the host, and has send write to it. It
+// returns once the host has ended the tunnel too, or with the error of send,
+// whose context also ends when the host resets the tunnel. After an error, the
+// host sees the tunnel end all the same, so what send writes last has to say that
+// it's whole.
+func (s *Session) upload(
+	ctx context.Context, path, tunnelID string, send func(context.Context, net.Conn) error,
+) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	body, send := net.Pipe()
-	defer func() { _, _ = send.Close(), body.Close() }()
+	body, conn := net.Pipe()
+	defer func() { _, _ = conn.Close(), body.Close() }()
 
 	timer := time.AfterFunc(openTimeout, cancel)
-	response, err := s.post(ctx, "/v1/execs/"+taskID, tunnelID, body)
+	response, err := s.post(ctx, path, tunnelID, body)
 
 	timer.Stop()
 
 	if err != nil {
-		return fmt.Errorf("open exec tunnel: %w", err)
+		return fmt.Errorf("open: %w", err)
 	}
 
 	defer func() { _ = response.Close() }()
@@ -98,7 +119,7 @@ func (s *Session) serveOutput(
 	// A reader may pause for any time, so only the end of ctx unblocks a write.
 	defer context.AfterFunc(ctx, func() { _, _ = body.Close(), response.Close() })()
 
-	// Detect a reset even while waiting for output from a quiet command.
+	// Detect a reset even while send has nothing to write.
 	ended := make(chan error, 1)
 
 	go func() {
@@ -108,13 +129,11 @@ func (s *Session) serveOutput(
 		cancel()
 	}()
 
-	failure := sendOutput(ctx, reader, send, process)
-
-	reader.Close() // The log waits for a reader, and the host can take long.
+	failure := send(ctx, conn)
 
 	// net/http can still have output to send. So deliver EOF after it, also after a
 	// failure, and wait for the host to finish the stream. The end of ctx ends that.
-	_ = send.Close()
+	_ = conn.Close()
 
 	err = <-ended
 
@@ -122,7 +141,7 @@ func (s *Session) serveOutput(
 	case failure != nil:
 		return failure
 	case err != nil:
-		return fmt.Errorf("finish exec tunnel: %w", err)
+		return fmt.Errorf("finish: %w", err)
 	default:
 		return nil
 	}

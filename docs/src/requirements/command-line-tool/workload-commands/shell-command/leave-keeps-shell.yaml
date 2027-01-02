@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4z4q43fp0s0104b1hnregs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person leaves `shell` with Ctrl-P and Ctrl-Q, or ends `shell` with a `SIGTERM` or a `SIGINT`
+  system: shell command
+  shall: keep the shell and the programs in it running, and say how to get back to them
+x-afakt-reason: A person who leaves often wants to come back, and leaving shouldn't cost the work in the shell. A closed terminal and a lost network keep the shell too.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  goes-on:
+    method: test
+    level: whole
+    shows: After the keys, a program that ran in the shell is still in the workload's process list.
+  get-back:
+    method: test
+    level: whole
+    shows: "`attach` with the ID from the message reaches the same shell."
+  no-kill:
+    method: test
+    level: part
+    shows: After the keys or one of the signals, afakt doesn't send the shell a `KILL`, also when the workload doesn't answer.
+  message:
+    method: test
+    level: part
+    shows: The message has the ID of the workload and the ID of the command.

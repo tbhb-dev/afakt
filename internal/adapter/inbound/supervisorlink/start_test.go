@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
+	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 const key = "model_socket"
@@ -66,7 +68,7 @@ func newFakes(t *testing.T, listener net.Listener) *fakes {
 		Present:      func(context.Context, ...string) bool { return true },
 		Count:        func(next http.Handler) http.Handler { return next },
 		Checks:       map[string]func(context.Context) bool{},
-		Repositories: nil, Reports: nil, AdmitReport: nil,
+		Repositories: nil, Outputs: nil, Inputs: nil, Reports: nil, AdmitReport: nil,
 	}
 
 	return fake
@@ -100,22 +102,30 @@ func quiet() (*slog.Logger, *bytes.Buffer) {
 	return slog.New(slog.NewTextHandler(&logs, nil)), &logs
 }
 
-// Disabled listeners leave the socket and readiness checks alone.
+// Disabled listeners leave the socket and readiness checks alone, and only a missing path
+// is worth a warning.
 func TestStartOff(t *testing.T) {
 	t.Parallel()
 
-	fake := newFakes(t, new(listening))
-	fake.Enabled = false
+	for path, warning := range map[string]string{
+		"/run/link.sock": "", "": "no absolute path for link.sock",
+	} {
+		fake := newFakes(t, new(listening))
+		fake.Enabled, fake.Path = false, path
 
-	log, logs := quiet()
-	supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
+		log, logs := quiet()
+		supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
 
-	if fake.listened.Load() || len(fake.Checks) != 0 || logs.Len() != 0 {
-		t.Errorf("listened %t, checks %d, log %q", fake.listened.Load(), len(fake.Checks), logs)
+		if fake.listened.Load() || len(fake.Checks) != 0 ||
+			!strings.Contains(logs.String(), warning) || (logs.Len() == 0) != (warning == "") {
+			t.Errorf("%q: listened %t, checks %d, log %q",
+				path, fake.listened.Load(), len(fake.Checks), logs)
+		}
 	}
 }
 
-// A repository still downloads when the server can't answer model requests.
+// A repository still downloads when the server can't answer model requests, and a model
+// request gets told so.
 func TestStartWithoutGateway(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
@@ -139,6 +149,35 @@ func TestStartWithoutGateway(t *testing.T) {
 	if err != nil || !strings.HasPrefix(status, "200 ") || string(data) != "the bundle" {
 		t.Errorf("repository: %s %q, %v", status, data, err)
 	}
+
+	checkNoGateway(t, fixture{client: worker.client, stop: nil, done: nil})
+
+	if !fake.Checks[key](t.Context()) {
+		t.Error("the check isn't true without a gateway")
+	}
+}
+
+// checkNoGateway expects the refusal of a model request, in the form that a harness reads.
+func checkNoGateway(t *testing.T, client fixture) {
+	t.Helper()
+
+	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
+		`gateway-unavailable: this server takes no model requests"}}` + "\n"
+
+	answer, err := client.send(t, route, "hi", nil)
+	if err != nil || answer == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	body, err := io.ReadAll(answer.Body)
+	if err != nil || answer.Body.Close() != nil ||
+		answer.StatusCode != http.StatusServiceUnavailable || string(body) != want ||
+		answer.Header.Get("Content-Type") != "application/json" ||
+		answer.Header.Get("Afakt-Llm-Gateway-Error") != "gateway-unavailable" {
+		t.Errorf("without a gateway: %d %v %q, %v", answer.StatusCode, answer.Header, body, err)
+	}
 }
 
 // A socket that doesn't open or can't be tracked leaves the server running, with a warning
@@ -157,6 +196,12 @@ func TestStartRefused(t *testing.T) {
 		"no socket": {func(fake *fakes) {
 			fake.Listen = func(context.Context, string) (net.Listener, error) {
 				return nil, errRefused
+			}
+		}, false},
+		"no folder": {func(fake *fakes) {
+			file := filepath.Join(filepath.Dir(fake.Path), "file")
+			if os.WriteFile(file, nil, 0o600) == nil {
+				fake.Path = filepath.Join(file, "run", "link.sock")
 			}
 		}, false},
 		"not tracked": {func(fake *fakes) {
@@ -289,14 +334,7 @@ func TestStartCounts(t *testing.T) {
 
 	fake := newFakes(t, nil)
 	fake.Listen = listenUnix
-	fake.Count = func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			running.Add(1)
-			defer running.Add(-1)
-
-			next.ServeHTTP(writer, request)
-		})
-	}
+	fake.Count = counting(&running)
 
 	log, _ := quiet()
 	stop := supervisorlink.Start(t.Context(), log, fake.Options, answer)
@@ -327,4 +365,148 @@ func TestStartCounts(t *testing.T) {
 	if got := running.Load(); got != 0 {
 		t.Errorf("%d requests after the answer, want 0", got)
 	}
+}
+
+// counting is a Count that keeps the number of requests that are being answered.
+func counting(running *atomic.Int32) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			running.Add(1)
+			defer running.Add(-1)
+
+			next.ServeHTTP(writer, request)
+		})
+	}
+}
+
+type saving func(context.Context, worker.Report) error
+
+func (s saving) SaveWorkerReport(ctx context.Context, report worker.Report) error {
+	return s(ctx, report)
+}
+
+const reportRoute = "/v1/worker-reports"
+
+// startReports runs Start with a save of reports, sends a first report, and returns once
+// that's being saved. The channel that it returns closes once the report has an answer or
+// its connection has gone.
+func startReports(
+	t *testing.T, fake *fakes, save saving, saved <-chan struct{},
+) (fixture, func(), <-chan struct{}) {
+	t.Helper()
+
+	fake.Listen, fake.Reports = listenUnix, workers.New(save)
+
+	log, _ := quiet()
+	stop := supervisorlink.Start(t.Context(), log, fake.Options, nil)
+	client := fixture{client: clientTo(fake.Path), stop: nil, done: nil}
+	answered := make(chan struct{})
+
+	go func() {
+		defer close(answered)
+
+		_, _, _ = client.fetch(t, reportRoute, reportBody, nil)
+	}()
+
+	<-saved
+
+	return client, stop, answered
+}
+
+// Reports don't count as the requests that a restart waits for. Once the server takes no
+// more, a report gets no save.
+func TestReportDrain(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	var (
+		running, saves atomic.Int32
+		drained        atomic.Bool
+	)
+
+	saved, release := make(chan struct{}, 2), make(chan struct{})
+	fake := newFakes(t, nil)
+	fake.Count = counting(&running)
+	fake.AdmitReport = func() bool { return !drained.Load() }
+
+	client, stop, answered := startReports(t, fake, func(context.Context, worker.Report) error {
+		saves.Add(1)
+
+		saved <- struct{}{}
+
+		<-release
+
+		return nil
+	}, saved)
+
+	if got := running.Load(); got != 0 {
+		t.Errorf("a report counts as %d requests", got)
+	}
+
+	drained.Store(true)
+	close(release)
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	status, answer, err := client.fetch(t, reportRoute, next, nil)
+
+	stop()
+	<-answered
+
+	if err != nil || status != http.StatusServiceUnavailable ||
+		!strings.Contains(answer, "workers-unavailable") || saves.Load() != 1 {
+		t.Errorf("after the drain: %d %s, %v, %d saves", status, answer, err, saves.Load())
+	}
+}
+
+// A stop cancels a save that's still running, and doesn't return until that save has, also
+// once it has cut the connection.
+func TestStopWaitsForReport(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	saved, release := make(chan struct{}, 1), make(chan struct{})
+	ended := make(chan error, 1)
+	_, stop, answered := startReports(t, newAdmitting(t),
+		func(ctx context.Context, _ worker.Report) error {
+			saved <- struct{}{}
+
+			<-ctx.Done()
+
+			ended <- ctx.Err()
+
+			<-release
+
+			return nil
+		}, saved)
+	stopped := make(chan struct{})
+
+	go func() {
+		defer close(stopped)
+
+		stop()
+	}()
+
+	err := <-ended
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the save: %v", err)
+	}
+
+	<-answered
+
+	select {
+	case <-stopped:
+		t.Error("the stop left a save behind")
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	close(release)
+	<-stopped
+}
+
+// newAdmitting returns options whose server takes every report.
+func newAdmitting(t *testing.T) *fakes {
+	t.Helper()
+
+	fake := newFakes(t, nil)
+	fake.AdmitReport = func() bool { return true }
+
+	return fake
 }

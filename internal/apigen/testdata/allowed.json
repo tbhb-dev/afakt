@@ -5,6 +5,7 @@
   "$defs": {
     "Big": {"description": "d", "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
     "Flag": {"description": "d", "type": "boolean", "default": true, "examples": [false]},
+    "Labels": {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {"type": "string", "maxLength": 16}},
     "List": {"description": "d", "type": "array", "minItems": 0, "maxItems": 10000, "uniqueItems": true, "items": {"type": "string", "enum": ["a"]}},
     "Map": {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 10000, "default": {"$ref": "b.json", "required": ["x"]}},
     "Spec": {
@@ -14,7 +15,7 @@
       "required": ["a", "b"],
       "properties": {
         "a": {"$ref": "#/$defs/Big"},
-        "b": {"$ref": "#/$defs/Big"},
+        "b": {"$ref": "../../core/v1/a.json#/$defs/Big"},
         "c": {"description": "d", "type": "integer", "enum": [9007199254740991]},
         "d": {"description": "d", "type": "string", "minLength": 1, "maxLength": 1048576, "pattern": "^a"}
       }

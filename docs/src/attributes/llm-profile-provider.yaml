@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Provider
+x-afakt-id: 01mb108rdbfzsrkr8f7a7qd9hj
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/llm-profile.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/llm-profiles, fields: [provider]}

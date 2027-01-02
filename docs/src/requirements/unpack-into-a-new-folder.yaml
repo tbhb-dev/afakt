@@ -1,0 +1,56 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb12rf84f6zs5s4v6zw59yyp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: afakt unpacks an archive from a workload for a person
+  system: afakt
+  shall: write only regular files, folders, and relative links that stay inside, all into one new, empty folder, and refuse any other archive as a whole
+x-afakt-reason: A hostile guest may have made the archive, and only this check protects the person's computer during the unpacking.
+x-afakt-relations:
+  derived-from:
+    - "../needs/unattended-without-risk.yaml"
+    - "../content/docs/knowledge/engineering/security/threats/repository-code-on-the-host.md"
+x-afakt-verification:
+  stays-inside:
+    method: test
+    level: part
+    shows: Archives with an absolute path, a `..` in the name of an entry, an absolute link, a link that leads out, and a file under an earlier link each fail. Nothing outside the new folder changes, and the new folder is gone.
+  link-inside:
+    method: test
+    level: part
+    shows: A relative link whose target has a `..` and stays inside arrives unchanged, also when its target comes later in the archive.
+  kinds:
+    method: test
+    level: part
+    shows: An archive with a hard link, a device, or a pipe fails. The files from an honest one belong to the person, without a `setuid` or `setgid` bit.
+  no-repository:
+    method: test
+    level: part
+    shows: Each archive with a `.git`, `.GIT`, or `git~1` fails, at any depth, and as a folder, a file, or a link. A folder of another name fails too if it has `HEAD`, `objects`, and `refs`, or `HEAD` and `commondir`.
+  other-case:
+    method: test
+    level: part
+    shows: On each kind of computer, an archive fails if it has a folder with `head`, `OBJECTS`, `Refs`, and `CONFIG`, or with `Head` and `COMMONDIR`.
+  any-order:
+    method: test
+    level: part
+    shows: The archive with such a folder fails for each order of its entries, also when `HEAD` is the last entry of the archive.
+  new-folder-itself:
+    method: test
+    level: part
+    shows: An archive with `HEAD`, `objects`, and `refs` at its top fails, because the new folder itself would be a repository.
+  limits:
+    method: test
+    level: part
+    shows: A small archive that unpacks to more than 4 GiB, and one with more than 500,000 files, stop at the limit, also if the archive's own numbers are lower.
+  not-empty:
+    method: test
+    level: part
+    shows: A folder that exists already gets an error, and none of its files changes.
+  one-place:
+    method: inspection
+    level: whole
+    shows: Each command that unpacks a workload's archive on a person's computer uses the same code.

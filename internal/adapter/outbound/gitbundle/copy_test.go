@@ -173,17 +173,26 @@ func copyInto(
 func copyGit(t *testing.T, folder string, args ...string) string {
 	t.Helper()
 
+	out, err := tryGit(t, folder, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+
+	return out
+}
+
+// tryGit is copyGit for a command that can fail.
+func tryGit(t *testing.T, folder string, args ...string) (string, error) {
+	t.Helper()
+
 	//nolint:gosec // The test fixture supplies Git's arguments.
 	cmd := exec.CommandContext(t.Context(), "git",
 		append([]string{"-c", "maintenance.auto=false"}, args...)...)
 	cmd.Dir = folder
 
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v: %s", args, err, out)
-	}
 
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), errors.Join(err)
 }
 
 // copyFixture makes a repository with one commit, and a guest that runs its
@@ -202,9 +211,10 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 		t.Fatal(err)
 	}
 
-	copyGit(t, src, "add", "file")
 	copyGit(t, src, "config", "user.name", "Bundle fixture")
 	copyGit(t, src, "config", "user.email", "fixture@example.invalid")
+	copyGit(t, src, "commit", "-qm", "earlier", "--allow-empty")
+	copyGit(t, src, "add", "file")
 	copyGit(t, src, "commit", "-qm", "fixture")
 
 	return copyGuest{Guest: nil, folder: "", killed: false, shell: nil}, src
@@ -265,11 +275,7 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 		t.Fatal(err)
 	}
 
-	if copyGit(t, dest, "symbolic-ref", "--short", "HEAD") != gitbundle.Branch ||
-		copyGit(t, dest, "rev-parse", "HEAD") != commit ||
-		copyGit(t, dest, "status", "--porcelain") != "" || copyGit(t, dest, "remote") != "" {
-		t.Fatal("the copied repository differs from the bundle")
-	}
+	checkDetachedCopy(t, source, dest, commit)
 
 	body, err := fs.ReadFile(os.DirFS(dest), "file")
 	if err != nil || string(body) != "committed\n" {
@@ -284,7 +290,32 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 	}
 
 	copyGit(t, dest, "commit", "-qm", "work", "--allow-empty")
-	t.Log(copyGit(t, dest, "log", "-2", "--format=%s"))
+
+	if copyGit(t, dest, "rev-parse", "HEAD~1") != commit {
+		t.Fatal("a commit in the copy isn't on top of the source's commit")
+	}
+}
+
+// checkDetachedCopy says that dest has the checked-out commit of source under its own
+// ID, with the same history, a detached HEAD, and no ref or remote.
+func checkDetachedCopy(t *testing.T, source, dest, commit string) {
+	t.Helper()
+
+	const log = "--format=%H %an <%ae> %s"
+
+	for _, check := range []struct{ got, want string }{
+		{commit, copyGit(t, source, "rev-parse", "HEAD")},
+		{copyGit(t, dest, "rev-parse", "HEAD"), commit},
+		{copyGit(t, dest, "rev-parse", "--symbolic-full-name", "HEAD"), "HEAD"},
+		{copyGit(t, dest, "log", log), copyGit(t, source, "log", log)},
+		{copyGit(t, dest, "status", "--porcelain"), ""},
+		{copyGit(t, dest, "for-each-ref"), ""},
+		{copyGit(t, dest, "remote"), ""},
+	} {
+		if check.got != check.want {
+			t.Fatalf("the copied repository has %q, want %q", check.got, check.want)
+		}
+	}
 }
 
 func checkInterruptedCopy(
@@ -312,11 +343,18 @@ func checkInterruptedCopy(
 		t.Fatalf("%s at %d: copy must fail before the test deadline, got %v", mode, cut, err)
 	}
 
-	ref := filepath.Join(guest.folder, ".git", "refs", "heads", gitbundle.Branch)
+	head, err := tryGit(t, guest.folder, "--git-dir=.git", "rev-parse", "--verify", "-q",
+		"HEAD^{commit}")
+	if err == nil {
+		t.Fatalf("%s at %d: HEAD of an unfinished copy resolves to %s", mode, cut, head)
+	}
 
-	_, err = os.Stat(ref)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("%s at %d: copy ref must be absent, stat returned %v", mode, cut, err)
+	// The kill came after the checkout, so only the last line of the script was left.
+	if mode == shellKilled {
+		_, err = os.Stat(filepath.Join(guest.folder, "file"))
+		if err != nil {
+			t.Fatalf("the shell ended before the checkout: %v", err)
+		}
 	}
 }
 

@@ -435,8 +435,9 @@ func checkKillError(run *rapid.T, fix *repoCase, err error) {
 func checkRepositoryMessage(run *rapid.T, msg string, subCount int) {
 	run.Helper()
 
-	want := "Copying commit abc123 (50.9 MB), without its history.\n" +
-		"Only what's committed goes along. Everything else in the repository stays on this computer.\n"
+	want := "Copying commit abc123 (50.9 MB) with its history, " +
+		"so earlier commits and their authors go too.\n" +
+		"Everything else in the repository stays on this computer.\n"
 	if !strings.HasPrefix(msg, want) || strings.Contains(msg, "\x1b") {
 		run.Fatalf("unexpected message: %q", msg)
 	}

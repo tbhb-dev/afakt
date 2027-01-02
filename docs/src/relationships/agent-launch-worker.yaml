@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Worker
+x-afakt-id: 01mb286wq9fnr9pbrwyetjz1mx
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/worker.md
+  count: one
+  says: Runs the launch.

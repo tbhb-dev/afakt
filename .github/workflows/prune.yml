@@ -13,7 +13,9 @@ permissions: {}
 jobs:
   prune:
     runs-on: ubuntu-26.04
-    timeout-minutes: 2
+    # A run that has hundreds of releases to delete takes minutes. One that's
+    # cut off goes on with the next release.
+    timeout-minutes: 20
     concurrency: prune-afakt
     permissions:
       contents: write
@@ -23,7 +25,12 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
       - name: Delete old development releases
-        run: python3 ci/release/prune.py
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 ci/release/prune.py

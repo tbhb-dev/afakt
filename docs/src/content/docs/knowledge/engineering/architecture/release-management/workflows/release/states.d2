@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+released: released {
+  style.double-border: true
+}
+dropped: dropped {
+  style.double-border: true
+}
+withdrawn: withdrawn {
+  style.double-border: true
+}
+# Wide enough that the labels of the two edges below it don't overlap.
+describing: describing {
+  width: 330
+}
+fault: "A pull breaks something\nand doesn't say so" {
+  class: fault
+  link: "faults.md#faults"
+  width: 440
+}
+
+start -> proving: open
+start -> withdrawing: "withdrawn\nlater"
+proving -> building: "checks and\nverdicts are there"
+proving -> dropped: "a repair\nhas merged"
+building -> describing: "artifacts and\nevidence are there"
+building -> dropped: "the second\nbuild failed"
+describing -> offering: "has\nnotes"
+describing -> asking: "third problem,\nor a question"
+asking -> describing: "answered"
+describing -> dropped: "wrong version"
+offering -> describing: "ChangesRequested"
+offering -> released: "nothing\nis missing"
+offering -> dropped: "no destination\ngets it"
+offering -> withdrawing: "somebody\nwithdraws it"
+withdrawing -> withdrawn: "no destination\noffers it"
+withdrawn -> fault {
+  class: fault
+}
+dropped -> fault {
+  class: fault
+}

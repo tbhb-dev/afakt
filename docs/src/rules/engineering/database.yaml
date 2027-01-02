@@ -201,16 +201,16 @@ x-afakt-rules:
         shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
   database-029:
     level: must
-    rule: For a new table or a change to data alone, add an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. To change an existing table or constraint while nobody has data to keep, edit the migration that created it. Add a new index on an existing table to that table's migration. Because the store compares only version numbers in `schema_migrations`, an old database skips edits to applied files, so its owner has to delete it and start again.
+    rule: For a new table or a change to data alone, add an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. Do the same to change an existing table if an update has to keep its records. While nobody has data to keep, edit the migration that created the table or constraint, and put a new index into the migration that adds the last column that the index needs. Because the store compares only version numbers in `schema_migrations`, an old database skips edits to applied files, so its owner has to delete it and start again.
     reason: The store applies the files in the order of their names and takes a file's place in that order as its version. A gap or a repeated number would give later files the wrong version. The server doesn't check the numbers or the contents, so nobody learns from it that an old database lacks an edit. It never runs a down file.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
         shows: The first file has the number 1, and each later file has the next number.
       - method: inspection
-        shows: A change to an existing table or constraint edits the migration that created it while nobody has data to keep, and a new index goes in the migration that created its table.
+        shows: While nobody has data to keep, a change to an existing table or constraint edits the migration that created it, and a new index is in the migration that adds the last of its columns.
       - method: inspection
-        shows: A new table or a change to data alone gets a file named with the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
+        shows: A new table, a change to data alone, or a change to a table that has to keep its records gets a file named with the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
   database-030:
     level: should
     rule: Keep each migration file to one change, such as one new table with its constraints and indexes.
@@ -417,6 +417,7 @@ x-afakt-retired-rules:
   - database-036
 x-afakt-exceptions:
   - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
+  - "`database-020`: `record_revisions.record_id` and `record_revisions.actor_id` don't declare a foreign key, because the kind in the same row says which table each one points into."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/database.md

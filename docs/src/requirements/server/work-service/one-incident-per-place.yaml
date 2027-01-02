@@ -17,7 +17,7 @@ x-afakt-verification:
   three-alarms:
     method: test
     level: part
-    shows: Within a minute, three alarms about one service arrive. There's one incident with three signals, and one launch works on it.
+    shows: Within a minute, three alarms about one service arrive. There's one incident with three signals, and one agent works on it.
   second-place:
     method: test
     level: part

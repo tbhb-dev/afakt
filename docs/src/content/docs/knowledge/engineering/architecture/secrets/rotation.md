@@ -18,6 +18,9 @@ x-afakt-paths:
   - internal/adapter/outbound/secretprovider/agylogin/
   - internal/adapter/outbound/secretprovider/codexlogin/
   - internal/app/secrets/creator.go
+  - internal/modules/secrets/internal/adapters/agylogin/
+  - internal/modules/secrets/internal/adapters/codexlogin/
+  - internal/modules/secrets/internal/app/secret_create.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
@@ -38,7 +41,7 @@ To give a secret a new value, a person **rotates** it. The server also does it a
 
 ## Versions
 
-Each value is one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
+Each value is the encoded [`data`](types.md#data), in one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
 
 1. Check that it holds the database lock. Share the renewal with other callers for the same secret.
 2. Read the current value through an audited profile grant. Have `agy` or Codex renew it in a private temporary home.
@@ -49,6 +52,8 @@ Each value is one immutable item in the [store](stores.md). The database record 
 ## Sign-ins that change in use
 
 Through an `agy` or `codex` profile, a request starts renewal when its access token has less than four minutes left, or has ended. [`agy`](providers.md#renewing-agys-sign-in) gets 45 seconds to renew it, and [Codex](providers.md#renewing-codexs-sign-in) five minutes. Workloads receive only the placeholder credential.
+
+**A renewal doesn't lose a sign-in,** because the vendor accepts a refresh token only once. Before the tool runs, the saved `data` has to fit its schema, and the store has to take the longest item that a renewal can make, about 192 KiB. Afterward, the limit for new secrets doesn't apply: the server saves the file byte for byte, also if the encoded `data` is over 32 KiB.
 
 The end of an access token isn't the end of the sign-in. After two weeks without the server, the next request renews it.
 
@@ -77,25 +82,27 @@ At its start, the server looks at each item in the store that has no record. A `
 
 Before renewing a used sign-in, the server looks for saved items newer than its record. It promotes the newest saved version and deletes the older items. A database error that leaves the result of the move uncertain leaves both items in the store until the server can read the record again.
 
-If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the keychain, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
+If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the store, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
 
 ## Rotation by a person
 
 [`afakt secret rotate`](../../../../manual/reference/commands/afakt/afakt-secret-rotate.1.md) is a future command. Its design uses the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
+- **A running workload gets the new value** (planned). The server sends it to each instance that has an entry for the secret. The next request uses it, and requests that run finish with the old one. Until RFC-0019's [step for renewal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), a running workload keeps the old value.
+- **A signing key is different.** Instances that already run [keep signing with the old one](../../../rfcs/0009-credential-brokering/signing.md#the-secret-type-ssh-key) until they end (proposed), unless somebody deletes the secret.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
 - **To replace a GitHub packages token,** create a new token at GitHub, store it under a new name, and revoke the old token when you no longer need it.
 
 ## Expiry
 
-Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
+Once an hour, the server compares `expiresAt` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
 
 ## Deletion
 
 `afakt secret delete` refuses while a profile or a setting refers to the secret, unless the caller adds `--force`. Then the server takes these steps (proposed):
 
-1. **It ends every [grant](access.md#grants) of the secret in its memory, and gives out no new one.** The gateway drops the value. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents).
+1. **It ends every [grant](access.md#grants) of the secret in its memory, and gives out no new one.** The gateway drops the value. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents). Requests with a [workload's entry](access.md#values-for-the-entries-of-a-workload) don't finish (planned): their proxy ends them, because a clone can run for a long time.
 2. **It deletes every item of the secret from the store,** also a new one from a refresh. If a refresh still runs, it can't write another one.
 3. It sets the state to `deleted` and writes the [audit record](../audit/writing.md#effect-first), in one transaction. The name is free again.
 
@@ -105,7 +112,7 @@ The secret's record remains, and its audit records do [for their time](../audit/
 
 **What if the server restarts before the database knows?** The record still says that the secret is ready. Its value is gone, so no grant can load it, and the state becomes `missing`. If the store didn't answer either, the secret works again after the restart. The command says that too, and the person repeats it.
 
-Keeping the value until the last launch ends lost, because `--force` should stop the use.
+Keeping the value until the last launch ends lost, because `--force` should stop the use. Until somebody builds withdrawal, only the end of a workload takes a value back from its proxy.
 
 ## Open questions
 

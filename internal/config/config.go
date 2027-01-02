@@ -35,10 +35,15 @@ type Config struct {
 	Source     string
 	WorkerName string
 	Server     Server
+	Worker     Worker
 
 	Version string
 
 	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
+
+	// SecretKeyFile has the key of the store for secrets in the database. Without
+	// it, the server keeps them in the system's store.
+	SecretKeyFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -51,7 +56,10 @@ var (
 	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
 
-const webPort = 8082 // The web UI's default, beside 8080 and 8081.
+const (
+	webPort     = 8082 // The web UI's default, beside 8080 and 8081.
+	webhookPort = 8084 // 8083 is for artifacts.localhost.
+)
 
 func defaults(defaultPort uint16) Config {
 	var paths folders.Folders
@@ -62,11 +70,13 @@ func defaults(defaultPort uint16) Config {
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",
 		WebhookSecretFile: "",
+		SecretKeyFile:     "",
 		Version:           "",
 
 		Port:       defaultPort,
 		Source:     "default",
 		WorkerName: "",
+		Worker:     defaultWorker(),
 		Server: Server{
 			Socket:               "",
 			API:                  "127.0.0.1",
@@ -74,6 +84,8 @@ func defaults(defaultPort uint16) Config {
 			WebOrigin:            "",
 			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
 			WebPort:              webPort,
+			WebhookAddress:       "",
+			WebhookPort:          webhookPort,
 		},
 	}
 }
@@ -163,6 +175,7 @@ func (c *Config) load(
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
 	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
 	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
+	c.SecretKeyFile, _ = lookup("AFAKT_SECRET_KEY_FILE")
 
 	if name, ok := changed["name"]; ok {
 		invalid = c.loadWorkerName(invalid, name)
@@ -350,22 +363,27 @@ func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 		Server  *Server  `toml:"server"`
 		Storage *storage `toml:"storage"`
 		Port    *uint16  `toml:"port"`
+		Worker  *Worker  `toml:"worker"`
 	}
 
 	if !committed {
 		file.Addresses = &cfg.Addresses
 		file.Server = &cfg.Server
+		file.Worker = &cfg.Worker
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
-		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
+		return decodeError(source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil) {
-		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
+	listeners := file.Server != nil || file.Addresses != nil
+
+	err = cfg.checkTables(committed, listeners, file.Worker != nil)
+	if err != nil {
+		return fmt.Errorf("config file (%s): %w", source, err)
 	}
 
 	if file.Port != nil {

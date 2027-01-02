@@ -21,7 +21,7 @@ func TestWorkerReport(t *testing.T) {
 			"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 			"capacity":{"cpus":12,"memory":"64GiB","workloads":1},
 			"allocatable":{"cpus":12,"memory":"56GiB","workloads":1},
-			"workload_overhead":{"memory":"512MiB"},"conditions":[` + ready + `]}`
+			"workloadOverhead":{"memory":"512MiB"},"conditions":[` + ready + `]}`
 	)
 
 	checker, err := wirecheck.New(serverv1.Schemas)
@@ -48,7 +48,7 @@ func TestWorkerReport(t *testing.T) {
 		{`"true"`, "true"},
 		{`"hypervisor"`, `"other":"x","hypervisor"`},
 		{`"sequence":17,`, ""},
-		{`"workload_overhead":{"memory":"512MiB"},`, ""},
+		{`"workloadOverhead":{"memory":"512MiB"},`, ""},
 		{"512MiB", "-1GiB"},
 		{"studio", "1bad"},
 	} {

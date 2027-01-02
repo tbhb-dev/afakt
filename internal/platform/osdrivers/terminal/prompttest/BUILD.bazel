@@ -1,0 +1,24 @@
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+repo_files()
+
+go_test(
+    name = "prompttest_test",
+    srcs = [
+        "prompt_windows_test.go",
+        "report_windows_test.go",
+    ],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/platform/cliprompt",
+            "//internal/platform/osdrivers/terminal",
+            "//vendor/github.com/charmbracelet/x/windows",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

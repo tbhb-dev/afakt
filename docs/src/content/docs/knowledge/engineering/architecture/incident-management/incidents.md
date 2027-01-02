@@ -129,7 +129,7 @@ Copies that people installed earlier still have the fault. afakt can't replace t
 afakt closes a `restored` incident as soon as it meets these conditions:
 
 1. The time to watch is over.
-2. There's a [problem](../problem-management/problems.md) for the cause, or a `defect` that somebody other than the responder has approved. A sentence in a note isn't enough. If the same thing happens again, afakt opens a problem anyway.
+2. There's a [problem](../problem-management/problems.md) for the cause, or a `Defect` that somebody other than the responder has approved. A sentence in a note isn't enough. If the same thing happens again, afakt opens a problem anyway, once the product works again.
 3. Each temporary step has a change or a work item that ends it.
 4. It has a summary.
 
@@ -145,7 +145,7 @@ The timeline shows what happened to the product, and what somebody did about it.
 - **An entry says when something happened, and when afakt learned about it.** A long time between them means that an alarm is missing.
 - **Nobody edits a note.** A correction is a new one.
 - **No secrets or private data go into a note.** Link to the log instead.
-- **afakt keeps the logs and measurements behind it** while a problem needs the incident.
+- **afakt keeps the logs and measurements behind it** while a problem needs the incident. After a [merge](workflows/incident/signals.md#duplicate-incidents), that includes the ones of the later incident.
 
 The responder writes the summary once the incident is `restored`. It says who had trouble and for how long, which step helped, and what's still temporary. Whoever looks for the cause starts from the timeline, because a summary picks one version of the story.
 

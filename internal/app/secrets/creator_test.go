@@ -4,6 +4,7 @@
 package secrets_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -47,7 +48,7 @@ type fakeProvider struct {
 	checks         atomic.Int32
 }
 
-func (p *fakeProvider) Clean(value secret.Bytes) (secret.Result, error) {
+func (p *fakeProvider) Complete(data secret.Data) (secret.Result, error) {
 	if p.boom {
 		panic(madeUpValue)
 	} else if p.err != nil {
@@ -55,13 +56,13 @@ func (p *fakeProvider) Clean(value secret.Bytes) (secret.Result, error) {
 	}
 
 	return secret.Result{
-		Value: value, Account: secret.Account{Name: "", Expires: time.Time{}},
+		Data: data, Account: secret.Account{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
 
 func (p *fakeProvider) Check(
-	context.Context, string, secret.Bytes,
+	context.Context, string, secret.Data,
 ) (secret.Account, error) {
 	p.checks.Add(1)
 
@@ -114,7 +115,7 @@ func newReq(data []byte, skip bool) secrets.NewSecret {
 	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secret.ClaudeCodeOAuthToken
 
 	return secrets.NewSecret{
-		Record: rec, Value: secret.NewBytes(data), SkipCheck: skip, Actor: "uid:501",
+		Record: rec, Data: dataOf(rec.Type, string(data)), SkipCheck: skip, Actor: "uid:501",
 	}
 }
 
@@ -210,9 +211,15 @@ func TestCreatorPreconditions(t *testing.T) {
 
 	val := []byte(madeUpValue)
 
-	assertCreate(t, newCFix(), newReq(nil, false), secrets.ErrEmptyValue, 0)
-	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), secret.ErrSecretTooLarge, 0)
-	assertCreate(t, newCFix(), newReq(make([]byte, limit), false), nil, 1)
+	_, emptyErr := newCFix().cr.Create(t.Context(), newReq(nil, false))
+	if !hasCode(emptyErr, secret.ValueInvalid) {
+		t.Fatalf("empty: %v", emptyErr)
+	}
+
+	// The limit counts for the encoded data, which has the field's name too.
+	largest := bytes.Repeat([]byte("x"), limit-len(`{"token":""}`))
+	assertCreate(t, newCFix(), newReq(append(largest, 'x'), false), secret.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(largest, false), nil, 1)
 
 	fix := newCFix()
 	fix.homes.remErr = errDown
@@ -223,7 +230,7 @@ func TestCreatorPreconditions(t *testing.T) {
 	}
 
 	req := newReq(val, false)
-	req.Record.Type = secret.CodexLogin
+	req.Record.Type, req.Data = secret.CodexLogin, dataOf(secret.CodexLogin, madeUpValue)
 	assertCreate(t, newCFix(), req, secrets.ErrTypeUnavailable, 0)
 
 	fix = newCFix()
@@ -274,7 +281,8 @@ func TestCreatorPrepare(t *testing.T) {
 
 		found := err == nil && tool == "/home/tool"
 		if found != (test.code == "") || !found && (tool != "" || !hasCode(err, test.code)) ||
-			fix.homes.active.Load() != 0 || len(fix.database.records) != 0 {
+			fix.homes.active.Load() != 0 || len(fix.database.records) != 0 ||
+			len(fix.database.entries) != 0 {
 			t.Fatalf("%q: Prepare() = %q, %v", test.code, tool, err)
 		}
 
@@ -481,6 +489,37 @@ func TestCreatorSaveAfterCancel(t *testing.T) {
 	}
 
 	fix.check(t, 1, err)
+}
+
+// trimming cuts the space around a token, as a provider's Complete can.
+type trimming struct{ secrets.Provider }
+
+func (trimming) Complete(data secret.Data) (secret.Result, error) {
+	var result secret.Result
+
+	result.Data = secret.TextData("token", strings.TrimSpace(data.Text("token")))
+
+	return result, nil
+}
+
+// The store has what the provider completed, and not what the request had.
+func TestCreatorStoresTheCompletedData(t *testing.T) {
+	t.Parallel()
+
+	for _, skip := range []bool{false, true} {
+		fix := newCFix()
+		cr := secrets.NewCreator(fix.service, oneProv(trimming{fix.prov}), fix.homes, nil)
+
+		got, err := cr.Create(t.Context(), newReq([]byte(" "+madeUpValue+"\n"), skip))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		kept, err := fix.values.Get(t.Context(), secret.Key("d1", got.ID, 1))
+		if err != nil || string(kept) != `{"token":"`+madeUpValue+`"}` {
+			t.Errorf("skip %t: stored %q, %v", skip, kept, err)
+		}
+	}
 }
 
 func TestCreatorRequiresPackagesCheck(t *testing.T) {

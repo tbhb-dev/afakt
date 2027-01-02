@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy7ewq93mwmp19n3kjn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload's input names another workload without a digest
+  system: server
+  shall: pick the digest of the newest output at the creation and record it
+x-afakt-reason: A second try would otherwise work with other files than the first.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  later-output:
+    method: test
+    level: part
+    shows: The source writes a newer output after the creation. The workload's `status.input` still names the earlier digest.
+  given:
+    method: test
+    level: part
+    shows: With a digest in the spec, the server uses that one.

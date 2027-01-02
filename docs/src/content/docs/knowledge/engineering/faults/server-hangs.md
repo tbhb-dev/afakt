@@ -61,6 +61,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
+  - file: internal/support/health/health.go
+    names: [Handler, Run]
   - file: internal/app/watchdog/watchdog.go
     names: [Run, requestDump, restart, look, recall]
   - file: internal/adapter/outbound/watchdogrecord/watchdogrecord.go
@@ -103,7 +105,7 @@ The API and model requests fail until the server resumes or someone restarts it.
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
-Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest connection.
+Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest-supervisor connection.
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
@@ -120,7 +122,7 @@ A service manager can refuse a request. It can also be too slow, because a run a
 
 A reply of the wrong form is one with a status other than 200, or without JSON that has a process number above 0 in its first 4 KiB. afakt's server doesn't send such a reply. Either another program has the port, or something broke the server.
 
-Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux has no driver for the service manager, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
+Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux had no driver for the service manager then, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
 
 ## Prevention
 
@@ -129,6 +131,8 @@ The HTTP API has a 5-second read and write limit, so a slow API client can't hol
 ## Detection
 
 When an agent's program gives up, it shows `server-hung: the afakt server isn't answering model requests`. `afakt llm profile create` fails after 10 seconds with `server-timeout: The afakt server took too long to answer`. `workload create` and `run` with `--llm-profile` fail this way after 45 seconds.
+
+A named worker waits 20 seconds for the answer to a report, and then logs `worker report failed` with `The afakt server took too long to answer`. It goes on running and tries again ten seconds after each failure. Once the server goes on, the next report gets through.
 
 The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout. The check can miss a stuck request handler when the server still answers HTTP/2 pings.
 

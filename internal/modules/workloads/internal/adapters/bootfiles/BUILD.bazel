@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "bootfiles",
+    srcs = [
+        "bootfiles.go",
+        "credentials.go",
+        "doc.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/platform/spiffe/guestcheck",
+        "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
+    ],
+)
+
+go_test(
+    name = "bootfiles_test",
+    srcs = ["bootfiles_internal_test.go"],
+    embed = [":bootfiles"],
+    deps = ["//internal/platform/spiffe/guestcheck"],
+)

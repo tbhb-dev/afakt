@@ -60,11 +60,11 @@ x-afakt-rules:
         shows: Every flag, variable, file, request, or message goes through a parser that caps its length and enforces its type and limits, before any other code uses the value.
   security-007:
     level: must
-    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. Only two kinds of routes may answer anyone. One is a health check. The other is a read-only route that a design lists as open, on an address that only the same computer or a private network can use.
+    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. Only two kinds of routes may answer anyone. One is a health check. The other is a page of the web UI, with the read-only routes that it needs, if an approved design lists it as open. Its address must be one that only the same computer or a private network can use.
     reason: A request from an unknown party must not change state.
     verification:
       - method: inspection
-        shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, except on a health route, such as `GET /healthz` with its status and process ID, and on a route that the design of its listener lists as open.
+        shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, except on a health route, such as `GET /healthz` with its status and process ID, and on a route of a web UI page that an approved design lists as open.
       - method: inspection
         shows: Each route on such a list only reads, and nobody outside the same computer or a private network can use its address.
   security-008:
@@ -115,12 +115,21 @@ x-afakt-rules:
         program: //internal/app/llmgateway:llmgateway_test
         shows: Between a recorded request of Claude Code and what the gateway passes on, only the token and the lines for HTTP's own connection differ.
       - method: test
-        program: //internal/bootstrap/server:server_test
-        shows: An answer keeps every header and value, and the bytes of its body, from the provider to the harness, and nothing between them adds any.
+        program: //internal/adapter/outbound/llmupstream:llmupstream_test
+        shows: An answer comes from the provider with each value of each header, and the bytes of its body.
+      - method: test
+        program: //internal/app/llmgateway:llmgateway_test
+        shows: The gateway passes an answer's status, headers, and body on as they were, and doesn't add a header.
+      - method: test
+        program: //internal/adapter/outbound/llmlink:llmlink_test
+        shows: The link from a workload to the server keeps every value of a header, and the bytes of a compressed body.
+      - method: test
+        program: //internal/adapter/inbound/llmproxy:llmproxy_test
+        shows: The model proxy gives the harness every header and value of the server's answer, and doesn't add another.
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
-  - "`security-010`: `files.MakePrivate` and `files.OwnedDir` in the files driver for Windows make a new folder first and set its access list right after. For that moment, the list of the folder above it applies, so another account that it lets in could open the new folder. afakt hasn't put anything there yet. Go's `os` package can't set a list, so a fix has to call Windows directly. This exception ends with the fix in tbhb-dev/afakt#1533."
+  - "`security-010`: on Windows, `files.MakePrivate` and `files.OwnedDir` make an empty folder first and set its access list right after, before afakt puts anything private there. For that moment, the list of the folder above it applies. Go's `os` package can't set a list, and the user [trusts every account](../../content/docs/knowledge/engineering/security/assumptions/trusted-computers.md) on the computer."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/security.md

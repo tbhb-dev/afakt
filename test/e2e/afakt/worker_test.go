@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"syscall"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -24,27 +25,58 @@ type workerEntry struct {
 	Worker  string `json:"worker"`
 }
 
+// awaitedLog keeps a log, and closes seen once text is in it.
+type awaitedLog struct {
+	bytes.Buffer
+
+	text  string
+	found bool
+	seen  chan struct{}
+}
+
+func (l *awaitedLog) Write(part []byte) (int, error) {
+	_, _ = l.Buffer.Write(part) // It never gives an error.
+
+	if !l.found && bytes.Contains(l.Bytes(), []byte(l.text)) {
+		l.found = true
+		close(l.seen)
+	}
+
+	return len(part), nil
+}
+
 // By default, Temporal's library writes its log as text to standard output. Only
 // the whole program shows that nothing goes there.
 func TestNamedWorkerLog(t *testing.T) {
 	t.Parallel()
 
 	if !isDarwin {
-		t.Skip("A named worker needs a Mac.")
+		t.Skip("Only a named worker on a Mac polls Temporal.")
 	}
 
 	folder := shortFolder(t)
 	program := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	temporal, _ := startService(t, serverCommand(t.Context(), program, folder, "0"), io.Discard)
+	temporal, _ := startService(t, serverCommand(t.Context(), program, folder), io.Discard)
 
 	program = testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
-	worker := serverCommand(t.Context(), program, folder, "0", "--name=alpha",
+	worker := serverCommand(t.Context(), program, folder, "--name=alpha",
 		"--temporal-address="+temporal.Temporal, "--temporal-namespace="+temporal.Namespace)
 
-	var out, log bytes.Buffer
+	var out bytes.Buffer
+
+	log := &awaitedLog{
+		Buffer: bytes.Buffer{}, text: "Started Worker", found: false, seen: make(chan struct{}),
+	}
 
 	worker.Stdout = &out
-	_, ended := startService(t, worker, &log)
+	_, ended := startService(t, worker, log)
+
+	// A worker listens before it polls, so a stop right then would leave out both lines.
+	select {
+	case <-log.seen:
+	case <-time.After(time.Minute):
+		t.Fatal("the worker didn't start to poll within a minute")
+	}
 
 	err := errors.Join(worker.Process.Signal(syscall.SIGTERM), <-ended, worker.Wait())
 	if err != nil || out.Len() != 0 {
@@ -53,7 +85,7 @@ func TestNamedWorkerLog(t *testing.T) {
 
 	seen := make(map[workerEntry]bool)
 
-	for decoder := json.NewDecoder(&log); err == nil; {
+	for decoder := json.NewDecoder(log); err == nil; {
 		var entry workerEntry
 
 		err = decoder.Decode(&entry)

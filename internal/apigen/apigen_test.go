@@ -44,16 +44,23 @@ func load(t *testing.T, folder, file string, value any) {
 func documents(t *testing.T, files schemas) (string, string, error) {
 	t.Helper()
 
+	return documentsOf(t, "core/v1", files)
+}
+
+// documentsOf is documents for the files as another folder.
+func documentsOf(t *testing.T, folder string, files schemas) (string, string, error) {
+	t.Helper()
+
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
-	api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+	api := fstest.MapFS{rulesFile: mapFile(lint)}
 	for file, data := range files {
-		api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
+		api[folder+"/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
 
-	published, openapi, err := apigen.Documents(api, "core/v1")
+	published, openapi, err := apigen.Documents(api, folder)
 
 	return string(published), string(openapi), err
 }
@@ -95,19 +102,28 @@ func TestAllows(t *testing.T) {
 
 	load(t, "testdata", "allowed.json", &allowed)
 
-	got, err := merge(t, schemas{"a.json": allowed})
+	got, openapi, err := documents(t, schemas{"a.json": allowed})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, want := range []string{
+		`"propertyNames":{"pattern":"^[a-z]{1,8}$"}`,
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
-		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
+		`{"default":1e400,"description":"d","enum":["1e9999999"],"maxLength":1e1,"type":"string"}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
 		}
+	}
+
+	// OpenAPI 3.0 has no propertyNames, so the map in that document holds only these keys.
+	const labels = `"Labels":{"additionalProperties":{"maxLength":16,"type":"string"},` +
+		`"description":"d","maxProperties":2,"type":"object"}`
+
+	if !strings.Contains(openapi, labels) {
+		t.Errorf("want %s in %s", labels, openapi)
 	}
 }
 
@@ -123,6 +139,52 @@ func TestRefuses(t *testing.T) {
 		_, err := merge(t, files)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want an error with %q, got %v", want, err)
+		}
+	}
+}
+
+// Safety: each folder refuses the other folders' case of a field's name, at any depth.
+func TestFieldNames(t *testing.T) {
+	t.Parallel()
+
+	const flag = `{"description":"d","type":"boolean"}`
+
+	object := func(name, inner string) string {
+		return `{"description":"d","type":"object","additionalProperties":false,` +
+			`"properties":{"` + name + `":` + inner + `}}`
+	}
+
+	for folder, names := range map[string]struct{ allowed, refused []string }{
+		"server/v1": {
+			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
+			[]string{"exit_code", "_meta", "ExitCode", "launchId", "secretIds", "workloadIdAt"},
+		},
+		"events/v1": {[]string{"specversion", "repositoryID"}, []string{"repository_id", "repositoryId"}},
+		"guest/v1":  {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
+	} {
+		check := func(name string, refused bool) {
+			for _, definition := range []string{
+				object(name, flag),
+				object("a", object(name, flag)),
+				`{"description":"d","type":"array","maxItems":1,"items":` + object(name, flag) + `}`,
+			} {
+				source := `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+					`"$id":"https://schemas.afakt.dev/` + folder + `/a.json","title":"A",` +
+					`"$defs":{"A":` + definition + `}}`
+
+				_, _, err := documentsOf(t, folder, schemas{"a.json": []byte(source)})
+				if (err != nil) != refused {
+					t.Errorf("%s with %s: %v", folder, definition, err)
+				}
+			}
+		}
+
+		for _, name := range names.allowed {
+			check(name, false)
+		}
+
+		for _, name := range names.refused {
+			check(name, true)
 		}
 	}
 }
@@ -143,13 +205,13 @@ func TestPaths(t *testing.T) {
 	load(t, "testdata", "paths.json", &operations)
 	load(t, "testdata", "refused_paths.json", &folders)
 
-	_, got, err := documents(t, schemas{"a.json": []byte(boolean), "paths/a.json": operations})
+	_, got, err := documents(t, schemas{typeFile: []byte(boolean), "paths/a.json": operations})
 	if err != nil || !strings.Contains(got, `"paths":{"/x":{"get":{"operationId":"a",`) {
 		t.Errorf("want the path, got %s and %v", got, err)
 	}
 
 	for want, files := range folders {
-		files["a.json"] = []byte(boolean)
+		files[typeFile] = []byte(boolean)
 
 		_, _, err = documents(t, files)
 		if err == nil || !strings.HasSuffix(err.Error(), want) {
@@ -180,10 +242,10 @@ func TestDocuments(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	api := fstest.MapFS{
-		"lint.json":      {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		rulesFile:        mapFile(lint),
 		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
 	}
 
@@ -336,7 +398,7 @@ func TestEveryRuleRefuses(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	texts := cases(t)
 	documents := make([]any, 0, len(texts))

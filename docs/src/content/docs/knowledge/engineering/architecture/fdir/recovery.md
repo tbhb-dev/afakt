@@ -48,7 +48,7 @@ Each subsystem registers its actions at the start. For a part on another compute
 
 Running workloads keep going through any of the three, because each has a process of its own. On each computer, the service manager starts `afakt-server` or `afakt-worker`, which become separate programs. A worker doesn't depend on the server for its restart.
 
-**Restarting the server isn't safe yet.** With a folder for data, the built-in Temporal keeps its jobs in a file, and a test shows that a waiting one goes on after a stop and a start. No test shows yet that the jobs are still there after the server ends by force, or that a running worker goes on with the new server. A queued launch with a repository [fails after each restart](../../faults/server-crash.md#effect). Without a folder, a restart still [clears all jobs](../../faults/agent-result-lost.md). Until tests show that a restart is safe, this step is for the agent or person who has the alarm. A server that hangs is different, and the [watchdog](watchdog.md) restarts it.
+**Restarting the server isn't safe yet.** With a folder for data, the built-in Temporal keeps its jobs in a file. Tests show that a waiting one goes on after a stop or a `SIGKILL` and a new start, that a finished launch keeps its result, and that a running worker goes on with the new server. But a running launch [ends as `lost`](../../faults/remote-worker-unavailable.md#cause) when the server is away for more than some seconds. A queued launch with a repository [fails after each restart](../../faults/server-crash.md#effect). Without a folder, a restart still [clears all jobs](../../faults/agent-result-lost.md). Until tests show that a restart is safe, this step is for the agent or person who has the alarm. A server that hangs is different, and the [watchdog](watchdog.md) restarts it.
 
 Trying the smallest restart first comes from research at Stanford on [microreboots](https://www.usenix.org/legacy/event/osdi04/tech/full_papers/candea/candea_html/). A small restart is so cheap that trying it makes sense even if it may not help (sections 1 and 4).
 
@@ -83,7 +83,7 @@ Automatic recovery can do harm by itself. It can restart something forever, or d
 | --- | --- |
 | Each action runs once for a fault. Then the checks decide. | An action that didn't help won't help the second time. |
 | One action at a time for a subject, and for anything that it shares | That way, two actions can't work against each other. |
-| One worker's computer at a time | A wrong action can't take them all down. |
+| One host at a time | A wrong action can't take them all down. |
 | The same action on the same subject three times in an hour, and the server once in an hour | Something that keeps coming back isn't fixed. |
 
 At a limit, the fault manager raises an alarm, and the restriction stays. The count for the server's restart is in a file, because it has to still be there after that restart. Erlang's supervisors have [the same kind of limit](https://www.erlang.org/doc/system/sup_princ.html): after more restarts in a short time than they allow, they give up and hand the problem one level up.

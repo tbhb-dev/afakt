@@ -37,8 +37,8 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there, and `forbidigo` doesn't find `fmt.Print*` there, or `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv` in a command leaf."
       - method: test
-        program: //internal/cmdutil:cmdutil_test
-        shows: No file under `internal/cmd/` uses `os.Stdout`, `os.Stderr`, `fmt.Print*`, or the default logger.
+        program: //:golangci_lint_test
+        shows: "Outside tests, `forbidigo` doesn't find `fmt.Print*`, `os.Stdout`, `os.Stderr`, or the default logger under `internal/cmd/`."
   go-004:
     level: must
     rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, and `golines` with max line length 100).
@@ -94,7 +94,7 @@ x-afakt-rules:
         shows: Each function in the Go targets of the rules module has a caller in a program or a test.
       - method: test
         program: //:deadcode_test
-        shows: On Linux, a program of the root module, and not only a test, reaches each function outside `test/lint/unused.txt`, and none of those on that list.
+        shows: On Linux, a program of the root module, and not only a test, reaches each function outside `test/lint/unused.txt` and none of those on that list, except in `internal/modules/`, `internal/platform/`, `internal/httpapi/`, `internal/guestclient/`, and `sdk/`, which the test skips until the new programs replace the old ones, with tbhb-dev/afakt#3013, and for which nobody adds entries.
       - method: inspection
         shows: "In a new Go module, or after a change to the configuration of these checks, the `srcs` of the lint and dead-code tests have all the module's Go targets, its `.golangci.yml` keeps `default: all`, and `go_sdk.nogo` in `MODULE.bazel` includes the module's targets outside `vendor/` and the fixtures, with `vet = True` on the `nogo` target."
   go-007:
@@ -106,12 +106,12 @@ x-afakt-rules:
         shows: A new lint that asks for a type or a resolved symbol is an analyzer in the `deps` of `//:nogo`, and one that only matches syntax is a rule file under `rules/lint/ast_grep/rules/`.
   go-008:
     level: must
-    rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count.
+    rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count, and neither do paths that the Actions variable `PR_SIZE_EXEMPT` matches.
     reason: Small pull requests remain reviewable and isolate failures.
     verification:
       - method: test
         program: af pr size
-        shows: The lines that the pull request adds stay within both limits, without counting generated files and the paths that `main` leaves out.
+        shows: The lines that the pull request adds stay within both limits, without counting generated files and the paths that `main` or the variable leaves out.
   go-009:
     level: must
     rule: Cap non-test Go source files at 400 code lines and Go test files at 800 code lines, moving excess test cases to `testdata/`.
@@ -172,7 +172,7 @@ x-afakt-rules:
       - method: inspection
         shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
 x-afakt-exceptions:
-  - "`go-002`, `go-004`, `go-006`, `go-009`, `go-011`, and [`bazel-007`](bazel.yaml#bazel-007): eight older files in `rules/go` may keep their present form. They're `main.go` and `main_test.go` in `private/driver`, `private/gomutants`, and `tools`, and `checksums.go` and `checksums_test.go` in `tools/sdkchecksums`. In `.golangci.yml`, an entry for each pair lists the linters that skip it. The formatters leave out the pair in `private/gomutants`, which also stays over the limits of `go-009`, at about 544 and 1,213 code lines. Splitting the two takes about three pull requests, and tbhb-dev/afakt#1797 splits both files. A reviewer doesn't check what the linters skip. Whoever next changes how one of these files behaves deletes its entry or shortens it. A new file never gets an entry."
+  - "`go-002`, `go-004`, `go-006`, `go-009`, `go-011`, and [`bazel-007`](bazel.yaml#bazel-007): eight older files in `rules/go` may keep their present form. They're `main.go` and `main_test.go` in `private/driver`, `private/gomutants`, and `tools`, and `checksums.go` and `checksums_test.go` in `tools/sdkchecksums`. In `.golangci.yml`, an entry for each pair lists the linters that skip it. The formatters leave out the pair in `private/gomutants`, which also stays over the limits of `go-009`, at about 544 and 1,213 code lines. Splitting the two takes about three pull requests, and tbhb-dev/afakt#1797 splits both files. A reviewer reads the changed lines in them like any others. Whoever next changes how one of these files behaves deletes its entry or shortens it. A new file never gets an entry."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/go.md

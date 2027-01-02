@@ -17,13 +17,15 @@ x-afakt-code:
   - file: internal/support/guestconn/message.go
     names: [MaxMessage, ReadMessage]
   - file: internal/support/guestconn/tunnel.go
-    names: [MaxPayload, ReadOutput]
+    names: [MaxPayload, ReadOutput, ReadTransfer]
   - file: internal/adapter/inbound/guestconn/guard.go
     names: [maxFrameBytes, maxFramesPerSecond]
   - file: internal/adapter/inbound/guestconn/session.go
     names: [maxStreams]
   - file: internal/adapter/inbound/guestconn/control.go
     names: [abandonedSet, maxAbandoned]
+  - file: internal/adapter/inbound/guestconn/transfer.go
+    names: [MaxPatch, patchLimit, transfer]
 x-afakt-values:
   - text: 64 KiB
     file: internal/support/guestconn/message.go
@@ -43,6 +45,12 @@ x-afakt-values:
   - text: 4,096 abandoned calls
     file: internal/adapter/inbound/guestconn/control.go
     code: "maxAbandoned = 4096"
+  - text: 8 MiB
+    file: internal/adapter/inbound/guestconn/transfer.go
+    code: "MaxPatch = 8 << 20"
+  - text: 1 minute
+    file: internal/adapter/inbound/guestconn/transfer.go
+    code: "patchLimit = time.Minute"
 x-afakt-requirements:
   - id: message-size
     text: The host refuses a message over 64 KiB before it allocates memory for it.
@@ -80,6 +88,18 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/adapter/inbound/guestconn/control_test.go#TestLateAndUnknownAnswers
         shows: stand-in
+  - id: patch-limits
+    text: The host takes at most 8 MiB and 1 minute for a patch.
+    evidence:
+      - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffMaxPatch
+        shows: stand-in
+      - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffTimeLimit
+        shows: stand-in
+  - id: whole-patch
+    text: A patch that broke off, or whose size or digest differs from the guest's, fails the call.
+    evidence:
+      - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffWhole
+        shows: stand-in
 ---
 
 # Limits on guest messages (C6)
@@ -97,10 +117,13 @@ x-afakt-requirements:
 | Size of an HTTP/2 frame | 16 KiB |
 | Frames without data | 4,096 for each second, with lower limits for some kinds |
 | Open streams at a time | 144 |
+| A patch of the workspace | 8 MiB and 1 minute |
 
 A message that doesn't fit its schema ends the session, and with it the workload. A frame over a limit does the same.
 
 An answer that the host didn't ask for also ends the session. Late ones are different: when the host has given up on a call because the guest was slow, it ignores one answer to that call. It remembers the last 4,096 abandoned calls.
+
+A patch that's too large or too late fails only its call, and the session goes on. The digest finds a transfer that broke, and proves nothing about a hostile guest. The supervisor requests one at the end of an instance that started from a commit.
 
 ## Requirements
 
@@ -112,6 +135,8 @@ An answer that the host didn't ask for also ends the session. Late ones are diff
 | The guest can have 144 streams open at a time. | None |
 | A message that doesn't fit its schema ends the session. | `TestBadMessages` |
 | An answer that the host didn't ask for ends the session. | `TestUnknownAnswersEndSession`, `TestAbandonedLimit`, `TestLateAndUnknownAnswers` |
+| The host takes at most 8 MiB and 1 minute for a patch. | `TestDiffMaxPatch`, `TestDiffTimeLimit` |
+| A patch that broke off, or whose size or digest differs from the guest's, fails the call. | `TestDiffWhole` |
 
 ## Limits
 
@@ -120,4 +145,4 @@ An answer that the host didn't ask for also ends the session. Late ones are diff
 
 ## Source files
 
-[`message.go`](../../../../../../../../internal/support/guestconn/message.go) and [`tunnel.go`](../../../../../../../../internal/support/guestconn/tunnel.go) read messages and output. [`guard.go`](../../../../../../../../internal/adapter/inbound/guestconn/guard.go) counts the frames, and [`session.go`](../../../../../../../../internal/adapter/inbound/guestconn/session.go) limits the streams. [`control.go`](../../../../../../../../internal/adapter/inbound/guestconn/control.go) matches the answers with the calls.
+[`message.go`](../../../../../../../../internal/support/guestconn/message.go) and [`tunnel.go`](../../../../../../../../internal/support/guestconn/tunnel.go) read messages and output. [`guard.go`](../../../../../../../../internal/adapter/inbound/guestconn/guard.go) counts the frames, and [`session.go`](../../../../../../../../internal/adapter/inbound/guestconn/session.go) limits the streams. [`control.go`](../../../../../../../../internal/adapter/inbound/guestconn/control.go) matches the answers with the calls, and [`transfer.go`](../../../../../../../../internal/adapter/inbound/guestconn/transfer.go) checks a patch.

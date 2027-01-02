@@ -504,7 +504,7 @@ func TestClientLeaves(t *testing.T) {
 		_, err := box.call(ctx, "exec", params("big"), nil)
 		box.expect(box.cat("cat"), catted)
 		box.expect(strconv.FormatBool(err == nil), "false") // from either end of the connection
-		box.expect(fmt.Sprintf("%.39v", <-box.streams), "open exec tunnel: unexpected status 404")
+		box.expect(fmt.Sprintf("%.40v", <-box.streams), "exec tunnel: open: unexpected status 404")
 	})
 }
 

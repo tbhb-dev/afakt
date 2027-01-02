@@ -22,7 +22,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/imagedisk/image.go
     names: [Image]
   - file: internal/adapter/outbound/vmprovider/launch.go
-    names: [makeImage]
+    names: [imageDisk]
 ---
 
 # Something damages an image's disk in the cache

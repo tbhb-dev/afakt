@@ -4,15 +4,15 @@ title: "Boundaries"
 sidebar:
   label: Overview
   order: 0
-description: "Where data moves between the trust zones of a local workload, and what protects each place."
+description: "Where data moves between the trust zones of a local workload and the server, and what protects each place."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
 # Boundaries
 
-The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) into processes that have all the user's rights. Neither process has a sandbox.
+The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) into processes that have all the user's rights. Neither process has a sandbox. [TB13](webhook-sender-to-server.md) takes requests from others into the server.
 
 | ID | Boundary | From | To | Protected by |
 | --- | --- | --- | --- | --- |
@@ -28,6 +28,7 @@ The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) 
 | [TB10](server-to-signature-services.md) | Server to the token and signature services | [Z3](../zones/user-account.md) | [Z7](../zones/signature-services.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
 | [TB11](command-to-telemetry-collector.md) | `afakt` to the telemetry collector | [Z3](../zones/user-account.md) | [Z8](../zones/telemetry-collector.md) | [C13](../controls/telemetry-off-by-default.md) |
 | [TB12](server-and-workers-to-temporal.md) | Server and workers to Temporal | [Z3](../zones/user-account.md) | [Z9](../zones/temporal-service.md) | None |
+| [TB13](webhook-sender-to-server.md) | Webhook sender to the server | [Z6](../zones/internet.md) | [Z3](../zones/user-account.md) | [C19](../controls/webhook-signature.md) |
 
 ---
 

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+)
+
+// The records of a start from the server, in its workload's folder. They're the
+// host's: no guest can reach the folder. Each one is written after the ones above
+// it here, and only once.
+const (
+	bootRecord     = "spec"     // The boot record, which every workload has.
+	startRecord    = "start"    // The start that the folder is for.
+	markerRecord   = "marker"   // A command may have run.
+	startedRecord  = "started"  // When the main process started.
+	finishedRecord = "finished" // How and when it ended.
+	answerRecord   = "answer"   // The server's last word about the start.
+)
+
+var errTrailing = errors.New("it has more than one record")
+
+// startIDs is the form of a start's ID. The server refuses a whole report with
+// another one.
+var startIDs = regexp.MustCompile(`^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$`)
+
+// maxNumber is the highest reservation that a message to the server can have.
+const maxNumber = 1<<53 - 1
+
+// ManagedStart names the start from the server that a new workload is for.
+type ManagedStart struct {
+	Start       string `json:"start"`
+	Reservation uint64 `json:"reservation"`
+	Attempt     uint64 `json:"attempt"`
+}
+
+func (s ManagedStart) valid() bool {
+	return startIDs.MatchString(s.Start) && s.Reservation > 0 && s.Reservation <= maxNumber &&
+		s.Attempt > 0
+}
+
+// marked names one boot of a start. A marker has this.
+type marked struct {
+	ManagedStart
+
+	Boot string `json:"boot"`
+}
+
+// startTime is the time of the start by the host's clock.
+type startTime struct {
+	marked
+
+	At time.Time `json:"at"`
+}
+
+// exitRecord is the exit status of the main process, and the time by the host's
+// clock.
+type exitRecord struct {
+	marked
+
+	Code int       `json:"code"`
+	At   time.Time `json:"at"`
+}
+
+// answered is what the server said last about a start.
+type answered struct {
+	ManagedStart
+
+	Answer string `json:"answer"`
+}
+
+// readRecord reads the record name in dir. It's false without one. An error has
+// the record's path, and a record with one is no evidence.
+func readRecord(dir, name string, into any) (bool, error) {
+	path := filepath.Join(dir, name)
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+
+	err = decoder.Decode(into)
+	if err == nil {
+		_, end := decoder.Token()
+		if !errors.Is(end, io.EOF) {
+			err = errTrailing
+		}
+	}
+
+	if err != nil {
+		return true, fmt.Errorf("record %s: %w", path, err)
+	}
+
+	return true, nil
+}
+
+// writeRecord makes a new record that lasts, or none.
+func writeRecord(writer atomicfile.Writer, dir, name string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(writer.Record(filepath.Join(dir, name), data))
+}

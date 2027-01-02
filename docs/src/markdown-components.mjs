@@ -74,6 +74,10 @@ export default {
       .replace(/from '\.\.?\/[\w/-]+'/g, "from '@afakt/ui'").trimEnd(),
   }),
   PropsTable,
+  // A frame can't go into Markdown, so the page links to the mockup.
+  Mockup: ({ name, title, state }) => paragraph([{
+    type: "link", url: "/mockups/" + name + "/index.html" + (state ? "?state=" + state : ""), children: [text("Mockup: " + title)],
+  }]),
   TokenTable,
   DoDont: ({ rule, children }) => [line(rule), ...children],
   Fragment: props => slot(props.slot, props.children),

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/events/v1/external-pull-changed.json",
+  "title": "A pull request that may have changed outside afakt",
+  "$defs": {
+    "ExternalPullChanged": {
+      "description": "A CloudEvent that says that a pull request may have changed, and where to read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["specversion", "id", "source", "type", "time", "data"],
+      "properties": {
+        "specversion": {"description": "The version of CloudEvents.", "type": "string", "enum": ["1.0"]},
+        "id": {
+          "description": "The outside system's name and its ID for the delivery.",
+          "type": "string",
+          "maxLength": 71,
+          "pattern": "^github:[A-Za-z0-9-]{1,64}$"
+        },
+        "source": {"description": "The address of the outside system.", "type": "string", "enum": ["https://github.com"]},
+        "type": {"description": "The event's type.", "type": "string", "enum": ["dev.afakt.external.pull.changed"]},
+        "time": {
+          "description": "When the webhook arrived, in UTC.",
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "data": {"$ref": "#/$defs/ExternalPullData"}
+      }
+    },
+    "ExternalPullData": {
+      "description": "Where to read the pull request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "repositoryID", "version"],
+      "properties": {
+        "kind": {"description": "What to read.", "type": "string", "enum": ["pull"]},
+        "id": {"description": "The number of the pull request.", "type": "string", "maxLength": 20, "pattern": "^[1-9][0-9]{0,19}$"},
+        "repositoryID": {
+          "description": "The repository's ID in the outside system.",
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "version": {
+          "description": "The newest commit.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "changedAt": {
+          "description": "When the pull request changed, in UTC, missing if the outside system doesn't say it.",
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+      }
+    }
+  }
+}

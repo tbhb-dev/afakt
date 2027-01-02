@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afaktserver",
+    srcs = [
+        "facade.go",
+        "images.go",
+        "instance_requests.go",
+        "module.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/afaktdistrib",
+        "//internal/modules/audit",
+        "//internal/modules/faults",
+        "//internal/modules/secrets",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/imagecache",
+        "//internal/modules/workloads/internal/adapters/nats",
+        "//internal/modules/workloads/internal/adapters/secretgrants",
+        "//internal/modules/workloads/internal/adapters/vmimage",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/store",
+        "//internal/platform/database",
+        "//internal/platform/events/nats",
+    ],
+)
+
+go_test(
+    name = "afaktserver_test",
+    size = "medium",
+    srcs = [
+        "create_image_test.go",
+        "images_test.go",
+        "instance_requests_test.go",
+        "isolation_test.go",
+        "levels_test.go",
+        "module_test.go",
+    ],
+    deps = [
+        ":afaktserver",
+        "//internal/httpapi/worker",
+        "//internal/httpapi/workloads",
+        "//internal/modules/afaktdistrib",
+        "//internal/modules/audit/audittest",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/secretstest",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/af",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/adapters/vmprovider/local",
+        "//internal/modules/workloads/internal/adapters/workerapi",
+        "//internal/modules/workloads/internal/app",
+        "//internal/platform/cli",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/testutil/sqlitetest",
+        "//internal/platform/testutil/vmimagetest",
+        "//sdk/go",
+        "//sdk/go/common",
+        "//sdk/go/worker",
+        "//sdk/go/workloads",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

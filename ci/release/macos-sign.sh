@@ -15,10 +15,10 @@ set -euo pipefail
 
 mode=${1:?release, sign or check}
 dir=${2:?folder of the programs}
-programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup af-next afakt-next afakt-server-next afakt-worker-next afakt-workload-next afakt-workload-proxy-next afaktup-next)
 # virtualizes NAME: whether the program starts virtual machines, and so has the
 # entitlement for them.
-virtualizes() { [[ $1 == afakt || $1 == afakt-workload ]]; }
+virtualizes() { [[ $1 == afakt || $1 == afakt-workload || $1 == afakt-workload-next ]]; }
 team=ZPN2QQK4JQ
 # Apple's marks of a Developer ID certificate and of the authority above it.
 developer_id='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'

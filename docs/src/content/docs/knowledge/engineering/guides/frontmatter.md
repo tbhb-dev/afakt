@@ -11,11 +11,18 @@ generated:
 
 # Frontmatter reference
 
-According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, `//docs:check_test` applies the JSON Schema below, and `//docs:kb_check_test` applies `docs/cue/` to the types with a CUE schema.
+According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. There are two:
 
-In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
+- **The docs site** uses the CUE schemas in [`docs/cue/`](../../../../../../cue/), and `//docs:kb_check_test` applies them. A type from the JSON Schema that has no schema there needs only `type`, `title`, `description`, and `status` for that test.
+- **Consuming repositories** use the JSON Schema, which this page describes. The build of the docs site, `//docs:dist`, also applies it to types such as `Reference`, `CLI Reference`, and `Decision Record`, which the build has no schema of its own for. Such a page has to pass both.
+
+A guide, a fault page, or an `Architecture` page of the docs site has `x-afakt-id`, a status key of its own such as `x-afakt-guide-status`, and `generated` as a mapping with `by` and `at`. It doesn't need `tags` or `status`.
+
+In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it in a consuming repository, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
 
 ## Document fields
+
+These are the fields of the JSON Schema.
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -40,9 +47,11 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 
 Allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Experience`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
 
+The docs site also has types that only `docs/cue/` defines, such as `Guide`, `Fault`, and `Architecture`.
+
 For typed links, the [guide on relations](relations.md) defines `x-afakt-relations`.
 
-Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:kb_check_test` checks them.
+Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:kb_check_test` checks them. A `Term` that's also ordinary English takes `x-afakt-everyday-word: true`, so that the docs give its title and synonyms a card only where an author links the term's page. Set it when more than about one use in ten means something else.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
 
@@ -62,7 +71,7 @@ Choose a value for the required `status` field from the document's type:
 
 The `generated` list names the agents that wrote the page, so it may name more than one. An edit leaves the list alone, because otherwise two edits of one page conflict. Git has the agents behind each later change, in the trailers of the commits. The fields mirror the attributes of the `Generated-by` and `Assisted-by` commit trailers (`<Key>: LLM attr=value;...`), so a commit and a doc name an agent the same way. As in a trailer, you omit a field you can't determine and never guess it.
 
-Only the list form is valid. Mappings such as `{by: ...}` and `{by: ..., at: ...}` are invalid.
+In the JSON Schema, only the list form is valid, and mappings such as `{by: ..., at: ...}` are invalid. On the docs site, a type that builds on `#Common` in `docs/cue/`, such as `Guide` or `Fault`, has the mapping instead, and can list these entries in it under `x-afakt-contributors`.
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -79,7 +88,7 @@ A hashed ID is the leftmost 64 bits of the Secure Hash Algorithm 256 hash of the
 
 ## Verification
 
-`verified` is a mapping with `by` and `at`. The `by` value reads `human:<name>` with a lowercase name, and `at` has the same format as a contributor's. Agents never write it.
+In the JSON Schema, `verified` is a mapping with `by` and `at`. The `by` value reads `human:<name>` with a lowercase name, and `at` has the same format as a contributor's. Agents never write it.
 
 ## Examples
 
@@ -150,7 +159,7 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-A page with the type Architecture, Process, Procedure, Guide, RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
+A page with the type Architecture, Process, Procedure, Guide, RFC, Web UI RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
 
 ## Date of the last change
 

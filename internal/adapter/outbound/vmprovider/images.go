@@ -52,6 +52,10 @@ type boot struct {
 	//exhaustruct:optional
 	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
 	//exhaustruct:optional
+	Managed bool `json:"managed,omitempty"` // A workload from the server, not a local one.
+	//exhaustruct:optional
+	records *recorder // The supervisor's, for a managed one.
+	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 }
 
@@ -253,7 +257,11 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 		return name + "@" + digest, nil
 	}
 
-	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)
+	fetcher := from.fetcher
+	// The newest base image's tag is there once afakt has published it.
+	fetcher.Published = builtIn && from.prefix == publicImages
+
+	digest, err := fetcher.Image(ctx, target, runtime.GOARCH, layout)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
@@ -328,7 +336,7 @@ func fetchVM(ctx context.Context, dir, reference string, fetcher vmimage.Fetcher
 			return errors.Join(err)
 		}
 
-		reference = pinned
+		reference, fetcher.Published = pinned, true
 	}
 
 	manifest, layer, err := fetcher.Archive(ctx, reference, runtime.GOARCH, dir)

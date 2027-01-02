@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: renewWorkerCertificate
+  summary: Get a new certificate and the trust bundle.
+  description: >-
+    The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key,
+    in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public
+    key counts.
+  requestBody:
+    required: true
+    description: A certificate request for the new key.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/RenewalRequest.yaml}
+  responses:
+    '200':
+      description: The new certificate and the trust bundle.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/RenewalAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the request is malformed. A request over 64 KiB gets 413 RequestTooLarge.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidStatement, InvalidCertificate or TooManyProofs: the proof isn''t accepted.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'SigningFailed: the server has no certificate for now. Send the same request again.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: [certificates.issue]
+    when: >-
+      Before a certificate for a lasting key leaves the server. A renewal with a certificate records nothing. A
+      refused proof has a record too.
+    holds: The worker's ID, the certificate's serial number, and the caller's network address.
+    never_holds: The statement, a key, or the certificate request.
+    on_failure: The request gets AuditUnavailable, and no certificate.

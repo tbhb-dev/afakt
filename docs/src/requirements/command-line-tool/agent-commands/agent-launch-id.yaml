@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maygc9x7femarb2tvwdq86ts
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the server has accepted a launch
+  when: the server has accepted a new agent
   system: agent commands
-  shall: show the launch's ID before the agent ends
+  shall: show the ID of its launch before that launch ends
 x-afakt-reason: Without the ID, nobody can read the result after the terminal has closed.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,7 @@ x-afakt-verification:
   without-wait:
     method: test
     level: part
-    shows: Without `--wait`, `exec` prints only the ID on standard output, and ends with status 0 while the agent still runs.
+    shows: Without `--wait`, `run` prints only the ID on standard output, and ends with status 0 while the agent still runs.
   with-wait:
     method: test
     level: part

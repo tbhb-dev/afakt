@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - mcp
+x-afakt-id: 01mb1cv6wpe1yvv9r4vd8wr6vk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a tool call ends without an answer after the server has sent it on
+  system: server
+  shall: record that nobody knows its result, and not send it again
+x-afakt-reason: The other side may have carried it out already, and a second one could do the same thing twice.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: whole
+    shows: The server stops during a call and starts again. The server of the Model Context Protocol (MCP) has one call in its log, and the record says `interrupted`.
+  broken-connection:
+    method: test
+    level: part
+    shows: The other server closes the connection in the middle of its answer. It doesn't get a second call.

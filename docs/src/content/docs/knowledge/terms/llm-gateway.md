@@ -10,7 +10,7 @@ x-afakt-relations:
 generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-24T03:39:32Z"
-updated: "2026-12-25"
+updated: "2026-12-29"
 ---
 
-afakt plans for the gateway to record each request against its launch before forwarding the original body with the correct credentials. It passes each reply on [unchanged](../engineering/architecture/workloads/network-credentials.md#the-answer). The launch is to select an [LLM profile](llm-profile.md), which pairs a model provider with a secret. Local workloads can use one already. An [inference server](inference-server.md) would run the model itself. On a Mac, `afakt server` takes the model requests of local workloads from their supervisors, on a Unix socket.
+afakt plans for the gateway to record each request against its launch before forwarding the original body with the correct credentials. It passes each reply on [unchanged](../engineering/architecture/workloads/network-credentials.md#the-answer). Each launch is to use one of the [LLM profiles](llm-profile.md) on its agent's list. A profile pairs a model provider with a secret. Workloads can use one already on main. An [inference server](inference-server.md) would run the model itself. On a Mac, `afakt server` takes the model requests of workloads from their supervisors on main, on a Unix socket.

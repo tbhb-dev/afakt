@@ -3,7 +3,7 @@ type: Index
 title: Service levels
 description: How often a product has to do its job well, and what afakt does when it doesn't. Joins the measurements with faults and alarms. For people and agents who build afakt.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, service-levels, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -72,7 +72,7 @@ Both can come from the same [need](../../../../../../needs/keeps-running.yaml).
 
 ## An example
 
-Suppose that a factory starts 400 agents a day, and 99 of 100 have to start within a minute. Then about 110 starts can fail in four weeks.
+Suppose that a factory has 400 launches a day, and 99 of 100 have to start within a minute. Then about 110 starts can fail in four weeks.
 
 1. A new release goes out, and one in five agents now takes minutes to start. No detector looks for that, because every agent does start in the end.
 2. After about two hours, 6 of the last 100 starts were too slow. That's six times what the target allows. No active fault explains it, so afakt raises an alarm with the level `today`.

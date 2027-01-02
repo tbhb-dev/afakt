@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbv0fpcv4336h87sggj9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the server signs with an RSA key"
+  system: server
+  shall: "use SHA-2"
+x-afakt-reason: "SHA-1 is broken, so a signature with it proves little."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  algorithm:
+    method: test
+    level: part
+    shows: "A program requests a signature with an RSA key, also without any flag. The signature uses SHA-2 each time."

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - agents
+x-afakt-id: 01mb1cv6wteb394p4vk45gfz4x
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an agent calls one of afakt's own tools
+  system: server
+  shall: carry the operation out with the agent's rights, and never with those of the person who started the agent
+x-afakt-reason: A text that misleads an agent could otherwise use everything that the person may do.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-project:
+    method: test
+    level: part
+    shows: An agent calls a tool with the ID of an object that its person may change and it may not. The call fails, and the audit record has the agent as its actor.
+  no-control:
+    method: test
+    level: part
+    shows: No operation for secrets, rules, tool servers, or agent profiles is in the list of tools.

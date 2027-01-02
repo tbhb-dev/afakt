@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
@@ -84,43 +85,59 @@ func (c call) unsure() string {
 // do sends a request and decodes its answer. No error quotes the request, or an
 // answer that the client can't read.
 func (c *Client) do(ctx context.Context, ask call, answer any) error {
+	_, err := c.exchange(ctx, ask, "", answer)
+
+	return err
+}
+
+// exchange is do for a request with an If-Match of match, unless that's empty. It also
+// returns the answer's header.
+func (c *Client) exchange(
+	ctx context.Context, ask call, match string, answer any,
+) (http.Header, error) {
 	limited, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
 		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
 	defer cancel()
 
-	status, raw, err := c.send(limited, ask)
+	status, header, raw, err := c.send(limited, ask, match)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
 		err = c.decode(ctx, ask.path, status, raw, answer)
 		if ask.path == reportsPath && status == http.StatusConflict {
 			problem, ok := errors.AsType[*errs.CodeError](err)
 			if ok && problem.Code == "name-in-use" {
-				return worker.ErrNameInUse
+				return header, worker.ErrNameInUse
 			}
 		}
 
-		return err
+		return header, err
 	}
 
 	if limited.Err() != nil {
-		return context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
+		return nil, context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
 	}
 
-	return err
+	return nil, err
 }
 
-func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
+func (c *Client) send(
+	ctx context.Context, ask call, match string,
+) (int, http.Header, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
 		bytes.NewReader(ask.body))
 	if err != nil {
-		return 0, nil, fmt.Errorf("make the request: %w", err)
+		return 0, nil, nil, fmt.Errorf("make the request: %w", err)
 	}
 
 	request.Header.Set("Content-Type", "application/json")
 
+	if match != "" {
+		request.Header.Set("If-Match", match)
+	}
+
 	conn, err := c.open(ctx)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -130,11 +147,11 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 
 		raw, err := io.ReadAll(io.LimitReader(response.Body, ask.size))
 		if err == nil {
-			return response.StatusCode, raw, nil
+			return response.StatusCode, response.Header, raw, nil
 		}
 	}
 
-	return 0, nil, stopped(" before it answered." + ask.unsure())
+	return 0, nil, nil, stopped(" before it answered." + ask.unsure())
 }
 
 // transport sends one request on conn. Using it directly follows no redirect. It has no
@@ -203,6 +220,8 @@ func (c *Client) decode(
 	var problem struct {
 		Code, Detail string
 		Errors       []struct{ Field string }
+		// Workloads is what a refused removal of a worker adds.
+		Workloads *serverv1.WorkerWorkloads
 	}
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
@@ -240,7 +259,16 @@ func (c *Client) decode(
 		message += ". " + versions
 	}
 
-	return coded(problem.Code, message)
+	return problemError(problem.Code, message, problem.Workloads)
+}
+
+// problemError is the error of a problem, with the workloads of a refused removal.
+func problemError(code, message string, workloads *serverv1.WorkerWorkloads) error {
+	if code == "worker-has-workloads" && workloads != nil {
+		return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*workloads))
+	}
+
+	return coded(code, message)
 }
 
 // hint says what to do about an error of the server, if its own text doesn't.
@@ -248,7 +276,7 @@ func hint(code, field string) string {
 	switch {
 	case code == "profile-not-found", code == "id-prefix-mismatch":
 		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-	case code == "invalid-request" && field == "secret_id":
+	case code == "invalid-request" && field == "secretID":
 		return ". Give one secret's whole ID, which starts with secret_"
 	default:
 		return ""

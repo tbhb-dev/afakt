@@ -235,7 +235,7 @@ func windowUpdates(t *testing.T) {
 func TestLimitsArePerSecond(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		conn := &buffer{} //nolint:exhaustruct_v5 // a fake
+		conn := new(buffer)
 		guard := guestconn.NewGuard(conn)
 		send := []byte(preface)
 		pings := repeat(32, frame(ping, 0, 0, make([]byte, 8)))

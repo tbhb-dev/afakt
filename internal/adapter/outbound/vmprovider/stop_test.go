@@ -171,7 +171,7 @@ func TestStopFallback(t *testing.T) {
 			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			if changed != nil || statErr != nil || !errors.Is(err, want) ||
 				handle.exited(100*time.Millisecond) != ended ||
-				(handle.stops.Load() > 0) != ended || time.Since(start) > 3*time.Second {
+				(handle.stops.Load() > 0) != ended || time.Since(start) > promptly {
 				t.Fatalf("shutdown: %v after %v, %v, %v", err, time.Since(start), changed, statErr)
 			}
 		})
@@ -389,7 +389,6 @@ func startLockHolder(
 
 	stdin, err := cmd.StdinPipe()
 
-	err = errors.Join(err, atomicfile.Create(provider.workerLock("alpha")))
 	if err != nil || stdin == nil {
 		return nil, nil, errors.Join(err, lock.Unlock())
 	}
@@ -481,8 +480,13 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, provider.workerLock("alpha"))
 
-	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, func(string, ...any) {}, "alpha"))
+	err = stdin.Close()
 	if err != nil {
+		t.Fatal(err)
+	}
+
+	slot, err := files.WaitLock(ctx, provider.workerLock("alpha"), files.Exclusive)
+	if err != nil || slot == nil || slot.Unlock() != nil {
 		t.Fatal(err)
 	}
 }

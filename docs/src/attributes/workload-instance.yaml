@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Newest instance
+x-afakt-id: 01mb286thnf78r5cgb471xq5ww
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `status` of `GET /api/v1/workloads/{id}/instances`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Waiting:
+      words: Waiting
+      means: No worker has claimed it.
+    Provisioning:
+      words: Starting
+      means: A worker prepares the virtual machine and the disks.
+    Running:
+      words: Running
+      means: The main containers have started.
+    Suspended:
+      words: Suspended
+      means: The worker has saved its memory, and the virtual machine doesn't run.
+    Stopping:
+      words: Stopping
+      means: afakt ends it.
+    Quarantined:
+      words: Quarantined
+      means: Cut off and paused.
+    Succeeded:
+      words: Succeeded
+    Failed:
+      words: Failed
+    Lost:
+      words: Lost
+      means: It ended without a plan.

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Harness
+x-afakt-id: 01mb286yt5e0r9nw2nhcyqdzn3
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `harness` of `GET /api/v1/agent-launches`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/spec/states.md#the-list-of-launches). `main`
+    doesn't have it yet

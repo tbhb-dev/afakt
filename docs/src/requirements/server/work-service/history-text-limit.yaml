@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvmeveash4djyg9q0cg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the old texts of one record take up more than 10 MiB
+  system: work service
+  shall: remove the oldest of them that no verdict, build, or merge relied on
+x-afakt-reason: A stranger who keeps editing a pull must not fill the disk of the server.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  many-edits:
+    method: test
+    level: part
+    shows: A description changes until its old texts pass the limit. The oldest one is gone, and its revision is still there.
+  approved-text:
+    method: test
+    level: part
+    shows: The oldest text has an approval. It stays, and the next one goes.

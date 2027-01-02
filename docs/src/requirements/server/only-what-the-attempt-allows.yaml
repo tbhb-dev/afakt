@@ -16,7 +16,7 @@ x-afakt-verification:
   other-target:
     method: test
     level: part
-    shows: An `operate` launch sends a request for an operation of its attempt, but at another target. The server doesn't pass it on.
+    shows: An agent for `operate` sends a request for an operation of its attempt, but at another target, and the server doesn't pass it on.
   no-attempt:
     method: test
     level: part

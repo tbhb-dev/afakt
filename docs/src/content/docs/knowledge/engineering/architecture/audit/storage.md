@@ -14,6 +14,9 @@ generated:
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Storage, order: 6}
+x-afakt-paths:
+  - internal/modules/audit/internal/store/
+  - internal/adapter/outbound/store/records/audit.go
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
@@ -47,7 +50,7 @@ With these settings, a commit with one record took 1.5 ms in a test on Linux (th
 | --- | --- | --- |
 | `audit_records` | Each record | The chain and the number, `body` (the [exact bytes](record.md#the-bytes-of-a-record)), the fingerprint, when the server stored it, and copies of what people search for: ID, time, action, intent, actor, workload, launch, grant, and whether afakt refused it |
 | `audit_objects` | Each object of a record | The object's type and ID, and the record. A push with five commits has six rows |
-| `audit_chains` | Each chain | Its writer, whether it has ended, and the [first number that's still there](#expiry) with the fingerprint before it. For a supervisor's chain, also the public key, and the latest checkpoint with its signature |
+| `audit_chains` | Each chain | Its writer, whether it has ended, and the [first number that's still there](#expiry) with the fingerprint before it. For a supervisor's chain, also its latest checkpoint |
 
 - **`body` is bytes, and not JSON for the database.** PostgreSQL's `jsonb` changes the order and the spaces, and the hash wouldn't fit anymore.
 - **The copies only help to find a record.** `verify` compares them with `body`.
@@ -73,7 +76,7 @@ A setting changes each period, and the shortest is 7 days. To keep records longe
 Once a day, the server deletes what's too old:
 
 - **A supervisor's chain goes as a whole,** 90 days after its end. A supervisor that the server has [given up on](writing.md#a-worker-without-a-connection) counts as ended.
-- **The server's chain loses its oldest records,** but never those that a remaining supervisor's chain needs. That's the one with its key, and the one that says who asked for its launch.
+- **The server's chain loses its oldest records,** but never those that a remaining supervisor's chain needs. That's the `certificates.issue` of its instance, and the one that says who asked for its launch.
 
 The steps:
 

@@ -13,6 +13,8 @@ const records = <T extends z.ZodRawShape>(folder: string, fields: T) => defineCo
 const paths = z.array(z.string())
 // Where an answer of the API has something.
 const from = z.object({ route: z.string(), fields: z.array(z.string()) })
+// What a relationship, a call to action and an attribute have in common. `part-of` names the object.
+const part = { title: z.string(), "x-afakt-relations": z.object({ "part-of": paths }) }
 
 export const collections = {
   rules: records("rules", {
@@ -67,16 +69,22 @@ export const collections = {
   objects: records("objects", {
     title: z.string(),
     "x-afakt-object-status": z.string(),
-    "x-afakt-object": z.object({
-      "defined-in": paths,
-      relationships: z.record(z.string(), z.object({ to: z.string(), count: z.enum(["one", "many"]), says: z.string().optional(), from: from.optional() })).optional(),
-      "calls-to-action": z.record(z.string(), z.object({ who: z.enum(["anyone", "operator"]), says: z.string().optional(), command: z.string().optional() })).optional(),
-      attributes: z.record(z.string(), z.object({
-        kind: z.enum(["core", "metadata"]),
-        from: z.union([z.string(), from]),
-        values: z.record(z.string(), z.object({ words: z.string(), means: z.string().optional(), "needs-person": z.string().optional(), help: z.string().optional() })).optional(),
-      })),
-      "never-shown": z.record(z.string(), z.string()).optional(),
+    "x-afakt-object": z.object({ "defined-in": paths, "never-shown": z.record(z.string(), z.string()).optional() }),
+  }),
+  relationships: records("relationships", {
+    ...part,
+    "x-afakt-relationship": z.object({ to: z.string(), count: z.enum(["one", "many"]), says: z.string().optional(), from: from.optional() }),
+  }),
+  "calls-to-action": records("calls-to-action", {
+    ...part,
+    "x-afakt-call-to-action": z.object({ who: z.enum(["anyone", "operator", "creator", "operator-or-creator"]), says: z.string().optional(), command: z.string().optional() }),
+  }),
+  attributes: records("attributes", {
+    ...part,
+    "x-afakt-attribute": z.object({
+      kind: z.enum(["core", "metadata"]),
+      from: z.union([z.string(), from]),
+      values: z.record(z.string(), z.object({ words: z.string(), means: z.string().optional(), "needs-person": z.string().optional(), help: z.string().optional() })).optional(),
     }),
   }),
   systems: records("systems", {

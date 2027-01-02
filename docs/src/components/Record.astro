@@ -1,0 +1,53 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// The page of one record: a block of facts with the ID first, then the record's own sections.
+// The title and the status badge come from the frontmatter.
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import type { ComponentProps } from "astro/types"
+import type { InlinePart } from "../records/inline"
+import Prose from "./Prose.astro"
+
+interface Props {
+  frontmatter: ComponentProps<typeof StarlightPage>["frontmatter"]
+  /** The title is a sentence, which needs smaller text than a name does. */
+  sentence?: boolean
+  id: string
+  /** Names that find this page first in site search. */
+  names?: string[]
+  /** What the record belongs to or comes from. Each value of a label has a line of its own. */
+  facts: { label: string; values: InlinePart[][] }[]
+  /** Each section has its content in the slot with the name of its slug. */
+  sections: { slug: string; title: string }[]
+}
+const { frontmatter, sentence = false, id, names, facts, sections } = Astro.props
+---
+<StarlightPage {frontmatter} headings={sections.map(({ slug, title }) => ({ depth: 2, slug, text: title }))}>
+  <dl class:list={["record-facts", { sentence }]} data-pagefind-meta={names ? "names[data-names]" : undefined} data-names={names && JSON.stringify(names)}>
+    <dt>ID</dt>
+    {/* Without a weight, Pagefind joins the ID with the text beside it, and no search finds it. */}
+    <dd><code data-pagefind-weight="10">{id}</code></dd>
+    {facts.map(({ label, values }) => (
+      <>
+        <dt>{label}</dt>
+        {values.map(parts => <dd><Prose {parts} /></dd>)}
+      </>
+    ))}
+  </dl>
+  {sections.map(({ slug, title }) => (
+    <>
+      <h2 id={slug}>{title}</h2>
+      <slot name={slug} />
+    </>
+  ))}
+</StarlightPage>
+<style is:global>
+  /* A long ID or address breaks, so that a narrow screen doesn't scroll sideways. */
+  .record-facts dd { overflow-wrap: anywhere; }
+  /* Astro can load this on every page, so it applies only where such a record is. */
+  :root:has(.record-facts.sentence) .page-title-band h1 {
+    font: var(--afakt-docs-text-h3-wide);
+  }
+</style>

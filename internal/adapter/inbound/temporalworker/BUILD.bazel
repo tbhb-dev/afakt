@@ -15,8 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/workflow",
-        "//internal/workflow/activities",
+        "//internal/domain/workload",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/log",
         "//vendor/go.temporal.io/sdk/worker",
@@ -33,9 +32,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     embed = [":temporalworker"],
     deps = [
-        "//internal/domain/agent",
-        "//internal/workflow",
-        "//internal/workflow/activities",
+        "//internal/domain/workload",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
         "//vendor/pgregory.net/rapid",

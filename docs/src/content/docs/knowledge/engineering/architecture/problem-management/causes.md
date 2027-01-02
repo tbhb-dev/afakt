@@ -70,7 +70,7 @@ The words are those of the [fault pages](../../../processes/fault-management/fau
 
 **The agent can read the logs behind the cases.** A log can contain text from a stranger with orders for an agent. Because of that, the explanation only links to it.
 
-**Before an agent gets a log, a program replaces what looks like a secret** (proposed). It uses the patterns of [gitleaks](https://github.com/gitleaks/gitleaks), and leaves only the kind of secret. afakt keeps the copy without them. Patterns miss some. For that reason, the network of such an agent allows only its model and afakt's own tools, and its text goes through the same check before it leaves afakt. A secret in a log also gets a `defect`, because the product should never write one. The first build needs a trial, because nobody has tried yet how well that works.
+**Before an agent gets a log, a program replaces what looks like a secret** (proposed). It uses the patterns of [gitleaks](https://github.com/gitleaks/gitleaks), and leaves only the kind of secret. afakt keeps the copy without them. Patterns miss some. For that reason, the network of such an agent allows only its model and afakt's own tools, and its text goes through the same check before it leaves afakt. A secret in a log also gets a `Defect`, because the product should never write one. The first build needs a trial, because nobody has tried yet how well that works.
 
 **The cause can still be unknown at the end.** The explanation then says what's ruled out and which data was missing. With a work item, the product starts to record that data, and the next case tells more.
 
@@ -85,7 +85,7 @@ Each version needs a [review](../work-management/reviews.md). The reviewer never
 - Could the evidence look the same with another cause?
 - Would these cases have happened without the causes that have to go?
 
-Each doubt is a finding. Only a doubt about a covered case, or about a cause that has to go, leads to `changes-requested`. Otherwise, reviewers would always find another one. A new case that doesn't fit makes the explanation out of date, and it needs a new version.
+Each doubt is a finding. Only a doubt about a covered case, or about a cause that has to go, leads to `ChangesRequested`. Otherwise, reviewers would always find another one. A new case that doesn't fit makes the explanation out of date, and it needs a new version.
 
 ## From the explanation to the work
 
@@ -110,12 +110,12 @@ These are work items as well, but the problem doesn't wait for them. â€œNothingâ
 | Kind | Subject | Result |
 | --- | --- | --- |
 | `investigate` (new) | A problem. Another one that may have the same cause is an input | A version of the explanation, and often a workaround |
-| `review` | A review of an explanation, or of the proposal to accept a problem | Its verdict |
-| `verify` | An explanation with a fix in use, if a test decides and not the watch | A verification |
+| `Review` | A review of an explanation, or of the proposal to accept a problem | Its verdict |
+| `Verify` | An explanation with a fix in use, if a test decides and not the watch | A verification |
 
 The [kinds that exist](../work-management/agents.md#kinds-of-work) do the rest, such as the plan and the build. Programs open problems, count cases, and run the watch.
 
 ## Open questions
 
-1. **How long does the data of a case last?** An investigation can start weeks later, and a product's logs often last only days. The proposal is a copy. afakt makes one of the logs and measurements when an incident opens, or when a launch, a check, or a merge fails. It deletes the copy once no open incident or problem needs it.
+1. **How long does the data of a case last?** An investigation can start weeks later, and a product's logs often last only days. The proposal is a copy. afakt makes one of the logs and measurements when an incident opens, or when a launch, a check, or a merge fails. Before each step that would delete logs, the incident workflow [saves what's new since then](../incident-management/workflows/incident/steps.md#evidence-before-a-step). afakt deletes the copy once no open incident or problem needs it.
 2. **Does a small problem need a review by another agent?** The proposal is yes. A wrong explanation costs more than the review, because the next fixes build on it.
