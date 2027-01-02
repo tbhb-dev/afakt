@@ -31,3 +31,8 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestNoTokenCanBeFoundInALogAnErrorOrAMessage` and `TestTheProgramsKeepNoToken` in `internal/modules/workloads/internal/adapters/supervisor` search both processes of a workload for its proxy's tokens: their logs, errors, printed values, and the proxy's messages, and for the built proxy its arguments, variables, and the workload's files. The other three secrets, and each trace, crash report, and Temporal, still need their tests."
+  supervisor:
+    method: test
+    level: part
+    platforms: [macOS, Linux]
+    shows: "`TestNoHostKeyIsFound` searches the worker's folders after a start, a stop, and a failed start for the key of the workload's certificate, as bytes, text, and the text form of a key file."

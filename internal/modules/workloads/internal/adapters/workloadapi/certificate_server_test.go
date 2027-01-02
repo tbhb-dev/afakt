@@ -91,13 +91,17 @@ type issuer interface {
 type deployment struct {
 	issuer
 	workloadserver.Instances // No test asks for credentials or a record.
-	workloadserver.Models    // No test sends a model request.
+	workloadserver.Models    // No model request gets past the check of its caller.
 
 	handler *http.ServeMux
 	caller  func(*http.Request) (httpserver.Caller, error)
 	address string
 	// unsigned is how many certificate requests the authority can't sign for now.
 	unsigned atomic.Int32
+	// skew is how far the authority's clock is ahead of the guest's when it signs a
+	// workload's certificate, and ahead has it for that moment.
+	skew  time.Duration
+	ahead atomic.Int64
 }
 
 func (d *deployment) WorkloadCertificate(
@@ -106,6 +110,9 @@ func (d *deployment) WorkloadCertificate(
 	if d.unsigned.Add(-1) >= 0 {
 		return nil, errBusy
 	}
+
+	d.ahead.Store(int64(d.skew))
+	defer d.ahead.Store(0)
 
 	certificate, err := d.issuer.WorkloadCertificate(ctx, workloadID, request)
 
@@ -158,6 +165,11 @@ func (*deployment) Current(context.Context, string, int64) (workloads.CurrentIns
 	return current, nil
 }
 
+// RefuseModelRequest answers a model request that has no token.
+func (*deployment) RefuseModelRequest(writer http.ResponseWriter, status int, _, _ string) {
+	writer.WriteHeader(status)
+}
+
 // EnterRequest leaves a request as it is, because no instance ends here.
 func (*deployment) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
 	return ctx, func() {}
@@ -196,6 +208,7 @@ func authorize(t *testing.T, server *deployment) {
 	deps.DeploymentID, deps.Log = database.DeploymentID, slog.New(slog.DiscardHandler)
 	deps.Keys = serverKeys{ServerKeys: nil, stored: map[string][]byte{}}
 	deps.Hold = ownership.Hold{Lock: held{}, Path: "", Sole: true}
+	deps.Now = func() time.Time { return time.Now().Add(time.Duration(server.ahead.Load())) }
 
 	module, err := identityserver.New(deps)
 	if err != nil || module == nil {
@@ -337,8 +350,9 @@ func guestOf(t *testing.T, access handover.Access, workloadID string) guestcheck
 	return host
 }
 
-// signIn is the handshake of a host with this certificate and the guest, on loopback.
-func signIn(t *testing.T, host tls.Certificate, guest guestcheck.Host) error {
+// signIn is the handshake of a host with this certificate and the guest's end of it, on
+// loopback.
+func signIn(t *testing.T, host tls.Certificate, guest *tls.Config) error {
 	t.Helper()
 
 	var config tls.Config
@@ -363,7 +377,7 @@ func signIn(t *testing.T, host tls.Certificate, guest guestcheck.Host) error {
 		}
 	}()
 
-	dialer := tls.Dialer{NetDialer: nil, Config: guest.ClientConfig()}
+	dialer := tls.Dialer{NetDialer: nil, Config: guest}
 
 	conn, err := dialer.DialContext(t.Context(), "tcp", listener.Addr().String())
 	if err != nil {
@@ -376,6 +390,8 @@ func signIn(t *testing.T, host tls.Certificate, guest guestcheck.Host) error {
 // Never: a certificate for another workload. The server takes only the key from a
 // request, so that one that names another workload gets the token's own ID, and each
 // guest accepts its own host alone.
+//
+// Requirement 01mb5g7km2fm9s1apprgt9hsjj, own-host-only.
 func TestNoCertificateOfAnotherWorkload(t *testing.T) {
 	t.Parallel()
 
@@ -390,12 +406,12 @@ func TestNoCertificateOfAnotherWorkload(t *testing.T) {
 
 	guest := guestOf(t, server.access(t, mine), mine)
 
-	err := signIn(t, hosts[mine], guest)
+	err := signIn(t, hosts[mine], guest.ClientConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = signIn(t, hosts[theirs], guest)
+	err = signIn(t, hosts[theirs], guest.ClientConfig())
 	if err == nil {
 		t.Error("the guest took the other workload's certificate")
 	}
@@ -535,4 +551,154 @@ func TestCertificateAfterAnOutage(t *testing.T) {
 	if err != nil || server.unsigned.Load() >= 0 {
 		t.Fatalf("after a restart and two answers with 503: %v", err)
 	}
+}
+
+// Never: a start that fails for no reason. A guest whose clock is three hours behind the
+// server's signs in with the certificate that the server signed, which by that clock
+// isn't valid yet.
+//
+// Requirement 01mb5g7p7gfrqvchs6japjwd5y, host-check-with-wrong-clock.
+func TestGuestThreeHoursBehindSignsIn(t *testing.T) {
+	t.Parallel()
+
+	server := newDeployment(t)
+	server.skew = 3 * time.Hour
+	server.run(t)
+
+	access := server.access(t, mine)
+
+	certificate, err := obtain(t, access, mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signed, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil || signed == nil || time.Until(signed.NotBefore) < 2*time.Hour {
+		t.Fatalf("the certificate isn't from the guest's future: %v", err)
+	}
+
+	err = signIn(t, certificate, guestOf(t, access, mine).ClientConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Never: a certificate that opens a door at the server. The worker API's end of the
+// handshake refuses a workload's certificate. The workload API never asks for one, and
+// answers no request without a token.
+//
+// Requirement 01mb5jw1c2fm29sq12q7sczxxn, proof-of-another-kind.
+func TestCertificateOpensNoDoor(t *testing.T) {
+	t.Parallel()
+
+	server := newDeployment(t)
+	server.run(t)
+
+	certificate, errCertificate := obtain(t, server.access(t, mine), mine)
+	bundle, errBundle := server.bundle()
+
+	err := errors.Join(errCertificate, errBundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := spiffe.ClientConfig(
+		func() spiffe.Bundle { return bundle }, spiffetest.Source(&certificate),
+	)
+
+	refused := atWorkerAPI(t, server, client.Clone())
+
+	refusal, ok := errors.AsType[*spiffe.RefusalError](refused)
+	if !ok || refusal.Check != spiffe.CheckSubject {
+		t.Errorf("the worker API took the workload's certificate: %v", refused)
+	}
+
+	atWorkloadAPI(t, "https://"+server.address, client)
+}
+
+// atWorkloadAPI asks each route of the workload API with the certificate of client and
+// no token.
+func atWorkloadAPI(t *testing.T, address string, client *tls.Config) {
+	t.Helper()
+
+	transport, err := sdk.New(sdk.Config{
+		Address: address, Socket: "", CheckPeer: nil, Timeout: testLimit, MaxAnswer: 0,
+		TLS: client,
+	})
+	if err != nil || transport == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer transport.CloseIdleConnections()
+
+	for route := range workloadserver.Routes() {
+		method, path, _ := strings.Cut(route, " ")
+
+		request, err := http.NewRequestWithContext(
+			t.Context(), method,
+			transport.URL()+strings.Replace(path, "{id}", instanceID, 1), http.NoBody,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		response, err := transport.Do(request)
+		if response != nil {
+			_ = response.Body.Close()
+		}
+
+		answered, ok := errors.AsType[*sdk.Error](err)
+		if !ok || answered.Status != http.StatusUnauthorized {
+			t.Errorf("%s %s with the certificate alone: %v", method, path, err)
+		}
+	}
+}
+
+// atWorkerAPI shows the certificate of client to a listener with the TLS of the server's
+// worker API, and returns why the server's end of the handshake failed.
+func atWorkerAPI(t *testing.T, server *deployment, client *tls.Config) error {
+	t.Helper()
+
+	bundle, err := server.bundle()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", spiffe.WorkerAPIConfig(
+		func() spiffe.Bundle { return bundle },
+		func() (*tls.Certificate, error) { return server.ServerCertificate(context.Background()) },
+	))
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	refused := make(chan error, 1)
+
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			if secured, ok := conn.(*tls.Conn); ok {
+				err = secured.HandshakeContext(t.Context())
+			}
+
+			_ = conn.Close()
+		}
+
+		refused <- err
+	}()
+
+	dialer := tls.Dialer{NetDialer: nil, Config: client}
+
+	conn, err := dialer.DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err == nil {
+		defer func() { _ = conn.Close() }()
+	}
+
+	return <-refused
 }
