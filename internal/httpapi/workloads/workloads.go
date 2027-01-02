@@ -39,13 +39,9 @@ var errRecord = errors.New("a stored workload record can't be read")
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
-	for index, container := range request.Body.Containers {
-		if container.Stdin != nil {
-			return nil, badField(&workloads.FieldError{
-				Field:  "containers[" + strconv.Itoa(index) + "].stdin",
-				Detail: "only the server can set it",
-			})
-		}
+	err := refuseLiveInput(request.Body.Containers)
+	if err != nil {
+		return nil, err
 	}
 
 	record, weaker, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
