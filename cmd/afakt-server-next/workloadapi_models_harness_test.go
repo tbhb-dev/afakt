@@ -288,7 +288,14 @@ func newModelServer(t *testing.T) (*testServer, *modelProvider, *watchedSecrets)
 func startModels(t *testing.T) *modelRig {
 	t.Helper()
 
+	return startModelsWithCollector(t, "")
+}
+
+func startModelsWithCollector(t *testing.T, endpoint string) *modelRig {
+	t.Helper()
+
 	server, provider, store := newModelServer(t)
+	server.collector = endpoint
 	server.start(server.workerAPIArgs()...)
 	server.profile("primary", signInOne)
 	server.profile("secondary", signInTwo)

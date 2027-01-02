@@ -16,6 +16,8 @@ updated: "2027-01-01"
 
 afakt follows [W3C Trace Context](https://www.w3.org/TR/trace-context/). This ID joins a request's records, spans, logs, and errors. The HTTP servers of `afakt-server-next` and `afakt-worker-next` log it when a request ends, and return it as `Afakt-Trace-Id`. When a caller sends a valid `traceparent`, the ID comes from there. Without one, each request gets a new ID, even if no collector exists.
 
+Each model request from the workload proxy starts a fresh trace. The proxy logs the ID and sends the trace context to the server.
+
 Some answers don't have the header:
 
 - A model provider's answer. The gateway passes it on with the provider's headers and no others.

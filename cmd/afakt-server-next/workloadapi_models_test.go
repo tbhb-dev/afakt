@@ -8,7 +8,12 @@
 package main
 
 import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"path/filepath"
@@ -20,9 +25,132 @@ import (
 	"testing"
 	"time"
 
+	modelsproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil/otlptest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
+
+const harnessParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-b7ad6b7169203331-01"
+
+type modelTransport func(*http.Request) (*http.Response, error)
+
+func (send modelTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return send(request)
+}
+
+func (rig *modelRig) connectProxy(ctx context.Context, log *slog.Logger) (*tls.Conn, <-chan error) {
+	t := rig.t
+	t.Helper()
+
+	token := rig.modelToken(rig.claims(primary))
+	proxy, err := modelsproxy.New(modelsproxy.Deps{
+		Log: log, Profile: primary, Hosts: nil,
+		Server: modelTransport(func(request *http.Request) (*http.Response, error) {
+			sent := request.Clone(request.Context())
+			sent.URL.Host = strings.TrimPrefix(rig.workloads, "https://")
+			sent.Header.Set("Authorization", "Bearer "+token)
+
+			return rig.client.Transport.RoundTrip(sent)
+		}),
+	})
+	if err != nil || proxy == nil {
+		t.Fatal(err)
+
+		return nil, nil
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- proxy.Run(ctx) }()
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(proxy.CertificatePEM()) {
+		t.Fatal("the proxy has no certificate")
+	}
+
+	raw, err := proxy.Dial(ctx, egress.ModelName, 443)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := new(tls.Config)
+	config.RootCAs, config.ServerName, config.MinVersion = roots, egress.ModelName, tls.VersionTLS12
+	return tls.Client(raw, config), done
+}
+
+func TestWorkloadAPIModelContinuesProxyTrace(t *testing.T) {
+	t.Parallel()
+
+	collector := otlptest.Start(t)
+	rig := startModelsWithCollector(t, collector.URL)
+	provider := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header()["X-Provider-Trace"] = request.Header.Values("Traceparent")
+		writer.WriteHeader(http.StatusServiceUnavailable)
+	})
+	rig.provider.instead.Store(&provider)
+
+	var logs serverLog
+
+	ctx, cancel := context.WithTimeout(t.Context(), cutLimit)
+	defer cancel()
+
+	conn, done := rig.connectProxy(ctx, slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer func() { _ = conn.Close() }()
+
+	reader := bufio.NewReader(conn)
+
+	for _, test := range []struct{ sent, want []string }{
+		{nil, nil},
+		{[]string{"Traceparent: " + harnessParent}, []string{harnessParent}},
+	} {
+		_, err := io.Copy(conn, harnessRequest(whole, test.sent...))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		response, err := http.ReadResponse(reader, nil)
+		if err != nil || response == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		_, err = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+
+		forwarded := response.Header.Values("X-Provider-Trace")
+		if err != nil || response.StatusCode != http.StatusServiceUnavailable ||
+			!slices.Equal(forwarded, test.want) {
+			t.Fatalf("model status = %d, provider traceparent = %v, want %v: %v",
+				response.StatusCode, forwarded, test.want, err)
+		}
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	rig.stop()
+
+	line := regexp.MustCompile(`"msg":"model request","trace_id":"([a-f0-9]{32})"`)
+	traces := line.FindAllStringSubmatch(logs.String(), -1)
+
+	if len(traces) != 2 || traces[0][1] == traces[1][1] {
+		t.Fatalf("proxy log = %s, want two distinct trace IDs", &logs)
+	}
+
+	traceID := traces[1][1]
+	ended := regexp.MustCompile(`"msg":"model request".*"trace_id":"` + traceID + `"`)
+	name := collector.Span(t, traceID)
+
+	if traceID == harnessParent[3:35] || !ended.MatchString(rig.log.String()) ||
+		name != "POST "+modelPath {
+		t.Errorf("proxy trace %s: server span = %q, completion line found = %t",
+			traceID, name, ended.MatchString(rig.log.String()))
+	}
+}
 
 // Never: somebody else's sign-in. Nothing that a request says changes the workload
 // or the profile, and neither does a later change of the workload's spec.

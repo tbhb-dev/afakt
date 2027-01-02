@@ -31,11 +31,9 @@ go_test(
     srcs = [
         "client_test.go",
         "handler_test.go",
-        "report_test.go",
     ],
     deps = [
         ":llmlink",
-        "//internal/modules/faults",
         "//internal/modules/models",
         "//internal/platform/serverlink",
     ],

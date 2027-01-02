@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"slices"
 
-	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmlink"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
@@ -69,8 +68,7 @@ func New(deps Deps) (*Module, error) {
 			tokenHosts = []string{egress.AgyOAuthHost}
 		}
 
-		link = llmlink.New(deps.Server, deps.Log,
-			llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
+		link = llmlink.New(deps.Server, deps.Log)
 
 		modelHosts = append([]string{egress.ModelName}, tokenHosts...)
 	}

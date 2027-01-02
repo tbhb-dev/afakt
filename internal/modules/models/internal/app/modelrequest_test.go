@@ -243,8 +243,7 @@ func (b *backing) wantRefusal(
 		}
 	}
 
-	// Only a refusal that's afakt's own failure has its cause in the log.
-	if strings.Contains(line, " error=") != strings.HasPrefix(want, "503") ||
+	if strings.Contains(line, " error=") ||
 		!strings.Contains(line, " profile="+logged+" ") ||
 		!strings.Contains(line, " reason="+code+" outcome=refused ") {
 		t.Errorf("log %q", line)
@@ -343,9 +342,9 @@ func TestGatewayAnswers(t *testing.T) {
 	t.Parallel()
 
 	const (
-		used    = ` secret_id=secret secret_version=1 route=/v1/messages status=%d reason="" outcome=`
-		refused = " secret_id=secret secret_version=1 route=/v1/messages status=%d reason=secret-refused outcome="
-		unused  = ` secret_id="" secret_version=0 route=/v1/messages status=%d reason="" outcome=`
+		used    = ` secret_id=secret secret_version=1 status=%d reason="" outcome=`
+		refused = " secret_id=secret secret_version=1 status=%d reason=secret-refused outcome="
+		unused  = ` secret_id="" secret_version=0 status=%d reason="" outcome=`
 		failed  = "upstream-error "
 	)
 

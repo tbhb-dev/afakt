@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -26,9 +25,7 @@ const (
 	// answerTimeout leaves time to refuse a silent provider before the harness leaves.
 	answerTimeout = 4*time.Minute + 45*time.Second
 	// writeTimeout is how long the caller has to take each piece of an answer.
-	writeTimeout = 5 * time.Minute
-	// routeLimit is how many characters of a path the log gets. The guest writes the path.
-	routeLimit     = 300
+	writeTimeout   = 5 * time.Minute
 	gatewayError   = "Afakt-Llm-Gateway-Error"
 	upstreamFailed = "upstream-unreachable"
 	secretRefused  = "secret-refused"
@@ -135,12 +132,12 @@ func (f *Forwarder) answer(
 
 	stop := context.AfterFunc(ctx, out.cut)
 
-	complete, log := false, f.log
+	complete := false
 
 	defer func() {
 		stop()
 		out.close()
-		out.record(ctx, log, complete)
+		out.record(ctx, f.log, complete)
 	}()
 
 	out.limit(out.control.SetReadDeadline, requestTimeout)
@@ -151,10 +148,6 @@ func (f *Forwarder) answer(
 		abortOn(ctx.Err())
 
 		out.reason = reply.Code
-		if reply.Status >= http.StatusInternalServerError && reply.cause != nil {
-			log = log.With("error", reply.cause)
-		}
-
 		reply.Write(out)
 	}
 
@@ -186,8 +179,6 @@ func (f *Forwarder) forward(
 	out.limit(out.control.SetReadDeadline, 0)
 
 	out.requestBytes = len(request.Body)
-	out.route, _, _ = strings.Cut(request.Target, "?")
-	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
 	deadline := out.started.Add(answerTimeout + out.renewalTime)
 	left := time.Until(deadline)
@@ -245,7 +236,7 @@ func refused(err error) *RefusalError {
 	return refusal(http.StatusBadRequest, "invalid-request", "the request can't be read", nil)
 }
 
-// unreachable is the refusal for an error of Send. Its cause goes to the log.
+// unreachable is the refusal for an error of Send.
 func unreachable(err error) *RefusalError {
 	// Each cause is the error with the fixed text, without what wraps it.
 	if errors.Is(err, models.ErrModelCertificate) {
@@ -281,7 +272,7 @@ type callerWriter struct {
 	started, firstByte, expiresAt       time.Time
 	renewalTime                         time.Duration
 	status, requestBytes, responseBytes int
-	route, reason                       string
+	reason                              string
 	writeFailed                         bool
 
 	note func(refused bool) // Nil for a request without the secret.
@@ -360,7 +351,7 @@ func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bo
 	log.InfoContext(ctx, "model request",
 		"workload_id", scope.WorkloadID, "profile", w.binding.profile(),
 		"secret_id", scope.SecretID, "secret_version", scope.SecretVersion,
-		"route", w.route, "status", w.status, "reason", w.reason,
+		"status", w.status, "reason", w.reason,
 		"outcome", outcome, "first_byte_ms", firstByte,
 		"duration_ms", time.Since(w.started).Milliseconds(), "trace_id", telemetry.Recorded(ctx),
 		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)

@@ -130,9 +130,7 @@ Each label has a value from a fixed set. Apart from the agent claims in the comp
 - **A switch of protocols** has status 101.
 - **A stream's span and duration** end with the answer, as its completion line does. Until then, the collector has no span of it.
 - **Health checks and worker reports** repeat all the time, so their completion lines are at debug unless the status is 400 or above. Their spans and durations go out like any other.
-- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug. Unlike the records above, the gateway's line has the path for the provider that the guest wrote. That path is one of the fields of the gateway's record of the request, and the line has it in `route`. The line leaves off the path's query, and has at most 300 characters of the path. When the gateway fails with status 500 or above and knows the cause, the line also has an `error` field. The collector gets both fields with the line. The text in `error` is one of these, and no other error's text is there:
-  - **The provider gave no answer.** A refused certificate, a refused address, or a network error.
-  - **afakt couldn't get the secret.** The error of that failure, which can quote the database or the secret store.
+- **A model request** that the gateway handled has the gateway's `model request` line as its completion line, with the same trace ID. The server's own line is at debug. The gateway logs the outcome and a fixed reason code. Provider paths, queries, and error text stay out of the log.
 
 ## Spans
 
@@ -185,7 +183,10 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 | The server | A worker | A field in each message |
 | A worker | A supervisor | A field in the record that starts it. That record doesn't have one yet. It also needs the address of a collector if someone has set one, because a supervisor doesn't inherit the variable. |
 | A supervisor | The guest | A field in each call |
-| The LLM gateway | A model vendor | Not at all. The gateway leaves a trace ID that the harness itself sends unchanged, because it isn't afakt's. |
+| The workload proxy | The server | A fresh `traceparent` on the link request for each model request. The proxy logs `trace_id`, and the server continues that trace. |
+| The LLM gateway | A model provider | Only the harness's own `traceparent`, if present, goes through unchanged. afakt keeps its trace context inside the link to the server. |
+
+The workload proxy has yet to record spans or send telemetry records to the server.
 
 **Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
 

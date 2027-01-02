@@ -136,6 +136,8 @@ type testServer struct {
 	reportWait func(workloads.Report) time.Duration
 	// models changes what the gateway for model requests gets, or is nil.
 	models func(*modelsserver.Deps)
+	// collector is the test's OTLP endpoint, or empty for ordinary tests.
+	collector string
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
@@ -297,6 +299,7 @@ func (s *testServer) launch(args ...string) {
 	}, args...)
 
 	proc := newTestProcess(all, io.Discard, s.log, testVersion)
+	proc.LookupEnv = envLookup(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": s.collector})
 	mods := s.modules()
 
 	go func() { s.done <- run(ctx, proc, mods) }()

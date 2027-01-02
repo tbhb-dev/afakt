@@ -136,12 +136,11 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 	return received{response.StatusCode, response.Header, string(body), readErr, logged}
 }
 
-// The provider gets a long path whole, but the log only its first 300 characters.
+// The provider gets the whole path and query. They stay out of the log.
 func TestForwardAnswers(t *testing.T) {
 	t.Parallel()
 
-	logged := "/v1/" + strings.Repeat("x", 296)
-	target := logged + "/more?beta=true"
+	target := "/v1/" + strings.Repeat("x", 300) + "?beta=true"
 
 	upstream := provider(func(
 		ctx context.Context, sent models.ModelRequest,
@@ -159,7 +158,7 @@ func TestForwardAnswers(t *testing.T) {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
 	}
 
-	if !strings.Contains(got.log, " route="+logged+" status=200 reason=\"\" outcome=ok ") ||
+	if strings.Contains(got.log, "/v1/") || strings.Contains(got.log, "beta=true") ||
 		!strings.Contains(got.log, "request_bytes=17 response_bytes=6") {
 		t.Errorf("log %q", got.log)
 	}
@@ -186,27 +185,25 @@ func TestForwardRefuses(t *testing.T) {
 		upstream      provider
 		message, code string
 		status        int
-		cause, told   string // In the log, and in the answer.
+		told          string
 	}{
-		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout", ""},
+		"no answer": {fails(quoting), harness(), unreachable, 502, ""},
 		"certificate": {
 			wrapping(models.ErrModelCertificate), harness(), unreachable, 502,
-			"model provider's certificate isn't accepted", "",
+			"",
 		},
 		"address": {
 			wrapping(&models.ModelAddressError{Name: "provider.test", Kind: "private address"}),
 			harness(), unreachable, 502,
-			"refused the address of provider.test: private address",
 			"upstream-unreachable: afakt refused the model provider's address",
 		},
-		"request": {fails(quoting), "nonsense", "invalid-request", 400, "", ""},
+		"request": {fails(quoting), "nonsense", "invalid-request", 400, ""},
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
 			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
-			strings.Contains(got.log, " error=") != (test.cause != "") ||
-			!strings.Contains(got.log, test.cause) || !refusalSays(got.body, test.told) ||
+			strings.Contains(got.log, " error=") || !refusalSays(got.body, test.told) ||
 			strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}

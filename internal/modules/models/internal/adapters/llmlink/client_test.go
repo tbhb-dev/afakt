@@ -36,7 +36,6 @@ func answer(body io.Reader) *http.Response {
 // outcome is what a request came to: the answer, the client's log and reports, and the error.
 type outcome struct {
 	got, logs string
-	reports   int
 	err       error
 }
 
@@ -47,8 +46,7 @@ func send(ctx context.Context, server link, message io.Reader) outcome {
 		made   outcome
 	)
 
-	client := llmlink.New(server, slog.New(slog.NewTextHandler(&logged, nil)),
-		func(context.Context) { made.reports++ })
+	client := llmlink.New(server, slog.New(slog.NewTextHandler(&logged, nil)))
 
 	response, body, err := client.Send(ctx, "llm.afakt.internal", message)
 	if err == nil && body != nil {
@@ -65,8 +63,7 @@ func send(ctx context.Context, server link, message io.Reader) outcome {
 	return made
 }
 
-// A request has the route for model requests and these two headers, whatever the message says: it names no workload, no
-// profile, and no token. The answer comes back as it is.
+// The outer request carries its own trace and leaves the harness's message intact.
 func TestSend(t *testing.T) {
 	t.Parallel()
 
@@ -74,6 +71,7 @@ func TestSend(t *testing.T) {
 		"Host: llm.afakt.internal\r\nAfakt-Profile: claude-code:other\r\n\r\n"
 
 	server := link(func(request *http.Request) (*http.Response, error) {
+		request.Header.Del("Traceparent")
 		sent, err := io.ReadAll(request.Body)
 		got := fmt.Sprintf("%s %s %v %s", request.Method, request.URL.Path, request.Header, sent)
 
@@ -84,7 +82,8 @@ func TestSend(t *testing.T) {
 
 	const want = "202 gzip POST /v1/llm/requests map[Content-Type:[message/http] " +
 		"X-Forwarded-Host:[llm.afakt.internal]] " + message
-	if made.err != nil || made.got != want || made.logs != "" || made.reports != 0 {
+	if made.err != nil || made.got != want ||
+		!strings.Contains(made.logs, " status=202 outcome=ok") {
 		t.Errorf("got %+v", made)
 	}
 }
@@ -107,13 +106,13 @@ func TestNoAnswer(t *testing.T) {
 		left         bool // The agent hung up.
 		message      func() io.Reader
 		failed, want error
-		logs, hung   int
+		hung         int
 	}{
-		{"away", false, whole, away, gone, 1, 0},
-		{"hung", false, whole, hung, silent, 0, 1},
-		{"the agent left", true, whole, away, context.Canceled, 0, 0},
-		{"a broken message", false, broken, away, serverlink.ErrUnavailable, 0, 0},
-		{"a closed message", false, closed, away, gone, 1, 0},
+		{"away", false, whole, away, gone, 0},
+		{"hung", false, whole, hung, silent, 1},
+		{"the agent left", true, whole, away, context.Canceled, 0},
+		{"a broken message", false, broken, away, serverlink.ErrUnavailable, 0},
+		{"a closed message", false, closed, away, gone, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -136,41 +135,12 @@ func TestNoAnswer(t *testing.T) {
 			// Only an unreachable server is said to be one.
 			if !errors.Is(made.err, test.want) ||
 				errors.Is(made.err, gone) != errors.Is(test.want, gone) ||
-				strings.Count(made.logs, "don't reach the server") != test.logs ||
-				made.reports != test.hung {
+				!strings.Contains(made.logs, "trace_id=") ||
+				strings.Contains(made.logs, errBroke.Error()) ||
+				strings.Count(made.logs, "fault=server-hangs") != test.hung {
 				t.Errorf("got %+v", made)
 			}
 		})
-	}
-}
-
-// The same reason again isn't logged, until a request has reached the server.
-func TestLoggedOnce(t *testing.T) {
-	t.Parallel()
-
-	var (
-		logged bytes.Buffer
-		failed error
-	)
-
-	client := llmlink.New(link(func(*http.Request) (*http.Response, error) {
-		if failed != nil {
-			return nil, failed
-		}
-
-		return answer(strings.NewReader("")), nil
-	}), slog.New(slog.NewTextHandler(&logged, nil)), func(context.Context) {})
-
-	away := fmt.Errorf("%w: %w", serverlink.ErrUnavailable, errBroke)
-	for _, failed = range []error{away, away, nil, away} {
-		_, body, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("m"))
-		if err == nil && body != nil {
-			_ = body.Close()
-		}
-	}
-
-	if count := strings.Count(logged.String(), "don't reach the server"); count != 2 {
-		t.Errorf("%d lines in %q", count, &logged)
 	}
 }
 
@@ -182,10 +152,11 @@ func TestSilentAnswer(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		reports := 0
+		var logged bytes.Buffer
+
 		client := llmlink.New(link(func(*http.Request) (*http.Response, error) {
 			return answer(iotest.ErrReader(serverlink.ErrSilent)), nil
-		}), slog.New(slog.DiscardHandler), func(context.Context) { reports++ })
+		}), slog.New(slog.NewTextHandler(&logged, nil)))
 
 		_, body, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("m"))
 		if err != nil || body == nil {
@@ -210,7 +181,7 @@ func TestSilentAnswer(t *testing.T) {
 			}
 		}
 
-		if reports != wantReports {
+		if reports := strings.Count(logged.String(), "fault=server-hangs"); reports != wantReports {
 			t.Errorf("canceled %t: %d reports", canceled, reports)
 		}
 

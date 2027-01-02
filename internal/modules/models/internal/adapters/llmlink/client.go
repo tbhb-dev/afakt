@@ -5,11 +5,14 @@ package llmlink
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -21,17 +24,12 @@ import (
 type Client struct {
 	server http.RoundTripper
 	log    *slog.Logger
-	hung   func(context.Context)
-
-	mutex sync.Mutex
-	last  string // Why the last request didn't reach the server, or empty if it did.
 }
 
 // New returns a client that sends over server, which is the link's client for models. That one goes to the server's own
-// address and shows the proxy's token, so a request names no workload and no profile. Log gets why requests don't reach
-// the server, and hung is called once per request that sees the server stop answering.
-func New(server http.RoundTripper, log *slog.Logger, hung func(context.Context)) *Client {
-	return &Client{server: server, log: log, hung: hung, mutex: sync.Mutex{}, last: ""}
+// address and shows the proxy's token, so a request names no workload and no profile. Log records each request's outcome.
+func New(server http.RoundTripper, log *slog.Logger) *Client {
+	return &Client{server: server, log: log}
 }
 
 // Send posts message to the server. It never sends a request a second time, because the provider could count it twice.
@@ -56,21 +54,29 @@ func (c *Client) Send(
 	request.Header.Set(contentTypeHeader, messageType)
 	request.Header.Set(hostHeader, host)
 
+	const traceBytes, spanBytes = 16, 8
+
+	traceID := randomID(traceBytes)
+	request.Header.Set("Traceparent", "00-"+traceID+"-"+randomID(spanBytes)+"-01")
+
+	log := c.log.With("trace_id", traceID)
+	hung := func() { reportTimeout(ctx, log) }
 	//nolint:bodyclose // The caller closes it.
 	response, err := c.server.RoundTrip(request)
 	if err != nil {
-		return none, nil, fmt.Errorf("send to the server: %w", c.sendError(ctx, sent, err))
+		record(ctx, log, 0, err)
+
+		return none, nil, fmt.Errorf("send to the server: %w", sendError(ctx, sent, err, hung))
 	}
 
-	c.note(ctx, nil)
-
 	return models.ModelResponse{Status: response.StatusCode, Header: response.Header}, &answerBody{
-		ReadCloser: response.Body, ended: ctx.Err,
-		hung: sync.OnceFunc(func() { c.hung(ctx) }),
+		ReadCloser: response.Body, ended: ctx.Err, hung: sync.OnceFunc(hung),
+		finish: func(err error) { record(ctx, log, response.StatusCode, err) },
+		logged: sync.Once{},
 	}, nil
 }
 
-func (c *Client) sendError(ctx context.Context, sent *source, err error) error {
+func sendError(ctx context.Context, sent *source, err error, hung func()) error {
 	ended := ctx.Err()
 
 	switch {
@@ -79,34 +85,36 @@ func (c *Client) sendError(ctx context.Context, sent *source, err error) error {
 	case sent.failed.Load():
 		return err // The message couldn't be read, which says nothing about the server.
 	case errors.Is(err, serverlink.ErrSilent):
-		c.hung(ctx)
+		hung()
 
 		return fmt.Errorf("%w: %w", models.ErrModelServerHung, err)
 	case errors.Is(err, serverlink.ErrUnavailable):
-		c.note(ctx, err)
-
 		return fmt.Errorf("%w: %w", models.ErrModelServerUnreachable, err)
 	}
 
 	return err
 }
 
-// note logs why a request didn't reach the server. The guest can cause any number of requests, so the same reason again
-// isn't logged.
-func (c *Client) note(ctx context.Context, failed error) {
-	reason := ""
-	if failed != nil {
-		reason = failed.Error()
+func record(ctx context.Context, log *slog.Logger, status int, err error) {
+	outcome := "ok"
+
+	failed := err != nil && !errors.Is(err, io.EOF)
+	if failed && ctx.Err() != nil {
+		outcome = "cancelled"
+	} else if failed || status >= http.StatusBadRequest {
+		outcome = "failed"
 	}
 
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
+	log.InfoContext(ctx, "model request", "status", status, "outcome", outcome)
+}
 
-	if reason != "" && reason != c.last {
-		c.log.WarnContext(ctx, "model requests don't reach the server", "reason", failed)
+func randomID(size int) string {
+	id := make([]byte, size)
+	for !slices.ContainsFunc(id, func(b byte) bool { return b != 0 }) {
+		_, _ = rand.Read(id)
 	}
 
-	c.last = reason
+	return hex.EncodeToString(id)
 }
 
 // source is the message as the link reads it, and notes that it couldn't be read.
@@ -129,12 +137,18 @@ func (s *source) Read(data []byte) (int, error) {
 type answerBody struct {
 	io.ReadCloser
 
-	ended func() error // Says why the request's context has ended, or nil.
-	hung  func()
+	ended  func() error // Says why the request's context has ended, or nil.
+	hung   func()
+	finish func(error)
+	logged sync.Once
 }
 
 func (b *answerBody) Read(p []byte) (int, error) {
 	read, err := b.ReadCloser.Read(p)
+	if err != nil {
+		b.logged.Do(func() { b.finish(err) })
+	}
+
 	if !errors.Is(err, serverlink.ErrSilent) {
 		return read, err
 	}
@@ -147,4 +161,11 @@ func (b *answerBody) Read(p []byte) (int, error) {
 	b.hung()
 
 	return read, fmt.Errorf("%w: %w", models.ErrModelServerHung, err)
+}
+
+func (b *answerBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.logged.Do(func() { b.finish(err) })
+
+	return err
 }
