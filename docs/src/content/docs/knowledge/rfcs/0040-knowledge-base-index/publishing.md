@@ -17,11 +17,11 @@ sidebar: {order: 2}
 
 **Decided.** Cap the embedding VM at 8 GB of RAM. GPU use has no limit.
 
-**Proposed.** Hosted mode runs a separate Linux daemon with NATS JetStream and PostgreSQL. In the recommended design it calls the authenticated model API on `afakt-server`. Embedded mode runs the worker inside the server with built-in NATS and SQLite. It calls the same model API in process.
+**Proposed.** Hosted mode runs a separate Linux daemon with NATS JetStream and PostgreSQL. The daemon calls the authenticated model API on `afakt-server` in the recommended design. Embedded mode runs the worker inside the server with built-in NATS and SQLite, so it calls the API in process.
 
 Both modes expose the same REST routes. Only afakt's server contacts inference over gRPC. It applies model policy and rate limits first.
 
-The hosted worker reads Git over HTTPS with a short-lived installation token scoped to the repository with read-only `Contents` permission. The token issuer is open. On `main`, afakt accepts GitHub App secrets but has yet to request an installation token for a repository. The embedded worker reads the server's configured local Git repository.
+For Git reads over HTTPS, the hosted worker uses a short-lived installation token scoped to the repository with read-only `Contents` permission. Who issues the token is open. On `main`, afakt accepts GitHub App secrets but has yet to request an installation token for a repository. In embedded mode the server reads the local Git repository it has configured.
 
 ![GitHub sends push webhooks to the server. The worker consumes events from NATS and reads GitHub over HTTPS in hosted mode. The worker writes the index, and the server returns fragments and vectors to the client. The client fetches the comparison commit from its Git remote. The server requests embeddings from inference over gRPC.](./deployment.d2)
 

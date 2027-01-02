@@ -26,14 +26,14 @@ An agent needs to see its uncommitted edits in the next knowledge base lookup. T
 
 **Proposed.** Reuse fragments from `main` that match worktree files and parse misses and uncommitted edits locally. With Git, `af kb index` and `af kb watch` fetch the newest indexed `main` commit from the worktree's own remote without changing any branch or file. Offline, they use the last commit they fetched, and the answer names it.
 
-Each answer marks results whose pages that commit changed or removed since the branch split. It gives the title and path of up to three added pages whose titles share a word with the query, counts the remaining additions, and names `af kb index status` for the full list. If the comparison is unavailable, the answer says so. An agent can use the commit in index status to read new or updated pages from Git.
+Each answer marks results whose pages that commit changed or removed since the branch split. It gives the title and path of up to three added pages whose titles share a word with the query. The answer counts the remaining additions and points to `af kb index status` for the full list. If the comparison is unavailable, the answer says so. An agent can use the commit in index status to read new or updated pages from Git.
 
 This recommendation still changes the operator's direction. Originally, both commands would have fetched the newest central index as their base and applied the worktree overlay. Under this proposal, the worktree determines what `af` fetches and what appears in search, with differences from `main` visible in search answers and index status.
 
 | Example | Newest central base with worktree changes overlaid | Matching entries only | Matching entries with search notices and index status (recommended) |
 | --- | --- | --- | --- |
 | The branch leaves Setup untouched. `main` adds a prerequisite. | Search returns Setup with the new prerequisite. | Search returns the branch's Setup. | Search returns the branch's Setup marked as changed on `main`. Index status points to the newer revision. |
-| `main` adds Troubleshooting at `troubleshooting.md` after the branch splits. The query is `troubleshooting`. | Search can return Troubleshooting. | The new page is absent. | The answer names Troubleshooting and its path, counts zero other additions, and points to `af kb index status`. |
+| `main` adds Troubleshooting at `troubleshooting.md` after the branch splits. The query is `troubleshooting`. | Search can return Troubleshooting. | The new page is absent. | The answer names Troubleshooting and its path and counts zero other additions. It points to `af kb index status` for the full list. |
 
 This RFC adds the central index, `af kb index` and `af kb watch` with fragment reuse, and vectors. Linux, macOS, and Windows use the same read protocol. [Fragments and worktrees](fragments.md) · [Publishing and embeddings](publishing.md)
 
@@ -45,7 +45,7 @@ Decide RFC 0025 first because it builds the local text index and `af kb grep`. C
 
 | Choice | Recommendation | Alternative | Strongest reason against |
 | --- | --- | --- | --- |
-| Which entries enter the worktree index? | Match the worktree, mark changed or removed results, show up to three added pages by title and path when a title shares a word with the query, and count the rest. Index status lists all differences from `main`. | Use matched entries alone, or use the newest central index with committed branch changes and edits on disk overlaid. | A new page whose title shares no word with the query appears only in the count. |
+| Which entries enter the worktree index? | Match the worktree, mark changed or removed results, show up to three added pages by title and path when a title shares a word with the query, and count the rest. Index status lists all differences from `main`. | Use matched entries alone, or use the newest central index with committed branch changes and edits on disk overlaid. | An added page appears only in the count if its title doesn't share a word with the query. |
 | What makes a fragment reusable? | Keep paths in a manifest. The fragment contains data derived from file bytes and parser kind. | Store a path with each fragment. | Each reader must resolve links after joining the path, and their targets can change on a move. |
 | Which text goes into one embedding? | Embed sections so a local edit can reuse unchanged vectors. | Embed whole files. | Splitting can lose context that spans sections and adds storage bookkeeping. |
 | How do deletes and renames take effect? | Mark removed paths in each local update and attach renamed paths in the same transaction. | Rebuild the whole local index each time. | Missed file events can leave stale paths until a full scan. |
