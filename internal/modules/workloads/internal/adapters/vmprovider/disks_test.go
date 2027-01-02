@@ -176,7 +176,7 @@ func TestPrepareDisksTogether(t *testing.T) {
 	group.Wait()
 
 	made := errors.Join(failures...)
-	for _, name := range []string{"scratch", workspaceDisk} {
+	for _, name := range []string{"scratch", workspaceDisk, homeDiskFile} {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if made != nil || err != nil || info == nil ||
 			info.Size() != diskSize || info.Mode().Perm() != privateFile {
@@ -190,31 +190,33 @@ func TestDamagedDiskRefused(t *testing.T) {
 
 	data := bytes.Repeat([]byte("x"), 4096)
 
-	for name, test := range map[string]struct {
-		data   []byte
-		marked bool
-	}{
-		"data":             {data, false},
-		"marked data":      {data, true},
-		"marked late data": {append(make([]byte, 3<<20), 'x'), true},
-		"unmarked zeros":   {make([]byte, 4096), false},
-	} {
-		dir := t.TempDir()
-		path := filepath.Join(dir, workspaceDisk)
+	for _, target := range []string{workspaceDisk, homeDiskFile} {
+		for name, test := range map[string]struct {
+			data   []byte
+			marked bool
+		}{
+			"data":             {data, false},
+			"marked data":      {data, true},
+			"marked late data": {append(make([]byte, 3<<20), 'x'), true},
+			"unmarked zeros":   {make([]byte, 4096), false},
+		} {
+			dir := t.TempDir()
+			path := filepath.Join(dir, target)
 
-		err := os.WriteFile(path, test.data, privateFile)
-		if test.marked {
-			err = errors.Join(err, os.WriteFile(path+newMark, nil, privateFile))
-		}
+			err := os.WriteFile(path, test.data, privateFile)
+			if test.marked {
+				err = errors.Join(err, os.WriteFile(path+newMark, nil, privateFile))
+			}
 
-		err = errors.Join(err, PrepareDisks(dir))
-		if !errors.Is(err, errDamaged) {
-			t.Fatalf("%s: %v", name, err)
-		}
+			err = errors.Join(err, PrepareDisks(dir))
+			if !errors.Is(err, errDamaged) {
+				t.Fatalf("%s %s: %v", target, name, err)
+			}
 
-		after, err := os.ReadFile(filepath.Clean(path))
-		if err != nil || !bytes.Equal(after, test.data) {
-			t.Fatalf("%s changed: %v", name, err)
+			after, err := os.ReadFile(filepath.Clean(path))
+			if err != nil || !bytes.Equal(after, test.data) {
+				t.Fatalf("%s %s changed: %v", target, name, err)
+			}
 		}
 	}
 }
@@ -264,36 +266,54 @@ func TestScratchWithDataRefused(t *testing.T) {
 	}
 }
 
+func checkFormatsDisk(t *testing.T, plan boot, template, used string) {
+	t.Helper()
+
+	path := filepath.Join(plan.Templates, template)
+	first, firstErr := plan.formatsDisk(template, path)
+	written, writtenErr := plan.formatsDisk(template, used)
+	_, missingErr := plan.formatsDisk(template, used+"-missing")
+
+	removed := os.Remove(path + newMark)
+	unmarked, unmarkedErr := plan.formatsDisk(template, path)
+
+	err := errors.Join(firstErr, writtenErr, removed, unmarkedErr)
+	if err != nil || !first || written || unmarked || !errors.Is(missingErr, os.ErrNotExist) {
+		t.Fatalf("%s: err=%v first=%t written=%t unmarked=%t missing=%v",
+			template, err, first, written, unmarked, missingErr)
+	}
+}
+
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
 	var plan boot
 
 	plan.Templates = t.TempDir()
-	path := filepath.Join(plan.Templates, workspaceDisk)
-	made := PrepareDisks(plan.Templates)
-	first, firstErr := plan.firstBoot("panic=1", path)
-
 	used := filepath.Join(t.TempDir(), "used")
-	wrote := os.WriteFile(used, append(make([]byte, 3<<20), 'x'), privateFile)
-	written, writtenErr := plan.firstBoot("", used)
-	_, missingErr := plan.firstBoot("", used+"-missing")
 
-	removed := os.Remove(path + newMark)
-	unmarked, unmarkedErr := plan.firstBoot("", path)
-
-	err := errors.Join(made, firstErr, wrote, writtenErr, removed, unmarkedErr)
-	if err != nil || first != "panic=1"+FirstBoot ||
-		!strings.Contains(first, "mkfs.ext4 -qF -J size=64 ") {
-		t.Fatal(err, first)
+	err := errors.Join(
+		PrepareDisks(plan.Templates),
+		os.WriteFile(used, append(make([]byte, 3<<20), 'x'), privateFile),
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if written != "" || unmarked != "" {
-		t.Fatal(written != "", unmarked != "")
+	for _, template := range []string{workspaceDisk, homeDiskFile} {
+		checkFormatsDisk(t, plan, template, used)
 	}
 
-	if !errors.Is(missingErr, os.ErrNotExist) {
-		t.Fatal(missingErr)
+	if firstBootScript(nil) != "" || firstBootScript([]string{workDisk}) != FirstBoot {
+		t.Fatal("unexpected first boot script for none or work only")
+	}
+
+	for _, disks := range [][]string{{homeDisk}, {workDisk, homeDisk}} {
+		got := firstBootScript(disks)
+		if !strings.Contains(got, "mkfs.ext4 -qF -J size=64 ") ||
+			!strings.Contains(got, "/guest disk home") {
+			t.Fatalf("%v: %q", disks, got)
+		}
 	}
 }
 
@@ -302,36 +322,27 @@ func TestCommandLinePrintable(t *testing.T) {
 
 	t.Parallel()
 
-	_, script, _ := strings.Cut(FirstBoot, ` sh -c "`)
-	check := exec.CommandContext(t.Context(), "/bin/sh", "-n")
-	check.Stdin = strings.NewReader(strings.TrimSuffix(script, `"`))
+	for _, disks := range [][]string{{workDisk}, {homeDisk}, {workDisk, homeDisk}} {
+		_, script, _ := strings.Cut(firstBootScript(disks), ` sh -c "`)
+		check := exec.CommandContext(t.Context(), "/bin/sh", "-n")
+		check.Stdin = strings.NewReader(strings.TrimSuffix(script, `"`))
 
-	out, err := check.CombinedOutput()
-	if err != nil || script == "" {
-		t.Fatalf("first boot script: %v, %s", err, out)
+		out, err := check.CombinedOutput()
+		if err != nil || script == "" {
+			t.Fatalf("first boot script %v: %v, %s", disks, err, out)
+		}
 	}
-
-	var plan boot
-
-	plan.Templates = t.TempDir()
-
-	err = PrepareDisks(plan.Templates)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	disk := filepath.Join(plan.Templates, workspaceDisk)
 
 	rapid.Check(t, func(draw *rapid.T) {
 		size := rapid.Int64Range(diskSize, workloads.MaxDiskSize)
-		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
+		scratch := size.Draw(draw, "scratch")
+		work, home := size.Draw(draw, "work"), size.Draw(draw, "home")
+		suffix := firstBootScript([]string{workDisk, homeDisk})
+		line := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d afakt.home=%d%s",
+			scratch, work, home, suffix)
 
-		args := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d", scratch, work)
-		line, err := plan.firstBoot(args, disk)
-
-		if err != nil || !strings.HasSuffix(line, FirstBoot) ||
-			strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
-			draw.Fatalf("kernel command line: %q, %v", line, err)
+		if strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
+			draw.Fatalf("kernel command line: %q", line)
 		}
 	})
 }
@@ -500,8 +511,10 @@ func checkClaimPlan(
 	plan := provider.plan(handle, spec, ready.claim.LLMProfile)
 
 	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
-		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
-		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
+		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link ||
+		plan.Spec.Resources.Disks.Home != workloads.DefaultDiskSizes().Home {
+		t.Errorf("boot command %q, disks %+v, model %+v, error %v",
+			plan.Spec.Command, plan.Spec.Resources.Disks, plan.Model, err)
 	}
 
 	records := new(recorder)

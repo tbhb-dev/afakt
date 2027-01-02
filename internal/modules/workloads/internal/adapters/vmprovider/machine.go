@@ -44,9 +44,7 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 
 	resources := plan.Spec.Resources
 
-	disks, diskArgs, first, err := plan.storage(
-		ctx, resources.Disks.Scratch, resources.Disks.Workspace,
-	)
+	disks, diskArgs, first, err := plan.storage(ctx, resources.Disks)
 	if err != nil {
 		return none, err
 	}

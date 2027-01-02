@@ -75,6 +75,8 @@ func prepareLaunch(t *testing.T, deadline time.Time) (Provider, workloads.Folder
 		writeSparse(filepath.Join(provider.Assets, scratchDisk), templateSize, true),
 		writeSparse(filepath.Join(provider.Assets, workspaceDisk), templateSize, true),
 		os.WriteFile(filepath.Join(provider.Assets, workspaceDisk)+newMark, nil, privateFile),
+		writeSparse(filepath.Join(provider.Assets, homeDiskFile), templateSize, true),
+		os.WriteFile(filepath.Join(provider.Assets, homeDiskFile)+newMark, nil, privateFile),
 	)
 	if err != nil {
 		t.Fatal(err)

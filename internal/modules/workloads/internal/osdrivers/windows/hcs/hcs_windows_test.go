@@ -36,6 +36,7 @@ func TestDocument(t *testing.T) {
 			{Name: base, Path: `C:\w\vm\base.vhd`, ReadOnly: true},
 			{Name: "scratch", Path: `C:\w\vm\scratch.vhd`, ReadOnly: false},
 			{Name: work, Path: `C:\w\vm\work.vhd`, ReadOnly: false},
+			{Name: "home", Path: `C:\w\vm\home.vhd`, ReadOnly: false},
 			{Name: "image", Path: `C:\w\vm\image.vhd`, ReadOnly: true},
 		},
 		GuestPort: 1024,
@@ -48,12 +49,13 @@ func TestDocument(t *testing.T) {
 		// The first version with LinuxKernelDirect.
 		`"SchemaVersion":{"Major":2,"Minor":2}`,
 		`"ShouldTerminateOnLastHandleClosed":true`,
-		`"KernelCmdLine":"console=ttyS0 afakt.luns=base,scratch,work,image panic=1"`,
+		`"KernelCmdLine":"console=ttyS0 afakt.luns=base,scratch,work,home,image panic=1"`,
 		`"Scsi":{"0":{"Attachments":{` +
 			`"0":{"Path":"C:\\w\\vm\\base.vhd","ReadOnly":true,"Type":"VirtualDisk"},` +
 			`"1":{"Path":"C:\\w\\vm\\scratch.vhd","ReadOnly":false,"Type":"VirtualDisk"},` +
 			`"2":{"Path":"C:\\w\\vm\\work.vhd","ReadOnly":false,"Type":"VirtualDisk"},` +
-			`"3":{"Path":"C:\\w\\vm\\image.vhd","ReadOnly":true,"Type":"VirtualDisk"}}}}`,
+			`"3":{"Path":"C:\\w\\vm\\home.vhd","ReadOnly":false,"Type":"VirtualDisk"},` +
+			`"4":{"Path":"C:\\w\\vm\\image.vhd","ReadOnly":true,"Type":"VirtualDisk"}}}}`,
 		`"DefaultBindSecurityDescriptor":"D:P(A;;FA;;;S-1-5-21-1)"`,
 		`"SizeInMB":1024`,
 	} {

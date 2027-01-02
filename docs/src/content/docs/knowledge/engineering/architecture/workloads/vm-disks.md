@@ -31,6 +31,7 @@ x-afakt-relations:
     - ../../../../../../requirements/disks-not-mounted.yaml
     - ../../../../../../requirements/ended-workload-files.yaml
     - ../../../../../../requirements/space-for-the-computer.yaml
+    - ../../../../../../requirements/supervisor/kept-home-disk.yaml
     - ../../../../../../requirements/supervisor/no-computer-files.yaml
     - ../../../../../../requirements/supervisor/own-machine.yaml
     - ../../../../../../requirements/supervisor/shutdown-writes.yaml
@@ -289,7 +290,8 @@ On `main`, a local workload has four disks: base, scratch, workspace, and the im
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **The workspace defaults to 32 GiB and scratch to 64 GiB.** Local `create` and `run` take `--disk`. Each copy starts from an empty template and grows to the selected size before boot, up to 1 TiB per disk.
 - **The guest formats scratch at each boot,** once it knows that the disk is empty. The host checks that and tells the guest. Only without that word does the guest read the whole disk itself. Templates come before larger sizes.
-- **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
+- **The new supervisor attaches a home disk at boot.** Its default size is 16 GiB. It formats a blank copy in the guest and keeps the disk for the next instance. It attaches the disk [with the earlier instance's data](../../../../../../requirements/supervisor/kept-home-disk.yaml). Mounting it as the run user's home and copying the image's files are later work.
+- **The workload lacks a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions
 

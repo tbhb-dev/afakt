@@ -402,7 +402,7 @@ func TestMachineChecksScratch(t *testing.T) {
 	var plan boot
 
 	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
-	sizes := workloads.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
+	sizes := workloads.DiskSizes{Workspace: 64 << 30, Home: 16 << 30, Scratch: 32 << 30}
 	plan.Spec.Resources.Disks = sizes
 
 	err := errors.Join(PrepareDisks(plan.Templates),
@@ -424,7 +424,9 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	for _, argument := range []string{
 		" afakt.scratch.blank=1 ", " afakt.packs=none ",
-		fmt.Sprintf(" afakt.scratch=%d ", sizes.Scratch), fmt.Sprintf(" afakt.work=%d ", sizes.Workspace),
+		fmt.Sprintf(" afakt.scratch=%d ", sizes.Scratch),
+		fmt.Sprintf(" afakt.work=%d ", sizes.Workspace),
+		fmt.Sprintf(" afakt.home=%d ", sizes.Home),
 	} {
 		if !strings.Contains(spec.CommandLine, argument) {
 			t.Fatalf("empty disks: %q is missing %q", spec.CommandLine, argument)
@@ -635,6 +637,23 @@ func TestTakeGraceful(t *testing.T) {
 	}
 }
 
+func writeMarkedDisk(path string, size int64, empty, marked bool) error {
+	err := writeSparse(path, size, empty)
+	if marked {
+		err = errors.Join(err, os.WriteFile(path+newMark, nil, privateFile))
+	}
+
+	return err
+}
+
+func grownDiskSize(src, want int64, marked, blank bool) int64 {
+	if marked && blank {
+		return max(src, want)
+	}
+
+	return src
+}
+
 func TestStorageSizes(t *testing.T) {
 	needsUnix(t, "the disks' files aren't sparse, and fill the drive")
 
@@ -646,42 +665,45 @@ func TestStorageSizes(t *testing.T) {
 
 		plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
 
-		marked := rapid.Bool().Draw(draw, "marked")
-		workBlank := rapid.Bool().Draw(draw, "workBlank")
-		srcScratch, srcWork := sizes.Draw(draw, "srcS"), sizes.Draw(draw, "srcW")
-		wantScratch, wantWork := targets.Draw(draw, "wantS"), targets.Draw(draw, "wantW")
-		workPath := filepath.Join(plan.Templates, workspaceDisk)
-		scratchPath := filepath.Join(plan.Templates, scratchDisk)
+		marked, homeMarked := rapid.Bool().Draw(draw, "marked"), rapid.Bool().Draw(draw, "homeM")
+		workBlank, homeBlank := rapid.Bool().Draw(draw, "workB"), rapid.Bool().Draw(draw, "homeB")
+		srcScratch := sizes.Draw(draw, "srcS")
+		srcWork, srcHome := sizes.Draw(draw, "srcW"), sizes.Draw(draw, "srcH")
+		want := workloads.DiskSizes{
+			Workspace: targets.Draw(draw, "wantW"),
+			Home:      targets.Draw(draw, "wantH"),
+			Scratch:   targets.Draw(draw, "wantS"),
+		}
+
+		dir := plan.Templates
 
 		err := errors.Join(
 			os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile),
-			writeSparse(scratchPath, srcScratch, true),
-			writeSparse(workPath, srcWork, workBlank),
+			writeSparse(filepath.Join(dir, scratchDisk), srcScratch, true),
+			writeMarkedDisk(filepath.Join(dir, workspaceDisk), srcWork, workBlank, marked),
+			writeMarkedDisk(filepath.Join(dir, homeDiskFile), srcHome, homeBlank, homeMarked),
 		)
-		if marked {
-			err = errors.Join(err, os.WriteFile(workPath+newMark, nil, privateFile))
-		}
-
 		if err != nil {
 			draw.Fatal(err)
 		}
 
 		t.Chdir(t.TempDir())
 
-		_, args, _, err := plan.storage(t.Context(), wantScratch, wantWork)
+		_, args, _, err := plan.storage(t.Context(), want)
 		if err != nil {
 			draw.Fatal(err)
 		}
 
-		expScratch, expWork := max(srcScratch, wantScratch), srcWork
-		if marked && workBlank {
-			expWork = max(srcWork, wantWork)
-		}
+		expScratch := max(srcScratch, want.Scratch)
+		expWork := grownDiskSize(srcWork, want.Workspace, marked, workBlank)
+		expHome := grownDiskSize(srcHome, want.Home, homeMarked, homeBlank)
 
 		fields := strings.Fields(args)
 		if !slices.Contains(fields, fmt.Sprintf("afakt.scratch=%d", expScratch)) ||
-			!slices.Contains(fields, fmt.Sprintf("afakt.work=%d", expWork)) {
-			draw.Fatalf("args %q missing scratch=%d work=%d", args, expScratch, expWork)
+			!slices.Contains(fields, fmt.Sprintf("afakt.work=%d", expWork)) ||
+			!slices.Contains(fields, fmt.Sprintf("afakt.home=%d", expHome)) {
+			draw.Fatalf("args %q missing scratch=%d work=%d home=%d",
+				args, expScratch, expWork, expHome)
 		}
 	})
 }
@@ -711,7 +733,9 @@ func TestStorageCopies(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	for template, dest := range map[string]string{scratchDisk: scratchDisk, workspaceDisk: workDisk} {
+	for template, dest := range map[string]string{
+		scratchDisk: scratchDisk, workspaceDisk: workDisk, homeDiskFile: homeDisk,
+	} {
 		source := filepath.Join(plan.Templates, template)
 
 		err := writeSparse(source, size, true)

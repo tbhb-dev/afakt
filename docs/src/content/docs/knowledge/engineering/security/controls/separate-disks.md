@@ -6,7 +6,7 @@ sidebar:
 description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2027-01-02"
 x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
 x-afakt-label: C3
 x-afakt-tested: partial
@@ -35,7 +35,7 @@ x-afakt-requirements:
     text: A guest can't write to the image disk.
     evidence: []
   - id: own-copies
-    text: Each workload gets its own scratch disk and workspace disk.
+    text: Each workload gets its own scratch disk and workspace disk. The new supervisor also gives it a home disk.
     evidence: []
   - id: removed-on-delete
     text: Deleting a workload removes its disks.
@@ -61,7 +61,7 @@ x-afakt-requirements:
 
 - **The system disk and the image disk are read-only.** Each workload has its own copy of the system disk. Workloads with the same image share one image disk, and no guest can change it for another. The guest's own startup script stops the boot if the system disk is writable. It doesn't check the image disk.
 - **Changes to the image's files go to the scratch disk.** The guest puts a writable layer there, over the image disk.
-- **The scratch and workspace disks are copies.** The supervisor makes them for this workload, and they go away with it.
+- **The scratch and workspace disks are copies.** The new supervisor also makes a copy of the home disk for the workload. Deleting the workload deletes its copies.
 - **The host never mounts them.** File system code on the computer doesn't read what a guest wrote.
 
 ## Requirements
@@ -70,7 +70,7 @@ x-afakt-requirements:
 | --- | --- |
 | A guest can't write to the system disk. | `TestLocalControlKey`, `TestHypervisorArgs` |
 | A guest can't write to the image disk. | None |
-| Each workload gets its own scratch disk and workspace disk. | None |
+| Each workload gets its own scratch disk and workspace disk. The new supervisor also gives it a home disk. | None |
 | Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload`, `TestDiscard` |
 | The host doesn't mount a disk that a guest can write. | None |
 

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -245,10 +246,10 @@ func (plan boot) stageImages() (boot, error) {
 	return plan, err
 }
 
-// formatsWork reports whether the first boot formats disk, a workload's own
-// copy of the workspace disk.
-func (plan boot) formatsWork(disk string) (bool, error) {
-	err := statMark(filepath.Join(plan.Templates, workspaceDisk))
+// formatsDisk reports whether the first boot formats disk, a workload's own
+// copy of template.
+func (plan boot) formatsDisk(template, disk string) (bool, error) {
+	err := statMark(filepath.Join(plan.Templates, template))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -260,16 +261,33 @@ func (plan boot) formatsWork(disk string) (bool, error) {
 	return blankDisk(disk)
 }
 
-// firstBoot ends args with the script that formats disk, a workload's own copy
-// of the workspace disk, if that is marked new and the copy is blank. Nothing
-// may follow it.
-func (plan boot) firstBoot(args, disk string) (string, error) {
-	format, err := plan.formatsWork(disk)
-	if err != nil || !format {
-		return args, err
+// firstBootScript returns the kernel argument that formats each named blank disk
+// before /init runs, or empty when no disk needs formatting. Nothing may follow it.
+func firstBootScript(disks []string) string {
+	if len(disks) == 0 {
+		return ""
 	}
 
-	return args + FirstBoot, nil
+	if len(disks) == 1 && disks[0] == workDisk {
+		return FirstBoot
+	}
+
+	var format strings.Builder
+	for _, disk := range disks {
+		fmt.Fprintf(&format,
+			`d=$(/guest disk %s); `+
+				`LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF -J size=64 $d; `,
+			disk)
+	}
+
+	return ` rdinit=/bin/busybox -- sh -c "` +
+		`set -eu; b=/bin/busybox; ` +
+		`$b mount -t proc none /proc; $b mount -t sysfs sys /sys; $b mount -t devtmpfs dev /dev; ` +
+		`base=$(/guest disk base); ` +
+		`$b mount -t erofs -o ro $base /base; ` +
+		format.String() +
+		`$b umount /base; $b umount /dev; $b umount /sys; $b umount /proc; ` +
+		`exec /init"`
 }
 
 // scratchArgument lets the guest format the scratch disk at path without reading

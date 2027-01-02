@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2027-01-01"
+updated: "2027-01-02"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -39,14 +39,14 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | Servers on the internet | Anyone | Answer the programs in the guest |
 | Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry. Also gets the log records of the new server and worker, and spans from the new server |
 
-The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, or display. On a Mac, the guest has no console. On Linux, it has a serial console that only takes its output. Guest connections to the internet start in the supervisor.
+The virtual machine has four disks, a socket device, and a source of random numbers. The new supervisor attaches a fifth disk for the home folder. It has no network interface, shared folder, or display. On a Mac, the guest has no console. On Linux, it has a serial console that only takes its output. Guest connections to the internet start in the supervisor.
 
 ## Layer mapping
 
 | Layer | Components |
 | --- | --- |
 | L1 Foundation models | The model provider, with an LLM profile |
-| L2 Data operations | The workspace disk and the scratch disk |
+| L2 Data operations | The workspace and scratch disks, and the home disk with the new supervisor |
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
 | L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, the virtual machine process, the guest, and the images |
 | L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones. `afakt` can also send records of its calls to the registry to a collector |

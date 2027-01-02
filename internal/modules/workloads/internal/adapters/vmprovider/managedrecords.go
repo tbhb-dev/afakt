@@ -259,8 +259,8 @@ func gone(ctx context.Context, dir string) (bool, error) {
 }
 
 // Clean deletes the files that the supervisor of a dead instance has left, and then
-// releases the room of the workspace disk. It fails while one runs, and until the
-// virtual machine is proven gone. It holds the lock shared, so that no stop waits.
+// releases room on the workspace and home disks. It fails while one runs, and
+// until the virtual machine is proven gone. It holds the lock shared, so no stop waits.
 func (p Provider) Clean(ctx context.Context, dir string) error {
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if err != nil {
@@ -279,7 +279,10 @@ func (p Provider) Clean(ctx context.Context, dir string) error {
 
 	switch {
 	case proven:
-		err = release(ctx, filepath.Join(dir, shape.DiskName(workDisk)))
+		err = errors.Join(
+			release(ctx, filepath.Join(dir, shape.DiskName(workDisk))),
+			release(ctx, filepath.Join(dir, shape.DiskName(homeDisk))),
+		)
 	case err == nil:
 		err = errNotGone
 	}

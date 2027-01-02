@@ -334,7 +334,7 @@ func blankDisks(t *testing.T) string {
 	t.Helper()
 
 	folder := t.TempDir()
-	for _, name := range []string{"scratch", "workspace.ext4"} {
+	for _, name := range []string{"scratch", "workspace.ext4", "home.ext4"} {
 		check(t, os.WriteFile(filepath.Join(folder, name), nil, 0o600))
 	}
 

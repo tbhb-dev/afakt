@@ -143,6 +143,7 @@ func (plan boot) finished(dir string) (boot, error) {
 		{plan.Assets, "oci/blobs"},
 		{plan.Templates, scratchDisk},
 		{plan.Templates, workspaceDisk},
+		{plan.Templates, homeDiskFile},
 	} {
 		_, err := os.Stat(filepath.Join(file.folder, file.name))
 		if err != nil {

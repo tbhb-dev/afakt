@@ -6,7 +6,7 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2027-01-02"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial
@@ -20,6 +20,8 @@ x-afakt-code:
     names: [growDisk]
   - file: internal/domain/workload/disks.go
     names: [scratchSize, workspaceSize, MaxDiskSize]
+  - file: internal/modules/workloads/disk.go
+    names: [homeSize]
 x-afakt-values:
   - text: 4 processors
     file: internal/adapter/outbound/vmprovider/serve.go
@@ -30,6 +32,9 @@ x-afakt-values:
   - text: 32 GiB
     file: internal/domain/workload/disks.go
     code: "workspaceSize = 32 << 30"
+  - text: 16 GiB
+    file: internal/modules/workloads/disk.go
+    code: "homeSize = 16 << 30"
   - text: 64 GiB
     file: internal/domain/workload/disks.go
     code: "scratchSize = 64 << 30"
@@ -41,7 +46,7 @@ x-afakt-requirements:
     text: Each virtual machine gets 4 processors and 6 GiB of memory.
     evidence: []
   - id: disk-size
-    text: The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB.
+    text: The workspace disk defaults to 32 GiB, and the scratch disk defaults to 64 GiB. The home disk defaults to 16 GiB. Each has a limit of 1 TiB.
     evidence:
       - test: internal/adapter/outbound/vmprovider/serve_test.go#TestStorageSizes
         shows: stand-in
@@ -57,14 +62,14 @@ x-afakt-requirements:
 
 ## How it works
 
-The guest can write to its scratch disk and its workspace disk.
+The guest can write to its scratch and workspace disks. The new supervisor also attaches a writable home disk.
 
 ## Requirements
 
 | What must be true | Tests |
 | --- | --- |
 | Each virtual machine gets 4 processors and 6 GiB of memory. | None |
-| The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB. | `TestStorageSizes`, `TestGrowthLimits` |
+| The workspace disk defaults to 32 GiB, and the scratch disk defaults to 64 GiB. The home disk defaults to 16 GiB. Each has a limit of 1 TiB. | `TestStorageSizes`, `TestGrowthLimits` |
 
 ## Limits
 
@@ -73,4 +78,4 @@ The guest can write to its scratch disk and its workspace disk.
 
 ## Source files
 
-`machine` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/domain/workload/disks.go). `TestStorageSizes` in [`serve_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve_test.go) checks the copies that each workload gets.
+`machine` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/domain/workload/disks.go), and `homeSize` in [`disk.go`](../../../../../../../../internal/modules/workloads/disk.go). `TestStorageSizes` in [`serve_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve_test.go) checks the copies that each workload gets.

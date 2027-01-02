@@ -307,7 +307,12 @@ func (p Provider) lastCheck(instance workloads.Folder, claim claimed) error {
 func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile string) boot {
 	dir := handle.dir
 	handle.socket = p.controlSocket(dir)
-	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
+	defaults := workloads.DefaultDiskSizes()
+	spec.Resources.Disks = workloads.DiskSizes{
+		Workspace: cmp.Or(spec.Resources.Disks.Workspace, defaults.Workspace),
+		Home:      cmp.Or(spec.Resources.Disks.Home, defaults.Home),
+		Scratch:   cmp.Or(spec.Resources.Disks.Scratch, defaults.Scratch),
+	}
 	plan := boot{
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,

@@ -3,10 +3,10 @@ type: Asset
 title: "Workload disks (AF3)"
 sidebar:
   order: 3
-description: "The workspace disk and scratch disk of a workload."
+description: "The workspace disk, home disk, and scratch disk of a workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2027-01-02"
 x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
 x-afakt-label: AF3
 x-afakt-asset-class: internal
@@ -19,7 +19,7 @@ x-afakt-relations:
 
 # Workload disks (AF3)
 
-The workspace disk and scratch disk of a workload. A copied repository on them is [an asset of its own](repository-copy.md).
+The workspace disk, home disk, and scratch disk of a workload. A copied repository on them is [an asset of its own](repository-copy.md).
 
 | Class | Crosses |
 | --- | --- |

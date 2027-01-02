@@ -17,12 +17,11 @@ import (
 var (
 	binarySize    = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KiB|MiB|GiB|TiB)$`)
 	errDiskOption = errors.New("--disk needs NAME=SIZE, such as workspace=64GiB")
-	errHomeDisk   = errors.New(
-		"--disk home: a local workload keeps its home folder on the scratch disk, so set scratch",
+	errDiskName   = errors.New("use workspace, home, or scratch")
+	errDiskTwice  = errors.New("is given twice")
+	errDiskSize   = errors.New(
+		"needs a size above zero and up to 1TiB, in B, KiB, MiB, GiB, or TiB",
 	)
-	errDiskName  = errors.New("use workspace or scratch")
-	errDiskTwice = errors.New("is given twice")
-	errDiskSize  = errors.New("needs a size above zero and up to 1TiB, in B, KiB, MiB, GiB, or TiB")
 )
 
 // Each successive binary unit is 2^10 times the previous one.
@@ -37,7 +36,9 @@ func binaryUnitExponent(unit string) int {
 func ParseDisks(values []string) (workloads.DiskSizes, error) {
 	var sizes workloads.DiskSizes
 
-	targets := map[string]*int64{"workspace": &sizes.Workspace, "scratch": &sizes.Scratch}
+	targets := map[string]*int64{
+		"workspace": &sizes.Workspace, "home": &sizes.Home, "scratch": &sizes.Scratch,
+	}
 
 	for _, value := range values {
 		name, size, ok := strings.Cut(value, "=")
@@ -46,8 +47,6 @@ func ParseDisks(values []string) (workloads.DiskSizes, error) {
 		switch {
 		case !ok || name == "":
 			return workloads.DiskSizes{}, errDiskOption
-		case name == "home":
-			return workloads.DiskSizes{}, errHomeDisk
 		case target == nil:
 			return workloads.DiskSizes{}, fmt.Errorf("--disk has no disk %q: %w", name, errDiskName)
 		case *target != 0:
@@ -64,6 +63,7 @@ func ParseDisks(values []string) (workloads.DiskSizes, error) {
 
 	return workloads.DiskSizes{
 		Workspace: cmp.Or(sizes.Workspace, defaults.Workspace),
+		Home:      cmp.Or(sizes.Home, defaults.Home),
 		Scratch:   cmp.Or(sizes.Scratch, defaults.Scratch),
 	}, nil
 }

@@ -25,8 +25,8 @@ func TestParseDisks(t *testing.T) {
 	}{
 		{[]string{"workspace"}, "--disk needs NAME=SIZE, such as workspace=64GiB"},
 		{[]string{"=2GiB"}, "--disk needs NAME=SIZE, such as workspace=64GiB"},
-		{[]string{"work=2GiB"}, `--disk has no disk "work": use workspace or scratch`},
-		{[]string{"home=2GiB"}, "--disk home: a local workload keeps its home folder on the scratch disk, so set scratch"},
+		{[]string{"work=2GiB"}, `--disk has no disk "work": use workspace, home, or scratch`},
+		{[]string{"home=1GiB", "home=2GiB"}, "--disk home is given twice"},
 		{[]string{"workspace=1GiB", "workspace=2GiB"}, "--disk workspace is given twice"},
 	} {
 		_, err := domain.ParseDisks(test.flags)
@@ -65,7 +65,7 @@ func TestParseDisksBoundaries(t *testing.T) {
 
 	for value, size := range cases {
 		got, err := domain.ParseDisks([]string{"workspace=" + value})
-		want := workloads.DiskSizes{Workspace: size, Scratch: 64 << 30}
+		want := workloads.DiskSizes{Workspace: size, Home: 16 << 30, Scratch: 64 << 30}
 
 		if size > 1<<40 {
 			if err == nil {
@@ -89,7 +89,7 @@ func TestParseDisksProperties(t *testing.T) {
 		fraction := rapid.Int64Range(0, scale-1).Draw(draw, "fraction")
 		units := [...]string{"B", "KiB", "MiB", "GiB", "TiB"}
 		value := fmt.Sprintf("%d.%09d%s", whole, fraction, units[unit])
-		flags := []string{"workspace=" + value, "scratch=3GiB"}
+		flags := []string{"workspace=" + value, "home=5GiB", "scratch=3GiB"}
 
 		// Compare scaled integers, with no parsing, division or rounding.
 		scaled := func(bytes int64) *big.Int {
@@ -107,24 +107,29 @@ func TestParseDisksProperties(t *testing.T) {
 			return
 		}
 
-		if err != nil || got.Scratch != 4<<30 || !validRoundedSize(got.Workspace, request, scaled) {
+		if err != nil || got.Home != 8<<30 || got.Scratch != 4<<30 ||
+			!validRoundedSize(got.Workspace, request, scaled) {
 			draw.Fatalf("%s: got %+v, %v", value, got, err)
 		}
 
-		slices.Reverse(flags)
-
-		reversed, err := domain.ParseDisks(flags)
-		if err != nil || got != reversed {
-			draw.Fatalf("same flags in reverse order: %+v, %v", reversed, err)
-		}
-
-		duplicate := rapid.IntRange(0, 1).Draw(draw, "duplicate")
-
-		_, err = domain.ParseDisks(append(flags, flags[duplicate]))
-		if err == nil {
-			draw.Fatalf("accepted duplicate %s", flags[duplicate])
-		}
+		checkDiskOrderAndDuplicate(draw, flags, got)
 	})
+}
+
+func checkDiskOrderAndDuplicate(draw *rapid.T, flags []string, got workloads.DiskSizes) {
+	slices.Reverse(flags)
+
+	reversed, err := domain.ParseDisks(flags)
+	if err != nil || got != reversed {
+		draw.Fatalf("same flags in reverse order: %+v, %v", reversed, err)
+	}
+
+	duplicate := rapid.IntRange(0, len(flags)-1).Draw(draw, "duplicate")
+
+	_, err = domain.ParseDisks(append(flags, flags[duplicate]))
+	if err == nil {
+		draw.Fatalf("accepted duplicate %s", flags[duplicate])
+	}
 }
 
 func validRoundedSize(size int64, request *big.Int, scaled func(int64) *big.Int) bool {

@@ -27,6 +27,7 @@ import (
 
 const (
 	workDisk    = "work"
+	homeDisk    = "home"
 	baseDisk    = "base"
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second

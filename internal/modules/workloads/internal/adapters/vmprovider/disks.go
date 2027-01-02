@@ -4,7 +4,6 @@
 package vmprovider
 
 import (
-	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -21,8 +20,9 @@ import (
 
 const (
 	workspaceDisk = "workspace.ext4"
+	homeDiskFile  = "home.ext4"
 	diskSize      = workloads.MinDiskSize
-	newMark       = ".new" // Marks a workspace disk that afakt made empty.
+	newMark       = ".new" // Marks a workspace or home disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
 )
@@ -46,16 +46,20 @@ func (p Provider) CheckControlPath() error {
 }
 
 // PrepareDisks makes the disks that dir lacks, then refuses a damaged workspace
-// disk. It never changes a disk that exists.
+// or home disk. It never changes a disk that exists.
 func PrepareDisks(dir string) error {
-	path := filepath.Join(dir, workspaceDisk)
+	workPath, homePath := filepath.Join(dir, workspaceDisk), filepath.Join(dir, homeDiskFile)
 
-	err := errors.Join(createDisk(filepath.Join(dir, scratchDisk), false), createDisk(path, true))
+	err := errors.Join(
+		createDisk(filepath.Join(dir, scratchDisk), false),
+		createDisk(workPath, true),
+		createDisk(homePath, true),
+	)
 	if err != nil {
 		return err
 	}
 
-	return checkDisk(path)
+	return errors.Join(checkDisk(workPath), checkDisk(homePath))
 }
 
 // createDisk builds a sparse disk beside path and moves it into place, so the
@@ -169,15 +173,15 @@ func growDisk(path string, size int64) error {
 // storage makes the disks of an instance. It returns them, the kernel's
 // arguments for them, and what has to end the command line.
 func (plan boot) storage(
-	ctx context.Context, scratchBytes, workBytes int64,
+	ctx context.Context, sizes workloads.DiskSizes,
 ) ([]workloads.Disk, string, string, error) {
-	var disks []workloads.Disk
+	var (
+		disks       []workloads.Disk
+		diskArgs    strings.Builder
+		formatDisks []string
+	)
 
-	var diskArgs strings.Builder
-
-	var first string
-
-	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
+	for _, serial := range []string{baseDisk, scratchDisk, workDisk, homeDisk} {
 		path, err := plan.clone(ctx, serial)
 		if err != nil {
 			return nil, "", "", err
@@ -193,12 +197,14 @@ func (plan boot) storage(
 			}
 		}
 
-		script, err := plan.growCopy(serial, path, scratchBytes, workBytes)
+		format, err := plan.growCopy(serial, path, sizes)
 		if err != nil {
 			return nil, "", "", err
 		}
 
-		first = cmp.Or(first, script) // Only one disk has one.
+		if format {
+			formatDisks = append(formatDisks, serial)
+		}
 
 		info, err := os.Stat(path)
 		if err != nil {
@@ -216,40 +222,55 @@ func (plan boot) storage(
 	// hypervisor takes raw files.
 	disks = append(disks, workloads.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
 
-	return disks, diskArgs.String(), first, nil
+	return disks, diskArgs.String(), firstBootScript(formatDisks), nil
 }
 
-// growCopy grows a new disk to its size, and returns the script that formats it
-// if it needs one.
-func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) (string, error) {
+// growCopy grows a new disk to its size, and reports whether the first boot has
+// to format it.
+func (plan boot) growCopy(serial, path string, sizes workloads.DiskSizes) (bool, error) {
 	switch serial {
 	case scratchDisk:
-		return "", growDisk(path, scratchBytes)
+		return false, growDisk(path, sizes.Scratch)
 	case workDisk:
-		script, err := plan.firstBoot("", path)
-		if err != nil || script == "" {
-			return "", err
-		}
-
-		return script, growDisk(path, workBytes)
+		return plan.growNewDisk(workspaceDisk, path, sizes.Workspace)
+	case homeDisk:
+		return plan.growNewDisk(homeDiskFile, path, sizes.Home)
 	default:
-		return "", nil
+		return false, nil
+	}
+}
+
+func (plan boot) growNewDisk(template, path string, size int64) (bool, error) {
+	format, err := plan.formatsDisk(template, path)
+	if err != nil || !format {
+		return false, err
+	}
+
+	return true, growDisk(path, size)
+}
+
+func templateName(serial string) string {
+	switch serial {
+	case workDisk:
+		return workspaceDisk
+	case homeDisk:
+		return homeDiskFile
+	default:
+		return serial
 	}
 }
 
 // clone returns the file of an instance's disk. The base disk is the one in the
-// assets. A workload keeps its workspace disk for its next instance, and each
-// instance starts with an empty scratch disk.
+// assets. A workload keeps its workspace and home disks for its next instance,
+// and each instance starts with an empty scratch disk.
 func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	if serial == baseDisk {
 		return filepath.Join(plan.Assets, serial), nil
 	}
 
-	name, dest := serial, plan.files.DiskName(serial)
+	name, dest := templateName(serial), plan.files.DiskName(serial)
 
-	if serial == workDisk {
-		name = workspaceDisk
-
+	if serial == workDisk || serial == homeDisk {
 		// A VM that ended with its supervisor left the disk as its VM had it.
 		err := plan.files.Cut(dest)
 		if err == nil {

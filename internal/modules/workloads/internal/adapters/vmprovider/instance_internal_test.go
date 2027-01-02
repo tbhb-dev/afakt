@@ -30,8 +30,8 @@ const (
 	templateSize = 8 << 10
 	grownSize    = 16 << 10
 	standInName  = "kernel"
-	// sizedArguments is what a guest is told about its two writable disks.
-	sizedArguments = " afakt.scratch=%d afakt.scratch.blank=1 afakt.work=%d "
+	// sizedArguments is what a guest is told about its three writable disks.
+	sizedArguments = " afakt.scratch=%d afakt.scratch.blank=1 afakt.work=%d afakt.home=%d "
 )
 
 // instancePlan is a plan with stand-ins for the images, which every workload shares.
@@ -44,15 +44,20 @@ func instancePlan(t *testing.T) boot {
 	plan.Image.Disk = filepath.Join(t.TempDir(), "image.erofs")
 	plan.files = vmfiles.FixedVHD
 	plan.Spec.Labels = map[string]string{idLabel: "workload_01made0up"}
-	plan.Spec.Resources.Disks = workloads.DiskSizes{Workspace: grownSize, Scratch: grownSize}
+	plan.Spec.Resources.Disks = workloads.DiskSizes{
+		Workspace: grownSize, Home: grownSize, Scratch: grownSize,
+	}
 
 	newWorkspace := filepath.Join(plan.Templates, workspaceDisk) + newMark
+	newHome := filepath.Join(plan.Templates, homeDiskFile) + newMark
+
 	for path, data := range map[string][]byte{
 		filepath.Join(plan.Assets, standInName): []byte(standInName),
 		filepath.Join(plan.Assets, "initrd"):    []byte("initrd"),
 		filepath.Join(plan.Assets, baseDisk):    bytes.Repeat([]byte("b"), templateSize),
 		plan.Image.Disk:                         bytes.Repeat([]byte("i"), templateSize),
 		newWorkspace:                            nil,
+		newHome:                                 nil,
 	} {
 		err := os.WriteFile(path, data, privateFile)
 		if err != nil {
@@ -63,6 +68,7 @@ func instancePlan(t *testing.T) boot {
 	err := errors.Join(
 		writeSparse(filepath.Join(plan.Templates, scratchDisk), templateSize, true),
 		writeSparse(filepath.Join(plan.Templates, workspaceDisk), templateSize, true),
+		writeSparse(filepath.Join(plan.Templates, homeDiskFile), templateSize, true),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -160,8 +166,9 @@ type keptWorkload struct {
 	dir    string
 	spec   workloads.Machine
 	booted bool
-	// data is what the workspace disk has to hold.
+	// data and home are what the workspace and home disks have to hold.
 	data []byte
+	home []byte
 }
 
 // boot starts an instance, and checks what it gets.
@@ -188,25 +195,39 @@ func (w *keptWorkload) check(draw *rapid.T) {
 		disks[disk.Name] = disk.Path
 	}
 
-	empty, emptyErr := contents(disks[scratchDisk])
-	got, gotErr := contents(disks[workDisk])
+	checkVHDBody(draw, scratchDisk, disks[scratchDisk], make([]byte, grownSize))
+	checkVHDBody(draw, workDisk, disks[workDisk], w.data)
+	checkVHDBody(draw, homeDisk, disks[homeDisk], w.home)
+	w.checkCommandLine(draw)
+}
 
-	if errors.Join(emptyErr, gotErr) != nil || len(got) != grownSize+512 ||
-		!bytes.Equal(got[:grownSize], w.data) {
-		draw.Fatalf("the workspace disk lost data: %d bytes, %v, %v", len(got), emptyErr, gotErr)
+func checkVHDBody(draw *rapid.T, name, path string, want []byte) {
+	got, err := contents(path)
+	if err != nil || len(got) != grownSize+512 || !bytes.Equal(got[:grownSize], want) {
+		draw.Fatalf("%s disk has %d bytes or wrong data: %v", name, len(got), err)
+	}
+}
+
+func (w *keptWorkload) checkCommandLine(draw *rapid.T) {
+	// The guest is told sizes without the footer, and formats only blank disks.
+	var blank []string
+
+	zeros := make([]byte, grownSize)
+	if bytes.Equal(w.data, zeros) {
+		blank = append(blank, workDisk)
 	}
 
-	if len(empty) != grownSize+512 || !bytes.Equal(empty[:grownSize], make([]byte, grownSize)) {
-		draw.Fatalf("the scratch disk of a new instance has %d bytes, or data", len(empty))
+	if bytes.Equal(w.home, zeros) {
+		blank = append(blank, homeDisk)
 	}
 
-	// The guest is told sizes without the footer, and formats only a new disk.
-	blank := bytes.Equal(w.data, make([]byte, grownSize))
-	sizes := fmt.Sprintf(sizedArguments, grownSize, grownSize)
+	sizes := fmt.Sprintf(sizedArguments, grownSize, grownSize, grownSize)
+	wantSuffix := firstBootScript(blank)
+	badSuffix := wantSuffix == "" && strings.Contains(w.spec.CommandLine, "rdinit=") ||
+		wantSuffix != "" && !strings.HasSuffix(w.spec.CommandLine, wantSuffix)
 
-	if !strings.Contains(w.spec.CommandLine, sizes) ||
-		strings.HasSuffix(w.spec.CommandLine, FirstBoot) != blank {
-		draw.Fatalf("blank %t: %q", blank, w.spec.CommandLine)
+	if !strings.Contains(w.spec.CommandLine, sizes) || badSuffix {
+		draw.Fatalf("blank %v: %q", blank, w.spec.CommandLine)
 	}
 }
 
@@ -238,9 +259,10 @@ func (w *keptWorkload) write(draw *rapid.T) {
 	}
 
 	copy(w.data[offset:], part)
+	copy(w.home[offset:], part)
 }
 
-// end is the VM's end: its copies go, and the workspace disk stays, raw.
+// end is the VM's end: its copies go, and the workspace and home disks stay, raw.
 func (w *keptWorkload) end(draw *rapid.T) {
 	if !w.booted {
 		draw.Skip("no VM runs")
@@ -260,28 +282,40 @@ func (w *keptWorkload) end(draw *rapid.T) {
 		names = append(names, entry.Name())
 	}
 
-	got, gotErr := contents(filepath.Join(w.dir, "work.vhd"))
-	info, statErr := os.Stat(filepath.Join(w.dir, "work.vhd"))
+	if err != nil || !slices.Equal(names, []string{"home.vhd", "work.vhd"}) {
+		draw.Fatalf("after the VM: %v, %v", names, err)
+	}
+
+	for name, want := range map[string][]byte{"work.vhd": w.data, "home.vhd": w.home} {
+		checkRawDisk(draw, filepath.Join(w.dir, name), want)
+	}
+}
+
+func checkRawDisk(draw *rapid.T, path string, want []byte) {
+	got, gotErr := contents(path)
+	info, statErr := os.Stat(path)
+
 	// The supervisor's end releases nothing, so no stop waits for a scan.
-	if errors.Join(err, gotErr) != nil || statErr != nil || filestest.IsSparse(info) ||
-		!slices.Equal(names, []string{"work.vhd"}) || !bytes.Equal(got, w.data) {
-		draw.Fatalf("after the VM: %v, %d bytes, %v, %v, %v", names, len(got), err, gotErr, statErr)
+	if gotErr != nil || statErr != nil || info == nil || filestest.IsSparse(info) ||
+		!bytes.Equal(got, want) {
+		draw.Fatalf("after the VM %s: %d bytes, %v, %v", path, len(got), gotErr, statErr)
 	}
 }
 
 // crash ends the VM with its supervisor, so nothing is cleaned up.
 func (w *keptWorkload) crash(*rapid.T) { w.booted = false }
 
-// Safety: the workspace disk keeps its data from instance to instance, also after
-// a crash that left its footer, and a new one is still formatted. Liveness: once
-// the VM is gone, only that disk is left.
+// Safety: the workspace and home disks keep their data from instance to instance,
+// also after a crash that left their footers, and new ones are still formatted.
+// Liveness: once the VM is gone, only those disks are left.
 func TestInstanceFilesKeepTheWorkspace(t *testing.T) {
 	plan := instancePlan(t)
 
 	rapid.Check(t, func(draw *rapid.T) {
 		var workload keptWorkload
 
-		workload.plan, workload.dir, workload.data = plan, t.TempDir(), make([]byte, grownSize)
+		workload.plan, workload.dir = plan, t.TempDir()
+		workload.data, workload.home = make([]byte, grownSize), make([]byte, grownSize)
 		t.Chdir(workload.dir)
 		workload.boot(draw)
 
@@ -331,15 +365,24 @@ func TestCleanReleasesOnlyOnceGone(t *testing.T) {
 
 	go func() { cleaned <- provider.Clean(t.Context(), instance.Dir) }()
 
-	path := <-began
+	workPath := <-began
 	err = errors.Join(err, provider.Stop(t.Context(), instance, 1, 0))
 
 	finish <- errFull
 
+	homePath := <-began
+
+	finish <- nil
+
 	result := <-cleaned
+	wantPaths := []string{
+		filepath.Join(instance.Dir, vmfiles.Host().DiskName(workDisk)),
+		filepath.Join(instance.Dir, vmfiles.Host().DiskName(homeDisk)),
+	}
+
 	if !errors.Is(result, errFull) || err != nil ||
-		path != filepath.Join(instance.Dir, vmfiles.Host().DiskName(workDisk)) ||
+		!slices.Equal([]string{workPath, homePath}, wantPaths) ||
 		!instance.Gone || instance.Waits() {
-		t.Fatalf("clean %v, stop %v, path %s, %+v", result, err, path, instance)
+		t.Fatalf("clean %v, stop %v, paths %s %s, %+v", result, err, workPath, homePath, instance)
 	}
 }

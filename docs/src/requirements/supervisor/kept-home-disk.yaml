@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags: [workloads]
+x-afakt-id: 01mba2z75ae87sj1636wvn2rr6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload starts a new instance
+  system: supervisor
+  shall: attach the workload's home disk with the data that the earlier instance wrote
+x-afakt-reason: An agent harness keeps its session files in the home folder, so a later instance can continue a session only if the home disk stays with the workload.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
+x-afakt-verification:
+  kept-across-instances:
+    method: test
+    level: part
+    shows: TestInstanceFilesKeepTheWorkspace checks that a second instance gets the same home disk with the bytes that the first instance wrote.

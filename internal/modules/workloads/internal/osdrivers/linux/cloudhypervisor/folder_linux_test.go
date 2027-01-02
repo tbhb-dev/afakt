@@ -14,10 +14,15 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
+const (
+	workImg = "work.img"
+	homeImg = "home.img"
+)
+
 func testMachine(t *testing.T, dir string) workloads.Machine {
 	t.Helper()
 
-	for _, name := range []string{"vmlinuz", "initrd.img", "base.img", "work.img"} {
+	for _, name := range []string{"vmlinuz", "initrd.img", "base.img", workImg, homeImg} {
 		err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600)
 		if err != nil {
 			t.Fatal(err)
@@ -29,7 +34,8 @@ func testMachine(t *testing.T, dir string) workloads.Machine {
 		CommandLine: "panic=1", VCPUs: 2, MemoryBytes: 512 << 20, GuestPort: 1024,
 		Disks: []workloads.Disk{
 			{Name: "base", Path: filepath.Join(dir, "base.img"), ReadOnly: true},
-			{Name: "work", Path: filepath.Join(dir, "work.img"), ReadOnly: false},
+			{Name: "work", Path: filepath.Join(dir, workImg), ReadOnly: false},
+			{Name: "home", Path: filepath.Join(dir, homeImg), ReadOnly: false},
 		},
 	}
 }
@@ -46,7 +52,7 @@ func TestFolder(t *testing.T) {
 
 	for link, source := range map[string]string{
 		"ro/kernel": "vmlinuz", "ro/initrd": "initrd.img",
-		"ro/base": "base.img", "disks/work": "work.img",
+		"ro/base": "base.img", "disks/work": workImg, "disks/home": homeImg,
 	} {
 		linked, linkErr := os.Stat(filepath.Join(dir, link))
 		original, sourceErr := os.Stat(filepath.Join(dir, source))
@@ -86,9 +92,11 @@ func checkEmpty(t *testing.T, dir string) {
 		}
 	}
 
-	_, err := os.Lstat(filepath.Join(dir, "work.img"))
-	if err != nil {
-		t.Error(err)
+	for _, name := range []string{workImg, homeImg} {
+		_, err := os.Lstat(filepath.Join(dir, name))
+		if err != nil {
+			t.Error(err)
+		}
 	}
 }
 
@@ -126,6 +134,7 @@ func TestHypervisorArgs(t *testing.T) {
 		"--memory size=512M,thp=off --vsock cid=3,socket=/sockets/v.sock " +
 		"--disk path=/images/base,readonly=on,image_type=raw,serial=afakt-base " +
 		"path=/disks/work,image_type=raw,serial=afakt-work " +
+		"path=/disks/home,image_type=raw,serial=afakt-home " +
 		"--serial tty --console off --guest-reset-action exit-vmm --landlock --landlock-rules " +
 		"path=/images,access=r path=/disks,access=rw path=/sockets,access=rw"
 
