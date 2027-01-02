@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What af sends to sign in.
+type: object
+additionalProperties: false
+required: [id, computer, certificateRequest]
+properties:
+  id: {description: "The sign-in's ID, a version 5 UUID that af derives.", type: string, maxLength: 36}
+  computer:
+    description: "The computer's name, in lowercase letters, digits, dots and hyphens."
+    type: string
+    maxLength: 63
+  certificateRequest:
+    description: A certificate request in PEM, for the key of the sign-in.
+    type: string
+    maxLength: 16384

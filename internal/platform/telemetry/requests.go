@@ -154,10 +154,12 @@ func Recorded(ctx context.Context) string {
 }
 
 // End ends the record of a request with the status of its answer, or 0 if none went out, and
-// the code of its problem, or an empty one. It writes the log line while the span is active,
-// and then ends the span. The line is at debug after Recorded.
+// the code of its problem, or an empty one. It writes the log line with any extra fields
+// while the span is active, then ends the span and records the duration. The line is at
+// debug after Recorded.
 func (r *Request) End(
 	ctx context.Context, log *slog.Logger, level slog.Level, status int, code string,
+	extra ...slog.Attr,
 ) {
 	if r.recorded {
 		level = slog.LevelDebug
@@ -165,7 +167,7 @@ func (r *Request) End(
 
 	attrs, took := r.attributes(status, code), time.Since(r.began)
 
-	line := make([]slog.Attr, 0, len(attrs))
+	line := make([]slog.Attr, 0, len(attrs)+len(extra))
 	for _, one := range attrs {
 		line = append(line, slog.Any(string(one.Key), one.Value.AsInterface()))
 	}
@@ -176,7 +178,7 @@ func (r *Request) End(
 		line = append(line, slog.String("span_id", r.span.SpanContext().SpanID().String()))
 	}
 
-	log.LogAttrs(ctx, level, "request ended", line...)
+	log.LogAttrs(ctx, level, "request ended", append(line, extra...)...)
 	r.span.SetAttributes(attrs...)
 
 	if failed := errorType(status, code); failed != "" {

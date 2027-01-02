@@ -197,7 +197,7 @@ A build changes files and runs the repository's checks. For afakt, that takes `m
 
 1. From a checkout of afakt, create a local workload from the agents' image with `--repo .`.
 2. In it, time `.afakt/setup.sh`.
-3. Change one line of Go code, commit it, and time `mise exec -- bazelisk run //cmd/af -- pr check`.
+3. Change one line of Go code, commit it, and time `mise exec -- bazelisk run //cmd/af-next -- pr check`.
 4. Read the disks from `afakt workload view`. For memory, watch for a program that the guest's kernel ends.
 
 If the setup and the first check take more than 15 minutes (proposed), the next step is an image with the tools and a filled cache. The [published workspace image](#workspace-images) stays the destination, and [Workspace images](#workspace-images) says what it waits for.

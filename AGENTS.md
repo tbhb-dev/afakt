@@ -66,7 +66,7 @@ Keep credentials and private infrastructure details out of this public repositor
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 - Test a changed package with `bazelisk test --config=cover //PACKAGE:all`. `af pr check` reuses its result.
-- Check a branch before pushing with `bazelisk run //cmd/af -- pr check`.
+- Check a branch before pushing with `bazelisk run //cmd/af-next -- pr check`.
 
 ## Changes
 
