@@ -18,11 +18,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/activities"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
+	transcripts "go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/temporal"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/workflows"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -36,7 +38,8 @@ var errIncomplete = errors.New(
 
 // Deps is what the module needs from the server.
 type Deps struct {
-	DB *database.Handle // bound to this module
+	DB  *database.Handle // bound to this module
+	Bus nats.Bus
 	// Temporal starts the workflows of launches on TaskQueue, which is the queue of the
 	// worker that gets [Module.RegisterTemporal].
 	Temporal  client.Client
@@ -54,6 +57,7 @@ type Deps struct {
 
 // Module is the module of agents in the server.
 type Module struct {
+	bus     nats.Bus
 	service app.Service
 	runner  app.Runner
 	log     *slog.Logger
@@ -72,6 +76,7 @@ func New(deps Deps) (*Module, error) {
 	records := launchrecords.New(deps.Telemetry, deps.Log)
 
 	return &Module{
+		bus: deps.Bus,
 		log: deps.Log,
 		service: app.Service{
 			ProjectID: deps.ProjectID, Store: saved, Profiles: deps.Profiles,
@@ -84,6 +89,22 @@ func New(deps Deps) (*Module, error) {
 			Log: deps.Log,
 		},
 	}, nil
+}
+
+// Start provisions the transcript streams. A failure is logged so the server
+// and its existing launch routes can still start.
+func (m *Module) Start(ctx context.Context) error {
+	const streamTime = 5 * time.Second
+
+	limited, cancel := context.WithTimeout(ctx, streamTime)
+	defer cancel()
+
+	_, err := transcripts.Open(limited, m.bus)
+	if err != nil {
+		m.log.ErrorContext(ctx, "couldn't set up the session transcript streams", "error", err)
+	}
+
+	return nil
 }
 
 // Migrations returns the files that make the module's tables.

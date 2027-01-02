@@ -33,7 +33,7 @@ const (
 
 // What JetStream may use in the embedded server.
 const (
-	embeddedDisk   = 1 << 30
+	embeddedDisk   = 1<<40 + 2<<30
 	embeddedMemory = 32 << 20
 )
 

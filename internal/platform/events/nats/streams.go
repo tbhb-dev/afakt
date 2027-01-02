@@ -24,9 +24,12 @@ const (
 	EventsMaxBytes               = 256 << 20
 	ExternalEventsMaxBytes       = 64 << 20
 	ContentMaxBytes              = 512 << 20
+	SessionControlMaxBytes       = 256 << 20
+	SessionOutputMaxBytes        = 1 << 40
 	DefaultLogsTotal       int64 = 1 << 40
 
-	nonLogStoreBytes = EventsMaxBytes + ExternalEventsMaxBytes + ContentMaxBytes
+	// Leave room for events, content, and session control beside the output stream.
+	nonLogStoreBytes = SessionOutputMaxBytes + 2<<30
 	embeddedMemory   = 32 << 20
 )
 

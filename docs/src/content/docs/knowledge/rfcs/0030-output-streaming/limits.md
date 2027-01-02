@@ -125,15 +125,15 @@ The program waits because the other choice is to drop most of what it prints, an
 
 **The end of an instance doesn't wait for its last log upload (proposed).** The worker reports the end on its own, and keeps the host's files and sends until the server has the log's `End`. An agent's launch gets its result after that, apart from a run that a [time limit ended while it waited](#while-the-store-takes-no-logs).
 
-**The built-in NATS may use [1 GiB for everything](../../../../../../../internal/platform/events/nats/streams.go) today.** Its limit becomes the sum of what every bucket and stream may use (proposed):
+**The built-in NATS adds the log bucket's limit to the [budget for the other streams and buckets](../../../../../../../internal/platform/events/nats/streams.go).** Their reservations are:
 
 | Bucket or stream | May use | Set by |
 | --- | --- | --- |
 | `AFAKT_EVENTS`, `AFAKT_EXTERNAL_EVENTS`, and `AFAKT_CONTENT` together | 832 MiB | `main` |
 | `AFAKT_LOGS` | `logs_total`, 1 TiB | This RFC |
-| `AFAKT_SESSION_CONTROL` and `AFAKT_SESSION_OUTPUT` | 256 MiB and 1 TiB | Draft RFC-0031, for the transcripts of sessions |
+| `AFAKT_SESSION_CONTROL` and `AFAKT_SESSION_OUTPUT` | 256 MiB and 1 TiB | [RFC-0031](../0031-acp-sessions/storage.md#shared-streams), for the transcripts of sessions |
 
-Together, that's 2 TiB and 1,088 MiB. Without the session streams, it's 1 TiB and 832 MiB. For each further bucket or stream of another design, the limit grows by its size. An outside NATS needs room for `logs_total` in the account's limit, times the number of copies. Without it, NATS refuses to make the bucket, and the server takes no logs.
+Together, that's 2 TiB and 1,088 MiB. The built-in NATS limit is 2 TiB and 2 GiB with the default `logs_total`. For each further bucket or stream of another design, the limit grows by its size. An outside NATS needs room for `logs_total` in the account's limit, times the number of copies. Without it, NATS refuses to make the bucket, and the server takes no logs.
 
 ## While the store takes no logs
 

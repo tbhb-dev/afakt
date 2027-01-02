@@ -27,6 +27,37 @@ import (
 
 const testWebhookKey = "a-webhook-key-for-this-test-only"
 
+func TestServerCreatesTranscriptStreams(t *testing.T) {
+	t.Parallel()
+
+	reader, bus := startEventServer(t, shortfoldertest.Data(t), emptyEnv)
+	awaitHealthAddress(t, reader)
+	client := eventClient(t, <-bus)
+
+	for _, want := range []struct {
+		name, subject string
+		maxBytes      int64
+	}{
+		{"AFAKT_SESSION_CONTROL", "afakt.sessions.control.*", 256 << 20},
+		{"AFAKT_SESSION_OUTPUT", "afakt.sessions.output.*", 1 << 40},
+	} {
+		stream, err := client.Stream(t.Context(), want.name)
+		if err != nil || stream == nil {
+			t.Fatalf("open %s: %v", want.name, err)
+
+			return
+		}
+
+		cfg := stream.CachedInfo().Config
+		if len(cfg.Subjects) != 1 || cfg.Subjects[0] != want.subject || cfg.MaxBytes != want.maxBytes ||
+			cfg.Storage != jetstream.FileStorage || cfg.Retention != jetstream.LimitsPolicy ||
+			cfg.Discard != jetstream.DiscardNew || cfg.MaxAge != 0 || cfg.MaxMsgs != -1 ||
+			cfg.MaxMsgsPerSubject != -1 || cfg.DenyPurge || !cfg.DenyDelete {
+			t.Errorf("unexpected configuration for %s: %+v", want.name, cfg)
+		}
+	}
+}
+
 func TestServerReceivesGitHubWebhook(t *testing.T) {
 	t.Parallel()
 

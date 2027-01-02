@@ -15,6 +15,10 @@ x-afakt-relations:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
+  full-stream-append:
+    method: test
+    level: part
+    shows: An output stream with a small byte limit refuses a new event, keeps the events it holds, and leaves room for a control event in the other stream.
   full-stream:
     method: test
     level: part

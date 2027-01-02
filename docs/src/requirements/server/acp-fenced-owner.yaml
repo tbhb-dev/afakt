@@ -14,6 +14,10 @@ x-afakt-relations:
     - "../../content/docs/knowledge/rfcs/0031-acp-sessions/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
+  stale-subject-sequence:
+    method: test
+    level: part
+    shows: NATS accepts an append after another session writes to the same stream and refuses an append with a stale sequence for its own subject.
   fenced-takeover:
     method: test
     level: part
