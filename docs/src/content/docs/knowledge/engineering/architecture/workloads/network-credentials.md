@@ -100,7 +100,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | Other headers | `X-Forwarded-Host` with the name that the harness connected to, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
 | Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
 
-**`afakt-server-next` takes this request on its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api).** The token gives the workload, and the record of its instance gives the LLM profile. It doesn't look up a launch yet. The workload proxy sends the request there with a later change. Until then, it sends it over [`link.sock`](#in-the-first-iteration).
+**`afakt-server-next` takes this request on its [workload API](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api).** The token gives the workload, and the record of its instance gives the LLM profile. It doesn't look up a launch yet. `afakt-workload-proxy-next` sends the request there, over its link to the server. `afakt-workload-next` gets the token for these requests with its own token, and gives the proxy that one alone. The programs in use today send the request over [`link.sock`](#in-the-first-iteration).
 
 **Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.
 
