@@ -19,6 +19,9 @@ func NewFailureMode(name string) FailureMode { return FailureMode{name: name} }
 // String returns the name of the failure mode's page, such as image-download-slow.
 func (f FailureMode) String() string { return f.name }
 
+// ServerFolderDeleted is the loss of a file that a running server holds.
+func ServerFolderDeleted() FailureMode { return NewFailureMode("server-folder-deleted") }
+
 type faultError struct {
 	fault   FailureMode
 	subject string

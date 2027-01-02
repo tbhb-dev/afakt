@@ -25,6 +25,7 @@ type connections struct {
 	release   func()
 	hold      ownership.Hold
 	db        *database.DB
+	files     *sqlite.FileWatch
 	workflows workflows
 }
 
@@ -47,7 +48,7 @@ func connect(
 	// Every module's changes go into the outbox and the history, so they come first.
 	sets := append([]fs.FS{events.Migrations()}, migrations...)
 
-	database, _, err := folder.Open(ctx, sets...)
+	database, path, err := folder.Open(ctx, sets...)
 	if err != nil {
 		release()
 
@@ -56,7 +57,12 @@ func connect(
 
 	var unopened workflows // Until the rest is here to close after a failure.
 
-	conn := connections{release: release, hold: hold, db: database, workflows: unopened}
+	conn := connections{release: release, hold: hold, db: database, files: nil, workflows: unopened}
+
+	conn.files, err = sqlite.WatchFiles(ctx, log, path, hold.Path)
+	if err != nil {
+		return connections{}, errors.Join(err, conn.close())
+	}
 
 	conn.workflows, err = openWorkflows(ctx, log, cfg, version)
 	if err != nil {
@@ -66,9 +72,13 @@ func connect(
 	return conn, nil
 }
 
-// close stops Temporal, shuts down the database, and releases the folder lock last.
+// close stops the file watch and Temporal, closes the database, and releases the folder lock last.
 func (c connections) close() error {
 	var err error
+
+	if c.files != nil {
+		c.files.Stop()
+	}
 
 	if c.workflows.worker != nil {
 		err = c.workflows.close()
