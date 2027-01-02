@@ -80,7 +80,7 @@ All tunnels and output streams end together. The guest's agent stops without sav
 
 ## Cause
 
-- **The guest's own program crashes.** It's the first process of the guest, so the kernel panics, and the workload ends [in another way](#detection).
+- **The guest's own program crashes.** With `afakt`, it's the first process of the guest, so the kernel panics. In a workload from `af-next`, the first process starts this program and powers the guest off when it ends, so the kernel doesn't panic. Either way, the workload ends [in another way](#detection).
 - **The guest breaks a rule of the protocol.** It passes the limit on new streams, for example, or sends an answer that nothing waits for.
 
 Tests with a guest in the same process cover a closed connection and broken rules. In a real virtual machine, one test ends the session, after which the guest powers itself off, and another one ends the guest's program. Only the claim that the guest doesn't save its disks comes from reading the code, at `857270600`. Probability is 2. That's a guess, because nobody has seen a cause happen by itself in a real virtual machine.
@@ -99,13 +99,13 @@ The supervisor writes the reason to its log. `exec` and `run` [print it](workloa
 - **The guest broke a rule:** `guest broke the rules of the protocol`, `guest exceeded a connection limit`, or `guest opened a stream that isn't allowed`.
 - **The guest sent an answer that nothing waits for:** `guest broke the rules of the protocol: an answer that no call waits for`.
 
-On a Mac, a panic of the guest's kernel doesn't get that far. The kernel restarts after a second, but the supervisor emptied the guest's boot files at the sign-in. macOS then reports that the virtual machine failed, before the connection breaks. `run` prints `the workload ended: the VM failed: the guest's kernel may have crashed`. Reproduced on a Mac at `f1d15148e` with real workloads, where the guest's program ended with `SIGQUIT`: `run` returned about a second later, in each of 7 runs. `images/vm-base/supervisor-test.sh` repeats it. In one run with a changed supervisor that kept the boot files, the guest restarted, the connection broke, and the error said that the kernel may have crashed.
+On a Mac, a panic of the guest's kernel doesn't get that far. The kernel restarts after a second, but the supervisor emptied the guest's boot files at the sign-in. macOS then reports that the virtual machine failed, before the connection breaks. `run` prints `the workload ended: the VM failed: the guest's kernel may have crashed`. Reproduced on a Mac at `f1d15148e` with real `afakt` workloads, where the guest's program ended with `SIGQUIT`: `run` returned about a second later, in each of 7 runs. `images/vm-base/supervisor-test.sh` repeats it. In one run with a changed supervisor that kept the boot files, the guest restarted, the connection broke, and the error said that the kernel may have crashed.
 
 On Linux, a panic of the guest's kernel restarts the guest too, and that ends the virtual machine. The error can then be `the workload ended: the VM ended by itself`, without a word about a crash. This comes from reading the code.
 
 In a workload from `af-next`, the [workload proxy](../../rfcs/0019-workload-trust-boundary/processes.md#who-does-what) has the connection. It reports its end and stays, and the supervisor finds the reason:
 
-- **The virtual machine ends within a second:** the log has how it ended, such as `the VM failed: the guest's kernel may have crashed`.
+- **The virtual machine ends within a second:** the log has how it ended, such as `the VM failed: the guest's kernel may have crashed`. After a crash of the guest's own program, the guest powers off, and the log says `the VM ended by itself`, without a word about a crash. This comes from reading the code.
 - **Somebody asked for a stop:** the instance ends as stopped.
 - **The virtual machine still runs:** `the guest's connection ended`. The supervisor destroys it, and the instance ends as `lost`.
 - **The guest broke a rule:** `the guest broke the protocol of its connection`.
