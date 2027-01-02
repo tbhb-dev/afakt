@@ -26,7 +26,7 @@ func submit(
 	limited, cancel := context.WithTimeout(ctx, submitLimit)
 	defer cancel()
 
-	response, err := server.SubmitAgentLaunch(limited, request.Launch)
+	response, err := server.SubmitAgentLaunch(limited, nil, request.Launch)
 	if err != nil {
 		if launch := cutAcceptance(err); launch != "" {
 			none.LaunchID = launch

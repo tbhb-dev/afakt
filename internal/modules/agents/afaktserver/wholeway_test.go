@@ -255,7 +255,7 @@ func launch() agents.Launch {
 func (srv server) submit(t *testing.T) string {
 	t.Helper()
 
-	ids, err := srv.module.Submit(t.Context(), launch())
+	ids, err := srv.module.Submit(t.Context(), launch(), agents.SubmitKey{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,9 @@ func (srv server) submitHTTP(t *testing.T, recorder *telemetry.HTTP) (string, st
 		`"imageDigest":"` + launch().ImageDigest + `","workspace":{"git":{"repository":"` +
 		launch().Workspace.Git.Repository + `"}}}`
 	input := strings.NewReader(body)
-	got, err := api.SubmitAgentLaunchWithBodyWithResponse(t.Context(), "application/json", input)
+	got, err := api.SubmitAgentLaunchWithBodyWithResponse(
+		t.Context(), nil, "application/json", input,
+	)
 
 	if err != nil || got == nil || got.JSON202 == nil {
 		t.Fatalf("submit: %v, %v", got, err)

@@ -8,6 +8,8 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -17,6 +19,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
+
+var errSubmitKeyTaken = errors.New("submit key already taken")
 
 const (
 	idPrefix    = "agent_launch"
@@ -37,6 +41,14 @@ type Store interface {
 	InsertLaunch(ctx context.Context, record agents.LaunchRecord) error
 	// InsertTask records a task with its first launch, in the transaction of that launch.
 	InsertTask(ctx context.Context, task agents.Task) error
+	// InsertSubmitKey records an idempotency key for a new task and its first launch, in the
+	// caller's transaction. It returns false when an active row for the key already exists.
+	InsertSubmitKey(ctx context.Context, replay agents.SubmitReplay) (bool, error)
+	// GetSubmitKey returns the active replay record for project, caller, and key at now, or
+	// [agents.ErrSubmitKeyNotFound].
+	GetSubmitKey(
+		ctx context.Context, projectID, caller, key string, now time.Time,
+	) (agents.SubmitReplay, error)
 	// EndTask ends the open task whose newest launch end names, in the caller's
 	// transaction.
 	EndTask(ctx context.Context, end agents.TaskEnd) (bool, error)
@@ -85,18 +97,27 @@ type Service struct {
 }
 
 // Submit gives the launch an ID, and records its task and starts it if its LLM profile is
-// ready. It returns the IDs as soon as both are recorded, so also with
-// [agents.ErrLaunchUnacknowledged]: a later [Service.Sweep] starts that one.
-func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error) {
+// ready. With a non-empty key, a repeated request returns the original IDs without starting
+// a second launch, and a different request under the same key fails with
+// [agents.ErrIdempotencyConflict]. It returns the IDs as soon as both are recorded, so also
+// with [agents.ErrLaunchUnacknowledged]: a later [Service.Sweep] starts that one.
+func (s Service) Submit(
+	ctx context.Context, launch agents.Launch, key agents.SubmitKey,
+) (agents.Submitted, error) {
 	var none agents.Submitted
 
 	now := time.Now()
 	launch.LaunchID = typeid.New(idPrefix, now, idbytes.New())
 	launch.TimeLimitSeconds = cmp.Or(launch.TimeLimitSeconds, agents.DefaultTimeLimit)
 
-	err := launch.Validate()
+	err := errors.Join(key.Validate(), launch.Validate())
 	if err != nil {
 		return none, fmt.Errorf("submit: %w", err)
+	}
+
+	digest, ids, replayed, err := s.checkReplay(ctx, launch, key, now)
+	if err != nil || replayed {
+		return ids, err
 	}
 
 	err = s.checkProfile(ctx, launch)
@@ -104,7 +125,7 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submi
 		return none, err
 	}
 
-	ids := agents.Submitted{
+	ids = agents.Submitted{
 		AgentID: typeid.New(agentPrefix, now, idbytes.New()), LaunchID: launch.LaunchID,
 	}
 	record := agents.LaunchRecord{
@@ -119,8 +140,12 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (agents.Submi
 	err = s.Records.Accept(ctx, record, func(ctx context.Context, traceParent string) error {
 		record.TraceParent = traceParent
 
-		return s.record(ctx, record)
+		return s.record(ctx, record, key, digest)
 	})
+	if errors.Is(err, errSubmitKeyTaken) {
+		return s.replay(ctx, key, digest, now)
+	}
+
 	if err != nil {
 		return none, fmt.Errorf("record the launch: %w", err)
 	}
@@ -195,8 +220,10 @@ func (s Service) Sweep(ctx context.Context) error {
 	return errors.Join(failed...)
 }
 
-// record keeps a new task and its first launch, both or neither.
-func (s Service) record(ctx context.Context, record agents.LaunchRecord) error {
+// record keeps a new task, its first launch, and any submit key, all or none.
+func (s Service) record(
+	ctx context.Context, record agents.LaunchRecord, key agents.SubmitKey, digest string,
+) error {
 	var task agents.Task
 
 	task.AgentID, task.ProjectID = record.AgentID, record.ProjectID
@@ -208,13 +235,68 @@ func (s Service) record(ctx context.Context, record agents.LaunchRecord) error {
 			return fmt.Errorf("record the first launch: %w", err)
 		}
 
-		return s.Store.InsertTask(ctx, task)
+		err = s.Store.InsertTask(ctx, task)
+		if err != nil || key.Key == "" {
+			return err
+		}
+
+		inserted, err := s.Store.InsertSubmitKey(ctx, agents.SubmitReplay{
+			ProjectID: s.ProjectID, Caller: key.Caller, Key: key.Key, RequestDigest: digest,
+			Submitted: agents.Submitted{AgentID: record.AgentID, LaunchID: record.Launch.LaunchID},
+			CreatedAt: record.CreatedAt, ExpiresAt: record.CreatedAt.Add(agents.SubmitKeyRetention),
+		})
+		if err == nil && !inserted {
+			return errSubmitKeyTaken
+		}
+
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("record the task: %w", err)
 	}
 
 	return nil
+}
+
+func (s Service) checkReplay(
+	ctx context.Context, launch agents.Launch, key agents.SubmitKey, now time.Time,
+) (string, agents.Submitted, bool, error) {
+	var none agents.Submitted
+
+	if key.Key == "" {
+		return "", none, false, nil
+	}
+
+	canonical, err := json.Marshal(launch)
+	if err != nil {
+		return "", none, false, fmt.Errorf("digest launch: %w", err)
+	}
+
+	digest := fmt.Sprintf("%x", sha256.Sum256(canonical))
+	ids, err := s.replay(ctx, key, digest, now)
+
+	if errors.Is(err, agents.ErrSubmitKeyNotFound) {
+		return digest, none, false, nil
+	}
+
+	return digest, ids, err == nil, err
+}
+
+func (s Service) replay(
+	ctx context.Context, key agents.SubmitKey, digest string, now time.Time,
+) (agents.Submitted, error) {
+	var none agents.Submitted
+
+	saved, err := s.Store.GetSubmitKey(ctx, s.ProjectID, key.Caller, key.Key, now)
+	if err != nil {
+		return none, fmt.Errorf("read submit key: %w", err)
+	}
+
+	if saved.RequestDigest != digest {
+		return none, agents.ErrIdempotencyConflict
+	}
+
+	return saved.Submitted, nil
 }
 
 // launch reads a launch of the project by its full ID.

@@ -32,6 +32,7 @@ go_library(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/platform/apiroute",
+        "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//sdk/go/agents",
         "//vendor/github.com/oapi-codegen/runtime",

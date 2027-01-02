@@ -44,7 +44,8 @@ var ownerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
 // Server is what the command asks the server. The client of the API group agents has it.
 type Server interface {
 	SubmitAgentLaunch(
-		ctx context.Context, body wire.SubmitAgentLaunchJSONRequestBody,
+		ctx context.Context, params *wire.SubmitAgentLaunchParams,
+		body wire.SubmitAgentLaunchJSONRequestBody,
 		editors ...wire.RequestEditorFn,
 	) (*http.Response, error)
 }

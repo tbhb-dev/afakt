@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/platform/database"
@@ -124,4 +125,88 @@ func (s Store) EndTask(ctx context.Context, end agents.TaskEnd) (bool, error) {
 	}
 
 	return true, nil
+}
+
+// InsertSubmitKey records an idempotency key for a new task and its first launch in the
+// caller's transaction, replacing any expired row for that key. It returns false when an
+// active row already exists.
+func (s Store) InsertSubmitKey(ctx context.Context, replay agents.SubmitReplay) (bool, error) {
+	project, projectErr := s.db.ID(projectPrefix, replay.ProjectID)
+	task, taskErr := s.db.ID(agentPrefix, replay.Submitted.AgentID)
+	launch, launchErr := s.db.ID(launchPrefix, replay.Submitted.LaunchID)
+
+	err := errors.Join(projectErr, taskErr, launchErr)
+	if err != nil {
+		return false, fmt.Errorf("insert agent submit key: %w", err)
+	}
+
+	transaction, err := s.db.Tx(ctx)
+	if err != nil {
+		return false, fmt.Errorf("insert agent submit key: %w", err)
+	}
+
+	now := s.db.TimeValue(replay.CreatedAt)
+
+	_, err = transaction.ExecContext(ctx, `DELETE FROM agent_submit_keys WHERE project_id=$1
+		AND caller=$2 AND idempotency_key=$3 AND expires_at<=$4`,
+		project, replay.Caller, replay.Key, now)
+	if err != nil {
+		return false, fmt.Errorf("expire agent submit key: %w", err)
+	}
+
+	err = database.WriteOne(transaction.QueryRowContext(ctx, `INSERT INTO agent_submit_keys
+		(project_id,caller,idempotency_key,request_digest,agent_task_id,agent_launch_id,
+		created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (project_id,caller,idempotency_key) DO NOTHING RETURNING agent_task_id`,
+		project, replay.Caller, replay.Key, replay.RequestDigest, task, launch,
+		now, s.db.TimeValue(replay.ExpiresAt)), sql.ErrNoRows)
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		return err == nil, nil
+	}
+
+	return false, fmt.Errorf("insert agent submit key: %w", err)
+}
+
+// GetSubmitKey returns the active replay record at now, or [agents.ErrSubmitKeyNotFound].
+func (s Store) GetSubmitKey(
+	ctx context.Context, projectID, caller, key string, now time.Time,
+) (agents.SubmitReplay, error) {
+	var none, replay agents.SubmitReplay
+
+	var task, launch string
+
+	project, err := s.db.ID(projectPrefix, projectID)
+	if err != nil {
+		return none, fmt.Errorf("read agent submit key: %w", err)
+	}
+
+	querier, err := s.db.Querier(ctx)
+	if err != nil {
+		return none, fmt.Errorf("read agent submit key: %w", err)
+	}
+
+	const query = `SELECT request_digest,agent_task_id,agent_launch_id FROM agent_submit_keys
+		WHERE project_id=$1 AND caller=$2 AND idempotency_key=$3 AND expires_at>$4`
+
+	err = querier.QueryRowContext(ctx, query, project, caller, key, s.db.TimeValue(now)).
+		Scan(&replay.RequestDigest, &task, &launch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return none, agents.ErrSubmitKeyNotFound
+	}
+
+	if err != nil {
+		return none, fmt.Errorf("read agent submit key: %w", err)
+	}
+
+	agentID, taskErr := s.db.PublicID(agentPrefix, task)
+	launchID, launchErr := s.db.PublicID(launchPrefix, launch)
+	replay.ProjectID, replay.Caller, replay.Key = projectID, caller, key
+	replay.Submitted = agents.Submitted{AgentID: agentID, LaunchID: launchID}
+
+	err = errors.Join(taskErr, launchErr)
+	if err != nil {
+		return none, fmt.Errorf("read agent submit key: %w", err)
+	}
+
+	return replay, nil
 }

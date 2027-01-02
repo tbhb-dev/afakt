@@ -35,6 +35,7 @@ const (
 	patch    = "/api/v1/agent-launches/" + launchID + "/patch"
 	private  = "MADEUPforthistest0123456789"
 	invalid  = "InvalidRequest"
+	idKey    = "Idempotency-Key"
 )
 
 var errPrivate = errors.New(private)
@@ -42,6 +43,7 @@ var errPrivate = errors.New(private)
 // launches stands in for the module of agents.
 type launches struct {
 	got    agents.Launch
+	key    agents.SubmitKey
 	id     string
 	err    error
 	result agents.Result
@@ -50,9 +52,9 @@ type launches struct {
 }
 
 func (l *launches) Submit(
-	_ context.Context, launch agents.Launch,
+	_ context.Context, launch agents.Launch, key agents.SubmitKey,
 ) (agents.Submitted, error) {
-	l.got = launch
+	l.got, l.key = launch, key
 
 	if l.id == "" {
 		return agents.Submitted{}, l.err
@@ -172,7 +174,7 @@ type answer struct {
 	kind, length   string
 }
 
-func (a api) call(t *testing.T, method, path, body string) answer {
+func (a api) call(t *testing.T, method, path, body string, key ...string) answer {
 	t.Helper()
 
 	request, err := http.NewRequestWithContext(
@@ -183,6 +185,10 @@ func (a api) call(t *testing.T, method, path, body string) answer {
 	}
 
 	request.Header.Set("Content-Type", "application/json")
+
+	for _, value := range key {
+		request.Header.Add(idKey, value)
+	}
 
 	response, err := a.client.Do(request)
 	if err != nil {
@@ -273,6 +279,21 @@ func TestSubmit(t *testing.T) {
 	}
 }
 
+func TestSubmitKey(t *testing.T) {
+	t.Parallel()
+
+	module := accepts()
+	served := serve(t, module)
+	got := served.call(t, http.MethodPost, requests, body(""), "req-1")
+	empty := served.call(t, http.MethodPost, requests, body(""), "")
+	dup := served.call(t, http.MethodPost, requests, body(""), "a", "b")
+
+	if got.status != http.StatusAccepted || module.key.Key != "req-1" || module.key.Caller == "" ||
+		!empty.is(400, invalid, idKey) || !dup.is(400, invalid, "") {
+		t.Fatalf("key=%+v got=%+v empty=%+v dup=%+v", module.key, got, empty, dup)
+	}
+}
+
 // Safety: a request that isn't what the route takes starts nothing. Nobody names a
 // worker.
 func TestSubmitRefusesRequests(t *testing.T) {
@@ -332,6 +353,7 @@ func TestSubmitErrors(t *testing.T) {
 		},
 		{fmt.Errorf("read: %w", models.ErrNotFound), 404, "ProfileNotFound", ""},
 		{models.ErrNotReady, 422, "ProfileNotReady", ""},
+		{agents.ErrIdempotencyConflict, 422, "IdempotencyConflict", ""},
 		{context.DeadlineExceeded, 504, "Timeout", ""},
 		{errPrivate, 500, "InternalError", ""},
 	} {
@@ -499,9 +521,11 @@ func TestUnknownCaller(t *testing.T) {
 		requests: http.MethodPost, result: http.MethodGet, patch: http.MethodGet,
 	} {
 		recorder := httptest.NewRecorder()
-		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(
+		req := httptest.NewRequestWithContext(
 			t.Context(), method, path, strings.NewReader(body("")),
-		))
+		)
+		req.Header.Set(idKey, "unauth-key")
+		mux.ServeHTTP(recorder, req)
 
 		if recorder.Code != http.StatusForbidden {
 			t.Errorf("%s %s: %d", method, path, recorder.Code)

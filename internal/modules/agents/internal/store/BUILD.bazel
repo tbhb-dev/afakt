@@ -26,6 +26,8 @@ go_library(
         "migrate/sqlite/20270101153200_add_agent_launch_task.sql",
         "migrate/sqlite/20270101173000_add_agent_launch_patch.sql",
         "migrate/sqlite/20270101173625_add_agent_launch_traceparent.sql",
+        "migrate/postgresql/20270102044000_create_agent_submit_keys.sql",
+        "migrate/sqlite/20270102044000_create_agent_submit_keys.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/store",
     visibility = ["//internal/modules/agents:__subpackages__"],

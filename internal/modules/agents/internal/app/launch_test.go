@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/adapters/launchrecords"
@@ -34,11 +35,15 @@ var (
 type memory struct {
 	records map[string]agents.LaunchRecord
 	tasks   []agents.Task
+	keys    map[string]agents.SubmitReplay
 	listErr error
 }
 
 func newMemory(records ...agents.LaunchRecord) *memory {
-	store := &memory{records: map[string]agents.LaunchRecord{}, tasks: nil, listErr: nil}
+	store := &memory{
+		records: map[string]agents.LaunchRecord{}, tasks: nil,
+		keys: map[string]agents.SubmitReplay{}, listErr: nil,
+	}
 	for _, record := range records {
 		store.records[record.Launch.LaunchID] = record
 	}
@@ -54,6 +59,25 @@ func (m *memory) InsertTask(_ context.Context, task agents.Task) error {
 	m.tasks = append(m.tasks, task)
 
 	return nil
+}
+
+func (m *memory) InsertSubmitKey(_ context.Context, replay agents.SubmitReplay) (bool, error) {
+	_, exists := m.keys[replay.Key]
+	if !exists {
+		m.keys[replay.Key] = replay
+	}
+
+	return !exists, nil
+}
+
+func (m *memory) GetSubmitKey(
+	_ context.Context, _, _, key string, _ time.Time,
+) (agents.SubmitReplay, error) {
+	if replay, ok := m.keys[key]; ok {
+		return replay, nil
+	}
+
+	return agents.SubmitReplay{}, agents.ErrSubmitKeyNotFound
 }
 
 func (*memory) EndTask(context.Context, agents.TaskEnd) (bool, error) { return true, nil }
@@ -173,7 +197,7 @@ func refused(t *testing.T, launch agents.Launch, found *profiles, want error) {
 
 	var none agents.Submitted
 
-	ids, err := service(store, found, temporal).Submit(t.Context(), launch)
+	ids, err := service(store, found, temporal).Submit(t.Context(), launch, agents.SubmitKey{})
 	if ids != none || !errors.Is(err, want) || len(store.records) != 0 ||
 		len(store.tasks) != 0 || len(temporal.started) != 0 {
 		t.Errorf("want %v: %v, %v, %d records, %d starts",
@@ -235,7 +259,7 @@ func TestSubmitUnacknowledged(t *testing.T) {
 	ready := &profiles{state: models.StateReady, err: nil, reads: 0}
 	launches := service(store, ready, temporal)
 
-	ids, err := launches.Submit(t.Context(), asked())
+	ids, err := launches.Submit(t.Context(), asked(), agents.SubmitKey{})
 	launchID := ids.LaunchID
 
 	if launchID == "" || !errors.Is(err, agents.ErrLaunchUnacknowledged) ||
@@ -289,5 +313,23 @@ func TestSweepFailures(t *testing.T) {
 	err = service(store, nil, temporal).Sweep(t.Context())
 	if !errors.Is(err, errStore) || len(temporal.ensure) != 0 {
 		t.Errorf("%v after %q", err, temporal.ensure)
+	}
+}
+
+func TestSubmitKey(t *testing.T) {
+	t.Parallel()
+
+	store, temporal := newMemory(), new(workflows)
+	found := &profiles{state: models.StateReady, err: nil, reads: 0}
+	svc, key := service(store, found, temporal), agents.SubmitKey{Caller: "uid:1", Key: "k1"}
+	ids, err := svc.Submit(t.Context(), asked(), key)
+	again, againErr := svc.Submit(t.Context(), asked(), key)
+	other := asked()
+	other.HarnessSettings.AllowedCommands = []agents.AllowedCommand{}
+	_, conflictErr := svc.Submit(t.Context(), other, key)
+
+	if err != nil || againErr != nil || again != ids || found.reads != 1 ||
+		len(temporal.started) != 1 || !errors.Is(conflictErr, agents.ErrIdempotencyConflict) {
+		t.Fatalf("%+v/%+v err=%v/%v/%v", ids, again, err, againErr, conflictErr)
 	}
 }

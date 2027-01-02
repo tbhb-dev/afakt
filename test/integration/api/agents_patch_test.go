@@ -100,7 +100,7 @@ func TestAgentLaunchPatch(t *testing.T) {
 		for index, test := range cases {
 			t.Log(test.name)
 
-			accepted := patchValue(client.SubmitAgentLaunchWithResponse(t.Context(), request))
+			accepted := patchValue(client.SubmitAgentLaunchWithResponse(t.Context(), nil, request))
 			if accepted.JSON202 == nil || accepted.JSON202.LaunchID == "" {
 				t.Fatalf("submit: %d %s", accepted.StatusCode(), accepted.Body)
 			}

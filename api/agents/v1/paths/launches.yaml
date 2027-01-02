@@ -8,6 +8,12 @@ post:
   description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the
     model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding
     the request. Set a request context deadline that allows for these limits when using the Go SDK.
+  parameters:
+    - name: Idempotency-Key
+      in: header
+      required: false
+      description: A caller-chosen key that keeps a repeated request from starting a second run.
+      schema: {type: string, minLength: 1, maxLength: 255}
   requestBody:
     description: The agent to run and what it should do. The entire request body is limited to 1,600 KiB.
     required: true
@@ -37,7 +43,8 @@ post:
       description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'ProfileNotReady: the profile is unavailable.'
+      description: 'ProfileNotReady: the profile is unavailable. IdempotencyConflict: the Idempotency-Key
+        was used for a different request.'
     '503':
       description: TemporalUnavailable, SecretStoreUnavailable, or Cancelled. If Location is present, the server has
         recorded the launch, so look up the result there before submitting again.

@@ -17,7 +17,11 @@ x-afakt-verification:
   lost-answer:
     method: test
     level: part
-    shows: If the connection breaks before the answer, a retry with the same key returns the first answer. Only the original task or conversation and its agent exist. For a task, its only launch has the original ID. A conversation created without a message still has no launch.
+    shows: "`TestSQLiteSubmitKey` and `TestPostgreSQLSubmitKey` in `internal/modules/agents/internal/store` submit a task with an `Idempotency-Key`, repeat the request before and after a restart, and confirm the server returns the original agent and launch IDs without starting a second launch."
+  concurrent-submit:
+    method: test
+    level: part
+    shows: "`TestSQLiteSubmitKey` and `TestPostgreSQLSubmitKey` send two concurrent submissions with the same `Idempotency-Key` across two servers and confirm only one task and launch start."
   same-work-key:
     method: test
     level: part
@@ -25,4 +29,4 @@ x-afakt-verification:
   other-request:
     method: test
     level: part
-    shows: A task with another prompt, or a conversation with other content, under the key of an earlier request gets a refusal with status 422.
+    shows: "`TestSQLiteSubmitKey`, `TestPostgreSQLSubmitKey`, and `TestSubmitErrors` in `internal/httpapi/agents` confirm that reusing an `Idempotency-Key` for a different task request returns HTTP `422` (`IdempotencyConflict`) and starts nothing."

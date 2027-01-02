@@ -189,6 +189,12 @@ type WorkloadWorkspaceGit = workloads.WorkloadWorkspaceGit
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
 
+// SubmitAgentLaunchParams defines parameters for SubmitAgentLaunch.
+type SubmitAgentLaunchParams struct {
+	// IdempotencyKey A caller-chosen key that keeps a repeated request from starting a second run.
+	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
+}
+
 // SubmitAgentLaunchJSONRequestBody defines body for SubmitAgentLaunch for application/json ContentType.
 type SubmitAgentLaunchJSONRequestBody = AgentLaunchRequest
 
@@ -273,7 +279,7 @@ type ClientInterface interface {
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-	SubmitAgentLaunchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SubmitAgentLaunchWithBody(ctx context.Context, params *SubmitAgentLaunchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SubmitAgentLaunch Launch an agent in a workload.
 	//
@@ -282,7 +288,7 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-	SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SubmitAgentLaunch(ctx context.Context, params *SubmitAgentLaunchParams, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAgentLaunchPatch Read the patch of an agent launch's repository.
 	//
@@ -306,8 +312,8 @@ type ClientInterface interface {
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSubmitAgentLaunchRequestWithBody(c.Server, contentType, body)
+func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, params *SubmitAgentLaunchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitAgentLaunchRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -325,8 +331,8 @@ func (c *Client) SubmitAgentLaunchWithBody(ctx context.Context, contentType stri
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-func (c *Client) SubmitAgentLaunch(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSubmitAgentLaunchRequest(c.Server, body)
+func (c *Client) SubmitAgentLaunch(ctx context.Context, params *SubmitAgentLaunchParams, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitAgentLaunchRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -372,18 +378,18 @@ func (c *Client) GetAgentLaunchResult(ctx context.Context, id string, reqEditors
 }
 
 // NewSubmitAgentLaunchRequest calls the generic SubmitAgentLaunch builder with application/json body
-func NewSubmitAgentLaunchRequest(server string, body SubmitAgentLaunchJSONRequestBody) (*http.Request, error) {
+func NewSubmitAgentLaunchRequest(server string, params *SubmitAgentLaunchParams, body SubmitAgentLaunchJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewSubmitAgentLaunchRequestWithBody(server, "application/json", bodyReader)
+	return NewSubmitAgentLaunchRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewSubmitAgentLaunchRequestWithBody constructs an http.Request for the SubmitAgentLaunch method, with any body, and a specified content type
-func NewSubmitAgentLaunchRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewSubmitAgentLaunchRequestWithBody(server string, params *SubmitAgentLaunchParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -407,6 +413,21 @@ func NewSubmitAgentLaunchRequestWithBody(server string, contentType string, body
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -530,7 +551,7 @@ type ClientWithResponsesInterface interface {
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-	SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
+	SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, params *SubmitAgentLaunchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
 
 	// SubmitAgentLaunchWithResponse Launch an agent in a workload.
 	//
@@ -539,7 +560,7 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-	SubmitAgentLaunchWithResponse(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
+	SubmitAgentLaunchWithResponse(ctx context.Context, params *SubmitAgentLaunchParams, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error)
 
 	// GetAgentLaunchPatchWithResponse Read the patch of an agent launch's repository.
 	//
@@ -844,8 +865,8 @@ func (r GetAgentLaunchResultResponse) ContentType() string {
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-func (c *ClientWithResponses) SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
-	rsp, err := c.SubmitAgentLaunchWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) SubmitAgentLaunchWithBodyWithResponse(ctx context.Context, params *SubmitAgentLaunchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
+	rsp, err := c.SubmitAgentLaunchWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -859,8 +880,8 @@ func (c *ClientWithResponses) SubmitAgentLaunchWithBodyWithResponse(ctx context.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/agent-launch-requests (the `SubmitAgentLaunch` operationId).
-func (c *ClientWithResponses) SubmitAgentLaunchWithResponse(ctx context.Context, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
-	rsp, err := c.SubmitAgentLaunch(ctx, body, reqEditors...)
+func (c *ClientWithResponses) SubmitAgentLaunchWithResponse(ctx context.Context, params *SubmitAgentLaunchParams, body SubmitAgentLaunchJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAgentLaunchResponse, error) {
+	rsp, err := c.SubmitAgentLaunch(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

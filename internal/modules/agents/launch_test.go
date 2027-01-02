@@ -280,3 +280,23 @@ func TestErrors(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestSubmitKeyValidate(t *testing.T) {
+	t.Parallel()
+
+	const bad = "invalid agent launch: "
+
+	over := strings.Repeat("a", 256)
+
+	for want, keys := range map[string][]agents.SubmitKey{
+		noError:                 {{}, {Caller: "uid:1", Key: "k1"}},
+		bad + "caller":          {{Caller: "\xff"}, {Caller: over}, {Caller: "a\x00b"}},
+		bad + "Idempotency-Key": {{Key: "\xff"}, {Key: " "}, {Key: over}, {Key: "a\nb"}},
+	} {
+		for _, key := range keys {
+			if got := fmt.Sprint(key.Validate()); got != want {
+				t.Errorf("%+v: %s, want %s", key, got, want)
+			}
+		}
+	}
+}

@@ -61,7 +61,7 @@ func unconfirmed(whole bool) http.HandlerFunc {
 func submit(t *testing.T, address string) error {
 	t.Helper()
 
-	_, err := launches(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(),
+	_, err := launches(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(), nil,
 		agents.AgentLaunchRequest{
 			Effort: nil, Harness: "claude", HarnessSettings: nil, ImageDigest: "", Model: nil,
 			LlmProfile: "claude-code:a", Prompt: "x", TimeLimitSeconds: nil, Workspace: nil,

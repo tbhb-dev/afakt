@@ -29,6 +29,10 @@ const (
 	ErrPatchMissing Error = "the launch has no patch (PatchMissing): no whole patch arrived"
 	// ErrPatchLost means that a launch is lost, so it has no patch.
 	ErrPatchLost Error = "the launch has no patch (Lost): nobody can tell how the run ended"
+	// ErrIdempotencyConflict means that an Idempotency-Key was used for another request.
+	ErrIdempotencyConflict Error = "the Idempotency-Key was used for a different request"
+	// ErrSubmitKeyNotFound means that no active submit key matches the lookup.
+	ErrSubmitKeyNotFound Error = "no such agent submit key"
 )
 
 // FieldError is an [ErrInvalidLaunch] about one field.

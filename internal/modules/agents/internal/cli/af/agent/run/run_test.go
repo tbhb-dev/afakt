@@ -25,7 +25,8 @@ type server struct {
 }
 
 func (s *server) SubmitAgentLaunch(
-	ctx context.Context, _ wire.SubmitAgentLaunchJSONRequestBody, _ ...wire.RequestEditorFn,
+	ctx context.Context, _ *wire.SubmitAgentLaunchParams,
+	_ wire.SubmitAgentLaunchJSONRequestBody, _ ...wire.RequestEditorFn,
 ) (*http.Response, error) {
 	deadline, _ := ctx.Deadline()
 	s.given = time.Until(deadline)

@@ -3,7 +3,45 @@
 
 package agents
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// SubmitKeyRetention is how long the server keeps a submit Idempotency-Key for replay.
+const SubmitKeyRetention = 24 * time.Hour
+
+const maxSubmitKeyRunes = 255
+
+// SubmitKey identifies one caller's submission so a repeat returns the original run.
+type SubmitKey struct {
+	Caller, Key string //exhaustruct:optional
+}
+
+// Validate checks that Caller and any non-empty Key fit the header and store limits.
+func (k SubmitKey) Validate() error {
+	if !utf8.ValidString(k.Caller) || utf8.RuneCountInString(k.Caller) > maxSubmitKeyRunes ||
+		strings.ContainsRune(k.Caller, 0) {
+		return &FieldError{Field: "caller"}
+	}
+
+	if k.Key != "" && (!utf8.ValidString(k.Key) || strings.TrimSpace(k.Key) == "" ||
+		utf8.RuneCountInString(k.Key) > maxSubmitKeyRunes ||
+		strings.ContainsFunc(k.Key, unicode.IsControl)) {
+		return &FieldError{Field: "Idempotency-Key"}
+	}
+
+	return nil
+}
+
+// SubmitReplay is the stored record of a keyed submission.
+type SubmitReplay struct {
+	ProjectID, Caller, Key, RequestDigest string
+	Submitted                             Submitted
+	CreatedAt, ExpiresAt                  time.Time
+}
 
 // TaskState is where an agent task is. The server records it with the task, and doesn't
 // work it out from the state of a launch.

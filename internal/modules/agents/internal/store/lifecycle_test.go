@@ -5,10 +5,13 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -61,6 +64,16 @@ func TestPostgreSQLEarlierLaunches(t *testing.T) {
 	earlierLaunches(t, postgres.Open, pgtest.Address(t))
 }
 
+func TestSQLiteSubmitKey(t *testing.T) {
+	t.Parallel()
+	submitKeyLifecycle(t, sqlite.Open, sqlitetest.Path(t))
+}
+
+func TestPostgreSQLSubmitKey(t *testing.T) {
+	t.Parallel()
+	submitKeyLifecycle(t, postgres.Open, pgtest.Address(t))
+}
+
 // outside stands in for what a submission and a run need besides the store. Its
 // workloads refuse each workload, which ends the launch.
 type outside struct{ app.Workloads }
@@ -111,7 +124,7 @@ func submit(t *testing.T, saved app.Store) agents.Submitted {
 	launch.Harness, launch.LLMProfile = agents.Claude, "claude-code:primary"
 	launch.ImageDigest, launch.Prompt = "sha256:"+strings.Repeat("a", 64), "go"
 
-	ids, err := service.Submit(t.Context(), launch)
+	ids, err := service.Submit(t.Context(), launch, agents.SubmitKey{})
 	must(t, err)
 
 	return ids
@@ -305,4 +318,104 @@ func execute(t *testing.T, srv server, statement string, args ...any) {
 
 	_, err = querier.ExecContext(t.Context(), statement, args...)
 	must(t, err)
+}
+
+type countedStarts struct {
+	outside
+
+	starts atomic.Int32
+}
+
+func (c *countedStarts) Start(context.Context, string) error {
+	c.starts.Add(1)
+
+	return nil
+}
+
+func keySubmit(
+	t *testing.T, srv server, project string, counter *countedStarts,
+	prompt string, key agents.SubmitKey,
+) (agents.Submitted, error) {
+	t.Helper()
+
+	return app.Service{
+		ProjectID: project, Store: srv, Profiles: outside{Workloads: nil}, Workflows: counter,
+		Patches: nil, Records: launchrecords.New(nil, slog.New(slog.DiscardHandler)),
+	}.Submit(t.Context(), agents.Launch{
+		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
+	}, key)
+}
+
+func submitKeyLifecycle(t *testing.T, open opener, address string) {
+	t.Helper()
+
+	first, other := startServer(t, open, address), startServer(t, open, address)
+	key, counter := agents.SubmitKey{Caller: "uid:1", Key: "k1"}, new(countedStarts)
+	ids, err := keySubmit(t, first, taskProject, counter, "first", key)
+	again, againErr := keySubmit(t, first, taskProject, counter, "first", key)
+	_, conflictErr := keySubmit(t, first, taskProject, counter, "changed", key)
+	otherCaller, callerErr := keySubmit(t, first, taskProject, counter, "c2",
+		agents.SubmitKey{Caller: "uid:2", Key: key.Key})
+	otherProj, projErr := keySubmit(t, first, otherProject, counter, "p2", key)
+	must(t, errors.Join(err, againErr, callerErr, projErr))
+
+	if again != ids || !errors.Is(conflictErr, agents.ErrIdempotencyConflict) ||
+		otherCaller == ids || otherProj == ids || counter.starts.Load() != 3 {
+		t.Fatalf("replay/scope: %+v %v starts=%d", again, conflictErr, counter.starts.Load())
+	}
+
+	raceSubmitKey(t, first, other)
+	must(t, errors.Join(first.close(), other.close()))
+
+	restarted, after := startServer(t, open, address), new(countedStarts)
+	t.Cleanup(func() { must(t, restarted.close()) })
+	replayed, replayErr := keySubmit(t, restarted, taskProject, after, "first", key)
+	past := time.Now().Add(-time.Minute)
+	execute(t, restarted,
+		`UPDATE agent_submit_keys SET created_at=$1, expires_at=$2 WHERE idempotency_key=$3`,
+		restarted.handle.TimeValue(past.Add(-time.Minute)),
+		restarted.handle.TimeValue(past), key.Key)
+	fresh, freshErr := keySubmit(t, restarted, taskProject, after, "expired", key)
+	must(t, errors.Join(replayErr, freshErr))
+
+	if replayed != ids || fresh == ids || after.starts.Load() != 1 {
+		t.Fatalf("restart/expiry: %+v %+v starts=%d", replayed, fresh, after.starts.Load())
+	}
+}
+
+func raceSubmitKey(t *testing.T, first, other server) {
+	t.Helper()
+
+	run := func(key string, prompts ...string) ([2]agents.Submitted, [2]error, int32) {
+		var calls sync.WaitGroup
+
+		var ids [2]agents.Submitted
+
+		var errs [2]error
+
+		counter, keyVal := new(countedStarts), agents.SubmitKey{Caller: "uid:1", Key: key}
+
+		for idx, srv := range []server{first, other} {
+			calls.Go(func() {
+				ids[idx], errs[idx] = keySubmit(t, srv, taskProject, counter, prompts[idx], keyVal)
+			})
+		}
+
+		calls.Wait()
+
+		return ids, errs, counter.starts.Load()
+	}
+
+	ids, errs, starts := run("race-same", "one", "one")
+	if starts != 1 || errors.Join(errs[0], errs[1]) != nil ||
+		ids[0].LaunchID == "" || ids[0] != ids[1] {
+		t.Errorf("same race starts=%d: %+v %v", starts, ids, errs)
+	}
+
+	_, errs, starts = run("race-diff", "one", "two")
+	if starts != 1 || (errs[0] == nil) == (errs[1] == nil) ||
+		!errors.Is(errors.Join(errs[0], errs[1]), agents.ErrIdempotencyConflict) {
+		t.Errorf("conflict race starts=%d: %v", starts, errs)
+	}
 }

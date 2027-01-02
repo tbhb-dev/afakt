@@ -22,7 +22,7 @@ import (
 type ServerInterface interface {
 	// SubmitAgentLaunch Launch an agent in a workload.
 	// (POST /api/v1/agent-launch-requests)
-	SubmitAgentLaunch(w http.ResponseWriter, r *http.Request)
+	SubmitAgentLaunch(w http.ResponseWriter, r *http.Request, params SubmitAgentLaunchParams)
 	// GetAgentLaunchPatch Read the patch of an agent launch's repository.
 	// (GET /api/v1/agent-launches/{id}/patch)
 	GetAgentLaunchPatch(w http.ResponseWriter, r *http.Request, id string)
@@ -43,8 +43,35 @@ type MiddlewareFunc func(http.Handler) http.Handler
 // SubmitAgentLaunch operation middleware
 func (siw *ServerInterfaceWrapper) SubmitAgentLaunch(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SubmitAgentLaunchParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SubmitAgentLaunch(w, r)
+		siw.Handler.SubmitAgentLaunch(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -231,7 +258,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 type ProblemApplicationProblemPlusJSONResponse Error
 
 type SubmitAgentLaunchRequestObject struct {
-	Body *SubmitAgentLaunchJSONRequestBody
+	Params SubmitAgentLaunchParams
+	Body   *SubmitAgentLaunchJSONRequestBody
 }
 
 type SubmitAgentLaunchResponseObject interface {
@@ -740,8 +768,10 @@ type strictHandler struct {
 }
 
 // SubmitAgentLaunch operation middleware
-func (sh *strictHandler) SubmitAgentLaunch(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) SubmitAgentLaunch(w http.ResponseWriter, r *http.Request, params SubmitAgentLaunchParams) {
 	var request SubmitAgentLaunchRequestObject
+
+	request.Params = params
 
 	var body SubmitAgentLaunchJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {

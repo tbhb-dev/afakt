@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	sdk "go.tbhb.dev/afakt/sdk/go/agents"
 )
@@ -63,7 +64,9 @@ var (
 type Launches interface {
 	// Submit returns the IDs of a task and its launch that are recorded, also with
 	// [agents.ErrLaunchUnacknowledged].
-	Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error)
+	Submit(
+		ctx context.Context, launch agents.Launch, key agents.SubmitKey,
+	) (agents.Submitted, error)
 	// Result fails with [agents.ErrLaunchPending] while the launch runs.
 	Result(ctx context.Context, launchID string) (agents.Result, error)
 	// Patch returns the stored patch of an ended launch, byte for byte.
@@ -171,7 +174,12 @@ func (h *Handler) SubmitAgentLaunch(
 		return nil, err
 	}
 
-	ids, err := h.deps.Launches.Submit(ctx, asked)
+	key, err := submitKeyOf(ctx, request.Params.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+
+	ids, err := h.deps.Launches.Submit(ctx, asked, key)
 	if ids.LaunchID == "" {
 		return nil, &submitError{cause: err}
 	}
@@ -330,6 +338,13 @@ func given(field string, text *string) (string, error) {
 	}
 }
 
+func submitKeyOf(ctx context.Context, header *string) (agents.SubmitKey, error) {
+	caller, _ := httpserver.CallerFrom(ctx)
+	value, err := given("Idempotency-Key", header)
+
+	return agents.SubmitKey{Caller: cmp.Or(caller.ID, caller.Actor), Key: value}, err
+}
+
 // submitError keeps the cause's text out of the log, because the store of a profile's
 // secret can put anything into it.
 type submitError struct{ cause error }
@@ -377,6 +392,8 @@ func known() []apiroute.Known {
 			"no such LLM profile"),
 		apiroute.On(models.ErrNotReady, http.StatusUnprocessableEntity, "ProfileNotReady",
 			"the LLM profile is not ready"),
+		apiroute.On(agents.ErrIdempotencyConflict, http.StatusUnprocessableEntity,
+			"IdempotencyConflict", agents.ErrIdempotencyConflict.Error()),
 		apiroute.On(context.Canceled, unavailable, apiroute.Cancelled, "the request was cancelled"),
 		apiroute.On(context.DeadlineExceeded, http.StatusGatewayTimeout, "Timeout",
 			"this took too long"),

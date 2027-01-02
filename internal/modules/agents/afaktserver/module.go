@@ -96,8 +96,10 @@ func (m *Module) RegisterTemporal(w worker.Registry) {
 }
 
 // Submit records and starts a launch, see [app.Service.Submit].
-func (m *Module) Submit(ctx context.Context, launch agents.Launch) (agents.Submitted, error) {
-	return m.service.Submit(ctx, launch)
+func (m *Module) Submit(
+	ctx context.Context, launch agents.Launch, key agents.SubmitKey,
+) (agents.Submitted, error) {
+	return m.service.Submit(ctx, launch, key)
 }
 
 // Result says how a launch ended, see [app.Service.Result].

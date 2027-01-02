@@ -119,7 +119,7 @@ func checkLaunchSubmission(
 
 	ctx := t.Context()
 
-	launched, err := client.SubmitAgentLaunchWithResponse(ctx, request)
+	launched, err := client.SubmitAgentLaunchWithResponse(ctx, nil, request)
 	if err != nil || launched.JSON202 == nil ||
 		launched.JSON202.AgentID != agentID || launched.JSON202.LaunchID != launchID ||
 		launched.Headers202 == nil || launched.Headers202.Location != launchLocation {
@@ -165,7 +165,7 @@ func checkLaunchProblems(
 	}
 
 	request.Prompt = "unacknowledged"
-	_, err = client.SubmitAgentLaunchWithResponse(ctx, request)
+	_, err = client.SubmitAgentLaunchWithResponse(ctx, nil, request)
 	problem, isProblem = errors.AsType[*sdk.Error](err)
 
 	if !isProblem || problem.Status != http.StatusServiceUnavailable ||

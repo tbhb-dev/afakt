@@ -27,7 +27,8 @@ type answering struct {
 }
 
 func (a answering) SubmitAgentLaunch(
-	context.Context, wire.SubmitAgentLaunchJSONRequestBody, ...wire.RequestEditorFn,
+	context.Context, *wire.SubmitAgentLaunchParams,
+	wire.SubmitAgentLaunchJSONRequestBody, ...wire.RequestEditorFn,
 ) (*http.Response, error) {
 	if a.err != nil {
 		return nil, a.err
